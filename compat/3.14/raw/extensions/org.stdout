@@ -1,0 +1,10 @@
+-ascii_identifiers
++auto_identifiers
++citations
+-east_asian_line_breaks
+-fancy_lists
+-gfm_auto_identifiers
+-smart
+-smart_quotes
++special_strings
++task_lists

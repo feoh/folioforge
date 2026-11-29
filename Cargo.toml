@@ -4,11 +4,13 @@ members = [
     "crates/folio-core",
     "crates/folio-formats",
     "crates/folio-cli",
+    "tools/pandoc-inventory",
 ]
 default-members = [
     "crates/folio-core",
     "crates/folio-formats",
     "crates/folio-cli",
+    "tools/pandoc-inventory",
 ]
 
 [workspace.package]

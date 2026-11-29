@@ -1,0 +1,10 @@
+[package]
+name = "folio-pandoc-inventory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pandoc-inventory"
+path = "src/main.rs"

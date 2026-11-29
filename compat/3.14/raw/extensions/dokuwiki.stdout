@@ -1,0 +1,7 @@
+-ascii_identifiers
+-auto_identifiers
+-east_asian_line_breaks
+-gfm_auto_identifiers
+-raw_html
++smart
+-tex_math_dollars

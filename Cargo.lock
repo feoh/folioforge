@@ -19,3 +19,7 @@ version = "0.1.0"
 dependencies = [
  "folio-core",
 ]
+
+[[package]]
+name = "folio-pandoc-inventory"
+version = "0.1.0"

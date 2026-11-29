@@ -1,0 +1,8 @@
+-ascii_identifiers
++auto_identifiers
+-east_asian_line_breaks
+-gfm_auto_identifiers
+-ntb
+-raw_tex
++smart
+-tagging
