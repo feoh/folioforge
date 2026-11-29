@@ -770,14 +770,20 @@ impl Parser<'_, '_> {
                         "html".into(),
                         self.lines[opening].to_owned(),
                     ));
-                    let inner = self
-                        .parse_blocks(opening + 1, closing, depth + 1, true)
+                    let mut inner = self
+                        .parse_blocks(opening + 1, closing, depth + 1, false)
                         .map_err(|mut error| {
                             if error.line == 0 {
                                 error.line = opening + 1;
                             }
                             error
                         })?;
+                    if let Some(block) = inner.last_mut()
+                        && let Block::Para(inlines) = block
+                    {
+                        let inlines = std::mem::take(inlines);
+                        *block = Block::Plain(inlines);
+                    }
                     blocks.extend(inner);
                     blocks.push(Block::RawBlock(
                         "html".into(),
@@ -2573,6 +2579,16 @@ mod tests {
         assert!(
             matches!(&parsed.document.blocks[0], Block::RawBlock(format, _) if format == "html")
         );
+        let parsed = parse("<div>\nfirst\n\nsecond\n</div>\n", &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [
+                Block::RawBlock(_, _),
+                Block::Para(_),
+                Block::Plain(_),
+                Block::RawBlock(_, _)
+            ]
+        ));
     }
 
     #[test]
