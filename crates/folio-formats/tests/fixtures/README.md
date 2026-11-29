@@ -23,3 +23,5 @@ The normalized JSON parses to the same value as the authored fixture (JSON objec
 `pandoc-3.14-markdown-multiline-table.json` captures a multi-line header, multiple blank-line-separated body rows, relative column widths, and a trailing `Table:` caption.
 
 `pandoc-3.14-markdown-metadata-code-line-raw.json` covers the Pandoc title block, indented code, line blocks, native HTML Divs, and a raw TeX verbatim block. `pandoc-3.14-markdown-nested-multiline-table.json` covers a multi-line table nested inside a loose list item. Both are direct 3.14 reader results for sources embedded in `tests/markdown_reference.rs`.
+
+`pandoc-3.14-markdown-extension-matrix.json` stores direct Pandoc 3.14 JSON results with each of nine block extensions explicitly enabled and disabled: `native_divs`, `line_blocks`, `table_captions`, `table_attributes`, `header_attributes`, `auto_identifiers`, `space_in_atx_header`, `four_space_rule`, and `startnum`. The test compares complete JSON documents and keeps semantic AST differences intact.

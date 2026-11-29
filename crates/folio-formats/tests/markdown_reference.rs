@@ -41,6 +41,36 @@ fn first_diff(actual: &Value, expected: &Value, path: &str) -> Option<String> {
 }
 
 #[test]
+fn block_extension_on_off_matrix_matches_pandoc_3_14() {
+    let matrix: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-extension-matrix.json"
+    ))
+    .unwrap();
+    for (name, case) in matrix.as_object().unwrap() {
+        let extension = case["extension"].as_str().unwrap();
+        let source = case["source"].as_str().unwrap();
+        for (state, enabled) in [("enabled", true), ("disabled", false)] {
+            let options = MarkdownOptions::default()
+                .apply_overrides(&[folio_formats::registry::ExtensionOverride {
+                    name: extension.to_owned(),
+                    enabled,
+                }])
+                .unwrap();
+            let parsed = parse(source, &options).unwrap();
+            let actual: Value =
+                serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+            let expected = &case[state];
+            assert_eq!(
+                actual,
+                *expected,
+                "{name} ({state}): {}",
+                first_diff(&actual, expected, "").unwrap_or_default()
+            );
+        }
+    }
+}
+
+#[test]
 fn multiline_table_matches_the_pandoc_3_14_reference_fixture() {
     let source = concat!(
         "--------------------\n",

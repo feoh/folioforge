@@ -269,7 +269,7 @@ impl Parser<'_, '_> {
         let mut base = String::new();
         let mut pending_dash = false;
         for ch in label.chars() {
-            if ch.is_alphanumeric() || ch == '_' {
+            if ch.is_alphanumeric() || ch == '_' || ch == '.' {
                 if pending_dash && !base.is_empty() {
                     base.push('-');
                 }
@@ -674,10 +674,7 @@ impl Parser<'_, '_> {
                 cursor += 2;
                 continue;
             }
-            if is_thematic_break(
-                self.lines[cursor],
-                self.options.extension_enabled("four_space_rule"),
-            ) {
+            if is_thematic_break(self.lines[cursor]) {
                 blocks.push(Block::HorizontalRule);
                 cursor += 1;
                 continue;
@@ -746,6 +743,47 @@ impl Parser<'_, '_> {
                         })?;
                     blocks.push(Block::Div(attr, inner));
                     cursor = end_div + 1;
+                    continue;
+                }
+            }
+            if self.options.extension_enabled("raw_html")
+                && !self.options.extension_enabled("native_divs")
+                && self.options.extension_enabled("markdown_in_html_blocks")
+                && html_div_open(self.lines[cursor]).is_some()
+            {
+                let opening = cursor;
+                let mut closing = cursor + 1;
+                let mut nested = 0usize;
+                while closing < end {
+                    if html_div_open(self.lines[closing]).is_some() {
+                        nested += 1;
+                    } else if html_div_close(self.lines[closing]) {
+                        if nested == 0 {
+                            break;
+                        }
+                        nested -= 1;
+                    }
+                    closing += 1;
+                }
+                if closing < end {
+                    blocks.push(Block::RawBlock(
+                        "html".into(),
+                        self.lines[opening].to_owned(),
+                    ));
+                    let inner = self
+                        .parse_blocks(opening + 1, closing, depth + 1, true)
+                        .map_err(|mut error| {
+                            if error.line == 0 {
+                                error.line = opening + 1;
+                            }
+                            error
+                        })?;
+                    blocks.extend(inner);
+                    blocks.push(Block::RawBlock(
+                        "html".into(),
+                        self.lines[closing].to_owned(),
+                    ));
+                    cursor = closing + 1;
                     continue;
                 }
             }
@@ -1335,14 +1373,14 @@ fn plain_inlines(text: &str) -> Vec<Inline> {
     out
 }
 
-fn atx_heading(line: &str, allow_no_space: bool) -> Option<(i64, &str)> {
+fn atx_heading(line: &str, require_space: bool) -> Option<(i64, &str)> {
     if leading_spaces(line) > 3 {
         return None;
     }
     let trimmed = line.trim_start();
     let count = trimmed.bytes().take_while(|byte| *byte == b'#').count();
     if !(1..=6).contains(&count)
-        || (!allow_no_space
+        || (require_space
             && !trimmed
                 .as_bytes()
                 .get(count)
@@ -1622,8 +1660,8 @@ fn is_setext(line: &str) -> bool {
     let trimmed = line.trim();
     !trimmed.is_empty() && trimmed.chars().all(|ch| ch == '=' || ch == '-')
 }
-fn is_thematic_break(line: &str, allow_four_spaces: bool) -> bool {
-    if leading_spaces(line) > 3 && !allow_four_spaces {
+fn is_thematic_break(line: &str) -> bool {
+    if leading_spaces(line) > 3 {
         return false;
     }
     let compact: String = line.chars().filter(|ch| !ch.is_whitespace()).collect();
@@ -2030,7 +2068,7 @@ fn is_block_start(
                 || options.extension_enabled("lists_without_preceding_blankline")
                 || cursor == 0
                 || lines[cursor - 1].trim().is_empty()))
-        || is_thematic_break(line, options.extension_enabled("four_space_rule"))
+        || is_thematic_break(line)
         || indented_code(line)
         || (options.extension_enabled("raw_html") && html_block_start(line))
         || (options.extension_enabled("raw_tex") && raw_tex_block_start(line))
@@ -2086,11 +2124,11 @@ mod tests {
     }
 
     #[test]
-    fn space_in_atx_header_extension_controls_hash_without_space() {
+    fn space_in_atx_header_extension_requires_space() {
         let parsed = parse("#No space\n", &MarkdownOptions::default()).unwrap();
         assert!(matches!(
             parsed.document.blocks.as_slice(),
-            [Block::Header(1, _, _)]
+            [Block::Para(_)]
         ));
         let options = MarkdownOptions::default()
             .apply_overrides(&[crate::registry::ExtensionOverride {
@@ -2101,7 +2139,7 @@ mod tests {
         let parsed = parse("#No space\n", &options).unwrap();
         assert!(matches!(
             parsed.document.blocks.as_slice(),
-            [Block::Para(_)]
+            [Block::Header(1, _, _)]
         ));
     }
 
@@ -2321,7 +2359,7 @@ mod tests {
     }
 
     #[test]
-    fn four_space_rule_extension_controls_indented_thematic_breaks() {
+    fn four_space_rule_does_not_override_indented_code_in_pandoc_3_14() {
         let parsed = blocks("    ***\n");
         assert!(matches!(parsed.as_slice(), [Block::CodeBlock(_, _)]));
         let options = MarkdownOptions::default()
@@ -2333,7 +2371,7 @@ mod tests {
         let parsed = parse("    ***\n", &options).unwrap();
         assert!(matches!(
             parsed.document.blocks.as_slice(),
-            [Block::HorizontalRule]
+            [Block::CodeBlock(_, _)]
         ));
     }
 
