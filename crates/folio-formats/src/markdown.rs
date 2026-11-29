@@ -291,6 +291,14 @@ impl Parser<'_, '_> {
         *occurrence += 1;
     }
 
+    fn parse_yaml_off_table_fallback(&self, start: usize, end: usize) -> Option<(Table, usize)> {
+        let closing = (start + 1..end).find(|line| self.lines[*line].trim() == "---")?;
+        Some((
+            single_column_fallback_table(&self.lines[start + 1..closing]),
+            closing + 1,
+        ))
+    }
+
     fn parse_pandoc_title_block(&mut self, start: usize) -> usize {
         if !self
             .lines
@@ -411,6 +419,16 @@ impl Parser<'_, '_> {
         while cursor < end {
             if self.lines[cursor].trim().is_empty() {
                 cursor += 1;
+                continue;
+            }
+            if cursor == start
+                && start == 0
+                && !self.options.extension_enabled("yaml_metadata_block")
+                && self.lines[cursor].trim() == "---"
+                && let Some((table, next)) = self.parse_yaml_off_table_fallback(cursor, end)
+            {
+                blocks.push(Block::Table(Box::new(table)));
+                cursor = next;
                 continue;
             }
             if let Some((label, target)) = parse_link_definition(self.lines[cursor]) {
@@ -670,6 +688,19 @@ impl Parser<'_, '_> {
                 self.attach_table_caption(&mut table, &mut blocks);
                 blocks.push(Block::Table(Box::new(table)));
                 cursor = next;
+                continue;
+            }
+            if !self.options.extension_enabled("multiline_tables")
+                && let Some(bounds) = multiline_table_bounds(&self.lines, cursor, end)
+            {
+                let header = self.lines[cursor + 1..bounds.separator]
+                    .iter()
+                    .map(|line| line.trim())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let table = single_column_fallback_table(&[header.as_str()]);
+                blocks.push(Block::Table(Box::new(table)));
+                cursor = bounds.separator + 1;
                 continue;
             }
             if !self.options.extension_enabled("simple_tables")
@@ -1875,6 +1906,48 @@ fn grid_row(cells: Vec<String>) -> Row {
     }
 }
 
+fn single_column_fallback_table(lines: &[&str]) -> Table {
+    let body_rows = lines
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| Row {
+            attr: Attr::empty(),
+            cells: vec![Cell {
+                attr: Attr::empty(),
+                alignment: Alignment::Default,
+                row_span: 1,
+                column_span: 1,
+                blocks: vec![Block::Plain(plain_inlines(line.trim()))],
+            }],
+        })
+        .collect();
+    Table {
+        attr: Attr::empty(),
+        caption: Caption {
+            short: None,
+            long: Vec::new(),
+        },
+        columns: vec![ColumnSpec {
+            alignment: Alignment::Default,
+            width: None,
+        }],
+        head: TableHead {
+            attr: Attr::empty(),
+            rows: Vec::new(),
+        },
+        bodies: vec![TableBody {
+            attr: Attr::empty(),
+            row_head_columns: 0,
+            intermediate_head: Vec::new(),
+            body_rows,
+        }],
+        foot: TableFoot {
+            attr: Attr::empty(),
+            rows: Vec::new(),
+        },
+    }
+}
+
 fn table_cells(line: &str) -> Option<Vec<String>> {
     let trimmed = line.trim();
     if !trimmed.contains('|') {
@@ -2698,8 +2771,8 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            parsed.document.blocks.first(),
-            Some(Block::HorizontalRule)
+            parsed.document.blocks.as_slice(),
+            [Block::Table(_), Block::Header(2, _, _)]
         ));
 
         let options = MarkdownOptions::default()
