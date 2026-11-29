@@ -10,5 +10,4 @@ name = "folioforge"
 path = "src/main.rs"
 
 [dependencies]
-folio-core = { path = "../folio-core", version = "0.1.0" }
 folio-formats = { path = "../folio-formats", version = "0.1.0" }
