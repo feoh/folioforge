@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Generate frozen Folioforge workloads and collect reference/candidate samples."""
+from __future__ import annotations
+
+import hashlib
+import html.parser
+import json
+import math
+import os
+import platform
+import random
+import shutil
+import struct
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+from statistics import median
+from typing import Any
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+import cyclopts
+
+app = cyclopts.App()
+ROOT = Path(__file__).resolve().parents[1]
+PINNED_VERSION = "3.14"
+PINNED_ARCHIVE_SHA256 = "c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8"
+SIZES = {"1mib": 1 << 20, "10mib": 10 << 20}
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def run_checked(command: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+    subprocess.run(command, cwd=cwd, env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def tree_bytes(path: Path) -> int:
+    if path.is_file():
+        return path.stat().st_size
+    return sum(file.stat().st_size for file in path.rglob("*") if file.is_file())
+
+
+def exact_pad(text: str, size: int) -> str:
+    data = text.encode("utf-8")
+    if len(data) > size:
+        raise ValueError(f"workload core ({len(data)} bytes) exceeds target {size}")
+    remaining = size - len(data)
+    if remaining:
+        unit = "Reproducible benchmark prose uses ordinary lexical words. "
+        padding = (unit * (remaining // len(unit) + 1)).encode("ascii")[:remaining]
+        data += padding
+    assert len(data) == size
+    return data.decode("utf-8")
+
+
+def png_chunk(kind: bytes, payload: bytes) -> bytes:
+    body = kind + payload
+    return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+
+def make_png(path: Path) -> None:
+    width = height = 512
+    rng = random.Random(314159)
+    raw = b"".join(b"\0" + rng.randbytes(width * 3) for _ in range(height))
+    png = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">2I5B", width, height, 8, 2, 0, 0, 0))
+    png += png_chunk(b"IDAT", zlib.compress(raw, level=6)) + png_chunk(b"IEND", b"")
+    path.write_bytes(png)
+
+
+def normalize_docx(path: Path) -> None:
+    """Remove wall-clock and ZIP timestamps from the generated synthetic DOCX."""
+    temporary = path.with_suffix(".normalized.docx")
+    with ZipFile(path) as source, ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=9) as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == "docProps/core.xml":
+                import re
+                for name in (b"created", b"modified"):
+                    data = re.sub(rb"(<dcterms:" + name + rb"\b[^>]*>).*?(</dcterms:" + name + rb">)", rb"\g<1>2000-01-01T00:00:00Z\g<2>", data)
+            info = ZipInfo(item.filename, date_time=(2000, 1, 1, 0, 0, 0))
+            info.compress_type = ZIP_DEFLATED
+            info.external_attr = item.external_attr
+            info.create_system = item.create_system
+            target.writestr(info, data, compress_type=ZIP_DEFLATED, compresslevel=9)
+    temporary.replace(path)
+
+
+def markdown_core(image_name: str) -> str:
+    return f"""---
+title: Folioforge reproducible workload
+---
+
+# Workload overview {{#overview}}
+
+A stable semantic sentinel for Pandoc conversion: `FOLIOFORGE-SEMANTIC-SENTINEL`.
+
+![Repeated media fixture]({image_name})
+
+## Nested structures
+
+> A quoted passage containing a nested list:
+>
+> - first item
+>   - nested item with **strong** and *emphasized* text
+> - second item
+
+1. ordered item
+2. second ordered item
+
+| Key | Description |
+|:----|:------------|
+| α   | Unicode table content |
+| β   | Repeated media and nesting |
+
+A citation probe [@fixture-reference, p. 7] and a footnote[^fixture].
+
+[^fixture]: Nested workload footnote text.
+
+![Repeated media fixture again]({image_name})
+"""
+
+
+def normalize_html_size(source: bytes, size: int) -> bytes:
+    if len(source) > size:
+        raise ValueError(f"rendered HTML ({len(source)} bytes) exceeds target {size}")
+    remain = size - len(source)
+    if not remain:
+        return source
+    prefix, suffix = b"<p>", b"</p>"
+    available = remain - len(prefix) - len(suffix)
+    if available < 0:
+        return source + b" " * remain
+    unit = b"HTML benchmark prose keeps ordinary text nodes and spaces. "
+    filler = (unit * (available // len(unit) + 1))[:available]
+    return source + prefix + filler + suffix
+
+
+class Structure(html.parser.HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: list[str] = []
+        self.text_parts: list[str] = []
+        self.images: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append(tag)
+        if tag == "img":
+            self.images.extend(value or "" for name, value in attrs if name == "src")
+
+    def handle_data(self, data: str) -> None:
+        self.text_parts.append(data)
+
+
+@app.command
+
+def generate(
+    reference: Path,
+    archive: Path,
+    fixtures: Path = ROOT / "benchmarks" / "fixtures" / "generated",
+) -> None:
+    """Generate and semantically validate fixtures using checksum-pinned Pandoc 3.14."""
+    if not sys.platform.startswith("linux"):
+        raise SystemExit("the frozen baseline runner currently requires Linux (wait4/rusage semantics)")
+    if sha256(archive) != PINNED_ARCHIVE_SHA256:
+        raise SystemExit("reference archive SHA-256 does not match the frozen 3.14 pin")
+    version = subprocess.run([str(reference), "--version"], check=True, text=True, capture_output=True).stdout.splitlines()[0]
+    if version != f"pandoc {PINNED_VERSION}":
+        raise SystemExit(f"expected pandoc {PINNED_VERSION}, got {version!r}")
+    fixtures.mkdir(parents=True, exist_ok=True)
+    media = fixtures / "media.png"
+    make_png(media)
+    manifest: dict[str, Any] = {
+        "schema_version": 1,
+        "reference": {"version": PINNED_VERSION, "archive_sha256": PINNED_ARCHIVE_SHA256, "archive_bytes": archive.stat().st_size,
+                      "binary_sha256": sha256(reference), "binary_bytes": reference.stat().st_size,
+                      "distribution_bytes": tree_bytes(reference.parent.parent)},
+        "cases": [],
+        "generator": "bin/benchmark generate",
+    }
+    env = {**os.environ, "HOME": str(fixtures / ".home"), "XDG_DATA_HOME": str(fixtures / ".xdg"), "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "UTC"}
+    Path(env["HOME"]).mkdir(exist_ok=True)
+    Path(env["XDG_DATA_HOME"]).mkdir(exist_ok=True)
+    for label, target in SIZES.items():
+        md = fixtures / f"markdown-{label}.md"
+        md.write_bytes(exact_pad(markdown_core(media.name), target).encode("utf-8"))
+        html_path = fixtures / f"html-{label}.html"
+        core_md = fixtures / f"html-core-{label}.md"
+        core_md.write_text(markdown_core(media.name), encoding="utf-8")
+        html_core = subprocess.run([str(reference), "--from=markdown", "--to=html", "--resource-path=.", str(core_md)], cwd=fixtures, env=env, check=True, capture_output=True).stdout
+        html_path.write_bytes(normalize_html_size(html_core, target))
+        docx = fixtures / f"docx-{label}.docx"
+        run_checked([str(reference), "--from=markdown", "--to=docx", "--resource-path=.", str(md), "-o", str(docx)], fixtures, env)
+        normalize_docx(docx)
+        json_path = fixtures / f"json-{label}.json"
+        run_checked([str(reference), "--from=markdown", "--to=json", "--resource-path=.", str(md), "-o", str(json_path)], fixtures, env)
+
+        html_test = subprocess.run([str(reference), "--from=markdown", "--to=html", "--resource-path=.", str(md)], cwd=fixtures, env=env, check=True, capture_output=True).stdout
+        parser = Structure()
+        parser.feed(html_test.decode("utf-8"))
+        assert "table" in parser.tags and "blockquote" in parser.tags and "img" in parser.tags
+        assert "FOLIOFORGE-SEMANTIC-SENTINEL" in "".join(parser.text_parts)
+        md_test = subprocess.run([str(reference), "--from=html", "--to=markdown", "--resource-path=.", str(html_path)], cwd=fixtures, env=env, check=True, capture_output=True).stdout.decode("utf-8")
+        assert "FOLIOFORGE-SEMANTIC-SENTINEL" in md_test and "Nested structures" in md_test
+        docx_json = subprocess.run([str(reference), "--from=docx", "--to=json", "--resource-path=.", str(docx)], cwd=fixtures, env=env, check=True, capture_output=True).stdout
+        decoded = json.loads(docx_json)
+        assert decoded["pandoc-api-version"] == [1, 23, 1, 2] and decoded["blocks"]
+        assert "FOLIOFORGE-SEMANTIC-SENTINEL" in json.dumps(decoded, ensure_ascii=False)
+        with ZipFile(docx) as word:
+            assert any(name.startswith("word/media/") for name in word.namelist())
+        epub_check = fixtures / f"validate-epub-{label}.epub"
+        run_checked([str(reference), "--from=json", "--to=epub", "--resource-path=.", str(json_path), "-o", str(epub_check)], fixtures, env)
+        with ZipFile(epub_check) as epub:
+            names = epub.namelist()
+            assert epub.testzip() is None and "mimetype" in names
+            assert any(name.endswith(".xhtml") for name in names)
+            assert any(name.lower().endswith(".png") for name in names)
+            xhtml = b"".join(epub.read(name) for name in names if name.endswith(".xhtml"))
+            assert b"FOLIOFORGE-SEMANTIC-SENTINEL" in xhtml
+        epub_check.unlink()
+        for route, inp, outfmt, input_path in [
+            ("markdown-html", "markdown", "html", md),
+            ("html-markdown", "html", "markdown", html_path),
+            ("docx-json", "docx", "json", docx),
+            ("json-epub", "json", "epub", json_path),
+        ]:
+            manifest["cases"].append({
+                "id": f"{route}-{label}", "route": route, "size_label": label,
+                "logical_bytes": target, "input_format": inp, "output_format": outfmt,
+                "input": input_path.name, "input_bytes": input_path.stat().st_size,
+                "input_sha256": sha256(input_path), "resource": media.name,
+                "resource_bytes": media.stat().st_size, "resource_sha256": sha256(media), "semantic_validation": "passed",
+            })
+        core_md.unlink()
+    manifest["media"] = {"file": media.name, "bytes": media.stat().st_size, "sha256": sha256(media)}
+    (fixtures.parent.parent / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"generated and validated {len(manifest['cases'])} workloads at {fixtures}")
+
+
+def host_metadata() -> dict[str, Any]:
+    cpu_model = "unknown"
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        for line in cpuinfo.read_text(errors="replace").splitlines():
+            if line.startswith("model name"):
+                cpu_model = line.partition(":")[2].strip()
+                break
+    affinity = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None
+    rustc = subprocess.run(["rustc", "--version"], text=True, capture_output=True).stdout.strip()
+    return {"platform": platform.platform(), "uname": list(platform.uname()), "cpu_model": cpu_model,
+            "logical_cpu_count": os.cpu_count(), "cpu_affinity": affinity, "python": sys.version, "rustc": rustc,
+            "locale": "C.UTF-8", "timezone": "UTC", "cache_policy": "OS page cache not flushed; warmups are excluded"}
+
+
+def measure(command: list[str], cwd: Path, env: dict[str, str], output: Path, stderr_path: Path) -> dict[str, Any]:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    start = time.perf_counter_ns()
+    with output.open("wb") as stdout, stderr_path.open("wb") as stderr:
+        process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stdout, stderr=stderr, close_fds=True)
+        _, status, usage = os.wait4(process.pid, 0)
+        process.returncode = os.waitstatus_to_exitcode(status)
+    elapsed = time.perf_counter_ns() - start
+    if process.returncode != 0:
+        message = stderr_path.read_text(errors="replace")
+        raise RuntimeError(f"command failed ({process.returncode}): {command!r}\n{message}")
+    maxrss = usage.ru_maxrss
+    return {"elapsed_ns": elapsed, "user_cpu_seconds": usage.ru_utime, "system_cpu_seconds": usage.ru_stime,
+            "max_rss_bytes": maxrss * 1024, "output_bytes": output.stat().st_size,
+            "command": command, "stderr_bytes": stderr_path.stat().st_size}
+
+
+@app.command
+
+def run(
+    reference: Path,
+    fixtures: Path = ROOT / "benchmarks" / "fixtures" / "generated",
+    manifest: Path = ROOT / "benchmarks" / "manifest.json",
+    results: Path = ROOT / "benchmarks" / "results",
+    candidate: Path | None = None,
+    candidate_data: Path | None = None,
+    samples: int = 10,
+    warmups: int = 2,
+) -> None:
+    """Collect warmup-separated raw samples for the pinned reference and optional candidate."""
+    if not sys.platform.startswith("linux"):
+        raise SystemExit("the frozen baseline runner currently requires Linux (wait4/rusage semantics)")
+    if samples < 10 or warmups < 1:
+        raise SystemExit("use at least 10 measured samples and one warmup")
+    manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+    if sha256(reference) != manifest_data["reference"]["binary_sha256"]:
+        raise SystemExit("reference binary hash differs from the fixture manifest")
+    for case in manifest_data["cases"]:
+        path = fixtures / case["input"]
+        if sha256(path) != case["input_sha256"]:
+            raise SystemExit(f"fixture hash mismatch: {path}")
+        if sha256(fixtures / case["resource"]) != case["resource_sha256"]:
+            raise SystemExit(f"resource fixture hash mismatch: {fixtures / case['resource']}")
+    results.mkdir(parents=True, exist_ok=True)
+    if fixtures.stat().st_dev != results.stat().st_dev:
+        raise SystemExit("fixture inputs and measured outputs must be on the same filesystem")
+    home = results / "isolated-home"
+    xdg = results / "isolated-xdg"
+    home.mkdir(exist_ok=True)
+    xdg.mkdir(exist_ok=True)
+    env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(xdg), "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "UTC"}
+    implementations = {"reference": str(reference.resolve())}
+    if candidate is not None:
+        implementations["candidate"] = str(candidate.resolve())
+    raw: list[dict[str, Any]] = []
+    total_rounds = warmups + samples
+    for round_index in range(total_rounds):
+        ids = ["startup"] + [case["id"] for case in manifest_data["cases"]]
+        if round_index % 2:
+            ids.reverse()
+        for case_id in ids:
+            if case_id == "startup":
+                case = {"id": "startup", "input": None, "input_format": None, "output_format": None, "input_bytes": 0}
+            else:
+                case = next(row for row in manifest_data["cases"] if row["id"] == case_id)
+            impl_order = list(implementations)
+            if candidate is not None and round_index % 2:
+                impl_order.reverse()
+            for impl in impl_order:
+                binary = implementations[impl]
+                output = results / impl / "current-output"
+                err = results / impl / "current-stderr"
+                if case_id == "startup":
+                    command = [binary, "--version"]
+                else:
+                    command = [binary, f"--from={case['input_format']}", f"--to={case['output_format']}", f"--resource-path={fixtures}", str(fixtures / case["input"]), "-o", str(output)]
+                sample = measure(command, fixtures, env, output, err)
+                if round_index >= warmups:
+                    raw.append({"round": round_index - warmups, "case": case_id, "implementation": impl,
+                                "input_bytes": case["input_bytes"], **sample})
+    summaries: list[dict[str, Any]] = []
+    for case_id in ["startup"] + [case["id"] for case in manifest_data["cases"]]:
+        for impl in implementations:
+            rows = [row for row in raw if row["case"] == case_id and row["implementation"] == impl]
+            times = [row["elapsed_ns"] for row in rows]
+            rss = [row["max_rss_bytes"] for row in rows]
+            quartiles = __import__("statistics").quantiles(times, n=4, method="inclusive") if len(times) >= 2 else []
+            summaries.append({"case": case_id, "implementation": impl, "samples": len(rows),
+                              "median_elapsed_ns": median(times) if times else None,
+                              "p25_elapsed_ns": quartiles[0] if quartiles else None,
+                              "p75_elapsed_ns": quartiles[2] if quartiles else None,
+                              "min_elapsed_ns": min(times) if times else None,
+                              "max_elapsed_ns": max(times) if times else None,
+                              "median_max_rss_bytes": median(rss) if rss else None,
+                              "median_input_bytes_per_second": (rows[0]["input_bytes"] * 1e9 / median(times)) if times and rows[0]["input_bytes"] else None})
+    comparisons = {"native_throughput_geomean_ratio": None, "worst_large_native_rss_ratio": None,
+                   "note": "null means unmeasured; it is not zero"}
+    if candidate is not None:
+        by_pair = {(row["case"], row["implementation"]): row for row in summaries}
+        speeds: list[float] = []
+        large_rss_ratios: list[float] = []
+        for case in manifest_data["cases"]:
+            name = case["id"]
+            ref = by_pair[(name, "reference")]
+            cand = by_pair[(name, "candidate")]
+            if ref["median_input_bytes_per_second"] and cand["median_input_bytes_per_second"]:
+                ratio = cand["median_input_bytes_per_second"] / ref["median_input_bytes_per_second"]
+                speeds.append(ratio)
+                ref["candidate_throughput_ratio"] = ratio
+                cand["candidate_throughput_ratio"] = ratio
+            if case["size_label"] == "10mib" and ref["median_max_rss_bytes"]:
+                ratio = cand["median_max_rss_bytes"] / ref["median_max_rss_bytes"]
+                large_rss_ratios.append(ratio)
+                ref["candidate_rss_ratio"] = ratio
+                cand["candidate_rss_ratio"] = ratio
+        comparisons["native_throughput_geomean_ratio"] = math.exp(sum(math.log(value) for value in speeds) / len(speeds)) if speeds else None
+        comparisons["worst_large_native_rss_ratio"] = max(large_rss_ratios) if large_rss_ratios else None
+    artifact = {
+        "schema_version": 1,
+        "reference_only_baseline": candidate is None,
+        "candidate_status": "unmeasured" if candidate is None else "measured",
+        "target_thresholds": {"throughput_geomean_speedup": 2.0, "worst_large_native_rss_ratio_max": 0.60},
+        "comparison": comparisons,
+        "host": host_metadata(),
+        "reference": {"binary": str(reference.resolve()), "binary_sha256": sha256(reference), "binary_bytes": reference.stat().st_size,
+                      "distribution_bytes": tree_bytes(reference.resolve().parent.parent), "version": PINNED_VERSION,
+                      "archive_sha256": manifest_data["reference"]["archive_sha256"],
+                      "archive_bytes": manifest_data["reference"]["archive_bytes"]},
+        "candidate": None if candidate is None else {"binary": str(candidate.resolve()), "binary_sha256": sha256(candidate),
+                      "binary_bytes": candidate.stat().st_size,
+                      "distribution_bytes": tree_bytes(candidate_data) if candidate_data is not None else candidate.stat().st_size,
+                      "distribution_root": str(candidate_data.resolve()) if candidate_data is not None else None,
+                      "size_note": "candidate_data absent: reporting executable bytes only" if candidate_data is None else "includes provided required-data/install tree"},
+        "external_pdf": "excluded; engine-dependent and measured separately when available",
+        "settings": {"samples": samples, "warmups": warmups, "alternating_round_order": True,
+                     "input_output_storage": "same local filesystem", "fonts_data": "isolated HOME/XDG; pinned distribution defaults",
+                     "parallelism": "no explicit thread override; same host defaults", "rss_method": "wait4 ru_maxrss (Linux)"},
+        "cases": manifest_data["cases"], "summaries": summaries, "raw_samples": raw,
+    }
+    results_file = results / "baseline.json"
+    results_file.write_text(json.dumps(artifact, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"wrote {len(raw)} measured samples to {results_file}")
+    if candidate is None:
+        print("candidate: unmeasured (not reported as zero)")
+
+
+if __name__ == "__main__":
+    app()

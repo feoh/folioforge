@@ -1,0 +1,13 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {
+    "enabled": {"t": "MetaBool", "c": true},
+    "labels": {"t": "MetaList", "c": [
+      {"t": "MetaInlines", "c": [{"t": "Str", "c": "alpha"}]},
+      {"t": "MetaInlines", "c": [{"t": "Str", "c": "beta"}]}
+    ]}
+  },
+  "blocks": [
+    {"t": "DefinitionList", "c": [[[{"t": "Str", "c": "Term"}], [[{"t": "Plain", "c": [{"t": "Str", "c": "definition"}]}]]]]}
+  ]
+}

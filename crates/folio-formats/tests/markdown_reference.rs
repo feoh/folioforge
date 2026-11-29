@@ -1,0 +1,262 @@
+use folio_formats::json;
+use folio_formats::markdown::{MarkdownOptions, parse};
+use serde_json::Value;
+
+fn first_diff(actual: &Value, expected: &Value, path: &str) -> Option<String> {
+    if actual == expected {
+        return None;
+    }
+    match (actual, expected) {
+        (Value::Object(actual), Value::Object(expected)) => {
+            for key in actual.keys().chain(expected.keys()) {
+                let child = format!("{path}/{key}");
+                match (actual.get(key), expected.get(key)) {
+                    (Some(actual), Some(expected)) => {
+                        if let Some(diff) = first_diff(actual, expected, &child) {
+                            return Some(diff);
+                        }
+                    }
+                    _ => return Some(format!("{child}: key presence differs")),
+                }
+            }
+            None
+        }
+        (Value::Array(actual), Value::Array(expected)) => {
+            if actual.len() != expected.len() {
+                return Some(format!(
+                    "{path}: lengths {} != {}",
+                    actual.len(),
+                    expected.len()
+                ));
+            }
+            for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+                if let Some(diff) = first_diff(actual, expected, &format!("{path}/{index}")) {
+                    return Some(diff);
+                }
+            }
+            None
+        }
+        _ => Some(format!("{path}: {actual} != {expected}")),
+    }
+}
+
+#[test]
+fn multiline_table_matches_the_pandoc_3_14_reference_fixture() {
+    let source = concat!(
+        "--------------------\n",
+        "  One   Two\n",
+        "  Head  More\n",
+        "------- -------\n",
+        "  a     b\n",
+        "\n",
+        "  c     d\n",
+        "--------------------\n",
+        "\n",
+        "Table: Caption\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-multiline-table.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn grid_table_matches_the_pandoc_3_14_reference_fixture() {
+    let source = concat!(
+        "+---------------+-------+\n",
+        "| Fruit         | Price |\n",
+        "+===============+=======+\n",
+        "| Apple         | 2     |\n",
+        "+---------------+-------+\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-grid-table.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn simple_table_matches_the_pandoc_3_14_reference_fixture() {
+    let source = concat!(
+        "  Right   Left   Centered   Default\n",
+        "-------  ------ ---------- -------\n",
+        "    12      12         12        12\n",
+        "   123     123        123       123\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-simple-table.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn yaml_metadata_and_definition_list_match_the_pandoc_3_14_reference_fixture() {
+    let source = concat!(
+        "---\n",
+        "enabled: true\n",
+        "labels:\n",
+        "  - alpha\n",
+        "  - beta\n",
+        "---\n",
+        "Term\n",
+        ": definition\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-metadata-definition.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn native_div_and_table_caption_match_the_pandoc_3_14_reference_fixture() {
+    let source = concat!(
+        "<div class=\"box\">\n",
+        "inside\n",
+        "</div>\n",
+        "\n",
+        ": Caption text {#table}\n",
+        "\n",
+        "| A |\n",
+        "|---|\n",
+        "| x |\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-div-caption.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn nested_multiline_table_matches_the_pandoc_3_14_reference_fixture() {
+    let source = concat!(
+        "- table\n",
+        "\n",
+        "  --------------------\n",
+        "    A   B\n",
+        "  --- ---\n",
+        "    a   b\n",
+        "  --------------------\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-nested-multiline-table.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn metadata_indented_code_line_blocks_and_raw_tex_match_reference_fixture() {
+    let source = concat!(
+        "% Title\n",
+        "% Author\n",
+        "% Date\n",
+        "\n",
+        "    indented\n",
+        "    code\n",
+        "\n",
+        "| line\n",
+        "| block\n",
+        "\n",
+        "<div>\n",
+        "raw\n",
+        "</div>\n",
+        "\n",
+        "\\begin{verbatim}\n",
+        "raw tex\n",
+        "\\end{verbatim}\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-metadata-code-line-raw.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn core_blocks_match_the_pandoc_3_14_reference_fixture() {
+    let source = concat!(
+        "---\n",
+        "title: Example\n",
+        "---\n",
+        "# Heading {#intro .lead}\n",
+        "\n",
+        "```rust {.checked #code}\n",
+        "fn main() {}\n",
+        "```\n",
+        "\n",
+        "> quote\n",
+        ">\n",
+        "> - outer\n",
+        ">   - inner\n",
+        "\n",
+        "| A | B |\n",
+        "|:--|--:|\n",
+        "| left | right |\n",
+    );
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-block-basics.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}

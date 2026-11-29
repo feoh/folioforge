@@ -1,0 +1,29 @@
+# Differential conformance runner
+
+The `xtask` command is test infrastructure. It may launch the checksum-verified Pandoc reference; Folioforge conversion itself never invokes Pandoc, a shell, engines, or a network service.
+
+Build both executables and run a registered route from the repository root:
+
+```sh
+cargo build --locked --offline -p folio-cli -p xtask
+cargo run --locked --offline -p xtask -- compat reader json \
+  --pandoc /path/to/pandoc-3.14/bin/pandoc \
+  --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
+cargo run --locked --offline -p xtask -- compat writer json \
+  --pandoc /path/to/pandoc-3.14/bin/pandoc \
+  --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
+cargo run --locked --offline -p xtask -- compat pair json json \
+  --pandoc /path/to/pandoc-3.14/bin/pandoc \
+  --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
+cargo run --locked --offline -p xtask -- compat matrix \
+  --pandoc /path/to/pandoc-3.14/bin/pandoc \
+  --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
+```
+
+The archive must match `manifest.json`'s Linux amd64 SHA-256 and the executable must report exactly `pandoc 3.14`. An optional `--folioforge /absolute/path/to/folioforge` selects a non-default candidate; otherwise the runner uses `target/debug/folioforge`. The reference process has an isolated temporary `HOME`/`XDG_DATA_HOME`, `C.UTF-8`, UTC and a PATH containing only the reference binary directory; `PANDOC_DATA_DIR` points to an isolated empty directory inside that temporary home, so caller-installed templates/data cannot affect the run; the reference's built-in defaults remain the pinned executable's embedded data. The candidate receives the same locale/timezone and isolated home but an empty PATH, so it cannot find the reference by accident. Inputs run from their fixture directory. No expected files are updated or written by the runner.
+
+`conformance-cases.json` records case IDs, feature IDs, source/document fixture paths, compare kind, expected exit/error/warning behavior, and named normalization exceptions. `matrix` intersects those cases with the candidate's live `--list-input-formats` and `--list-output-formats`; it does not infer support from the pinned inventory. Empty selection is an error, never a fallback adapter.
+
+Comparison is loss-sensitive: JSON object key order is ignored as JSON semantics, but arrays, table cells, attributes, references and every value are preserved and compared with a JSON-pointer diff. Text output is byte-exact. HTML/XML are parsed into ordered trees and only attribute order is sorted. ZIP comparison ignores central-directory ordering and archive timestamps/compression fields, but compares every member name and payload (XML payloads structurally, all other bytes exactly), so omitted media is reported. PDF comparison extracts text with `pdftotext -layout` and compares all remaining `pdfinfo` fields, including page count and size; only the listed PDF metadata fields are ignored. For a PDF case, pass `--pdf-engine /absolute/path/to/engine` and `--pdf-tools-dir /directory/with/pdftotext-and-pdfinfo`. The runner requires those files and records their SHA-256 hashes; the engine and inspection-tool directories are the only additions to the isolated conversion PATH. Engine-dependent failures are not silently treated as passing.
+
+The current case intentionally covers the complete modeled pandoc-types 1.23.1.2 JSON constructor fixture. Other formats appear in `matrix` only after both the case fixture and live adapter registration exist. Unit tests plant a deleted sentinel, reordered table cells, a wrong output dialect and a missing named media asset; each produces a readable failure, while identical JSON succeeds.

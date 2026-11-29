@@ -1,0 +1,2728 @@
+//! Pandoc-flavored Markdown block reader. Inline syntax is deliberately delegated
+//! to the separate inline-parser module; this parser preserves plain text while
+//! identifying block structure and retaining deferred reference definitions.
+use folio_core::model::{
+    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
+    ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
+};
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+
+const DEFAULT_MAX_DEPTH: usize = 512;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MarkdownError {
+    pub line: usize,
+    pub message: String,
+}
+impl fmt::Display for MarkdownError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.line == 0 {
+            f.write_str(&self.message)
+        } else {
+            write!(f, "line {}: {}", self.line, self.message)
+        }
+    }
+}
+impl std::error::Error for MarkdownError {}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkDefinition {
+    pub label: String,
+    pub target: folio_core::model::Target,
+    pub line: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FootnoteDefinition {
+    pub label: String,
+    pub blocks: Vec<Block>,
+    pub line: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DeferredDefinitions {
+    pub links: BTreeMap<String, LinkDefinition>,
+    pub footnotes: BTreeMap<String, FootnoteDefinition>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParsedMarkdown {
+    pub document: Document,
+    pub deferred: DeferredDefinitions,
+    pub warnings: Vec<MarkdownWarning>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MarkdownWarning {
+    pub line: usize,
+    pub message: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct MarkdownOptions {
+    extensions: HashMap<String, bool>,
+    pub max_depth: usize,
+    /// Pandoc's default reader line width, used by grid-table column widths.
+    pub columns: usize,
+}
+
+impl Default for MarkdownOptions {
+    fn default() -> Self {
+        let mut extensions = HashMap::new();
+        // Pandoc 3.14's built-in `markdown` reader extension profile, copied
+        // from compat/3.14/manifest.json. Inline-only entries are retained so
+        // ordered command-line overrides can be shared with the inline reader.
+        for (name, enabled) in [
+            ("abbreviations", false),
+            ("alerts", false),
+            ("all_symbols_escapable", true),
+            ("angle_brackets_escapable", false),
+            ("ascii_identifiers", false),
+            ("auto_identifiers", true),
+            ("autolink_bare_uris", false),
+            ("backtick_code_blocks", true),
+            ("blank_before_blockquote", true),
+            ("blank_before_header", true),
+            ("bracketed_spans", true),
+            ("citations", true),
+            ("definition_lists", true),
+            ("east_asian_line_breaks", false),
+            ("emoji", false),
+            ("escaped_line_breaks", true),
+            ("example_lists", true),
+            ("fancy_lists", true),
+            ("fenced_code_attributes", true),
+            ("fenced_code_blocks", true),
+            ("fenced_divs", true),
+            ("footnotes", true),
+            ("four_space_rule", false),
+            ("gfm_auto_identifiers", false),
+            ("grid_tables", true),
+            ("gutenberg", false),
+            ("hard_line_breaks", false),
+            ("header_attributes", true),
+            ("table_attributes", true),
+            ("ignore_line_breaks", false),
+            ("implicit_figures", true),
+            ("implicit_header_references", true),
+            ("inline_code_attributes", true),
+            ("inline_notes", true),
+            ("intraword_underscores", true),
+            ("latex_macros", true),
+            ("line_blocks", true),
+            ("link_attributes", true),
+            ("lists_without_preceding_blankline", false),
+            ("literate_haskell", false),
+            ("mark", false),
+            ("markdown_attribute", false),
+            ("markdown_in_html_blocks", true),
+            ("mmd_header_identifiers", false),
+            ("mmd_link_attributes", false),
+            ("mmd_title_block", false),
+            ("multiline_tables", true),
+            ("native_divs", true),
+            ("native_spans", true),
+            ("old_dashes", false),
+            ("pandoc_title_block", true),
+            ("pipe_tables", true),
+            ("raw_attribute", true),
+            ("raw_html", true),
+            ("raw_tex", true),
+            ("rebase_relative_paths", false),
+            ("short_subsuperscripts", false),
+            ("shortcut_reference_links", true),
+            ("simple_tables", true),
+            ("smart", true),
+            ("space_in_atx_header", true),
+            ("spaced_reference_links", false),
+            ("startnum", true),
+            ("strikeout", true),
+            ("subscript", true),
+            ("superscript", true),
+            ("task_lists", true),
+            ("table_captions", true),
+            ("tex_math_dollars", true),
+            ("tex_math_double_backslash", false),
+            ("tex_math_single_backslash", false),
+            ("wikilinks_title_after_pipe", false),
+            ("wikilinks_title_before_pipe", false),
+            ("yaml_metadata_block", true),
+        ] {
+            extensions.insert(name.to_owned(), enabled);
+        }
+        Self {
+            extensions,
+            max_depth: DEFAULT_MAX_DEPTH,
+            columns: 72,
+        }
+    }
+}
+
+impl MarkdownOptions {
+    /// Apply Pandoc-style ordered `+extension` / `-extension` overrides.
+    pub fn apply_overrides(
+        mut self,
+        overrides: &[crate::registry::ExtensionOverride],
+    ) -> Result<Self, MarkdownError> {
+        for override_ in overrides {
+            let Some(enabled) = self.extensions.get_mut(&override_.name) else {
+                return Err(MarkdownError {
+                    line: 0,
+                    message: format!("unknown Markdown extension {:?}", override_.name),
+                });
+            };
+            *enabled = override_.enabled;
+        }
+        Ok(self)
+    }
+
+    pub fn extension_enabled(&self, name: &str) -> bool {
+        self.extensions.get(name).copied().unwrap_or(false)
+    }
+
+    pub fn set_extension(&mut self, name: &str, enabled: bool) -> Result<(), MarkdownError> {
+        let Some(value) = self.extensions.get_mut(name) else {
+            return Err(MarkdownError {
+                line: 0,
+                message: format!("unknown Markdown extension {name:?}"),
+            });
+        };
+        *value = enabled;
+        Ok(())
+    }
+}
+
+pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, MarkdownError> {
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let lines: Vec<&str> = source.lines().collect();
+    let mut parser = Parser {
+        lines,
+        options,
+        deferred: DeferredDefinitions::default(),
+        metadata: BTreeMap::new(),
+        warnings: Vec::new(),
+        used_identifiers: HashMap::new(),
+    };
+    let mut start = 0;
+    if options.extension_enabled("yaml_metadata_block")
+        && parser
+            .lines
+            .first()
+            .is_some_and(|line| line.trim() == "---")
+    {
+        start = parser.parse_yaml_metadata()?;
+    }
+    if options.extension_enabled("pandoc_title_block") {
+        start = parser.parse_pandoc_title_block(start);
+    }
+    let blocks = parser.parse_blocks(start, parser.lines.len(), 0, false)?;
+    let mut document = Document::empty();
+    document.api_version = vec![1, 23, 1, 2];
+    document.metadata = parser.metadata;
+    document.blocks = blocks;
+    Ok(ParsedMarkdown {
+        document,
+        deferred: parser.deferred,
+        warnings: parser.warnings,
+    })
+}
+
+struct Parser<'a, 'o> {
+    lines: Vec<&'a str>,
+    options: &'o MarkdownOptions,
+    deferred: DeferredDefinitions,
+    metadata: BTreeMap<String, MetaValue>,
+    warnings: Vec<MarkdownWarning>,
+    used_identifiers: HashMap<String, usize>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ListMarker {
+    indent: usize,
+    ordered: bool,
+    start: i64,
+    style: ListNumberStyle,
+    delimiter: ListNumberDelimiter,
+    marker_width: usize,
+}
+
+struct MultilineTableBounds {
+    separator: usize,
+    bottom: usize,
+    columns: Vec<(usize, usize)>,
+}
+
+impl Parser<'_, '_> {
+    fn assign_heading_identifier(&mut self, attr: &mut Attr, inlines: &[Inline]) {
+        if !attr.identifier.is_empty() {
+            *self
+                .used_identifiers
+                .entry(attr.identifier.clone())
+                .or_default() += 1;
+            return;
+        }
+        if !self.options.extension_enabled("auto_identifiers") {
+            return;
+        }
+        let label = inlines_to_string(inlines);
+        let mut base = String::new();
+        let mut pending_dash = false;
+        for ch in label.chars() {
+            if ch.is_alphanumeric() || ch == '_' {
+                if pending_dash && !base.is_empty() {
+                    base.push('-');
+                }
+                base.extend(ch.to_lowercase());
+                pending_dash = false;
+            } else if ch.is_whitespace() || ch == '-' {
+                pending_dash = true;
+            }
+        }
+        if base.is_empty() {
+            return;
+        }
+        let occurrence = self.used_identifiers.entry(base.clone()).or_default();
+        attr.identifier = if *occurrence == 0 {
+            base.clone()
+        } else {
+            format!("{base}-{}", *occurrence)
+        };
+        *occurrence += 1;
+    }
+
+    fn parse_pandoc_title_block(&mut self, start: usize) -> usize {
+        if !self
+            .lines
+            .get(start)
+            .is_some_and(|line| line.starts_with("% "))
+        {
+            return start;
+        }
+        let mut cursor = start;
+        let mut fields = Vec::new();
+        while cursor < self.lines.len() && fields.len() < 3 {
+            let Some(value) = self.lines[cursor].strip_prefix("% ") else {
+                break;
+            };
+            fields.push(value.trim());
+            cursor += 1;
+        }
+        if let Some(title) = fields.first() {
+            self.metadata
+                .insert("title".into(), MetaValue::Inlines(plain_inlines(title)));
+        }
+        if let Some(authors) = fields.get(1) {
+            self.metadata.insert(
+                "author".into(),
+                MetaValue::List(
+                    authors
+                        .split(';')
+                        .map(|author| MetaValue::Inlines(plain_inlines(author.trim())))
+                        .collect(),
+                ),
+            );
+        }
+        if let Some(date) = fields.get(2) {
+            self.metadata
+                .insert("date".into(), MetaValue::Inlines(plain_inlines(date)));
+        }
+        cursor
+    }
+
+    fn parse_yaml_metadata(&mut self) -> Result<usize, MarkdownError> {
+        let mut end = 1;
+        while end < self.lines.len() && !matches!(self.lines[end].trim(), "---" | "...") {
+            let line = self.lines[end];
+            if line.trim().is_empty() || line.trim_start().starts_with('#') {
+                end += 1;
+                continue;
+            }
+            let Some((key, value)) = line.split_once(':') else {
+                return Err(MarkdownError {
+                    line: end + 1,
+                    message: "expected `key: value` in YAML metadata block".into(),
+                });
+            };
+            let key = key.trim();
+            if key.is_empty() {
+                return Err(MarkdownError {
+                    line: end + 1,
+                    message: "metadata key must not be empty".into(),
+                });
+            }
+            let scalar = value.trim();
+            if scalar.is_empty() {
+                let mut items = Vec::new();
+                let mut next = end + 1;
+                while next < self.lines.len() {
+                    let item = self.lines[next].trim();
+                    if item.is_empty() {
+                        next += 1;
+                        continue;
+                    }
+                    let Some(value) = item.strip_prefix("- ") else {
+                        break;
+                    };
+                    items.push(MetaValue::Inlines(plain_inlines(&yaml_scalar(
+                        value.trim(),
+                    ))));
+                    next += 1;
+                }
+                if !items.is_empty() || (next < self.lines.len() && self.lines[next].trim() == "-")
+                {
+                    self.metadata.insert(key.to_owned(), MetaValue::List(items));
+                    end = next;
+                    continue;
+                }
+            }
+            let parsed = match scalar {
+                "true" => MetaValue::Bool(true),
+                "false" => MetaValue::Bool(false),
+                _ => MetaValue::Inlines(plain_inlines(&yaml_scalar(scalar))),
+            };
+            self.metadata.insert(key.to_owned(), parsed);
+            end += 1;
+        }
+        if end == self.lines.len() {
+            return Err(MarkdownError {
+                line: 1,
+                message: "unterminated YAML metadata block".into(),
+            });
+        }
+        Ok(end + 1)
+    }
+
+    fn parse_blocks(
+        &mut self,
+        start: usize,
+        end: usize,
+        depth: usize,
+        tight_list_item: bool,
+    ) -> Result<Vec<Block>, MarkdownError> {
+        if depth > self.options.max_depth {
+            return Err(MarkdownError {
+                line: start.saturating_add(1),
+                message: format!("block nesting limit {} exceeded", self.options.max_depth),
+            });
+        }
+        let mut blocks = Vec::new();
+        let mut cursor = start;
+        while cursor < end {
+            if self.lines[cursor].trim().is_empty() {
+                cursor += 1;
+                continue;
+            }
+            if let Some((label, target)) = parse_link_definition(self.lines[cursor]) {
+                let line = cursor + 1;
+                let key = normalize_label(&label);
+                let warning_label = label.clone();
+                if self
+                    .deferred
+                    .links
+                    .insert(
+                        key.clone(),
+                        LinkDefinition {
+                            label,
+                            target,
+                            line,
+                        },
+                    )
+                    .is_some()
+                {
+                    self.warnings.push(MarkdownWarning {
+                        line,
+                        message: format!(
+                            "Duplicate link reference '[{warning_label}]' at line {line} column 1"
+                        ),
+                    });
+                }
+                cursor += 1;
+                continue;
+            }
+            if self.options.extension_enabled("footnotes")
+                && let Some((label, first)) = parse_footnote_definition(self.lines[cursor])
+            {
+                let line = cursor + 1;
+                cursor += 1;
+                let mut content = vec![first];
+                while cursor < end {
+                    let next = self.lines[cursor];
+                    if next.starts_with("    ") || next.starts_with('\t') {
+                        content.push(strip_indent(next));
+                        cursor += 1;
+                    } else if next.trim().is_empty()
+                        && cursor + 1 < end
+                        && (self.lines[cursor + 1].starts_with("    ")
+                            || self.lines[cursor + 1].starts_with('\t'))
+                    {
+                        content.push("");
+                        cursor += 1;
+                    } else {
+                        break;
+                    }
+                }
+                let blocks = self.parse_owned_lines(&content, depth + 1, false)?;
+                let key = normalize_label(&label);
+                let warning_label = label.clone();
+                if self
+                    .deferred
+                    .footnotes
+                    .insert(
+                        key.clone(),
+                        FootnoteDefinition {
+                            label,
+                            blocks,
+                            line,
+                        },
+                    )
+                    .is_some()
+                {
+                    self.warnings.push(MarkdownWarning {
+                        line,
+                        message: format!(
+                            "Duplicate footnote reference '[^{warning_label}]' at line {line} column 1"
+                        ),
+                    });
+                }
+                continue;
+            }
+            if let Some((level, body)) = atx_heading(
+                self.lines[cursor],
+                self.options.extension_enabled("space_in_atx_header"),
+            ) && (depth > 0
+                || !self.options.extension_enabled("blank_before_header")
+                || cursor == start
+                || self.lines[cursor - 1].trim().is_empty())
+            {
+                let (body, attr) = if self.options.extension_enabled("header_attributes") {
+                    split_trailing_attr(body)
+                } else {
+                    (body, Attr::empty())
+                };
+                let mut attr = attr;
+                let inlines = plain_inlines(body.trim());
+                self.assign_heading_identifier(&mut attr, &inlines);
+                blocks.push(Block::Header(level, attr, inlines));
+                cursor += 1;
+                continue;
+            }
+            if let Some((fence_char, fence_len, info)) = fence_open(self.lines[cursor])
+                && code_fence_enabled(self.options, fence_char)
+            {
+                let (attr, code_class) = if self.options.extension_enabled("fenced_code_attributes")
+                {
+                    fence_attributes(info)
+                } else {
+                    (
+                        Attr::empty(),
+                        info.split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .to_owned(),
+                    )
+                };
+                let mut code = Vec::new();
+                cursor += 1;
+                while cursor < end && !fence_close(self.lines[cursor], fence_char, fence_len) {
+                    code.push(self.lines[cursor]);
+                    cursor += 1;
+                }
+                if cursor < end {
+                    cursor += 1;
+                }
+                let mut attr = attr;
+                if !code_class.is_empty() && !attr.classes.iter().any(|class| class == &code_class)
+                {
+                    attr.classes.insert(0, code_class);
+                }
+                let text = code.join("\n");
+                blocks.push(Block::CodeBlock(attr, text));
+                continue;
+            }
+            if self.options.extension_enabled("fenced_divs")
+                && let Some((fence_len, attr)) = div_open(self.lines[cursor])
+            {
+                let open_line = cursor;
+                cursor += 1;
+                let content_start = cursor;
+                let mut nested = 0usize;
+                while cursor < end {
+                    if div_open(self.lines[cursor]).is_some() {
+                        nested += 1;
+                    } else if div_close(self.lines[cursor], fence_len) {
+                        if nested == 0 {
+                            break;
+                        }
+                        nested -= 1;
+                    }
+                    cursor += 1;
+                }
+                let content_end = cursor;
+                if cursor < end {
+                    cursor += 1;
+                }
+                let inner = self
+                    .parse_blocks(content_start, content_end, depth + 1, false)
+                    .map_err(|mut error| {
+                        if error.line == 0 {
+                            error.line = open_line + 1;
+                        }
+                        error
+                    })?;
+                blocks.push(Block::Div(attr, inner));
+                continue;
+            }
+            if leading_spaces(self.lines[cursor]) <= 3
+                && self.lines[cursor].trim_start().starts_with('>')
+                && (depth > 0
+                    || !self.options.extension_enabled("blank_before_blockquote")
+                    || cursor == start
+                    || self.lines[cursor - 1].trim().is_empty())
+            {
+                let quote_start = cursor;
+                let mut quoted = Vec::new();
+                while cursor < end {
+                    let line = self.lines[cursor];
+                    if let Some(stripped) = line.trim_start().strip_prefix('>') {
+                        quoted.push(stripped.strip_prefix(' ').unwrap_or(stripped));
+                        cursor += 1;
+                    } else if line.trim().is_empty()
+                        && cursor + 1 < end
+                        && self.lines[cursor + 1].trim_start().starts_with('>')
+                    {
+                        quoted.push("");
+                        cursor += 1;
+                    } else {
+                        break;
+                    }
+                }
+                let inner =
+                    self.parse_owned_lines(&quoted, depth + 1, false)
+                        .map_err(|mut error| {
+                            if error.line == 0 {
+                                error.line = quote_start + 1;
+                            }
+                            error
+                        })?;
+                blocks.push(Block::BlockQuote(inner));
+                continue;
+            }
+            if let Some(marker) = list_marker(self.lines[cursor], self.options)
+                && (depth > 0 || marker.indent <= 3)
+                && (depth > 0
+                    || self
+                        .options
+                        .extension_enabled("lists_without_preceding_blankline")
+                    || cursor == start
+                    || self.lines[cursor - 1].trim().is_empty())
+            {
+                let (list, next) = self.parse_list(cursor, end, depth, marker)?;
+                blocks.push(list);
+                cursor = next;
+                continue;
+            }
+            if self.options.extension_enabled("grid_tables")
+                && grid_separator(self.lines[cursor]).is_some()
+            {
+                let (mut table, next) = self.parse_grid_table(cursor, end)?;
+                self.attach_table_caption(&mut table, &mut blocks);
+                blocks.push(Block::Table(Box::new(table)));
+                cursor = next;
+                continue;
+            }
+            if self.options.extension_enabled("multiline_tables")
+                && let Some((mut table, next)) = self.parse_multiline_table(cursor, end)
+            {
+                self.attach_table_caption(&mut table, &mut blocks);
+                blocks.push(Block::Table(Box::new(table)));
+                cursor = next;
+                continue;
+            }
+            if self.options.extension_enabled("simple_tables")
+                && cursor + 1 < end
+                && simple_table_columns(self.lines[cursor + 1]).is_some()
+            {
+                let (mut table, next) = self.parse_simple_table(cursor, end)?;
+                self.attach_table_caption(&mut table, &mut blocks);
+                blocks.push(Block::Table(Box::new(table)));
+                cursor = next;
+                continue;
+            }
+            if let Some((header, divider)) = self.pipe_table_start(cursor, end) {
+                let (mut table, next) = self.parse_pipe_table(header, divider, cursor, end)?;
+                self.attach_table_caption(&mut table, &mut blocks);
+                blocks.push(Block::Table(Box::new(table)));
+                cursor = next;
+                continue;
+            }
+            if cursor + 1 < end && is_setext(self.lines[cursor + 1]) {
+                let level = if self.lines[cursor + 1].trim_start().starts_with('=') {
+                    1
+                } else {
+                    2
+                };
+                let (body, attr) = if self.options.extension_enabled("header_attributes") {
+                    split_trailing_attr(self.lines[cursor].trim())
+                } else {
+                    (self.lines[cursor].trim(), Attr::empty())
+                };
+                let mut attr = attr;
+                let inlines = plain_inlines(body);
+                self.assign_heading_identifier(&mut attr, &inlines);
+                blocks.push(Block::Header(level, attr, inlines));
+                cursor += 2;
+                continue;
+            }
+            if is_thematic_break(
+                self.lines[cursor],
+                self.options.extension_enabled("four_space_rule"),
+            ) {
+                blocks.push(Block::HorizontalRule);
+                cursor += 1;
+                continue;
+            }
+            if self.options.extension_enabled("line_blocks")
+                && leading_spaces(self.lines[cursor]) <= 3
+                && self.lines[cursor].trim_start().starts_with('|')
+            {
+                let mut lines = Vec::new();
+                while cursor < end && self.lines[cursor].trim_start().starts_with('|') {
+                    lines.push(plain_inlines(
+                        self.lines[cursor]
+                            .trim_start()
+                            .trim_start_matches('|')
+                            .trim(),
+                    ));
+                    cursor += 1;
+                }
+                blocks.push(Block::LineBlock(lines));
+                continue;
+            }
+            if indented_code(self.lines[cursor]) {
+                let mut code = Vec::new();
+                while cursor < end
+                    && (self.lines[cursor].trim().is_empty() || indented_code(self.lines[cursor]))
+                {
+                    code.push(if self.lines[cursor].trim().is_empty() {
+                        ""
+                    } else {
+                        strip_indent(self.lines[cursor])
+                    });
+                    cursor += 1;
+                }
+                while code.last().is_some_and(|line| line.is_empty()) {
+                    code.pop();
+                }
+                let text = code.join("\n");
+                blocks.push(Block::CodeBlock(Attr::empty(), text));
+                continue;
+            }
+            if self.options.extension_enabled("native_divs")
+                && let Some(attr) = html_div_open(self.lines[cursor])
+            {
+                let open_line = cursor;
+                let mut end_div = cursor + 1;
+                let mut nested = 0usize;
+                while end_div < end {
+                    if html_div_open(self.lines[end_div]).is_some() {
+                        nested += 1;
+                    } else if html_div_close(self.lines[end_div]) {
+                        if nested == 0 {
+                            break;
+                        }
+                        nested -= 1;
+                    }
+                    end_div += 1;
+                }
+                if end_div < end {
+                    let inner = self
+                        .parse_blocks(cursor + 1, end_div, depth + 1, false)
+                        .map_err(|mut error| {
+                            if error.line == 0 {
+                                error.line = open_line + 1;
+                            }
+                            error
+                        })?;
+                    blocks.push(Block::Div(attr, inner));
+                    cursor = end_div + 1;
+                    continue;
+                }
+            }
+            if self.options.extension_enabled("raw_html") && html_block_start(self.lines[cursor]) {
+                let mut raw = Vec::new();
+                while cursor < end && !self.lines[cursor].trim().is_empty() {
+                    raw.push(self.lines[cursor]);
+                    cursor += 1;
+                }
+                let text = raw.join("\n");
+                blocks.push(Block::RawBlock("html".into(), text));
+                continue;
+            }
+            if self.options.extension_enabled("raw_tex") && raw_tex_block_start(self.lines[cursor])
+            {
+                let mut raw = Vec::new();
+                while cursor < end && !self.lines[cursor].trim().is_empty() {
+                    raw.push(self.lines[cursor]);
+                    cursor += 1;
+                }
+                let text = raw.join("\n");
+                blocks.push(Block::RawBlock("tex".into(), text));
+                continue;
+            }
+            if self.options.extension_enabled("definition_lists")
+                && cursor + 1 < end
+                && is_definition(self.lines[cursor + 1])
+            {
+                let mut entries = Vec::new();
+                loop {
+                    let term = plain_inlines(self.lines[cursor].trim());
+                    cursor += 1;
+                    let mut definitions = Vec::new();
+                    while cursor < end && is_definition(self.lines[cursor]) {
+                        let mut content = vec![definition_content(self.lines[cursor])];
+                        cursor += 1;
+                        while cursor < end
+                            && !self.lines[cursor].trim().is_empty()
+                            && !is_definition(self.lines[cursor])
+                        {
+                            content.push(self.lines[cursor].trim());
+                            cursor += 1;
+                        }
+                        definitions.push(self.parse_owned_lines(&content, depth + 1, true)?);
+                        if cursor < end && self.lines[cursor].trim().is_empty() {
+                            let mut next_definition = cursor;
+                            while next_definition < end
+                                && self.lines[next_definition].trim().is_empty()
+                            {
+                                next_definition += 1;
+                            }
+                            if next_definition < end && is_definition(self.lines[next_definition]) {
+                                cursor = next_definition;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    entries.push((term, definitions));
+                    let mut next_term = cursor;
+                    while next_term < end && self.lines[next_term].trim().is_empty() {
+                        next_term += 1;
+                    }
+                    if next_term + 1 < end && is_definition(self.lines[next_term + 1]) {
+                        cursor = next_term;
+                    } else {
+                        cursor = next_term;
+                        break;
+                    }
+                }
+                blocks.push(Block::DefinitionList(entries));
+                continue;
+            }
+            let (paragraph, next) = self.parse_paragraph(cursor, end, depth)?;
+            let inlines = plain_inlines(&paragraph);
+            blocks.push(if tight_list_item {
+                Block::Plain(inlines)
+            } else {
+                Block::Para(inlines)
+            });
+            cursor = next;
+        }
+        Ok(blocks)
+    }
+
+    fn parse_list(
+        &mut self,
+        start: usize,
+        end: usize,
+        depth: usize,
+        first: ListMarker,
+    ) -> Result<(Block, usize), MarkdownError> {
+        let mut cursor = start;
+        let mut items: Vec<Vec<&str>> = Vec::new();
+        let mut loose = false;
+        while cursor < end {
+            let Some(marker) = list_marker(self.lines[cursor], self.options) else {
+                break;
+            };
+            if !same_list(first, marker) {
+                break;
+            }
+            let line = self.lines[cursor];
+            let content_offset = marker.indent + marker.marker_width;
+            let content = line.get(content_offset..).unwrap_or_default();
+            let mut item = vec![content];
+            cursor += 1;
+            loop {
+                if cursor >= end {
+                    break;
+                }
+                if let Some(next) = list_marker(self.lines[cursor], self.options)
+                    && next.indent <= first.indent
+                {
+                    break;
+                }
+                if self.lines[cursor].trim().is_empty() {
+                    if cursor + 1 < end
+                        && list_marker(self.lines[cursor + 1], self.options)
+                            .is_some_and(|m| same_list(first, m))
+                    {
+                        loose = true;
+                        cursor += 1;
+                        break;
+                    }
+                    if cursor + 1 < end && leading_spaces(self.lines[cursor + 1]) > first.indent {
+                        loose = true;
+                        item.push("");
+                        cursor += 1;
+                        continue;
+                    }
+                    break;
+                }
+                let indent = leading_spaces(self.lines[cursor]);
+                if indent <= first.indent {
+                    break;
+                }
+                let strip = (first.indent + first.marker_width).min(indent);
+                item.push(self.lines[cursor].get(strip..).unwrap_or_default());
+                cursor += 1;
+            }
+            items.push(item);
+        }
+        let mut parsed = Vec::with_capacity(items.len());
+        for item in items {
+            parsed.push(self.parse_owned_lines(&item, depth + 1, !loose)?);
+        }
+        let block = if first.ordered {
+            Block::OrderedList(
+                ListAttributes {
+                    start: first.start,
+                    style: first.style,
+                    delimiter: first.delimiter,
+                },
+                parsed,
+            )
+        } else {
+            Block::BulletList(parsed)
+        };
+        Ok((block, cursor))
+    }
+
+    fn parse_pipe_table_start(
+        &self,
+        cursor: usize,
+        end: usize,
+    ) -> Option<(Vec<String>, Vec<ColumnSpec>)> {
+        if !self.options.extension_enabled("pipe_tables") || cursor + 1 >= end {
+            return None;
+        }
+        let header = table_cells(self.lines[cursor])?;
+        let separators = table_cells(self.lines[cursor + 1])?;
+        if header.len() != separators.len()
+            || !separators.iter().all(|cell| is_table_separator(cell))
+        {
+            return None;
+        }
+        let columns = separators
+            .iter()
+            .map(|cell| {
+                let trimmed = cell.trim();
+                let left = trimmed.starts_with(':');
+                let right = trimmed.ends_with(':');
+                ColumnSpec {
+                    alignment: match (left, right) {
+                        (true, true) => Alignment::Center,
+                        (true, false) => Alignment::Left,
+                        (false, true) => Alignment::Right,
+                        (false, false) => Alignment::Default,
+                    },
+                    width: None,
+                }
+            })
+            .collect();
+        Some((header, columns))
+    }
+
+    fn parse_multiline_table(&self, start: usize, end: usize) -> Option<(Table, usize)> {
+        let MultilineTableBounds {
+            separator,
+            bottom,
+            columns: bounds,
+        } = multiline_table_bounds(&self.lines, start, end)?;
+        let header_lines = &self.lines[start + 1..separator];
+        let header = multiline_row(header_lines, &bounds);
+        let mut body_rows = Vec::new();
+        let mut row_lines = Vec::new();
+        for line in &self.lines[separator + 1..bottom] {
+            if line.trim().is_empty() {
+                if !row_lines.is_empty() {
+                    body_rows.push(multiline_row(&row_lines, &bounds));
+                    row_lines.clear();
+                }
+            } else {
+                row_lines.push(*line);
+            }
+        }
+        if !row_lines.is_empty() {
+            body_rows.push(multiline_row(&row_lines, &bounds));
+        }
+        let alignments =
+            simple_table_alignments(header_lines.first().copied().unwrap_or_default(), &bounds);
+        let columns = bounds
+            .iter()
+            .zip(alignments)
+            .map(|((start, end), alignment)| ColumnSpec {
+                alignment,
+                width: Some((end - start + 1) as f64 / self.options.columns.max(1) as f64),
+            })
+            .collect();
+        let mut next = bottom + 1;
+        let mut caption = Caption {
+            short: None,
+            long: Vec::new(),
+        };
+        let mut attr = Attr::empty();
+        if self.options.extension_enabled("table_captions") {
+            while next < end && self.lines[next].trim().is_empty() {
+                next += 1;
+            }
+            if next < end
+                && let Some(text) = self.lines[next].trim().strip_prefix("Table:")
+            {
+                let (text, table_attr) = if self.options.extension_enabled("table_attributes") {
+                    split_trailing_attr(text.trim())
+                } else {
+                    (text, Attr::empty())
+                };
+                attr = table_attr;
+                caption.long = vec![Block::Plain(plain_inlines(text.trim()))];
+                next += 1;
+            }
+        }
+        let table = Table {
+            attr,
+            caption,
+            columns,
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: vec![header],
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows,
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+        Some((table, next))
+    }
+
+    fn attach_table_caption(&self, table: &mut Table, blocks: &mut Vec<Block>) {
+        if self.options.extension_enabled("table_captions")
+            && let Some(Block::Para(inlines)) = blocks.last()
+            && let Some(caption) = inlines_to_string(inlines).strip_prefix(": ")
+        {
+            let (caption, attr) = if self.options.extension_enabled("table_attributes") {
+                split_trailing_attr(caption)
+            } else {
+                (caption, Attr::empty())
+            };
+            table.attr = attr;
+            table.caption.long = vec![Block::Plain(plain_inlines(caption.trim()))];
+            blocks.pop();
+        }
+    }
+
+    fn parse_simple_table(
+        &self,
+        start: usize,
+        end: usize,
+    ) -> Result<(Table, usize), MarkdownError> {
+        let bounds = simple_table_columns(self.lines[start + 1]).ok_or_else(|| MarkdownError {
+            line: start + 2,
+            message: "malformed simple table divider".into(),
+        })?;
+        let header_cells = split_ranges(self.lines[start], &bounds);
+        let mut body_lines = Vec::new();
+        let mut cursor = start + 2;
+        while cursor < end && !self.lines[cursor].trim().is_empty() {
+            if simple_table_columns(self.lines[cursor]).is_some() {
+                cursor += 1;
+                break;
+            }
+            body_lines.push(self.lines[cursor]);
+            cursor += 1;
+        }
+        let body_rows = body_lines
+            .iter()
+            .map(|line| grid_row(split_ranges(line, &bounds)))
+            .collect();
+        let columns = simple_table_alignments(self.lines[start], &bounds)
+            .into_iter()
+            .map(|alignment| ColumnSpec {
+                alignment,
+                width: None,
+            })
+            .collect();
+        let table = Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: Vec::new(),
+            },
+            columns,
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: vec![grid_row(header_cells)],
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows,
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+        Ok((table, cursor))
+    }
+
+    fn parse_grid_table(&self, start: usize, end: usize) -> Result<(Table, usize), MarkdownError> {
+        let boundaries = grid_separator(self.lines[start]).ok_or_else(|| MarkdownError {
+            line: start + 1,
+            message: "malformed grid table boundary".into(),
+        })?;
+        let mut cursor = start + 1;
+        let mut header_rows = Vec::new();
+        let mut body_rows = Vec::new();
+        let mut current_cells: Vec<Vec<String>> = vec![Vec::new(); boundaries.len() - 1];
+        let mut in_header = true;
+        while cursor < end {
+            if let Some(next_boundaries) = grid_separator(self.lines[cursor]) {
+                if next_boundaries != boundaries {
+                    break;
+                }
+                let row_text = current_cells
+                    .iter()
+                    .map(|lines| lines.join(" "))
+                    .collect::<Vec<_>>();
+                if row_text.iter().any(|text| !text.trim().is_empty()) {
+                    let row = grid_row(row_text);
+                    if in_header {
+                        header_rows.push(row);
+                    } else {
+                        body_rows.push(row);
+                    }
+                }
+                if self.lines[cursor].contains('=') {
+                    in_header = false;
+                }
+                current_cells = vec![Vec::new(); boundaries.len() - 1];
+                cursor += 1;
+                if cursor < end && !self.lines[cursor].starts_with('|') {
+                    break;
+                }
+                continue;
+            }
+            let line = self.lines[cursor];
+            if !line.trim_start().starts_with('|') {
+                break;
+            }
+            for (index, pair) in boundaries.windows(2).enumerate() {
+                current_cells[index].push(
+                    line.get(pair[0] + 1..pair[1])
+                        .unwrap_or_default()
+                        .trim()
+                        .to_owned(),
+                );
+            }
+            cursor += 1;
+        }
+        let head_rows = if in_header {
+            body_rows.splice(0..0, header_rows);
+            Vec::new()
+        } else {
+            header_rows
+        };
+        let head = TableHead {
+            attr: Attr::empty(),
+            rows: head_rows,
+        };
+        let table = Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: Vec::new(),
+            },
+            columns: boundaries
+                .windows(2)
+                .map(|pair| ColumnSpec {
+                    alignment: Alignment::Default,
+                    width: Some((pair[1] - pair[0]) as f64 / self.options.columns.max(1) as f64),
+                })
+                .collect(),
+            head,
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows,
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+        Ok((table, cursor))
+    }
+
+    fn pipe_table_start(
+        &self,
+        cursor: usize,
+        end: usize,
+    ) -> Option<(Vec<String>, Vec<ColumnSpec>)> {
+        self.parse_pipe_table_start(cursor, end)
+    }
+
+    fn parse_pipe_table(
+        &self,
+        header: Vec<String>,
+        columns: Vec<ColumnSpec>,
+        cursor: usize,
+        end: usize,
+    ) -> Result<(Table, usize), MarkdownError> {
+        let cell = |text: &str| Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: vec![Block::Plain(plain_inlines(text.trim()))],
+        };
+        let row = |cells: Vec<String>| Row {
+            attr: Attr::empty(),
+            cells: cells.iter().map(|text| cell(text)).collect(),
+        };
+        let head = TableHead {
+            attr: Attr::empty(),
+            rows: vec![row(header)],
+        };
+        let mut body_rows = Vec::new();
+        let mut next = cursor + 2;
+        while next < end {
+            let Some(cells) = table_cells(self.lines[next]) else {
+                break;
+            };
+            if cells.len() != columns.len() {
+                break;
+            }
+            body_rows.push(row(cells));
+            next += 1;
+        }
+        let table = Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: Vec::new(),
+            },
+            columns,
+            head,
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows,
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+        Ok((table, next))
+    }
+
+    fn parse_paragraph(
+        &self,
+        start: usize,
+        end: usize,
+        depth: usize,
+    ) -> Result<(String, usize), MarkdownError> {
+        let mut lines = vec![self.lines[start].trim()];
+        let mut cursor = start + 1;
+        while cursor < end && !self.lines[cursor].trim().is_empty() {
+            if is_block_start(&self.lines, cursor, end, self.options, depth) {
+                break;
+            }
+            lines.push(self.lines[cursor].trim());
+            cursor += 1;
+        }
+        Ok((lines.join(" "), cursor))
+    }
+
+    fn parse_owned_lines(
+        &mut self,
+        lines: &[&str],
+        depth: usize,
+        tight: bool,
+    ) -> Result<Vec<Block>, MarkdownError> {
+        let mut child = Parser {
+            lines: lines.to_vec(),
+            options: self.options,
+            deferred: DeferredDefinitions::default(),
+            metadata: BTreeMap::new(),
+            warnings: Vec::new(),
+            used_identifiers: std::mem::take(&mut self.used_identifiers),
+        };
+        let blocks = child.parse_blocks(0, child.lines.len(), depth, tight)?;
+        self.deferred.links.extend(child.deferred.links);
+        self.deferred.footnotes.extend(child.deferred.footnotes);
+        self.warnings.extend(child.warnings);
+        self.used_identifiers = child.used_identifiers;
+        Ok(blocks)
+    }
+}
+
+fn yaml_scalar(value: &str) -> String {
+    let value = value.trim();
+    if value.len() >= 2
+        && ((value.starts_with('"') && value.ends_with('"'))
+            || (value.starts_with('\'') && value.ends_with('\'')))
+    {
+        value[1..value.len() - 1].to_owned()
+    } else {
+        value.trim_end_matches(" #").to_owned()
+    }
+}
+
+fn inlines_to_string(inlines: &[Inline]) -> String {
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Str(text) => text.as_str(),
+            Inline::Space => " ",
+            Inline::SoftBreak | Inline::LineBreak => "\n",
+            _ => "",
+        })
+        .collect()
+}
+
+fn plain_inlines(text: &str) -> Vec<Inline> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut pending_space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if !current.is_empty() {
+                out.push(Inline::Str(std::mem::take(&mut current)));
+            }
+            pending_space = !out.is_empty();
+        } else {
+            if pending_space {
+                out.push(Inline::Space);
+                pending_space = false;
+            }
+            current.push(ch);
+        }
+    }
+    if !current.is_empty() {
+        out.push(Inline::Str(current));
+    }
+    out
+}
+
+fn atx_heading(line: &str, allow_no_space: bool) -> Option<(i64, &str)> {
+    if leading_spaces(line) > 3 {
+        return None;
+    }
+    let trimmed = line.trim_start();
+    let count = trimmed.bytes().take_while(|byte| *byte == b'#').count();
+    if !(1..=6).contains(&count)
+        || (!allow_no_space
+            && !trimmed
+                .as_bytes()
+                .get(count)
+                .is_some_and(u8::is_ascii_whitespace))
+    {
+        return None;
+    }
+    let body = trimmed[count..].trim();
+    let body = body.trim_end_matches('#').trim_end();
+    Some((count as i64, body))
+}
+
+fn code_fence_enabled(options: &MarkdownOptions, marker: char) -> bool {
+    options.extension_enabled("fenced_code_blocks")
+        || (marker == '`' && options.extension_enabled("backtick_code_blocks"))
+}
+
+fn fence_open(line: &str) -> Option<(char, usize, &str)> {
+    if leading_spaces(line) > 3 {
+        return None;
+    }
+    let trimmed = line.trim_start();
+    let first = trimmed.chars().next()?;
+    if !matches!(first, '`' | '~') {
+        return None;
+    }
+    let length = trimmed
+        .chars()
+        .take_while(|character| *character == first)
+        .count();
+    if length < 3 {
+        return None;
+    }
+    let info = trimmed[length..].trim();
+    if first == '`' && info.contains('`') {
+        return None;
+    }
+    Some((first, length, info))
+}
+fn fence_close(line: &str, marker: char, min_length: usize) -> bool {
+    let trimmed = line.trim();
+    let count = trimmed
+        .chars()
+        .take_while(|character| *character == marker)
+        .count();
+    count >= min_length && trimmed[count..].trim().is_empty()
+}
+
+fn fence_attributes(info: &str) -> (Attr, String) {
+    let (before, attr) = if let Some(start) = info.find('{') {
+        let end = info[start..].find('}').map(|offset| start + offset);
+        if let Some(end) = end {
+            (
+                info[..start].trim(),
+                parse_attributes(&info[start + 1..end]),
+            )
+        } else {
+            (info, Attr::empty())
+        }
+    } else {
+        (info, Attr::empty())
+    };
+    let language = before
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .trim_start_matches('.')
+        .to_owned();
+    (attr, language)
+}
+
+fn split_trailing_attr(text: &str) -> (&str, Attr) {
+    let text = text.trim_end();
+    if !text.ends_with('}') {
+        return (text, Attr::empty());
+    }
+    let Some(start) = text.rfind('{') else {
+        return (text, Attr::empty());
+    };
+    (
+        text[..start].trim_end(),
+        parse_attributes(&text[start + 1..text.len() - 1]),
+    )
+}
+
+fn parse_attributes(text: &str) -> Attr {
+    let mut attr = Attr::empty();
+    let mut tokens = Vec::new();
+    let mut token = String::new();
+    let mut quote = None;
+    for ch in text.chars() {
+        if let Some(delimiter) = quote {
+            if ch == delimiter {
+                quote = None;
+            } else {
+                token.push(ch);
+            }
+        } else if matches!(ch, '\'' | '"') {
+            quote = Some(ch);
+        } else if ch.is_whitespace() {
+            if !token.is_empty() {
+                tokens.push(std::mem::take(&mut token));
+            }
+        } else {
+            token.push(ch);
+        }
+    }
+    if !token.is_empty() {
+        tokens.push(token);
+    }
+    for token in tokens {
+        if let Some(id) = token.strip_prefix('#') {
+            attr.identifier = id.to_owned();
+        } else if let Some(class) = token.strip_prefix('.') {
+            attr.classes.push(class.to_owned());
+        } else if let Some((key, value)) = token.split_once('=') {
+            attr.key_values.push((key.to_owned(), value.to_owned()));
+        }
+    }
+    attr
+}
+
+fn div_open(line: &str) -> Option<(usize, Attr)> {
+    if leading_spaces(line) > 3 {
+        return None;
+    }
+    let trimmed = line.trim_start();
+    let count = trimmed.chars().take_while(|ch| *ch == ':').count();
+    if count < 3 {
+        return None;
+    }
+    let rest = trimmed[count..].trim();
+    if !rest.starts_with('{') || !rest.ends_with('}') {
+        return None;
+    }
+    Some((count, parse_attributes(&rest[1..rest.len() - 1])))
+}
+fn div_close(line: &str, min_length: usize) -> bool {
+    let trimmed = line.trim();
+    let count = trimmed.chars().take_while(|ch| *ch == ':').count();
+    count >= min_length && trimmed[count..].trim().is_empty()
+}
+
+fn list_marker(line: &str, options: &MarkdownOptions) -> Option<ListMarker> {
+    let indent = leading_spaces(line);
+    let rest = line.get(indent..)?;
+    let bytes = rest.as_bytes();
+    if bytes.len() >= 2 && matches!(bytes[0], b'-' | b'+' | b'*') && bytes[1].is_ascii_whitespace()
+    {
+        return Some(ListMarker {
+            indent,
+            ordered: false,
+            start: 1,
+            style: ListNumberStyle::DefaultStyle,
+            delimiter: ListNumberDelimiter::DefaultDelim,
+            marker_width: 2,
+        });
+    }
+    if options.extension_enabled("example_lists")
+        && rest.starts_with("(@)")
+        && bytes.get(3).is_some_and(u8::is_ascii_whitespace)
+    {
+        return Some(ListMarker {
+            indent,
+            ordered: true,
+            start: 1,
+            style: ListNumberStyle::Example,
+            delimiter: ListNumberDelimiter::TwoParens,
+            marker_width: 4,
+        });
+    }
+    let marker_end = bytes
+        .iter()
+        .position(u8::is_ascii_whitespace)
+        .unwrap_or(bytes.len());
+    if marker_end >= bytes.len() {
+        return None;
+    }
+    let marker = &rest[..marker_end];
+    let delimiter_byte = *marker.as_bytes().last()?;
+    if !matches!(delimiter_byte, b'.' | b')') {
+        return None;
+    }
+    let label = &marker[..marker.len() - 1];
+    let (start, style) = if !label.is_empty() && label.bytes().all(|byte| byte.is_ascii_digit()) {
+        (label.parse().ok()?, ListNumberStyle::Decimal)
+    } else if options.extension_enabled("fancy_lists")
+        && label.len() == 1
+        && label.as_bytes()[0].is_ascii_lowercase()
+        && !matches!(
+            label.as_bytes()[0],
+            b'i' | b'v' | b'x' | b'l' | b'c' | b'd' | b'm'
+        )
+    {
+        (
+            i64::from(label.as_bytes()[0] - b'a' + 1),
+            ListNumberStyle::LowerAlpha,
+        )
+    } else if options.extension_enabled("fancy_lists") {
+        let start = roman_value(label)?;
+        (
+            start,
+            if label.bytes().all(|byte| byte.is_ascii_lowercase()) {
+                ListNumberStyle::LowerRoman
+            } else {
+                ListNumberStyle::UpperRoman
+            },
+        )
+    } else {
+        return None;
+    };
+    Some(ListMarker {
+        indent,
+        ordered: true,
+        start: if options.extension_enabled("startnum") {
+            start
+        } else {
+            1
+        },
+        style,
+        delimiter: if delimiter_byte == b'.' {
+            ListNumberDelimiter::Period
+        } else {
+            ListNumberDelimiter::OneParen
+        },
+        marker_width: marker_end + 1,
+    })
+}
+fn roman_value(text: &str) -> Option<i64> {
+    if text.is_empty() {
+        return None;
+    }
+    let value = |byte: u8| match byte.to_ascii_lowercase() {
+        b'i' => Some(1),
+        b'v' => Some(5),
+        b'x' => Some(10),
+        b'l' => Some(50),
+        b'c' => Some(100),
+        b'd' => Some(500),
+        b'm' => Some(1000),
+        _ => None,
+    };
+    let bytes = text.as_bytes();
+    let mut total = 0;
+    for (index, byte) in bytes.iter().copied().enumerate() {
+        let current = value(byte)?;
+        let next = bytes
+            .get(index + 1)
+            .and_then(|byte| value(*byte))
+            .unwrap_or(0);
+        total += if current < next { -current } else { current };
+    }
+    (total > 0).then_some(total)
+}
+
+fn same_list(left: ListMarker, right: ListMarker) -> bool {
+    left.indent == right.indent
+        && left.ordered == right.ordered
+        && (!left.ordered || (left.style == right.style && left.delimiter == right.delimiter))
+}
+fn leading_spaces(line: &str) -> usize {
+    line.bytes().take_while(|byte| *byte == b' ').count()
+}
+fn strip_indent(line: &str) -> &str {
+    line.strip_prefix('\t')
+        .or_else(|| line.get(4..))
+        .unwrap_or_default()
+}
+fn indented_code(line: &str) -> bool {
+    line.starts_with("    ") || line.starts_with('\t')
+}
+
+fn is_setext(line: &str) -> bool {
+    if leading_spaces(line) > 3 {
+        return false;
+    }
+    let trimmed = line.trim();
+    !trimmed.is_empty() && trimmed.chars().all(|ch| ch == '=' || ch == '-')
+}
+fn is_thematic_break(line: &str, allow_four_spaces: bool) -> bool {
+    if leading_spaces(line) > 3 && !allow_four_spaces {
+        return false;
+    }
+    let compact: String = line.chars().filter(|ch| !ch.is_whitespace()).collect();
+    compact.len() >= 3
+        && ["*", "-", "_"].iter().any(|marker| {
+            compact
+                .chars()
+                .all(|ch| ch == marker.chars().next().unwrap())
+        })
+}
+
+fn dash_rule(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.len() >= 3 && trimmed.bytes().all(|byte| byte == b'-')
+}
+
+fn multiline_table_bounds(
+    lines: &[&str],
+    start: usize,
+    end: usize,
+) -> Option<MultilineTableBounds> {
+    if !dash_rule(lines.get(start)?) {
+        return None;
+    }
+    let separator = (start + 1..end).find(|index| simple_table_columns(lines[*index]).is_some())?;
+    let bottom = (separator + 1..end).find(|index| dash_rule(lines[*index]))?;
+    let bounds = simple_table_columns(lines[separator])?;
+    Some(MultilineTableBounds {
+        separator,
+        bottom,
+        columns: bounds,
+    })
+}
+
+fn multiline_row(lines: &[&str], bounds: &[(usize, usize)]) -> Row {
+    let mut cells = Vec::with_capacity(bounds.len());
+    for index in 0..bounds.len() {
+        let mut inlines = Vec::new();
+        for line in lines {
+            let text = split_ranges(line, bounds)
+                .get(index)
+                .cloned()
+                .unwrap_or_default();
+            if text.is_empty() {
+                continue;
+            }
+            if !inlines.is_empty() {
+                inlines.push(Inline::SoftBreak);
+            }
+            inlines.extend(plain_inlines(&text));
+        }
+        cells.push(Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: vec![Block::Plain(inlines)],
+        });
+    }
+    Row {
+        attr: Attr::empty(),
+        cells,
+    }
+}
+
+fn simple_table_columns(line: &str) -> Option<Vec<(usize, usize)>> {
+    let bytes = line.as_bytes();
+    let mut columns = Vec::new();
+    let mut cursor = 0;
+    while cursor < bytes.len() {
+        if bytes[cursor] == b'-' {
+            let start = cursor;
+            while cursor < bytes.len() && bytes[cursor] == b'-' {
+                cursor += 1;
+            }
+            if cursor - start < 2 {
+                return None;
+            }
+            columns.push((start, cursor));
+        } else if bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        } else {
+            return None;
+        }
+    }
+    (columns.len() >= 2).then_some(columns)
+}
+
+fn split_ranges(line: &str, ranges: &[(usize, usize)]) -> Vec<String> {
+    ranges
+        .iter()
+        .enumerate()
+        .map(|(index, (start, _end))| {
+            let right = ranges.get(index + 1).map_or(line.len(), |next| next.0);
+            line.get(*start..right)
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        })
+        .collect()
+}
+
+fn simple_table_alignments(header: &str, ranges: &[(usize, usize)]) -> Vec<Alignment> {
+    let padded_length = ranges.last().map_or(header.len(), |(_, end)| *end);
+    let mut padded_header = header.to_owned();
+    if padded_header.len() < padded_length {
+        padded_header.push_str(&" ".repeat(padded_length - padded_header.len()));
+    }
+    ranges
+        .iter()
+        .map(|(start, end)| {
+            let cell = padded_header.get(*start..*end).unwrap_or_default();
+            if cell.trim().is_empty() {
+                return Alignment::Default;
+            }
+            let leading = cell.len() - cell.trim_start().len();
+            let trailing = cell.len() - cell.trim_end().len();
+            if leading > trailing {
+                Alignment::Right
+            } else if trailing > leading {
+                Alignment::Left
+            } else {
+                Alignment::Center
+            }
+        })
+        .collect()
+}
+
+fn grid_separator(line: &str) -> Option<Vec<usize>> {
+    let trimmed = line.trim_end();
+    if !trimmed.starts_with('+') || !trimmed.ends_with('+') {
+        return None;
+    }
+    let positions = trimmed
+        .match_indices('+')
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    if positions.len() < 2 {
+        return None;
+    }
+    let mut previous = 0;
+    for &position in positions.iter().skip(1) {
+        let part = trimmed.get(previous + 1..position)?;
+        if part.is_empty() || !part.chars().all(|ch| ch == '-' || ch == '=') {
+            return None;
+        }
+        previous = position;
+    }
+    Some(positions)
+}
+
+fn grid_row(cells: Vec<String>) -> Row {
+    Row {
+        attr: Attr::empty(),
+        cells: cells
+            .into_iter()
+            .map(|text| Cell {
+                attr: Attr::empty(),
+                alignment: Alignment::Default,
+                row_span: 1,
+                column_span: 1,
+                blocks: vec![Block::Plain(plain_inlines(text.trim()))],
+            })
+            .collect(),
+    }
+}
+
+fn table_cells(line: &str) -> Option<Vec<String>> {
+    let trimmed = line.trim();
+    if !trimmed.contains('|') {
+        return None;
+    }
+    let trimmed = trimmed.trim_matches('|');
+    Some(
+        trimmed
+            .split('|')
+            .map(|cell| cell.trim().to_owned())
+            .collect(),
+    )
+}
+fn is_table_separator(cell: &str) -> bool {
+    let trimmed = cell.trim();
+    let core = trimmed.trim_matches(':');
+    !core.is_empty() && core.chars().all(|ch| ch == '-')
+}
+
+fn html_div_open(line: &str) -> Option<Attr> {
+    let trimmed = line.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !lower.starts_with("<div") || !lower.ends_with('>') || lower.starts_with("</div") {
+        return None;
+    }
+    let rest = trimmed.get(4..trimmed.len() - 1)?;
+    if rest.contains('<') {
+        return None;
+    }
+    Some(parse_html_attributes(rest))
+}
+fn html_div_close(line: &str) -> bool {
+    let lower = line.trim().to_ascii_lowercase();
+    lower == "</div>"
+}
+fn parse_html_attributes(text: &str) -> Attr {
+    let mut attr = Attr::empty();
+    let mut tokens = Vec::new();
+    let mut token = String::new();
+    let mut quote = None;
+    for ch in text.chars() {
+        if let Some(delimiter) = quote {
+            if ch == delimiter {
+                quote = None;
+            } else {
+                token.push(ch);
+            }
+        } else if matches!(ch, '\'' | '"') {
+            quote = Some(ch);
+        } else if ch.is_whitespace() {
+            if !token.is_empty() {
+                tokens.push(std::mem::take(&mut token));
+            }
+        } else {
+            token.push(ch);
+        }
+    }
+    if !token.is_empty() {
+        tokens.push(token);
+    }
+    for token in tokens {
+        let Some((key, value)) = token.split_once('=') else {
+            continue;
+        };
+        match key.to_ascii_lowercase().as_str() {
+            "id" => attr.identifier = value.to_owned(),
+            "class" => attr
+                .classes
+                .extend(value.split_whitespace().map(str::to_owned)),
+            _ => attr.key_values.push((key.to_owned(), value.to_owned())),
+        }
+    }
+    attr
+}
+
+fn raw_tex_block_start(line: &str) -> bool {
+    if leading_spaces(line) > 3 {
+        return false;
+    }
+    let Some(environment) = line
+        .trim_start()
+        .strip_prefix("\\begin{")
+        .and_then(|value| value.split_once('}').map(|(environment, _)| environment))
+    else {
+        return false;
+    };
+    !matches!(
+        environment,
+        "math"
+            | "displaymath"
+            | "equation"
+            | "equation*"
+            | "align"
+            | "align*"
+            | "gather"
+            | "gather*"
+            | "multline"
+            | "multline*"
+            | "flalign"
+            | "flalign*"
+            | "eqnarray"
+            | "eqnarray*"
+    )
+}
+
+fn html_block_start(line: &str) -> bool {
+    if leading_spaces(line) > 3 {
+        return false;
+    }
+    let trimmed = line.trim_start().to_ascii_lowercase();
+    [
+        "<address",
+        "<article",
+        "<aside",
+        "<blockquote",
+        "<div",
+        "<dl",
+        "<fieldset",
+        "<figure",
+        "<footer",
+        "<form",
+        "<h1",
+        "<h2",
+        "<h3",
+        "<h4",
+        "<h5",
+        "<h6",
+        "<header",
+        "<hr",
+        "<iframe",
+        "<main",
+        "<nav",
+        "<ol",
+        "<p",
+        "<pre",
+        "<script",
+        "<section",
+        "<style",
+        "<table",
+        "<ul",
+        "<!--",
+        "<!doctype",
+    ]
+    .iter()
+    .any(|prefix| trimmed.starts_with(prefix))
+}
+
+fn parse_link_definition(line: &str) -> Option<(String, folio_core::model::Target)> {
+    let rest = line.trim_start().strip_prefix('[')?;
+    let close = rest.find("]:")?;
+    let label = rest[..close].trim().to_owned();
+    let target = rest[close + 2..].trim();
+    if label.is_empty() || label.starts_with('^') || target.is_empty() {
+        return None;
+    }
+    let (url, title) = if let Some(bracketed) = target.strip_prefix('<') {
+        let (url, trailing) = bracketed.split_once('>')?;
+        (url.to_owned(), parse_reference_title(trailing.trim()))
+    } else {
+        let mut parts = target.splitn(2, char::is_whitespace);
+        let url = parts.next()?.to_owned();
+        (
+            url,
+            parse_reference_title(parts.next().unwrap_or_default().trim()),
+        )
+    };
+    Some((label, folio_core::model::Target { url, title }))
+}
+
+fn parse_reference_title(title: &str) -> String {
+    let title = title.trim();
+    if title.len() >= 2
+        && matches!(title.as_bytes()[0], b'\'' | b'"' | b'(')
+        && matches!(title.as_bytes()[title.len() - 1], b'\'' | b'"' | b')')
+    {
+        title[1..title.len() - 1].to_owned()
+    } else {
+        String::new()
+    }
+}
+fn parse_footnote_definition(line: &str) -> Option<(String, &str)> {
+    let rest = line
+        .trim_start()
+        .strip_prefix("[^ ")
+        .or_else(|| line.trim_start().strip_prefix("[^"))?;
+    let close = rest
+        .find("]: ")
+        .or_else(|| rest.find("]:"))
+        .unwrap_or(rest.len());
+    if close == rest.len() {
+        return None;
+    }
+    let label = rest[..close].trim().to_owned();
+    let after = rest[close + 2..].trim_start();
+    Some((label, after))
+}
+fn normalize_label(label: &str) -> String {
+    label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+fn is_definition(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    trimmed.starts_with(':') || trimmed.starts_with('~')
+}
+fn definition_content(line: &str) -> &str {
+    line.trim_start()
+        .trim_start_matches([':', '~'])
+        .trim_start()
+}
+
+fn is_block_start(
+    lines: &[&str],
+    cursor: usize,
+    end: usize,
+    options: &MarkdownOptions,
+    depth: usize,
+) -> bool {
+    let line = lines[cursor];
+    (atx_heading(line, options.extension_enabled("space_in_atx_header")).is_some()
+        && (depth > 0
+            || !options.extension_enabled("blank_before_header")
+            || cursor == 0
+            || lines[cursor - 1].trim().is_empty()))
+        || fence_open(line).is_some_and(|(marker, _, _)| code_fence_enabled(options, marker))
+        || (options.extension_enabled("fenced_divs") && div_open(line).is_some())
+        || (leading_spaces(line) <= 3
+            && line.trim_start().starts_with('>')
+            && (depth > 0
+                || !options.extension_enabled("blank_before_blockquote")
+                || cursor == 0
+                || lines[cursor - 1].trim().is_empty()))
+        || (list_marker(line, options).is_some_and(|marker| depth > 0 || marker.indent <= 3)
+            && (depth > 0
+                || options.extension_enabled("lists_without_preceding_blankline")
+                || cursor == 0
+                || lines[cursor - 1].trim().is_empty()))
+        || is_thematic_break(line, options.extension_enabled("four_space_rule"))
+        || indented_code(line)
+        || (options.extension_enabled("raw_html") && html_block_start(line))
+        || (options.extension_enabled("raw_tex") && raw_tex_block_start(line))
+        || (options.extension_enabled("line_blocks")
+            && leading_spaces(line) <= 3
+            && line.trim_start().starts_with('|'))
+        || (options.extension_enabled("grid_tables") && grid_separator(line).is_some())
+        || (options.extension_enabled("multiline_tables")
+            && multiline_table_bounds(lines, cursor, end).is_some())
+        || (options.extension_enabled("simple_tables")
+            && cursor + 1 < end
+            && simple_table_columns(lines[cursor + 1]).is_some())
+        || (options.extension_enabled("definition_lists")
+            && cursor + 1 < end
+            && is_definition(lines[cursor + 1]))
+        || (cursor + 1 < end && is_setext(lines[cursor + 1]))
+        || (options.extension_enabled("pipe_tables")
+            && cursor + 1 < end
+            && table_cells(line).is_some()
+            && table_cells(lines[cursor + 1])
+                .is_some_and(|cells| cells.iter().all(|cell| is_table_separator(cell))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MarkdownError, MarkdownOptions, parse};
+    use folio_core::model::{
+        Alignment, Block, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue,
+    };
+
+    fn blocks(input: &str) -> Vec<Block> {
+        parse(input, &MarkdownOptions::default())
+            .unwrap()
+            .document
+            .blocks
+    }
+
+    #[test]
+    fn parses_headings_paragraphs_and_yaml_metadata() {
+        let parsed = parse(
+            "---\ntitle: Example\n---\n# Hello {#intro .lead}\n\nText here\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.document.metadata["title"],
+            MetaValue::Inlines(vec![Inline::Str("Example".into())])
+        );
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::Header(1, attr, _) if attr.identifier == "intro" && attr.classes == ["lead"])
+        );
+        assert!(matches!(&parsed.document.blocks[1], Block::Para(_)));
+    }
+
+    #[test]
+    fn space_in_atx_header_extension_controls_hash_without_space() {
+        let parsed = parse("#No space\n", &MarkdownOptions::default()).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Header(1, _, _)]
+        ));
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "space_in_atx_header".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse("#No space\n", &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Para(_)]
+        ));
+    }
+
+    #[test]
+    fn definition_lists_use_plain_tight_definition_blocks() {
+        let parsed = blocks("Term\n: definition\n");
+        assert_eq!(
+            parsed,
+            [Block::DefinitionList(vec![(
+                vec![Inline::Str("Term".into())],
+                vec![vec![Block::Plain(vec![Inline::Str("definition".into())])]],
+            )])]
+        );
+    }
+
+    #[test]
+    fn definition_list_entries_share_the_list_and_blank_lines_split_terms() {
+        let parsed = blocks("First term\n: first definition\n\nSecond term\n: second definition\n");
+        assert!(matches!(&parsed[0], Block::DefinitionList(entries) if entries.len() == 2));
+        let parsed = blocks("Term\n: first\ncontinued\n: second\n");
+        assert!(matches!(&parsed[0], Block::DefinitionList(entries)
+            if entries.len() == 1 && entries[0].1.len() == 2));
+    }
+
+    #[test]
+    fn heading_identifiers_are_generated_and_deduplicated_by_extension() {
+        let parsed = parse(
+            "# Hello, World!\n\n# Hello World\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::Header(1, attr, _) if attr.identifier == "hello-world")
+        );
+        assert!(
+            matches!(&parsed.document.blocks[1], Block::Header(1, attr, _) if attr.identifier == "hello-world-1")
+        );
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "auto_identifiers".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse("# Plain\n", &options).unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::Header(1, attr, _) if attr.identifier.is_empty())
+        );
+    }
+
+    #[test]
+    fn pandoc_title_block_maps_title_authors_and_date() {
+        let parsed = parse(
+            "% My Title\n% Alice; Bob\n% 2026\n\nbody\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.document.metadata["title"],
+            MetaValue::Inlines(vec![
+                Inline::Str("My".into()),
+                Inline::Space,
+                Inline::Str("Title".into())
+            ])
+        );
+        assert_eq!(
+            parsed.document.metadata["author"],
+            MetaValue::List(vec![
+                MetaValue::Inlines(vec![Inline::Str("Alice".into())]),
+                MetaValue::Inlines(vec![Inline::Str("Bob".into())])
+            ])
+        );
+        assert_eq!(
+            parsed.document.metadata["date"],
+            MetaValue::Inlines(vec![Inline::Str("2026".into())])
+        );
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Para(_)]
+        ));
+    }
+
+    #[test]
+    fn yaml_metadata_scalars_and_sequences_keep_their_pandoc_types() {
+        let parsed = parse(
+            "---\nenabled: true\nlabels:\n  - alpha\n  - beta\n---\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(parsed.document.metadata["enabled"], MetaValue::Bool(true));
+        assert_eq!(
+            parsed.document.metadata["labels"],
+            MetaValue::List(vec![
+                MetaValue::Inlines(vec![Inline::Str("alpha".into())]),
+                MetaValue::Inlines(vec![Inline::Str("beta".into())]),
+            ])
+        );
+    }
+
+    #[test]
+    fn fenced_code_and_fenced_div_preserve_attributes_and_content() {
+        let parsed = parse(
+            "```rust {.checked #code}\nfn main() {}\n```\n\n::: {.outer}\n## Inside\n:::\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::CodeBlock(attr, code) if attr.identifier == "code" && attr.classes == ["rust", "checked"] && code == "fn main() {}")
+        );
+        assert!(
+            matches!(&parsed.document.blocks[1], Block::Div(attr, content) if attr.classes == ["outer"] && matches!(content[0], Block::Header(2, _, _)))
+        );
+    }
+
+    #[test]
+    fn nested_lists_and_block_quotes_retain_structure() {
+        let parsed = blocks("> quote\n>\n> - outer\n>   - inner\n\n1. first\n2. second\n");
+        assert!(
+            matches!(&parsed[0], Block::BlockQuote(children) if matches!(&children[1], Block::BulletList(items) if matches!(&items[0][1], Block::BulletList(_))))
+        );
+        assert!(
+            matches!(&parsed[1], Block::OrderedList(attrs, items) if attrs.start == 1 && items.len() == 2)
+        );
+    }
+
+    #[test]
+    fn tables_nest_inside_lists_and_block_quotes() {
+        let parsed = blocks(
+            "- first\n  | A | B |\n  |---|---|\n  | x | y |\n\n> | A | B |\n> |---|---|\n> | x | y |\n",
+        );
+        assert!(matches!(&parsed[0], Block::BulletList(items)
+            if matches!(items[0].as_slice(), [Block::Plain(_), Block::Table(_)])));
+        assert!(matches!(&parsed[1], Block::BlockQuote(blocks)
+            if matches!(blocks.as_slice(), [Block::Table(_)])));
+
+        let parsed = blocks(
+            "- table\n\n  --------------------\n    A   B\n  --- ---\n    a   b\n  --------------------\n",
+        );
+        assert!(
+            matches!(&parsed[0], Block::BulletList(items)
+            if matches!(items[0].as_slice(), [Block::Para(_), Block::Table(_)])),
+            "{parsed:#?}"
+        );
+    }
+
+    #[test]
+    fn multiline_list_items_keep_loose_paragraphs_and_nested_lists() {
+        let parsed = blocks("- first\n  continuation\n\n  - nested\n- second\n");
+        assert!(matches!(&parsed[0], Block::BulletList(items)
+            if matches!(items[0].as_slice(), [Block::Para(_), Block::BulletList(_)])
+                && matches!(items[1].as_slice(), [Block::Para(_)])));
+    }
+
+    #[test]
+    fn pipe_tables_capture_alignment_and_ordered_cells() {
+        let parsed = blocks("| A | B |\n|:--|--:|\n| left | right |\n");
+        let Block::Table(table) = &parsed[0] else {
+            panic!("expected table")
+        };
+        assert_eq!(
+            table.columns[0].alignment,
+            folio_core::model::Alignment::Left
+        );
+        assert_eq!(
+            table.columns[1].alignment,
+            folio_core::model::Alignment::Right
+        );
+        assert_eq!(
+            table.bodies[0].body_rows[0].cells[1].blocks,
+            [Block::Plain(vec![Inline::Str("right".into())])]
+        );
+    }
+
+    #[test]
+    fn fancy_and_example_list_extensions_select_numbering_styles() {
+        let parsed = blocks("i. roman\nii. next\n\na. alpha\nb. next\n\n(@) example\n(@) again\n");
+        assert!(
+            matches!(&parsed[0], Block::OrderedList(attrs, items) if attrs.style == ListNumberStyle::LowerRoman && items.len() == 2)
+        );
+        assert!(
+            matches!(&parsed[1], Block::OrderedList(attrs, items) if attrs.style == ListNumberStyle::LowerAlpha && items.len() == 2)
+        );
+        assert!(
+            matches!(&parsed[2], Block::OrderedList(attrs, items) if attrs.style == ListNumberStyle::Example && attrs.delimiter == ListNumberDelimiter::TwoParens && items.len() == 2)
+        );
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "fancy_lists".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse("a. not a fancy list\n", &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Para(_)]
+        ));
+    }
+
+    #[test]
+    fn four_space_indentation_prevents_block_interruptors() {
+        let parsed = parse(
+            "    # Not a heading\n    > Not a quote\n    ---\n    ```\n    code\n    ```\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[..], [Block::CodeBlock(attr, text)]
+            if attr == &folio_core::model::Attr::empty() && text.contains("# Not a heading")
+                && text.contains("> Not a quote") && text.contains("```"))
+        );
+    }
+
+    #[test]
+    fn tab_indented_code_removes_only_the_indent_tab() {
+        assert!(matches!(blocks("\tTabbed code\n").as_slice(),
+            [Block::CodeBlock(_, text)] if text == "Tabbed code"));
+    }
+
+    #[test]
+    fn four_space_rule_extension_controls_indented_thematic_breaks() {
+        let parsed = blocks("    ***\n");
+        assert!(matches!(parsed.as_slice(), [Block::CodeBlock(_, _)]));
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "four_space_rule".into(),
+                enabled: true,
+            }])
+            .unwrap();
+        let parsed = parse("    ***\n", &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::HorizontalRule]
+        ));
+    }
+
+    #[test]
+    fn setext_heading_wins_the_single_separator_ambiguity() {
+        let parsed = blocks("Title\n-----\ntext\n");
+        assert!(matches!(
+            parsed.as_slice(),
+            [Block::Header(2, _, _), Block::Para(_)]
+        ));
+        let parsed = blocks("Title {#title}\n-----\n");
+        assert!(matches!(&parsed[0], Block::Header(2, attr, inlines)
+            if attr.identifier == "title" && inlines.as_slice() == [Inline::Str("Title".into())]));
+    }
+
+    #[test]
+    fn simple_tables_capture_column_cells_and_rows() {
+        let parsed = blocks(
+            "  Right   Left   Centered   Default\n-------  ------ ---------- -------\n    12      12         12        12\n   123     123        123       123\n",
+        );
+        let Block::Table(table) = &parsed[0] else {
+            panic!("expected simple table")
+        };
+        assert_eq!(table.head.rows[0].cells.len(), 4);
+        assert_eq!(
+            table
+                .columns
+                .iter()
+                .map(|column| column.alignment)
+                .collect::<Vec<_>>(),
+            [
+                Alignment::Right,
+                Alignment::Center,
+                Alignment::Center,
+                Alignment::Right
+            ]
+        );
+        assert_eq!(
+            table.head.rows[0].cells[0].blocks,
+            [Block::Plain(vec![Inline::Str("Right".into())])]
+        );
+        assert_eq!(table.bodies[0].body_rows.len(), 2);
+        assert_eq!(
+            table.bodies[0].body_rows[1].cells[3].blocks,
+            [Block::Plain(vec![Inline::Str("123".into())])]
+        );
+        assert!(matches!(
+            blocks("A   B\n--- ---\na   b\n--- ---\n").as_slice(),
+            [Block::Table(_)]
+        ));
+    }
+
+    #[test]
+    fn grid_tables_capture_header_and_body_rows() {
+        let parsed = blocks(
+            "+---------------+-------+\n| Fruit         | Price |\n+===============+=======+\n| Apple         | 2     |\n+---------------+-------+\n",
+        );
+        let Block::Table(table) = &parsed[0] else {
+            panic!("expected grid table")
+        };
+        assert_eq!(
+            table.head.rows[0].cells[0].blocks,
+            [Block::Plain(vec![Inline::Str("Fruit".into())])]
+        );
+        assert_eq!(
+            table.bodies[0].body_rows[0].cells[1].blocks,
+            [Block::Plain(vec![Inline::Str("2".into())])]
+        );
+        assert!((table.columns[0].width.unwrap() - 16.0 / 72.0).abs() < f64::EPSILON);
+        assert!((table.columns[1].width.unwrap() - 8.0 / 72.0).abs() < f64::EPSILON);
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "grid_tables".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse("+---+\n| x |\n+---+\n", &options).unwrap();
+        assert!(
+            parsed
+                .document
+                .blocks
+                .iter()
+                .all(|block| !matches!(block, Block::Table(_)))
+        );
+    }
+
+    #[test]
+    fn deferred_reference_definitions_are_case_folded_and_last_wins() {
+        let parsed = parse(
+            "[Topic]: <https://first.example> \"first title\"\n\n[topic]: https://second.example 'second title'\n\n[^note]: first\n\n[^NOTE]: second\n",
+            &MarkdownOptions::default(),
+        ).unwrap();
+        let link = &parsed.deferred.links["topic"];
+        assert_eq!(link.target.url, "https://second.example");
+        assert_eq!(link.target.title, "second title");
+        assert_eq!(
+            parsed.deferred.footnotes["note"].blocks,
+            [Block::Para(vec![Inline::Str("second".into())])]
+        );
+        assert_eq!(parsed.warnings.len(), 2);
+        assert_eq!(
+            parsed.warnings[0].message,
+            "Duplicate link reference '[topic]' at line 3 column 1"
+        );
+    }
+
+    #[test]
+    fn table_captions_and_attributes_follow_extension_state() {
+        let parsed = parse(
+            ": Caption text {#table}\n\n| A |\n|---|\n| x |\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        let Block::Table(table) = &parsed.document.blocks[0] else {
+            panic!("expected table")
+        };
+        assert_eq!(table.attr.identifier, "table");
+        assert_eq!(
+            table.caption.long,
+            [Block::Plain(vec![
+                Inline::Str("Caption".into()),
+                Inline::Space,
+                Inline::Str("text".into())
+            ])]
+        );
+
+        let overrides = [crate::registry::ExtensionOverride {
+            name: "table_captions".into(),
+            enabled: false,
+        }];
+        let options = MarkdownOptions::default()
+            .apply_overrides(&overrides)
+            .unwrap();
+        let parsed = parse(": Caption text\n\n| A |\n|---|\n| x |\n", &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Para(_), Block::Table(_)]
+        ));
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "table_attributes".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse(": Caption {#table}\n\n| A |\n|---|\n| x |\n", &options).unwrap();
+        assert!(matches!(&parsed.document.blocks[0], Block::Table(table)
+            if table.attr.identifier.is_empty()
+                && table.caption.long == [Block::Plain(vec![Inline::Str("Caption".into()), Inline::Space, Inline::Str("{#table}".into())])]));
+    }
+
+    #[test]
+    fn extension_overrides_are_ordered_and_unknown_extensions_fail() {
+        let overrides = [
+            crate::registry::ExtensionOverride {
+                name: "fenced_code_blocks".into(),
+                enabled: false,
+            },
+            crate::registry::ExtensionOverride {
+                name: "fenced_code_blocks".into(),
+                enabled: true,
+            },
+        ];
+        let options = MarkdownOptions::default()
+            .apply_overrides(&overrides)
+            .unwrap();
+        assert!(options.extension_enabled("fenced_code_blocks"));
+        assert!(
+            MarkdownOptions::default()
+                .apply_overrides(&[crate::registry::ExtensionOverride {
+                    name: "not-real".into(),
+                    enabled: true
+                }])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn native_html_divs_become_nested_div_blocks() {
+        let parsed = parse(
+            "<div id=\"section\" class=\"box lead\" data-x=\"y\">\ninside\n<div class=\"nested\">\nchild\n</div>\n</div>\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::Div(attr, content)
+            if attr.identifier == "section" && attr.classes == ["box", "lead"] && attr.key_values == [("data-x".into(), "y".into())]
+                && matches!(&content[1], Block::Div(inner, _) if inner.classes == ["nested"]))
+        );
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "native_divs".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse("<div>\nraw\n</div>\n", &options).unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::RawBlock(format, _) if format == "html")
+        );
+    }
+
+    #[test]
+    fn block_syntax_switches_off_with_its_extension() {
+        let cases = [
+            ("fenced_code_blocks", "~~~\ncode\n~~~\n", 0),
+            ("fenced_divs", "::: {.box}\ntext\n:::\n", 1),
+            ("native_divs", "<div>\ntext\n</div>\n", 1),
+            ("definition_lists", "Term\n: definition\n", 2),
+            ("pipe_tables", "| A | B |\n|---|---|\n| a | b |\n", 3),
+            ("grid_tables", "+---+\n| x |\n+---+\n", 3),
+            ("simple_tables", "A   B\n--- ---\na   b\n", 3),
+            ("line_blocks", "| line\n", 4),
+        ];
+        for (extension, source, block_kind) in cases {
+            let options = MarkdownOptions::default()
+                .apply_overrides(&[crate::registry::ExtensionOverride {
+                    name: extension.into(),
+                    enabled: false,
+                }])
+                .unwrap();
+            let parsed = parse(source, &options).unwrap();
+            assert!(
+                parsed.document.blocks.iter().all(|block| match block_kind {
+                    0 => !matches!(block, Block::CodeBlock(_, _)),
+                    1 => !matches!(block, Block::Div(_, _)),
+                    2 => !matches!(block, Block::DefinitionList(_)),
+                    3 => !matches!(block, Block::Table(_)),
+                    4 => !matches!(block, Block::LineBlock(_)),
+                    _ => unreachable!(),
+                }),
+                "{extension} remained active"
+            );
+        }
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "multiline_tables".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse(
+            "--------------------\n A   B\n--- ---\na   b\n--------------------\n",
+            &options,
+        )
+        .unwrap();
+        assert!(matches!(
+            parsed.document.blocks.first(),
+            Some(Block::HorizontalRule)
+        ));
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "fenced_code_attributes".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse("```rust {.checked}\ncode\n```\n", &options).unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::CodeBlock(attr, _) if attr.classes == ["rust"])
+        );
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "startnum".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse("3. three\n4. four\n", &options).unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::OrderedList(attrs, _) if attrs.start == 1)
+        );
+    }
+
+    #[test]
+    fn raw_html_and_tex_blocks_follow_extension_state() {
+        let parsed = parse(
+            "<script>\nraw\n</script>\n\n\\begin{verbatim}\nraw tex\n\\end{verbatim}\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            matches!(&parsed.document.blocks[0], Block::RawBlock(format, text) if format == "html" && text == "<script>\nraw\n</script>")
+        );
+        assert!(
+            matches!(&parsed.document.blocks[1], Block::RawBlock(format, text) if format == "tex" && text == "\\begin{verbatim}\nraw tex\n\\end{verbatim}")
+        );
+        let math = blocks("\\begin{equation}\nx = 1\n\\end{equation}\n");
+        assert!(matches!(math.as_slice(), [Block::Para(_)]));
+
+        let overrides = [
+            crate::registry::ExtensionOverride {
+                name: "raw_html".into(),
+                enabled: false,
+            },
+            crate::registry::ExtensionOverride {
+                name: "native_divs".into(),
+                enabled: false,
+            },
+            crate::registry::ExtensionOverride {
+                name: "raw_tex".into(),
+                enabled: false,
+            },
+        ];
+        let options = MarkdownOptions::default()
+            .apply_overrides(&overrides)
+            .unwrap();
+        let parsed = parse(
+            "<script>raw</script>\n\n\\begin{equation}x\\end{equation}\n",
+            &options,
+        )
+        .unwrap();
+        assert!(
+            parsed
+                .document
+                .blocks
+                .iter()
+                .all(|block| !matches!(block, Block::RawBlock(_, _)))
+        );
+    }
+
+    #[test]
+    fn block_interruptions_follow_extension_state() {
+        let defaults = blocks("prose\n# Not a default heading interruption\n");
+        assert_eq!(defaults.len(), 1);
+        let overrides = [crate::registry::ExtensionOverride {
+            name: "blank_before_header".into(),
+            enabled: false,
+        }];
+        let options = MarkdownOptions::default()
+            .apply_overrides(&overrides)
+            .unwrap();
+        let parsed = parse("prose\n# Heading\n", &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Para(_), Block::Header(1, _, _)]
+        ));
+
+        let defaults = blocks("prose\n- not a default list interruption\n");
+        assert_eq!(defaults.len(), 1);
+        let options = MarkdownOptions::default();
+        let parsed = parse("prose\n\n- list\n", &options).unwrap();
+        assert!(matches!(parsed.document.blocks[1], Block::BulletList(_)));
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[
+                crate::registry::ExtensionOverride {
+                    name: "lists_without_preceding_blankline".into(),
+                    enabled: true,
+                },
+                crate::registry::ExtensionOverride {
+                    name: "blank_before_blockquote".into(),
+                    enabled: false,
+                },
+            ])
+            .unwrap();
+        let parsed = parse("prose\n- list\n> quote\n", &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Para(_), Block::BulletList(_), Block::BlockQuote(_)]
+        ));
+    }
+
+    #[test]
+    fn large_flat_input_keeps_all_blocks_without_recursion() {
+        let mut source = String::with_capacity(160_000);
+        for index in 0..10_000 {
+            source.push_str("paragraph ");
+            source.push_str(&index.to_string());
+            source.push_str("\n\n");
+        }
+        let parsed = parse(&source, &MarkdownOptions::default()).unwrap();
+        assert_eq!(parsed.document.blocks.len(), 10_000);
+    }
+
+    #[test]
+    fn malformed_metadata_and_nesting_budget_are_reported() {
+        let error = parse(
+            "---\ntitle missing colon\n---\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("line 2"));
+        let options = MarkdownOptions {
+            max_depth: 1,
+            ..MarkdownOptions::default()
+        };
+        let error: MarkdownError = parse("> > nested\n", &options).unwrap_err();
+        assert!(error.message.contains("nesting limit"));
+    }
+}

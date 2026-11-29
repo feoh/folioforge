@@ -1,0 +1,255 @@
+use folio_core::model::{Block, DiagnosticCode, Document, Inline};
+use folio_core::resource::{
+    ConversionContext, RemoteReference, ResolvedResource, ResourceOptions, ResourceQuotas,
+    validate_media_name,
+};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+struct TempTree(PathBuf);
+impl TempTree {
+    fn new() -> Self {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "folioforge-resource-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+impl Drop for TempTree {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn context(root: &Path, quotas: ResourceQuotas) -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: root.to_owned(),
+        allowed_roots: vec![root.to_owned()],
+        search_paths: vec![],
+        quotas,
+        source: Some("input.md".into()),
+    })
+    .unwrap()
+}
+fn quotas() -> ResourceQuotas {
+    ResourceQuotas {
+        max_resource_bytes: 1024,
+        max_total_bytes: 4096,
+        max_resources: 8,
+        max_nodes: 17,
+        max_depth: 7,
+        max_elapsed: Duration::from_secs(3),
+    }
+}
+
+#[test]
+fn local_resources_decode_url_paths_and_preserve_fragments_and_reuse_bytes() {
+    let tree = TempTree::new();
+    fs::write(tree.path().join("café image #1.png"), b"same bytes").unwrap();
+    let mut ctx = context(tree.path(), quotas());
+    assert_eq!(ctx.validation_limits().max_nodes, 17);
+    assert_eq!(ctx.validation_limits().max_depth, 7);
+    let first = ctx
+        .resolve("caf%C3%A9%20image%20%231.png#page%201")
+        .unwrap();
+    let (asset, fragment) = match first {
+        ResolvedResource::Embedded { asset, fragment } => (asset, fragment),
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(fragment.as_deref(), Some("page%201"));
+    assert_eq!(asset.bytes.as_ref(), b"same bytes");
+    let second = ctx.resolve("caf%C3%A9%20image%20%231.png#other").unwrap();
+    assert!(
+        matches!(second, ResolvedResource::Embedded { asset: reused, .. } if reused.digest == asset.digest)
+    );
+    assert_eq!(ctx.resource_count(), 1);
+    assert_eq!(ctx.total_bytes(), 10);
+}
+
+#[test]
+fn configured_search_paths_are_used_after_the_input_base() {
+    let tree = TempTree::new();
+    let base = tree.path().join("input");
+    let search = tree.path().join("media");
+    fs::create_dir_all(&base).unwrap();
+    fs::create_dir_all(&search).unwrap();
+    fs::write(search.join("found.png"), b"found").unwrap();
+    let mut ctx = ConversionContext::new(ResourceOptions {
+        input_base: base,
+        allowed_roots: vec![tree.path().to_owned()],
+        search_paths: vec![search],
+        quotas: quotas(),
+        source: Some("input.md".into()),
+    })
+    .unwrap();
+    assert!(
+        matches!(ctx.resolve("found.png").unwrap(), ResolvedResource::Embedded { asset, .. } if asset.bytes.as_ref() == b"found")
+    );
+}
+
+#[test]
+fn data_uris_decode_both_encodings_and_remote_links_are_never_fetched() {
+    let tree = TempTree::new();
+    let mut ctx = context(tree.path(), quotas());
+    let data = ctx
+        .resolve("data:text/plain;charset=utf-8,hello%20world#section")
+        .unwrap();
+    match data {
+        ResolvedResource::Embedded { asset, fragment } => {
+            assert_eq!(asset.bytes.as_ref(), b"hello world");
+            assert_eq!(asset.media_type.as_deref(), Some("text/plain"));
+            assert_eq!(fragment.as_deref(), Some("section"));
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    let base64 = ctx.resolve("DATA:text/plain;BASE64,aGVsbG8=").unwrap();
+    assert!(
+        matches!(base64, ResolvedResource::Embedded { asset, .. } if asset.bytes.as_ref() == b"hello")
+    );
+    let remote = ctx.resolve("https://example.invalid/a%zz#frag").unwrap();
+    assert_eq!(
+        remote,
+        ResolvedResource::Remote(RemoteReference {
+            uri: "https://example.invalid/a%zz#frag".into(),
+            fragment: Some("frag".into())
+        })
+    );
+    assert_eq!(
+        ctx.resolve("#section").unwrap(),
+        ResolvedResource::Remote(RemoteReference {
+            uri: "#section".into(),
+            fragment: Some("section".into())
+        })
+    );
+}
+
+#[test]
+fn explicit_roots_deny_absolute_paths_and_symlink_escapes() {
+    let allowed = TempTree::new();
+    let outside = TempTree::new();
+    let secret = outside.path().join("secret.txt");
+    fs::write(&secret, b"secret").unwrap();
+    let mut ctx = context(allowed.path(), quotas());
+    let denied = ctx.resolve(secret.to_str().unwrap()).unwrap_err();
+    assert_eq!(denied.code, DiagnosticCode::ResourceDenied);
+    assert_eq!(denied.source.as_deref(), Some("input.md"));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&secret, allowed.path().join("escape.txt")).unwrap();
+        assert_eq!(
+            ctx.resolve("escape.txt").unwrap_err().code,
+            DiagnosticCode::ResourceDenied
+        );
+        std::os::unix::fs::symlink("cycle-b", allowed.path().join("cycle-a")).unwrap();
+        std::os::unix::fs::symlink("cycle-a", allowed.path().join("cycle-b")).unwrap();
+        let cycle = ctx.resolve("cycle-a").unwrap_err();
+        assert_eq!(cycle.code, DiagnosticCode::ResourceCycle);
+        assert!(cycle.cause.is_some());
+    }
+}
+
+#[test]
+fn context_limits_are_applied_to_document_node_and_depth_validation() {
+    let tree = TempTree::new();
+    let document = Document {
+        blocks: vec![Block::Para(vec![Inline::Str("x".into())])],
+        ..Document::empty()
+    };
+    let mut depth_limits = quotas();
+    depth_limits.max_depth = 0;
+    let deep = context(tree.path(), depth_limits).validate_document(&document);
+    assert!(
+        deep.iter()
+            .any(|d| d.code == DiagnosticCode::NestingLimitExceeded)
+    );
+
+    let mut node_limits = quotas();
+    node_limits.max_nodes = 0;
+    let exhausted = context(tree.path(), node_limits).validate_document(&document);
+    assert!(
+        exhausted
+            .iter()
+            .any(|d| d.code == DiagnosticCode::NodeLimitExceeded)
+    );
+}
+
+#[test]
+fn resource_and_conversion_quotas_report_source_and_cause() {
+    let tree = TempTree::new();
+    fs::write(tree.path().join("big.bin"), b"12345").unwrap();
+    let mut limits = quotas();
+    limits.max_resource_bytes = 4;
+    let mut ctx = context(tree.path(), limits);
+    let error = ctx.resolve("big.bin").unwrap_err();
+    assert_eq!(error.code, DiagnosticCode::ResourceLimitExceeded);
+    assert_eq!(error.source.as_deref(), Some("input.md"));
+    assert!(error.to_string().contains("input.md"));
+
+    let mut limits = quotas();
+    limits.max_elapsed = Duration::ZERO;
+    let mut timed = context(tree.path(), limits);
+    assert_eq!(
+        timed.resolve("https://example.org/x").unwrap_err().code,
+        DiagnosticCode::ResourceTimeout
+    );
+}
+
+#[test]
+fn package_media_uses_the_same_store_and_quotas() {
+    let tree = TempTree::new();
+    let mut ctx = context(tree.path(), quotas());
+    let one = ctx
+        .register_internal(
+            "package/media.png".into(),
+            Some("image/png".into()),
+            b"bytes".to_vec(),
+        )
+        .unwrap();
+    let alias = ctx
+        .register_internal(
+            "package/alias.png".into(),
+            Some("image/png".into()),
+            b"bytes".to_vec(),
+        )
+        .unwrap();
+    assert_eq!(one.digest, alias.digest);
+    assert_eq!(ctx.resource_count(), 1);
+    assert_eq!(ctx.total_bytes(), 5);
+    assert_eq!(alias.logical_paths.len(), 2);
+    let error = ctx
+        .register_internal("../../escape".into(), None, vec![])
+        .unwrap_err();
+    assert_eq!(error.code, DiagnosticCode::InvalidMediaPath);
+}
+
+#[test]
+fn malformed_data_and_unsafe_media_names_fail_closed() {
+    let tree = TempTree::new();
+    let mut ctx = context(tree.path(), quotas());
+    let error = ctx.resolve("data:text/plain").unwrap_err();
+    assert_eq!(error.code, DiagnosticCode::DataUriInvalid);
+    assert_eq!(error.source.as_deref(), Some("input.md"));
+    assert!(validate_media_name("images/ok.png").is_ok());
+    for bad in [
+        "../escape",
+        "/absolute",
+        "C:\\drive",
+        "images//empty",
+        "images/../escape",
+        "",
+    ] {
+        assert!(
+            validate_media_name(bad).is_err(),
+            "accepted unsafe name {bad:?}"
+        );
+    }
+}

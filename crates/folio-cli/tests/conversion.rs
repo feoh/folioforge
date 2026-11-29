@@ -1,0 +1,159 @@
+use serde_json::Value;
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+const PANDOC_JSON: &[u8] =
+    include_bytes!("../../folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json");
+
+fn binary() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_folioforge"))
+}
+
+fn temp_path(label: &str) -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "folioforge-cli-{}-{}-{label}",
+        std::process::id(),
+        TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
+#[test]
+fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
+    let mut child = Command::new(binary())
+        .args(["-f", "json", "-t", "json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(PANDOC_JSON).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let expected: Value = serde_json::from_slice(PANDOC_JSON).unwrap();
+    let actual: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn json_file_conversion_uses_suffixes_and_stages_output() {
+    let input = temp_path("source.json");
+    let output = temp_path("result.json");
+    fs::write(&input, PANDOC_JSON).unwrap();
+    let result = Command::new(binary())
+        .arg(&input)
+        .arg("-o")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let expected: Value = serde_json::from_slice(PANDOC_JSON).unwrap();
+    let actual: Value = serde_json::from_slice(&fs::read(&output).unwrap()).unwrap();
+    assert_eq!(actual, expected);
+    fs::remove_file(input).unwrap();
+    fs::remove_file(output).unwrap();
+}
+
+#[test]
+fn explicit_formats_override_unrecognized_filename_suffixes() {
+    let input = temp_path("source.unknown");
+    let output = temp_path("result.unknown");
+    fs::write(&input, PANDOC_JSON).unwrap();
+    let result = Command::new(binary())
+        .args(["-f", "json", "-t", "json", "-o"])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(&output).unwrap()).unwrap(),
+        serde_json::from_slice::<Value>(PANDOC_JSON).unwrap()
+    );
+    fs::remove_file(input).unwrap();
+    fs::remove_file(output).unwrap();
+}
+
+#[test]
+fn list_commands_advertise_only_live_directional_adapters() {
+    for option in ["--list-input-formats", "--list-output-formats"] {
+        let result = Command::new(binary()).arg(option).output().unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, b"json\n");
+    }
+}
+
+#[test]
+fn unknown_formats_and_invalid_extensions_exit_nonzero() {
+    for args in [
+        vec!["-f", "markdown", "-t", "json"],
+        vec!["-f", "json", "-t", "markdown"],
+        vec!["-f", "json+not-real", "-t", "json"],
+    ] {
+        let result = Command::new(binary()).args(args).output().unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+    }
+}
+
+#[test]
+fn malformed_input_does_not_create_or_truncate_output() {
+    let input = temp_path("bad.json");
+    let existing_output = temp_path("existing.json");
+    let new_output = temp_path("new.json");
+    fs::write(&input, br#"{"pandoc-api-version":[1,23,1,2]}"#).unwrap();
+    fs::write(&existing_output, b"preserve me").unwrap();
+    let existing = Command::new(binary())
+        .args(["-f", "json", "-t", "json", "-o"])
+        .arg(&existing_output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!existing.status.success());
+    assert_eq!(fs::read(&existing_output).unwrap(), b"preserve me");
+
+    let fresh = Command::new(binary())
+        .args(["-f", "json", "-t", "json", "-o"])
+        .arg(&new_output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!fresh.status.success());
+    assert!(!new_output.exists());
+    assert!(fresh.stdout.is_empty());
+
+    fs::remove_file(input).unwrap();
+    fs::remove_file(existing_output).unwrap();
+}
+
+#[test]
+fn bad_stdin_fails_before_writing_stdout() {
+    let result = Command::new(binary())
+        .args(["-f", "json", "-t", "json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map(|mut child| {
+            child.stdin.take().unwrap().write_all(b"not json").unwrap();
+            child.wait_with_output().unwrap()
+        })
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+}

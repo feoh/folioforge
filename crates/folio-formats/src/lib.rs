@@ -6,3 +6,11 @@
 pub const REFERENCE_INPUT_FORMAT_COUNT: usize = 52;
 /// Number of output format names in the pinned Pandoc 3.14 reference inventory.
 pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
+
+/// Versioned Pandoc JSON interchange reader and writer.
+pub mod json;
+pub mod markdown;
+pub mod registry;
+
+/// Per-conversion capability context used by reader and writer adapters.
+pub use folio_core::resource::{ConversionContext, ResourceOptions};

@@ -1,0 +1,37 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [{"t": "Table", "c": [
+    ["", [], []],
+    [null, []],
+    [
+      [{"t": "AlignRight"}, {"t": "ColWidthDefault"}],
+      [{"t": "AlignCenter"}, {"t": "ColWidthDefault"}],
+      [{"t": "AlignCenter"}, {"t": "ColWidthDefault"}],
+      [{"t": "AlignRight"}, {"t": "ColWidthDefault"}]
+    ],
+    [["", [], []], [[
+      ["", [], []], [
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "Right"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "Left"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "Centered"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "Default"}]}]]
+      ]
+    ]]],
+    [[["", [], []], 0, [], [
+      [["", [], []], [
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "12"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "12"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "12"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "12"}]}]]
+      ]],
+      [["", [], []], [
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "123"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "123"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "123"}]}]],
+        [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "123"}]}]]
+      ]]
+    ]]],
+    [["", [], []], []]
+  ]}]
+}

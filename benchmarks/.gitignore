@@ -1,0 +1,12 @@
+# Regenerated from the checked-in benchmark generator and hash manifest.
+/fixtures/generated/
+
+# Runtime-only outputs; keep baseline.json itself tracked as the raw artifact.
+/results/isolated-home/
+/results/isolated-xdg/
+/results/reference/
+/results/candidate/
+/results/current-output
+/results/current-stderr
+/results/**/*.out
+/results/**/*.stderr

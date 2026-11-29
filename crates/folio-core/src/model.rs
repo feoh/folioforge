@@ -6,6 +6,7 @@
 //! preservation. JSON encoding/decoding belongs to the interchange codec.
 
 use std::collections::{BTreeMap, HashMap};
+use std::fmt;
 use std::io::{self, Read};
 use std::sync::Arc;
 
@@ -228,7 +229,8 @@ pub enum Alignment {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColumnSpec {
     pub alignment: Alignment,
-    pub width: f64,
+    /// `None` represents Pandoc's `ColWidthDefault`; `Some` is a relative width.
+    pub width: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -292,7 +294,6 @@ pub enum Block {
     Table(Box<Table>),
     Figure(Attr, Caption, Vec<Block>),
     Div(Attr, Vec<Block>),
-    Null,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -431,18 +432,50 @@ pub enum DiagnosticCode {
     NodeLimitExceeded,
     DigestCollision,
     MediaLimitExceeded,
+    InvalidResourceUri,
+    ResourceDenied,
+    ResourceNotFound,
+    ResourceLimitExceeded,
+    ResourceTimeout,
+    InvalidMediaPath,
+    DataUriInvalid,
+    ResourceCycle,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Diagnostic {
     pub code: DiagnosticCode,
     pub message: String,
+    /// Identity of the document or resource that caused the diagnostic.
+    pub source: Option<String>,
+    /// Underlying I/O or parsing cause, when one exists.
+    pub cause: Option<String>,
 }
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(source) = &self.source {
+            write!(f, "{source}: ")?;
+        }
+        write!(f, "{}", self.message)?;
+        if let Some(cause) = &self.cause {
+            write!(f, ": {cause}")?;
+        }
+        Ok(())
+    }
+}
+impl std::error::Error for Diagnostic {}
 impl Diagnostic {
-    fn new(code: DiagnosticCode, message: impl Into<String>) -> Self {
+    pub(crate) fn new(code: DiagnosticCode, message: impl Into<String>) -> Self {
         Self {
             code,
             message: message.into(),
+            source: None,
+            cause: None,
         }
+    }
+    pub(crate) fn with_context(mut self, source: Option<&str>, cause: Option<String>) -> Self {
+        self.source = source.map(str::to_owned);
+        self.cause = cause;
+        self
     }
 }
 
@@ -674,10 +707,7 @@ fn validate_blocks(
                     }
                 }
             }
-            Block::CodeBlock(_, _)
-            | Block::RawBlock(_, _)
-            | Block::HorizontalRule
-            | Block::Null => {}
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
         }
     }
 }

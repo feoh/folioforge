@@ -64,7 +64,7 @@ fn rich_document() -> Document {
         },
         columns: vec![ColumnSpec {
             alignment: Alignment::Center,
-            width: 0.5,
+            width: Some(0.5),
         }],
         head: TableHead {
             attr: Attr::empty(),
@@ -110,7 +110,7 @@ fn rich_document() -> Document {
                         style: ListNumberStyle::Decimal,
                         delimiter: ListNumberDelimiter::Period,
                     },
-                    vec![vec![Block::Null]],
+                    vec![vec![Block::Plain(vec![])]],
                 ),
             ],
         )],
@@ -262,7 +262,7 @@ fn validation_reports_invalid_spans_and_missing_assets() {
 fn validation_enforces_nesting_budget() {
     let doc = Document {
         blocks: vec![Block::BlockQuote(vec![Block::BlockQuote(vec![
-            Block::Null,
+            Block::Plain(vec![]),
         ])])],
         ..Document::empty()
     };

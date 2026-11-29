@@ -1,0 +1,636 @@
+//! Bounded, capability-based resource resolution for one conversion.
+//!
+//! Remote references are preserved, never fetched. Local files are accepted
+//! only beneath explicitly granted roots (checked after canonicalization), and
+//! embedded bytes are deduplicated by SHA-256 before being returned.
+use crate::model::{
+    ContentDigest, Diagnostic, DiagnosticCode, Document, MediaAsset, ValidationLimits,
+};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Debug)]
+pub struct ResourceQuotas {
+    /// Maximum bytes read for one unique resource.
+    pub max_resource_bytes: u64,
+    /// Maximum bytes retained by this conversion, counting deduplicated assets once.
+    pub max_total_bytes: u64,
+    /// Maximum number of unique resources retained.
+    pub max_resources: usize,
+    /// Document structure ceilings shared with model validation.
+    pub max_nodes: usize,
+    pub max_depth: usize,
+    /// Cooperative elapsed-time limit checked before and after I/O.
+    pub max_elapsed: Duration,
+}
+impl Default for ResourceQuotas {
+    fn default() -> Self {
+        Self {
+            max_resource_bytes: 32 * 1024 * 1024,
+            max_total_bytes: 128 * 1024 * 1024,
+            max_resources: 4096,
+            max_nodes: 1_000_000,
+            max_depth: 512,
+            max_elapsed: Duration::from_secs(30),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ResourceOptions {
+    /// Directory against which relative references are first resolved.
+    pub input_base: PathBuf,
+    /// Explicitly granted roots. No local file is readable outside these roots.
+    pub allowed_roots: Vec<PathBuf>,
+    /// Additional directories searched after `input_base`.
+    pub search_paths: Vec<PathBuf>,
+    pub quotas: ResourceQuotas,
+    /// Identity to attach to diagnostics, commonly the input filename or URI.
+    pub source: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RemoteReference {
+    /// Original remote URI, preserved without fetching or normalization.
+    pub uri: String,
+    pub fragment: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ResolvedResource {
+    Embedded {
+        asset: MediaAsset,
+        fragment: Option<String>,
+    },
+    Remote(RemoteReference),
+}
+
+/// Mutable state and quotas shared by every resource lookup in one conversion.
+pub struct ConversionContext {
+    source: Option<String>,
+    input_base: PathBuf,
+    allowed_roots: Vec<PathBuf>,
+    search_paths: Vec<PathBuf>,
+    quotas: ResourceQuotas,
+    validation_limits: ValidationLimits,
+    started: Instant,
+    total_bytes: u64,
+    cache: HashMap<PathBuf, MediaAsset>,
+    assets: HashMap<ContentDigest, MediaAsset>,
+}
+
+impl ConversionContext {
+    pub fn new(options: ResourceOptions) -> Result<Self, Diagnostic> {
+        let allowed_roots = options
+            .allowed_roots
+            .iter()
+            .map(|p| canonical_dir(p, options.source.as_deref()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let input_base = canonical_dir(&options.input_base, options.source.as_deref())?;
+        let search_paths = options
+            .search_paths
+            .iter()
+            .map(|p| canonical_dir(p, options.source.as_deref()))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self {
+            source: options.source,
+            input_base,
+            allowed_roots,
+            search_paths,
+            quotas: options.quotas,
+            validation_limits: ValidationLimits {
+                max_nodes: options.quotas.max_nodes,
+                max_depth: options.quotas.max_depth,
+            },
+            started: Instant::now(),
+            total_bytes: 0,
+            cache: HashMap::new(),
+            assets: HashMap::new(),
+        })
+    }
+
+    pub fn total_bytes(&self) -> u64 {
+        self.total_bytes
+    }
+    pub fn resource_count(&self) -> usize {
+        self.assets.len()
+    }
+    pub fn validation_limits(&self) -> ValidationLimits {
+        self.validation_limits
+    }
+    pub fn validate_document(&self, document: &Document) -> Vec<Diagnostic> {
+        document.validate(&self.validation_limits)
+    }
+
+    /// Register bytes extracted from an archive/package through the same quotas,
+    /// digest deduplication, and safe-name checks as filesystem/data resources.
+    pub fn register_internal(
+        &mut self,
+        logical_path: String,
+        media_type: Option<String>,
+        bytes: Vec<u8>,
+    ) -> Result<MediaAsset, Diagnostic> {
+        self.check_time()?;
+        validate_media_name(&logical_path).map_err(|cause| {
+            diag(
+                DiagnosticCode::InvalidMediaPath,
+                "unsafe package-internal media name",
+                self.source.as_deref(),
+                Some(cause),
+            )
+        })?;
+        self.register_asset(logical_path, media_type, bytes)
+    }
+
+    /// Resolve a URL-like resource. `http(s)` and other non-file schemes are
+    /// returned unchanged for the writer; this function never opens a socket.
+    pub fn resolve(&mut self, uri: &str) -> Result<ResolvedResource, Diagnostic> {
+        self.check_time()?;
+        if uri
+            .get(..5)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+        {
+            return self.resolve_data(uri);
+        }
+        let mut is_file_uri = false;
+        if let Some((scheme, _)) = uri.split_once(':') {
+            is_file_uri = scheme.eq_ignore_ascii_case("file");
+            if !looks_like_path_prefix(uri, scheme) && !is_file_uri {
+                let (_, fragment) = split_fragment(uri);
+                return Ok(ResolvedResource::Remote(RemoteReference {
+                    uri: uri.to_owned(),
+                    fragment,
+                }));
+            }
+        }
+        let (without_fragment, fragment) = split_fragment(uri);
+        let path_part = without_fragment
+            .split_once('?')
+            .map_or(without_fragment, |(path, _)| path);
+        if path_part.is_empty() {
+            return Ok(ResolvedResource::Remote(RemoteReference {
+                uri: uri.to_owned(),
+                fragment,
+            }));
+        }
+        let decoded = percent_decode(path_part).map_err(|e| {
+            diag(
+                DiagnosticCode::InvalidResourceUri,
+                "invalid percent escape or non-UTF-8 path",
+                self.source.as_deref(),
+                Some(e),
+            )
+        })?;
+        let path = if is_file_uri {
+            file_uri_path(&decoded).map_err(|e| {
+                diag(
+                    DiagnosticCode::InvalidResourceUri,
+                    "invalid file URI",
+                    self.source.as_deref(),
+                    Some(e),
+                )
+            })?
+        } else {
+            PathBuf::from(decoded)
+        };
+        self.resolve_file(path, fragment)
+    }
+
+    fn resolve_data(&mut self, uri: &str) -> Result<ResolvedResource, Diagnostic> {
+        let (_, raw) = uri.split_once(':').expect("data scheme checked");
+        let (metadata, encoded_payload) = raw.split_once(',').ok_or_else(|| {
+            diag(
+                DiagnosticCode::DataUriInvalid,
+                "data URI is missing comma separator",
+                self.source.as_deref(),
+                None,
+            )
+        })?;
+        let (encoded_payload, fragment) = split_fragment(encoded_payload);
+        let (mime, base64) = parse_data_metadata(metadata);
+        let maximum_encoded = if base64 {
+            (self.quotas.max_resource_bytes.saturating_add(2) / 3).saturating_mul(4)
+        } else {
+            self.quotas.max_resource_bytes.saturating_mul(3)
+        };
+        if encoded_payload.len() as u64 > maximum_encoded.saturating_add(8) {
+            return Err(diag(
+                DiagnosticCode::ResourceLimitExceeded,
+                "encoded data URI exceeds resource byte limit",
+                self.source.as_deref(),
+                None,
+            ));
+        }
+        let bytes = if base64 {
+            STANDARD.decode(encoded_payload).map_err(|e| {
+                diag(
+                    DiagnosticCode::DataUriInvalid,
+                    "invalid base64 data URI payload",
+                    self.source.as_deref(),
+                    Some(e.to_string()),
+                )
+            })?
+        } else {
+            percent_decode_bytes(encoded_payload).map_err(|e| {
+                diag(
+                    DiagnosticCode::DataUriInvalid,
+                    "invalid data URI escape",
+                    self.source.as_deref(),
+                    Some(e),
+                )
+            })?
+        };
+        self.check_resource_size(bytes.len() as u64)?;
+        let digest = digest(&bytes);
+        let logical = format!("data-{}", digest_hex(&digest)[..16].to_owned());
+        let asset = self.register_asset(logical, mime, bytes)?;
+        Ok(ResolvedResource::Embedded { asset, fragment })
+    }
+
+    fn resolve_file(
+        &mut self,
+        requested: PathBuf,
+        fragment: Option<String>,
+    ) -> Result<ResolvedResource, Diagnostic> {
+        let mut candidates = Vec::new();
+        if requested.is_absolute() {
+            candidates.push(requested.clone());
+        } else {
+            candidates.push(self.input_base.join(&requested));
+            candidates.extend(self.search_paths.iter().map(|base| base.join(&requested)));
+        }
+        let mut last_error = None;
+        let mut denied = false;
+        for candidate in candidates {
+            let canonical = match std::fs::canonicalize(&candidate) {
+                Ok(p) => p,
+                Err(e) if is_symlink_cycle(&e) => {
+                    return Err(diag(
+                        DiagnosticCode::ResourceCycle,
+                        "resource path contains a symlink cycle",
+                        self.source.as_deref(),
+                        Some(e.to_string()),
+                    ));
+                }
+                Err(e) => {
+                    last_error = Some(e.to_string());
+                    continue;
+                }
+            };
+            if !self
+                .allowed_roots
+                .iter()
+                .any(|root| canonical.starts_with(root))
+            {
+                denied = true;
+                continue;
+            }
+            if let Some(asset) = self.cache.get(&canonical) {
+                return Ok(ResolvedResource::Embedded {
+                    asset: asset.clone(),
+                    fragment,
+                });
+            }
+            let relative = self.logical_path(&canonical)?;
+            let file = File::open(&canonical).map_err(|e| {
+                diag(
+                    DiagnosticCode::ResourceDenied,
+                    "resource could not be opened",
+                    self.source.as_deref(),
+                    Some(e.to_string()),
+                )
+            })?;
+            let limit = self.quotas.max_resource_bytes;
+            let probe_limit = limit.saturating_add(1);
+            let mut bytes = Vec::new();
+            file.take(probe_limit)
+                .read_to_end(&mut bytes)
+                .map_err(|e| {
+                    diag(
+                        DiagnosticCode::ResourceDenied,
+                        "resource read failed",
+                        self.source.as_deref(),
+                        Some(e.to_string()),
+                    )
+                })?;
+            if bytes.len() as u64 > limit {
+                return Err(diag(
+                    DiagnosticCode::ResourceLimitExceeded,
+                    "resource byte limit exceeded",
+                    self.source.as_deref(),
+                    None,
+                ));
+            }
+            self.check_time()?;
+            let mime = guess_mime(&canonical);
+            let asset = self.register_asset(relative, mime, bytes)?;
+            self.cache.insert(canonical, asset.clone());
+            return Ok(ResolvedResource::Embedded { asset, fragment });
+        }
+        if denied {
+            Err(diag(
+                DiagnosticCode::ResourceDenied,
+                "resource resolves outside explicitly allowed roots",
+                self.source.as_deref(),
+                last_error,
+            ))
+        } else {
+            Err(diag(
+                DiagnosticCode::ResourceNotFound,
+                "resource was not found in input base or search paths",
+                self.source.as_deref(),
+                last_error,
+            ))
+        }
+    }
+
+    fn logical_path(&self, canonical: &Path) -> Result<String, Diagnostic> {
+        let root = self
+            .allowed_roots
+            .iter()
+            .filter(|r| canonical.starts_with(r))
+            .max_by_key(|r| r.components().count())
+            .expect("checked allowed root");
+        let relative = canonical.strip_prefix(root).expect("root prefix");
+        let text = relative
+            .to_str()
+            .ok_or_else(|| {
+                diag(
+                    DiagnosticCode::InvalidMediaPath,
+                    "resource path is not valid UTF-8",
+                    self.source.as_deref(),
+                    None,
+                )
+            })?
+            .replace('\\', "/");
+        validate_media_name(&text).map_err(|e| {
+            diag(
+                DiagnosticCode::InvalidMediaPath,
+                "unsafe media output name",
+                self.source.as_deref(),
+                Some(e),
+            )
+        })?;
+        Ok(text)
+    }
+
+    fn register_asset(
+        &mut self,
+        logical: String,
+        media_type: Option<String>,
+        bytes: Vec<u8>,
+    ) -> Result<MediaAsset, Diagnostic> {
+        let digest = digest(&bytes);
+        if let Some(existing) = self.assets.get_mut(&digest) {
+            if !existing.logical_paths.contains(&logical) {
+                existing.logical_paths.push(logical);
+            }
+            return Ok(existing.clone());
+        }
+        self.check_resource_size(bytes.len() as u64)?;
+        if self.assets.len() >= self.quotas.max_resources {
+            return Err(diag(
+                DiagnosticCode::ResourceLimitExceeded,
+                "resource count limit exceeded",
+                self.source.as_deref(),
+                None,
+            ));
+        }
+        let next = self
+            .total_bytes
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(|| {
+                diag(
+                    DiagnosticCode::ResourceLimitExceeded,
+                    "total resource size overflow",
+                    self.source.as_deref(),
+                    None,
+                )
+            })?;
+        if next > self.quotas.max_total_bytes {
+            return Err(diag(
+                DiagnosticCode::ResourceLimitExceeded,
+                "total resource byte limit exceeded",
+                self.source.as_deref(),
+                None,
+            ));
+        }
+        let asset = MediaAsset {
+            logical_paths: vec![logical],
+            digest,
+            media_type,
+            bytes: Arc::from(bytes),
+        };
+        self.total_bytes = next;
+        self.assets.insert(digest, asset.clone());
+        Ok(asset)
+    }
+
+    fn check_resource_size(&self, size: u64) -> Result<(), Diagnostic> {
+        self.check_time()?;
+        if size > self.quotas.max_resource_bytes {
+            return Err(diag(
+                DiagnosticCode::ResourceLimitExceeded,
+                "resource byte limit exceeded",
+                self.source.as_deref(),
+                None,
+            ));
+        }
+        Ok(())
+    }
+    fn check_time(&self) -> Result<(), Diagnostic> {
+        if self.started.elapsed() > self.quotas.max_elapsed {
+            Err(diag(
+                DiagnosticCode::ResourceTimeout,
+                "conversion resource time budget exceeded",
+                self.source.as_deref(),
+                None,
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Reject output names capable of escaping a media/package destination.
+pub fn validate_media_name(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name.contains('\0')
+        || name.starts_with('/')
+        || name.starts_with('\\')
+        || name.contains(':')
+    {
+        return Err("empty, absolute, drive-qualified, or NUL-containing path".into());
+    }
+    let normalized = name.replace('\\', "/");
+    let path = Path::new(&normalized);
+    if path.components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) || normalized
+        .split('/')
+        .any(|s| s.is_empty() || s == "." || s == "..")
+    {
+        return Err("path contains traversal or empty component".into());
+    }
+    Ok(())
+}
+
+fn is_symlink_cycle(error: &io::Error) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        error.raw_os_error() == Some(62)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        error.raw_os_error() == Some(40)
+    }
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+    {
+        error
+            .to_string()
+            .to_ascii_lowercase()
+            .contains("too many levels of symbolic links")
+    }
+    #[cfg(windows)]
+    {
+        error.raw_os_error() == Some(1921)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        error
+            .to_string()
+            .to_ascii_lowercase()
+            .contains("symbolic link")
+    }
+}
+fn canonical_dir(path: &Path, source: Option<&str>) -> Result<PathBuf, Diagnostic> {
+    let canonical = std::fs::canonicalize(path).map_err(|e| {
+        diag(
+            DiagnosticCode::ResourceDenied,
+            "resource directory could not be canonicalized",
+            source,
+            Some(e.to_string()),
+        )
+    })?;
+    if !canonical.is_dir() {
+        return Err(diag(
+            DiagnosticCode::ResourceDenied,
+            "resource root is not a directory",
+            source,
+            None,
+        ));
+    }
+    Ok(canonical)
+}
+fn diag(
+    code: DiagnosticCode,
+    message: &str,
+    source: Option<&str>,
+    cause: Option<String>,
+) -> Diagnostic {
+    Diagnostic::new(code, message).with_context(source, cause)
+}
+fn split_fragment(uri: &str) -> (&str, Option<String>) {
+    match uri.split_once('#') {
+        Some((base, fragment)) => (base, Some(fragment.to_owned())),
+        None => (uri, None),
+    }
+}
+fn looks_like_path_prefix(uri: &str, scheme: &str) -> bool {
+    scheme.len() == 1
+        && scheme.as_bytes()[0].is_ascii_alphabetic()
+        && uri
+            .as_bytes()
+            .get(2)
+            .is_some_and(|b| *b == b'/' || *b == b'\\')
+}
+fn file_uri_path(value: &str) -> Result<PathBuf, String> {
+    let remainder = if value
+        .get(..5)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
+    {
+        &value[5..]
+    } else {
+        return Err("not a file URI".into());
+    };
+    let path = if let Some(rest) = remainder.strip_prefix("//") {
+        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+        if !authority.is_empty() && !authority.eq_ignore_ascii_case("localhost") {
+            return Err("non-local file URI authority is forbidden".into());
+        }
+        format!("/{path}")
+    } else {
+        remainder.to_owned()
+    };
+    Ok(PathBuf::from(path))
+}
+fn percent_decode(input: &str) -> Result<String, String> {
+    String::from_utf8(percent_decode_bytes(input)?).map_err(|e| e.to_string())
+}
+fn percent_decode_bytes(input: &str) -> Result<Vec<u8>, String> {
+    let src = input.as_bytes();
+    let mut out = Vec::with_capacity(src.len());
+    let mut i = 0;
+    while i < src.len() {
+        if src[i] == b'%' {
+            if i + 2 >= src.len() {
+                return Err("incomplete percent escape".into());
+            }
+            let hi = hex(src[i + 1]).ok_or("invalid percent escape")?;
+            let lo = hex(src[i + 2]).ok_or("invalid percent escape")?;
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(src[i]);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+fn hex(c: u8) -> Option<u8> {
+    match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    }
+}
+fn parse_data_metadata(metadata: &str) -> (Option<String>, bool) {
+    let mut fields = metadata.split(';');
+    let first = fields.next().unwrap_or_default();
+    let mime = if first.is_empty() {
+        None
+    } else {
+        Some(first.to_owned())
+    };
+    let base64 = fields.any(|part| part.eq_ignore_ascii_case("base64"));
+    (mime, base64)
+}
+fn digest(bytes: &[u8]) -> ContentDigest {
+    ContentDigest(Sha256::digest(bytes).into())
+}
+fn digest_hex(digest: &ContentDigest) -> String {
+    digest.0.iter().map(|b| format!("{b:02x}")).collect()
+}
+fn guess_mime(path: &Path) -> Option<String> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png".into()),
+        "jpg" | "jpeg" => Some("image/jpeg".into()),
+        "gif" => Some("image/gif".into()),
+        "svg" => Some("image/svg+xml".into()),
+        "webp" => Some("image/webp".into()),
+        "pdf" => Some("application/pdf".into()),
+        "css" => Some("text/css".into()),
+        "html" | "htm" => Some("text/html".into()),
+        _ => None,
+    }
+}

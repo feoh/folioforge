@@ -1,0 +1,999 @@
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
+const STRUCTURAL_NORMALIZER: &str = r#"
+import html.parser, json, sys, zipfile, xml.parsers.expat as expat
+kind, filename = sys.argv[1:]
+data = open(filename, 'rb').read()
+def xml_events(payload):
+    parser=expat.ParserCreate(); parser.ordered_attributes=True; events=[]
+    def start(name, attrs): events.append(['start', name, sorted(zip(attrs[::2], attrs[1::2]))])
+    def end(name): events.append(['end', name])
+    def chars(text):
+        if events and events[-1][0]=='text': events[-1][1]+=text
+        else: events.append(['text', text])
+    parser.StartElementHandler=start; parser.EndElementHandler=end
+    parser.CharacterDataHandler=chars
+    parser.CommentHandler=lambda text: events.append(['comment', text])
+    parser.ProcessingInstructionHandler=lambda target, text: events.append(['pi', target, text])
+    parser.XmlDeclHandler=lambda version, encoding, standalone: events.append(['xml-decl', version, encoding, standalone])
+    parser.StartDoctypeDeclHandler=lambda name, system, public, subset: events.append(['doctype-start', name, system, public, subset])
+    parser.EndDoctypeDeclHandler=lambda: events.append(['doctype-end'])
+    parser.EntityDeclHandler=lambda *args: events.append(['entity-decl', *args])
+    parser.Parse(payload, True); return events
+if kind == 'html':
+    class Parser(html.parser.HTMLParser):
+        void={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
+        def __init__(self):
+            super().__init__(convert_charrefs=True); self.nodes=[]
+        def handle_starttag(self, tag, attrs): self.nodes.append(['start', tag, sorted(attrs)])
+        def handle_startendtag(self, tag, attrs):
+            self.nodes.append(['start', tag, sorted(attrs)])
+            if tag not in self.void: self.nodes.append(['end', tag])
+        def handle_endtag(self, tag): self.nodes.append(['end', tag])
+        def handle_data(self, text): self.nodes.append(['text', text])
+        def handle_comment(self, text): self.nodes.append(['comment', text])
+        def handle_decl(self, text): self.nodes.append(['decl', text])
+        def handle_pi(self, text): self.nodes.append(['pi', text])
+        def handle_entityref(self, name): self.nodes.append(['entity', name])
+        def handle_charref(self, name): self.nodes.append(['charref', name])
+    parser=Parser(); parser.feed(data.decode('utf-8')); parser.close(); result=parser.nodes
+elif kind == 'xml':
+    result=xml_events(data)
+elif kind == 'zip':
+    with zipfile.ZipFile(filename) as archive:
+        names=archive.namelist()
+        if len(names)!=len(set(names)): raise ValueError('duplicate ZIP member names')
+        result={}
+        for name in sorted(names):
+            payload=archive.read(name)
+            if name.lower().endswith(('.xml','.rels','.xhtml','.opf','container.xml')):
+                try: result[name]=xml_events(payload)
+                except expat.ExpatError: result[name]={'invalid_xml_hex':payload.hex()}
+            else: result[name]={'bytes_hex':payload.hex()}
+else: raise SystemExit('unsupported structural comparison kind: '+kind)
+print(json.dumps(result, ensure_ascii=False, separators=(',', ':')))
+"#;
+
+#[derive(Debug)]
+struct Case {
+    id: String,
+    reader: String,
+    writer: String,
+    input: PathBuf,
+    json_document: PathBuf,
+    compare_as: String,
+    features: Vec<String>,
+    expected_exit: i32,
+    expected_errors: Vec<String>,
+    expected_warnings: Vec<String>,
+}
+
+#[derive(Debug)]
+struct Config {
+    pandoc: PathBuf,
+    archive: PathBuf,
+    folioforge: PathBuf,
+    pdf_engine: Option<PathBuf>,
+    pdf_tools_dir: Option<PathBuf>,
+}
+
+struct Scratch(PathBuf);
+impl Scratch {
+    fn new() -> io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = env::temp_dir().join(format!(
+            "folioforge-compat-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&path)?;
+        Ok(Self(path))
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Config {
+    fn execution_paths(&self) -> Vec<PathBuf> {
+        self.pdf_engine
+            .iter()
+            .filter_map(|path| path.parent().map(Path::to_owned))
+            .chain(self.pdf_tools_dir.iter().cloned())
+            .collect()
+    }
+}
+
+fn sha256(path: &Path) -> Result<String, String> {
+    let mut file =
+        File::open(path).map_err(|error| format!("cannot open {}: {error}", path.display()))?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 1024 * 1024];
+    loop {
+        let count = file
+            .read(&mut buffer)
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+fn parse_cases() -> Result<Vec<Case>, String> {
+    let root = Path::new(ROOT)
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| "cannot locate workspace root from xtask manifest".to_owned())?;
+    let raw: Value = serde_json::from_str(CASES)
+        .map_err(|error| format!("invalid conformance case manifest: {error}"))?;
+    let rows = raw
+        .get("cases")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "conformance case manifest lacks cases array".to_owned())?;
+    rows.iter()
+        .map(|row| {
+            let string = |key: &str| {
+                row.get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("case lacks string field {key:?}"))
+            };
+            let path = |key: &str| -> Result<PathBuf, String> {
+                let value = string(key)?;
+                let result = root.join(value);
+                if !result.is_file() {
+                    return Err(format!("case input does not exist: {}", result.display()));
+                }
+                Ok(result)
+            };
+            let strings = |key: &str| -> Result<Vec<String>, String> {
+                let items = row
+                    .get(key)
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| format!("case field {key:?} must be an array of strings"))?;
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        value
+                            .as_str()
+                            .map(str::to_owned)
+                            .ok_or_else(|| format!("case field {key:?}/{index} must be a string"))
+                    })
+                    .collect()
+            };
+            Ok(Case {
+                id: string("id")?,
+                reader: string("reader")?,
+                writer: string("writer")?,
+                input: path("input")?,
+                json_document: path("json_document")?,
+                compare_as: string("compare_as")?,
+                features: strings("feature_ids")?,
+                expected_exit: row
+                    .get("expected_exit")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0) as i32,
+                expected_errors: strings("expected_errors")?,
+                expected_warnings: strings("expected_warnings")?,
+            })
+        })
+        .collect()
+}
+
+fn parse_config(args: &[OsString]) -> Result<(Config, Vec<String>), String> {
+    let mut pandoc = None;
+    let mut archive = None;
+    let mut folioforge = None;
+    let mut pdf_engine = None;
+    let mut pdf_tools_dir = None;
+    let mut positionals = Vec::new();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = args[index]
+            .to_str()
+            .ok_or_else(|| "arguments must be UTF-8".to_owned())?;
+        if matches!(
+            arg,
+            "--pandoc"
+                | "--reference"
+                | "--archive"
+                | "--folioforge"
+                | "--pdf-engine"
+                | "--pdf-tools-dir"
+        ) {
+            index += 1;
+            let value = args
+                .get(index)
+                .and_then(|value| value.to_str())
+                .ok_or_else(|| format!("{arg} requires a UTF-8 path"))?;
+            let target = match arg {
+                "--pandoc" | "--reference" => &mut pandoc,
+                "--archive" => &mut archive,
+                "--folioforge" => &mut folioforge,
+                "--pdf-engine" => &mut pdf_engine,
+                _ => &mut pdf_tools_dir,
+            };
+            if target.replace(PathBuf::from(value)).is_some() {
+                return Err(format!("{arg} may be specified only once"));
+            }
+        } else if let Some(value) = arg
+            .strip_prefix("--pandoc=")
+            .or_else(|| arg.strip_prefix("--reference="))
+        {
+            pandoc = Some(PathBuf::from(value));
+        } else if let Some(value) = arg.strip_prefix("--archive=") {
+            archive = Some(PathBuf::from(value));
+        } else if let Some(value) = arg.strip_prefix("--folioforge=") {
+            folioforge = Some(PathBuf::from(value));
+        } else if let Some(value) = arg.strip_prefix("--pdf-engine=") {
+            pdf_engine = Some(PathBuf::from(value));
+        } else if let Some(value) = arg.strip_prefix("--pdf-tools-dir=") {
+            pdf_tools_dir = Some(PathBuf::from(value));
+        } else if arg.starts_with('-') {
+            return Err(format!("unknown option {arg:?}"));
+        } else {
+            positionals.push(arg.to_owned());
+        }
+        index += 1;
+    }
+    let pandoc = pandoc
+        .ok_or_else(|| "supply --pandoc PATH for the pinned Pandoc 3.14 executable".to_owned())?;
+    let archive = archive
+        .ok_or_else(|| "supply --archive PATH to verify the official Pandoc archive".to_owned())?;
+    let folioforge =
+        folioforge.unwrap_or_else(|| Path::new(ROOT).join("../../target/debug/folioforge"));
+    let absolute = |path: PathBuf| -> Result<PathBuf, String> {
+        if path.is_absolute() {
+            Ok(path)
+        } else {
+            env::current_dir()
+                .map(|directory| directory.join(path))
+                .map_err(|error| format!("cannot determine current directory: {error}"))
+        }
+    };
+    Ok((
+        Config {
+            pandoc: absolute(pandoc)?,
+            archive: absolute(archive)?,
+            folioforge: absolute(folioforge)?,
+            pdf_engine: pdf_engine.map(absolute).transpose()?,
+            pdf_tools_dir: pdf_tools_dir.map(absolute).transpose()?,
+        },
+        positionals,
+    ))
+}
+
+fn verify_config(config: &Config, home: &Path) -> Result<(), String> {
+    let manifest: Value = serde_json::from_str(CASES)
+        .map_err(|error| format!("invalid conformance case manifest: {error}"))?;
+    let expected_hash = manifest["reference"]["archive_sha256"]
+        .as_str()
+        .ok_or_else(|| "reference archive digest is missing from the case manifest".to_owned())?;
+    let expected_binary = manifest["reference"]["binary_sha256"]
+        .as_str()
+        .ok_or_else(|| "reference binary digest is missing from the case manifest".to_owned())?;
+    if sha256(&config.archive)? != expected_hash {
+        return Err(format!(
+            "reference archive hash mismatch (expected {expected_hash})"
+        ));
+    }
+    if !config.pandoc.is_file() {
+        return Err(format!(
+            "Pandoc executable not found: {}",
+            config.pandoc.display()
+        ));
+    }
+    if sha256(&config.pandoc)? != expected_binary {
+        return Err(format!(
+            "reference executable hash mismatch (expected {expected_binary})"
+        ));
+    }
+    let data_dir = home.join("pandoc-data");
+    fs::create_dir_all(&data_dir)
+        .map_err(|error| format!("cannot create isolated Pandoc data directory: {error}"))?;
+    println!("PANDOC_DATA_DIR {} (isolated, empty)", data_dir.display());
+    if !config.folioforge.is_file() {
+        return Err(format!(
+            "Folioforge executable not found: {} (build with cargo build -p folio-cli)",
+            config.folioforge.display()
+        ));
+    }
+    fs::create_dir_all(home).map_err(|error| format!("cannot create isolated HOME: {error}"))?;
+    if let Some(engine) = &config.pdf_engine {
+        if !engine.is_file() {
+            return Err(format!("PDF engine not found: {}", engine.display()));
+        }
+        println!("PDF_ENGINE {} sha256={}", engine.display(), sha256(engine)?);
+    }
+    if let Some(tools) = &config.pdf_tools_dir {
+        for tool in ["pdftotext", "pdfinfo"] {
+            let path = tools.join(tool);
+            if !path.is_file() {
+                return Err(format!("PDF inspection tool not found: {}", path.display()));
+            }
+            println!("PDF_TOOL {} sha256={}", path.display(), sha256(&path)?);
+        }
+    }
+    let output = run_reference(
+        &config.pandoc,
+        home,
+        &config.execution_paths(),
+        &["--version".into()],
+        None,
+    )?;
+    let version = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    let expected_version = manifest["reference"]["version"]
+        .as_str()
+        .ok_or_else(|| "reference version is missing from the case manifest".to_owned())?;
+    if version != format!("pandoc {expected_version}") {
+        return Err(format!(
+            "expected pandoc {expected_version}, got {version:?}"
+        ));
+    }
+    Ok(())
+}
+
+fn path_value(paths: impl IntoIterator<Item = PathBuf>) -> Result<String, String> {
+    env::join_paths(paths)
+        .map(|value| value.to_string_lossy().into_owned())
+        .map_err(|error| format!("invalid executable search path: {error}"))
+}
+fn reference_env(
+    pandoc: &Path,
+    home: &Path,
+    extra_paths: &[PathBuf],
+) -> Result<BTreeMap<String, String>, String> {
+    let mut env = base_env(home);
+    let paths = std::iter::once(pandoc.parent().unwrap_or(Path::new(".")).to_owned())
+        .chain(extra_paths.iter().cloned());
+    env.insert("PATH".into(), path_value(paths)?);
+    let data_dir = home.join("pandoc-data");
+    env.insert(
+        "PANDOC_DATA_DIR".into(),
+        data_dir.to_string_lossy().into_owned(),
+    );
+    Ok(env)
+}
+fn candidate_env(home: &Path, extra_paths: &[PathBuf]) -> Result<BTreeMap<String, String>, String> {
+    let mut env = base_env(home);
+    env.insert("PATH".into(), path_value(extra_paths.iter().cloned())?);
+    Ok(env)
+}
+fn base_env(home: &Path) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    env.insert("HOME".into(), home.to_string_lossy().into_owned());
+    env.insert(
+        "XDG_DATA_HOME".into(),
+        home.join("xdg").to_string_lossy().into_owned(),
+    );
+    env.insert("LANG".into(), "C.UTF-8".into());
+    env.insert("LC_ALL".into(), "C.UTF-8".into());
+    env.insert("TZ".into(), "UTC".into());
+    env
+}
+
+fn run_reference(
+    pandoc: &Path,
+    home: &Path,
+    extra_paths: &[PathBuf],
+    args: &[String],
+    input: Option<&Path>,
+) -> Result<Output, String> {
+    let mut command = Command::new(pandoc);
+    command.args(args).env_clear();
+    if let Some(input) = input {
+        command
+            .current_dir(input.parent().unwrap_or(Path::new(ROOT)))
+            .arg(input);
+    }
+    for (key, value) in reference_env(pandoc, home, extra_paths)? {
+        command.env(key, value);
+    }
+    command.output().map_err(|error| {
+        format!(
+            "failed to run pinned reference {}: {error}",
+            pandoc.display()
+        )
+    })
+}
+
+fn run_candidate(
+    binary: &Path,
+    home: &Path,
+    extra_paths: &[PathBuf],
+    args: &[String],
+    input: &Path,
+) -> Result<Output, String> {
+    let output = Command::new(binary)
+        .args(args)
+        .arg(input)
+        .current_dir(input.parent().unwrap_or(Path::new(ROOT)))
+        .env_clear()
+        .envs(candidate_env(home, extra_paths)?)
+        .output()
+        .map_err(|error| format!("failed to run Folioforge {}: {error}", binary.display()))?;
+    Ok(output)
+}
+
+fn check_expected(case: &Case, output: &Output, side: &str) -> Result<(), String> {
+    let status = output.status.code().unwrap_or(-1);
+    if status != case.expected_exit {
+        return Err(format!(
+            "{} {} expected exit {}, got {}: {}",
+            side,
+            case.id,
+            case.expected_exit,
+            status,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for expected in &case.expected_errors {
+        if !stderr.contains(expected) {
+            return Err(format!(
+                "{} {} missing expected error {:?}: {}",
+                side, case.id, expected, stderr
+            ));
+        }
+    }
+    for expected in &case.expected_warnings {
+        if !stderr.contains(expected) {
+            return Err(format!(
+                "{} {} missing expected warning {:?}: {}",
+                side, case.id, expected, stderr
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn json_difference(expected: &Value, actual: &Value, pointer: &str) -> Option<String> {
+    match (expected, actual) {
+        (Value::Object(left), Value::Object(right)) => {
+            let keys: BTreeSet<_> = left.keys().chain(right.keys()).collect();
+            for key in keys {
+                let child = format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1"));
+                match (left.get(key), right.get(key)) {
+                    (Some(a), Some(b)) => {
+                        if let Some(diff) = json_difference(a, b, &child) {
+                            return Some(diff);
+                        }
+                    }
+                    (Some(_), None) => {
+                        return Some(format!("{child}: missing from Folioforge output"));
+                    }
+                    (None, Some(_)) => {
+                        return Some(format!("{child}: unexpected in Folioforge output"));
+                    }
+                    (None, None) => unreachable!(),
+                }
+            }
+            None
+        }
+        (Value::Array(left), Value::Array(right)) => {
+            for index in 0..left.len().min(right.len()) {
+                if let Some(diff) =
+                    json_difference(&left[index], &right[index], &format!("{pointer}/{index}"))
+                {
+                    return Some(diff);
+                }
+            }
+            if left.len() != right.len() {
+                Some(format!(
+                    "{pointer}: array length differs (reference {}, Folioforge {})",
+                    left.len(),
+                    right.len()
+                ))
+            } else {
+                None
+            }
+        }
+        _ if expected == actual => None,
+        _ => Some(format!(
+            "{pointer}: reference {}, Folioforge {}",
+            expected, actual
+        )),
+    }
+}
+
+fn compare_json(expected: &[u8], actual: &[u8]) -> Result<(), String> {
+    let expected: Value = serde_json::from_slice(expected)
+        .map_err(|error| format!("reference emitted invalid JSON: {error}"))?;
+    let actual: Value = serde_json::from_slice(actual)
+        .map_err(|error| format!("Folioforge emitted invalid JSON: {error}"))?;
+    json_difference(&expected, &actual, "").map_or(Ok(()), Err)
+}
+
+fn compare_text(expected: &[u8], actual: &[u8]) -> Result<(), String> {
+    if expected == actual {
+        return Ok(());
+    }
+    let position = expected
+        .iter()
+        .zip(actual)
+        .position(|(left, right)| left != right)
+        .unwrap_or_else(|| expected.len().min(actual.len()));
+    Err(format!(
+        "text differs at byte {position} (reference {} bytes, Folioforge {} bytes)",
+        expected.len(),
+        actual.len()
+    ))
+}
+
+fn normalize_structural(
+    kind: &str,
+    bytes: &[u8],
+    scratch: &Scratch,
+    label: &str,
+) -> Result<Value, String> {
+    let input = scratch.0.join(format!("{label}.{kind}"));
+    fs::write(&input, bytes).map_err(|error| format!("cannot stage {kind} output: {error}"))?;
+    let output = Command::new("python3")
+        .arg("-c")
+        .arg(STRUCTURAL_NORMALIZER)
+        .arg(kind)
+        .arg(&input)
+        .env_clear()
+        .env("PATH", env::var_os("PATH").unwrap_or_default())
+        .output()
+        .map_err(|error| format!("{} comparison requires python3: {error}", kind))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cannot structurally parse {kind} output: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("normalizer returned invalid JSON: {error}"))
+}
+
+fn compare(
+    kind: &str,
+    expected: &[u8],
+    actual: &[u8],
+    scratch: &Scratch,
+    label: &str,
+    config: &Config,
+) -> Result<(), String> {
+    match kind {
+        "json" => compare_json(expected, actual),
+        "text" => compare_text(expected, actual),
+        "html" | "xml" | "zip" => {
+            let left =
+                normalize_structural(kind, expected, scratch, &format!("{label}-reference"))?;
+            let right =
+                normalize_structural(kind, actual, scratch, &format!("{label}-folioforge"))?;
+            json_difference(&left, &right, "").map_or(Ok(()), Err)
+        }
+        "pdf" => {
+            let tools = config.pdf_tools_dir.as_deref().ok_or_else(|| {
+                "PDF comparison requires --pdf-tools-dir with pinned pdftotext/pdfinfo".to_owned()
+            })?;
+            let left = pdf_facts(expected, scratch, &format!("{label}-reference"), tools)?;
+            let right = pdf_facts(actual, scratch, &format!("{label}-folioforge"), tools)?;
+            compare_json(&left, &right)
+        }
+        other => Err(format!("unsupported comparison kind {other:?}")),
+    }
+}
+
+fn pdf_facts(
+    bytes: &[u8],
+    scratch: &Scratch,
+    label: &str,
+    tools_dir: &Path,
+) -> Result<Vec<u8>, String> {
+    let path = scratch.0.join(format!("{label}.pdf"));
+    fs::write(&path, bytes).map_err(|error| format!("cannot stage PDF: {error}"))?;
+    let text = Command::new(tools_dir.join("pdftotext"))
+        .args(["-layout"])
+        .arg(&path)
+        .arg("-")
+        .output()
+        .map_err(|error| format!("cannot run pinned pdftotext: {error}"))?;
+    let info = Command::new(tools_dir.join("pdfinfo"))
+        .arg(&path)
+        .output()
+        .map_err(|error| format!("cannot run pinned pdfinfo: {error}"))?;
+    if !text.status.success() || !info.status.success() {
+        return Err(format!(
+            "PDF inspection failed: {}",
+            String::from_utf8_lossy(&info.stderr)
+        ));
+    }
+    let mut facts = Map::new();
+    facts.insert(
+        "text".into(),
+        Value::String(String::from_utf8_lossy(&text.stdout).into_owned()),
+    );
+    let pages = String::from_utf8_lossy(&info.stdout)
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("Pages:")
+                .map(str::trim)
+                .map(str::to_owned)
+        })
+        .ok_or_else(|| "pdfinfo did not report page count".to_owned())?;
+    facts.insert("pages".into(), Value::String(pages));
+    for line in String::from_utf8_lossy(&info.stdout).lines() {
+        if let Some((key, value)) = line.split_once(':') {
+            let key = key.trim();
+            if !["Creator", "Producer", "CreationDate", "ModDate"].contains(&key) {
+                facts.insert(key.to_owned(), Value::String(value.trim().to_owned()));
+            }
+        }
+    }
+    serde_json::to_vec(&Value::Object(facts)).map_err(|error| error.to_string())
+}
+
+fn command_args(route: &str, reader: &str, writer: &str) -> Vec<String> {
+    match route {
+        "reader" => vec![format!("--from={reader}"), "--to=json".into()],
+        "writer" => vec!["--from=json".into(), format!("--to={writer}")],
+        _ => vec![format!("--from={reader}"), format!("--to={writer}")],
+    }
+}
+
+fn run_case(
+    config: &Config,
+    home: &Path,
+    scratch: &Scratch,
+    case: &Case,
+    route: &str,
+) -> Result<(), String> {
+    let (reader, writer, input) = match route {
+        "reader" => (case.reader.as_str(), "json", case.input.as_path()),
+        "writer" => ("json", case.writer.as_str(), case.json_document.as_path()),
+        _ => (
+            case.reader.as_str(),
+            case.writer.as_str(),
+            case.input.as_path(),
+        ),
+    };
+    let mut pandoc_args = command_args(route, reader, writer);
+    let mut folioforge_args = command_args(route, reader, writer);
+    if writer == "pdf" {
+        let engine = config
+            .pdf_engine
+            .as_ref()
+            .ok_or_else(|| "PDF conversion requires an explicit --pdf-engine path".to_owned())?;
+        let option = format!("--pdf-engine={}", engine.display());
+        pandoc_args.push(option.clone());
+        folioforge_args.push(option);
+    }
+    let extra_paths = config.execution_paths();
+    let reference = run_reference(
+        &config.pandoc,
+        home,
+        &extra_paths,
+        &pandoc_args,
+        Some(input),
+    )?;
+    let native = run_candidate(
+        &config.folioforge,
+        home,
+        &extra_paths,
+        &folioforge_args,
+        input,
+    )?;
+    check_expected(case, &reference, "Pandoc")?;
+    check_expected(case, &native, "Folioforge")?;
+    if case.expected_exit == 0 {
+        compare(
+            &case.compare_as,
+            &reference.stdout,
+            &native.stdout,
+            scratch,
+            &case.id,
+            config,
+        )
+        .map_err(|diff| {
+            format!(
+                "{} route {reader}→{writer} failed [{}]: {diff}",
+                case.id,
+                case.features.join(", ")
+            )
+        })?;
+    }
+    println!(
+        "PASS {} {route} {reader}→{writer} [{}]",
+        case.id,
+        case.features.join(", ")
+    );
+    Ok(())
+}
+
+fn native_names(
+    binary: &Path,
+    home: &Path,
+    extra_paths: &[PathBuf],
+    option: &str,
+) -> Result<BTreeSet<String>, String> {
+    let output = Command::new(binary)
+        .arg(option)
+        .env_clear()
+        .envs(candidate_env(home, extra_paths)?)
+        .output()
+        .map_err(|error| format!("cannot query Folioforge registry: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Folioforge {option} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
+fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&'a Case> {
+    cases
+        .iter()
+        .filter(|case| match command {
+            "reader" => case.reader == names[0],
+            "writer" => case.writer == names[0],
+            "pair" => case.reader == names[0] && case.writer == names[1],
+            _ => true,
+        })
+        .collect()
+}
+
+fn run_compat(args: &[OsString]) -> Result<(), String> {
+    let (config, positionals) = parse_config(args)?;
+    if positionals.is_empty() {
+        return Err("usage: compat {reader NAME|writer NAME|pair FROM TO|matrix} [--pandoc PATH --archive TAR --folioforge BIN]".into());
+    }
+    let command = positionals[0].as_str();
+    let names = &positionals[1..];
+    match (command, names.len()) {
+        ("reader" | "writer", 1) | ("pair", 2) | ("matrix", 0) => {}
+        _ => return Err(format!("invalid compat command arguments: {positionals:?}")),
+    }
+    let cases = parse_cases()?;
+    let scratch =
+        Scratch::new().map_err(|error| format!("cannot create scratch directory: {error}"))?;
+    let home = scratch.0.join("home");
+    verify_config(&config, &home)?;
+
+    let selected = if command == "matrix" {
+        let extra_paths = config.execution_paths();
+        let readers = native_names(
+            &config.folioforge,
+            &home,
+            &extra_paths,
+            "--list-input-formats",
+        )?;
+        let writers = native_names(
+            &config.folioforge,
+            &home,
+            &extra_paths,
+            "--list-output-formats",
+        )?;
+        cases
+            .iter()
+            .filter(|case| readers.contains(&case.reader) && writers.contains(&case.writer))
+            .collect::<Vec<_>>()
+    } else {
+        select_cases(&cases, command, names)
+    };
+    if selected.is_empty() {
+        return Err(format!(
+            "no conformance cases registered for {command} {names:?}; the runner never substitutes an unimplemented adapter"
+        ));
+    }
+    for case in selected {
+        run_case(&config, &home, &scratch, case, command)?;
+    }
+    Ok(())
+}
+
+fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
+    let mut args = args.into_iter();
+    match args
+        .next()
+        .and_then(|arg| arg.into_string().ok())
+        .as_deref()
+    {
+        Some("compat") => run_compat(&args.collect::<Vec<_>>()),
+        Some("--help" | "-h") | None => {
+            println!(
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix}} --pandoc PATH --archive TAR [--folioforge BIN]\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. It never writes or updates expected files."
+            );
+            Ok(())
+        }
+        Some(command) => Err(format!("unknown xtask command {command:?}")),
+    }
+}
+
+fn main() {
+    if let Err(error) = run(env::args_os().skip(1)) {
+        eprintln!("xtask: {error}");
+        std::process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Config, Scratch, Value, compare, compare_json, compare_text, json_difference};
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    fn config() -> Config {
+        Config {
+            pandoc: PathBuf::new(),
+            archive: PathBuf::new(),
+            folioforge: PathBuf::new(),
+            pdf_engine: None,
+            pdf_tools_dir: None,
+        }
+    }
+
+    fn has_python3() -> bool {
+        Command::new("python3").arg("--version").output().is_ok()
+    }
+
+    #[test]
+    fn identical_json_outputs_pass() {
+        assert!(
+            compare_json(
+                br#"{"blocks":[{"t":"Para","c":[{"t":"Str","c":"kept"}]}]}"#,
+                br#"{"blocks":[{"t":"Para","c":[{"t":"Str","c":"kept"}]}]}"#
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn deleted_text_fails_with_a_pointer_diff() {
+        let expected: Value =
+            serde_json::from_str(r#"{"blocks":[{"t":"Str","c":"sentinel"}]}"#).unwrap();
+        let actual: Value = serde_json::from_str(r#"{"blocks":[{"t":"Str","c":""}]}"#).unwrap();
+        assert!(
+            json_difference(&expected, &actual, "")
+                .unwrap()
+                .contains("/blocks/0/c")
+        );
+    }
+
+    #[test]
+    fn reordered_table_cells_fail_because_array_order_is_semantic() {
+        let left = br#"{"blocks":[{"t":"Table","c":[["left","right"]]}]}"#;
+        let right = br#"{"blocks":[{"t":"Table","c":[["right","left"]]}]}"#;
+        assert!(
+            compare_json(left, right)
+                .unwrap_err()
+                .contains("/blocks/0/c/0/0")
+        );
+    }
+
+    #[test]
+    fn wrong_target_dialect_fails_exact_text_comparison() {
+        assert!(compare_text(b"<p>x</p>\n", b"\\text{x}\n").is_err());
+    }
+
+    #[test]
+    fn html_xml_trees_ignore_attribute_order_but_keep_content_and_child_order() {
+        if !has_python3() {
+            eprintln!("skipping structural normalizer test: python3 unavailable");
+            return;
+        }
+        let scratch = Scratch::new().unwrap();
+        let config = config();
+        assert!(
+            compare(
+                "html",
+                b"<img id='a' alt='x'>",
+                b"<img alt='x' id='a'/>",
+                &scratch,
+                "html-attrs",
+                &config
+            )
+            .is_ok()
+        );
+        assert!(
+            compare(
+                "html",
+                b"<p>kept</p>",
+                b"<p>deleted</p>",
+                &scratch,
+                "html-text",
+                &config
+            )
+            .is_err()
+        );
+        assert!(
+            compare(
+                "xml",
+                b"<t a='1' b='2'><x>one</x><y>two</y></t>",
+                b"<t b='2' a='1'><x>one</x><y>two</y></t>",
+                &scratch,
+                "xml-attrs",
+                &config
+            )
+            .is_ok()
+        );
+        assert!(
+            compare(
+                "xml",
+                b"<t><x>one</x><y>two</y></t>",
+                b"<t><y>two</y><x>one</x></t>",
+                &scratch,
+                "xml-order",
+                &config
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn zip_comparison_detects_missing_media_member() {
+        if !has_python3() {
+            eprintln!("skipping ZIP structural test: python3 unavailable");
+            return;
+        }
+        let scratch = Scratch::new().unwrap();
+        let reference = scratch.0.join("reference.zip");
+        let candidate = scratch.0.join("candidate.zip");
+        let create = |path: &std::path::Path, include_image: bool| {
+            let script = "import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('EPUB/text/ch.xhtml','<p>sentinel</p>'); z.writestr('EPUB/media/image.png','fixture') if sys.argv[2]=='yes' else None; z.close()";
+            let result = Command::new("python3")
+                .arg("-c")
+                .arg(script)
+                .arg(path)
+                .arg(if include_image { "yes" } else { "no" })
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        };
+        create(&reference, true);
+        create(&candidate, false);
+        let reference = std::fs::read(reference).unwrap();
+        let candidate = std::fs::read(candidate).unwrap();
+        let error = compare(
+            "zip",
+            &reference,
+            &candidate,
+            &scratch,
+            "zip-media",
+            &config(),
+        )
+        .unwrap_err();
+        assert!(error.contains("EPUB~1media~1image.png"), "{error}");
+    }
+
+    #[test]
+    fn removed_media_fails_with_named_asset_diff() {
+        let expected = serde_json::json!({"images/a.png":{"bytes_hex":"89504e47"},"text":"same"});
+        let actual = serde_json::json!({"text":"same"});
+        assert!(
+            json_difference(&expected, &actual, "")
+                .unwrap()
+                .contains("images~1a.png")
+        );
+    }
+}

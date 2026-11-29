@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "reference": {
+    "version": "3.14",
+    "archive_sha256": "c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8",
+    "binary_sha256": "c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899"
+  },
+  "normalization": {
+    "json": ["Object member order (JSON object semantics; array order and all values are retained)."],
+    "text": [],
+    "html": ["Attribute order only; HTML's case-insensitive tag/attribute names and character-reference decoding follow parser semantics. Tags, text, attribute names/values, comments, declarations, processing instructions and ordered child events are retained."],
+    "xml": ["Attribute order only; namespace-expanded tags, text, tails and ordered children are retained."],
+    "zip": ["Central-directory member order and ZIP container timestamps/compression metadata only; every filename and payload is compared (XML payloads structurally, other bytes exactly)."],
+    "pdf": ["Only Creator, Producer, CreationDate and ModDate fields reported by pdfinfo are excluded as nondeterministic metadata; extracted text and every other pdfinfo field are compared."]
+  },
+  "cases": [
+    {
+      "id": "pandoc-types-1.23.1.2-all-constructors",
+      "reader": "json",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
+      "json_document": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
+      "compare_as": "json",
+      "feature_ids": ["pandoc-types-1.23.1.2", "metadata-variants", "all-modeled-blocks", "all-modeled-inlines", "tables", "citations", "attributes"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    }
+  ]
+}

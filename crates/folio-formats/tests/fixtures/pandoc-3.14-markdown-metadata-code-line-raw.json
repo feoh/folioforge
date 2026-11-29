@@ -1,0 +1,17 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {
+    "author": {
+      "t": "MetaList",
+      "c": [{"t": "MetaInlines", "c": [{"t": "Str", "c": "Author"}]}]
+    },
+    "date": {"t": "MetaInlines", "c": [{"t": "Str", "c": "Date"}]},
+    "title": {"t": "MetaInlines", "c": [{"t": "Str", "c": "Title"}]}
+  },
+  "blocks": [
+    {"t": "CodeBlock", "c": [["", [], []], "indented\ncode"]},
+    {"t": "LineBlock", "c": [[{"t": "Str", "c": "line"}], [{"t": "Str", "c": "block"}]]},
+    {"t": "Div", "c": [["", [], []], [{"t": "Para", "c": [{"t": "Str", "c": "raw"}]}]]},
+    {"t": "RawBlock", "c": ["tex", "\\begin{verbatim}\nraw tex\n\\end{verbatim}"]}
+  ]
+}

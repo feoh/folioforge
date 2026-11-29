@@ -1,0 +1,25 @@
+# Pandoc JSON constructor fixture
+
+`pandoc-1.23.1.2-all-constructors.json` is an authored synthetic document exercising every Block, Inline, and MetaValue constructor modeled by Folioforge, including citations, attributes, nested lists, figures, and a table. It was validated and normalized with the official Pandoc 3.14 Linux amd64 reference archive from `compat/3.14/manifest.json` (SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). The fixture is not copied from Pandoc's source or test corpus.
+
+The reference check is:
+
+```sh
+/path/to/pandoc-3.14/bin/pandoc --from=json --to=json pandoc-1.23.1.2-all-constructors.json -o /tmp/pandoc-normalized.json
+```
+
+The normalized JSON parses to the same value as the authored fixture (JSON object key order is irrelevant; array order is significant).
+
+`pandoc-3.14-markdown-block-basics.json` is the direct JSON output of the pinned Pandoc 3.14 reader for the source embedded in `tests/markdown_reference.rs`. It covers YAML scalar metadata, attributed headings and fenced code, nested blockquotes/lists, and an aligned pipe table. It was generated using the archive above with `pandoc --from=markdown --to=json`; the fixture is compared semantically (without deleting or normalizing AST content).
+
+`pandoc-3.14-markdown-div-caption.json` is another direct Pandoc 3.14 Markdown-reader output. It covers native HTML Div parsing, table caption parsing, and table attributes; the source is embedded in `tests/markdown_reference.rs`.
+
+`pandoc-3.14-markdown-metadata-definition.json` is a direct Markdown-reader result for typed YAML scalar/list metadata plus a tight definition list. Its source is also embedded in `tests/markdown_reference.rs`.
+
+`pandoc-3.14-markdown-simple-table.json` is direct output for a four-column Pandoc simple table with right/center/center/right alignment. It records the full table subtree and is checked without width or cell normalization.
+
+`pandoc-3.14-markdown-grid-table.json` records a two-column grid table with Pandoc's default line-width-derived column fractions and every row/cell constructor.
+
+`pandoc-3.14-markdown-multiline-table.json` captures a multi-line header, multiple blank-line-separated body rows, relative column widths, and a trailing `Table:` caption.
+
+`pandoc-3.14-markdown-metadata-code-line-raw.json` covers the Pandoc title block, indented code, line blocks, native HTML Divs, and a raw TeX verbatim block. `pandoc-3.14-markdown-nested-multiline-table.json` covers a multi-line table nested inside a loose list item. Both are direct 3.14 reader results for sources embedded in `tests/markdown_reference.rs`.

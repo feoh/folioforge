@@ -1,0 +1,90 @@
+use folio_formats::registry::{
+    ArtifactSink, BufferedOutput, Direction, FormatError, FormatOptions, FormatRegistry, Writer,
+};
+use std::io;
+
+#[test]
+fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory() {
+    let registry = FormatRegistry::builtins();
+    assert_eq!(registry.names(Direction::Input), ["json"]);
+    assert_eq!(registry.names(Direction::Output), ["json"]);
+    assert!(registry.reader("json").is_ok());
+    assert!(registry.writer("json").is_ok());
+    assert!(registry.reader("markdown").is_err());
+    assert!(registry.writer("pdf").is_err());
+}
+
+struct TestWriter;
+impl Writer for TestWriter {
+    fn write(
+        &self,
+        _document: &folio_core::model::Document,
+        _options: &FormatOptions,
+        _context: &mut folio_formats::ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        sink.write_main(b"test").map_err(|error| FormatError {
+            format: "test".into(),
+            message: error.to_string(),
+        })
+    }
+}
+
+#[test]
+fn registrations_resolve_aliases_and_extensions_by_direction() {
+    let mut registry = FormatRegistry::empty();
+    registry
+        .register(
+            "test",
+            &["t"],
+            &["feature"],
+            None,
+            Some(Box::new(TestWriter)),
+        )
+        .unwrap();
+    assert_eq!(
+        registry.canonical_name(Direction::Output, "t"),
+        Some("test")
+    );
+    assert_eq!(registry.canonical_name(Direction::Input, "t"), None);
+    assert!(
+        registry
+            .validate_options(
+                Direction::Output,
+                "test",
+                &FormatOptions {
+                    extensions: vec![folio_formats::registry::ExtensionOverride {
+                        name: "feature".into(),
+                        enabled: true,
+                    }],
+                },
+            )
+            .is_ok()
+    );
+    assert!(
+        registry
+            .register("other", &["t"], &[], None, Some(Box::new(TestWriter)))
+            .is_err()
+    );
+}
+
+#[test]
+fn named_artifact_sink_rejects_traversal_and_duplicate_paths() {
+    let mut output = BufferedOutput::default();
+    output
+        .write_named("EPUB/text/chapter.xhtml", b"chapter")
+        .unwrap();
+    assert_eq!(output.named["EPUB/text/chapter.xhtml"], b"chapter");
+    assert_eq!(
+        output.write_named("../escape", b"bad").unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
+    assert_eq!(
+        output
+            .write_named("EPUB/text/chapter.xhtml", b"overwrite")
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(output.named["EPUB/text/chapter.xhtml"], b"chapter");
+}

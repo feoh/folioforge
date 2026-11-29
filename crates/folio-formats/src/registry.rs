@@ -1,0 +1,339 @@
+//! Direction-aware registry of implemented format adapters.
+//!
+//! The Pandoc 3.14 inventory is a compatibility target, not a list of working
+//! adapters. Only formats registered here are advertised as available.
+use crate::json::{self, JsonCodecError};
+use folio_core::model::Document;
+use folio_core::resource::ConversionContext;
+use std::collections::BTreeSet;
+use std::fmt;
+use std::io;
+use std::path::{Component, Path};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Direction {
+    Input,
+    Output,
+}
+impl fmt::Display for Direction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Input => "input",
+            Self::Output => "output",
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OutputKind {
+    Text,
+    Binary,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExtensionOverride {
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct FormatOptions {
+    /// Overrides are retained in the order supplied by the user.
+    pub extensions: Vec<ExtensionOverride>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FormatError {
+    pub format: String,
+    pub message: String,
+}
+impl FormatError {
+    fn new(format: &str, message: impl Into<String>) -> Self {
+        Self {
+            format: format.to_owned(),
+            message: message.into(),
+        }
+    }
+}
+impl fmt::Display for FormatError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.format, self.message)
+    }
+}
+impl std::error::Error for FormatError {}
+impl From<JsonCodecError> for FormatError {
+    fn from(error: JsonCodecError) -> Self {
+        Self::new("json", error.to_string())
+    }
+}
+
+pub trait Reader: Send + Sync {
+    fn read(
+        &self,
+        source: &[u8],
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+    ) -> Result<Document, FormatError>;
+}
+
+pub trait ArtifactSink {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()>;
+    fn write_named(&mut self, name: &str, bytes: &[u8]) -> io::Result<()>;
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct BufferedOutput {
+    pub main: Vec<u8>,
+    pub named: std::collections::BTreeMap<String, Vec<u8>>,
+}
+impl ArtifactSink for BufferedOutput {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.main.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn write_named(&mut self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let path = Path::new(name);
+        if name.is_empty()
+            || name.contains('\\')
+            || path.is_absolute()
+            || path
+                .components()
+                .any(|part| !matches!(part, Component::Normal(_)))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("unsafe named artifact path {name:?}"),
+            ));
+        }
+        if self.named.contains_key(name) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("duplicate named artifact {name:?}"),
+            ));
+        }
+        self.named.insert(name.to_owned(), bytes.to_vec());
+        Ok(())
+    }
+}
+
+pub trait Writer: Send + Sync {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError>;
+
+    fn output_kind(&self) -> OutputKind {
+        OutputKind::Text
+    }
+}
+
+struct JsonAdapter;
+impl Reader for JsonAdapter {
+    fn read(
+        &self,
+        source: &[u8],
+        _options: &FormatOptions,
+        _context: &mut ConversionContext,
+    ) -> Result<Document, FormatError> {
+        json::decode(source).map_err(Into::into)
+    }
+}
+impl Writer for JsonAdapter {
+    fn write(
+        &self,
+        document: &Document,
+        _options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        let bytes = json::encode(document).map_err(FormatError::from)?;
+        sink.write_main(&bytes)
+            .and_then(|()| sink.write_main(b"\n"))
+            .map_err(|error| FormatError::new("json", format!("failed writing output: {error}")))
+    }
+}
+
+struct Registration {
+    name: &'static str,
+    aliases: &'static [&'static str],
+    extensions: &'static [&'static str],
+    reader: Option<Box<dyn Reader>>,
+    writer: Option<Box<dyn Writer>>,
+}
+
+pub struct FormatRegistry {
+    registrations: Vec<Registration>,
+}
+impl Default for FormatRegistry {
+    fn default() -> Self {
+        Self::builtins()
+    }
+}
+impl FormatRegistry {
+    pub fn empty() -> Self {
+        Self {
+            registrations: Vec::new(),
+        }
+    }
+
+    pub fn builtins() -> Self {
+        let mut registry = Self::empty();
+        registry
+            .register(
+                "json",
+                &[],
+                &[],
+                Some(Box::new(JsonAdapter)),
+                Some(Box::new(JsonAdapter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+    }
+
+    /// Register exactly the directions implemented by an adapter. Aliases and
+    /// names share one canonical registration; the reference inventory is not
+    /// consulted here and therefore cannot make a missing adapter appear live.
+    pub fn register(
+        &mut self,
+        name: &'static str,
+        aliases: &'static [&'static str],
+        extensions: &'static [&'static str],
+        reader: Option<Box<dyn Reader>>,
+        writer: Option<Box<dyn Writer>>,
+    ) -> Result<(), FormatError> {
+        if name.is_empty() || (reader.is_none() && writer.is_none()) {
+            return Err(FormatError::new(
+                "registry",
+                "a registration needs a name and at least one direction",
+            ));
+        }
+        let mut names = BTreeSet::from([name]);
+        for alias in aliases {
+            if alias.is_empty() || !names.insert(alias) {
+                return Err(FormatError::new(
+                    "registry",
+                    format!("duplicate or empty alias {alias:?} for {name:?}"),
+                ));
+            }
+        }
+        if self.registrations.iter().any(|registration| {
+            names.contains(registration.name)
+                || registration
+                    .aliases
+                    .iter()
+                    .any(|alias| names.contains(alias))
+        }) {
+            return Err(FormatError::new(
+                "registry",
+                format!("format name or alias conflicts with existing registration: {name:?}"),
+            ));
+        }
+        let mut extension_names = BTreeSet::new();
+        if extensions
+            .iter()
+            .any(|extension| extension.is_empty() || !extension_names.insert(extension))
+        {
+            return Err(FormatError::new(
+                "registry",
+                format!("duplicate or empty extension for {name:?}"),
+            ));
+        }
+        self.registrations.push(Registration {
+            name,
+            aliases,
+            extensions,
+            reader,
+            writer,
+        });
+        Ok(())
+    }
+
+    pub fn names(&self, direction: Direction) -> Vec<&'static str> {
+        let mut names = BTreeSet::new();
+        for registration in &self.registrations {
+            if match direction {
+                Direction::Input => registration.reader.is_some(),
+                Direction::Output => registration.writer.is_some(),
+            } {
+                names.insert(registration.name);
+                names.extend(registration.aliases.iter().copied());
+            }
+        }
+        names.into_iter().collect()
+    }
+
+    pub fn canonical_name(&self, direction: Direction, requested: &str) -> Option<&'static str> {
+        self.registrations.iter().find_map(|registration| {
+            let implemented = match direction {
+                Direction::Input => registration.reader.is_some(),
+                Direction::Output => registration.writer.is_some(),
+            };
+            (implemented
+                && (registration.name == requested || registration.aliases.contains(&requested)))
+            .then_some(registration.name)
+        })
+    }
+
+    pub fn validate_options(
+        &self,
+        direction: Direction,
+        format: &str,
+        options: &FormatOptions,
+    ) -> Result<(), FormatError> {
+        let registration = self.registration(direction, format)?;
+        for extension in &options.extensions {
+            if !registration.extensions.contains(&extension.name.as_str()) {
+                return Err(FormatError::new(
+                    registration.name,
+                    format!("unknown extension {:?}", extension.name),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn reader(&self, format: &str) -> Result<&dyn Reader, FormatError> {
+        self.registration(Direction::Input, format)?
+            .reader
+            .as_deref()
+            .ok_or_else(|| FormatError::new(format, "no reader is registered"))
+    }
+
+    pub fn writer(&self, format: &str) -> Result<&dyn Writer, FormatError> {
+        self.registration(Direction::Output, format)?
+            .writer
+            .as_deref()
+            .ok_or_else(|| FormatError::new(format, "no writer is registered"))
+    }
+
+    pub fn output_kind(&self, format: &str) -> Result<OutputKind, FormatError> {
+        Ok(self.writer(format)?.output_kind())
+    }
+
+    fn registration(
+        &self,
+        direction: Direction,
+        format: &str,
+    ) -> Result<&Registration, FormatError> {
+        self.registrations
+            .iter()
+            .find(|registration| {
+                let implemented = match direction {
+                    Direction::Input => registration.reader.is_some(),
+                    Direction::Output => registration.writer.is_some(),
+                };
+                implemented
+                    && (registration.name == format || registration.aliases.contains(&format))
+            })
+            .ok_or_else(|| {
+                FormatError::new(
+                    format,
+                    format!("no {direction} adapter is registered for {format:?}"),
+                )
+            })
+    }
+}
