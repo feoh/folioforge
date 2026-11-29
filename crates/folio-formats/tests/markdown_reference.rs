@@ -70,6 +70,75 @@ fn block_extension_on_off_matrix_matches_pandoc_3_14() {
     }
 }
 
+fn collect_block_types(value: &Value, output: &mut Vec<String>) {
+    const BLOCK_TYPES: &[&str] = &[
+        "BlockQuote",
+        "BulletList",
+        "CodeBlock",
+        "DefinitionList",
+        "Div",
+        "Figure",
+        "Header",
+        "HorizontalRule",
+        "LineBlock",
+        "OrderedList",
+        "Para",
+        "Plain",
+        "RawBlock",
+        "Table",
+    ];
+    match value {
+        Value::Object(object) => {
+            if let Some(kind) = object.get("t").and_then(Value::as_str)
+                && BLOCK_TYPES.contains(&kind)
+            {
+                output.push(kind.to_owned());
+            }
+            for child in object.values() {
+                collect_block_types(child, output);
+            }
+        }
+        Value::Array(array) => {
+            for child in array {
+                collect_block_types(child, output);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn block_extension_constructor_shapes_match_pandoc_3_14() {
+    let matrix: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-block-shapes.json"
+    ))
+    .unwrap();
+    for (name, case) in matrix.as_object().unwrap() {
+        let extension = case["extension"].as_str().unwrap();
+        let source = case["source"].as_str().unwrap();
+        for (state, enabled) in [("enabled", true), ("disabled", false)] {
+            let options = MarkdownOptions::default()
+                .apply_overrides(&[folio_formats::registry::ExtensionOverride {
+                    name: extension.to_owned(),
+                    enabled,
+                }])
+                .unwrap();
+            let parsed = parse(source, &options).unwrap();
+            let actual: Value =
+                serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+            let expected = &case[state];
+            let mut actual_types = Vec::new();
+            let mut expected_types = Vec::new();
+            collect_block_types(&actual["blocks"], &mut actual_types);
+            collect_block_types(&expected["blocks"], &mut expected_types);
+            assert_eq!(
+                actual_types, expected_types,
+                "{name} ({state}) block constructor sequence"
+            );
+        }
+    }
+}
+
 #[test]
 fn multiline_table_matches_the_pandoc_3_14_reference_fixture() {
     let source = concat!(

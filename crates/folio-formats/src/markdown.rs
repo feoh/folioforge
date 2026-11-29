@@ -509,6 +509,30 @@ impl Parser<'_, '_> {
             }
             if let Some((fence_char, fence_len, info)) = fence_open(self.lines[cursor])
                 && code_fence_enabled(self.options, fence_char)
+                && fence_char == '`'
+                && !self.options.extension_enabled("fenced_code_attributes")
+                && info.contains('{')
+            {
+                let mut inline_code = Vec::new();
+                cursor += 1;
+                while cursor < end && !fence_close(self.lines[cursor], fence_char, fence_len) {
+                    inline_code.push(self.lines[cursor].trim());
+                    cursor += 1;
+                }
+                if cursor < end {
+                    cursor += 1;
+                }
+                let body = inline_code.join(" ");
+                let text = if body.is_empty() {
+                    info.trim().to_owned()
+                } else {
+                    format!("{} {body}", info.trim())
+                };
+                blocks.push(Block::Para(vec![Inline::Code(Attr::empty(), text)]));
+                continue;
+            }
+            if let Some((fence_char, fence_len, info)) = fence_open(self.lines[cursor])
+                && code_fence_enabled(self.options, fence_char)
             {
                 let (attr, code_class) = if self.options.extension_enabled("fenced_code_attributes")
                 {
@@ -619,6 +643,15 @@ impl Parser<'_, '_> {
             {
                 let (list, next) = self.parse_list(cursor, end, depth, marker)?;
                 blocks.push(list);
+                cursor = next;
+                continue;
+            }
+            if !self.options.extension_enabled("grid_tables")
+                && grid_separator(self.lines[cursor]).is_some()
+                && let Ok((_, next)) = self.parse_grid_table(cursor, end)
+            {
+                let text = self.lines[cursor..next].join("\n");
+                blocks.push(Block::Para(plain_inlines(&text)));
                 cursor = next;
                 continue;
             }
@@ -2040,12 +2073,14 @@ fn normalize_label(label: &str) -> String {
 }
 fn is_definition(line: &str) -> bool {
     let trimmed = line.trim_start();
-    trimmed.starts_with(':') || trimmed.starts_with('~')
+    matches!(trimmed.as_bytes().first(), Some(b':' | b'~'))
+        && trimmed
+            .as_bytes()
+            .get(1)
+            .is_none_or(u8::is_ascii_whitespace)
 }
 fn definition_content(line: &str) -> &str {
-    line.trim_start()
-        .trim_start_matches([':', '~'])
-        .trim_start()
+    line.trim_start().get(1..).unwrap_or_default().trim_start()
 }
 
 fn is_block_start(
@@ -2647,9 +2682,8 @@ mod tests {
             }])
             .unwrap();
         let parsed = parse("```rust {.checked}\ncode\n```\n", &options).unwrap();
-        assert!(
-            matches!(&parsed.document.blocks[0], Block::CodeBlock(attr, _) if attr.classes == ["rust"])
-        );
+        assert!(matches!(&parsed.document.blocks[..],
+            [Block::Para(inlines)] if inlines == &[Inline::Code(folio_core::model::Attr::empty(), "rust {.checked} code".into())]));
 
         let options = MarkdownOptions::default()
             .apply_overrides(&[crate::registry::ExtensionOverride {
