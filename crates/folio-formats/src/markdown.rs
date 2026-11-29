@@ -672,6 +672,16 @@ impl Parser<'_, '_> {
                 cursor = next;
                 continue;
             }
+            if !self.options.extension_enabled("simple_tables")
+                && cursor + 1 < end
+                && simple_table_columns(self.lines[cursor + 1]).is_some()
+                && let Ok((_, next)) = self.parse_simple_table(cursor, end)
+            {
+                let text = self.lines[cursor..next].join("\n");
+                blocks.push(Block::Para(plain_inlines(&text)));
+                cursor = next;
+                continue;
+            }
             if self.options.extension_enabled("simple_tables")
                 && cursor + 1 < end
                 && simple_table_columns(self.lines[cursor + 1]).is_some()
@@ -712,12 +722,9 @@ impl Parser<'_, '_> {
                 cursor += 1;
                 continue;
             }
-            if self.options.extension_enabled("line_blocks")
-                && leading_spaces(self.lines[cursor]) <= 3
-                && self.lines[cursor].trim_start().starts_with('|')
-            {
+            if line_block_start(&self.lines, cursor, end, self.options) {
                 let mut lines = Vec::new();
-                while cursor < end && self.lines[cursor].trim_start().starts_with('|') {
+                while cursor < end && line_block_start(&self.lines, cursor, end, self.options) {
                     lines.push(plain_inlines(
                         self.lines[cursor]
                             .trim_start()
@@ -2083,6 +2090,28 @@ fn definition_content(line: &str) -> &str {
     line.trim_start().get(1..).unwrap_or_default().trim_start()
 }
 
+fn line_block_start(lines: &[&str], cursor: usize, _end: usize, options: &MarkdownOptions) -> bool {
+    let line = lines[cursor];
+    if !options.extension_enabled("line_blocks")
+        || leading_spaces(line) > 3
+        || !line.trim_start().starts_with('|')
+    {
+        return false;
+    }
+    if !options.extension_enabled("pipe_tables")
+        && (is_pipe_table_separator(line)
+            || (cursor > 0 && is_pipe_table_separator(lines[cursor - 1])))
+    {
+        return false;
+    }
+    true
+}
+
+fn is_pipe_table_separator(line: &str) -> bool {
+    table_cells(line)
+        .is_some_and(|cells| !cells.is_empty() && cells.iter().all(|cell| is_table_separator(cell)))
+}
+
 fn is_block_start(
     lines: &[&str],
     cursor: usize,
@@ -2113,9 +2142,7 @@ fn is_block_start(
         || indented_code(line)
         || (options.extension_enabled("raw_html") && html_block_start(line))
         || (options.extension_enabled("raw_tex") && raw_tex_block_start(line))
-        || (options.extension_enabled("line_blocks")
-            && leading_spaces(line) <= 3
-            && line.trim_start().starts_with('|'))
+        || line_block_start(lines, cursor, end, options)
         || (options.extension_enabled("grid_tables") && grid_separator(line).is_some())
         || (options.extension_enabled("multiline_tables")
             && multiline_table_bounds(lines, cursor, end).is_some())
