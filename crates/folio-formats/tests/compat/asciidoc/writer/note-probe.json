@@ -1,0 +1,7 @@
+{
+  "pandoc-api-version": [1,23,1,2],
+  "meta": {},
+  "blocks": [
+    {"t":"Para","c":[{"t":"Str","c":"Details"},{"t":"Space"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"reviewed"},{"t":"Space"},{"t":"Str","c":"carefully"}]}]}]}
+  ]
+}

@@ -34,6 +34,10 @@ const TABLE_PIPE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoc_legacy.expected");
 const TABLE_PIPE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoctor.expected");
+const NOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/note-probe.json");
+const NOTE_MODERN: &str = include_str!("compat/asciidoc/writer/note-asciidoc.expected");
+const NOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/note-asciidoc_legacy.expected");
+const NOTE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/note-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -97,6 +101,20 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_simple_footnote_output() {
+    let document = json::decode(NOTE_PROBE).expect("valid footnote fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), NOTE_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        NOTE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        NOTE_ASCIIDOCTOR
     );
 }
 
@@ -207,5 +225,15 @@ fn typed_writers_reject_constructs_outside_the_verified_subset() {
             .unwrap_err()
             .message
             .contains("characters outside the verified subset")
+    );
+
+    document.blocks = vec![Block::Para(vec![folio_core::model::Inline::Note(vec![
+        Block::HorizontalRule,
+    ])])];
+    assert!(
+        render(&AsciiDocWriter, &document)
+            .unwrap_err()
+            .message
+            .contains("only one plain paragraph")
     );
 }

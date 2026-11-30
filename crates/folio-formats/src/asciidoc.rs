@@ -274,6 +274,17 @@ fn write_inlines(
                 write_inlines(format, dialect, children, output)?;
                 output.push(marker);
             }
+            Inline::Note(blocks) => {
+                let note = simple_note_inlines(blocks).ok_or_else(|| {
+                    unsupported(
+                        format,
+                        "only one plain paragraph is supported in a footnote",
+                    )
+                })?;
+                output.push_str("footnote:[");
+                write_inlines(format, dialect, note, output)?;
+                output.push(']');
+            }
             Inline::Link(attr, label, target)
                 if attr.identifier.is_empty()
                     && attr.classes.is_empty()
@@ -322,6 +333,21 @@ fn write_inlines(
         }
     }
     Ok(())
+}
+
+fn simple_note_inlines(blocks: &[Block]) -> Option<&[Inline]> {
+    let inlines = match blocks {
+        [Block::Plain(inlines) | Block::Para(inlines)] if !inlines.is_empty() => inlines,
+        _ => return None,
+    };
+    inlines
+        .iter()
+        .all(|inline| match inline {
+            Inline::Str(text) => text.chars().all(safe_text_character),
+            Inline::Space | Inline::SoftBreak => true,
+            _ => false,
+        })
+        .then_some(inlines)
 }
 
 fn write_safe_text(format: &str, text: &str, output: &mut String) -> Result<(), FormatError> {
