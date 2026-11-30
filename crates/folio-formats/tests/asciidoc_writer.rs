@@ -54,6 +54,14 @@ const QUOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/quote-probe.js
 const QUOTE_MODERN: &str = include_str!("compat/asciidoc/writer/quote-asciidoc.expected");
 const QUOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/quote-asciidoc_legacy.expected");
 const QUOTE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/quote-asciidoctor.expected");
+const HORIZONTAL_RULE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/horizontal-rule-probe.json");
+const HORIZONTAL_RULE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/horizontal-rule-asciidoc.expected");
+const HORIZONTAL_RULE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/horizontal-rule-asciidoc_legacy.expected");
+const HORIZONTAL_RULE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/horizontal-rule-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -125,6 +133,23 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_horizontal_rule_output() {
+    let document = json::decode(HORIZONTAL_RULE_PROBE).expect("valid horizontal-rule fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        HORIZONTAL_RULE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        HORIZONTAL_RULE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        HORIZONTAL_RULE_ASCIIDOCTOR
     );
 }
 
@@ -317,7 +342,9 @@ fn typed_writers_match_the_pinned_empty_document_termination() {
 #[test]
 fn typed_writers_reject_constructs_outside_the_verified_subset() {
     let mut document = folio_core::model::Document::empty();
-    document.blocks.push(Block::HorizontalRule);
+    document
+        .blocks
+        .push(Block::RawBlock("html".to_owned(), "unsupported".to_owned()));
     let error = render(&AsciiDocWriter, &document).unwrap_err();
     assert_eq!(error.format, "asciidoc");
     assert!(error.message.contains("only plain paragraphs"));

@@ -36,4 +36,6 @@ The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asc
 
 `quote-probe.json` is an independently authored CC0-1.0 AST with one quoted paragraph. The snapshots record Pandoc's `____` delimited block output. The partial writers accept only exactly one plain paragraph in a quote; nested or multi-block quotes are rejected.
 
+`horizontal-rule-probe.json` is an independently authored CC0-1.0 AST containing only a horizontal rule. The three snapshots record Pandoc's five-apostrophe thematic-break marker.
+
 `list-probe.json` is an independently authored CC0-1.0 AST for two flat bullet items and a default decimal ordered list with two plain-text items. Its dialect snapshots match pinned Pandoc 3.14. Only flat lists whose items each contain one plain paragraph are supported; nested or multi-block items and non-default ordered-list attributes are rejected.

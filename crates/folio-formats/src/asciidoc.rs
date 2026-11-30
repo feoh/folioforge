@@ -82,6 +82,7 @@ fn write_document(
                 write_inlines(format, dialect, inlines, &mut output)?;
             }
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
+            Block::HorizontalRule => output.push_str("'''''"),
             Block::Table(table) => write_table(format, table, &mut output)?,
             Block::BlockQuote(children) => {
                 write_block_quote(format, dialect, children, &mut output)?
