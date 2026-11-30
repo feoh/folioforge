@@ -1,7 +1,7 @@
 use folio_core::model::Block;
 use folio_core::resource::ConversionContext;
 use folio_formats::asciidoc::{AsciiDocLegacyWriter, AsciiDocWriter, AsciidoctorWriter};
-use folio_formats::registry::{BufferedOutput, FormatOptions, Writer};
+use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, Writer};
 use folio_formats::{json, registry::FormatError};
 
 const PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/partial-probe.json");
@@ -51,10 +51,18 @@ fn render(
     writer: &dyn Writer,
     document: &folio_core::model::Document,
 ) -> Result<String, FormatError> {
+    render_with_options(writer, document, &FormatOptions::default())
+}
+
+fn render_with_options(
+    writer: &dyn Writer,
+    document: &folio_core::model::Document,
+    options: &FormatOptions,
+) -> Result<String, FormatError> {
     let mut output = BufferedOutput::default();
     writer.write(
         document,
-        &FormatOptions::default(),
+        options,
         &mut ConversionContext::new(folio_core::resource::ResourceOptions {
             input_base: std::env::current_dir().expect("working directory"),
             allowed_roots: Vec::new(),
@@ -235,6 +243,31 @@ fn inline_link_writer_rejects_nonempty_titles_and_unsafe_targets() {
         target.title = "unsafe title".to_owned();
     }
     assert!(render(&AsciiDocWriter, &document).is_err());
+}
+
+#[test]
+fn typed_writers_reject_standalone_and_extension_options() {
+    let document = folio_core::model::Document::empty();
+    for writer in [
+        &AsciiDocWriter as &dyn Writer,
+        &AsciiDocLegacyWriter,
+        &AsciidoctorWriter,
+    ] {
+        let standalone = FormatOptions {
+            standalone: true,
+            ..FormatOptions::default()
+        };
+        assert!(render_with_options(writer, &document, &standalone).is_err());
+
+        let extensions = FormatOptions {
+            extensions: vec![ExtensionOverride {
+                name: "raw_tex".to_owned(),
+                enabled: true,
+            }],
+            ..FormatOptions::default()
+        };
+        assert!(render_with_options(writer, &document, &extensions).is_err());
+    }
 }
 
 #[test]
