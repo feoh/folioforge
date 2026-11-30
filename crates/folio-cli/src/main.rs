@@ -282,7 +282,6 @@ fn parse_metadata(value: &str) -> Result<(String, folio_formats::MetaValue), Str
     let value = match value {
         None | Some("true") => MetaValue::Bool(true),
         Some("false") => MetaValue::Bool(false),
-        Some("null" | "~") => MetaValue::String(String::new()),
         Some(value) => MetaValue::String(value.to_owned()),
     };
     Ok((key.to_owned(), value))
@@ -574,7 +573,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutputKind, parse_args, validate_stdout_kind};
+    use super::{OutputKind, parse_args, parse_metadata, validate_stdout_kind};
     use std::ffi::OsString;
 
     #[test]
@@ -582,6 +581,21 @@ mod tests {
         assert!(validate_stdout_kind(OutputKind::Binary, true).is_err());
         assert!(validate_stdout_kind(OutputKind::Binary, false).is_ok());
         assert!(validate_stdout_kind(OutputKind::Text, true).is_ok());
+    }
+
+    #[test]
+    fn metadata_null_and_tilde_values_remain_strings() {
+        assert_eq!(
+            parse_metadata("empty=null").unwrap(),
+            (
+                "empty".into(),
+                folio_formats::MetaValue::String("null".into())
+            )
+        );
+        assert_eq!(
+            parse_metadata("tilde=~").unwrap(),
+            ("tilde".into(), folio_formats::MetaValue::String("~".into()))
+        );
     }
 
     #[test]
