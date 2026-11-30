@@ -96,6 +96,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/raw-inline-probe.json").as_slice(),
             include_bytes!("compat/native/writer/raw-inline-probe.expected").as_slice(),
         ),
+        (
+            include_bytes!("compat/native/writer/line-block-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/line-block-probe.expected").as_slice(),
+        ),
     ] {
         assert_eq!(render(input).unwrap().as_bytes(), expected);
     }

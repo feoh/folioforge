@@ -77,6 +77,13 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
         Block::CodeBlock(attr, code) => {
             format!("CodeBlock {} {}", format_attr(attr)?, quoted(code, true)?)
         }
+        Block::LineBlock(lines) => {
+            let lines = lines
+                .iter()
+                .map(|line| format_inlines(line))
+                .collect::<Result<Vec<_>, _>>()?;
+            format!("LineBlock {}", format_list(&lines))
+        }
         Block::HorizontalRule => "HorizontalRule".to_owned(),
         _ => {
             return Err(unsupported(
