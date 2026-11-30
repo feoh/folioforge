@@ -41,3 +41,5 @@ The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asc
 `horizontal-rule-probe.json` is an independently authored CC0-1.0 AST containing only a horizontal rule. The three snapshots record Pandoc's five-apostrophe thematic-break marker.
 
 `list-probe.json` is an independently authored CC0-1.0 AST for two flat bullet items and a default decimal ordered list with two plain-text items. `nested-list-probe.json` adds mixed bullet/ordered nesting inside one item; the snapshots record Pandoc's markers and ordered-list attribute placement. List nesting deeper than 16 levels, non-default ordered-list attributes, and list-item blocks other than one plain paragraph followed by nested lists remain rejected.
+
+`definition-list-probe.json` is an independently authored CC0-1.0 AST with two terms and multiple plain-text definitions for the first term. The dialect snapshots record Pandoc's `Term::` syntax and `+` continuation for multiple definitions. Complex or multi-block definitions are rejected.

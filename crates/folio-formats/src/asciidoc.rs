@@ -87,6 +87,9 @@ fn write_document(
             Block::BlockQuote(children) => {
                 write_block_quote(format, dialect, children, &mut output)?
             }
+            Block::DefinitionList(items) => {
+                write_definition_list(format, dialect, items, &mut output)?
+            }
             Block::BulletList(items) => {
                 write_list(format, dialect, items, None, 1, 1, &mut output)?
             }
@@ -136,6 +139,46 @@ fn write_block_quote(
     output.push_str("____\n");
     write_inlines(format, dialect, inlines, output)?;
     output.push_str("\n____");
+    Ok(())
+}
+
+fn write_definition_list(
+    format: &str,
+    dialect: Dialect,
+    items: &[(Vec<Inline>, Vec<Vec<Block>>)],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if items.is_empty() {
+        return Err(unsupported(
+            format,
+            "empty definition lists are unsupported",
+        ));
+    }
+    for (item_index, (term, definitions)) in items.iter().enumerate() {
+        if item_index > 0 {
+            output.push('\n');
+        }
+        if term.is_empty() || definitions.is_empty() {
+            return Err(unsupported(
+                format,
+                "definition-list terms and definitions must be nonempty",
+            ));
+        }
+        write_inlines(format, dialect, term, output)?;
+        output.push_str("::\n  ");
+        for (index, definition) in definitions.iter().enumerate() {
+            let [Block::Plain(inlines) | Block::Para(inlines)] = definition.as_slice() else {
+                return Err(unsupported(
+                    format,
+                    "definitions must contain exactly one plain paragraph",
+                ));
+            };
+            if index > 0 {
+                output.push_str("\n  +\n  ");
+            }
+            write_inlines(format, dialect, inlines, output)?;
+        }
+    }
     Ok(())
 }
 

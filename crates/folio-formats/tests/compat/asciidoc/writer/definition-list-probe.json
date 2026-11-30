@@ -1,0 +1,69 @@
+{
+    "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+    ],
+    "meta": {},
+    "blocks": [
+        {
+            "t": "DefinitionList",
+            "c": [
+                [
+                    [
+                        {
+                            "t": "Str",
+                            "c": "Term"
+                        }
+                    ],
+                    [
+                        [
+                            {
+                                "t": "Plain",
+                                "c": [
+                                    {
+                                        "t": "Str",
+                                        "c": "Definition"
+                                    }
+                                ]
+                            }
+                        ],
+                        [
+                            {
+                                "t": "Plain",
+                                "c": [
+                                    {
+                                        "t": "Str",
+                                        "c": "Second"
+                                    }
+                                ]
+                            }
+                        ]
+                    ]
+                ],
+                [
+                    [
+                        {
+                            "t": "Str",
+                            "c": "Other"
+                        }
+                    ],
+                    [
+                        [
+                            {
+                                "t": "Plain",
+                                "c": [
+                                    {
+                                        "t": "Str",
+                                        "c": "Text"
+                                    }
+                                ]
+                            }
+                        ]
+                    ]
+                ]
+            ]
+        }
+    ]
+}

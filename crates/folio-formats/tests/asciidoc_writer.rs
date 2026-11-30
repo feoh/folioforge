@@ -53,6 +53,14 @@ const NESTED_LIST_LEGACY: &str =
     include_str!("compat/asciidoc/writer/nested-list-asciidoc_legacy.expected");
 const NESTED_LIST_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/nested-list-asciidoctor.expected");
+const DEFINITION_LIST_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/definition-list-probe.json");
+const DEFINITION_LIST_MODERN: &str =
+    include_str!("compat/asciidoc/writer/definition-list-asciidoc.expected");
+const DEFINITION_LIST_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/definition-list-asciidoc_legacy.expected");
+const DEFINITION_LIST_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/definition-list-asciidoctor.expected");
 const STYLE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/style-probe.json");
 const STYLE_MODERN: &str = include_str!("compat/asciidoc/writer/style-asciidoc.expected");
 const STYLE_LEGACY: &str = include_str!("compat/asciidoc/writer/style-asciidoc_legacy.expected");
@@ -247,6 +255,23 @@ fn typed_writers_match_supported_simple_list_output() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         LIST_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_plain_definition_lists() {
+    let document = json::decode(DEFINITION_LIST_PROBE).expect("valid definition-list fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        DEFINITION_LIST_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        DEFINITION_LIST_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        DEFINITION_LIST_ASCIIDOCTOR
     );
 }
 
