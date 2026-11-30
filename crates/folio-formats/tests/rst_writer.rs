@@ -89,6 +89,24 @@ fn rst_writer_renders_horizontal_column_spans_in_grid_tables() {
 }
 
 #[test]
+fn rst_writer_rejects_column_spans_when_the_table_is_not_a_grid() {
+    let mut json: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "compat/rst/writer/horizontal-column-span.json"
+    ))
+    .unwrap();
+    for column in json
+        .pointer_mut("/blocks/0/c/2")
+        .unwrap()
+        .as_array_mut()
+        .unwrap()
+    {
+        column[1] = serde_json::json!({"t": "ColWidthDefault"});
+    }
+    let error = write_result(&serde_json::to_vec(&json).unwrap()).unwrap_err();
+    assert!(error.contains("non-grid column spans"), "{error}");
+}
+
+#[test]
 fn rst_writer_rejects_row_spans_and_unsupported_cells() {
     let input = include_bytes!("compat/rst/writer/span-and-block-cells.json");
     let error = write_result(input).unwrap_err();
