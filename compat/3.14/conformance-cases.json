@@ -708,6 +708,78 @@
       "expected_warnings": []
     },
     {
+      "id": "html-writer-minimal-paragraph",
+      "reader": "json",
+      "writer": "html",
+      "input": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["html-writer", "minimal-paragraph"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "html-writer-inline-paragraph",
+      "reader": "json",
+      "writer": "html",
+      "input": "crates/folio-formats/tests/compat/html/writer/inline.json",
+      "json_document": "crates/folio-formats/tests/compat/html/writer/inline.json",
+      "compare_as": "html",
+      "feature_ids": ["html-writer", "emphasis", "titled-link"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "html4-writer-minimal-paragraph",
+      "reader": "json",
+      "writer": "html4",
+      "input": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["html-writer", "minimal-paragraph"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "html4-writer-inline-paragraph",
+      "reader": "json",
+      "writer": "html4",
+      "input": "crates/folio-formats/tests/compat/html/writer/inline.json",
+      "json_document": "crates/folio-formats/tests/compat/html/writer/inline.json",
+      "compare_as": "html",
+      "feature_ids": ["html-writer", "emphasis", "titled-link"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "html5-writer-minimal-paragraph",
+      "reader": "json",
+      "writer": "html5",
+      "input": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["html-writer", "minimal-paragraph"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "html5-writer-inline-paragraph",
+      "reader": "json",
+      "writer": "html5",
+      "input": "crates/folio-formats/tests/compat/html/writer/inline.json",
+      "json_document": "crates/folio-formats/tests/compat/html/writer/inline.json",
+      "compare_as": "html",
+      "feature_ids": ["html-writer", "emphasis", "titled-link"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "markua-writer-table",
       "reader": "json",
       "writer": "markua",
