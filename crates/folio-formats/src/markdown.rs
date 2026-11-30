@@ -1,14 +1,66 @@
-//! Pandoc-flavored Markdown block reader. Inline syntax is deliberately delegated
-//! to the separate inline-parser module; this parser preserves plain text while
-//! identifying block structure and retaining deferred reference definitions.
+//! Pandoc-flavored Markdown reader. Block parsing retains deferred definitions;
+//! the inline pass resolves them after the complete document has been parsed.
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::sync::OnceLock;
 
 const DEFAULT_MAX_DEPTH: usize = 512;
+const IMPLEMENTED_EXTENSIONS: &[&str] = &[
+    "all_symbols_escapable",
+    "auto_identifiers",
+    "backtick_code_blocks",
+    "blank_before_blockquote",
+    "blank_before_header",
+    "bracketed_spans",
+    "citations",
+    "definition_lists",
+    "escaped_line_breaks",
+    "example_lists",
+    "fancy_lists",
+    "fenced_code_attributes",
+    "fenced_code_blocks",
+    "fenced_divs",
+    "footnotes",
+    "four_space_rule",
+    "grid_tables",
+    "hard_line_breaks",
+    "header_attributes",
+    "ignore_line_breaks",
+    "implicit_figures",
+    "inline_code_attributes",
+    "inline_notes",
+    "intraword_underscores",
+    "line_blocks",
+    "link_attributes",
+    "lists_without_preceding_blankline",
+    "mark",
+    "markdown_in_html_blocks",
+    "multiline_tables",
+    "native_divs",
+    "native_spans",
+    "pandoc_title_block",
+    "pipe_tables",
+    "raw_html",
+    "raw_tex",
+    "shortcut_reference_links",
+    "simple_tables",
+    "smart",
+    "space_in_atx_header",
+    "startnum",
+    "strikeout",
+    "subscript",
+    "superscript",
+    "table_attributes",
+    "table_captions",
+    "task_lists",
+    "tex_math_dollars",
+    "tex_math_double_backslash",
+    "yaml_metadata_block",
+];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarkdownError {
@@ -67,112 +119,110 @@ pub struct MarkdownOptions {
     pub columns: usize,
 }
 
+fn pinned_format_inventory() -> &'static serde_json::Value {
+    static INVENTORY: OnceLock<serde_json::Value> = OnceLock::new();
+    INVENTORY.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../compat/3.14/manifest.json"))
+            .expect("the checked-in Pandoc compatibility inventory is valid JSON")
+    })
+}
+
 impl Default for MarkdownOptions {
     fn default() -> Self {
-        let mut extensions = HashMap::new();
-        // Pandoc 3.14's built-in `markdown` reader extension profile, copied
-        // from compat/3.14/manifest.json. Inline-only entries are retained so
-        // ordered command-line overrides can be shared with the inline reader.
-        for (name, enabled) in [
-            ("abbreviations", false),
-            ("alerts", false),
-            ("all_symbols_escapable", true),
-            ("angle_brackets_escapable", false),
-            ("ascii_identifiers", false),
-            ("auto_identifiers", true),
-            ("autolink_bare_uris", false),
-            ("backtick_code_blocks", true),
-            ("blank_before_blockquote", true),
-            ("blank_before_header", true),
-            ("bracketed_spans", true),
-            ("citations", true),
-            ("definition_lists", true),
-            ("east_asian_line_breaks", false),
-            ("emoji", false),
-            ("escaped_line_breaks", true),
-            ("example_lists", true),
-            ("fancy_lists", true),
-            ("fenced_code_attributes", true),
-            ("fenced_code_blocks", true),
-            ("fenced_divs", true),
-            ("footnotes", true),
-            ("four_space_rule", false),
-            ("gfm_auto_identifiers", false),
-            ("grid_tables", true),
-            ("gutenberg", false),
-            ("hard_line_breaks", false),
-            ("header_attributes", true),
-            ("table_attributes", true),
-            ("ignore_line_breaks", false),
-            ("implicit_figures", true),
-            ("implicit_header_references", true),
-            ("inline_code_attributes", true),
-            ("inline_notes", true),
-            ("intraword_underscores", true),
-            ("latex_macros", true),
-            ("line_blocks", true),
-            ("link_attributes", true),
-            ("lists_without_preceding_blankline", false),
-            ("literate_haskell", false),
-            ("mark", false),
-            ("markdown_attribute", false),
-            ("markdown_in_html_blocks", true),
-            ("mmd_header_identifiers", false),
-            ("mmd_link_attributes", false),
-            ("mmd_title_block", false),
-            ("multiline_tables", true),
-            ("native_divs", true),
-            ("native_spans", true),
-            ("old_dashes", false),
-            ("pandoc_title_block", true),
-            ("pipe_tables", true),
-            ("raw_attribute", true),
-            ("raw_html", true),
-            ("raw_tex", true),
-            ("rebase_relative_paths", false),
-            ("short_subsuperscripts", false),
-            ("shortcut_reference_links", true),
-            ("simple_tables", true),
-            ("smart", true),
-            ("space_in_atx_header", true),
-            ("spaced_reference_links", false),
-            ("startnum", true),
-            ("strikeout", true),
-            ("subscript", true),
-            ("superscript", true),
-            ("task_lists", true),
-            ("table_captions", true),
-            ("tex_math_dollars", true),
-            ("tex_math_double_backslash", false),
-            ("tex_math_single_backslash", false),
-            ("wikilinks_title_after_pipe", false),
-            ("wikilinks_title_before_pipe", false),
-            ("yaml_metadata_block", true),
-        ] {
-            extensions.insert(name.to_owned(), enabled);
-        }
-        Self {
-            extensions,
-            max_depth: DEFAULT_MAX_DEPTH,
-            columns: 72,
-        }
+        Self::for_format("markdown").expect("pinned Markdown profile exists")
     }
 }
 
 impl MarkdownOptions {
+    /// Construct the format-specific defaults recorded in the pinned Pandoc inventory.
+    pub fn for_format(format: &str) -> Result<Self, MarkdownError> {
+        if !matches!(
+            format,
+            "markdown"
+                | "markdown_strict"
+                | "markdown_mmd"
+                | "markdown_phpextra"
+                | "markdown_github"
+        ) {
+            return Err(MarkdownError {
+                line: 0,
+                message: format!("unknown Markdown reader profile {format:?}"),
+            });
+        }
+        let manifest = pinned_format_inventory();
+        let readers = manifest
+            .get("readers")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| MarkdownError {
+                line: 0,
+                message: "pinned format inventory has no reader list".into(),
+            })?;
+        let reader = readers
+            .iter()
+            .find(|reader| reader.get("name").and_then(serde_json::Value::as_str) == Some(format))
+            .ok_or_else(|| MarkdownError {
+                line: 0,
+                message: format!("unknown Markdown reader profile {format:?}"),
+            })?;
+        let profile = reader
+            .get("extensions")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| MarkdownError {
+                line: 0,
+                message: format!("pinned profile {format:?} has no extension list"),
+            })?;
+        let extensions = profile
+            .iter()
+            .map(|extension| {
+                let name = extension
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| MarkdownError {
+                        line: 0,
+                        message: format!("pinned profile {format:?} has an invalid extension"),
+                    })?;
+                let enabled = extension
+                    .get("enabled")
+                    .and_then(serde_json::Value::as_bool)
+                    .ok_or_else(|| MarkdownError {
+                        line: 0,
+                        message: format!(
+                            "pinned profile {format:?} has an invalid extension state"
+                        ),
+                    })?;
+                Ok((name.to_owned(), enabled))
+            })
+            .collect::<Result<HashMap<_, _>, MarkdownError>>()?;
+        Ok(Self {
+            extensions,
+            max_depth: DEFAULT_MAX_DEPTH,
+            columns: 72,
+        })
+    }
+
+    pub fn supports_extension(&self, name: &str) -> bool {
+        self.extensions.contains_key(name) && IMPLEMENTED_EXTENSIONS.contains(&name)
+    }
+
     /// Apply Pandoc-style ordered `+extension` / `-extension` overrides.
     pub fn apply_overrides(
         mut self,
         overrides: &[crate::registry::ExtensionOverride],
     ) -> Result<Self, MarkdownError> {
         for override_ in overrides {
-            let Some(enabled) = self.extensions.get_mut(&override_.name) else {
+            if !self.supports_extension(&override_.name) {
                 return Err(MarkdownError {
                     line: 0,
-                    message: format!("unknown Markdown extension {:?}", override_.name),
+                    message: format!(
+                        "unknown or unimplemented Markdown extension {:?}",
+                        override_.name
+                    ),
                 });
-            };
-            *enabled = override_.enabled;
+            }
+            *self
+                .extensions
+                .get_mut(&override_.name)
+                .expect("supported extension is present in the format profile") = override_.enabled;
         }
         Ok(self)
     }
@@ -182,13 +232,16 @@ impl MarkdownOptions {
     }
 
     pub fn set_extension(&mut self, name: &str, enabled: bool) -> Result<(), MarkdownError> {
-        let Some(value) = self.extensions.get_mut(name) else {
+        if !self.supports_extension(name) {
             return Err(MarkdownError {
                 line: 0,
-                message: format!("unknown Markdown extension {name:?}"),
+                message: format!("unknown or unimplemented Markdown extension {name:?}"),
             });
-        };
-        *value = enabled;
+        }
+        *self
+            .extensions
+            .get_mut(name)
+            .expect("supported extension is present in the format profile") = enabled;
         Ok(())
     }
 }
@@ -202,29 +255,55 @@ pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, 
         deferred: DeferredDefinitions::default(),
         metadata: BTreeMap::new(),
         warnings: Vec::new(),
-        used_identifiers: HashMap::new(),
     };
     let mut start = 0;
-    if options.extension_enabled("yaml_metadata_block")
-        && parser
-            .lines
-            .first()
-            .is_some_and(|line| line.trim() == "---")
-    {
+    let yaml_fence_at_start = parser
+        .lines
+        .first()
+        .is_some_and(|line| line.trim() == "---");
+    if options.extension_enabled("yaml_metadata_block") && yaml_fence_at_start {
         start = parser.parse_yaml_metadata()?;
     }
     if options.extension_enabled("pandoc_title_block") {
         start = parser.parse_pandoc_title_block(start);
     }
-    let blocks = parser.parse_blocks(start, parser.lines.len(), 0, false)?;
+    let blocks = if !options.extension_enabled("yaml_metadata_block") && yaml_fence_at_start {
+        if let Some(close) = (1..parser.lines.len())
+            .find(|index| parser.lines[*index].trim() == "---")
+            .filter(|close| {
+                parser.lines[1..*close]
+                    .iter()
+                    .filter(|line| line.contains(':'))
+                    .count()
+                    > 1
+            })
+        {
+            let mut blocks = vec![Block::HorizontalRule];
+            let raw_front_matter = parser.lines[1..=close]
+                .iter()
+                .map(|line| line.trim_start())
+                .collect::<Vec<_>>()
+                .join("\n");
+            blocks.push(Block::Para(plain_inlines(&raw_front_matter)));
+            blocks.extend(parser.parse_blocks(close + 1, parser.lines.len(), 0, false)?);
+            blocks
+        } else {
+            parser.parse_blocks(start, parser.lines.len(), 0, false)?
+        }
+    } else {
+        parser.parse_blocks(start, parser.lines.len(), 0, false)?
+    };
     let mut document = Document::empty();
     document.api_version = vec![1, 23, 1, 2];
     document.metadata = parser.metadata;
     document.blocks = blocks;
+    let deferred = parser.deferred;
+    let warnings = parser.warnings;
+    super::markdown_inline::resolve_document(&mut document, options, &deferred)?;
     Ok(ParsedMarkdown {
         document,
-        deferred: parser.deferred,
-        warnings: parser.warnings,
+        deferred,
+        warnings,
     })
 }
 
@@ -234,7 +313,6 @@ struct Parser<'a, 'o> {
     deferred: DeferredDefinitions,
     metadata: BTreeMap<String, MetaValue>,
     warnings: Vec<MarkdownWarning>,
-    used_identifiers: HashMap<String, usize>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -254,47 +332,10 @@ struct MultilineTableBounds {
 }
 
 impl Parser<'_, '_> {
-    fn assign_heading_identifier(&mut self, attr: &mut Attr, inlines: &[Inline]) {
-        if !attr.identifier.is_empty() {
-            *self
-                .used_identifiers
-                .entry(attr.identifier.clone())
-                .or_default() += 1;
-            return;
-        }
-        if !self.options.extension_enabled("auto_identifiers") {
-            return;
-        }
-        let label = inlines_to_string(inlines);
-        let mut base = String::new();
-        let mut pending_dash = false;
-        for ch in label.chars() {
-            if ch.is_alphanumeric() || ch == '_' || ch == '.' {
-                if pending_dash && !base.is_empty() {
-                    base.push('-');
-                }
-                base.extend(ch.to_lowercase());
-                pending_dash = false;
-            } else if ch.is_whitespace() || ch == '-' {
-                pending_dash = true;
-            }
-        }
-        if base.is_empty() {
-            return;
-        }
-        let occurrence = self.used_identifiers.entry(base.clone()).or_default();
-        attr.identifier = if *occurrence == 0 {
-            base.clone()
-        } else {
-            format!("{base}-{}", *occurrence)
-        };
-        *occurrence += 1;
-    }
-
     fn parse_yaml_off_table_fallback(&self, start: usize, end: usize) -> Option<(Table, usize)> {
         let closing = (start + 1..end).find(|line| self.lines[*line].trim() == "---")?;
         Some((
-            single_column_fallback_table(&self.lines[start + 1..closing]),
+            single_column_fallback_table(&self.lines[start + 1..closing], Alignment::Default),
             closing + 1,
         ))
     }
@@ -360,6 +401,12 @@ impl Parser<'_, '_> {
                 });
             }
             let scalar = value.trim();
+            if let Some(collection) = unterminated_yaml_flow_collection(scalar) {
+                return Err(MarkdownError {
+                    line: end + 1,
+                    message: format!("unterminated flow {collection}"),
+                });
+            }
             if scalar.is_empty() {
                 let mut items = Vec::new();
                 let mut next = end + 1;
@@ -431,7 +478,10 @@ impl Parser<'_, '_> {
                 cursor = next;
                 continue;
             }
-            if let Some((label, target)) = parse_link_definition(self.lines[cursor]) {
+            if let Some((label, target)) = parse_link_definition(
+                self.lines[cursor],
+                !self.options.extension_enabled("footnotes"),
+            ) {
                 let line = cursor + 1;
                 let key = normalize_label(&label);
                 let warning_label = label.clone();
@@ -518,9 +568,7 @@ impl Parser<'_, '_> {
                 } else {
                     (body, Attr::empty())
                 };
-                let mut attr = attr;
                 let inlines = plain_inlines(body.trim());
-                self.assign_heading_identifier(&mut attr, &inlines);
                 blocks.push(Block::Header(level, attr, inlines));
                 cursor += 1;
                 continue;
@@ -668,7 +716,11 @@ impl Parser<'_, '_> {
                 && grid_separator(self.lines[cursor]).is_some()
                 && let Ok((_, next)) = self.parse_grid_table(cursor, end)
             {
-                let text = self.lines[cursor..next].join("\n");
+                let text = self.lines[cursor..next]
+                    .iter()
+                    .map(|line| line.trim())
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 blocks.push(Block::Para(plain_inlines(&text)));
                 cursor = next;
                 continue;
@@ -691,6 +743,7 @@ impl Parser<'_, '_> {
                 continue;
             }
             if !self.options.extension_enabled("multiline_tables")
+                && self.lines[cursor].trim() != "---"
                 && let Some(bounds) = multiline_table_bounds(&self.lines, cursor, end)
             {
                 let header = self.lines[cursor + 1..bounds.separator]
@@ -698,7 +751,7 @@ impl Parser<'_, '_> {
                     .map(|line| line.trim())
                     .collect::<Vec<_>>()
                     .join(" ");
-                let table = single_column_fallback_table(&[header.as_str()]);
+                let table = single_column_fallback_table(&[header.as_str()], Alignment::Center);
                 blocks.push(Block::Table(Box::new(table)));
                 cursor = bounds.separator + 1;
                 continue;
@@ -708,7 +761,11 @@ impl Parser<'_, '_> {
                 && simple_table_columns(self.lines[cursor + 1]).is_some()
                 && let Ok((_, next)) = self.parse_simple_table(cursor, end)
             {
-                let text = self.lines[cursor..next].join("\n");
+                let text = self.lines[cursor..next]
+                    .iter()
+                    .map(|line| line.trim())
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 blocks.push(Block::Para(plain_inlines(&text)));
                 cursor = next;
                 continue;
@@ -741,9 +798,7 @@ impl Parser<'_, '_> {
                 } else {
                     (self.lines[cursor].trim(), Attr::empty())
                 };
-                let mut attr = attr;
                 let inlines = plain_inlines(body);
-                self.assign_heading_identifier(&mut attr, &inlines);
                 blocks.push(Block::Header(level, attr, inlines));
                 cursor += 2;
                 continue;
@@ -863,6 +918,22 @@ impl Parser<'_, '_> {
                     cursor = closing + 1;
                     continue;
                 }
+            }
+            if self.options.extension_enabled("raw_html")
+                && self.options.extension_enabled("markdown_in_html_blocks")
+                && let Some((opening, inner_text, closing)) =
+                    html_inline_container(self.lines[cursor])
+            {
+                blocks.push(Block::RawBlock("html".into(), opening));
+                let mut inner = self.parse_owned_lines(&[inner_text.as_str()], depth + 1, false)?;
+                if let Some(Block::Para(inlines)) = inner.first_mut() {
+                    let inlines = std::mem::take(inlines);
+                    inner[0] = Block::Plain(inlines);
+                }
+                blocks.extend(inner);
+                blocks.push(Block::RawBlock("html".into(), closing));
+                cursor += 1;
+                continue;
             }
             if self.options.extension_enabled("raw_html") && html_block_start(self.lines[cursor]) {
                 let mut raw = Vec::new();
@@ -1376,7 +1447,7 @@ impl Parser<'_, '_> {
             lines.push(self.lines[cursor].trim());
             cursor += 1;
         }
-        Ok((lines.join(" "), cursor))
+        Ok((lines.join("\n"), cursor))
     }
 
     fn parse_owned_lines(
@@ -1391,14 +1462,47 @@ impl Parser<'_, '_> {
             deferred: DeferredDefinitions::default(),
             metadata: BTreeMap::new(),
             warnings: Vec::new(),
-            used_identifiers: std::mem::take(&mut self.used_identifiers),
         };
         let blocks = child.parse_blocks(0, child.lines.len(), depth, tight)?;
         self.deferred.links.extend(child.deferred.links);
         self.deferred.footnotes.extend(child.deferred.footnotes);
         self.warnings.extend(child.warnings);
-        self.used_identifiers = child.used_identifiers;
         Ok(blocks)
+    }
+}
+
+fn unterminated_yaml_flow_collection(value: &str) -> Option<&'static str> {
+    let mut stack = Vec::new();
+    let mut quote = None;
+    let mut escaped = false;
+    for ch in value.chars() {
+        if let Some(active_quote) = quote {
+            if active_quote == '"' && ch == '\\' && !escaped {
+                escaped = true;
+                continue;
+            }
+            if ch == active_quote && !escaped {
+                quote = None;
+            }
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            '[' | '{' => stack.push(ch),
+            ']' if stack.last() == Some(&'[') => {
+                stack.pop();
+            }
+            '}' if stack.last() == Some(&'{') => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    match stack.first() {
+        Some('[') => Some("sequence"),
+        Some('{') => Some("mapping"),
+        _ => None,
     }
 }
 
@@ -1427,27 +1531,11 @@ fn inlines_to_string(inlines: &[Inline]) -> String {
 }
 
 fn plain_inlines(text: &str) -> Vec<Inline> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let mut pending_space = false;
-    for ch in text.chars() {
-        if ch.is_whitespace() {
-            if !current.is_empty() {
-                out.push(Inline::Str(std::mem::take(&mut current)));
-            }
-            pending_space = !out.is_empty();
-        } else {
-            if pending_space {
-                out.push(Inline::Space);
-                pending_space = false;
-            }
-            current.push(ch);
-        }
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        vec![Inline::Str(text.to_owned())]
     }
-    if !current.is_empty() {
-        out.push(Inline::Str(current));
-    }
-    out
 }
 
 fn atx_heading(line: &str, require_space: bool) -> Option<(i64, &str)> {
@@ -1543,7 +1631,7 @@ fn split_trailing_attr(text: &str) -> (&str, Attr) {
     )
 }
 
-fn parse_attributes(text: &str) -> Attr {
+pub(super) fn parse_attributes(text: &str) -> Attr {
     let mut attr = Attr::empty();
     let mut tokens = Vec::new();
     let mut token = String::new();
@@ -1856,9 +1944,11 @@ fn simple_table_alignments(header: &str, ranges: &[(usize, usize)]) -> Vec<Align
             }
             let leading = cell.len() - cell.trim_start().len();
             let trailing = cell.len() - cell.trim_end().len();
-            if leading > trailing {
+            if leading == 0 && trailing == 0 {
+                Alignment::Default
+            } else if leading > 0 && trailing == 0 {
                 Alignment::Right
-            } else if trailing > leading {
+            } else if leading == 0 && trailing > 0 {
                 Alignment::Left
             } else {
                 Alignment::Center
@@ -1906,7 +1996,7 @@ fn grid_row(cells: Vec<String>) -> Row {
     }
 }
 
-fn single_column_fallback_table(lines: &[&str]) -> Table {
+fn single_column_fallback_table(lines: &[&str], alignment: Alignment) -> Table {
     let body_rows = lines
         .iter()
         .filter(|line| !line.trim().is_empty())
@@ -1928,7 +2018,7 @@ fn single_column_fallback_table(lines: &[&str]) -> Table {
             long: Vec::new(),
         },
         columns: vec![ColumnSpec {
-            alignment: Alignment::Default,
+            alignment,
             width: None,
         }],
         head: TableHead {
@@ -2053,6 +2143,53 @@ fn raw_tex_block_start(line: &str) -> bool {
     )
 }
 
+fn html_inline_container(line: &str) -> Option<(String, String, String)> {
+    let trimmed = line.trim();
+    let opening_end = trimmed.find('>')?;
+    let opening = &trimmed[..=opening_end];
+    let tag = opening
+        .strip_prefix('<')?
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .next()?;
+    let normalized_tag = tag.to_ascii_lowercase();
+    if !matches!(
+        normalized_tag.as_str(),
+        "address"
+            | "article"
+            | "aside"
+            | "blockquote"
+            | "div"
+            | "dl"
+            | "fieldset"
+            | "figure"
+            | "footer"
+            | "form"
+            | "header"
+            | "main"
+            | "nav"
+            | "ol"
+            | "p"
+            | "section"
+            | "table"
+            | "ul"
+    ) || opening.ends_with("/>")
+        || opening.starts_with("<!--")
+    {
+        return None;
+    }
+    let closing = format!("</{normalized_tag}>");
+    let content = &trimmed[opening_end + 1..];
+    let closing_start = content.to_ascii_lowercase().rfind(&closing)?;
+    if !content[closing_start + closing.len()..].trim().is_empty() {
+        return None;
+    }
+    Some((
+        opening.to_owned(),
+        content[..closing_start].trim().to_owned(),
+        content[closing_start..closing_start + closing.len()].to_owned(),
+    ))
+}
+
 fn html_block_start(line: &str) -> bool {
     if leading_spaces(line) > 3 {
         return false;
@@ -2095,13 +2232,25 @@ fn html_block_start(line: &str) -> bool {
     .any(|prefix| trimmed.starts_with(prefix))
 }
 
-fn parse_link_definition(line: &str) -> Option<(String, folio_core::model::Target)> {
+fn parse_link_definition(
+    line: &str,
+    allow_footnote_label: bool,
+) -> Option<(String, folio_core::model::Target)> {
     let rest = line.trim_start().strip_prefix('[')?;
     let close = rest.find("]:")?;
     let label = rest[..close].trim().to_owned();
     let target = rest[close + 2..].trim();
-    if label.is_empty() || label.starts_with('^') || target.is_empty() {
+    if label.is_empty() || (label.starts_with('^') && !allow_footnote_label) || target.is_empty() {
         return None;
+    }
+    if label.starts_with('^') && allow_footnote_label {
+        return Some((
+            label,
+            folio_core::model::Target {
+                url: target.split_whitespace().collect::<Vec<_>>().join("%20"),
+                title: String::new(),
+            },
+        ));
     }
     let (url, title) = if let Some(bracketed) = target.strip_prefix('<') {
         let (url, trailing) = bracketed.split_once('>')?;

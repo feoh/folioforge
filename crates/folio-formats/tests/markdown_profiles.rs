@@ -1,0 +1,165 @@
+use folio_formats::json;
+use folio_formats::markdown::MarkdownOptions;
+use folio_formats::md::MarkdownReader;
+use folio_formats::registry::{
+    Direction, ExtensionOverride, FormatOptions, FormatRegistry, Reader,
+};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::path::PathBuf;
+
+const FORMATS: &[&str] = &[
+    "markdown",
+    "markdown_strict",
+    "markdown_mmd",
+    "markdown_phpextra",
+    "markdown_github",
+];
+
+fn new_context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn pinned_reader_profiles_match_full_reference_trees() {
+    let fixture_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/compat/md/reader");
+    let source = std::fs::read(fixture_dir.join("release-checklist.md")).unwrap();
+    for format in FORMATS {
+        let expected_bytes =
+            std::fs::read(fixture_dir.join(format!("release-checklist-{format}.json"))).unwrap();
+        let expected: serde_json::Value = serde_json::from_slice(&expected_bytes).unwrap();
+        let reader = MarkdownReader::new(format);
+        let document = reader
+            .read(&source, &FormatOptions::default(), &mut new_context())
+            .unwrap();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&json::encode(&document).unwrap()).unwrap();
+        assert_eq!(
+            actual, expected,
+            "reader profile {format} diverged from its full Pandoc 3.14 tree"
+        );
+        assert_eq!(
+            document.media_references.len(),
+            1,
+            "{format} image reference"
+        );
+        assert_eq!(
+            document.media.total_bytes(),
+            5,
+            "{format} embedded image bytes"
+        );
+    }
+}
+
+#[test]
+fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
+    let markdown = MarkdownOptions::for_format("markdown").unwrap();
+    let strict = MarkdownOptions::for_format("markdown_strict").unwrap();
+    let mmd = MarkdownOptions::for_format("markdown_mmd").unwrap();
+    let github = MarkdownOptions::for_format("markdown_github").unwrap();
+    assert!(markdown.extension_enabled("yaml_metadata_block"));
+    assert!(!strict.extension_enabled("yaml_metadata_block"));
+    assert!(mmd.extension_enabled("mmd_title_block"));
+    assert!(github.extension_enabled("autolink_bare_uris"));
+    assert!(!github.extension_enabled("citations"));
+
+    let overridden = MarkdownOptions::for_format("markdown_github")
+        .unwrap()
+        .apply_overrides(&[
+            ExtensionOverride {
+                name: "citations".into(),
+                enabled: true,
+            },
+            ExtensionOverride {
+                name: "citations".into(),
+                enabled: false,
+            },
+        ])
+        .unwrap();
+    assert!(!overridden.extension_enabled("citations"));
+
+    let registry = FormatRegistry::builtins();
+    assert!(
+        registry
+            .canonical_name(Direction::Input, "markdown_github")
+            .is_some()
+    );
+    assert!(registry.canonical_name(Direction::Input, "gfm").is_none());
+    assert!(
+        registry
+            .validate_options(
+                Direction::Input,
+                "markdown_github",
+                &FormatOptions {
+                    extensions: vec![ExtensionOverride {
+                        name: "emoji".into(),
+                        enabled: false,
+                    }],
+                },
+            )
+            .is_err()
+    );
+
+    let source = b"---\ntitle: Override probe\n---\nbody\n";
+    let enabled = MarkdownReader::new("markdown_strict")
+        .read(
+            source,
+            &FormatOptions {
+                extensions: vec![ExtensionOverride {
+                    name: "yaml_metadata_block".into(),
+                    enabled: true,
+                }],
+            },
+            &mut new_context(),
+        )
+        .unwrap();
+    assert!(enabled.metadata.contains_key("title"));
+    let disabled = MarkdownReader::new("markdown")
+        .read(
+            source,
+            &FormatOptions {
+                extensions: vec![ExtensionOverride {
+                    name: "yaml_metadata_block".into(),
+                    enabled: false,
+                }],
+            },
+            &mut new_context(),
+        )
+        .unwrap();
+    assert!(disabled.metadata.is_empty());
+}
+
+#[test]
+fn markdown_reader_handles_empty_and_malformed_sources_without_panicking() {
+    let reader = MarkdownReader::new("markdown");
+    let mut context = new_context();
+    let empty = reader
+        .read(b"", &FormatOptions::default(), &mut context)
+        .unwrap();
+    assert!(empty.blocks.is_empty());
+    assert!(empty.metadata.is_empty());
+
+    let mut context = new_context();
+    assert!(
+        reader
+            .read(
+                b"---\ntitle: [x\n---\n",
+                &FormatOptions::default(),
+                &mut context
+            )
+            .is_err()
+    );
+
+    let mut context = new_context();
+    assert!(
+        reader
+            .read(&[0xff], &FormatOptions::default(), &mut context)
+            .is_err()
+    );
+}

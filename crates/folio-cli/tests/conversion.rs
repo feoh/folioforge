@@ -91,17 +91,28 @@ fn explicit_formats_override_unrecognized_filename_suffixes() {
 
 #[test]
 fn list_commands_advertise_only_live_directional_adapters() {
-    for option in ["--list-input-formats", "--list-output-formats"] {
-        let result = Command::new(binary()).arg(option).output().unwrap();
-        assert!(result.status.success());
-        assert_eq!(result.stdout, b"json\n");
-    }
+    let input = Command::new(binary())
+        .arg("--list-input-formats")
+        .output()
+        .unwrap();
+    assert!(input.status.success());
+    assert_eq!(
+        input.stdout,
+        b"json\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\n"
+    );
+
+    let output = Command::new(binary())
+        .arg("--list-output-formats")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"json\n");
 }
 
 #[test]
 fn unknown_formats_and_invalid_extensions_exit_nonzero() {
     for args in [
-        vec!["-f", "markdown", "-t", "json"],
+        vec!["-f", "unknown", "-t", "json"],
         vec!["-f", "json", "-t", "markdown"],
         vec!["-f", "json+not-real", "-t", "json"],
     ] {

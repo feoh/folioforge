@@ -48,7 +48,7 @@ pub struct FormatError {
     pub message: String,
 }
 impl FormatError {
-    fn new(format: &str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(format: &str, message: impl Into<String>) -> Self {
         Self {
             format: format.to_owned(),
             message: message.into(),
@@ -68,6 +68,10 @@ impl From<JsonCodecError> for FormatError {
 }
 
 pub trait Reader: Send + Sync {
+    fn supports_extension(&self, _name: &str) -> bool {
+        false
+    }
+
     fn read(
         &self,
         source: &[u8],
@@ -191,6 +195,23 @@ impl FormatRegistry {
                 Some(Box::new(JsonAdapter)),
             )
             .expect("built-in format names are unique");
+        for name in [
+            "markdown",
+            "markdown_strict",
+            "markdown_mmd",
+            "markdown_phpextra",
+            "markdown_github",
+        ] {
+            registry
+                .register(
+                    name,
+                    &[],
+                    &[],
+                    Some(Box::new(crate::md::MarkdownReader::new(name))),
+                    None,
+                )
+                .expect("built-in Markdown reader names are unique");
+        }
         registry
     }
 
@@ -286,7 +307,12 @@ impl FormatRegistry {
     ) -> Result<(), FormatError> {
         let registration = self.registration(direction, format)?;
         for extension in &options.extensions {
-            if !registration.extensions.contains(&extension.name.as_str()) {
+            let supported_by_reader = direction == Direction::Input
+                && registration
+                    .reader
+                    .as_ref()
+                    .is_some_and(|reader| reader.supports_extension(&extension.name));
+            if !registration.extensions.contains(&extension.name.as_str()) && !supported_by_reader {
                 return Err(FormatError::new(
                     registration.name,
                     format!("unknown extension {:?}", extension.name),

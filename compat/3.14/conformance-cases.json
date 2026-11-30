@@ -25,6 +25,79 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "markdown-reader-release-checklist",
+      "reader": "markdown",
+      "writer": "markdown",
+      "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
+      "compare_as": "json",
+      "feature_ids": ["markdown-reader", "yaml-metadata", "pipe-table-in-list", "citations", "footnotes", "fenced-divs", "raw-html", "embedded-media"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "markdown-strict-reader-release-checklist",
+      "reader": "markdown_strict",
+      "writer": "markdown_strict",
+      "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_strict.json",
+      "compare_as": "json",
+      "feature_ids": ["markdown-strict-reader", "raw-html", "profile-differences", "embedded-media"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "markdown-mmd-reader-release-checklist",
+      "reader": "markdown_mmd",
+      "writer": "markdown_mmd",
+      "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_mmd.json",
+      "compare_as": "json",
+      "feature_ids": ["markdown-mmd-reader", "pipe-table-in-list", "footnotes", "profile-differences", "embedded-media"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "markdown-phpextra-reader-release-checklist",
+      "reader": "markdown_phpextra",
+      "writer": "markdown_phpextra",
+      "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_phpextra.json",
+      "compare_as": "json",
+      "feature_ids": ["markdown-phpextra-reader", "pipe-table-in-list", "footnotes", "profile-differences", "embedded-media"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "markdown-github-reader-release-checklist",
+      "reader": "markdown_github",
+      "writer": "markdown_github",
+      "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_github.json",
+      "compare_as": "json",
+      "feature_ids": ["markdown-github-reader", "pipe-table-in-list", "footnotes", "profile-differences", "embedded-media"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "markdown-reader-malformed-yaml",
+      "reader": "markdown",
+      "writer": "markdown",
+      "input": "crates/folio-formats/tests/compat/md/reader/malformed-yaml.md",
+      "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
+      "compare_as": "json",
+      "feature_ids": ["markdown-reader", "malformed-yaml-recovery"],
+      "expected_exit": 64,
+      "candidate_exit": 2,
+      "expected_errors": ["unterminated flow sequence"],
+      "expected_warnings": []
     }
   ]
 }

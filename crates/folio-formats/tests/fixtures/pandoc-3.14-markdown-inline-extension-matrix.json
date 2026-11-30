@@ -1,0 +1,1602 @@
+{
+  "intraword_underscores": {
+    "source": "Words_with_underscores and _standalone_.\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "Words_with_underscores"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "and"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Emph",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "standalone"
+                }
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "Words"
+            },
+            {
+              "t": "Emph",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "with"
+                }
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "underscores"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "and"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Emph",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "standalone"
+                }
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "strikeout": {
+    "source": "before ~~removed~~ after.\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "before"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Strikeout",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "removed"
+                }
+              ]
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "after."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "before"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Subscript",
+              "c": []
+            },
+            {
+              "t": "Str",
+              "c": "removed"
+            },
+            {
+              "t": "Subscript",
+              "c": []
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "after."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "smart": {
+    "source": "\"quoted\" -- dash --- long ... dots.\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Quoted",
+              "c": [
+                {
+                  "t": "DoubleQuote"
+                },
+                [
+                  {
+                    "t": "Str",
+                    "c": "quoted"
+                  }
+                ]
+              ]
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "–"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "dash"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "—"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "long"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "…"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "dots."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "\"quoted\""
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "--"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "dash"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "---"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "long"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "..."
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "dots."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tex_math_dollars": {
+    "source": "Inline $x+y$ and $$x^2$$.\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "Inline"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Math",
+              "c": [
+                {
+                  "t": "InlineMath"
+                },
+                "x+y"
+              ]
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "and"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Math",
+              "c": [
+                {
+                  "t": "DisplayMath"
+                },
+                "x^2"
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "Inline"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "$x+y$"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "and"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "$$x^2$$."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "citations": {
+    "source": "See [@doe, p. 12].\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "See"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Cite",
+              "c": [
+                [
+                  {
+                    "citationId": "doe",
+                    "citationPrefix": [],
+                    "citationSuffix": [
+                      {
+                        "t": "Str",
+                        "c": ","
+                      },
+                      {
+                        "t": "Space"
+                      },
+                      {
+                        "t": "Str",
+                        "c": "p. 12"
+                      }
+                    ],
+                    "citationMode": {
+                      "t": "NormalCitation"
+                    },
+                    "citationNoteNum": 1,
+                    "citationHash": 0
+                  }
+                ],
+                [
+                  {
+                    "t": "Str",
+                    "c": "[@doe,"
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "p."
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "12]"
+                  }
+                ]
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "See"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "[@doe,"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "p. 12]."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "footnotes": {
+    "source": "A note[^n].\n\n[^n]: note body\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "A"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "note"
+            },
+            {
+              "t": "Note",
+              "c": [
+                {
+                  "t": "Para",
+                  "c": [
+                    {
+                      "t": "Str",
+                      "c": "note"
+                    },
+                    {
+                      "t": "Space"
+                    },
+                    {
+                      "t": "Str",
+                      "c": "body"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "A"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "note"
+            },
+            {
+              "t": "Link",
+              "c": [
+                [
+                  "",
+                  [],
+                  []
+                ],
+                [
+                  {
+                    "t": "Str",
+                    "c": "^n"
+                  }
+                ],
+                [
+                  "note%20body",
+                  ""
+                ]
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "inline_notes": {
+    "source": "An inline ^[quick note].\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "An"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "inline"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Note",
+              "c": [
+                {
+                  "t": "Para",
+                  "c": [
+                    {
+                      "t": "Str",
+                      "c": "quick"
+                    },
+                    {
+                      "t": "Space"
+                    },
+                    {
+                      "t": "Str",
+                      "c": "note"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "An"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "inline"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "^[quick"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "note]."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "inline_code_attributes": {
+    "source": "`code`{#id .class}\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Code",
+              "c": [
+                [
+                  "id",
+                  [
+                    "class"
+                  ],
+                  []
+                ],
+                "code"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Code",
+              "c": [
+                [
+                  "",
+                  [],
+                  []
+                ],
+                "code"
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "{#id"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": ".class}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "bracketed_spans": {
+    "source": "[styled]{#id .class}\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Span",
+              "c": [
+                [
+                  "id",
+                  [
+                    "class"
+                  ],
+                  []
+                ],
+                [
+                  {
+                    "t": "Str",
+                    "c": "styled"
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "[styled]"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "shortcut_reference_links": {
+    "source": "A [ref].\n\n[ref]: /target\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "A"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Link",
+              "c": [
+                [
+                  "",
+                  [],
+                  []
+                ],
+                [
+                  {
+                    "t": "Str",
+                    "c": "ref"
+                  }
+                ],
+                [
+                  "/target",
+                  ""
+                ]
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "A"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "[ref]."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "escaped_line_breaks": {
+    "source": "line\\\nbreak\n",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "line"
+            },
+            {
+              "t": "LineBreak"
+            },
+            {
+              "t": "Str",
+              "c": "break"
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "line\\"
+            },
+            {
+              "t": "SoftBreak"
+            },
+            {
+              "t": "Str",
+              "c": "break"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "all_symbols_escapable": {
+    "source": "Escaped \\! \\@ \\# symbols.\n",
+    "extension": "all_symbols_escapable",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "Escaped"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "!"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "@"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "#"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "symbols."
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "Escaped"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "!"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "\\@"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "#"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "symbols."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "hard_line_breaks": {
+    "source": "First line\nSecond line\n",
+    "extension": "hard_line_breaks",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "First"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "line"
+            },
+            {
+              "t": "LineBreak"
+            },
+            {
+              "t": "Str",
+              "c": "Second"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "line"
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "First"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "line"
+            },
+            {
+              "t": "SoftBreak"
+            },
+            {
+              "t": "Str",
+              "c": "Second"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "line"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "ignore_line_breaks": {
+    "source": "First line\nSecond line\n",
+    "extension": "ignore_line_breaks",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "First"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "lineSecond"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "line"
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "First"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "line"
+            },
+            {
+              "t": "SoftBreak"
+            },
+            {
+              "t": "Str",
+              "c": "Second"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "line"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "link_attributes": {
+    "source": "[a link](https://example.test){#target .external}\n",
+    "extension": "link_attributes",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Link",
+              "c": [
+                [
+                  "target",
+                  [
+                    "external"
+                  ],
+                  []
+                ],
+                [
+                  {
+                    "t": "Str",
+                    "c": "a"
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "link"
+                  }
+                ],
+                [
+                  "https://example.test",
+                  ""
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Link",
+              "c": [
+                [
+                  "",
+                  [],
+                  []
+                ],
+                [
+                  {
+                    "t": "Str",
+                    "c": "a"
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "link"
+                  }
+                ],
+                [
+                  "https://example.test",
+                  ""
+                ]
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "{#target"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": ".external}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "mark": {
+    "source": "==marked text==\n",
+    "extension": "mark",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Span",
+              "c": [
+                [
+                  "",
+                  [
+                    "mark"
+                  ],
+                  []
+                ],
+                [
+                  {
+                    "t": "Str",
+                    "c": "marked"
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "text"
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "==marked"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "text=="
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "subscript": {
+    "source": "H~2~O\n",
+    "extension": "subscript",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "H"
+            },
+            {
+              "t": "Subscript",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "2"
+                }
+              ]
+            },
+            {
+              "t": "Str",
+              "c": "O"
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "H~2~O"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "superscript": {
+    "source": "x^2^\n",
+    "extension": "superscript",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "x"
+            },
+            {
+              "t": "Superscript",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "x^2^"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tex_math_double_backslash": {
+    "source": "\\\\(x^2\\\\)\n",
+    "extension": "tex_math_double_backslash",
+    "enabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Math",
+              "c": [
+                {
+                  "t": "InlineMath"
+                },
+                "x^2"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "disabled": {
+      "pandoc-api-version": [
+        1,
+        23,
+        1,
+        2
+      ],
+      "meta": {},
+      "blocks": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "\\(x^2\\)"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

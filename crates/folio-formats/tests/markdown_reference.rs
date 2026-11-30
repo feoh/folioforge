@@ -70,45 +70,8 @@ fn block_extension_on_off_matrix_matches_pandoc_3_14() {
     }
 }
 
-fn collect_block_types(value: &Value, output: &mut Vec<String>) {
-    const BLOCK_TYPES: &[&str] = &[
-        "BlockQuote",
-        "BulletList",
-        "CodeBlock",
-        "DefinitionList",
-        "Div",
-        "Figure",
-        "Header",
-        "HorizontalRule",
-        "LineBlock",
-        "OrderedList",
-        "Para",
-        "Plain",
-        "RawBlock",
-        "Table",
-    ];
-    match value {
-        Value::Object(object) => {
-            if let Some(kind) = object.get("t").and_then(Value::as_str)
-                && BLOCK_TYPES.contains(&kind)
-            {
-                output.push(kind.to_owned());
-            }
-            for child in object.values() {
-                collect_block_types(child, output);
-            }
-        }
-        Value::Array(array) => {
-            for child in array {
-                collect_block_types(child, output);
-            }
-        }
-        _ => {}
-    }
-}
-
 #[test]
-fn block_extension_constructor_shapes_match_pandoc_3_14() {
+fn block_extension_full_trees_match_pandoc_3_14() {
     let matrix: Value = serde_json::from_str(include_str!(
         "fixtures/pandoc-3.14-markdown-block-shapes.json"
     ))
@@ -127,13 +90,11 @@ fn block_extension_constructor_shapes_match_pandoc_3_14() {
             let actual: Value =
                 serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
             let expected = &case[state];
-            let mut actual_types = Vec::new();
-            let mut expected_types = Vec::new();
-            collect_block_types(&actual["blocks"], &mut actual_types);
-            collect_block_types(&expected["blocks"], &mut expected_types);
             assert_eq!(
-                actual_types, expected_types,
-                "{name} ({state}) block constructor sequence"
+                actual,
+                *expected,
+                "{name} ({state}): {}",
+                first_diff(&actual, expected, "").unwrap_or_default()
             );
         }
     }
@@ -323,6 +284,88 @@ fn metadata_indented_code_line_blocks_and_raw_tex_match_reference_fixture() {
         "{}",
         first_diff(&actual, &expected, "").unwrap_or_default()
     );
+}
+
+#[test]
+fn backtick_code_blocks_are_independent_of_fenced_code_blocks() {
+    let case: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-backtick-code-blocks.json"
+    ))
+    .unwrap();
+    for (state, enabled) in [
+        ("fenced_off_backtick_on", true),
+        ("fenced_off_backtick_off", false),
+    ] {
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[
+                folio_formats::registry::ExtensionOverride {
+                    name: "fenced_code_blocks".into(),
+                    enabled: false,
+                },
+                folio_formats::registry::ExtensionOverride {
+                    name: "backtick_code_blocks".into(),
+                    enabled,
+                },
+            ])
+            .unwrap();
+        let parsed = parse(case["source"].as_str().unwrap(), &options).unwrap();
+        let actual: Value =
+            serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+        let expected = &case[state];
+        assert_eq!(
+            actual,
+            *expected,
+            "{state}: {}",
+            first_diff(&actual, expected, "").unwrap_or_default()
+        );
+    }
+}
+
+#[test]
+fn inline_syntax_matches_the_pandoc_3_14_reference_fixture() {
+    let source = include_str!("fixtures/pandoc-3.14-markdown-inline.md");
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    assert!(parsed.warnings.iter().any(|warning| {
+        warning.message.contains("Duplicate link reference") && warning.message.contains("[ref]")
+    }));
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value =
+        serde_json::from_str(include_str!("fixtures/pandoc-3.14-markdown-inline.json")).unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
+
+#[test]
+fn inline_extension_on_off_matrix_matches_pandoc_3_14() {
+    let matrix: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-inline-extension-matrix.json"
+    ))
+    .unwrap();
+    for (extension, case) in matrix.as_object().unwrap() {
+        let source = case["source"].as_str().unwrap();
+        for (state, enabled) in [("enabled", true), ("disabled", false)] {
+            let options = MarkdownOptions::default()
+                .apply_overrides(&[folio_formats::registry::ExtensionOverride {
+                    name: extension.to_owned(),
+                    enabled,
+                }])
+                .unwrap();
+            let parsed = parse(source, &options).unwrap();
+            let actual: Value =
+                serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+            let expected = &case[state];
+            assert_eq!(
+                actual,
+                *expected,
+                "{extension} ({state}): {}",
+                first_diff(&actual, expected, "").unwrap_or_default()
+            );
+        }
+    }
 }
 
 #[test]

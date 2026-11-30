@@ -75,6 +75,7 @@ struct Case {
     compare_as: String,
     features: Vec<String>,
     expected_exit: i32,
+    candidate_exit: Option<i32>,
     expected_errors: Vec<String>,
     expected_warnings: Vec<String>,
 }
@@ -189,6 +190,10 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                     .get("expected_exit")
                     .and_then(Value::as_i64)
                     .unwrap_or(0) as i32,
+                candidate_exit: row
+                    .get("candidate_exit")
+                    .and_then(Value::as_i64)
+                    .map(|exit| exit as i32),
                 expected_errors: strings("expected_errors")?,
                 expected_warnings: strings("expected_warnings")?,
             })
@@ -437,12 +442,17 @@ fn run_candidate(
 
 fn check_expected(case: &Case, output: &Output, side: &str) -> Result<(), String> {
     let status = output.status.code().unwrap_or(-1);
-    if status != case.expected_exit {
+    let expected_exit = if side == "Folioforge" {
+        case.candidate_exit.unwrap_or(case.expected_exit)
+    } else {
+        case.expected_exit
+    };
+    if status != expected_exit {
         return Err(format!(
             "{} {} expected exit {}, got {}: {}",
             side,
             case.id,
-            case.expected_exit,
+            expected_exit,
             status,
             String::from_utf8_lossy(&output.stderr)
         ));

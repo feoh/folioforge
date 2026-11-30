@@ -10,7 +10,10 @@ pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
 /// Versioned Pandoc JSON interchange reader and writer.
 pub mod json;
 pub mod markdown;
+mod markdown_inline;
+pub mod md;
 pub mod registry;
+pub mod writer;
 
 /// Per-conversion capability context used by reader and writer adapters.
 pub use folio_core::resource::{ConversionContext, ResourceOptions};

@@ -6,11 +6,23 @@ use std::io;
 #[test]
 fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory() {
     let registry = FormatRegistry::builtins();
-    assert_eq!(registry.names(Direction::Input), ["json"]);
+    assert_eq!(
+        registry.names(Direction::Input),
+        [
+            "json",
+            "markdown",
+            "markdown_github",
+            "markdown_mmd",
+            "markdown_phpextra",
+            "markdown_strict",
+        ]
+    );
     assert_eq!(registry.names(Direction::Output), ["json"]);
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
-    assert!(registry.reader("markdown").is_err());
+    assert!(registry.reader("markdown").is_ok());
+    assert!(registry.reader("markdown_github").is_ok());
+    assert!(registry.reader("gfm").is_err());
     assert!(registry.writer("pdf").is_err());
 }
 
