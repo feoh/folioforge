@@ -94,6 +94,14 @@ const WEIGHTED_TABLE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/weighted-table-asciidoc_legacy.expected");
 const WEIGHTED_TABLE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/weighted-table-asciidoctor.expected");
+const CELL_ALIGNED_TABLE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/cell-aligned-table-probe.json");
+const CELL_ALIGNED_TABLE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/cell-aligned-table-asciidoc.expected");
+const CELL_ALIGNED_TABLE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/cell-aligned-table-asciidoc_legacy.expected");
+const CELL_ALIGNED_TABLE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/cell-aligned-table-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -252,6 +260,24 @@ fn typed_writers_match_pinned_simple_footnote_output() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         NOTE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_explicit_table_cell_alignment() {
+    let document =
+        json::decode(CELL_ALIGNED_TABLE_PROBE).expect("valid cell-aligned table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        CELL_ALIGNED_TABLE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        CELL_ALIGNED_TABLE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        CELL_ALIGNED_TABLE_ASCIIDOCTOR
     );
 }
 

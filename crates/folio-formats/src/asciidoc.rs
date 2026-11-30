@@ -201,18 +201,13 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
             attr_is_empty(&row.attr)
                 && row.cells.len() == table.columns.len()
                 && row.cells.iter().all(|cell| {
-                    cell.alignment == Alignment::Default
-                        && cell.row_span == 1
-                        && cell.column_span == 1
-                        && attr_is_empty(&cell.attr)
+                    cell.row_span == 1 && cell.column_span == 1 && attr_is_empty(&cell.attr)
                 })
         })
-        || header.cells.iter().any(|cell| {
-            cell.alignment != Alignment::Default
-                || cell.row_span != 1
-                || cell.column_span != 1
-                || !attr_is_empty(&cell.attr)
-        })
+        || header
+            .cells
+            .iter()
+            .any(|cell| cell.row_span != 1 || cell.column_span != 1 || !attr_is_empty(&cell.attr))
     {
         return Err(unsupported(
             format,
@@ -287,6 +282,12 @@ fn write_table_row(
         if index > 0 {
             output.push(' ');
         }
+        output.push_str(match cell.alignment {
+            Alignment::Default => "",
+            Alignment::Left => "<",
+            Alignment::Right => ">",
+            Alignment::Center => "^",
+        });
         output.push('|');
         write_table_cell(format, &cell.blocks, output)?;
     }
