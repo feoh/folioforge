@@ -1,0 +1,111 @@
+use folio_core::model::Document;
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::path::PathBuf;
+
+fn render_json(json: &[u8]) -> String {
+    let document = folio_formats::json::decode(json).unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("mediawiki")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    String::from_utf8(output.main).unwrap()
+}
+
+#[test]
+fn mediawiki_writer_handles_empty_and_minimal_documents() {
+    assert_eq!(
+        render_json(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),
+        "\n"
+    );
+    assert_eq!(render_json(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"hello"}]}]}"#), "hello\n");
+}
+
+#[test]
+fn mediawiki_writer_matches_independently_authored_fixture() {
+    assert_eq!(
+        render_json(include_bytes!("compat/mediawiki/writer/field-notes.json")),
+        include_str!("compat/mediawiki/writer/field-notes.mediawiki")
+    );
+}
+
+#[test]
+fn mediawiki_writer_uses_mixed_list_prefixes_and_keeps_empty_items() {
+    let json = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"bullet"}]}],[{"t":"Plain","c":[]}]]},{"t":"OrderedList","c":[[1,{"t":"Decimal"},{"t":"Period"}],[[{"t":"Plain","c":[{"t":"Str","c":"ordered"}]}]]]}]}"#;
+    assert_eq!(render_json(json), "* bullet\n* \n\n# ordered\n");
+}
+
+#[test]
+fn mediawiki_writer_separates_link_markup_and_preserves_template_text() {
+    let json = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"before*"},{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"label"}],["Page name","title"]]},{"t":"Str","c":"after_ {{template|value}}"}]}]}"#;
+    assert_eq!(
+        render_json(json),
+        "before*[[Page name|label]]after_ {{template|value}}\n"
+    );
+}
+
+#[test]
+fn mediawiki_writer_preserves_raw_html_as_reference_does() {
+    assert_eq!(
+        render_json(include_bytes!("compat/mediawiki/writer/raw-html.json")),
+        "<b>unsupported</b>\n"
+    );
+}
+
+#[test]
+fn mediawiki_writer_renders_notes_with_references_section() {
+    assert_eq!(
+        render_json(include_bytes!("compat/mediawiki/writer/notes.json")),
+        "before<ref>Secret note content.</ref>after\n\n<references />\n"
+    );
+}
+
+#[test]
+fn mediawiki_writer_keeps_tables_as_mediawiki_rows() {
+    let json = include_bytes!("fixtures/pandoc-3.14-markdown-nested-multiline-table.json");
+    let output = render_json(json);
+    assert!(output.contains("|-\n!A\n!!B"), "{output:?}");
+    assert!(output.contains("|-\n|a\n||b"), "{output:?}");
+}
+
+#[test]
+fn mediawiki_writer_supports_template_options() {
+    let document = Document::empty();
+    let registry = FormatRegistry::builtins();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut options = FormatOptions::default();
+    options.template.template = Some(PathBuf::from(
+        "tests/compat/templates/templates/variables.plain.template",
+    ));
+    options.standalone = true;
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("mediawiki")
+        .unwrap()
+        .write(&document, &options, &mut context, &mut output)
+        .unwrap();
+    assert_eq!(output.main, b"||en-US|||\n");
+}

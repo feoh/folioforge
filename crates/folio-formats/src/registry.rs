@@ -228,6 +228,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "mediawiki",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::mediawiki::MediaWikiWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
                 "jira",
                 &[],
                 &[],
@@ -242,6 +251,15 @@ impl FormatRegistry {
                 &[],
                 None,
                 Some(Box::new(crate::xwiki::XwikiWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "zimwiki",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::zimwiki::ZimWikiWriter)),
             )
             .expect("built-in format names are unique");
         for (name, ansi) in [("plain", false), ("ansi", true)] {

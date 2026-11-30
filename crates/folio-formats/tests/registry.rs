@@ -19,14 +19,28 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     );
     assert_eq!(
         registry.names(Direction::Output),
-        ["ansi", "dokuwiki", "jira", "json", "man", "plain", "xwiki"]
+        [
+            "ansi",
+            "dokuwiki",
+            "jira",
+            "json",
+            "man",
+            "mediawiki",
+            "plain",
+            "xwiki",
+            "zimwiki"
+        ]
     );
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
     assert!(registry.writer("man").is_ok());
     assert!(registry.writer("dokuwiki").is_ok());
     assert!(registry.writer("jira").is_ok());
+    assert!(registry.writer("mediawiki").is_ok());
+    assert!(registry.reader("mediawiki").is_err());
     assert!(registry.writer("xwiki").is_ok());
+    assert!(registry.writer("zimwiki").is_ok());
+    assert!(registry.reader("zimwiki").is_err());
     assert!(registry.writer("plain").is_ok());
     assert!(registry.writer("ansi").is_ok());
     assert!(registry.reader("markdown").is_ok());

@@ -280,8 +280,9 @@ fn parse_metadata(value: &str) -> Result<(String, folio_formats::MetaValue), Str
     use folio_formats::MetaValue;
     let (key, value) = parse_assignment(value, "--metadata")?;
     let value = match value {
-        None | Some("true") => MetaValue::Bool(true),
-        Some("false") => MetaValue::Bool(false),
+        None => MetaValue::Bool(true),
+        Some(value) if value.eq_ignore_ascii_case("true") => MetaValue::Bool(true),
+        Some(value) if value.eq_ignore_ascii_case("false") => MetaValue::Bool(false),
         Some(value) => MetaValue::String(value.to_owned()),
     };
     Ok((key.to_owned(), value))
@@ -591,6 +592,18 @@ mod tests {
         assert!(validate_stdout_kind(OutputKind::Binary, true).is_err());
         assert!(validate_stdout_kind(OutputKind::Binary, false).is_ok());
         assert!(validate_stdout_kind(OutputKind::Text, true).is_ok());
+    }
+
+    #[test]
+    fn metadata_boolean_values_are_case_insensitive() {
+        assert_eq!(
+            parse_metadata("enabled=TrUe").unwrap(),
+            ("enabled".into(), folio_formats::MetaValue::Bool(true))
+        );
+        assert_eq!(
+            parse_metadata("disabled=FaLsE").unwrap(),
+            ("disabled".into(), folio_formats::MetaValue::Bool(false))
+        );
     }
 
     #[test]

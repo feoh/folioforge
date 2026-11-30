@@ -101,7 +101,11 @@ impl Renderer {
 
     fn blocks(&mut self, blocks: &[Block], depth: usize) -> Result<(), FormatError> {
         let mut first = true;
+        let target_format = if self.ansi { "ansi" } else { "plain" };
         for block in blocks {
+            if matches!(block, Block::RawBlock(format, _) if format != target_format) {
+                continue;
+            }
             if !first {
                 self.paragraph_break();
             }
@@ -137,7 +141,12 @@ impl Renderer {
                         self.style_end(CODE);
                     }
                 }
-                Block::RawBlock(_, text) => self.output.text(text),
+                Block::RawBlock(format, text)
+                    if (self.ansi && format == "ansi") || (!self.ansi && format == "plain") =>
+                {
+                    self.output.text(text)
+                }
+                Block::RawBlock(_, _) => {}
                 Block::BlockQuote(inner) => {
                     self.output.text("> ");
                     self.blocks(inner, depth + 1)?;
@@ -214,7 +223,12 @@ impl Renderer {
                     let _ = kind;
                     self.output.text(text);
                 }
-                InlineEvent::Raw(_, text) => self.output.text(text),
+                InlineEvent::Raw(format, text)
+                    if (self.ansi && format == "ansi") || (!self.ansi && format == "plain") =>
+                {
+                    self.output.text(text)
+                }
+                InlineEvent::Raw(_, _) => {}
                 InlineEvent::Start(start) => match start {
                     InlineStart::Emph => self.style_start(ITALIC),
                     InlineStart::Strong => self.style_start(BOLD),
@@ -315,12 +329,15 @@ impl Renderer {
         }
         let mut output = self.output.finish();
         if self.ansi {
-            if output.ends_with('\n') {
-                output.insert_str(output.len() - 1, "\x1b]8;;\x1b\\");
-            } else {
-                output.push_str("\x1b]8;;\x1b\\");
-                output.push('\n');
+            let has_newline = output.ends_with('\n');
+            if has_newline {
+                output.pop();
             }
+            if !output.ends_with(RESET) {
+                output.push_str(RESET);
+            }
+            output.push_str("\x1b]8;;\x1b\\");
+            output.push('\n');
         } else if !output.is_empty() && !output.ends_with('\n') {
             output.push('\n');
         }
@@ -414,7 +431,7 @@ mod tests {
         );
         document
             .blocks
-            .push(Block::RawBlock("custom".into(), "fallback".into()));
+            .push(Block::RawBlock("plain".into(), "fallback".into()));
         assert_eq!(
             convert("plain", &document, FormatOptions::default()),
             "hello\n\nfallback\n"

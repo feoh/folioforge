@@ -204,6 +204,14 @@ fn metadata_titleblock(
             .find(|(name, _)| name == key)
             .map(|(_, value)| metadata_value(value))
             .or_else(|| document.metadata.get(key).map(metadata_value))
+            .filter(|value| {
+                matches!(
+                    value,
+                    TemplateValue::String(_)
+                        | TemplateValue::EscapedString(_)
+                        | TemplateValue::List(_)
+                )
+            })
     };
     let mut lines = Vec::new();
     if let Some(title) = value_for("title") {

@@ -1,0 +1,3 @@
+# ZimWiki writer fixtures
+
+`field-notes.json` is an independently authored fictional route-check document in Pandoc 1.23.1.2 JSON. It exercises a heading, emphasis, an external link, bullets, and a verbatim block. `field-notes.zimwiki.txt` is the byte-exact output of the checksum-pinned Pandoc 3.14 oracle; `zimwiki-writer-field-notes` checks the native writer against it. `edges.json` probes links, inline verbatim, ZimWiki raw passthrough, and markup adjacent to a link. `raw-html.json` probes Pandoc's lossy fallback for raw HTML, including raw checkbox markup. `notes.json` verifies Pandoc's `**{Note:** … **}**` inline note syntax. Empty document and nested/empty list probes use the same pinned oracle case pattern and Rust unit tests.

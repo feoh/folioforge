@@ -1,0 +1,11 @@
+====== Route check ======
+
+Inspect the **east gate** and [[https://example.org/map|route map]].
+
+* Charge the radio.
+* Leave a note for the //next shift//.
+
+'''
+radio: ready
+keys: returned
+'''

@@ -15,11 +15,13 @@ pub mod man;
 pub mod markdown;
 mod markdown_inline;
 pub mod md;
+pub mod mediawiki;
 pub mod plain;
 pub mod registry;
 pub mod template;
 pub mod writer;
 pub mod xwiki;
+pub mod zimwiki;
 
 /// Metadata values accepted by templates and the document interchange model.
 pub use folio_core::model::MetaValue;

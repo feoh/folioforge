@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"before"},{"t":"RawInline","c":["html","<input type=\"checkbox\" checked=\"checked\">"]},{"t":"Str","c":"after"}]},{"t":"RawBlock","c":["html","<div>discard?</div>"]}]}
