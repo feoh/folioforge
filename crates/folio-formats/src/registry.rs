@@ -239,6 +239,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "texinfo",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::texinfo::TexinfoWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
                 "vimdoc",
                 &[],
                 &[],

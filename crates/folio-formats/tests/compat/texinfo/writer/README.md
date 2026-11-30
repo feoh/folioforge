@@ -1,0 +1,3 @@
+# Texinfo writer fixtures
+
+`independent-probe.json` is a hand-authored Pandoc JSON document, not a reader output or round trip. It models a short field-notes guide with repeated chapter titles, an intra-document cross-reference, Texinfo metacharacters, a literal code example, and nested bullet items. `empty.json`, `notes.json`, and `raw-html.json` are hand-authored minimal, footnote, and loss probes; raw HTML is intentionally unsupported and omitted. A pinned simple-table AST probes the multitable writer. These fixtures are independently authored and differential expected output is obtained with the checksum-pinned Pandoc 3.14 executable. Folioforge never invokes Pandoc at runtime.

@@ -37,6 +37,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "markua",
             "mediawiki",
             "plain",
+            "texinfo",
             "vimdoc",
             "xwiki",
             "zimwiki"
@@ -58,6 +59,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     }
     assert!(registry.writer("markua").is_ok());
     assert!(registry.reader("markua").is_err());
+    assert!(registry.writer("texinfo").is_ok());
+    assert!(registry.reader("texinfo").is_err());
     assert!(registry.writer("vimdoc").is_ok());
     assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());

@@ -503,7 +503,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && cli.include_before_body.is_empty()
         && cli.include_after_body.is_empty()
         && cli.language.is_none();
-    if template_requested && !matches!(to.0.as_str(), "plain" | "ansi" | "man") && !xwiki_standalone
+    if template_requested
+        && !matches!(to.0.as_str(), "plain" | "ansi" | "man" | "texinfo")
+        && !xwiki_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",

@@ -22,6 +22,7 @@ pub mod mediawiki;
 pub mod plain;
 pub mod registry;
 pub mod template;
+pub mod texinfo;
 pub mod vimdoc;
 pub mod writer;
 pub mod xwiki;

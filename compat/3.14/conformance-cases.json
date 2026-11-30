@@ -112,6 +112,67 @@
       "expected_warnings": []
     },
     {
+      "id": "texinfo-writer-independent-probe",
+      "reader": "json",
+      "writer": "texinfo",
+      "input": "crates/folio-formats/tests/compat/texinfo/writer/independent-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/texinfo/writer/independent-probe.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "text",
+      "feature_ids": ["texinfo-writer", "repeated-headings", "internal-links", "texinfo-escaping", "example-block", "nested-list", "standalone-menu-nodes"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "texinfo-writer-empty-document",
+      "reader": "json",
+      "writer": "texinfo",
+      "input": "crates/folio-formats/tests/compat/texinfo/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/texinfo/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["texinfo-writer", "empty-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "texinfo-writer-note",
+      "reader": "json",
+      "writer": "texinfo",
+      "input": "crates/folio-formats/tests/compat/texinfo/writer/notes.json",
+      "json_document": "crates/folio-formats/tests/compat/texinfo/writer/notes.json",
+      "compare_as": "text",
+      "feature_ids": ["texinfo-writer", "footnote"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "texinfo-writer-simple-table",
+      "reader": "json",
+      "writer": "texinfo",
+      "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
+      "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-simple-table.json",
+      "compare_as": "text",
+      "feature_ids": ["texinfo-writer", "multitable", "table-rows"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "texinfo-writer-unsupported-raw-html-is-omitted",
+      "reader": "json",
+      "writer": "texinfo",
+      "input": "crates/folio-formats/tests/compat/texinfo/writer/raw-html.json",
+      "json_document": "crates/folio-formats/tests/compat/texinfo/writer/raw-html.json",
+      "compare_as": "text",
+      "feature_ids": ["texinfo-writer", "unsupported-raw-html", "lossy-construct"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "vimdoc-writer-independent-probe",
       "reader": "json",
       "writer": "vimdoc",
