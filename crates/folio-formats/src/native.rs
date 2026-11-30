@@ -64,6 +64,9 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
             format_inlines(inlines)?
         ),
         Block::BlockQuote(blocks) => format!("BlockQuote {}", format_block_list(blocks)?),
+        Block::Div(attr, blocks) => {
+            format!("Div {} {}", format_attr(attr)?, format_block_list(blocks)?)
+        }
         Block::BulletList(items) => {
             let items = items
                 .iter()
