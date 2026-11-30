@@ -256,7 +256,9 @@ fn write_code_block(
     code: &str,
     output: &mut String,
 ) -> Result<(), FormatError> {
-    if !attr.identifier.is_empty() || !attr.key_values.is_empty() || attr.classes.len() > 1 {
+    // Pandoc's AsciiDoc writers ignore code-block key/value attributes, so
+    // this projection drops them rather than forwarding unverified options.
+    if !attr.identifier.is_empty() || attr.classes.len() > 1 {
         return Err(unsupported(
             format,
             "attributed code blocks are unsupported",

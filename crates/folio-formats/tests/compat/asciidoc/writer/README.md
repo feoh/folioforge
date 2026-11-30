@@ -22,7 +22,7 @@ The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asc
 
 ## Code block subset
 
-`code-block-probe.json` is an independently authored CC0-1.0 AST with a Rust source block and an untagged literal block. The three `code-block-*.expected` snapshots are exact stdout from pinned Pandoc 3.14; all dialects share this rendering. The partial writers accept only no attributes or one safe alphanumeric/underscore/hyphen language class, and reject a content line that equals the selected AsciiDoc delimiter to prevent the code block from closing early. Reproduce the output with the pinned commands above using `code-block-probe.json`.
+`code-block-probe.json` is an independently authored CC0-1.0 AST with a Rust source block carrying a `numberLines=true` key/value attribute and an untagged literal block. The three `code-block-*.expected` snapshots are exact stdout from pinned Pandoc 3.14; all dialects share this rendering. The partial writers ignore code-block key/value attributes as Pandoc does, accept only no other attributes or one safe alphanumeric/underscore/hyphen language class, and reject a content line that equals the selected AsciiDoc delimiter to prevent the code block from closing early. Reproduce the output with the pinned commands above using `code-block-probe.json`.
 
 `anchor-link-probe.json` is a separate CC0-1.0 AST for a heading with a custom ID and an internal link to it. Its three expected files are pinned Pandoc 3.14 output. Safe internal references render as `link:#id[label]`; IDs are restricted to ASCII alphanumerics, hyphen, and underscore. Attributed headings and arbitrary target syntax remain rejected.
 
