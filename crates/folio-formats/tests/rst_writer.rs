@@ -39,11 +39,14 @@ fn rst_writer_handles_targets_directives_substitutions_notes_and_unicode_width()
 }
 
 #[test]
-fn rst_writer_omits_unsupported_tables_as_a_lossy_fallback() {
+fn rst_writer_renders_simple_tables() {
     let output = write(include_bytes!(
         "fixtures/pandoc-3.14-markdown-simple-table.json"
     ));
-    assert_eq!(output, "\n");
+    assert_eq!(
+        output,
+        "===== ==== ======== =======\nRight Left Centered Default\n===== ==== ======== =======\n12    12   12       12\n123   123  123      123\n===== ==== ======== =======\n"
+    );
 }
 
 #[test]

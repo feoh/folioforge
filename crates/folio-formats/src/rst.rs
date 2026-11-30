@@ -3,7 +3,9 @@
 //! Unsupported raw spans are omitted; references, substitutions and notes are
 //! collected and emitted as document-level definitions.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue};
+use folio_core::model::{
+    Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue, Table,
+};
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 use unicode_width::UnicodeWidthStr;
@@ -157,9 +159,99 @@ fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut 
                 }
                 out.pop();
             }
-            Block::Table(_) => {}
+            Block::Table(table) => render_table(table, out, indent),
         }
     }
+}
+
+fn render_table(table: &Table, out: &mut String, indent: usize) {
+    let mut rows = Vec::new();
+    rows.extend(table.head.rows.iter());
+    for body in &table.bodies {
+        rows.extend(body.intermediate_head.iter());
+        rows.extend(body.body_rows.iter());
+    }
+    rows.extend(table.foot.rows.iter());
+    let columns = table.columns.len();
+    if columns == 0 {
+        return;
+    }
+    let mut values = Vec::with_capacity(rows.len());
+    let mut widths = vec![1; columns];
+    for row in rows {
+        let cells = row
+            .cells
+            .iter()
+            .take(columns)
+            .map(|cell| {
+                let text = cell
+                    .blocks
+                    .iter()
+                    .map(block_text)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                text.replace('\n', " ")
+            })
+            .collect::<Vec<_>>();
+        for (index, value) in cells.iter().enumerate() {
+            widths[index] = widths[index].max(value.width());
+        }
+        values.push(cells);
+    }
+    let separator = |marker: char| {
+        let mut line = String::new();
+        for (index, width) in widths.iter().enumerate() {
+            if index > 0 {
+                line.push(' ');
+            }
+            line.push_str(&marker.to_string().repeat(*width));
+        }
+        line
+    };
+    let mut pad = " ".repeat(indent);
+    if !table.caption.long.is_empty() || table.caption.short.is_some() {
+        let caption = table
+            .caption
+            .short
+            .as_deref()
+            .map(inline_text)
+            .unwrap_or_else(|| {
+                table
+                    .caption
+                    .long
+                    .iter()
+                    .map(block_text)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            });
+        out.push_str(&format!("{}.. table:: {}\n\n", pad, caption));
+        pad.push_str("   ");
+    }
+    out.push_str(&pad);
+    out.push_str(&separator('='));
+    out.push('\n');
+    for (row_index, row) in values.iter().enumerate() {
+        out.push_str(&pad);
+        for (column, width) in widths.iter().enumerate() {
+            if column > 0 {
+                out.push(' ');
+            }
+            let value = row.get(column).map(String::as_str).unwrap_or("");
+            let spare = width.saturating_sub(value.width());
+            out.push_str(value);
+            if column + 1 < columns {
+                out.push_str(&" ".repeat(spare));
+            }
+        }
+        out.push('\n');
+        if row_index + 1 == table.head.rows.len() {
+            out.push_str(&pad);
+            out.push_str(&separator('='));
+            out.push('\n');
+        }
+    }
+    out.push_str(&pad);
+    out.push_str(&separator('='));
 }
 
 fn render_list(
