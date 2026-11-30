@@ -176,38 +176,33 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
     if columns == 0 {
         return;
     }
-    let mut values = Vec::with_capacity(rows.len());
+    let values = rows
+        .iter()
+        .map(|row| {
+            row.cells
+                .iter()
+                .take(columns)
+                .map(cell_lines)
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    let grid = table.columns.iter().any(|column| column.width.is_some())
+        || table.caption.short.is_some()
+        || !table.caption.long.is_empty()
+        || values.iter().flatten().any(|cell| cell.len() > 1);
     let mut widths = vec![1; columns];
-    for row in rows {
-        let cells = row
-            .cells
-            .iter()
-            .take(columns)
-            .map(|cell| {
-                let text = cell
-                    .blocks
-                    .iter()
-                    .map(block_text)
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                text.replace('\n', " ")
-            })
-            .collect::<Vec<_>>();
-        for (index, value) in cells.iter().enumerate() {
-            widths[index] = widths[index].max(value.width());
-        }
-        values.push(cells);
-    }
-    let separator = |marker: char| {
-        let mut line = String::new();
-        for (index, width) in widths.iter().enumerate() {
-            if index > 0 {
-                line.push(' ');
+    for row in &values {
+        for (index, cell) in row.iter().enumerate() {
+            for line in cell {
+                widths[index] = widths[index].max(line.width());
             }
-            line.push_str(&marker.to_string().repeat(*width));
         }
-        line
-    };
+    }
+    if !table.caption.long.is_empty() || table.caption.short.is_some() {
+        for width in &mut widths {
+            *width = (*width).max(5);
+        }
+    }
     let mut pad = " ".repeat(indent);
     if !table.caption.long.is_empty() || table.caption.short.is_some() {
         let caption = table
@@ -227,31 +222,116 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
         out.push_str(&format!("{}.. table:: {}\n\n", pad, caption));
         pad.push_str("   ");
     }
-    out.push_str(&pad);
-    out.push_str(&separator('='));
-    out.push('\n');
-    for (row_index, row) in values.iter().enumerate() {
-        out.push_str(&pad);
-        for (column, width) in widths.iter().enumerate() {
-            if column > 0 {
-                out.push(' ');
+    if grid {
+        let border = |marker: char| {
+            let mut line = String::new();
+            for (index, width) in widths.iter().enumerate() {
+                if index > 0 {
+                    line.push('+');
+                }
+                line.push(marker);
+                line.push_str(&marker.to_string().repeat(*width));
+                line.push(marker);
             }
-            let value = row.get(column).map(String::as_str).unwrap_or("");
-            let spare = width.saturating_sub(value.width());
-            out.push_str(value);
-            if column + 1 < columns {
-                out.push_str(&" ".repeat(spare));
-            }
-        }
+            format!("{}+{}+", pad, line)
+        };
+        out.push_str(&border('-'));
         out.push('\n');
-        if row_index + 1 == table.head.rows.len() {
-            out.push_str(&pad);
-            out.push_str(&separator('='));
+        for (row_index, row) in values.iter().enumerate() {
+            let height = row.iter().map(Vec::len).max().unwrap_or(1);
+            for line_index in 0..height {
+                out.push_str(&pad);
+                for (column, width) in widths.iter().enumerate() {
+                    let value = row
+                        .get(column)
+                        .and_then(|cell| cell.get(line_index))
+                        .map(String::as_str)
+                        .unwrap_or("");
+                    out.push_str("| ");
+                    out.push_str(value);
+                    out.push_str(&" ".repeat(width.saturating_sub(value.width()) + 1));
+                }
+                out.push('|');
+                out.push('\n');
+            }
+            let marker = if row_index + 1 == table.head.rows.len() {
+                '='
+            } else {
+                '-'
+            };
+            out.push_str(&border(marker));
             out.push('\n');
         }
+        if rows.is_empty() {
+            out.push_str(&border('-'));
+        }
+    } else {
+        let separator = || {
+            widths
+                .iter()
+                .map(|width| "=".repeat(*width))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        out.push_str(&pad);
+        out.push_str(&separator());
+        out.push('\n');
+        for (row_index, row) in values.iter().enumerate() {
+            out.push_str(&pad);
+            for (column, width) in widths.iter().enumerate() {
+                if column > 0 {
+                    out.push(' ');
+                }
+                let value = row
+                    .get(column)
+                    .and_then(|cell| cell.first())
+                    .map(String::as_str)
+                    .unwrap_or("");
+                let spare = width.saturating_sub(value.width());
+                out.push_str(value);
+                if column + 1 < columns {
+                    out.push_str(&" ".repeat(spare));
+                }
+            }
+            out.push('\n');
+            if row_index + 1 == table.head.rows.len() {
+                out.push_str(&pad);
+                out.push_str(&separator());
+                out.push('\n');
+            }
+        }
+        out.push_str(&pad);
+        out.push_str(&separator());
     }
-    out.push_str(&pad);
-    out.push_str(&separator('='));
+}
+
+fn cell_lines(cell: &folio_core::model::Cell) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for (block_index, block) in cell.blocks.iter().enumerate() {
+        if block_index > 0 {
+            lines.push(String::new());
+        }
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                for inline in inlines {
+                    if matches!(inline, Inline::SoftBreak | Inline::LineBreak) {
+                        lines.push(String::new());
+                    } else {
+                        render_inlines(
+                            std::slice::from_ref(inline),
+                            lines.last_mut().unwrap(),
+                            &mut State::default(),
+                        );
+                    }
+                }
+            }
+            other => {
+                let text = block_text(other);
+                lines.last_mut().unwrap().push_str(&text);
+            }
+        }
+    }
+    lines
 }
 
 fn render_list(
@@ -265,11 +345,13 @@ fn render_list(
         out.push_str(&" ".repeat(indent));
         out.push_str("- ");
         if let Some((first, rest)) = item.split_first() {
-            render_list_item_block(first, out, state);
+            render_list_item_block(first, out, indent + 2, state);
             for block in rest {
                 out.push_str("\n\n");
-                out.push_str(&" ".repeat(indent + 2));
-                render_list_item_block(block, out, state);
+                if matches!(block, Block::Plain(_) | Block::Para(_)) {
+                    out.push_str(&" ".repeat(indent + 2));
+                }
+                render_list_item_block(block, out, indent + 2, state);
             }
         }
     }
@@ -301,20 +383,22 @@ fn render_ordered(
         out.push_str(&marker);
         out.push(' ');
         if let Some((first, rest)) = item.split_first() {
-            render_list_item_block(first, out, state);
+            render_list_item_block(first, out, indent + marker.width() + 1, state);
             for block in rest {
                 let continuation = indent + marker.width() + 1;
                 out.push_str("\n\n");
-                out.push_str(&" ".repeat(continuation));
-                render_list_item_block(block, out, state);
+                if matches!(block, Block::Plain(_) | Block::Para(_)) {
+                    out.push_str(&" ".repeat(continuation));
+                }
+                render_list_item_block(block, out, continuation, state);
             }
         }
     }
 }
-fn render_list_item_block(block: &Block, out: &mut String, state: &mut State) {
+fn render_list_item_block(block: &Block, out: &mut String, indent: usize, state: &mut State) {
     match block {
         Block::Plain(inlines) | Block::Para(inlines) => render_inlines(inlines, out, state),
-        other => render_blocks(std::slice::from_ref(other), out, 0, state),
+        other => render_blocks(std::slice::from_ref(other), out, indent, state),
     }
 }
 fn roman(mut value: i64) -> String {

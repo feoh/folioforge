@@ -50,6 +50,30 @@ fn rst_writer_renders_simple_tables() {
 }
 
 #[test]
+fn rst_writer_matches_pandoc_multiline_table_shapes() {
+    let cases = [
+        (
+            "pandoc-3.14-markdown-multiline-table.json",
+            ".. table:: Caption\n\n   +-------+-------+\n   | One   | Two   |\n   | Head  | More  |\n   +=======+=======+\n   | a     | b     |\n   +-------+-------+\n   | c     | d     |\n   +-------+-------+\n",
+        ),
+        (
+            "pandoc-3.14-markdown-nested-multiline-table.json",
+            "- table\n\n  +---+---+\n  | A | B |\n  +===+===+\n  | a | b |\n  +---+---+\n",
+        ),
+    ];
+    for (fixture, expected) in cases {
+        let output = write(
+            &std::fs::read(format!(
+                "{}/tests/fixtures/{fixture}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+        );
+        assert_eq!(output, expected, "{fixture}");
+    }
+}
+
+#[test]
 fn rst_writer_handles_empty_document_and_is_registered_output_only() {
     assert_eq!(
         write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),

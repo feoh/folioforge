@@ -503,6 +503,30 @@
       "expected_warnings": []
     },
     {
+      "id": "rst-writer-multiline-table",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-multiline-table.json",
+      "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-multiline-table.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "multiline-table", "table-caption"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "rst-writer-nested-multiline-table",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-nested-multiline-table.json",
+      "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-markdown-nested-multiline-table.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "nested-table", "list-table-indentation"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "texinfo-writer-independent-probe",
       "reader": "json",
       "writer": "texinfo",
