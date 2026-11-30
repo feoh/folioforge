@@ -125,6 +125,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/ordered-list-two-item-probe.expected").as_slice(),
         ),
         (
+            include_bytes!("compat/native/writer/ordered-list-variant-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/ordered-list-variant-probe.expected").as_slice(),
+        ),
+        (
             include_bytes!("compat/native/writer/definition-list-probe.json").as_slice(),
             include_bytes!("compat/native/writer/definition-list-probe.expected").as_slice(),
         ),
@@ -267,7 +271,7 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
     assert!(
         render(ordered_list)
             .unwrap_err()
-            .contains("pinned decimal-period single-paragraph shape")
+            .contains("pinned numbering styles")
     );
 
     let definition_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"DefinitionList","c":[[[{"t":"Str","c":"term"}],[[{"t":"Plain","c":[{"t":"Str","c":"one"}]}],[{"t":"Plain","c":[{"t":"Str","c":"two"}]}]]]]}]}"#;

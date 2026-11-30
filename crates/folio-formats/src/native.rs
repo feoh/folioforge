@@ -179,15 +179,22 @@ fn format_ordered_list(
     attributes: &ListAttributes,
     items: &[Vec<Block>],
 ) -> Result<String, FormatError> {
-    if attributes.start != 1
-        || attributes.style != ListNumberStyle::Decimal
-        || attributes.delimiter != ListNumberDelimiter::Period
+    let verified_attributes = matches!(
+        (attributes.start, attributes.style, attributes.delimiter),
+        (1, ListNumberStyle::Decimal, ListNumberDelimiter::Period)
+            | (
+                2,
+                ListNumberStyle::LowerRoman,
+                ListNumberDelimiter::OneParen
+            )
+    );
+    if !verified_attributes
         || items.is_empty()
         || items.len() > 2
         || items.iter().any(|item| item.len() != 1)
     {
         return Err(unsupported(
-            "ordered lists are supported only for the pinned decimal-period single-paragraph shape",
+            "ordered lists are supported only for pinned numbering styles and plain-paragraph item shapes",
         ));
     }
     let mut rendered_items = Vec::with_capacity(items.len());
