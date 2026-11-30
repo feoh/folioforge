@@ -70,6 +70,14 @@ const TWO_COLUMN_TABLE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/two-column-table-asciidoc_legacy.expected");
 const TWO_COLUMN_TABLE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/two-column-table-asciidoctor.expected");
+const CAPTIONED_TABLE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/captioned-table-probe.json");
+const CAPTIONED_TABLE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/captioned-table-asciidoc.expected");
+const CAPTIONED_TABLE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/captioned-table-asciidoc_legacy.expected");
+const CAPTIONED_TABLE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/captioned-table-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -228,6 +236,23 @@ fn typed_writers_match_pinned_simple_footnote_output() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         NOTE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pandocs_short_caption_omission_for_tables() {
+    let document = json::decode(CAPTIONED_TABLE_PROBE).expect("valid captioned table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        CAPTIONED_TABLE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        CAPTIONED_TABLE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        CAPTIONED_TABLE_ASCIIDOCTOR
     );
 }
 

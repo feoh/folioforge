@@ -28,7 +28,7 @@ The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asc
 
 `table-pipe-probe.json` isolates the one-column header/body table from the independent probe and changes its original cell strings to include `|`. It remains a Pandoc-types 1.23.1.2 AST, not a reader round trip; the pipe-bearing cell text is original CC0-1.0 fixture content. The three pinned snapshots show Pandoc's `{vbar}` cell escaping. The candidate writers currently accept uncaptained tables with one or more default-aligned/default-width columns, one header row, one body, no spans or attributes, and plain paragraph cells; all other table layouts are rejected.
 
-`two-column-table-probe.json` extends the same independently authored table AST with a second default column and new original cell strings. Its three snapshots confirm the multi-column separator syntax for all dialects.
+`two-column-table-probe.json` extends the same independently authored table AST with a second default column and new original cell strings. Its three snapshots confirm the multi-column separator syntax for all dialects. `captioned-table-probe.json` adds a short caption to the single-column probe; all three Pandoc 3.14 writers omit that caption, and the snapshots record that behavior.
 
 `note-probe.json` is an independently authored CC0-1.0 Pandoc AST for a single plain-text footnote in a paragraph. All three pinned snapshots use Pandoc's `footnote:[...]` syntax. The partial writers accept only one nonempty plain-text paragraph per note; nested blocks, inline markup, and nested notes are rejected.
 

@@ -182,7 +182,6 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
             .iter()
             .all(|column| column.alignment == Alignment::Default && column.width.is_none())
         && attr_is_empty(&table.attr)
-        && table.caption.short.is_none()
         && table.caption.long.is_empty()
         && attr_is_empty(&table.head.attr)
         && table.head.rows.len() == 1
