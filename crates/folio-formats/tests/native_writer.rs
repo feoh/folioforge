@@ -181,6 +181,24 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
         include_bytes!("compat/native/writer/standalone-title-probe.expected")
     );
 
+    let title_only_document = folio_formats::json::decode(include_bytes!(
+        "compat/native/writer/standalone-title-only-probe.json"
+    ))
+    .unwrap();
+    let mut standalone_title_only_output = BufferedOutput::default();
+    NativeWriter
+        .write(
+            &title_only_document,
+            &standalone_options,
+            &mut context(),
+            &mut standalone_title_only_output,
+        )
+        .unwrap();
+    assert_eq!(
+        standalone_title_only_output.main,
+        include_bytes!("compat/native/writer/standalone-title-only-probe.expected")
+    );
+
     let document =
         folio_formats::json::decode(include_bytes!("compat/native/writer/metadata-probe.json"))
             .unwrap();

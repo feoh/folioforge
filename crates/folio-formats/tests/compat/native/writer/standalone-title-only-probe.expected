@@ -1,0 +1,3 @@
+Pandoc
+  Meta { unMeta = fromList [ ( "title" , MetaString "T" ) ] }
+  []

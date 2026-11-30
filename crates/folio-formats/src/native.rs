@@ -67,7 +67,7 @@ fn format_standalone(document: &Document) -> Result<String, FormatError> {
     if document.metadata.is_empty() && document.blocks.is_empty() {
         return Ok("Pandoc Meta { unMeta = fromList [] } []\n".to_owned());
     }
-    if document.metadata.len() != 1 || document.blocks.len() != 1 {
+    if document.metadata.len() != 1 || document.blocks.len() > 1 {
         return Err(unsupported(
             "standalone native output is supported only for an empty document or the pinned title/paragraph shape",
         ));
@@ -77,18 +77,22 @@ fn format_standalone(document: &Document) -> Result<String, FormatError> {
             "standalone native output is supported only for a plain-string title",
         ));
     };
-    let Block::Para(inlines) = &document.blocks[0] else {
-        return Err(unsupported(
-            "standalone native output supports one plain-text paragraph only",
-        ));
+    let body = if let Some(block) = document.blocks.first() {
+        let Block::Para(inlines) = block else {
+            return Err(unsupported(
+                "standalone native output supports one plain-text paragraph only",
+            ));
+        };
+        if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
+            return Err(unsupported(
+                "standalone native output supports one plain-text paragraph only",
+            ));
+        }
+        format_list(&[format_block(block)?])
+    } else {
+        "[]".to_owned()
     };
-    if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
-        return Err(unsupported(
-            "standalone native output supports one plain-text paragraph only",
-        ));
-    }
     let title = quoted(title, false)?;
-    let body = format_list(&[format_block(&document.blocks[0])?]);
     let output = format!(
         "Pandoc\n  Meta {{ unMeta = fromList [ ( \"title\" , MetaString {title} ) ] }}\n  {body}\n"
     );
