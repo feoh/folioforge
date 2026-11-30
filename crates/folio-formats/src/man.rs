@@ -24,11 +24,13 @@ impl Writer for ManWriter {
         while output.ends_with('\n') {
             output.pop();
         }
-        output.push('\n');
-        let output = options
+        let mut output = options
             .template
             .render(document, &output, "man", options.standalone, roff_escape)
             .map_err(|error| FormatError::new("man", error.to_string()))?;
+        if !options.standalone && !output.ends_with('\n') {
+            output.push('\n');
+        }
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("man", format!("failed writing output: {error}")))
     }
@@ -49,6 +51,9 @@ fn write_block(block: &Block, output: &mut String) {
             output.push('\n');
         }
         Block::CodeBlock(_, text) => {
+            if !output.ends_with(".IP\n") {
+                output.push_str(".IP\n");
+            }
             output.push_str(".EX\n");
             for line in text.lines() {
                 output.push_str(&roff_escape(line));
@@ -210,10 +215,14 @@ fn write_inlines(inlines: &[Inline], output: &mut String) {
                 }
             }
             Inline::Image(_, children, target) => {
-                if children.is_empty() {
-                    output.push_str(&roff_escape(&target.url));
-                } else {
+                if target.url.is_empty() {
                     write_inlines(children, output);
+                } else {
+                    output.push_str("[IMAGE: \\c\n.UR ");
+                    output.push_str(&roff_escape_url(&target.url));
+                    output.push('\n');
+                    write_inlines(children, output);
+                    output.push_str("\n.UE \\c\n]");
                 }
             }
             Inline::Note(blocks) => {
@@ -271,6 +280,19 @@ fn inline_text(inlines: &[Inline]) -> String {
     output
 }
 
+fn roff_escape_url(url: &str) -> String {
+    let mut result = String::with_capacity(url.len());
+    for ch in url.chars() {
+        match ch {
+            '\\' => result.push_str("%5C"),
+            '\r' => result.push_str("%0D"),
+            '\n' => result.push_str("%0A"),
+            _ => result.push(ch),
+        }
+    }
+    result
+}
+
 pub(crate) fn roff_escape(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     for (index, ch) in text.chars().enumerate() {
@@ -286,4 +308,17 @@ pub(crate) fn roff_escape(text: &str) -> String {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::roff_escape_url;
+
+    #[test]
+    fn image_urls_cannot_inject_roff_requests() {
+        assert_eq!(
+            roff_escape_url("https://example.invalid/a\\b\n.TH evil"),
+            "https://example.invalid/a%5Cb%0A.TH evil"
+        );
+    }
 }

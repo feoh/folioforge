@@ -112,6 +112,31 @@
       "expected_warnings": []
     },
     {
+      "id": "man-writer-field-notes",
+      "reader": "json",
+      "writer": "man",
+      "input": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
+      "json_document": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
+      "writer_options": ["--standalone", "--template=manual.template", "--data-dir=."],
+      "compare_as": "text",
+      "feature_ids": ["man-writer", "standalone-template", "TH", "sections", "tagged-paragraphs", "font-escapes", "hyphen-minus", "leading-dot-escaping", "image-link-fallback"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "man-writer-empty-document",
+      "reader": "json",
+      "writer": "man",
+      "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["man-writer", "empty-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "plain-writer-field-notes",
       "reader": "json",
       "writer": "plain",
