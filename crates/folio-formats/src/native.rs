@@ -22,8 +22,15 @@ impl Writer for NativeWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         if options.standalone {
+            if document.metadata.is_empty() && document.blocks.is_empty() {
+                sink.write_main(b"Pandoc Meta { unMeta = fromList [] } []\n")
+                    .map_err(|error| {
+                        FormatError::new("native", format!("failed writing output: {error}"))
+                    })?;
+                return Ok(());
+            }
             return Err(unsupported(
-                "standalone native output with metadata is outside the verified subset",
+                "standalone native output with metadata or blocks is outside the verified subset",
             ));
         }
         let mut blocks = Vec::with_capacity(document.blocks.len());

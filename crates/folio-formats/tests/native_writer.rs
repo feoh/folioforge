@@ -142,6 +142,27 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
         )
     );
 
+    let empty_document =
+        folio_formats::json::decode(include_bytes!("compat/native/writer/empty-probe.json"))
+            .unwrap();
+    let mut standalone_output = BufferedOutput::default();
+    let standalone_options = FormatOptions {
+        standalone: true,
+        ..FormatOptions::default()
+    };
+    NativeWriter
+        .write(
+            &empty_document,
+            &standalone_options,
+            &mut context(),
+            &mut standalone_output,
+        )
+        .unwrap();
+    assert_eq!(
+        standalone_output.main,
+        include_bytes!("compat/native/writer/empty-standalone.expected")
+    );
+
     let document =
         folio_formats::json::decode(include_bytes!("compat/native/writer/metadata-probe.json"))
             .unwrap();
