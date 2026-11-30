@@ -187,7 +187,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\ndokuwiki\njira\njson\nman\nmediawiki\nplain\nvimdoc\nxwiki\nzimwiki\n"
+        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\ndokuwiki\njira\njson\nman\nmarkua\nmediawiki\nplain\nvimdoc\nxwiki\nzimwiki\n"
     );
 }
 

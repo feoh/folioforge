@@ -15,6 +15,7 @@ pub mod json;
 pub mod man;
 pub mod markdown;
 mod markdown_inline;
+pub mod markua;
 pub mod md;
 pub mod mediawiki;
 pub mod plain;

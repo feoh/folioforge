@@ -219,6 +219,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "markua",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::markua::MarkuaWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
                 "vimdoc",
                 &[],
                 &[],

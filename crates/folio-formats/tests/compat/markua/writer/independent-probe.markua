@@ -1,0 +1,20 @@
+{id: dispatch}
+# Dispatch notes
+
+A **Markua** probe
+[reference](https://example.test/guide){title: "title"}
+
+{alt: "A map"}
+![](map.png)
+
+Figure caption
+
+{class: python, numberLines: yes}
+```
+print('hello')
+```
+
+* First item
+  * Nested
+
+Literal *Markua* source

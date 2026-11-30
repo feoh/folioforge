@@ -31,6 +31,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "jira",
             "json",
             "man",
+            "markua",
             "mediawiki",
             "plain",
             "vimdoc",
@@ -52,6 +53,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         assert!(registry.writer(name).is_ok());
         assert!(registry.reader(name).is_err());
     }
+    assert!(registry.writer("markua").is_ok());
+    assert!(registry.reader("markua").is_err());
     assert!(registry.writer("vimdoc").is_ok());
     assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());
