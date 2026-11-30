@@ -440,12 +440,25 @@ fn typed_writers_match_the_pinned_empty_document_termination() {
 }
 
 #[test]
-fn typed_writers_reject_nonpositive_table_column_widths() {
+fn typed_writers_reject_unrepresentable_table_column_widths() {
     let mut document = json::decode(WEIGHTED_TABLE_PROBE).expect("valid weighted table fixture");
-    let Block::Table(table) = &mut document.blocks[0] else {
-        panic!("fixture contains a table");
-    };
-    table.columns[0].width = Some(0.0);
+    {
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture contains a table");
+        };
+        table.columns[0].width = Some(0.0);
+    }
+    assert!(render(&AsciiDocWriter, &document).is_err());
+    assert!(render(&AsciiDocLegacyWriter, &document).is_err());
+    assert!(render(&AsciidoctorWriter, &document).is_err());
+
+    {
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture contains a table");
+        };
+        table.columns[0].width = Some(0.255);
+        table.columns[1].width = Some(0.745);
+    }
     assert!(render(&AsciiDocWriter, &document).is_err());
     assert!(render(&AsciiDocLegacyWriter, &document).is_err());
     assert!(render(&AsciidoctorWriter, &document).is_err());

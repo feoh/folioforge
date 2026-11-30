@@ -191,7 +191,7 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     if !supported {
         return Err(unsupported(
             format,
-            "tables require supported relative column widths, at most a short caption, one header row, and a single simple body",
+            "tables require whole-percent relative widths totaling at most 100%, at most a short caption, one header row, and a single simple body",
         ));
     }
     let header = &table.head.rows[0];
@@ -259,15 +259,23 @@ fn supported_column_widths(columns: &[folio_core::model::ColumnSpec]) -> bool {
     !has_widths
         || (total_width.is_finite()
             && total_width > 0.0
+            && total_width <= 1.0
+            && is_whole_percent(total_width * 100.0)
             && columns.iter().all(|column| {
-                column
-                    .width
-                    .is_none_or(|width| width.is_finite() && width > 0.0)
+                column.width.is_none_or(|width| {
+                    width.is_finite()
+                        && width > 0.0
+                        && is_whole_percent(width / total_width * 100.0)
+                })
             }))
 }
 
+fn is_whole_percent(value: f64) -> bool {
+    value.is_finite() && (value - value.round()).abs() < 1e-9
+}
+
 fn format_percent(value: f64) -> String {
-    value.to_string()
+    value.round().to_string()
 }
 
 fn write_table_row(
