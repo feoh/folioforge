@@ -176,9 +176,11 @@ fn write_list(
 }
 
 fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), FormatError> {
-    let supported = table.columns.len() == 1
-        && table.columns[0].alignment == Alignment::Default
-        && table.columns[0].width.is_none()
+    let supported = !table.columns.is_empty()
+        && table
+            .columns
+            .iter()
+            .all(|column| column.alignment == Alignment::Default && column.width.is_none())
         && attr_is_empty(&table.attr)
         && table.caption.short.is_none()
         && table.caption.long.is_empty()
@@ -193,15 +195,15 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     if !supported {
         return Err(unsupported(
             format,
-            "only one-column, uncaptained tables with one header row and a single simple body are supported",
+            "only uncaptained tables with default columns, one header row, and a single simple body are supported",
         ));
     }
     let header = &table.head.rows[0];
     if !attr_is_empty(&header.attr)
-        || header.cells.len() != 1
+        || header.cells.len() != table.columns.len()
         || !table.bodies[0].body_rows.iter().all(|row| {
             attr_is_empty(&row.attr)
-                && row.cells.len() == 1
+                && row.cells.len() == table.columns.len()
                 && row.cells.iter().all(|cell| {
                     cell.alignment == Alignment::Default
                         && cell.row_span == 1
@@ -221,15 +223,31 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
             "unsupported table row or cell attributes",
         ));
     }
-    output.push_str("[cols=\"\",options=\"header\",]\n|===\n|");
-    write_table_cell(format, &header.cells[0].blocks, output)?;
+    output.push_str("[cols=\"");
+    output.push_str(&",".repeat(table.columns.len().saturating_sub(1)));
+    output.push_str("\",options=\"header\",]\n|===\n");
+    write_table_row(format, &header.cells, output)?;
     output.push('\n');
     for row in &table.bodies[0].body_rows {
-        output.push('|');
-        write_table_cell(format, &row.cells[0].blocks, output)?;
+        write_table_row(format, &row.cells, output)?;
         output.push('\n');
     }
     output.push_str("|===");
+    Ok(())
+}
+
+fn write_table_row(
+    format: &str,
+    cells: &[folio_core::model::Cell],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    for (index, cell) in cells.iter().enumerate() {
+        if index > 0 {
+            output.push(' ');
+        }
+        output.push('|');
+        write_table_cell(format, &cell.blocks, output)?;
+    }
     Ok(())
 }
 

@@ -62,6 +62,14 @@ const HORIZONTAL_RULE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/horizontal-rule-asciidoc_legacy.expected");
 const HORIZONTAL_RULE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/horizontal-rule-asciidoctor.expected");
+const TWO_COLUMN_TABLE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/two-column-table-probe.json");
+const TWO_COLUMN_TABLE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/two-column-table-asciidoc.expected");
+const TWO_COLUMN_TABLE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/two-column-table-asciidoc_legacy.expected");
+const TWO_COLUMN_TABLE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/two-column-table-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -220,6 +228,23 @@ fn typed_writers_match_pinned_simple_footnote_output() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         NOTE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_supported_default_two_column_tables() {
+    let document = json::decode(TWO_COLUMN_TABLE_PROBE).expect("valid two-column table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        TWO_COLUMN_TABLE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        TWO_COLUMN_TABLE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        TWO_COLUMN_TABLE_ASCIIDOCTOR
     );
 }
 
