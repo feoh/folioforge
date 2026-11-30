@@ -305,6 +305,15 @@ fn ansi_template_context_sanitizes_user_values_but_preserves_writer_body_control
 }
 
 #[test]
+fn ansi_standalone_requires_an_explicit_template_until_a_default_exists() {
+    assert!(
+        TemplateOptions::default()
+            .render(&Document::empty(), "", "ansi", true, str::to_owned)
+            .is_err()
+    );
+}
+
+#[test]
 fn resolver_obeys_explicit_user_data_and_bundled_precedence() {
     let first = temp_dir();
     let second = temp_dir();
