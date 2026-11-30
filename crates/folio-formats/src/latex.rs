@@ -1,0 +1,445 @@
+//! Native LaTeX writer for the modeled document tree.
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use folio_core::model::{Block, Document, Inline, MathType, QuoteType, Table};
+use folio_core::resource::ConversionContext;
+
+pub struct LatexWriter;
+
+impl Writer for LatexWriter {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        let mut out = String::new();
+        if options.standalone {
+            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\begin{document}\n");
+        }
+        let mut notes = Vec::new();
+        blocks(&document.blocks, &mut out, &mut notes, options);
+        for (index, note) in notes.into_iter().enumerate() {
+            out.push_str("\n\\footnotetext[");
+            out.push_str(&(index + 1).to_string());
+            out.push_str("]{");
+            blocks(&note, &mut out, &mut Vec::new(), options);
+            out.push('}');
+        }
+        if options.standalone {
+            if !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str("\\end{document}\n");
+        }
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        sink.write_main(out.as_bytes())
+            .map_err(|error| FormatError::new("latex", format!("failed writing output: {error}")))
+    }
+}
+
+fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, options: &FormatOptions) {
+    let mut previous = false;
+    for block in items {
+        if previous && !out.ends_with("\n\n") {
+            out.push_str("\n\n");
+        }
+        let before = out.len();
+        match block {
+            Block::Plain(xs) | Block::Para(xs) => inlines(xs, out, notes, options),
+            Block::Header(level, _, xs) => {
+                let command = match level.clamp(&1, &6) {
+                    1 => "section",
+                    2 => "subsection",
+                    3 => "subsubsection",
+                    4 => "paragraph",
+                    5 => "subparagraph",
+                    _ => "subparagraph",
+                };
+                out.push('\\');
+                out.push_str(command);
+                out.push('{');
+                inlines(xs, out, notes, options);
+                out.push('}');
+            }
+            Block::CodeBlock(_, text) => code_block(text, out),
+            Block::RawBlock(format, text) => {
+                if format.eq_ignore_ascii_case("latex") && extension_enabled(options, "raw_tex") {
+                    out.push_str(text);
+                } else {
+                    out.push_str("\\texttt{[raw ");
+                    escape(format, out);
+                    out.push_str(" block omitted]}");
+                }
+            }
+            Block::BlockQuote(children) => {
+                out.push_str("\\begin{quote}\n");
+                blocks(children, out, notes, options);
+                out.push_str("\n\\end{quote}");
+            }
+            Block::Div(_, children) => blocks(children, out, notes, options),
+            Block::BulletList(items) => list(items, false, out, notes, options),
+            Block::OrderedList(_, items) => list(items, true, out, notes, options),
+            Block::LineBlock(lines) => {
+                for (i, line) in lines.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str("\\\\\n");
+                    }
+                    inlines(line, out, notes, options);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    out.push_str("\\noindent\\textbf{");
+                    inlines(term, out, notes, options);
+                    out.push_str("}\\quad ");
+                    for (i, d) in definitions.iter().enumerate() {
+                        if i > 0 {
+                            out.push_str("\\par ");
+                        }
+                        blocks(d, out, notes, options);
+                    }
+                }
+            }
+            Block::HorizontalRule => out.push_str("\\noindent\\rule{\\linewidth}{0.4pt}"),
+            Block::Table(table) => table_out(table, out, notes, options),
+            Block::Figure(_, caption, content) => {
+                blocks(content, out, notes, options);
+                if !caption.long.is_empty() || caption.short.is_some() {
+                    out.push_str("\\begin{center}\\textbf{");
+                    if let Some(short) = &caption.short {
+                        inlines(short, out, notes, options);
+                    } else {
+                        blocks(&caption.long, out, notes, options);
+                    }
+                    out.push_str("}\\end{center}");
+                }
+            }
+        }
+        previous |= out.len() > before;
+    }
+}
+
+fn list(
+    items: &[Vec<Block>],
+    ordered: bool,
+    out: &mut String,
+    notes: &mut Vec<Vec<Block>>,
+    options: &FormatOptions,
+) {
+    let env = if ordered { "enumerate" } else { "itemize" };
+    out.push_str("\\begin{");
+    out.push_str(env);
+    out.push_str("}\n");
+    for item in items {
+        out.push_str("\\item ");
+        blocks(item, out, notes, options);
+        out.push('\n');
+    }
+    out.push_str("\\end{");
+    out.push_str(env);
+    out.push('}');
+}
+
+fn table_out(
+    table: &Table,
+    out: &mut String,
+    notes: &mut Vec<Vec<Block>>,
+    options: &FormatOptions,
+) {
+    let cols = table
+        .columns
+        .iter()
+        .map(|c| match c.alignment {
+            folio_core::model::Alignment::Left => "l",
+            folio_core::model::Alignment::Right => "r",
+            folio_core::model::Alignment::Center => "c",
+            _ => "l",
+        })
+        .collect::<String>();
+    out.push_str("\\begin{longtable}{");
+    out.push_str(if cols.is_empty() { "l" } else { &cols });
+    out.push_str("}\n");
+    if let Some(caption) = table.caption.short.as_ref() {
+        out.push_str("\\caption{");
+        inlines(caption, out, notes, options);
+        out.push_str("}\\\\\n");
+    } else if !table.caption.long.is_empty() {
+        out.push_str("\\caption{");
+        blocks(&table.caption.long, out, notes, options);
+        out.push_str("}\\\\\n");
+    }
+    let rows = table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|b| b.intermediate_head.iter().chain(&b.body_rows)),
+        )
+        .chain(table.foot.rows.iter());
+    for row in rows {
+        for (i, cell) in row.cells.iter().enumerate() {
+            if i > 0 {
+                out.push_str(" & ");
+            }
+            blocks(&cell.blocks, out, notes, options);
+        }
+        out.push_str(" \\\\\n");
+    }
+    out.push_str("\\end{longtable}");
+}
+
+fn inlines(
+    items: &[Inline],
+    out: &mut String,
+    notes: &mut Vec<Vec<Block>>,
+    options: &FormatOptions,
+) {
+    for item in items {
+        match item {
+            Inline::Str(s) => escape(s, out),
+            Inline::Space => out.push(' '),
+            Inline::SoftBreak => out.push('\n'),
+            Inline::LineBreak => out.push_str("\\\\\n"),
+            Inline::Emph(xs) => wrapped("emph", xs, out, notes, options),
+            Inline::Strong(xs) => wrapped("textbf", xs, out, notes, options),
+            Inline::Underline(xs) => wrapped("underline", xs, out, notes, options),
+            Inline::Strikeout(xs) => wrapped("sout", xs, out, notes, options),
+            Inline::SmallCaps(xs) => wrapped("textsc", xs, out, notes, options),
+            Inline::Superscript(xs) => {
+                out.push_str("\\textsuperscript{");
+                inlines(xs, out, notes, options);
+                out.push('}');
+            }
+            Inline::Subscript(xs) => {
+                out.push_str("\\textsubscript{");
+                inlines(xs, out, notes, options);
+                out.push('}');
+            }
+            Inline::Quoted(kind, xs) => {
+                out.push_str(if *kind == QuoteType::DoubleQuote {
+                    "``"
+                } else {
+                    "`"
+                });
+                inlines(xs, out, notes, options);
+                out.push_str(if *kind == QuoteType::DoubleQuote {
+                    "''"
+                } else {
+                    "'"
+                });
+            }
+            Inline::Code(_, text) => inline_code(text, out),
+            Inline::Math(kind, text) => {
+                if *kind == MathType::DisplayMath {
+                    out.push_str("\\[");
+                } else {
+                    out.push('$');
+                }
+                out.push_str(text);
+                if *kind == MathType::DisplayMath {
+                    out.push_str("\\]");
+                } else {
+                    out.push('$');
+                }
+            }
+            Inline::RawInline(format, text) => {
+                if format.eq_ignore_ascii_case("latex") && extension_enabled(options, "raw_tex") {
+                    out.push_str(text);
+                } else {
+                    out.push_str("\\texttt{[raw ");
+                    escape(format, out);
+                    out.push_str(" inline omitted]}");
+                }
+            }
+            Inline::Link(_, label, target) => {
+                out.push_str("\\href{");
+                escape(&target.url, out);
+                out.push_str("}{");
+                inlines(label, out, notes, options);
+                out.push('}');
+            }
+            Inline::Image(_, label, target) => {
+                out.push_str("\\includegraphics{");
+                escape(&target.url, out);
+                out.push('}');
+                if !label.is_empty() {
+                    out.push_str("\\,(");
+                    inlines(label, out, notes, options);
+                    out.push(')');
+                }
+            }
+            Inline::Note(content) => {
+                let i = notes.len() + 1;
+                notes.push(content.clone());
+                out.push_str(&format!("\\footnotemark[{i}]"));
+            }
+            Inline::Span(_, xs) => inlines(xs, out, notes, options),
+            Inline::Cite(_, xs) => inlines(xs, out, notes, options),
+        }
+    }
+}
+fn code_block(text: &str, out: &mut String) {
+    if text.contains("\\end{verbatim}") {
+        out.push_str("\\begin{quote}\\ttfamily\n");
+        escape(text, out);
+        out.push_str("\n\\end{quote}");
+    } else {
+        out.push_str("\\begin{verbatim}\n");
+        out.push_str(text);
+        if !text.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str("\\end{verbatim}");
+    }
+}
+
+fn inline_code(text: &str, out: &mut String) {
+    const DELIMITERS: [char; 8] = ['|', '+', '!', '/', ';', ':', '@', '?'];
+    if !text.contains('\n')
+        && !text.contains('\r')
+        && let Some(delimiter) = DELIMITERS.iter().copied().find(|ch| !text.contains(*ch))
+    {
+        out.push_str("\\verb");
+        out.push(delimiter);
+        out.push_str(text);
+        out.push(delimiter);
+    } else {
+        out.push_str("\\texttt{");
+        escape(text, out);
+        out.push('}');
+    }
+}
+
+fn wrapped(
+    command: &str,
+    xs: &[Inline],
+    out: &mut String,
+    notes: &mut Vec<Vec<Block>>,
+    options: &FormatOptions,
+) {
+    out.push('\\');
+    out.push_str(command);
+    out.push('{');
+    inlines(xs, out, notes, options);
+    out.push('}');
+}
+fn extension_enabled(options: &FormatOptions, name: &str) -> bool {
+    options
+        .extensions
+        .iter()
+        .rev()
+        .find(|ext| ext.name == name)
+        .map(|ext| ext.enabled)
+        .unwrap_or(false)
+}
+fn escape(text: &str, out: &mut String) {
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\textbackslash{}"),
+            '{' => out.push_str("\\{"),
+            '}' => out.push_str("\\}"),
+            '$' => out.push_str("\\$"),
+            '&' => out.push_str("\\&"),
+            '%' => out.push_str("\\%"),
+            '#' => out.push_str("\\#"),
+            '_' => out.push_str("\\_"),
+            '^' => out.push_str("\\textasciicircum{}"),
+            '~' => out.push_str("\\textasciitilde{}"),
+            _ => out.push(ch),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::{BufferedOutput, FormatOptions};
+    use folio_core::resource::ResourceOptions;
+
+    fn write(document: &Document, options: &FormatOptions) -> String {
+        let mut ctx = ConversionContext::new(ResourceOptions {
+            input_base: ".".into(),
+            allowed_roots: vec![],
+            search_paths: vec![],
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let mut output = BufferedOutput::default();
+        LatexWriter
+            .write(document, options, &mut ctx, &mut output)
+            .unwrap();
+        String::from_utf8(output.main).unwrap()
+    }
+
+    #[test]
+    fn escapes_latex_metacharacters_and_writes_nested_blocks() {
+        let mut d = Document::empty();
+        d.blocks = vec![Block::BlockQuote(vec![Block::Para(vec![Inline::Str(
+            "100% & {safe}".into(),
+        )])])];
+        let text = write(&d, &FormatOptions::default());
+        assert!(text.contains("\\begin{quote}"));
+        assert!(text.contains("100\\% \\& \\{safe\\}"));
+    }
+
+    #[test]
+    fn code_block_content_cannot_close_its_verbatim_environment() {
+        let mut output = String::new();
+        code_block("safe\\end{verbatim}\\input{secret}", &mut output);
+        assert!(output.starts_with("\\begin{quote}\\ttfamily"));
+        assert!(output.contains("\\textbackslash{}end\\{verbatim\\}"));
+        assert!(!output.contains("\\begin{verbatim}"));
+    }
+
+    #[test]
+    fn inline_code_chooses_a_nonconflicting_delimiter() {
+        let mut output = String::new();
+        inline_code("code|with bars", &mut output);
+        assert_eq!(output, "\\verb+code|with bars+");
+
+        let mut output = String::new();
+        inline_code("|+!/;:@?", &mut output);
+        assert_eq!(output, "\\texttt{|+!/;:@?}");
+    }
+
+    #[test]
+    fn notes_emit_both_a_mark_and_text() {
+        let mut document = Document::empty();
+        document
+            .blocks
+            .push(Block::Para(vec![Inline::Note(vec![Block::Para(vec![
+                Inline::Str("note text".into()),
+            ])])]));
+        let output = write(&document, &FormatOptions::default());
+        assert!(output.contains("\\footnotemark[1]"));
+        assert!(output.contains("\\footnotetext[1]{note text}"));
+    }
+
+    #[test]
+    fn raw_tex_is_gated_and_standalone_has_a_document_wrapper() {
+        let mut d = Document::empty();
+        d.blocks
+            .push(Block::RawBlock("latex".into(), "\\input{secret}".into()));
+        let fragment = write(&d, &FormatOptions::default());
+        assert!(fragment.contains("raw latex block omitted"));
+        let mut options = FormatOptions {
+            standalone: true,
+            ..FormatOptions::default()
+        };
+        options.extensions.push(crate::registry::ExtensionOverride {
+            name: "raw_tex".into(),
+            enabled: true,
+        });
+        let standalone = write(&d, &options);
+        assert!(standalone.starts_with("\\documentclass{article}"));
+        assert!(standalone.contains("\\input{secret}"));
+        assert!(standalone.ends_with("\\end{document}\n"));
+    }
+}
