@@ -92,6 +92,20 @@ fn rst_writer_rejects_unimplemented_table_spans_and_cell_blocks() {
 }
 
 #[test]
+fn rst_writer_rejects_table_cells_whose_references_would_be_lost() {
+    let mut json: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "fixtures/pandoc-3.14-markdown-simple-table.json"
+    ))
+    .unwrap();
+    *json.pointer_mut("/blocks/0/c/3/1/0/1/0/4/0/c/0").unwrap() = serde_json::json!({
+        "t": "Note",
+        "c": [{"t": "Para", "c": [{"t": "Str", "c": "table note"}]}]
+    });
+    let error = write_result(&serde_json::to_vec(&json).unwrap()).unwrap_err();
+    assert!(error.contains("table images and notes are unsupported"));
+}
+
+#[test]
 fn rst_writer_bounds_untrusted_proportional_column_widths() {
     let fixture = include_str!("compat/rst/writer/proportional-columns.json");
     let input = fixture.replace("0.6", "1e300");

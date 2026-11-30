@@ -92,7 +92,30 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                         ));
                     }
                     for cell in &row.cells {
-                        validate_table_shapes(&cell.blocks)?;
+                        for block in &cell.blocks {
+                            match block {
+                                Block::Plain(inlines) | Block::Para(inlines) => {
+                                    validate_table_inlines(inlines)?
+                                }
+                                _ => unreachable!("non-paragraph table cells were rejected above"),
+                            }
+                        }
+                    }
+                }
+                if let Some(caption) = &table.caption.short {
+                    validate_table_inlines(caption)?;
+                }
+                for block in &table.caption.long {
+                    match block {
+                        Block::Plain(inlines) | Block::Para(inlines) => {
+                            validate_table_inlines(inlines)?
+                        }
+                        _ => {
+                            return Err(FormatError::new(
+                                "rst",
+                                "table captions must contain only paragraph blocks",
+                            ));
+                        }
                     }
                 }
                 validate_table_shapes(&table.caption.long)?;
@@ -116,6 +139,32 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                 validate_table_shapes(&caption.long)?;
                 validate_table_shapes(content)?;
             }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_table_inlines(inlines: &[Inline]) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Image(_, _, _) | Inline::Note(_) => {
+                return Err(FormatError::new(
+                    "rst",
+                    "table images and notes are unsupported because their references cannot be preserved",
+                ));
+            }
+            Inline::Emph(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Underline(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _) => validate_table_inlines(children)?,
             _ => {}
         }
     }
