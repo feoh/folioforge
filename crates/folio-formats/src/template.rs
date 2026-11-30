@@ -554,6 +554,14 @@ fn parse_nodes(
         if dollar > *cursor {
             nodes.push(Node::Text(source[*cursor..dollar].to_owned()));
         }
+        if source[dollar..].starts_with("$--") {
+            let comment_start = dollar + 3;
+            let Some(relative_end) = source[comment_start..].find("--$") else {
+                return Err(TemplateError::new("unterminated template comment"));
+            };
+            *cursor = comment_start + relative_end + 3;
+            continue;
+        }
         if source[dollar..].starts_with("$$") {
             nodes.push(Node::Text("$".to_owned()));
             *cursor = dollar + 2;
@@ -575,9 +583,6 @@ fn parse_nodes(
             (&tail[..end], dollar + 1 + end + 1)
         };
         *cursor = next_cursor;
-        if token.starts_with("--") {
-            continue;
-        }
         if terminators.iter().any(|terminator| {
             token == *terminator || (*terminator == "elseif" && token.starts_with("elseif("))
         }) {

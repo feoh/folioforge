@@ -282,6 +282,18 @@ fn resolver_retries_extensionless_template_names_and_errors_when_missing() {
 }
 
 #[test]
+fn comments_may_contain_template_delimiters_without_evaluating_them() {
+    let output = TemplateEngine::new()
+        .render(
+            "before$-- ignore $missing$ and $$ --$after",
+            &TemplateContext::new(),
+            str::to_owned,
+        )
+        .unwrap();
+    assert_eq!(output, "beforeafter");
+}
+
+#[test]
 fn malformed_template_directives_fail_with_bounded_errors() {
     let error = TemplateEngine::new()
         .render("$if(title)$missing", &TemplateContext::new(), str::to_owned)

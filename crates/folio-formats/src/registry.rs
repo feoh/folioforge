@@ -36,10 +36,26 @@ pub struct ExtensionOverride {
     pub enabled: bool,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FormatOptions {
     /// Overrides are retained in the order supplied by the user.
     pub extensions: Vec<ExtensionOverride>,
+    /// Request standalone output where the format supports it.
+    pub standalone: bool,
+    /// Line wrapping policy for text writers.
+    pub wrap: crate::writer::WrapMode,
+    /// Target terminal width for automatic wrapping.
+    pub columns: usize,
+}
+impl Default for FormatOptions {
+    fn default() -> Self {
+        Self {
+            extensions: Vec::new(),
+            standalone: false,
+            wrap: crate::writer::WrapMode::Auto,
+            columns: 72,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -198,6 +214,17 @@ impl FormatRegistry {
         registry
             .register("man", &[], &[], None, Some(Box::new(crate::man::ManWriter)))
             .expect("built-in format names are unique");
+        for (name, ansi) in [("plain", false), ("ansi", true)] {
+            registry
+                .register(
+                    name,
+                    &[],
+                    &[],
+                    None,
+                    Some(Box::new(crate::plain::PlainWriter::new(ansi))),
+                )
+                .expect("plain-text writer names are unique");
+        }
         for name in [
             "markdown",
             "markdown_strict",

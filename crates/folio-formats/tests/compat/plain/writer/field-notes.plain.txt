@@ -1,0 +1,9 @@
+Field notes
+
+A plain-language summary for the quarterly review.
+
+- Confirm the delivery date.
+- Share the final schedule.
+
+    status: ready
+    owner: ops

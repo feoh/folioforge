@@ -13,6 +13,7 @@ pub mod man;
 pub mod markdown;
 mod markdown_inline;
 pub mod md;
+pub mod plain;
 pub mod registry;
 pub mod template;
 pub mod writer;

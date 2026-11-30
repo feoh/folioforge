@@ -2,7 +2,7 @@
 
 A lightweight native Rust converter targeting the built-in document conversions and observed defaults of Pandoc 3.14. The project is in specification/bootstrap. The live registry implements Pandoc JSON input/output and partial Markdown readers for `markdown`, `markdown_strict`, `markdown_mmd`, `markdown_phpextra`, and `markdown_github`; the reference compatibility inventory is not a claim of full Pandoc parity.
 
-The current executable slice includes those five Markdown → JSON reader routes and JSON → JSON interchange. HTML and other writers are not implemented yet. Normal conversions do not invoke Pandoc, a shell, or a network service. See [the design contract](docs/design.md), the [resource policy](docs/resources.md), the [frozen benchmark contract](benchmarks/README.md), and the [differential conformance runner](compat/3.14/CONFORMANCE.md).
+The current executable slice includes those five Markdown → JSON reader routes, JSON → JSON interchange, and initial `man`, `plain`, and `ansi` writers. Each writer has a focused Pandoc 3.14 differential case; they do not yet claim full format or standalone-option parity. HTML and other writers are not implemented yet. Normal conversions do not invoke Pandoc, a shell, or a network service. See [the design contract](docs/design.md), the [resource policy](docs/resources.md), the [frozen benchmark contract](benchmarks/README.md), and the [differential conformance runner](compat/3.14/CONFORMANCE.md).
 
 ## Build
 
@@ -17,4 +17,4 @@ cargo test --workspace --offline
 
 The live registry implements Pandoc JSON as both a reader and writer, plus Markdown input for the five profiles listed above. Markdown support is intentionally partial; known extension gaps and reference results are recorded in `crates/folio-formats/tests/compat/md/reader/README.md`. For example, `folioforge -f markdown -t json input.md -o output.json` reads Markdown into the Pandoc-compatible AST, while `folioforge -f json -t json input.json -o output.json` performs an AST-validated JSON round trip. See `folioforge --list-input-formats` / `--list-output-formats` for direction-specific availability.
 
-`folio_formats::writer` provides shared text-writer primitives (structured inline events, adapter-defined escaping contexts, Unicode-cell-aware wrapping, indentation, list counters and note collection). These are building blocks, not evidence that any text output format is currently registered.
+`folio_formats::writer` provides shared text-writer primitives (structured inline events, adapter-defined escaping contexts, Unicode-cell-aware wrapping, indentation, list counters and note collection). `folio_formats::template` provides a data-only template engine and resolver; these helpers do not alone claim format parity. The live `man`, `plain`, and `ansi` writers are initial, partial output routes; standalone plain/ANSI behavior and several writer extensions remain incomplete.

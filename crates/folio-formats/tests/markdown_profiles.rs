@@ -101,6 +101,7 @@ fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
                         name: "emoji".into(),
                         enabled: false,
                     }],
+                    ..Default::default()
                 },
             )
             .is_err()
@@ -115,6 +116,7 @@ fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
                     name: "yaml_metadata_block".into(),
                     enabled: true,
                 }],
+                ..Default::default()
             },
             &mut new_context(),
         )
@@ -128,6 +130,7 @@ fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
                     name: "yaml_metadata_block".into(),
                     enabled: false,
                 }],
+                ..Default::default()
             },
             &mut new_context(),
         )

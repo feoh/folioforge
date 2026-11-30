@@ -17,12 +17,15 @@ struct Cli {
     from: Option<String>,
     to: Option<String>,
     output: Option<PathBuf>,
+    standalone: bool,
+    wrap: Option<folio_formats::writer::WrapMode>,
+    columns: Option<usize>,
     list: Option<Direction>,
 }
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -V, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -V, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -43,6 +46,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         from: None,
         to: None,
         output: None,
+        standalone: false,
+        wrap: None,
+        columns: None,
         list: None,
     };
     let mut index = 0;
@@ -97,12 +103,26 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             if cli.to.replace(value.to_owned()).is_some() {
                 return Err("-t/--to may be specified only once".into());
             }
+        } else if !positional_only && (raw == "-s" || raw == "--standalone") {
+            cli.standalone = true;
+        } else if !positional_only && raw == "--wrap" {
+            cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
+        } else if !positional_only && raw == "--columns" {
+            cli.columns = Some(parse_columns(&arg_value(&args, &mut index, "--columns")?)?);
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--output="))
         {
             if cli.output.replace(PathBuf::from(value)).is_some() {
                 return Err("-o/--output may be specified only once".into());
             }
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--wrap="))
+        {
+            cli.wrap = Some(parse_wrap_mode(value)?);
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--columns="))
+        {
+            cli.columns = Some(parse_columns(value)?);
         } else if !positional_only && raw.to_string_lossy().starts_with('-') && raw != "-" {
             return Err(format!("unknown option {:?}", raw));
         } else if cli.input.replace(PathBuf::from(raw)).is_some() {
@@ -111,11 +131,36 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         index += 1;
     }
     if cli.list.is_some()
-        && (cli.input.is_some() || cli.from.is_some() || cli.to.is_some() || cli.output.is_some())
+        && (cli.input.is_some()
+            || cli.from.is_some()
+            || cli.to.is_some()
+            || cli.output.is_some()
+            || cli.standalone
+            || cli.wrap.is_some()
+            || cli.columns.is_some())
     {
         return Err("--list-* cannot be combined with a conversion".into());
     }
     Ok(cli)
+}
+
+fn parse_wrap_mode(value: &str) -> Result<folio_formats::writer::WrapMode, String> {
+    match value {
+        "auto" => Ok(folio_formats::writer::WrapMode::Auto),
+        "none" => Ok(folio_formats::writer::WrapMode::None),
+        "preserve" => Ok(folio_formats::writer::WrapMode::Preserve),
+        _ => Err(format!(
+            "invalid --wrap mode {value:?}; expected auto, none, or preserve"
+        )),
+    }
+}
+
+fn parse_columns(value: &str) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|columns| *columns > 0)
+        .ok_or_else(|| "--columns must be a positive integer".to_owned())
 }
 
 fn parse_format_spec(
@@ -292,7 +337,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .as_deref()
         .map(|name| parse_format_spec(name, Direction::Output, &registry))
         .transpose()?;
-    let to = match to_spec {
+    let mut to = match to_spec {
         Some(format) => format,
         None => {
             let path = cli
@@ -309,6 +354,13 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             (inferred, FormatOptions::default())
         }
     };
+    to.1.standalone = cli.standalone;
+    if let Some(wrap) = cli.wrap {
+        to.1.wrap = wrap;
+    }
+    if let Some(columns) = cli.columns {
+        to.1.columns = columns;
+    }
 
     let input_bytes = read_input(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
@@ -376,12 +428,37 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutputKind, validate_stdout_kind};
+    use super::{OutputKind, parse_args, validate_stdout_kind};
+    use std::ffi::OsString;
 
     #[test]
     fn binary_output_is_rejected_on_a_terminal() {
         assert!(validate_stdout_kind(OutputKind::Binary, true).is_err());
         assert!(validate_stdout_kind(OutputKind::Binary, false).is_ok());
         assert!(validate_stdout_kind(OutputKind::Text, true).is_ok());
+    }
+
+    #[test]
+    fn text_options_parse_for_output() {
+        let cli = parse_args(
+            [
+                "-s",
+                "--wrap=preserve",
+                "--columns",
+                "48",
+                "-f",
+                "json",
+                "-t",
+                "plain",
+            ]
+            .into_iter()
+            .map(OsString::from),
+        )
+        .unwrap();
+        assert!(cli.standalone);
+        assert_eq!(cli.wrap, Some(folio_formats::writer::WrapMode::Preserve));
+        assert_eq!(cli.columns, Some(48));
+        assert!(parse_args(["--wrap=other"].into_iter().map(OsString::from)).is_err());
+        assert!(parse_args(["--columns=0"].into_iter().map(OsString::from)).is_err());
     }
 }

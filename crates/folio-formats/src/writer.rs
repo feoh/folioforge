@@ -304,6 +304,19 @@ pub enum WrapMode {
     Preserve,
 }
 
+fn sanitize_controls(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            '\u{0000}'..='\u{001f}' if !matches!(character, '\n' | '\r' | '\t') => {
+                char::from_u32(0x2400 + character as u32).unwrap_or('\u{fffd}')
+            }
+            '\u{007f}' => '\u{2421}',
+            '\u{0080}'..='\u{009f}' => '\u{fffd}',
+            character => character,
+        })
+        .collect()
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PendingBreak {
     None,
@@ -342,6 +355,8 @@ impl WrapWriter {
     }
 
     pub fn text(&mut self, text: &str) {
+        let safe_text = sanitize_controls(text);
+        let text = safe_text.as_str();
         let mut chunk_start = 0;
         for (index, ch) in text.char_indices() {
             if !ch.is_whitespace() {
@@ -378,6 +393,24 @@ impl WrapWriter {
 
     pub fn hard_break(&mut self) {
         self.newline();
+    }
+
+    /// Emit a terminal control sequence without affecting visible line width.
+    pub fn control(&mut self, sequence: &str) {
+        if self.pending == PendingBreak::Space {
+            self.ensure_indent();
+            self.output.push(' ');
+            self.column = self.column.saturating_add(1);
+            self.pending = PendingBreak::None;
+        }
+        self.output.push_str(sequence);
+    }
+
+    /// Emit text without wrapping, replacing terminal control bytes with
+    /// visible Unicode control pictures.
+    pub fn raw_text(&mut self, text: &str) {
+        let safe_text = sanitize_controls(text);
+        self.raw(&safe_text);
     }
 
     /// Emit a raw span without wrapping or escaping, updating the line column

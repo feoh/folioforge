@@ -154,6 +154,17 @@ fn large_paragraph_processing_is_linear_and_does_not_split_a_word() {
 }
 
 #[test]
+fn text_content_cannot_inject_terminal_control_sequences() {
+    let mut writer = WrapWriter::new(80, WrapMode::None);
+    writer.text("safe\u{001b}[31mred\u{007f}");
+    assert_eq!(writer.finish(), "safe␛[31mred␡");
+
+    let mut writer = WrapWriter::new(80, WrapMode::None);
+    writer.raw_text("code\u{001b}[0m");
+    assert_eq!(writer.finish(), "code␛[0m");
+}
+
+#[test]
 fn indentation_cannot_underflow() {
     let mut indentation = Indentation::with_step(2);
     indentation.pop();
