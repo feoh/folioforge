@@ -314,6 +314,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "org",
+                &[],
+                &["org"],
+                None,
+                Some(Box::new(crate::org::OrgWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
                 "texinfo",
                 &[],
                 &[],

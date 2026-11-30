@@ -455,6 +455,54 @@
       "expected_warnings": []
     },
     {
+      "id": "org-writer-independent-probe",
+      "reader": "json",
+      "writer": "org",
+      "input": "crates/folio-formats/tests/compat/org/writer/independent-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/org/writer/independent-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["org-writer", "custom-id", "link", "nested-headline", "todo", "parameterized-source", "table-delimiter", "footnote"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "org-writer-empty",
+      "reader": "json",
+      "writer": "org",
+      "input": "crates/folio-formats/tests/compat/org/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/org/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["org-writer", "empty-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "org-writer-minimal",
+      "reader": "json",
+      "writer": "org",
+      "input": "crates/folio-formats/tests/compat/org/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/org/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["org-writer", "minimal-paragraph"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "org-writer-lossy-raw-block",
+      "reader": "json",
+      "writer": "org",
+      "input": "crates/folio-formats/tests/compat/org/writer/lossy.json",
+      "json_document": "crates/folio-formats/tests/compat/org/writer/lossy.json",
+      "compare_as": "text",
+      "feature_ids": ["org-writer", "lossy-raw-block"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "texinfo-writer-independent-probe",
       "reader": "json",
       "writer": "texinfo",

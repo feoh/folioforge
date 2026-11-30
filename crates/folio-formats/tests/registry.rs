@@ -44,6 +44,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "mediawiki",
             "ms",
             "muse",
+            "org",
             "plain",
             "rst",
             "rtf",
@@ -91,6 +92,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("markua").is_err());
     assert!(registry.writer("muse").is_ok());
     assert!(registry.reader("muse").is_err());
+    assert!(registry.writer("org").is_ok());
+    assert!(registry.reader("org").is_err());
     assert!(registry.writer("texinfo").is_ok());
     assert!(registry.reader("texinfo").is_err());
     assert!(registry.writer("vimdoc").is_ok());

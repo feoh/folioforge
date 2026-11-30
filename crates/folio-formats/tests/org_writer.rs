@@ -1,0 +1,55 @@
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::path::PathBuf;
+
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap()
+}
+fn write(json: &[u8]) -> String {
+    let document = folio_formats::json::decode(json).unwrap();
+    let mut ctx = context();
+    let mut output = BufferedOutput::default();
+    FormatRegistry::builtins()
+        .writer("org")
+        .unwrap()
+        .write(&document, &FormatOptions::default(), &mut ctx, &mut output)
+        .unwrap();
+    String::from_utf8(output.main).unwrap()
+}
+
+#[test]
+fn org_writer_preserves_headlines_links_source_blocks_tables_and_notes() {
+    let output = write(include_bytes!("compat/org/writer/independent-probe.json"));
+    assert!(output.contains(
+        "** Nested\n:PROPERTIES:\n:CUSTOM_ID: custom-id\n:CLASS: topic\n:owner: Ada\n:END:"
+    ));
+    assert!(output.contains("[[https://example.test][the link]]"));
+    assert!(output.contains("[fn:1]"));
+    assert!(output.ends_with("[fn:1] Footnote text\n"));
+    assert!(output.contains("* TODO Task"));
+    assert!(
+        output.contains("#+begin_src python :session worker :results output\nprint(1)\n#+end_src")
+    );
+    assert!(output.contains("left|right"));
+}
+
+#[test]
+fn org_writer_handles_empty_minimal_and_intentionally_lossy_content() {
+    assert_eq!(
+        write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),
+        "\n"
+    );
+    assert_eq!(write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"hello"}]}]}"#), "hello\n");
+    let raw = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<hr>"]},{"t":"Para","c":[{"t":"Str","c":"after"}]}]}"#;
+    assert_eq!(
+        write(raw),
+        "#+begin_export html\n  <hr>\n#+end_export\n\nafter\n"
+    );
+}
