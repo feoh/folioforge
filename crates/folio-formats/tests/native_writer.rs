@@ -113,6 +113,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/raw-block-probe.expected").as_slice(),
         ),
         (
+            include_bytes!("compat/native/writer/raw-block-multiline-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/raw-block-multiline-probe.expected").as_slice(),
+        ),
+        (
             include_bytes!("compat/native/writer/block-quote-probe.json").as_slice(),
             include_bytes!("compat/native/writer/block-quote-probe.expected").as_slice(),
         ),
