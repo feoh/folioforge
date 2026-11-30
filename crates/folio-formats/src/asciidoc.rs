@@ -340,7 +340,6 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
         && attr_is_empty(&table.bodies[0].attr)
         && table.bodies[0].row_head_columns == 0
         && table.bodies[0].intermediate_head.is_empty()
-        && table.foot.rows.is_empty()
         && attr_is_empty(&table.foot.attr);
     if !supported {
         return Err(unsupported(
@@ -352,6 +351,9 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     if !attr_is_empty(&header.attr)
         || !simple_table_row(&header.cells, table.columns.len())
         || !table.bodies[0].body_rows.iter().all(|row| {
+            attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
+        })
+        || !table.foot.rows.iter().all(|row| {
             attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
         })
     {
@@ -394,10 +396,18 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
             Alignment::Center => "^",
         });
     }
-    output.push_str("\",options=\"header\",]\n|===\n");
+    output.push_str("\",options=\"header");
+    if !table.foot.rows.is_empty() {
+        output.push_str(",footer");
+    }
+    output.push_str("\",]\n|===\n");
     write_table_row(format, &header.cells, output)?;
     output.push('\n');
     for row in &table.bodies[0].body_rows {
+        write_table_row(format, &row.cells, output)?;
+        output.push('\n');
+    }
+    for row in &table.foot.rows {
         write_table_row(format, &row.cells, output)?;
         output.push('\n');
     }

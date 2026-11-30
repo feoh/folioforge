@@ -40,6 +40,9 @@ const TABLE_PIPE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoctor.expected");
 const COLSPAN_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/colspan-probe.json");
 const COLSPAN_EXPECTED: &str = include_str!("compat/asciidoc/writer/colspan-asciidoc.expected");
+const TABLE_FOOTER_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/table-footer-probe.json");
+const TABLE_FOOTER_EXPECTED: &str =
+    include_str!("compat/asciidoc/writer/table-footer-asciidoc.expected");
 const NOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/note-probe.json");
 const NOTE_MODERN: &str = include_str!("compat/asciidoc/writer/note-asciidoc.expected");
 const NOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/note-asciidoc_legacy.expected");
@@ -515,6 +518,18 @@ fn typed_writers_match_horizontal_table_column_spans() {
         &AsciidoctorWriter as &dyn Writer,
     ] {
         assert_eq!(render(writer, &document).unwrap(), COLSPAN_EXPECTED);
+    }
+}
+
+#[test]
+fn typed_writers_match_table_footer_projection() {
+    let document = json::decode(TABLE_FOOTER_PROBE).expect("valid table footer fixture");
+    for writer in [
+        &AsciiDocWriter as &dyn Writer,
+        &AsciiDocLegacyWriter as &dyn Writer,
+        &AsciidoctorWriter as &dyn Writer,
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), TABLE_FOOTER_EXPECTED);
     }
 }
 
