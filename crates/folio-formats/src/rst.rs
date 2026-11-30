@@ -20,6 +20,7 @@ impl Writer for RstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        validate_table_shapes(&document.blocks)?;
         let mut state = State::default();
         let mut output = String::new();
         render_blocks(&document.blocks, &mut output, 0, &mut state);
@@ -57,6 +58,68 @@ impl Writer for RstWriter {
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
     }
+}
+
+fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
+    for block in blocks {
+        match block {
+            Block::Table(table) => {
+                let rows = table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter());
+                for row in rows {
+                    if row.cells.len() != table.columns.len()
+                        || row.cells.iter().any(|cell| {
+                            cell.row_span != 1
+                                || cell.column_span != 1
+                                || cell
+                                    .blocks
+                                    .iter()
+                                    .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_)))
+                        })
+                    {
+                        return Err(FormatError::new(
+                            "rst",
+                            "table row widths, cell spans, and non-paragraph cell blocks are unsupported",
+                        ));
+                    }
+                    for cell in &row.cells {
+                        validate_table_shapes(&cell.blocks)?;
+                    }
+                }
+                validate_table_shapes(&table.caption.long)?;
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                validate_table_shapes(children)?
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    validate_table_shapes(item)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        validate_table_shapes(definition)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                validate_table_shapes(&caption.long)?;
+                validate_table_shapes(content)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[derive(Default)]

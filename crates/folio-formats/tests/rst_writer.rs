@@ -3,6 +3,10 @@ use folio_formats::{ConversionContext, ResourceOptions};
 use std::path::PathBuf;
 
 fn write(bytes: &[u8]) -> String {
+    write_result(bytes).unwrap()
+}
+
+fn write_result(bytes: &[u8]) -> Result<String, String> {
     let doc = folio_formats::json::decode(bytes).unwrap();
     let mut context = ConversionContext::new(ResourceOptions {
         input_base: PathBuf::from("."),
@@ -17,8 +21,8 @@ fn write(bytes: &[u8]) -> String {
         .writer("rst")
         .unwrap()
         .write(&doc, &FormatOptions::default(), &mut context, &mut output)
-        .unwrap();
-    String::from_utf8(output.main).unwrap()
+        .map_err(|error| error.to_string())?;
+    String::from_utf8(output.main).map_err(|error| error.to_string())
 }
 
 #[test]
@@ -75,6 +79,16 @@ fn rst_writer_matches_pandoc_multiline_table_shapes() {
         );
         assert_eq!(output, expected, "{fixture}");
     }
+}
+
+#[test]
+fn rst_writer_rejects_unimplemented_table_spans_and_cell_blocks() {
+    let input = include_bytes!("compat/rst/writer/span-and-block-cells.json");
+    let error = write_result(input).unwrap_err();
+    assert!(
+        error.contains("row widths, cell spans, and non-paragraph cell blocks are unsupported"),
+        "{error}"
+    );
 }
 
 #[test]
