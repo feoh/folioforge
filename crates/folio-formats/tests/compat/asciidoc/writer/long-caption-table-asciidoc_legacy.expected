@@ -1,0 +1,6 @@
+.A full table caption
+[cols="",options="header",]
+|===
+|Name{vbar}Code
+|alpha{vbar}beta
+|===

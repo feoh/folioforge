@@ -179,7 +179,7 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     let supported = !table.columns.is_empty()
         && supported_column_widths(&table.columns)
         && attr_is_empty(&table.attr)
-        && table.caption.long.is_empty()
+        && (table.caption.long.is_empty() || simple_table_caption(&table.caption.long).is_some())
         && attr_is_empty(&table.head.attr)
         && table.head.rows.len() == 1
         && table.bodies.len() == 1
@@ -191,7 +191,7 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     if !supported {
         return Err(unsupported(
             format,
-            "tables require whole-percent relative widths totaling at most 100%, at most a short caption, one header row, and a single simple body",
+            "tables require whole-percent relative widths totaling at most 100%, a simple single-paragraph caption, one header row, and a single simple body",
         ));
     }
     let header = &table.head.rows[0];
@@ -213,6 +213,17 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
             format,
             "unsupported table row or cell attributes",
         ));
+    }
+    if let Some(caption) = simple_table_caption(&table.caption.long) {
+        output.push('.');
+        for inline in caption {
+            match inline {
+                Inline::Str(text) => write_safe_text(format, text, output)?,
+                Inline::Space | Inline::SoftBreak => output.push(' '),
+                _ => unreachable!("simple_table_caption permits only plain text"),
+            }
+        }
+        output.push('\n');
     }
     let total_width: f64 = table.columns.iter().filter_map(|column| column.width).sum();
     output.push('[');
@@ -246,6 +257,21 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     }
     output.push_str("|===");
     Ok(())
+}
+
+fn simple_table_caption(blocks: &[Block]) -> Option<&[Inline]> {
+    let inlines = match blocks {
+        [Block::Plain(inlines) | Block::Para(inlines)] if !inlines.is_empty() => inlines,
+        _ => return None,
+    };
+    inlines
+        .iter()
+        .all(|inline| match inline {
+            Inline::Str(text) => text.chars().all(safe_text_character),
+            Inline::Space | Inline::SoftBreak => true,
+            _ => false,
+        })
+        .then_some(inlines)
 }
 
 fn supported_column_widths(columns: &[folio_core::model::ColumnSpec]) -> bool {

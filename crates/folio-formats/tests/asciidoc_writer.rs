@@ -102,6 +102,14 @@ const CELL_ALIGNED_TABLE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/cell-aligned-table-asciidoc_legacy.expected");
 const CELL_ALIGNED_TABLE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/cell-aligned-table-asciidoctor.expected");
+const LONG_CAPTION_TABLE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/long-caption-table-probe.json");
+const LONG_CAPTION_TABLE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/long-caption-table-asciidoc.expected");
+const LONG_CAPTION_TABLE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/long-caption-table-asciidoc_legacy.expected");
+const LONG_CAPTION_TABLE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/long-caption-table-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -312,6 +320,24 @@ fn typed_writers_match_default_left_center_and_right_table_columns() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         ALIGNED_TABLE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_simple_long_table_captions() {
+    let document =
+        json::decode(LONG_CAPTION_TABLE_PROBE).expect("valid long-caption table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        LONG_CAPTION_TABLE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        LONG_CAPTION_TABLE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        LONG_CAPTION_TABLE_ASCIIDOCTOR
     );
 }
 
