@@ -535,6 +535,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let bibliography_standalone = matches!(to.0.as_str(), "bibtex" | "biblatex")
         && cli.standalone
         && no_custom_template_inputs;
+    let rtf_standalone = to.0 == "rtf" && cli.standalone && no_custom_template_inputs;
     if template_requested
         && !matches!(to.0.as_str(), "plain" | "ansi" | "man" | "texinfo")
         && !xwiki_standalone
@@ -542,6 +543,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !ms_standalone
         && !csljson_standalone
         && !bibliography_standalone
+        && !rtf_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",

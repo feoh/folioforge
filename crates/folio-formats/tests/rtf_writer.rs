@@ -1,0 +1,81 @@
+use folio_formats::registry::{
+    BufferedOutput, Direction, FormatOptions, FormatRegistry, OutputKind,
+};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::path::PathBuf;
+
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn rtf_writer_matches_pinned_fragment_and_standalone_outputs() {
+    let registry = FormatRegistry::builtins();
+    assert!(registry.names(Direction::Output).contains(&"rtf"));
+    assert!(registry.reader("rtf").is_err());
+    assert_eq!(
+        registry.writer("rtf").unwrap().output_kind(),
+        OutputKind::Text
+    );
+
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/rtf/writer/field-notes.json")).unwrap();
+    for (standalone, expected) in [
+        (
+            false,
+            include_bytes!("compat/rtf/writer/field-notes.rtf").as_slice(),
+        ),
+        (
+            true,
+            include_bytes!("compat/rtf/writer/field-notes-standalone.rtf").as_slice(),
+        ),
+    ] {
+        let options = FormatOptions {
+            standalone,
+            ..FormatOptions::default()
+        };
+        let mut output = BufferedOutput::default();
+        registry
+            .writer("rtf")
+            .unwrap()
+            .write(&document, &options, &mut context(), &mut output)
+            .unwrap();
+        assert_eq!(output.main, expected, "standalone={standalone}");
+    }
+}
+
+#[test]
+fn rtf_empty_fragment_and_standalone_match_reference() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/rtf/writer/empty.json")).unwrap();
+    let registry = FormatRegistry::builtins();
+    for (standalone, expected) in [
+        (
+            false,
+            include_bytes!("compat/rtf/writer/empty.rtf").as_slice(),
+        ),
+        (
+            true,
+            include_bytes!("compat/rtf/writer/empty-standalone.rtf").as_slice(),
+        ),
+    ] {
+        let options = FormatOptions {
+            standalone,
+            ..FormatOptions::default()
+        };
+        let mut output = BufferedOutput::default();
+        registry
+            .writer("rtf")
+            .unwrap()
+            .write(&document, &options, &mut context(), &mut output)
+            .unwrap();
+        assert_eq!(output.main, expected, "standalone={standalone}");
+    }
+}

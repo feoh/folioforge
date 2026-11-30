@@ -244,6 +244,9 @@ impl FormatRegistry {
                 Some(Box::new(crate::bib::BiblatexWriter)),
             )
             .expect("built-in format names are unique");
+        registry
+            .register("rtf", &[], &[], None, Some(Box::new(crate::rtf::RtfWriter)))
+            .expect("built-in format names are unique");
         for name in ["html", "html4", "html5"] {
             registry
                 .register(

@@ -41,6 +41,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "mediawiki",
             "ms",
             "plain",
+            "rtf",
             "texinfo",
             "vimdoc",
             "xwiki",
@@ -51,6 +52,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("json").is_ok());
     assert!(registry.writer("csljson").is_ok());
     assert!(registry.reader("csljson").is_err());
+    assert!(registry.writer("rtf").is_ok());
+    assert!(registry.reader("rtf").is_err());
     assert!(registry.writer("bibtex").is_ok());
     assert!(registry.reader("bibtex").is_err());
     assert!(registry.writer("biblatex").is_ok());
