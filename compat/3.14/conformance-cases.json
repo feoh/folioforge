@@ -134,6 +134,55 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "plain-standalone-metadata-titleblock",
+      "reader": "json",
+      "writer": "plain",
+      "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "compare_as": "text",
+      "feature_ids": ["plain-standalone", "titleblock", "metadata-authors"],
+      "writer_options": ["--standalone"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "plain-standalone-metadata-override",
+      "reader": "json",
+      "writer": "plain",
+      "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "compare_as": "text",
+      "feature_ids": ["plain-standalone", "metadata-overrides", "titleblock"],
+      "writer_options": ["--standalone", "--metadata=title=Override"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "plain-template-context-precedence",
+      "reader": "json",
+      "writer": "plain",
+      "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "compare_as": "text",
+      "feature_ids": ["custom-template", "metadata-variable-precedence", "language", "list-interpolation"],
+      "writer_options": [
+        "--template=variables.plain.template",
+        "--data-dir=.",
+        "--metadata=title=Metadata",
+        "--variable=title=Variable",
+        "--metadata=lang=fr",
+        "--include-before-body",
+        "before.txt",
+        "--include-after-body",
+        "after.txt"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }

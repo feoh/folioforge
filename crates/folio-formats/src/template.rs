@@ -46,7 +46,7 @@ impl TemplateValue {
                 .iter()
                 .map(|value| value.as_text(escape))
                 .collect::<Vec<_>>()
-                .join(", "),
+                .join(""),
         }
     }
 }
@@ -112,6 +112,14 @@ impl TemplateContext {
             context.insert_variable(key.clone(), value.clone());
         }
         context.insert("body", TemplateValue::String(body.to_owned()));
+        context.insert(
+            "include-before",
+            TemplateValue::String(before_body.to_owned()),
+        );
+        context.insert(
+            "include-after",
+            TemplateValue::String(after_body.to_owned()),
+        );
         context.insert("before-body", TemplateValue::String(before_body.to_owned()));
         context.insert("after-body", TemplateValue::String(after_body.to_owned()));
         if let Some(language) = language {
@@ -182,6 +190,49 @@ fn escape_strings(value: TemplateValue) -> TemplateValue {
         ),
         other => other,
     }
+}
+
+fn metadata_titleblock(
+    document: &Document,
+    overrides: &[(String, MetaValue)],
+    escape: &impl Fn(&str) -> String,
+) -> Option<String> {
+    let value_for = |key: &str| {
+        overrides
+            .iter()
+            .rev()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| metadata_value(value))
+            .or_else(|| document.metadata.get(key).map(metadata_value))
+    };
+    let mut lines = Vec::new();
+    if let Some(title) = value_for("title") {
+        let title = title.as_text(escape);
+        if !title.is_empty() {
+            lines.push(title);
+        }
+    }
+    if let Some(author) = value_for("author") {
+        let authors = match author {
+            TemplateValue::List(values) => values
+                .iter()
+                .map(|value| value.as_text(escape))
+                .filter(|value| !value.is_empty())
+                .collect::<Vec<_>>()
+                .join("; "),
+            value => value.as_text(escape),
+        };
+        if !authors.is_empty() {
+            lines.push(authors);
+        }
+    }
+    if let Some(date) = value_for("date") {
+        let date = date.as_text(escape);
+        if !date.is_empty() {
+            lines.push(date);
+        }
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 fn metadata_value(value: &MetaValue) -> TemplateValue {
@@ -675,7 +726,7 @@ fn parse_nodes(
                 "unexpected template directive ${token}$"
             )));
         }
-        nodes.push(Node::Variable(token.to_owned(), ", ".to_owned()));
+        nodes.push(Node::Variable(token.to_owned(), String::new()));
     }
     Ok((nodes, None))
 }
@@ -847,15 +898,29 @@ impl TemplateOptions {
         resolver.add_bundled(format, fallback);
         let source = resolver.resolve(self.template.as_deref(), format, "template")?;
         let engine = resolver.engine_for(&source, "template")?;
+        let template_body = if matches!(format, "plain" | "ansi")
+            && !body.is_empty()
+            && body.ends_with('\n')
+            && !body.ends_with("\n\n")
+        {
+            format!("{body}\n")
+        } else {
+            body.to_owned()
+        };
         let mut context = TemplateContext::from_document(
             document,
-            body,
+            &template_body,
             &before,
             &after,
             &self.metadata,
             &self.variables,
             self.language.as_deref(),
         );
+        if context.value("titleblock").is_none()
+            && let Some(titleblock) = metadata_titleblock(document, &self.metadata, &escape)
+        {
+            context.insert("titleblock", TemplateValue::String(titleblock));
+        }
         if matches!(format, "plain" | "ansi") {
             for (name, value) in &mut context.values {
                 if name != "body" {
@@ -863,7 +928,14 @@ impl TemplateOptions {
                 }
             }
         }
-        engine.render(&source, &context, escape)
+        let mut rendered = engine.render(&source, &context, escape)?;
+        if matches!(format, "plain" | "ansi") {
+            let trailing_newlines = rendered.chars().rev().take_while(|ch| *ch == '\n').count();
+            if trailing_newlines > 1 {
+                rendered.truncate(rendered.len() - trailing_newlines + 1);
+            }
+        }
+        Ok(rendered)
     }
 }
 

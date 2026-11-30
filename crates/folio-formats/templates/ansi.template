@@ -1,3 +1,4 @@
-$if(title)$$title$
+$if(titleblock)$$titleblock$
 
-$endif$$before-body$$body$$after-body$
+
+$endif$$include-before$$body$$include-after$

@@ -74,6 +74,7 @@ struct Case {
     json_document: PathBuf,
     compare_as: String,
     features: Vec<String>,
+    writer_options: Vec<String>,
     expected_exit: i32,
     candidate_exit: Option<i32>,
     expected_errors: Vec<String>,
@@ -178,6 +179,19 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                     })
                     .collect()
             };
+            let writer_options = match row.get("writer_options") {
+                None => Vec::new(),
+                Some(Value::Array(values)) => values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        value.as_str().map(str::to_owned).ok_or_else(|| {
+                            format!("case field 'writer_options'/{index} must be a string")
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(_) => return Err("case field 'writer_options' must be an array".into()),
+            };
             Ok(Case {
                 id: string("id")?,
                 reader: string("reader")?,
@@ -186,6 +200,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 json_document: path("json_document")?,
                 compare_as: string("compare_as")?,
                 features: strings("feature_ids")?,
+                writer_options,
                 expected_exit: row
                     .get("expected_exit")
                     .and_then(Value::as_i64)
@@ -682,6 +697,8 @@ fn run_case(
     };
     let mut pandoc_args = command_args(route, reader, writer);
     let mut folioforge_args = command_args(route, reader, writer);
+    pandoc_args.extend(case.writer_options.iter().cloned());
+    folioforge_args.extend(case.writer_options.iter().cloned());
     if writer == "pdf" {
         let engine = config
             .pdf_engine

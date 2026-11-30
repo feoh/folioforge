@@ -45,9 +45,9 @@ fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
 }
 
 #[test]
-fn standalone_plain_uses_bundled_template_and_variable_overrides() {
+fn standalone_plain_uses_bundled_template_and_metadata_overrides() {
     let mut child = Command::new(binary())
-        .args(["-f", "json", "-t", "plain", "-s", "-V", "title=Override"])
+        .args(["-f", "json", "-t", "plain", "-s", "-M", "title=Override"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -65,7 +65,7 @@ fn standalone_plain_uses_bundled_template_and_variable_overrides() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(output.stdout, b"Override\n\nbody\n");
+    assert_eq!(output.stdout, b"Override\nAda; Lin\n\n\nbody\n");
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn custom_template_uses_data_directory_metadata_and_body_includes() {
     fs::create_dir_all(&templates).unwrap();
     fs::write(
         templates.join("custom.template"),
-        "$lang$|$before-body$|$title$|$body$|$after-body$",
+        "$lang$|$include-before$|$title$|$body$|$include-after$",
     )
     .unwrap();
     let before = temp_path("before.txt");
@@ -89,6 +89,8 @@ fn custom_template_uses_data_directory_metadata_and_body_includes() {
         .args([
             "-M",
             "title=Override",
+            "-V",
+            "title=Variable",
             "--lang",
             "fr",
             "--include-before-body",
@@ -113,7 +115,7 @@ fn custom_template_uses_data_directory_metadata_and_body_includes() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(output.stdout, b"fr|before|Override|body\n|after");
+    assert_eq!(output.stdout, b"fr|before|Variable|body\n\n|after");
     fs::remove_file(before).unwrap();
     fs::remove_file(after).unwrap();
     fs::remove_dir_all(data_dir).unwrap();

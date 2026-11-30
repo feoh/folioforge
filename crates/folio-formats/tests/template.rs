@@ -146,7 +146,15 @@ fn context_precedence_and_document_metadata_conversion_are_explicit() {
         Some(&TemplateValue::String("before".into()))
     );
     assert_eq!(
+        context.value("include-before"),
+        Some(&TemplateValue::String("before".into()))
+    );
+    assert_eq!(
         context.value("after-body"),
+        Some(&TemplateValue::String("after".into()))
+    );
+    assert_eq!(
+        context.value("include-after"),
         Some(&TemplateValue::String("after".into()))
     );
     assert_eq!(
@@ -180,6 +188,39 @@ fn context_precedence_and_document_metadata_conversion_are_explicit() {
 }
 
 #[test]
+fn plain_template_context_precedence_and_list_interpolation_match_pandoc_314() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/templates/metadata.json")).unwrap();
+    let directory = temp_dir();
+    let template_path = directory.join("variables.plain.template");
+    fs::write(
+        &template_path,
+        include_str!("compat/templates/templates/variables.plain.template"),
+    )
+    .unwrap();
+    let before_path = directory.join("before.txt");
+    let after_path = directory.join("after.txt");
+    fs::write(&before_path, "PRE").unwrap();
+    fs::write(&after_path, "POST").unwrap();
+    let options = TemplateOptions {
+        template: Some(template_path),
+        before_body: vec![before_path],
+        after_body: vec![after_path],
+        metadata: vec![
+            ("title".into(), MetaValue::String("Metadata".into())),
+            ("lang".into(), MetaValue::String("fr".into())),
+        ],
+        variables: vec![("title".into(), "Variable".into())],
+        ..Default::default()
+    };
+    let output = options
+        .render(&document, "body\n", "plain", false, str::to_owned)
+        .unwrap();
+    assert_eq!(output, include_str!("compat/templates/variables.plain.out"));
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn html_and_latex_template_expansions_match_pandoc_314_probes() {
     let fixture = include_bytes!("compat/templates/metadata.json");
     let document = folio_formats::json::decode(fixture).unwrap();
@@ -210,7 +251,7 @@ fn template_options_render_bundled_defaults_and_explicit_context_inputs() {
     let bundled = TemplateOptions::default()
         .render(&document, "Body\n", "plain", true, str::to_owned)
         .unwrap();
-    assert_eq!(bundled, "Reference\n\nBody\n");
+    assert_eq!(bundled, "Reference\nAda; Lin\n\n\nBody\n");
 
     let directory = temp_dir();
     let template_path = directory.join("custom.template");
