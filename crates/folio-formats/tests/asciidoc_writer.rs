@@ -374,6 +374,12 @@ fn typed_writers_reject_constructs_outside_the_verified_subset() {
     assert_eq!(error.format, "asciidoc");
     assert!(error.message.contains("only plain paragraphs"));
 
+    document.blocks = vec![Block::RawBlock(
+        "asciidoc".to_owned(),
+        "include::/etc/passwd[]".to_owned(),
+    )];
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
     document.blocks = vec![Block::Para(vec![folio_core::model::Inline::Str(
         "unsafe *markup*".to_owned(),
     )])];
