@@ -261,6 +261,20 @@ fn write_inlines(
         match inline {
             Inline::Str(text) => write_safe_text(format, text, output)?,
             Inline::Space | Inline::SoftBreak => output.push(' '),
+            Inline::Span(attr, children)
+                if attr.identifier.is_empty()
+                    && attr.classes.len() == 1
+                    && attr.classes[0] == "todo"
+                    && attr.key_values.is_empty()
+                    && matches!(children.as_slice(), [Inline::Str(_)]) =>
+            {
+                let [Inline::Str(text)] = children.as_slice() else {
+                    unreachable!("the match guard restricts TODO spans to one string")
+                };
+                output.push_str("[.todo]#");
+                write_safe_text(format, text, output)?;
+                output.push('#');
+            }
             Inline::Emph(children) | Inline::Strong(children) => {
                 let marker = if matches!(inline, Inline::Emph(_)) {
                     '_'

@@ -38,6 +38,10 @@ const NOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/note-probe.json
 const NOTE_MODERN: &str = include_str!("compat/asciidoc/writer/note-asciidoc.expected");
 const NOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/note-asciidoc_legacy.expected");
 const NOTE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/note-asciidoctor.expected");
+const TODO_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/todo-probe.json");
+const TODO_MODERN: &str = include_str!("compat/asciidoc/writer/todo-asciidoc.expected");
+const TODO_LEGACY: &str = include_str!("compat/asciidoc/writer/todo-asciidoc_legacy.expected");
+const TODO_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/todo-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -101,6 +105,20 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_preserve_the_pandoc_todo_role() {
+    let document = json::decode(TODO_PROBE).expect("valid TODO fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), TODO_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        TODO_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        TODO_ASCIIDOCTOR
     );
 }
 
