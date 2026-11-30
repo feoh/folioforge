@@ -1,0 +1,112 @@
+use folio_core::model::Document;
+use folio_formats::registry::{BufferedOutput, FormatOptions, Writer};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::path::PathBuf;
+
+fn render(document: &Document) -> String {
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    folio_formats::typst::TypstWriter
+        .write(
+            document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    String::from_utf8(output.main).unwrap()
+}
+
+#[test]
+fn typst_writer_handles_empty_and_minimal_documents() {
+    assert_eq!(render(&Document::empty()), "\n");
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"hello"}]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(render(&document), "hello\n");
+}
+
+#[test]
+fn typst_writer_covers_reference_probe_constructors() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/independent-probe.json"))
+            .unwrap();
+    let output = render(&document);
+    for expected in [
+        "#link(\"https://example.test/a\\\"b\")[go]",
+        "== Heading \\# escaped",
+        "```\na\"b\\c\n```",
+        "#figure([",
+        "caption: [\n    Figure caption",
+        "$ x + y $",
+        "#table(columns: 1",
+    ] {
+        assert!(
+            output.contains(expected),
+            "missing {expected:?} in {output:?}"
+        );
+    }
+}
+
+#[test]
+fn typst_writer_escapes_text_and_string_boundaries() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/escaping-probe.json"))
+            .unwrap();
+    let output = render(&document);
+    assert!(output.contains("\\# \\$ \\* \\_ \\[ \\] "), "{output:?}");
+    assert!(output.contains("\\\\"), "{output:?}");
+    assert_eq!(
+        output,
+        "\\# \\$ \\* \\_ \\[ \\] \\\\ `quote \" and slash \\`\n"
+    );
+}
+
+#[test]
+fn typst_writer_omits_untrusted_source_and_never_reads_resources() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/security-probe.json"))
+            .unwrap();
+    let output = render(&document);
+    assert!(output.contains("#text[alt]"));
+    assert!(!output.contains("#image"));
+    assert!(!output.contains("#include"));
+}
+
+#[test]
+fn typst_writer_chooses_code_fences_longer_than_embedded_backtick_runs() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",[],[]],"a````b"]},{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"a````b"]}]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        render(&document),
+        "`````\na````b\n`````\n\n`````a````b`````\n"
+    );
+}
+
+#[test]
+fn typst_writer_does_not_leave_gaps_for_omitted_raw_blocks() {
+    let document = folio_formats::json::decode(
+        br##"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["typst","#include(\\\"/tmp/ignored\\\")"]},{"t":"Para","c":[{"t":"Str","c":"safe"}]}]}"##,
+    )
+    .unwrap();
+    assert_eq!(render(&document), "safe\n");
+}
+
+#[test]
+fn typst_writer_documents_lossy_model_shapes() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"note body"}]}]},{"t":"Space"},{"t":"RawInline","c":["html","<b>not Typst</b>"]}]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(render(&document), " \n");
+}

@@ -331,6 +331,15 @@ impl FormatRegistry {
             )
             .expect("built-in format names are unique");
         registry
+            .register(
+                "typst",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::typst::TypstWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
             .register("rst", &[], &[], None, Some(Box::new(crate::rst::RstWriter)))
             .expect("built-in format names are unique");
         registry

@@ -51,6 +51,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "t2t",
             "texinfo",
             "textile",
+            "typst",
             "vimdoc",
             "xwiki",
             "zimwiki"
@@ -96,6 +97,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("org").is_err());
     assert!(registry.writer("texinfo").is_ok());
     assert!(registry.reader("texinfo").is_err());
+    assert!(registry.writer("typst").is_ok());
+    assert!(registry.reader("typst").is_err());
     assert!(registry.writer("vimdoc").is_ok());
     assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());

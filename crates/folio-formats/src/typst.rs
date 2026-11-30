@@ -1,0 +1,286 @@
+//! Native, non-evaluating Typst writer for the modeled Pandoc document tree.
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use folio_core::model::{Block, Caption, Document, Inline, MathType, Table};
+use folio_core::resource::ConversionContext;
+
+pub struct TypstWriter;
+
+impl Writer for TypstWriter {
+    fn write(
+        &self,
+        document: &Document,
+        _options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        let mut output = String::new();
+        blocks(&document.blocks, &mut output);
+        if !output.ends_with('\n') {
+            output.push('\n');
+        }
+        sink.write_main(output.as_bytes())
+            .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
+    }
+}
+
+fn blocks(items: &[Block], out: &mut String) {
+    let mut emitted = false;
+    for block in items {
+        if matches!(block, Block::RawBlock(_, _)) {
+            continue;
+        }
+        if emitted && !out.ends_with("\n\n") {
+            out.push_str("\n\n");
+        }
+        let before = out.len();
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => inlines_write(inlines, out),
+            Block::Header(level, attr, inlines) => {
+                out.push_str(&"=".repeat((*level).clamp(1, 6) as usize));
+                out.push(' ');
+                inlines_write(inlines, out);
+                if !attr.identifier.is_empty() {
+                    out.push_str(" <");
+                    label_escape(&attr.identifier, out);
+                    out.push('>');
+                }
+            }
+            Block::CodeBlock(_, text) => {
+                let fence = code_fence(text, 3);
+                out.push_str(&fence);
+                out.push('\n');
+                out.push_str(text);
+                if !text.ends_with('\n') {
+                    out.push('\n');
+                }
+                out.push_str(&fence);
+            }
+            // Raw source is not forwarded: it could introduce file or network reads
+            // when the resulting document is later compiled.
+            Block::RawBlock(_, _) => {}
+            Block::HorizontalRule => out.push_str("#line(length: 100%)"),
+            Block::BlockQuote(children) => {
+                out.push_str("#quote(block: true)[\n");
+                blocks(children, out);
+                out.push_str("\n]");
+            }
+            Block::Div(_, children) => blocks(children, out),
+            Block::BulletList(items) => list(items, false, out),
+            Block::OrderedList(_, items) => list(items, true, out),
+            Block::LineBlock(lines) => {
+                for (index, line) in lines.iter().enumerate() {
+                    if index > 0 {
+                        out.push_str(" \\\\ ");
+                    }
+                    inlines_write(line, out);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (index, (term, definitions)) in items.iter().enumerate() {
+                    if index > 0 {
+                        out.push_str("\n\n");
+                    }
+                    out.push_str("* ");
+                    inlines_write(term, out);
+                    for definition in definitions {
+                        out.push_str("\n  ");
+                        blocks(definition, out);
+                    }
+                }
+            }
+            Block::Figure(attr, figure_caption, content) => {
+                out.push_str("#figure([\n");
+                blocks(content, out);
+                out.push_str("\n\n  ],\n  caption: [\n    ");
+                caption(figure_caption, out);
+                out.push_str("\n  ]\n)");
+                if !attr.identifier.is_empty() {
+                    out.push('<');
+                    label_escape(&attr.identifier, out);
+                    out.push('>');
+                }
+            }
+            Block::Table(table) => table_write(table, out),
+        }
+        emitted |= out.len() > before;
+    }
+}
+
+fn code_fence(text: &str, minimum: usize) -> String {
+    let longest_run = text
+        .split(|character| character != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    "`".repeat(minimum.max(longest_run + 1))
+}
+
+fn list(items: &[Vec<Block>], ordered: bool, out: &mut String) {
+    out.push_str(if ordered { "#enum(\n" } else { "#list(\n" });
+    for (index, item) in items.iter().enumerate() {
+        if index > 0 {
+            out.push_str(",\n");
+        }
+        out.push('[');
+        blocks(item, out);
+        out.push(']');
+    }
+    out.push_str("\n)");
+}
+
+fn caption(value: &Caption, out: &mut String) {
+    if let Some(short) = &value.short {
+        inlines_write(short, out);
+    } else {
+        blocks(&value.long, out);
+    }
+}
+
+fn table_write(table: &Table, out: &mut String) {
+    let cells = table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+        )
+        .chain(table.foot.rows.iter())
+        .flat_map(|row| row.cells.iter())
+        .collect::<Vec<_>>();
+    out.push_str(&format!("#table(columns: {}, ", table.columns.len().max(1)));
+    for (index, cell) in cells.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push('[');
+        blocks(&cell.blocks, out);
+        out.push(']');
+    }
+    out.push(')');
+    if !table.caption.long.is_empty() || table.caption.short.is_some() {
+        out.push_str("\n#figure(");
+        // Typst's figure wrapper gives a table caption without evaluating source.
+        let table_text = out.split_off(out.rfind("#table").unwrap_or(0));
+        out.push_str(&table_text);
+        out.push_str(", caption: [");
+        caption(&table.caption, out);
+        out.push_str("])");
+    }
+}
+
+fn inlines_write(items: &[Inline], out: &mut String) {
+    for item in items {
+        match item {
+            Inline::Str(text) => text_escape(text, out),
+            Inline::Space => out.push(' '),
+            Inline::SoftBreak => out.push('\n'),
+            Inline::LineBreak => out.push_str(" \\\\ "),
+            Inline::Emph(xs) => wrapped("_", xs, out),
+            Inline::Strong(xs) => wrapped("*", xs, out),
+            Inline::Strikeout(xs) => {
+                out.push_str("#strike[");
+                inlines_write(xs, out);
+                out.push(']');
+            }
+            Inline::Underline(xs) => {
+                out.push_str("#underline[");
+                inlines_write(xs, out);
+                out.push(']');
+            }
+            Inline::Superscript(xs) => {
+                out.push_str("#super[");
+                inlines_write(xs, out);
+                out.push(']');
+            }
+            Inline::Subscript(xs) => {
+                out.push_str("#sub[");
+                inlines_write(xs, out);
+                out.push(']');
+            }
+            Inline::SmallCaps(xs) => {
+                out.push_str("#smallcaps[");
+                inlines_write(xs, out);
+                out.push(']');
+            }
+            Inline::Quoted(_, xs) | Inline::Span(_, xs) | Inline::Cite(_, xs) => {
+                inlines_write(xs, out)
+            }
+            Inline::Code(_, text) => {
+                let fence = code_fence(text, 1);
+                out.push_str(&fence);
+                out.push_str(text);
+                out.push_str(&fence);
+            }
+            Inline::Math(kind, text) => {
+                if *kind == MathType::DisplayMath {
+                    out.push_str("$ ");
+                } else {
+                    out.push('$');
+                }
+                out.push_str(text);
+                if *kind == MathType::DisplayMath {
+                    out.push(' ');
+                }
+                out.push('$');
+            }
+            // Raw source can contain resource-reading Typst directives; omit it.
+            Inline::Link(_, label, target) => {
+                out.push_str("#link(\"");
+                string_escape(&target.url, out);
+                out.push_str("\")[");
+                inlines_write(label, out);
+                out.push(']');
+            }
+            Inline::Image(_, alt, _) => {
+                // Do not emit #image: Typst would read a local/network resource at compile time.
+                out.push_str("#text[");
+                inlines_write(alt, out);
+                out.push(']');
+            }
+            Inline::Note(_) | Inline::RawInline(_, _) => {}
+        }
+    }
+}
+
+fn wrapped(mark: &str, items: &[Inline], out: &mut String) {
+    out.push_str(mark);
+    inlines_write(items, out);
+    out.push_str(mark);
+}
+
+fn text_escape(text: &str, out: &mut String) {
+    for character in text.chars() {
+        if matches!(
+            character,
+            '#' | '$' | '*' | '_' | '[' | ']' | '@' | '<' | '>' | '\\'
+        ) {
+            out.push('\\');
+        }
+        out.push(character);
+    }
+}
+
+fn label_escape(text: &str, out: &mut String) {
+    for character in text.chars() {
+        if matches!(character, '<' | '>' | '\\') {
+            out.push('\\');
+        }
+        out.push(character);
+    }
+}
+
+fn string_escape(text: &str, out: &mut String) {
+    for character in text.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            character => out.push(character),
+        }
+    }
+}

@@ -1966,6 +1966,30 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "typst-writer-empty",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "empty-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "typst-writer-minimal-paragraph",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "minimal-paragraph"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }

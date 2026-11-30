@@ -1,0 +1,29 @@
+{
+  "pandoc-api-version": [1,23,1,2], "meta": {},
+  "blocks": [
+    {"t":"Header","c":[2,["",[],[]],[{"t":"Str","c":"Heading # escaped"}]]},
+    {"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"go"}],["https://example.test/a\"b",""]]}]},
+    {"t":"CodeBlock","c":[["",[],[]],"a\"b\\c\n"]},
+    {"t":"Figure","c":[["fig",[],[]],[null,[{"t":"Plain","c":[{"t":"Str","c":"Figure caption"}]}]],[{"t":"Para","c":[{"t":"Str","c":"body"}]}]]},
+    {"t":"Para","c":[{"t":"Math","c":[{"t":"DisplayMath"},"x + y"]}]},
+    {"t":"Table","c":[
+      ["",[],[]], [null,[]],
+      [[{"t":"AlignDefault"},{"t":"ColWidthDefault"}]],
+      [["",[],[]], [
+        [["",[],[]], [
+          [["",[],[]], {"t":"AlignDefault"}, 1, 1, [{"t":"Plain","c":[{"t":"Str","c":"Head"}]}]]
+        ]]
+      ]],
+      [[
+        ["",[],[]], 0, [], [
+          [["",[],[]], [
+            [["",[],[]], {"t":"AlignDefault"}, 1, 1, [
+              {"t":"Para","c":[{"t":"Str","c":"Cell"}]}
+            ]]
+          ]]
+        ]
+      ]],
+      [["",[],[]], []]
+    ]}
+  ]
+}

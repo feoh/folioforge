@@ -1,0 +1,8 @@
+{
+  "pandoc-api-version": [1,23,1,2],
+  "meta": {},
+  "blocks": [
+    {"t":"Para","c":[{"t":"Image","c":[["",[],[]],[{"t":"Str","c":"alt"}],["file:///definitely-not-read-by-folioforge","title"]]}]},
+    {"t":"RawBlock","c":["typst","#include(\"/tmp/folioforge-typst-must-not-read.typ\")"]}
+  ]
+}
