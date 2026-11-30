@@ -29,11 +29,11 @@ fn latex_writer_renders_the_independent_ordinary_document_probe() {
     for expected in [
         "\\section{Quarterly report}",
         "Revenue rose 12\\% year-over-year.",
-        "\\begin{itemize}",
+        "\\begin{itemize}\n\\tightlist\n\\item\n  Review \\emph{risk} and \\textbf{cash} flow.",
         "Review \\emph{risk} and \\textbf{cash} flow.",
         "\\begin{verbatim}",
         "SELECT total FROM orders WHERE total > 0;",
-        "\\href{https://example.test/report?year=2025\\&view=full}{Source}",
+        "\\href{https://example.test/report?year=2025&view=full}{Source}",
     ] {
         assert!(
             output.contains(expected),

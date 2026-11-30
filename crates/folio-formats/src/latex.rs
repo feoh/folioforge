@@ -133,8 +133,14 @@ fn list(
     out.push_str("\\begin{");
     out.push_str(env);
     out.push_str("}\n");
+    if items
+        .iter()
+        .all(|item| item.iter().all(|block| !matches!(block, Block::Para(_))))
+    {
+        out.push_str("\\tightlist\n");
+    }
     for item in items {
-        out.push_str("\\item ");
+        out.push_str("\\item\n  ");
         blocks(item, out, notes, options);
         out.push('\n');
     }
@@ -259,7 +265,7 @@ fn inlines(
             }
             Inline::Link(_, label, target) => {
                 out.push_str("\\href{");
-                escape(&target.url, out);
+                escape_url(&target.url, out);
                 out.push_str("}{");
                 inlines(label, out, notes, options);
                 out.push('}');
@@ -338,6 +344,23 @@ fn extension_enabled(options: &FormatOptions, name: &str) -> bool {
         .map(|ext| ext.enabled)
         .unwrap_or(false)
 }
+fn escape_url(text: &str, out: &mut String) {
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\textbackslash{}"),
+            '{' => out.push_str("\\{"),
+            '}' => out.push_str("\\}"),
+            '$' => out.push_str("\\$"),
+            '%' => out.push_str("\\%"),
+            '#' => out.push_str("\\#"),
+            '_' => out.push_str("\\_"),
+            '^' => out.push_str("\\textasciicircum{}"),
+            '~' => out.push_str("\\textasciitilde{}"),
+            _ => out.push(ch),
+        }
+    }
+}
+
 fn escape(text: &str, out: &mut String) {
     for ch in text.chars() {
         match ch {
