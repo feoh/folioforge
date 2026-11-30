@@ -12,6 +12,10 @@ const TEMPLATE_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/templates/metadata.json");
 const MS_FIELD_NOTES_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/ms/writer/field-notes.json");
+const CSL_FIELD_NOTES_JSON: &[u8] =
+    include_bytes!("../../folio-formats/tests/compat/csl/writer/field-notes.json");
+const CSL_FIELD_NOTES_OUTPUT: &[u8] =
+    include_bytes!("../../folio-formats/tests/compat/csl/writer/field-notes.csljson");
 const MARKDOWN_HTML_SOURCE: &[u8] = include_bytes!("fixtures/markdown-html-roundtrip.md");
 const MARKDOWN_HTML_ORACLE: &[u8] =
     include_bytes!("fixtures/pandoc-3.14-markdown-html-roundtrip.json");
@@ -69,6 +73,36 @@ fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
     let expected: Value = serde_json::from_slice(PANDOC_JSON).unwrap();
     let actual: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn csljson_writer_accepts_standalone_and_emits_bibliography_array() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let fragment = run_with_stdin(
+        &["-f", "json", "-t", "csljson"],
+        CSL_FIELD_NOTES_JSON,
+        &home,
+    );
+    assert!(
+        fragment.status.success(),
+        "{}",
+        String::from_utf8_lossy(&fragment.stderr)
+    );
+    assert_eq!(fragment.stdout, CSL_FIELD_NOTES_OUTPUT);
+
+    let standalone = run_with_stdin(
+        &["-f", "json", "-t", "csljson", "--standalone"],
+        CSL_FIELD_NOTES_JSON,
+        &home,
+    );
+    assert!(
+        standalone.status.success(),
+        "{}",
+        String::from_utf8_lossy(&standalone.stderr)
+    );
+    assert_eq!(standalone.stdout, CSL_FIELD_NOTES_OUTPUT);
+    fs::remove_dir_all(home).unwrap();
 }
 
 #[test]
@@ -366,7 +400,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\ndokuwiki\nhtml\nhtml4\nhtml5\njira\njson\nman\nmarkua\nmediawiki\nms\nplain\ntexinfo\nvimdoc\nxwiki\nzimwiki\n"
+        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\ncsljson\ndokuwiki\nhtml\nhtml4\nhtml5\njira\njson\nman\nmarkua\nmediawiki\nms\nplain\ntexinfo\nvimdoc\nxwiki\nzimwiki\n"
     );
 }
 

@@ -1,0 +1,44 @@
+[
+  {
+    "author": [
+      {
+        "family": "Doe",
+        "given": "Jane"
+      }
+    ],
+    "id": "smith2020",
+    "issued": {
+      "date-parts": [
+        [
+          1999,
+          2,
+          20
+        ],
+        [
+          2001,
+          3,
+          4
+        ]
+      ]
+    },
+    "title": "Échantillon Δ",
+    "type": "article-journal"
+  },
+  {
+    "author": [
+      {
+        "literal": "International River Survey Organization"
+      }
+    ],
+    "id": "field-report",
+    "issued": {
+      "date-parts": [
+        [
+          2020
+        ]
+      ]
+    },
+    "title": "Hydrology",
+    "type": "report"
+  }
+]

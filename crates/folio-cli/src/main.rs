@@ -531,11 +531,13 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && cli.standalone
         && no_custom_template_inputs;
     let ms_standalone = to.0 == "ms" && cli.standalone && no_custom_template_inputs;
+    let csljson_standalone = to.0 == "csljson" && cli.standalone && no_custom_template_inputs;
     if template_requested
         && !matches!(to.0.as_str(), "plain" | "ansi" | "man" | "texinfo")
         && !xwiki_standalone
         && !html_standalone
         && !ms_standalone
+        && !csljson_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",

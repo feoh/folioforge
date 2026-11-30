@@ -2,7 +2,7 @@
 
 A lightweight native Rust converter targeting the built-in document conversions and observed defaults of Pandoc 3.14. The project is in specification/bootstrap. The live registry implements Pandoc JSON input/output and partial Markdown readers for `markdown`, `markdown_strict`, `markdown_mmd`, `markdown_phpextra`, and `markdown_github`; the reference compatibility inventory is not a claim of full Pandoc parity.
 
-The current executable slice includes those five Markdown → JSON reader routes, JSON → JSON interchange, and partial `man`, `ms`, `plain`, `ansi`, `html`, and other output writers. Each registered writer has focused Pandoc 3.14 probes; they do not claim full format or standalone-option parity. Normal conversions do not invoke Pandoc, a shell, or a network service. See the [native Markdown-to-HTML quickstart](docs/quickstart.md), [the design contract](docs/design.md), the [resource policy](docs/resources.md), the [frozen benchmark contract](benchmarks/README.md), and the [differential conformance runner](compat/3.14/CONFORMANCE.md).
+The current executable slice includes those five Markdown → JSON reader routes, JSON → JSON interchange, and partial `csljson`, `man`, `ms`, `plain`, `ansi`, `html`, and other output writers. Each registered writer has focused Pandoc 3.14 probes; they do not claim full format or standalone-option parity. Normal conversions do not invoke Pandoc, a shell, or a network service. See the [native Markdown-to-HTML quickstart](docs/quickstart.md), [the design contract](docs/design.md), the [resource policy](docs/resources.md), the [frozen benchmark contract](benchmarks/README.md), and the [differential conformance runner](compat/3.14/CONFORMANCE.md).
 
 ## Build
 

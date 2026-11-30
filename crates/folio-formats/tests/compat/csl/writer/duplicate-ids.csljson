@@ -1,0 +1,12 @@
+[
+  {
+    "id": "duplicate",
+    "title": "First",
+    "type": "article-journal"
+  },
+  {
+    "id": "duplicate",
+    "title": "Second",
+    "type": "book"
+  }
+]
