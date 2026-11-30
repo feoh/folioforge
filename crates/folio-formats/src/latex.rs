@@ -66,12 +66,8 @@ fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, option
             }
             Block::CodeBlock(_, text) => code_block(text, out),
             Block::RawBlock(format, text) => {
-                if format.eq_ignore_ascii_case("latex") && extension_enabled(options, "raw_tex") {
+                if format.eq_ignore_ascii_case("latex") {
                     out.push_str(text);
-                } else {
-                    out.push_str("\\texttt{[raw ");
-                    escape(format, out);
-                    out.push_str(" block omitted]}");
                 }
             }
             Block::BlockQuote(children) => {
@@ -255,12 +251,8 @@ fn inlines(
                 }
             }
             Inline::RawInline(format, text) => {
-                if format.eq_ignore_ascii_case("latex") && extension_enabled(options, "raw_tex") {
+                if format.eq_ignore_ascii_case("latex") {
                     out.push_str(text);
-                } else {
-                    out.push_str("\\texttt{[raw ");
-                    escape(format, out);
-                    out.push_str(" inline omitted]}");
                 }
             }
             Inline::Link(_, label, target) => {
@@ -334,15 +326,6 @@ fn wrapped(
     out.push('{');
     inlines(xs, out, notes, options);
     out.push('}');
-}
-fn extension_enabled(options: &FormatOptions, name: &str) -> bool {
-    options
-        .extensions
-        .iter()
-        .rev()
-        .find(|ext| ext.name == name)
-        .map(|ext| ext.enabled)
-        .unwrap_or(false)
 }
 fn escape_url(text: &str, out: &mut String) {
     for ch in text.chars() {
@@ -446,23 +429,29 @@ mod tests {
     }
 
     #[test]
-    fn raw_tex_is_gated_and_standalone_has_a_document_wrapper() {
+    fn raw_tex_is_preserved_by_the_writer_and_standalone_has_a_document_wrapper() {
         let mut d = Document::empty();
         d.blocks
             .push(Block::RawBlock("latex".into(), "\\input{secret}".into()));
         let fragment = write(&d, &FormatOptions::default());
-        assert!(fragment.contains("raw latex block omitted"));
-        let mut options = FormatOptions {
+        assert!(fragment.contains("\\input{secret}"));
+        let options = FormatOptions {
             standalone: true,
             ..FormatOptions::default()
         };
-        options.extensions.push(crate::registry::ExtensionOverride {
-            name: "raw_tex".into(),
-            enabled: true,
-        });
         let standalone = write(&d, &options);
         assert!(standalone.starts_with("\\documentclass{article}"));
         assert!(standalone.contains("\\input{secret}"));
         assert!(standalone.ends_with("\\end{document}\n"));
+    }
+
+    #[test]
+    fn unsupported_raw_formats_follow_the_reference_omission() {
+        let mut d = Document::empty();
+        d.blocks
+            .push(Block::RawBlock("html".into(), "<b>drop</b>".into()));
+        d.blocks
+            .push(Block::Para(vec![Inline::Str("after".into())]));
+        assert_eq!(write(&d, &FormatOptions::default()), "after\n");
     }
 }
