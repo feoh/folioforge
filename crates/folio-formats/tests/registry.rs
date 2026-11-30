@@ -21,6 +21,12 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         registry.names(Direction::Output),
         [
             "ansi",
+            "bbcode",
+            "bbcode_fluxbb",
+            "bbcode_hubzilla",
+            "bbcode_phpbb",
+            "bbcode_steam",
+            "bbcode_xenforo",
             "dokuwiki",
             "jira",
             "json",
@@ -35,6 +41,17 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
     assert!(registry.writer("man").is_ok());
+    for name in [
+        "bbcode",
+        "bbcode_fluxbb",
+        "bbcode_hubzilla",
+        "bbcode_phpbb",
+        "bbcode_steam",
+        "bbcode_xenforo",
+    ] {
+        assert!(registry.writer(name).is_ok());
+        assert!(registry.reader(name).is_err());
+    }
     assert!(registry.writer("vimdoc").is_ok());
     assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());

@@ -7,6 +7,7 @@ pub const REFERENCE_INPUT_FORMAT_COUNT: usize = 52;
 /// Number of output format names in the pinned Pandoc 3.14 reference inventory.
 pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
 
+pub mod bbcode;
 pub mod dokuwiki;
 pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.

@@ -1,0 +1,5 @@
+# BBCode writer fixtures
+
+`independent-probe.json`, `notes.json`, and `empty.json` are independently authored Pandoc JSON AST fixtures, not output of a Folioforge reader or round trip. The probe covers a labeled URL with punctuation, image, quoted inline and block text, bracket-bearing inline code, nested lists, and unsupported raw HTML followed by prose. The note probe checks each dialect's inline marker and footnote divider. Table probes preserve BBCode table tags where Pandoc supports them and the literal `(TABLE)` fallback in FluxBB/phpBB; figure probes keep the body and caption. The six dialect cases use separate Pandoc 3.14 snapshots. Fixture structures and feature coverage were authored independently; expected output is generated only by the pinned reference in the compatibility runner. Folioforge never invokes Pandoc at runtime.
+
+Provenance: authored for Folioforge by the implementation contributor on 2026-11-30; no external source document was copied. The AST deliberately represents ordinary forum-post content and edge cases rather than a derived round-trip.

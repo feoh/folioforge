@@ -271,6 +271,24 @@ impl FormatRegistry {
                 Some(Box::new(crate::zimwiki::ZimWikiWriter)),
             )
             .expect("built-in format names are unique");
+        for name in [
+            "bbcode",
+            "bbcode_fluxbb",
+            "bbcode_hubzilla",
+            "bbcode_phpbb",
+            "bbcode_steam",
+            "bbcode_xenforo",
+        ] {
+            registry
+                .register(
+                    name,
+                    &[],
+                    &[],
+                    None,
+                    Some(Box::new(crate::bbcode::BbcodeWriter::for_name(name))),
+                )
+                .expect("built-in BBCode writer names are unique");
+        }
         for (name, ansi) in [("plain", false), ("ansi", true)] {
             registry
                 .register(

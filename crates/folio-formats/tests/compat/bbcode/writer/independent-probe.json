@@ -1,0 +1,11 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t":"Para","c":[{"t":"Str","c":"Visit"},{"t":"Space"},{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"our site"}],["https://example.test/a?x=1&y=two.","title"]]},{"t":"Space"},{"t":"Image","c":[["",[],[]],[{"t":"Str","c":"diagram"}],["images/diagram.png","title"]]},{"t":"Space"},{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"quoted"},{"t":"Space"},{"t":"Str","c":"text"}]]},{"t":"Space"},{"t":"Code","c":[["",[],[]],"code[with]brackets"]}]},
+    {"t":"BlockQuote","c":[{"t":"Para","c":[{"t":"Str","c":"quoted block"}]}]},
+    {"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"outer"},{"t":"Space"},{"t":"Str","c":"item"}]},{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"inner"},{"t":"Space"},{"t":"Str","c":"item"}]}]]}]]},
+    {"t":"RawBlock","c":["html","<aside>unsupported html</aside>"]},
+    {"t":"Para","c":[{"t":"Str","c":"following prose"}]}
+  ]
+}
