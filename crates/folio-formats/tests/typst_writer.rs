@@ -157,12 +157,31 @@ fn typst_writer_does_not_leave_gaps_for_omitted_raw_blocks() {
 }
 
 #[test]
+fn typst_writer_matches_pinned_plain_text_note_oracle() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/note.json")).unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/note.expected.typ")
+    );
+}
+
+#[test]
+fn typst_writer_rejects_notes_outside_supported_plain_text_paragraph() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Emph","c":[{"t":"Str","c":"formatted"}]}]}]}]}]}"#,
+    )
+    .unwrap();
+    let error = render_with_options(&document, &FormatOptions::default()).unwrap_err();
+    assert!(error.contains("notes must contain exactly one plain-text paragraph"));
+}
+
+#[test]
 fn typst_writer_documents_lossy_model_shapes() {
     let document = folio_formats::json::decode(
         br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"note body"}]}]},{"t":"Space"},{"t":"RawInline","c":["html","<b>not Typst</b>"]}]}]}"#,
     )
     .unwrap();
-    assert_eq!(render(&document), " \n");
-    // Pandoc 3.14 preserves this note as #footnote[note body]; the current
-    // model projection intentionally drops notes and unsupported raw inlines.
+    assert_eq!(render(&document), "#footnote[note body] \n");
+    // The raw inline sibling is omitted; the supported note itself is retained.
 }

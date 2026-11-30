@@ -21,6 +21,12 @@ impl Writer for TypstWriter {
         }
         let mut output = String::new();
         blocks(&document.blocks, &mut output);
+        if output.contains(NOTE_UNSUPPORTED) {
+            return Err(FormatError::new(
+                "typst",
+                "notes must contain exactly one plain-text paragraph",
+            ));
+        }
         if !output.ends_with('\n') {
             output.push('\n');
         }
@@ -177,6 +183,8 @@ fn table_write(table: &Table, out: &mut String) {
     }
 }
 
+const NOTE_UNSUPPORTED: &str = "\u{0}unsupported-typst-note\u{0}";
+
 fn inlines_write(items: &[Inline], out: &mut String) {
     for item in items {
         match item {
@@ -246,7 +254,20 @@ fn inlines_write(items: &[Inline], out: &mut String) {
                 inlines_write(alt, out);
                 out.push(']');
             }
-            Inline::Note(_) | Inline::RawInline(_, _) => {}
+            Inline::Note(blocks) => {
+                if let [Block::Para(note)] = blocks.as_slice()
+                    && note
+                        .iter()
+                        .all(|inline| matches!(inline, Inline::Str(_) | Inline::Space))
+                {
+                    out.push_str("#footnote[");
+                    inlines_write(note, out);
+                    out.push(']');
+                } else {
+                    out.push_str(NOTE_UNSUPPORTED);
+                }
+            }
+            Inline::RawInline(_, _) => {}
         }
     }
 }
