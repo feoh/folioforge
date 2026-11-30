@@ -165,10 +165,22 @@ fn table_write(table: &Table, out: &mut String) {
         return;
     }
     out.push_str("#figure(\n  align(center)[#table(\n");
-    out.push_str(&format!(
-        "    columns: {},\n    align: (",
-        table.columns.len().max(1)
-    ));
+    out.push_str("    columns: ");
+    if table.columns.iter().all(|column| column.width.is_some()) && !table.columns.is_empty() {
+        out.push('(');
+        for (index, column) in table.columns.iter().enumerate() {
+            if index > 0 {
+                out.push_str(", ");
+            }
+            let percent = width_percent(column.width.expect("checked as present"))
+                .expect("supported table width was validated");
+            out.push_str(&format!("{percent}%"));
+        }
+        out.push_str("),\n");
+    } else {
+        out.push_str(&format!("{},\n", table.columns.len().max(1)));
+    }
+    out.push_str("    align: (");
     for index in 0..table.columns.len().max(1) {
         if index > 0 {
             out.push(',');
@@ -259,7 +271,7 @@ fn table_shape_is_supported(table: &Table) -> bool {
         || !empty_attr(&table.head.attr)
         || !empty_attr(&table.foot.attr)
         || table.foot.rows.len() > 1
-        || table.columns.iter().any(|column| column.width.is_some())
+        || !widths_are_supported(table)
         || table.head.rows.iter().any(|row| {
             !empty_attr(&row.attr) || !cells_fit_columns(&row.cells, &column_alignments, columns)
         })
@@ -281,6 +293,35 @@ fn table_shape_is_supported(table: &Table) -> bool {
         return false;
     }
     true
+}
+
+fn widths_are_supported(table: &Table) -> bool {
+    let has_width = table.columns.iter().any(|column| column.width.is_some());
+    if !has_width {
+        return true;
+    }
+    if table.columns.is_empty() || table.columns.iter().any(|column| column.width.is_none()) {
+        return false;
+    }
+    let Some(widths) = table
+        .columns
+        .iter()
+        .map(|column| column.width.and_then(width_percent))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    widths.iter().sum::<u32>() == 100
+}
+
+fn width_percent(width: f64) -> Option<u32> {
+    if !width.is_finite() {
+        return None;
+    }
+    let percent = width * 100.0;
+    let rounded = percent.round();
+    (rounded > 0.0 && rounded <= 100.0 && (percent - rounded).abs() < 1e-9)
+        .then_some(rounded as u32)
 }
 
 fn column_alignments(table: &Table) -> Vec<folio_core::model::Alignment> {

@@ -109,6 +109,27 @@ fn typst_writer_matches_pinned_table_sections_and_footer() {
 }
 
 #[test]
+fn typst_writer_matches_pinned_relative_column_widths() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/table-widths.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/table-widths.expected.typ")
+    );
+}
+
+#[test]
+fn typst_writer_rejects_unrepresentable_relative_widths() {
+    let json =
+        include_str!("compat/typst/writer/table-widths.json").replace("\"c\":0.25", "\"c\":0.255");
+    assert_ne!(json, include_str!("compat/typst/writer/table-widths.json"));
+    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+    let error = render_with_options(&document, &FormatOptions::default()).unwrap_err();
+    assert!(error.contains("table shape requires unsupported"));
+}
+
+#[test]
 fn typst_writer_matches_pinned_horizontal_column_span_output() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/typst/writer/table-colspan.json"))
