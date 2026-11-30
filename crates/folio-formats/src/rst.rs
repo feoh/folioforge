@@ -20,6 +20,10 @@ impl Writer for RstWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        validate_targets_blocks(&document.blocks)?;
+        if let Some(MetaValue::Inlines(title)) = document.metadata.get("title") {
+            validate_targets_inlines(title)?;
+        }
         validate_table_shapes(&document.blocks)?;
         let mut state = State::default();
         let mut output = String::new();
@@ -58,6 +62,100 @@ impl Writer for RstWriter {
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
     }
+}
+
+fn validate_targets_blocks(blocks: &[Block]) -> Result<(), FormatError> {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                validate_targets_inlines(inlines)?;
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    validate_targets_inlines(line)?;
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                validate_targets_blocks(children)?;
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    validate_targets_blocks(item)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    validate_targets_inlines(term)?;
+                    for definition in definitions {
+                        validate_targets_blocks(definition)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                if let Some(short) = &caption.short {
+                    validate_targets_inlines(short)?;
+                }
+                validate_targets_blocks(&caption.long)?;
+                validate_targets_blocks(content)?;
+            }
+            Block::Table(table) => {
+                for cell in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter())
+                    .flat_map(|row| &row.cells)
+                {
+                    validate_targets_blocks(&cell.blocks)?;
+                }
+                if let Some(short) = &table.caption.short {
+                    validate_targets_inlines(short)?;
+                }
+                validate_targets_blocks(&table.caption.long)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_targets_inlines(inlines: &[Inline]) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Link(_, children, target) | Inline::Image(_, children, target) => {
+                if target
+                    .url
+                    .chars()
+                    .any(|ch| ch.is_control() || matches!(ch, '<' | '>' | '`' | '\\'))
+                {
+                    return Err(FormatError::new(
+                        "rst",
+                        "link and image targets containing control or reStructuredText delimiter characters are unsupported",
+                    ));
+                }
+                validate_targets_inlines(children)?;
+            }
+            Inline::Note(blocks) => validate_targets_blocks(blocks)?,
+            Inline::Emph(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Underline(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Cite(_, children) => validate_targets_inlines(children)?,
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {

@@ -167,6 +167,25 @@ fn rst_writer_bounds_untrusted_proportional_column_widths() {
 }
 
 #[test]
+fn rst_writer_rejects_targets_that_can_inject_restructuredtext_markup() {
+    let link = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"link"}],["https://example.org/`\n.. raw:: html",""]]}]}]}"#;
+    let error = write_result(link).unwrap_err();
+    assert!(
+        error.contains("reStructuredText delimiter characters"),
+        "{error}"
+    );
+
+    let image = String::from_utf8(link.to_vec())
+        .unwrap()
+        .replace("\"Link\"", "\"Image\"");
+    let error = write_result(image.as_bytes()).unwrap_err();
+    assert!(
+        error.contains("reStructuredText delimiter characters"),
+        "{error}"
+    );
+}
+
+#[test]
 fn rst_writer_handles_empty_document_and_is_registered_output_only() {
     assert_eq!(
         write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),
