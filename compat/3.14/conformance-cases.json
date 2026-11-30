@@ -2051,6 +2051,45 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "commonmark-writer-ordinary-release-note",
+      "reader": "json",
+      "writer": "commonmark",
+      "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "writer_options": ["--wrap=none"],
+      "compare_as": "text",
+      "feature_ids": ["commonmark-writer", "nested-emphasis", "safe-link", "ambiguous-leading-marker", "raw-html", "pipe-prose"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "commonmark-x-writer-ordinary-release-note",
+      "reader": "json",
+      "writer": "commonmark_x",
+      "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "writer_options": ["--wrap=none"],
+      "compare_as": "text",
+      "feature_ids": ["commonmark-x-writer", "escaped-task-marker", "nested-emphasis", "raw-html", "pipe-prose"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "gfm-writer-ordinary-release-note",
+      "reader": "json",
+      "writer": "gfm",
+      "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+      "writer_options": ["--wrap=none"],
+      "compare_as": "text",
+      "feature_ids": ["gfm-writer", "escaped-task-marker", "bare-autolink", "nested-emphasis", "raw-html", "pipe-prose"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }

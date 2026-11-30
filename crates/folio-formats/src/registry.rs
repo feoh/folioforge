@@ -443,6 +443,49 @@ impl FormatRegistry {
                 )
                 .expect("plain-text writer names are unique");
         }
+        for (name, profile) in [
+            ("commonmark", crate::common::Profile::CommonMark),
+            ("commonmark_x", crate::common::Profile::CommonMarkX),
+            ("gfm", crate::common::Profile::Gfm),
+        ] {
+            let extensions = match profile {
+                crate::common::Profile::CommonMark => &["raw_html"][..],
+                crate::common::Profile::CommonMarkX => &[
+                    "attributes",
+                    "definition_lists",
+                    "fenced_divs",
+                    "footnotes",
+                    "implicit_header_references",
+                    "pipe_tables",
+                    "raw_attribute",
+                    "raw_html",
+                    "strikeout",
+                    "subscript",
+                    "superscript",
+                    "task_lists",
+                    "tex_math_dollars",
+                ][..],
+                crate::common::Profile::Gfm => &[
+                    "autolink_bare_uris",
+                    "footnotes",
+                    "pipe_tables",
+                    "raw_attribute",
+                    "raw_html",
+                    "strikeout",
+                    "task_lists",
+                    "tex_math_gfm",
+                ][..],
+            };
+            registry
+                .register(
+                    name,
+                    &[],
+                    extensions,
+                    None,
+                    Some(Box::new(crate::common::CommonMarkWriter(profile))),
+                )
+                .expect("built-in CommonMark writer names are unique");
+        }
         for name in [
             "markdown",
             "markdown_strict",

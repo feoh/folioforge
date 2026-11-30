@@ -9,6 +9,7 @@ pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
 
 pub mod bbcode;
 pub mod bib;
+pub mod common;
 pub mod context;
 pub mod csl;
 pub mod djot;
