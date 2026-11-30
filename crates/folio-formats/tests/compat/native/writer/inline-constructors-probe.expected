@@ -1,0 +1,6 @@
+[ Para [ Underline [ Str "u" ] ]
+, Para [ Strikeout [ Str "s" ] ]
+, Para [ Superscript [ Str "up" ] ]
+, Para [ Subscript [ Str "dn" ] ]
+, Para [ SmallCaps [ Str "sc" ] ]
+]

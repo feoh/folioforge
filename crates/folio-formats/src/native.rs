@@ -118,7 +118,18 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
                 format_inlines(children)?
             ),
             Inline::Emph(children) => format!("Emph {}", format_inlines(children)?),
+            Inline::Underline(children) => {
+                format!("Underline {}", format_inlines(children)?)
+            }
             Inline::Strong(children) => format!("Strong {}", format_inlines(children)?),
+            Inline::Strikeout(children) => {
+                format!("Strikeout {}", format_inlines(children)?)
+            }
+            Inline::Superscript(children) => {
+                format!("Superscript {}", format_inlines(children)?)
+            }
+            Inline::Subscript(children) => format!("Subscript {}", format_inlines(children)?),
+            Inline::SmallCaps(children) => format!("SmallCaps {}", format_inlines(children)?),
             Inline::Code(attr, text) => {
                 format!("Code {} {}", format_attr(attr)?, quoted(text, false)?)
             }
