@@ -101,12 +101,13 @@ fn blocks(items: &[Block], out: &mut String) {
                 }
             }
             Block::Figure(attr, figure_caption, content) => {
-                out.push_str("#figure([\n");
+                out.push_str("#figure([");
                 blocks(content, out);
                 out.push_str("\n\n  ],\n  caption: [\n    ");
                 caption(figure_caption, out);
                 out.push_str("\n  ]\n)");
                 if !attr.identifier.is_empty() {
+                    out.push('\n');
                     out.push('<');
                     label_escape(&attr.identifier, out);
                     out.push('>');

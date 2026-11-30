@@ -109,6 +109,23 @@ fn typst_writer_covers_reference_probe_constructors() {
 }
 
 #[test]
+fn typst_writer_matches_pinned_figure_caption_and_display_math_oracles() {
+    for (input, expected) in [
+        (
+            include_bytes!("compat/typst/writer/figure-caption.json").as_slice(),
+            include_str!("compat/typst/writer/figure-caption.expected.typ"),
+        ),
+        (
+            include_bytes!("compat/typst/writer/math-display.json").as_slice(),
+            include_str!("compat/typst/writer/math-display.expected.typ"),
+        ),
+    ] {
+        let document = folio_formats::json::decode(input).unwrap();
+        assert_eq!(render(&document), expected);
+    }
+}
+
+#[test]
 fn typst_writer_escapes_text_and_string_boundaries() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/typst/writer/escaping-probe.json"))
