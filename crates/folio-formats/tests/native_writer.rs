@@ -100,6 +100,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/line-block-probe.json").as_slice(),
             include_bytes!("compat/native/writer/line-block-probe.expected").as_slice(),
         ),
+        (
+            include_bytes!("compat/native/writer/metadata-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/metadata-probe.expected").as_slice(),
+        ),
     ] {
         assert_eq!(render(input).unwrap().as_bytes(), expected);
     }
@@ -117,6 +121,19 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
             "native: block constructor exceeds the verified one-line pretty-print layout"
         )
     );
+
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/native/writer/metadata-probe.json"))
+            .unwrap();
+    let mut output = BufferedOutput::default();
+    let options = FormatOptions {
+        standalone: true,
+        ..FormatOptions::default()
+    };
+    let error = NativeWriter
+        .write(&document, &options, &mut context(), &mut output)
+        .unwrap_err();
+    assert!(error.to_string().contains("standalone native output"));
 
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("native").is_err());

@@ -15,10 +15,15 @@ impl Writer for NativeWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if options.standalone {
+            return Err(unsupported(
+                "standalone native output with metadata is outside the verified subset",
+            ));
+        }
         let mut blocks = Vec::with_capacity(document.blocks.len());
         for block in &document.blocks {
             blocks.push(format_block(block)?);
