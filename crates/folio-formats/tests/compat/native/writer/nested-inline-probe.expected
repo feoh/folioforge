@@ -1,0 +1,4 @@
+[ Para [ Emph [ Str "em" ] ]
+, Para [ Strong [ Str "s" ] ]
+, Para [ Code ( "i" , [] , [] ) "x" ]
+]

@@ -7,7 +7,6 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Attr, Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 
-const LINE_WIDTH: usize = 80;
 const RIBBON_WIDTH: usize = 60;
 
 pub struct NativeWriter;
@@ -30,7 +29,7 @@ impl Writer for NativeWriter {
         } else {
             format!("[ {} ]", blocks.join(" , "))
         };
-        let output = if compact.len() <= LINE_WIDTH {
+        let output = if compact.len() <= RIBBON_WIDTH {
             format!("{compact}\n")
         } else {
             if blocks.iter().any(|block| block.len() + 2 > RIBBON_WIDTH) {
@@ -110,6 +109,11 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
         rendered.push(match inline {
             Inline::Str(text) => format!("Str {}", quoted(text, false)?),
             Inline::Space => "Space".to_owned(),
+            Inline::Emph(children) => format!("Emph {}", format_inlines(children)?),
+            Inline::Strong(children) => format!("Strong {}", format_inlines(children)?),
+            Inline::Code(attr, text) => {
+                format!("Code {} {}", format_attr(attr)?, quoted(text, false)?)
+            }
             _ => {
                 return Err(unsupported(
                     "inline constructor is outside the verified subset",

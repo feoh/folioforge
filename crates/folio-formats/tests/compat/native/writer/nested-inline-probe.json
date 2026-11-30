@@ -1,0 +1,9 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t":"Para","c":[{"t":"Emph","c":[{"t":"Str","c":"em"}]}]},
+    {"t":"Para","c":[{"t":"Strong","c":[{"t":"Str","c":"s"}]}]},
+    {"t":"Para","c":[{"t":"Code","c":[["i",[],[]],"x"]}]}
+  ]
+}
