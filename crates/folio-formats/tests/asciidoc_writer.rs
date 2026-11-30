@@ -78,6 +78,14 @@ const CAPTIONED_TABLE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/captioned-table-asciidoc_legacy.expected");
 const CAPTIONED_TABLE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/captioned-table-asciidoctor.expected");
+const ALIGNED_TABLE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/aligned-table-probe.json");
+const ALIGNED_TABLE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/aligned-table-asciidoc.expected");
+const ALIGNED_TABLE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/aligned-table-asciidoc_legacy.expected");
+const ALIGNED_TABLE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/aligned-table-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -236,6 +244,23 @@ fn typed_writers_match_pinned_simple_footnote_output() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         NOTE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_default_left_center_and_right_table_columns() {
+    let document = json::decode(ALIGNED_TABLE_PROBE).expect("valid aligned table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        ALIGNED_TABLE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        ALIGNED_TABLE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        ALIGNED_TABLE_ASCIIDOCTOR
     );
 }
 

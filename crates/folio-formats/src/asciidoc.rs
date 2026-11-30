@@ -177,10 +177,7 @@ fn write_list(
 
 fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), FormatError> {
     let supported = !table.columns.is_empty()
-        && table
-            .columns
-            .iter()
-            .all(|column| column.alignment == Alignment::Default && column.width.is_none())
+        && table.columns.iter().all(|column| column.width.is_none())
         && attr_is_empty(&table.attr)
         && table.caption.long.is_empty()
         && attr_is_empty(&table.head.attr)
@@ -194,7 +191,7 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     if !supported {
         return Err(unsupported(
             format,
-            "only uncaptained tables with default columns, one header row, and a single simple body are supported",
+            "tables require default column widths, at most a short caption, one header row, and a single simple body",
         ));
     }
     let header = &table.head.rows[0];
@@ -223,7 +220,17 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
         ));
     }
     output.push_str("[cols=\"");
-    output.push_str(&",".repeat(table.columns.len().saturating_sub(1)));
+    for (index, column) in table.columns.iter().enumerate() {
+        if index > 0 {
+            output.push(',');
+        }
+        output.push_str(match column.alignment {
+            Alignment::Default => "",
+            Alignment::Left => "<",
+            Alignment::Right => ">",
+            Alignment::Center => "^",
+        });
+    }
     output.push_str("\",options=\"header\",]\n|===\n");
     write_table_row(format, &header.cells, output)?;
     output.push('\n');
