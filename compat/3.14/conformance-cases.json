@@ -137,6 +137,19 @@
       "expected_warnings": []
     },
     {
+      "id": "man-writer-standalone-default-template",
+      "reader": "json",
+      "writer": "man",
+      "input": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
+      "json_document": "crates/folio-formats/tests/compat/man/writer/field-notes.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "text",
+      "feature_ids": ["man-writer", "standalone-template", "default-template", "TH", "man-metadata"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "plain-writer-field-notes",
       "reader": "json",
       "writer": "plain",

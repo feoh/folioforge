@@ -895,6 +895,7 @@ impl TemplateOptions {
         }
         let fallback = match format {
             "plain" => include_str!("../templates/plain.template"),
+            "man" => include_str!("../templates/man.template"),
             _ if self.template.is_some() => "$body$",
             _ => {
                 return Err(TemplateError::new(format!(
