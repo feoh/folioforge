@@ -2393,6 +2393,18 @@
       "expected_warnings": []
     },
     {
+      "id": "typst-writer-table-sections-footer",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/table-sections.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/table-sections.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "table-header-body", "table-caption"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "commonmark-writer-ordinary-release-note",
       "reader": "json",
       "writer": "commonmark",

@@ -98,6 +98,32 @@ fn typst_writer_matches_pinned_required_constructor_probe() {
 }
 
 #[test]
+fn typst_writer_matches_pinned_table_sections_and_footer() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/table-sections.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/table-sections.expected.typ")
+    );
+}
+
+#[test]
+fn typst_writer_rejects_unimplemented_table_spans() {
+    let json = include_str!("compat/typst/writer/table-sections.json").replace(
+        "{\"t\":\"AlignDefault\"},1,1,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"Key\"}]}]]",
+        "{\"t\":\"AlignDefault\"},2,1,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"Key\"}]}]]",
+    );
+    assert_ne!(
+        json,
+        include_str!("compat/typst/writer/table-sections.json")
+    );
+    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+    let error = render_with_options(&document, &FormatOptions::default()).unwrap_err();
+    assert!(error.contains("table shape requires unsupported"));
+}
+
+#[test]
 fn typst_writer_matches_pinned_figure_caption_and_display_math_oracles() {
     for (input, expected) in [
         (

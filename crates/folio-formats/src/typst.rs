@@ -27,6 +27,12 @@ impl Writer for TypstWriter {
                 "notes must contain exactly one plain-text paragraph",
             ));
         }
+        if output.contains(TABLE_UNSUPPORTED) {
+            return Err(FormatError::new(
+                "typst",
+                "table shape requires unsupported attributes, widths, spans, cell alignments, or multiple footer rows",
+            ));
+        }
         if !output.ends_with('\n') {
             output.push('\n');
         }
@@ -154,6 +160,10 @@ fn caption(value: &Caption, out: &mut String) {
 }
 
 fn table_write(table: &Table, out: &mut String) {
+    if !table_shape_is_supported(table) {
+        out.push_str(TABLE_UNSUPPORTED);
+        return;
+    }
     out.push_str("#figure(\n  align(center)[#table(\n");
     out.push_str(&format!(
         "    columns: {},\n    align: (",
@@ -161,7 +171,7 @@ fn table_write(table: &Table, out: &mut String) {
     ));
     for index in 0..table.columns.len().max(1) {
         if index > 0 {
-            out.push_str(", ");
+            out.push(',');
         }
         let alignment = table
             .columns
@@ -179,38 +189,53 @@ fn table_write(table: &Table, out: &mut String) {
 
     for row in &table.head.rows {
         out.push_str("    table.header(");
-        write_table_cells(&row.cells, false, out);
+        write_table_cells(&row.cells, out);
         out.push_str("),\n    table.hline(),\n");
     }
     for body in &table.bodies {
-        for row in body.intermediate_head.iter().chain(&body.body_rows) {
+        for row in &body.intermediate_head {
             out.push_str("    ");
-            write_table_cells(&row.cells, true, out);
+            write_table_cells(&row.cells, out);
+            out.push('\n');
+        }
+        if !body.intermediate_head.is_empty() {
+            out.push_str("    table.hline(),\n");
+        }
+        for row in &body.body_rows {
+            out.push_str("    ");
+            write_table_cells(&row.cells, out);
             out.push('\n');
         }
     }
-    for row in &table.foot.rows {
-        out.push_str("    ");
-        write_table_cells(&row.cells, true, out);
-        out.push('\n');
+    if let Some(row) = table.foot.rows.first() {
+        out.push_str("    table.hline(),\n    table.footer(");
+        write_table_cells(&row.cells, out);
+        out.push_str("),\n");
     }
     out.push_str("  )]");
     if !table.caption.long.is_empty() || table.caption.short.is_some() {
         out.push_str("\n  , caption: [");
         caption(&table.caption, out);
+        if table.caption.short.is_none() && !table.caption.long.is_empty() {
+            out.push_str("\n\n  ");
+        }
         out.push(']');
     }
     out.push_str("\n  , kind: table\n  )");
 }
 
-fn write_table_cells(cells: &[folio_core::model::Cell], paragraph_spacing: bool, out: &mut String) {
+fn write_table_cells(cells: &[folio_core::model::Cell], out: &mut String) {
     for (index, cell) in cells.iter().enumerate() {
         if index > 0 {
             out.push_str(", ");
         }
         out.push('[');
         blocks(&cell.blocks, out);
-        if paragraph_spacing && !cell.blocks.is_empty() {
+        if cell
+            .blocks
+            .iter()
+            .any(|block| matches!(block, Block::Para(_)))
+        {
             out.push_str("\n\n    ");
         }
         out.push(']');
@@ -220,7 +245,75 @@ fn write_table_cells(cells: &[folio_core::model::Cell], paragraph_spacing: bool,
     }
 }
 
+fn table_shape_is_supported(table: &Table) -> bool {
+    let empty_attr = |attr: &folio_core::model::Attr| {
+        attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
+    };
+    let columns = table.columns.len();
+    if !empty_attr(&table.attr)
+        || !empty_attr(&table.head.attr)
+        || !empty_attr(&table.foot.attr)
+        || table.foot.rows.len() > 1
+        || table.columns.iter().any(|column| column.width.is_some())
+        || table
+            .head
+            .rows
+            .iter()
+            .any(|row| !empty_attr(&row.attr) || !simple_cells(&row.cells, columns))
+        || table.bodies.iter().any(|body| {
+            !empty_attr(&body.attr)
+                || body
+                    .intermediate_head
+                    .iter()
+                    .chain(&body.body_rows)
+                    .any(|row| !empty_attr(&row.attr) || !simple_cells(&row.cells, columns))
+        })
+        || table
+            .foot
+            .rows
+            .iter()
+            .any(|row| !empty_attr(&row.attr) || !simple_cells(&row.cells, columns))
+    {
+        return false;
+    }
+
+    let column_alignments = table
+        .columns
+        .iter()
+        .map(|column| column.alignment)
+        .collect::<Vec<_>>();
+    table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+        )
+        .chain(&table.foot.rows)
+        .flat_map(|row| &row.cells)
+        .zip(column_alignments.iter().cycle())
+        .all(|(cell, column_alignment)| {
+            cell.alignment == folio_core::model::Alignment::Default
+                || cell.alignment == *column_alignment
+        })
+}
+
+fn simple_cells(cells: &[folio_core::model::Cell], columns: usize) -> bool {
+    cells.len() == columns
+        && cells.iter().all(|cell| {
+            cell.attr.identifier.is_empty()
+                && cell.attr.classes.is_empty()
+                && cell.attr.key_values.is_empty()
+                && cell.row_span == 1
+                && cell.column_span == 1
+        })
+}
+
 const NOTE_UNSUPPORTED: &str = "\u{0}unsupported-typst-note\u{0}";
+const TABLE_UNSUPPORTED: &str = "\u{0}unsupported-typst-table\u{0}";
 
 fn inlines_write(items: &[Inline], out: &mut String) {
     for item in items {
