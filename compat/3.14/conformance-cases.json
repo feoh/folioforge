@@ -15,6 +15,18 @@
   },
   "cases": [
     {
+      "id": "ipynb-independent-probe",
+      "reader": "json",
+      "writer": "ipynb",
+      "input": "crates/folio-formats/tests/compat/ipynb/writer/independent-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/ipynb/writer/independent-probe.json",
+      "compare_as": "ipynb",
+      "feature_ids": ["ipynb-markdown-cell", "ipynb-generated-cell-id", "ipynb-lossy-notebook-fields"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "pandoc-types-1.23.1.2-all-constructors",
       "reader": "json",
       "writer": "json",
@@ -414,6 +426,18 @@
       "json_document": "crates/folio-formats/tests/compat/context/writer/minimal.json",
       "compare_as": "text",
       "feature_ids": ["context-writer", "minimal-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "rst-writer-independent-probe",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/independent-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/independent-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "anonymous-and-named-targets", "nested-directives", "substitutions", "footnotes", "wide-character-heading", "list-continuation-indentation", "raw-directive"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []

@@ -1,0 +1,358 @@
+//! Native reStructuredText writer.
+//!
+//! Unsupported raw spans are omitted; references, substitutions and notes are
+//! collected and emitted as document-level definitions.
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use folio_core::model::{Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue};
+use folio_core::resource::ConversionContext;
+use std::collections::BTreeMap;
+use unicode_width::UnicodeWidthStr;
+
+pub struct RstWriter;
+
+impl Writer for RstWriter {
+    fn write(
+        &self,
+        document: &Document,
+        _options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        let mut state = State::default();
+        let mut output = String::new();
+        render_blocks(&document.blocks, &mut output, 0, &mut state);
+        if let Some(title) = document.metadata.get("title") {
+            let title = meta_text(title);
+            if !title.is_empty() {
+                output = format!(
+                    "{}\n{}\n\n{}",
+                    title,
+                    "=".repeat(title.width()),
+                    output.trim_start_matches('\n')
+                );
+            }
+        }
+        output = output.trim_end().to_owned();
+        for (target, url) in state.targets {
+            if !output.is_empty() {
+                output.push_str("\n\n");
+            }
+            output.push_str(&format!(".. _{}: {}", target, url));
+        }
+        for (number, note) in state.notes.iter().enumerate() {
+            if !output.is_empty() {
+                output.push_str("\n\n");
+            }
+            output.push_str(&format!(".. [{}]\n   {}", number + 1, note));
+        }
+        for (name, url) in state.substitutions {
+            if !output.is_empty() {
+                output.push_str("\n\n");
+            }
+            output.push_str(&format!(".. |{}| {}", name, url));
+        }
+        output.push('\n');
+        sink.write_main(output.as_bytes())
+            .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
+    }
+}
+
+#[derive(Default)]
+struct State {
+    targets: BTreeMap<String, String>,
+    substitutions: BTreeMap<String, String>,
+    notes: Vec<String>,
+}
+
+fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut State) {
+    for block in blocks {
+        if !out.is_empty() && !out.ends_with("\n\n") {
+            out.push_str("\n\n");
+        }
+        let pad = " ".repeat(indent);
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                out.push_str(&pad);
+                render_inlines(inlines, out, state);
+            }
+            Block::Header(level, attr, inlines) => {
+                let title = inline_text(inlines);
+                if !attr.identifier.is_empty() {
+                    out.push_str(&format!(".. _{}:\n\n", attr.identifier));
+                }
+                out.push_str(&pad);
+                out.push_str(&title);
+                out.push('\n');
+                let marker = match level {
+                    1 => '=',
+                    2 => '-',
+                    3 => '~',
+                    4 => '^',
+                    5 => '"',
+                    _ => '#',
+                };
+                out.push_str(&pad);
+                out.push_str(&marker.to_string().repeat(title.width().max(1)));
+            }
+            Block::CodeBlock(attr, code) => {
+                let language = attr.classes.first().map(String::as_str).unwrap_or("code");
+                out.push_str(&format!("{}.. code-block:: {}\n", pad, language));
+                for line in code.lines() {
+                    out.push_str(&format!("{}   {}\n", pad, line));
+                }
+                if code.is_empty() {
+                    out.push_str(&format!("{}   \n", pad));
+                }
+                out.pop();
+            }
+            Block::BulletList(items) => render_list(items, false, out, indent, state),
+            Block::OrderedList(attrs, items) => render_ordered(attrs, items, out, indent, state),
+            Block::BlockQuote(children) => {
+                out.push_str(&pad);
+                render_blocks(children, out, indent + 3, state);
+            }
+            Block::Div(attr, children) => {
+                let directive = attr
+                    .classes
+                    .first()
+                    .map(String::as_str)
+                    .unwrap_or("container");
+                out.push_str(&format!("{}.. {}::", pad, directive));
+                if !attr.identifier.is_empty() {
+                    out.push_str(&format!("\n{}   :name: {}", pad, attr.identifier));
+                }
+                out.push_str("\n\n");
+                render_blocks(children, out, indent + 3, state);
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    out.push_str(&format!("{}| ", pad));
+                    render_inlines(line, out, state);
+                    out.push('\n');
+                }
+            }
+            Block::HorizontalRule => out.push_str(&format!("{}----", pad)),
+            Block::DefinitionList(items) => {
+                for (term, defs) in items {
+                    out.push_str(&pad);
+                    render_inlines(term, out, state);
+                    out.push_str("\n\n");
+                    for def in defs {
+                        render_blocks(def, out, indent + 3, state);
+                        out.push('\n');
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                render_blocks(content, out, indent, state);
+                if !caption.long.is_empty() {
+                    out.push_str("\n\n");
+                    render_blocks(&caption.long, out, indent, state);
+                }
+            }
+            Block::RawBlock(format, text) => {
+                out.push_str(&format!("{}.. raw:: {}\n\n", pad, format));
+                for line in text.lines() {
+                    out.push_str(&format!("{}   {}\n", pad, line));
+                }
+                out.pop();
+            }
+            Block::Table(_) => {}
+        }
+    }
+}
+
+fn render_list(
+    items: &[Vec<Block>],
+    _ordered: bool,
+    out: &mut String,
+    indent: usize,
+    state: &mut State,
+) {
+    for item in items {
+        out.push_str(&" ".repeat(indent));
+        out.push_str("- ");
+        if let Some((first, rest)) = item.split_first() {
+            render_list_item_block(first, out, state);
+            for block in rest {
+                out.push_str("\n\n");
+                out.push_str(&" ".repeat(indent + 2));
+                render_list_item_block(block, out, state);
+            }
+        }
+    }
+}
+fn render_ordered(
+    attrs: &folio_core::model::ListAttributes,
+    items: &[Vec<Block>],
+    out: &mut String,
+    indent: usize,
+    state: &mut State,
+) {
+    for (idx, item) in items.iter().enumerate() {
+        let n = attrs.start + idx as i64;
+        let marker = match (attrs.style, attrs.delimiter) {
+            (ListNumberStyle::LowerAlpha, _) => {
+                format!("{}.", char::from(b'a' + ((n - 1) as u8 % 26)))
+            }
+            (ListNumberStyle::UpperAlpha, _) => {
+                format!("{}.", char::from(b'A' + ((n - 1) as u8 % 26)))
+            }
+            (ListNumberStyle::LowerRoman, _) => format!("{}. ", roman(n)),
+            (ListNumberStyle::UpperRoman, _) => format!("{}. ", roman(n).to_uppercase()),
+            (ListNumberStyle::Example, _) => "#.".to_owned(),
+            (_, ListNumberDelimiter::OneParen) => format!("{})", n),
+            (_, ListNumberDelimiter::TwoParens) => format!("({})", n),
+            _ => format!("{}.", n),
+        };
+        out.push_str(&" ".repeat(indent));
+        out.push_str(&marker);
+        out.push(' ');
+        if let Some((first, rest)) = item.split_first() {
+            render_list_item_block(first, out, state);
+            for block in rest {
+                let continuation = indent + marker.width() + 1;
+                out.push_str("\n\n");
+                out.push_str(&" ".repeat(continuation));
+                render_list_item_block(block, out, state);
+            }
+        }
+    }
+}
+fn render_list_item_block(block: &Block, out: &mut String, state: &mut State) {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) => render_inlines(inlines, out, state),
+        other => render_blocks(std::slice::from_ref(other), out, 0, state),
+    }
+}
+fn roman(mut value: i64) -> String {
+    let mut out = String::new();
+    for (n, s) in [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ] {
+        while value >= n {
+            out.push_str(s);
+            value -= n;
+        }
+    }
+    out
+}
+
+fn render_inlines(inlines: &[Inline], out: &mut String, state: &mut State) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(s) => out.push_str(&escape(s)),
+            Inline::Space => out.push(' '),
+            Inline::SoftBreak => out.push(' '),
+            Inline::LineBreak => out.push_str("\\\n"),
+            Inline::Emph(xs) => wrapped(xs, out, state, "*"),
+            Inline::Strong(xs) => wrapped(xs, out, state, "**"),
+            Inline::Strikeout(xs) => wrapped(xs, out, state, "``"),
+            Inline::Underline(xs) | Inline::SmallCaps(xs) | Inline::Span(_, xs) => {
+                render_inlines(xs, out, state)
+            }
+            Inline::Superscript(xs) => {
+                out.push_str(":sup:`");
+                render_inlines(xs, out, state);
+                out.push('`');
+            }
+            Inline::Subscript(xs) => {
+                out.push_str(":sub:`");
+                render_inlines(xs, out, state);
+                out.push('`');
+            }
+            Inline::Quoted(_, xs) => {
+                out.push('“');
+                render_inlines(xs, out, state);
+                out.push('”');
+            }
+            Inline::Code(_, s) => {
+                out.push_str("``");
+                out.push_str(s);
+                out.push_str("``");
+            }
+            Inline::Math(_, s) => {
+                out.push_str(":math:`");
+                out.push_str(s);
+                out.push('`');
+            }
+            Inline::RawInline(_, _) => (),
+            Inline::Link(_attr, xs, target) => {
+                if out.ends_with(' ') {
+                    out.pop();
+                    out.push('\n');
+                }
+                out.push('`');
+                render_inlines(xs, out, state);
+                out.push_str(&format!(" <{}>`__", target.url));
+            }
+            Inline::Image(attr, xs, target) => {
+                let alt = inline_text(xs);
+                let name = if !attr.identifier.is_empty() {
+                    alt.clone()
+                } else {
+                    format!("image-{}", state.substitutions.len() + 1)
+                };
+                out.push_str(&format!("|{}|", name));
+                state.substitutions.insert(
+                    name,
+                    format!("image:: {}\n   :name: {}", target.url, attr.identifier),
+                );
+            }
+            Inline::Note(blocks) => {
+                let note = blocks.iter().map(block_text).collect::<Vec<_>>().join(" ");
+                let index = state.notes.len() + 1;
+                state.notes.push(note);
+                out.push_str(&format!(" [{}]_", index));
+            }
+            Inline::Cite(_, xs) => render_inlines(xs, out, state),
+        }
+    }
+}
+fn wrapped(xs: &[Inline], out: &mut String, state: &mut State, marker: &str) {
+    out.push_str(marker);
+    render_inlines(xs, out, state);
+    out.push_str(marker);
+}
+fn inline_text(xs: &[Inline]) -> String {
+    let mut out = String::new();
+    let mut state = State::default();
+    render_inlines(xs, &mut out, &mut state);
+    out
+}
+fn block_text(block: &Block) -> String {
+    match block {
+        Block::Plain(xs) | Block::Para(xs) => inline_text(xs),
+        _ => String::new(),
+    }
+}
+fn meta_text(meta: &MetaValue) -> String {
+    match meta {
+        MetaValue::String(s) => s.clone(),
+        MetaValue::Inlines(xs) => inline_text(xs),
+        MetaValue::List(xs) => xs.iter().map(meta_text).collect::<Vec<_>>().join(", "),
+        _ => String::new(),
+    }
+}
+fn escape(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.chars() {
+        if "\\`*_|".contains(ch) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}

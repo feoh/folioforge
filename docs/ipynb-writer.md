@@ -1,0 +1,5 @@
+# Jupyter notebook output
+
+The `ipynb` output format follows the Pandoc 3.14 JSON-AST projection. The Pandoc AST does not carry notebook cell IDs, execution counts, MIME output bundles, per-cell metadata, notebook metadata, or attachments. Consequently the writer emits a nbformat 4.5 document with empty notebook and cell metadata, one generated-ID Markdown cell when the AST yields Markdown content, and no cells for an empty or entirely unsupported document. Code blocks are Markdown fenced code, not executable code cells. No kernels are executed.
+
+Notebook-only fields such as stream output, `image/png`/`text/plain` bundles and attachment payloads cannot be preserved by this Document-to-ipynb route. The conformance probe records those losses against Pandoc 3.14. Ordinary document content is projected into Markdown; unsupported raw formats and some complex block structures may be lossy. Cell IDs are newly generated per conversion and intentionally ignored by the compatibility comparator because Pandoc also generates nondeterministic IDs.

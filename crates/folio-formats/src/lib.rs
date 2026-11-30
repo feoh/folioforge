@@ -14,6 +14,7 @@ pub mod csl;
 pub mod dokuwiki;
 pub mod haddock;
 pub mod html;
+pub mod ipynb;
 pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.
 pub mod json;
@@ -27,6 +28,7 @@ pub mod ms;
 pub mod muse;
 pub mod plain;
 pub mod registry;
+pub mod rst;
 pub mod rtf;
 pub mod t2t;
 pub mod template;

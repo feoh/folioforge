@@ -245,6 +245,15 @@ impl FormatRegistry {
             )
             .expect("built-in format names are unique");
         registry
+            .register(
+                "ipynb",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::ipynb::IpynbWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
             .register("rtf", &[], &[], None, Some(Box::new(crate::rtf::RtfWriter)))
             .expect("built-in format names are unique");
         for name in ["html", "html4", "html5"] {
@@ -311,6 +320,9 @@ impl FormatRegistry {
                 None,
                 Some(Box::new(crate::texinfo::TexinfoWriter)),
             )
+            .expect("built-in format names are unique");
+        registry
+            .register("rst", &[], &[], None, Some(Box::new(crate::rst::RstWriter)))
             .expect("built-in format names are unique");
         registry
             .register(

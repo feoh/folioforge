@@ -1,0 +1,11 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t":"Header","c":[1,["wide-title",[],[]],[{"t":"Str","c":"界面"}]]},
+    {"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"anonymous"}],["https://example.org/a","" ] ]},{"t":"Space"},{"t":"Link","c":[["named",[],[]],[{"t":"Str","c":"named target"}],["https://example.org/b",""]]},{"t":"Space"},{"t":"Image","c":[["symbol",[],[]],[{"t":"Str","c":"A symbol"}],["symbol.png",""]]},{"t":"Space"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"Footnote"},{"t":"Space"},{"t":"Str","c":"content"}]}]}]},
+    {"t":"Div","c":[["",["note"],[]],[{"t":"Para","c":[{"t":"Str","c":"Nested directive"}]},{"t":"Div","c":[["",["warning"],[]],[{"t":"Para","c":[{"t":"Str","c":"Inner directive"}]}]]}]]},
+    {"t":"BulletList","c":[[{"t":"Para","c":[{"t":"Str","c":"First line"}]},{"t":"Para","c":[{"t":"Str","c":"continued"},{"t":"SoftBreak"},{"t":"Str","c":"text"}]}]]},
+    {"t":"RawBlock","c":["latex","\\\\begin{aside}lossy\\\\end{aside}"]}
+  ]
+}

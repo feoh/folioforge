@@ -36,6 +36,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "html",
             "html4",
             "html5",
+            "ipynb",
             "jira",
             "json",
             "man",
@@ -44,6 +45,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "ms",
             "muse",
             "plain",
+            "rst",
             "rtf",
             "t2t",
             "texinfo",
@@ -57,6 +59,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("json").is_ok());
     assert!(registry.writer("csljson").is_ok());
     assert!(registry.reader("csljson").is_err());
+    assert!(registry.writer("ipynb").is_ok());
+    assert!(registry.reader("ipynb").is_err());
     assert!(registry.writer("rtf").is_ok());
     assert!(registry.reader("rtf").is_err());
     assert!(registry.writer("bibtex").is_ok());

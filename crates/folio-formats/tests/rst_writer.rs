@@ -1,0 +1,58 @@
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::path::PathBuf;
+
+fn write(bytes: &[u8]) -> String {
+    let doc = folio_formats::json::decode(bytes).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    FormatRegistry::builtins()
+        .writer("rst")
+        .unwrap()
+        .write(&doc, &FormatOptions::default(), &mut context, &mut output)
+        .unwrap();
+    String::from_utf8(output.main).unwrap()
+}
+
+#[test]
+fn rst_writer_handles_targets_directives_substitutions_notes_and_unicode_width() {
+    let output = write(include_bytes!("compat/rst/writer/independent-probe.json"));
+    assert!(output.contains("界面\n===="));
+    assert!(output.contains("`anonymous <https://example.org/a>`_"));
+    assert!(output.contains(".. _wide-title:"));
+    assert!(output.contains("`named target <https://example.org/b>`__"));
+    assert!(output.contains(".. note::"));
+    assert!(output.contains("   .. warning::"));
+    assert!(output.contains("|A symbol|"));
+    assert!(output.contains(".. |A symbol| image:: symbol.png"));
+    assert!(output.contains("[1]_"));
+    assert!(output.contains(".. [1]\n   Footnote content"));
+    assert!(output.contains("  continued text"));
+    assert!(output.contains(".. raw:: latex"));
+}
+
+#[test]
+fn rst_writer_omits_unsupported_tables_as_a_lossy_fallback() {
+    let output = write(include_bytes!(
+        "fixtures/pandoc-3.14-markdown-simple-table.json"
+    ));
+    assert_eq!(output, "\n");
+}
+
+#[test]
+fn rst_writer_handles_empty_document_and_is_registered_output_only() {
+    assert_eq!(
+        write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),
+        "\n"
+    );
+    let registry = FormatRegistry::builtins();
+    assert!(registry.writer("rst").is_ok());
+    assert!(registry.reader("rst").is_err());
+}

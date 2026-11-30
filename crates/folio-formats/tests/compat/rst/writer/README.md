@@ -1,0 +1,3 @@
+# reStructuredText writer fixtures
+
+`independent-probe.json` is a hand-authored Pandoc JSON AST created specifically for this writer, not emitted by a Folioforge reader or a round trip. It covers a wide-character heading, anonymous and named external links, an image substitution, a footnote, nested directives, list continuation indentation, and a raw LaTeX directive preserved as format-specific content. Expected reference output is generated/differentially checked against the checksum-pinned Pandoc 3.14 executable. The empty-document test is an inline minimal AST. Normal Folioforge conversions do not invoke Pandoc.

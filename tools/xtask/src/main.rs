@@ -604,6 +604,23 @@ fn compare_json(expected: &[u8], actual: &[u8]) -> Result<(), String> {
     json_difference(&expected, &actual, "").map_or(Ok(()), Err)
 }
 
+fn compare_ipynb(expected: &[u8], actual: &[u8]) -> Result<(), String> {
+    let mut expected: Value = serde_json::from_slice(expected)
+        .map_err(|error| format!("reference emitted invalid notebook JSON: {error}"))?;
+    let mut actual: Value = serde_json::from_slice(actual)
+        .map_err(|error| format!("Folioforge emitted invalid notebook JSON: {error}"))?;
+    for notebook in [&mut expected, &mut actual] {
+        if let Some(cells) = notebook.get_mut("cells").and_then(Value::as_array_mut) {
+            for cell in cells {
+                if let Some(object) = cell.as_object_mut() {
+                    object.remove("id");
+                }
+            }
+        }
+    }
+    json_difference(&expected, &actual, "").map_or(Ok(()), Err)
+}
+
 fn compare_text(expected: &[u8], actual: &[u8]) -> Result<(), String> {
     if expected == actual {
         return Ok(());
@@ -657,6 +674,7 @@ fn compare(
 ) -> Result<(), String> {
     match kind {
         "json" => compare_json(expected, actual),
+        "ipynb" => compare_ipynb(expected, actual),
         "text" => compare_text(expected, actual),
         "html" | "xml" | "zip" => {
             let left =
