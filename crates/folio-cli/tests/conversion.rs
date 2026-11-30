@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 const PANDOC_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json");
+const TEMPLATE_JSON: &[u8] =
+    include_bytes!("../../folio-formats/tests/compat/templates/metadata.json");
 
 fn binary() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_folioforge"))
@@ -40,6 +42,81 @@ fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
     let expected: Value = serde_json::from_slice(PANDOC_JSON).unwrap();
     let actual: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn standalone_plain_uses_bundled_template_and_variable_overrides() {
+    let mut child = Command::new(binary())
+        .args(["-f", "json", "-t", "plain", "-s", "-V", "title=Override"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(TEMPLATE_JSON)
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"Override\n\nbody\n");
+}
+
+#[test]
+fn custom_template_uses_data_directory_metadata_and_body_includes() {
+    let data_dir = temp_path("data");
+    let templates = data_dir.join("templates");
+    fs::create_dir_all(&templates).unwrap();
+    fs::write(
+        templates.join("custom.template"),
+        "$lang$|$before-body$|$title$|$body$|$after-body$",
+    )
+    .unwrap();
+    let before = temp_path("before.txt");
+    let after = temp_path("after.txt");
+    fs::write(&before, "before").unwrap();
+    fs::write(&after, "after").unwrap();
+    let mut child = Command::new(binary())
+        .args(["-f", "json", "-t", "plain", "--template", "custom"])
+        .arg("--data-dir")
+        .arg(&data_dir)
+        .args([
+            "-M",
+            "title=Override",
+            "--lang",
+            "fr",
+            "--include-before-body",
+        ])
+        .arg(&before)
+        .arg("--include-after-body")
+        .arg(&after)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(TEMPLATE_JSON)
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"fr|before|Override|body\n|after");
+    fs::remove_file(before).unwrap();
+    fs::remove_file(after).unwrap();
+    fs::remove_dir_all(data_dir).unwrap();
 }
 
 #[test]

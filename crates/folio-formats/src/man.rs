@@ -13,7 +13,7 @@ impl Writer for ManWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
@@ -25,6 +25,10 @@ impl Writer for ManWriter {
             output.pop();
         }
         output.push('\n');
+        let output = options
+            .template
+            .render(document, &output, "man", options.standalone, roff_escape)
+            .map_err(|error| FormatError::new("man", error.to_string()))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("man", format!("failed writing output: {error}")))
     }
@@ -267,7 +271,7 @@ fn inline_text(inlines: &[Inline]) -> String {
     output
 }
 
-fn roff_escape(text: &str) -> String {
+pub(crate) fn roff_escape(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     for (index, ch) in text.chars().enumerate() {
         match ch {

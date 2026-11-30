@@ -18,5 +18,7 @@ pub mod registry;
 pub mod template;
 pub mod writer;
 
+/// Metadata values accepted by templates and the document interchange model.
+pub use folio_core::model::MetaValue;
 /// Per-conversion capability context used by reader and writer adapters.
 pub use folio_core::resource::{ConversionContext, ResourceOptions};

@@ -20,12 +20,19 @@ struct Cli {
     standalone: bool,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
+    template: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
+    metadata: Vec<(String, folio_formats::MetaValue)>,
+    variables: Vec<(String, String)>,
+    include_before_body: Vec<PathBuf>,
+    include_after_body: Vec<PathBuf>,
+    language: Option<String>,
     list: Option<Direction>,
 }
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -V, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -49,6 +56,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         standalone: false,
         wrap: None,
         columns: None,
+        template: None,
+        data_dir: None,
+        metadata: Vec::new(),
+        variables: Vec::new(),
+        include_before_body: Vec::new(),
+        include_after_body: Vec::new(),
+        language: None,
         list: None,
     };
     let mut index = 0;
@@ -60,7 +74,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         } else if !positional_only && (raw == "-h" || raw == "--help") {
             println!("{}", usage());
             std::process::exit(0);
-        } else if !positional_only && (raw == "-V" || raw == "--version") {
+        } else if !positional_only && (raw == "-v" || raw == "--version") {
             println!("folioforge {}", env!("CARGO_PKG_VERSION"));
             std::process::exit(0);
         } else if !positional_only && raw == "--list-input-formats" {
@@ -109,6 +123,54 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
             cli.columns = Some(parse_columns(&arg_value(&args, &mut index, "--columns")?)?);
+        } else if !positional_only && raw == "--template" {
+            if cli
+                .template
+                .replace(PathBuf::from(arg_value(&args, &mut index, "--template")?))
+                .is_some()
+            {
+                return Err("--template may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--data-dir" {
+            if cli
+                .data_dir
+                .replace(PathBuf::from(arg_value(&args, &mut index, "--data-dir")?))
+                .is_some()
+            {
+                return Err("--data-dir may be specified only once".into());
+            }
+        } else if !positional_only && (raw == "-V" || raw == "--variable") {
+            cli.variables.push(parse_variable(&arg_value(
+                &args,
+                &mut index,
+                "--variable",
+            )?)?);
+        } else if !positional_only && (raw == "-M" || raw == "--metadata") {
+            cli.metadata.push(parse_metadata(&arg_value(
+                &args,
+                &mut index,
+                "--metadata",
+            )?)?);
+        } else if !positional_only && (raw == "-B" || raw == "--include-before-body") {
+            cli.include_before_body.push(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--include-before-body",
+            )?));
+        } else if !positional_only && (raw == "-A" || raw == "--include-after-body") {
+            cli.include_after_body.push(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--include-after-body",
+            )?));
+        } else if !positional_only && raw == "--lang" {
+            if cli
+                .language
+                .replace(arg_value(&args, &mut index, "--lang")?)
+                .is_some()
+            {
+                return Err("--lang may be specified only once".into());
+            }
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--output="))
         {
@@ -123,6 +185,32 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--columns="))
         {
             cli.columns = Some(parse_columns(value)?);
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
+        {
+            if cli.template.replace(PathBuf::from(value)).is_some() {
+                return Err("--template may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--data-dir="))
+        {
+            if cli.data_dir.replace(PathBuf::from(value)).is_some() {
+                return Err("--data-dir may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--variable="))
+        {
+            cli.variables.push(parse_variable(value)?);
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--metadata="))
+        {
+            cli.metadata.push(parse_metadata(value)?);
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--lang="))
+        {
+            if cli.language.replace(value.to_owned()).is_some() {
+                return Err("--lang may be specified only once".into());
+            }
         } else if !positional_only && raw.to_string_lossy().starts_with('-') && raw != "-" {
             return Err(format!("unknown option {:?}", raw));
         } else if cli.input.replace(PathBuf::from(raw)).is_some() {
@@ -137,7 +225,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.output.is_some()
             || cli.standalone
             || cli.wrap.is_some()
-            || cli.columns.is_some())
+            || cli.columns.is_some()
+            || cli.template.is_some()
+            || cli.data_dir.is_some()
+            || !cli.metadata.is_empty()
+            || !cli.variables.is_empty()
+            || !cli.include_before_body.is_empty()
+            || !cli.include_after_body.is_empty()
+            || cli.language.is_some())
     {
         return Err("--list-* cannot be combined with a conversion".into());
     }
@@ -161,6 +256,36 @@ fn parse_columns(value: &str) -> Result<usize, String> {
         .ok()
         .filter(|columns| *columns > 0)
         .ok_or_else(|| "--columns must be a positive integer".to_owned())
+}
+
+fn parse_assignment<'a>(
+    value: &'a str,
+    option: &str,
+) -> Result<(&'a str, Option<&'a str>), String> {
+    let (key, value) = value
+        .split_once('=')
+        .map_or((value, None), |(key, value)| (key, Some(value)));
+    if key.is_empty() {
+        return Err(format!("{option} requires a non-empty key"));
+    }
+    Ok((key, value))
+}
+
+fn parse_variable(value: &str) -> Result<(String, String), String> {
+    let (key, value) = parse_assignment(value, "--variable")?;
+    Ok((key.to_owned(), value.unwrap_or_default().to_owned()))
+}
+
+fn parse_metadata(value: &str) -> Result<(String, folio_formats::MetaValue), String> {
+    use folio_formats::MetaValue;
+    let (key, value) = parse_assignment(value, "--metadata")?;
+    let value = match value {
+        None | Some("true") => MetaValue::Bool(true),
+        Some("false") => MetaValue::Bool(false),
+        Some("null" | "~") => MetaValue::String(String::new()),
+        Some(value) => MetaValue::String(value.to_owned()),
+    };
+    Ok((key.to_owned(), value))
 }
 
 fn parse_format_spec(
@@ -361,6 +486,27 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if let Some(columns) = cli.columns {
         to.1.columns = columns;
     }
+    let template_requested = cli.standalone
+        || cli.template.is_some()
+        || cli.data_dir.is_some()
+        || !cli.metadata.is_empty()
+        || !cli.variables.is_empty()
+        || !cli.include_before_body.is_empty()
+        || !cli.include_after_body.is_empty()
+        || cli.language.is_some();
+    if template_requested && !matches!(to.0.as_str(), "plain" | "ansi" | "man") {
+        return Err(format!(
+            "template options are not supported by output format {:?}",
+            to.0
+        ));
+    }
+    to.1.template.template = cli.template;
+    to.1.template.data_dir = cli.data_dir;
+    to.1.template.metadata = cli.metadata;
+    to.1.template.variables = cli.variables;
+    to.1.template.before_body = cli.include_before_body;
+    to.1.template.after_body = cli.include_after_body;
+    to.1.template.language = cli.language;
 
     let input_bytes = read_input(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
@@ -446,6 +592,10 @@ mod tests {
                 "--wrap=preserve",
                 "--columns",
                 "48",
+                "-V",
+                "title=Local",
+                "-M",
+                "draft=true",
                 "-f",
                 "json",
                 "-t",
@@ -458,6 +608,11 @@ mod tests {
         assert!(cli.standalone);
         assert_eq!(cli.wrap, Some(folio_formats::writer::WrapMode::Preserve));
         assert_eq!(cli.columns, Some(48));
+        assert_eq!(cli.variables, [("title".into(), "Local".into())]);
+        assert!(matches!(
+            cli.metadata.as_slice(),
+            [(key, folio_formats::MetaValue::Bool(true))] if key == "draft"
+        ));
         assert!(parse_args(["--wrap=other"].into_iter().map(OsString::from)).is_err());
         assert!(parse_args(["--columns=0"].into_iter().map(OsString::from)).is_err());
     }

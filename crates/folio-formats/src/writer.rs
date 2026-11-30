@@ -304,7 +304,7 @@ pub enum WrapMode {
     Preserve,
 }
 
-fn sanitize_controls(text: &str) -> String {
+pub(crate) fn sanitize_terminal_text(text: &str) -> String {
     text.chars()
         .map(|character| match character {
             '\u{0000}'..='\u{001f}' if !matches!(character, '\n' | '\r' | '\t') => {
@@ -355,7 +355,7 @@ impl WrapWriter {
     }
 
     pub fn text(&mut self, text: &str) {
-        let safe_text = sanitize_controls(text);
+        let safe_text = sanitize_terminal_text(text);
         let text = safe_text.as_str();
         let mut chunk_start = 0;
         for (index, ch) in text.char_indices() {
@@ -409,7 +409,7 @@ impl WrapWriter {
     /// Emit text without wrapping, replacing terminal control bytes with
     /// visible Unicode control pictures.
     pub fn raw_text(&mut self, text: &str) {
-        let safe_text = sanitize_controls(text);
+        let safe_text = sanitize_terminal_text(text);
         self.raw(&safe_text);
     }
 

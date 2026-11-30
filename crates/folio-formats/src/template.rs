@@ -155,6 +155,17 @@ fn lookup_path<'a>(value: &'a TemplateValue, path: &str) -> Option<&'a TemplateV
     Some(current)
 }
 
+fn sanitize_template_value(value: &mut TemplateValue) {
+    match value {
+        TemplateValue::String(text) | TemplateValue::EscapedString(text) => {
+            *text = crate::writer::sanitize_terminal_text(text);
+        }
+        TemplateValue::List(values) => values.iter_mut().for_each(sanitize_template_value),
+        TemplateValue::Map(values) => values.values_mut().for_each(sanitize_template_value),
+        TemplateValue::Null | TemplateValue::Bool(_) => {}
+    }
+}
+
 fn escape_strings(value: TemplateValue) -> TemplateValue {
     match value {
         TemplateValue::String(value) | TemplateValue::EscapedString(value) => {
@@ -783,6 +794,89 @@ impl TemplateResolver {
             requested
         )))
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TemplateOptions {
+    pub template: Option<PathBuf>,
+    pub data_dir: Option<PathBuf>,
+    pub metadata: Vec<(String, MetaValue)>,
+    pub variables: Vec<(String, String)>,
+    pub before_body: Vec<PathBuf>,
+    pub after_body: Vec<PathBuf>,
+    pub language: Option<String>,
+}
+
+impl TemplateOptions {
+    pub fn render(
+        &self,
+        document: &Document,
+        body: &str,
+        format: &str,
+        standalone: bool,
+        escape: impl Fn(&str) -> String,
+    ) -> Result<String, TemplateError> {
+        let template_mode = standalone
+            || self.template.is_some()
+            || !self.before_body.is_empty()
+            || !self.after_body.is_empty();
+        if !template_mode {
+            return Ok(body.to_owned());
+        }
+        let before = read_includes(&self.before_body)?;
+        let after = read_includes(&self.after_body)?;
+        let mut resolver = TemplateResolver::new();
+        if let Some(data_dir) = &self.data_dir {
+            resolver = resolver.user_data_dir(data_dir);
+        }
+        if let Some(data_dirs) = std::env::var_os("PANDOC_DATA_DIRS") {
+            for directory in std::env::split_paths(&data_dirs) {
+                resolver.add_data_dir(directory);
+            }
+        }
+        let fallback = match format {
+            "plain" => include_str!("../templates/plain.template"),
+            "ansi" => include_str!("../templates/ansi.template"),
+            _ if self.template.is_some() => "$body$",
+            _ => {
+                return Err(TemplateError::new(format!(
+                    "standalone output for {format:?} requires an explicit template"
+                )));
+            }
+        };
+        resolver.add_bundled(format, fallback);
+        let source = resolver.resolve(self.template.as_deref(), format, "template")?;
+        let engine = resolver.engine_for(&source, "template")?;
+        let mut context = TemplateContext::from_document(
+            document,
+            body,
+            &before,
+            &after,
+            &self.metadata,
+            &self.variables,
+            self.language.as_deref(),
+        );
+        if matches!(format, "plain" | "ansi") {
+            for (name, value) in &mut context.values {
+                if name != "body" {
+                    sanitize_template_value(value);
+                }
+            }
+        }
+        engine.render(&source, &context, escape)
+    }
+}
+
+fn read_includes(paths: &[PathBuf]) -> Result<String, TemplateError> {
+    paths
+        .iter()
+        .map(|path| {
+            fs::read_to_string(path).map_err(|error| {
+                TemplateError::new(format!("cannot read include {}: {error}", path.display()))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|contents| contents.join("\n"))
 }
 
 fn template_names(requested: &Path, writer_ext: &str) -> Vec<String> {

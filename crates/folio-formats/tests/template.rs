@@ -1,5 +1,7 @@
 use folio_core::model::{Document, Inline, MetaValue};
-use folio_formats::template::{TemplateContext, TemplateEngine, TemplateResolver, TemplateValue};
+use folio_formats::template::{
+    TemplateContext, TemplateEngine, TemplateOptions, TemplateResolver, TemplateValue,
+};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -199,6 +201,66 @@ fn html_and_latex_template_expansions_match_pandoc_314_probes() {
         .unwrap();
     assert_eq!(html, include_str!("compat/templates/metadata.html.out"));
     assert_eq!(latex, include_str!("compat/templates/metadata.tex.out"));
+}
+
+#[test]
+fn template_options_render_bundled_defaults_and_explicit_context_inputs() {
+    let fixture = include_bytes!("compat/templates/metadata.json");
+    let document = folio_formats::json::decode(fixture).unwrap();
+    let bundled = TemplateOptions::default()
+        .render(&document, "Body\n", "plain", true, str::to_owned)
+        .unwrap();
+    assert_eq!(bundled, "Reference\n\nBody\n");
+
+    let directory = temp_dir();
+    let template_path = directory.join("custom.template");
+    let before_path = directory.join("before.txt");
+    let after_path = directory.join("after.txt");
+    fs::write(
+        &template_path,
+        "$lang$|$before-body$|$title$|$body$|$after-body$",
+    )
+    .unwrap();
+    fs::write(&before_path, "before").unwrap();
+    fs::write(&after_path, "after").unwrap();
+    let options = TemplateOptions {
+        template: Some(template_path),
+        metadata: vec![("title".into(), MetaValue::String("<override>".into()))],
+        before_body: vec![before_path],
+        after_body: vec![after_path],
+        language: Some("fr".into()),
+        ..Default::default()
+    };
+    let rendered = options
+        .render(&document, "body", "plain", false, |value| {
+            value.replace('<', "&lt;").replace('>', "&gt;")
+        })
+        .unwrap();
+    assert_eq!(rendered, "fr|before|&lt;override&gt;|body|after");
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn ansi_template_context_sanitizes_user_values_but_preserves_writer_body_controls() {
+    let directory = temp_dir();
+    let template_path = directory.join("ansi.template");
+    fs::write(&template_path, "$title$|$body$").unwrap();
+    let options = TemplateOptions {
+        template: Some(template_path),
+        variables: vec![("title".into(), "unsafe\u{001b}[31m".into())],
+        ..Default::default()
+    };
+    let rendered = options
+        .render(
+            &Document::empty(),
+            "\u{001b}[1mbody\u{001b}[0m",
+            "ansi",
+            false,
+            str::to_owned,
+        )
+        .unwrap();
+    assert_eq!(rendered, "unsafe␛[31m|\u{001b}[1mbody\u{001b}[0m");
+    fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

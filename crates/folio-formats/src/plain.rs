@@ -62,7 +62,12 @@ impl Writer for PlainWriter {
             .map(|blocks| blocks.to_vec())
             .collect();
         renderer.blocks(&document.blocks, 0)?;
-        let output = renderer.finish();
+        let body = renderer.finish();
+        let format = if self.ansi { "ansi" } else { "plain" };
+        let output = options
+            .template
+            .render(document, &body, format, options.standalone, str::to_owned)
+            .map_err(|error| FormatError::new(format, error.to_string()))?;
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new(
                 if self.ansi { "ansi" } else { "plain" },

@@ -36,7 +36,7 @@ pub struct ExtensionOverride {
     pub enabled: bool,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FormatOptions {
     /// Overrides are retained in the order supplied by the user.
     pub extensions: Vec<ExtensionOverride>,
@@ -46,6 +46,8 @@ pub struct FormatOptions {
     pub wrap: crate::writer::WrapMode,
     /// Target terminal width for automatic wrapping.
     pub columns: usize,
+    /// Template, metadata, variable and include inputs for template-capable writers.
+    pub template: crate::template::TemplateOptions,
 }
 impl Default for FormatOptions {
     fn default() -> Self {
@@ -54,6 +56,7 @@ impl Default for FormatOptions {
             standalone: false,
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
+            template: crate::template::TemplateOptions::default(),
         }
     }
 }
