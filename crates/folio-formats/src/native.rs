@@ -109,6 +109,14 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
         rendered.push(match inline {
             Inline::Str(text) => format!("Str {}", quoted(text, false)?),
             Inline::Space => "Space".to_owned(),
+            Inline::Quoted(quote_type, children) => format!(
+                "Quoted {} {}",
+                match quote_type {
+                    folio_core::model::QuoteType::SingleQuote => "SingleQuote",
+                    folio_core::model::QuoteType::DoubleQuote => "DoubleQuote",
+                },
+                format_inlines(children)?
+            ),
             Inline::Emph(children) => format!("Emph {}", format_inlines(children)?),
             Inline::Strong(children) => format!("Strong {}", format_inlines(children)?),
             Inline::Code(attr, text) => {
