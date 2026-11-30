@@ -1,0 +1,11 @@
+h2. {anchor:}Release notes
+Review{_}carefully{_}[the runbook|https://example.test/runbook].
+
+{noformat}
+deploy --safe
+check status{noformat}
+{code:rust}
+let x = 1;
+{code}
+* 
+* Notify operations

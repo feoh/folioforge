@@ -1,0 +1,14 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {"t": "Str", "c": "before"},
+        {"t": "RawInline", "c": ["html", "<b>discard?</b>"]},
+        {"t": "Str", "c": "after"}
+      ]
+    }
+  ]
+}

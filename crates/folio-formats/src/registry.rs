@@ -217,6 +217,33 @@ impl FormatRegistry {
         registry
             .register("man", &[], &[], None, Some(Box::new(crate::man::ManWriter)))
             .expect("built-in format names are unique");
+        registry
+            .register(
+                "dokuwiki",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::dokuwiki::DokuWikiWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "jira",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::jira::JiraWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "xwiki",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::xwiki::XwikiWriter)),
+            )
+            .expect("built-in format names are unique");
         for (name, ansi) in [("plain", false), ("ansi", true)] {
             registry
                 .register(

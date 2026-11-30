@@ -1,0 +1,11 @@
+====== Shift handover ======
+
+Check the **north gate** and [[https://example.org/log|incident log]]
+
+  * Confirm the radio charge.
+  * Leave a note for the //night team//.
+
+<code>
+radio: checked
+keys: returned
+</code>

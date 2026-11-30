@@ -185,7 +185,10 @@ fn list_commands_advertise_only_live_directional_adapters() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"ansi\njson\nman\nplain\n");
+    assert_eq!(
+        output.stdout,
+        b"ansi\ndokuwiki\njira\njson\nman\nplain\nxwiki\n"
+    );
 }
 
 #[test]

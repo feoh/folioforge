@@ -7,6 +7,8 @@ pub const REFERENCE_INPUT_FORMAT_COUNT: usize = 52;
 /// Number of output format names in the pinned Pandoc 3.14 reference inventory.
 pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
 
+pub mod dokuwiki;
+pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.
 pub mod json;
 pub mod man;
@@ -17,6 +19,7 @@ pub mod plain;
 pub mod registry;
 pub mod template;
 pub mod writer;
+pub mod xwiki;
 
 /// Metadata values accepted by templates and the document interchange model.
 pub use folio_core::model::MetaValue;
