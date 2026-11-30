@@ -88,6 +88,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/break-probe.json").as_slice(),
             include_bytes!("compat/native/writer/break-probe.expected").as_slice(),
         ),
+        (
+            include_bytes!("compat/native/writer/math-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/math-probe.expected").as_slice(),
+        ),
     ] {
         assert_eq!(render(input).unwrap().as_bytes(), expected);
     }

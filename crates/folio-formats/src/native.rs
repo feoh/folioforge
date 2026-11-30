@@ -114,6 +114,14 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
             Inline::Space => "Space".to_owned(),
             Inline::SoftBreak => "SoftBreak".to_owned(),
             Inline::LineBreak => "LineBreak".to_owned(),
+            Inline::Math(math_type, text) => format!(
+                "Math {} {}",
+                match math_type {
+                    folio_core::model::MathType::InlineMath => "InlineMath",
+                    folio_core::model::MathType::DisplayMath => "DisplayMath",
+                },
+                quoted(text, false)?
+            ),
             Inline::Quoted(quote_type, children) => format!(
                 "Quoted {} {}",
                 match quote_type {

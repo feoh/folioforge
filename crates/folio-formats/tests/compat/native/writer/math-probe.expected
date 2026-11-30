@@ -1,0 +1,3 @@
+[ Para [ Math InlineMath "x" ]
+, Para [ Math DisplayMath "y" ]
+]
