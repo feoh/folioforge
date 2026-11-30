@@ -334,6 +334,18 @@ fn write_inlines(
                 write_inlines(format, dialect, children, output)?;
                 output.push(marker);
             }
+            Inline::Strikeout(children) | Inline::Underline(children) => {
+                if children.is_empty() {
+                    return Err(unsupported(format, "empty styled span is unsupported"));
+                }
+                output.push_str(if matches!(inline, Inline::Strikeout(_)) {
+                    "[line-through]#"
+                } else {
+                    "[.underline]#"
+                });
+                write_inlines(format, dialect, children, output)?;
+                output.push('#');
+            }
             Inline::Note(blocks) => {
                 let note = simple_note_inlines(blocks).ok_or_else(|| {
                     unsupported(

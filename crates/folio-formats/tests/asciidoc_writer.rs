@@ -46,6 +46,10 @@ const LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-probe.json
 const LIST_MODERN: &str = include_str!("compat/asciidoc/writer/list-asciidoc.expected");
 const LIST_LEGACY: &str = include_str!("compat/asciidoc/writer/list-asciidoc_legacy.expected");
 const LIST_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/list-asciidoctor.expected");
+const STYLE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/style-probe.json");
+const STYLE_MODERN: &str = include_str!("compat/asciidoc/writer/style-asciidoc.expected");
+const STYLE_LEGACY: &str = include_str!("compat/asciidoc/writer/style-asciidoc_legacy.expected");
+const STYLE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/style-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -117,6 +121,20 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_strikeout_and_underline_roles() {
+    let document = json::decode(STYLE_PROBE).expect("valid style fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), STYLE_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        STYLE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        STYLE_ASCIIDOCTOR
     );
 }
 
