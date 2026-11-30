@@ -148,6 +148,18 @@
       "expected_warnings": []
     },
     {
+      "id": "vimdoc-writer-heading-without-tag",
+      "reader": "json",
+      "writer": "vimdoc",
+      "input": "crates/folio-formats/tests/compat/vimdoc/writer/untagged-heading.json",
+      "json_document": "crates/folio-formats/tests/compat/vimdoc/writer/untagged-heading.json",
+      "compare_as": "text",
+      "feature_ids": ["vimdoc-writer", "heading-without-tag", "punctuation"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "man-writer-field-notes",
       "reader": "json",
       "writer": "man",

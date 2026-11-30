@@ -42,16 +42,14 @@ fn write_block(block: &Block, out: &mut String) {
         Block::Plain(inlines) | Block::Para(inlines) => write_inlines(inlines, out),
         Block::Header(level, attr, inlines) => {
             let title = inline_text(inlines);
-            let tag = if attr.identifier.is_empty() {
-                make_tag(&title)
-            } else {
-                attr.identifier.clone()
-            };
+            let tag = attr.identifier.clone();
             let marker = if *level <= 1 { '=' } else { '-' };
             out.push_str(&marker.to_string().repeat(72));
             out.push('\n');
             out.push_str(&title);
-            if !tag.is_empty() {
+            if tag.is_empty() {
+                out.push_str(&" ".repeat(74usize.saturating_sub(title.chars().count())));
+            } else {
                 let gap = 74usize
                     .saturating_sub(title.chars().count())
                     .saturating_sub(tag.chars().count() + 2)
@@ -216,23 +214,6 @@ fn inline_text(inlines: &[Inline]) -> String {
     let mut text = String::new();
     write_inlines(inlines, &mut text);
     text
-}
-
-fn make_tag(title: &str) -> String {
-    let mut tag = String::new();
-    let mut separator = false;
-    for ch in title.chars() {
-        if ch.is_alphanumeric() || ch == '_' {
-            if separator && !tag.is_empty() {
-                tag.push('-');
-            }
-            tag.extend(ch.to_lowercase());
-            separator = false;
-        } else {
-            separator = true;
-        }
-    }
-    tag
 }
 
 fn escape_text(text: &str) -> String {
