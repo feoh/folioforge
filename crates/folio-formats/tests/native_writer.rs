@@ -199,9 +199,26 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
         include_bytes!("compat/native/writer/standalone-title-only-probe.expected")
     );
 
-    let document =
-        folio_formats::json::decode(include_bytes!("compat/native/writer/metadata-probe.json"))
-            .unwrap();
+    let inline_title_document = folio_formats::json::decode(include_bytes!(
+        "compat/native/writer/standalone-inline-title-probe.json"
+    ))
+    .unwrap();
+    let mut standalone_inline_title_output = BufferedOutput::default();
+    NativeWriter
+        .write(
+            &inline_title_document,
+            &standalone_options,
+            &mut context(),
+            &mut standalone_inline_title_output,
+        )
+        .unwrap();
+    assert_eq!(
+        standalone_inline_title_output.main,
+        include_bytes!("compat/native/writer/standalone-inline-title-probe.expected")
+    );
+
+    let unsupported_standalone = br#"{"pandoc-api-version":[1,23,1,2],"meta":{"author":{"t":"MetaString","c":"A"}},"blocks":[]}"#;
+    let document = folio_formats::json::decode(unsupported_standalone).unwrap();
     let mut output = BufferedOutput::default();
     let options = FormatOptions {
         standalone: true,
@@ -211,6 +228,18 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
         .write(&document, &options, &mut context(), &mut output)
         .unwrap_err();
     assert!(error.to_string().contains("standalone native output"));
+
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/native/writer/metadata-probe.json"))
+            .unwrap();
+    let mut output = BufferedOutput::default();
+    NativeWriter
+        .write(&document, &options, &mut context(), &mut output)
+        .unwrap();
+    assert_eq!(
+        output.main,
+        include_bytes!("compat/native/writer/metadata-standalone.expected")
+    );
 
     let ordered_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[1,{"t":"Decimal"},{"t":"Period"}],[[{"t":"Para","c":[{"t":"Str","c":"one"}]}],[{"t":"Para","c":[{"t":"Str","c":"two"}]}]]]}]}"#;
     assert!(

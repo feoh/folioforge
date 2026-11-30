@@ -72,10 +72,16 @@ fn format_standalone(document: &Document) -> Result<String, FormatError> {
             "standalone native output is supported only for an empty document or the pinned title/paragraph shape",
         ));
     }
-    let Some(MetaValue::String(title)) = document.metadata.get("title") else {
-        return Err(unsupported(
-            "standalone native output is supported only for a plain-string title",
-        ));
+    let title = match document.metadata.get("title") {
+        Some(MetaValue::String(title)) => format!("MetaString {}", quoted(title, false)?),
+        Some(MetaValue::Inlines(inlines)) if matches!(inlines.as_slice(), [Inline::Str(_)]) => {
+            format!("MetaInlines {}", format_inlines(inlines)?)
+        }
+        _ => {
+            return Err(unsupported(
+                "standalone native output is supported only for a plain-string or single-string inline title",
+            ));
+        }
     };
     let body = if let Some(block) = document.blocks.first() {
         let Block::Para(inlines) = block else {
@@ -92,10 +98,13 @@ fn format_standalone(document: &Document) -> Result<String, FormatError> {
     } else {
         "[]".to_owned()
     };
-    let title = quoted(title, false)?;
-    let output = format!(
-        "Pandoc\n  Meta {{ unMeta = fromList [ ( \"title\" , MetaString {title} ) ] }}\n  {body}\n"
-    );
+    let output = if title.starts_with("MetaInlines ") {
+        format!(
+            "Pandoc\n  Meta\n    {{ unMeta =\n        fromList [ ( \"title\" , {title} ) ]\n    }}\n  {body}\n"
+        )
+    } else {
+        format!("Pandoc\n  Meta {{ unMeta = fromList [ ( \"title\" , {title} ) ] }}\n  {body}\n")
+    };
     if output.lines().any(|line| line.len() > 80) {
         return Err(unsupported(
             "standalone native output exceeds the verified wrapper layout",
