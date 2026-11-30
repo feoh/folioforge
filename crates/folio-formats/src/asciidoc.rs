@@ -112,6 +112,33 @@ fn write_inlines(
         match inline {
             Inline::Str(text) => write_safe_text(format, text, output)?,
             Inline::Space | Inline::SoftBreak => output.push(' '),
+            Inline::Emph(children) | Inline::Strong(children) => {
+                let marker = if matches!(inline, Inline::Emph(_)) {
+                    '_'
+                } else {
+                    '*'
+                };
+                if children.is_empty() {
+                    return Err(unsupported(format, "empty emphasis is unsupported"));
+                }
+                output.push(marker);
+                write_inlines(format, dialect, children, output)?;
+                output.push(marker);
+            }
+            Inline::Link(attr, label, target)
+                if attr.identifier.is_empty()
+                    && attr.classes.is_empty()
+                    && attr.key_values.is_empty()
+                    && target.title.is_empty()
+                    && safe_link_target(&target.url)
+                    && !label.is_empty()
+                    && !label.iter().any(|item| matches!(item, Inline::Link(..))) =>
+            {
+                output.push_str(&target.url);
+                output.push('[');
+                write_inlines(format, dialect, label, output)?;
+                output.push(']');
+            }
             Inline::Code(attr, text)
                 if attr.identifier.is_empty()
                     && attr.classes.is_empty()
@@ -158,6 +185,14 @@ fn write_safe_text(format: &str, text: &str, output: &mut String) -> Result<(), 
 
 fn safe_text_character(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | ',')
+}
+
+fn safe_link_target(url: &str) -> bool {
+    url.starts_with("https://")
+        && url.len() > "https://".len()
+        && url
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '/' | '.' | '-' | '_' | '~'))
 }
 
 fn code_is_safe(text: &str) -> bool {

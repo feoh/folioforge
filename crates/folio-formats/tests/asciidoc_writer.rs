@@ -8,6 +8,13 @@ const PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/partial-probe.json")
 const MODERN: &str = include_str!("compat/asciidoc/writer/partial-asciidoc.expected");
 const LEGACY: &str = include_str!("compat/asciidoc/writer/partial-asciidoc_legacy.expected");
 const ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/partial-asciidoctor.expected");
+const INLINE_LINK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/inline-link-probe.json");
+const INLINE_LINK_MODERN: &str =
+    include_str!("compat/asciidoc/writer/inline-link-asciidoc.expected");
+const INLINE_LINK_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/inline-link-asciidoc_legacy.expected");
+const INLINE_LINK_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/inline-link-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -38,6 +45,51 @@ fn typed_writers_match_the_pinned_safe_subset_and_preserve_dialect_difference() 
     assert_eq!(render(&AsciidoctorWriter, &document).unwrap(), ASCIIDOCTOR);
     assert_eq!(MODERN, ASCIIDOCTOR);
     assert_ne!(MODERN, LEGACY);
+}
+
+#[test]
+fn typed_writers_match_pinned_emphasis_strong_and_link_output_for_each_dialect() {
+    let document = json::decode(INLINE_LINK_PROBE).expect("valid independent Pandoc JSON fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        INLINE_LINK_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        INLINE_LINK_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        INLINE_LINK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn inline_link_writer_rejects_nonempty_titles_and_unsafe_targets() {
+    let mut document =
+        json::decode(INLINE_LINK_PROBE).expect("valid independent Pandoc JSON fixture");
+    {
+        let Block::Para(inlines) = &mut document.blocks[0] else {
+            panic!("fixture paragraph")
+        };
+        let Some(folio_core::model::Inline::Link(_, _, target)) = inlines.last_mut() else {
+            panic!("fixture link")
+        };
+        target.url = "javascript:alert(1)".to_owned();
+    }
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
+    {
+        let Block::Para(inlines) = &mut document.blocks[0] else {
+            panic!("fixture paragraph")
+        };
+        let Some(folio_core::model::Inline::Link(_, _, target)) = inlines.last_mut() else {
+            panic!("fixture link")
+        };
+        target.url = "https://example.org/path".to_owned();
+        target.title = "unsafe title".to_owned();
+    }
+    assert!(render(&AsciiDocWriter, &document).is_err());
 }
 
 #[test]
