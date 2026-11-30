@@ -4,6 +4,10 @@ use folio_formats::{ConversionContext, ResourceOptions};
 use std::path::PathBuf;
 
 fn render(document: &Document) -> String {
+    render_with_options(document, &FormatOptions::default()).unwrap()
+}
+
+fn render_with_options(document: &Document, options: &FormatOptions) -> Result<String, String> {
     let mut context = ConversionContext::new(ResourceOptions {
         input_base: PathBuf::from("."),
         allowed_roots: Vec::new(),
@@ -14,14 +18,9 @@ fn render(document: &Document) -> String {
     .unwrap();
     let mut output = BufferedOutput::default();
     folio_formats::typst::TypstWriter
-        .write(
-            document,
-            &FormatOptions::default(),
-            &mut context,
-            &mut output,
-        )
-        .unwrap();
-    String::from_utf8(output.main).unwrap()
+        .write(document, options, &mut context, &mut output)
+        .map_err(|error| error.to_string())?;
+    String::from_utf8(output.main).map_err(|error| error.to_string())
 }
 
 #[test]
@@ -32,6 +31,16 @@ fn typst_writer_handles_empty_and_minimal_documents() {
     )
     .unwrap();
     assert_eq!(render(&document), "hello\n");
+}
+
+#[test]
+fn typst_writer_rejects_unimplemented_standalone_output() {
+    let options = FormatOptions {
+        standalone: true,
+        ..FormatOptions::default()
+    };
+    let error = render_with_options(&Document::empty(), &options).unwrap_err();
+    assert!(error.contains("standalone output is unsupported"));
 }
 
 #[test]
@@ -57,6 +66,24 @@ fn typst_writer_matches_the_pinned_link_only_oracle() {
         render(&document),
         include_str!("compat/typst/writer/safe-ordinary.expected.typ")
     );
+}
+
+#[test]
+fn typst_writer_matches_pinned_heading_and_code_oracles() {
+    let cases = [
+        (
+            include_bytes!("compat/typst/writer/heading-only.json").as_slice(),
+            include_str!("compat/typst/writer/heading-only.expected.typ"),
+        ),
+        (
+            include_bytes!("compat/typst/writer/code-only.json").as_slice(),
+            include_str!("compat/typst/writer/code-only.expected.typ"),
+        ),
+    ];
+    for (json, expected) in cases {
+        let document = folio_formats::json::decode(json).unwrap();
+        assert_eq!(render(&document), expected);
+    }
 }
 
 #[test]

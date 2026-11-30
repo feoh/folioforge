@@ -9,10 +9,16 @@ impl Writer for TypstWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if options.standalone {
+            return Err(FormatError::new(
+                "typst",
+                "standalone output is unsupported",
+            ));
+        }
         let mut output = String::new();
         blocks(&document.blocks, &mut output);
         if !output.ends_with('\n') {

@@ -2065,6 +2065,30 @@
       "expected_warnings": []
     },
     {
+      "id": "typst-writer-heading-only",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/heading-only.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/heading-only.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "heading"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "typst-writer-code-only",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/code-only.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/code-only.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "code-block"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "commonmark-writer-ordinary-release-note",
       "reader": "json",
       "writer": "commonmark",
