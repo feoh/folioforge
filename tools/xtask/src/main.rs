@@ -836,7 +836,7 @@ fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&
         .iter()
         .filter(|case| match command {
             "reader" => case.reader == names[0],
-            "writer" => case.writer == names[0],
+            "writer" => case.reader == "json" && case.writer == names[0],
             "pair" => case.reader == names[0] && case.writer == names[1],
             _ => true,
         })

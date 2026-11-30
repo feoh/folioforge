@@ -769,6 +769,18 @@
       "expected_warnings": []
     },
     {
+      "id": "markdown-html-first-native-conversion",
+      "reader": "markdown",
+      "writer": "html",
+      "input": "crates/folio-cli/tests/fixtures/markdown-html-roundtrip.md",
+      "json_document": "crates/folio-cli/tests/fixtures/pandoc-3.14-markdown-html-roundtrip.json",
+      "compare_as": "html",
+      "feature_ids": ["markdown-html-pipeline", "unicode-heading", "nested-list", "link", "code-escaping"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "html-writer-minimal-paragraph",
       "reader": "json",
       "writer": "html",

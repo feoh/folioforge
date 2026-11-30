@@ -296,7 +296,7 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                 vec![],
                 items
                     .iter()
-                    .map(|x| Node::element("li", vec![], blocks(x, notes, html5)))
+                    .map(|item| Node::element("li", vec![], list_item_blocks(item, notes, html5)))
                     .collect(),
             )],
             Block::OrderedList(_, items) => vec![Node::element(
@@ -304,7 +304,7 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                 vec![],
                 items
                     .iter()
-                    .map(|x| Node::element("li", vec![], blocks(x, notes, html5)))
+                    .map(|item| Node::element("li", vec![], list_item_blocks(item, notes, html5)))
                     .collect(),
             )],
             Block::LineBlock(lines) => vec![Node::element(
@@ -362,6 +362,24 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
             Block::Table(t) => vec![table(t, notes, html5)],
         })
         .collect()
+}
+fn list_item_blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
+    let mut nodes = Vec::new();
+    for (index, block) in bs.iter().enumerate() {
+        match block {
+            Block::Plain(content) => {
+                nodes.extend(inline(content, notes, html5));
+                if matches!(
+                    bs.get(index + 1),
+                    Some(Block::BulletList(_) | Block::OrderedList(_, _))
+                ) {
+                    nodes.push(Node::text(" "));
+                }
+            }
+            _ => nodes.extend(blocks(std::slice::from_ref(block), notes, html5)),
+        }
+    }
+    nodes
 }
 fn caption_nodes(c: &Caption, n: &mut Vec<Vec<Block>>, h: bool) -> Vec<Node> {
     match c.long.as_slice() {

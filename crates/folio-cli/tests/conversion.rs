@@ -2,7 +2,7 @@ use serde_json::Value;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
@@ -10,9 +10,34 @@ const PANDOC_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json");
 const TEMPLATE_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/templates/metadata.json");
+const MARKDOWN_HTML_SOURCE: &[u8] = include_bytes!("fixtures/markdown-html-roundtrip.md");
+const MARKDOWN_HTML_ORACLE: &[u8] =
+    include_bytes!("fixtures/pandoc-3.14-markdown-html-roundtrip.json");
+const MARKDOWN_HTML_SOURCE_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/markdown-html-roundtrip.md"
+);
 
 fn binary() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_folioforge"))
+}
+
+fn isolated_command(home: &std::path::Path) -> Command {
+    let mut command = Command::new(binary());
+    command.env_clear().env("HOME", home).env("PATH", "");
+    command
+}
+
+fn run_with_stdin(args: &[&str], input: &[u8], home: &std::path::Path) -> Output {
+    let mut child = isolated_command(home)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    child.wait_with_output().unwrap()
 }
 
 fn temp_path(label: &str) -> PathBuf {
@@ -147,6 +172,101 @@ fn custom_template_uses_data_directory_metadata_and_body_includes() {
     fs::remove_file(before).unwrap();
     fs::remove_file(after).unwrap();
     fs::remove_dir_all(data_dir).unwrap();
+}
+
+#[test]
+fn markdown_json_html_pipeline_matches_direct_file_and_stdin() {
+    let home = temp_path("empty-home");
+    fs::create_dir_all(&home).unwrap();
+    let ast_path = temp_path("markdown-html.json");
+    let chained_path = temp_path("chained.html");
+    let direct_path = temp_path("direct.html");
+
+    let markdown_to_json = isolated_command(&home)
+        .args(["-f", "markdown", "-t", "json"])
+        .arg(MARKDOWN_HTML_SOURCE_PATH)
+        .arg("-o")
+        .arg(&ast_path)
+        .output()
+        .unwrap();
+    assert!(markdown_to_json.status.success());
+    assert!(markdown_to_json.stdout.is_empty());
+    assert!(markdown_to_json.stderr.is_empty());
+    let generated_ast = fs::read(&ast_path).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&generated_ast).unwrap(),
+        serde_json::from_slice::<Value>(MARKDOWN_HTML_ORACLE).unwrap()
+    );
+
+    let json_to_html = isolated_command(&home)
+        .args(["-f", "json", "-t", "html", "-o"])
+        .arg(&chained_path)
+        .arg(&ast_path)
+        .output()
+        .unwrap();
+    assert!(json_to_html.status.success());
+    assert!(json_to_html.stdout.is_empty());
+    assert!(json_to_html.stderr.is_empty());
+
+    let direct_markdown_to_html = isolated_command(&home)
+        .args(["-f", "markdown", "-t", "html", "-o"])
+        .arg(&direct_path)
+        .arg(MARKDOWN_HTML_SOURCE_PATH)
+        .output()
+        .unwrap();
+    assert!(direct_markdown_to_html.status.success());
+    assert!(direct_markdown_to_html.stdout.is_empty());
+    assert!(direct_markdown_to_html.stderr.is_empty());
+
+    let chained_html = fs::read(&chained_path).unwrap();
+    let direct_html = fs::read(&direct_path).unwrap();
+    assert_eq!(direct_html, chained_html);
+    let rendered = String::from_utf8(direct_html.clone()).unwrap();
+    for expected in [
+        "<h1 id=\"café-notes\">Café notes</h1>",
+        "<ul>",
+        "href=\"https://example.org/map\"",
+        "&lt;tag&gt;",
+        "<pre><code>&lt;div&gt;literal &lt; stays code&lt;/div&gt;</code></pre>",
+    ] {
+        assert!(
+            rendered.contains(expected),
+            "HTML output missing {expected:?}"
+        );
+    }
+
+    let markdown_to_json_stdin = run_with_stdin(
+        &["-f", "markdown", "-t", "json", "-"],
+        MARKDOWN_HTML_SOURCE,
+        &home,
+    );
+    assert!(markdown_to_json_stdin.status.success());
+    assert!(markdown_to_json_stdin.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&markdown_to_json_stdin.stdout).unwrap(),
+        serde_json::from_slice::<Value>(MARKDOWN_HTML_ORACLE).unwrap()
+    );
+    let json_to_html_stdin = run_with_stdin(
+        &["-f", "json", "-t", "html", "-"],
+        &markdown_to_json_stdin.stdout,
+        &home,
+    );
+    assert!(json_to_html_stdin.status.success());
+    assert!(json_to_html_stdin.stderr.is_empty());
+    let direct_html_stdin = run_with_stdin(
+        &["-f", "markdown", "-t", "html", "-"],
+        MARKDOWN_HTML_SOURCE,
+        &home,
+    );
+    assert!(direct_html_stdin.status.success());
+    assert!(direct_html_stdin.stderr.is_empty());
+    assert_eq!(json_to_html_stdin.stdout, direct_html_stdin.stdout);
+    assert_eq!(direct_html_stdin.stdout, direct_html);
+
+    fs::remove_file(ast_path).unwrap();
+    fs::remove_file(chained_path).unwrap();
+    fs::remove_file(direct_path).unwrap();
+    fs::remove_dir_all(home).unwrap();
 }
 
 #[test]
