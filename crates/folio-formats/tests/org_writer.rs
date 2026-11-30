@@ -41,6 +41,20 @@ fn org_writer_preserves_headlines_links_source_blocks_tables_and_notes() {
 }
 
 #[test]
+fn org_writer_matches_pandoc_ordinary_document_oracle_and_drops_metadata() {
+    let input = include_bytes!("compat/org/writer/ordinary-metadata.json");
+    let output = write(input);
+    let pandoc = include_str!("compat/org/writer/ordinary-metadata.org");
+
+    assert_eq!(output, pandoc);
+    assert!(output.contains("/careful/ *reading*"));
+    assert!(output.contains("[[https://example.test/catalog][catalog]]"));
+    assert!(!output.contains("Rae"));
+    assert!(!output.contains("2031-04-05"));
+    assert!(!output.contains("hydrology"));
+}
+
+#[test]
 fn org_writer_handles_empty_minimal_and_intentionally_lossy_content() {
     assert_eq!(
         write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),
