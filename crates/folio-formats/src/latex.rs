@@ -14,19 +14,13 @@ impl Writer for LatexWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         validate_table_spans(&document.blocks)?;
+        validate_notes(&document.blocks)?;
         let mut out = String::new();
         if options.standalone {
             out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\begin{document}\n");
         }
         let mut notes = Vec::new();
         blocks(&document.blocks, &mut out, &mut notes, options);
-        for (index, note) in notes.into_iter().enumerate() {
-            out.push_str("\n\\footnotetext[");
-            out.push_str(&(index + 1).to_string());
-            out.push_str("]{");
-            blocks(&note, &mut out, &mut Vec::new(), options);
-            out.push('}');
-        }
         if options.standalone {
             if !out.ends_with('\n') {
                 out.push('\n');
@@ -280,6 +274,104 @@ fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
     Ok(())
 }
 
+fn validate_notes(items: &[Block]) -> Result<(), FormatError> {
+    for block in items {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                validate_note_inlines(inlines)?;
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    validate_note_inlines(line)?;
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => validate_notes(children)?,
+            Block::BulletList(list) | Block::OrderedList(_, list) => {
+                for item in list {
+                    validate_notes(item)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    validate_note_inlines(term)?;
+                    for definition in definitions {
+                        validate_notes(definition)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                validate_notes(&table.caption.long)?;
+                if let Some(caption) = &table.caption.short {
+                    validate_note_inlines(caption)?;
+                }
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        validate_notes(&cell.blocks)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                validate_notes(&caption.long)?;
+                if let Some(caption) = &caption.short {
+                    validate_note_inlines(caption)?;
+                }
+                validate_notes(content)?;
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_note_inlines(items: &[Inline]) -> Result<(), FormatError> {
+    for item in items {
+        match item {
+            Inline::Note(content) => {
+                let [Block::Para(note)] = content.as_slice() else {
+                    return Err(FormatError::new(
+                        "latex",
+                        "notes must contain exactly one plain-text paragraph",
+                    ));
+                };
+                if note
+                    .iter()
+                    .any(|inline| !matches!(inline, Inline::Str(_) | Inline::Space))
+                {
+                    return Err(FormatError::new(
+                        "latex",
+                        "notes must contain exactly one plain-text paragraph",
+                    ));
+                }
+            }
+            Inline::Emph(children)
+            | Inline::Strong(children)
+            | Inline::Underline(children)
+            | Inline::Strikeout(children)
+            | Inline::SmallCaps(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _) => validate_note_inlines(children)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn inlines(
     items: &[Inline],
     out: &mut String,
@@ -357,9 +449,11 @@ fn inlines(
                 }
             }
             Inline::Note(content) => {
-                let i = notes.len() + 1;
-                notes.push(content.clone());
-                out.push_str(&format!("\\footnotemark[{i}]"));
+                out.push_str("\\footnote{");
+                if let [Block::Para(note)] = content.as_slice() {
+                    inlines(note, out, notes, options);
+                }
+                out.push('}');
             }
             Inline::Span(_, xs) => inlines(xs, out, notes, options),
             Inline::Cite(_, xs) => inlines(xs, out, notes, options),
@@ -500,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn notes_emit_both_a_mark_and_text() {
+    fn plain_text_notes_use_inline_footnotes() {
         let mut document = Document::empty();
         document
             .blocks
@@ -508,8 +602,8 @@ mod tests {
                 Inline::Str("note text".into()),
             ])])]));
         let output = write(&document, &FormatOptions::default());
-        assert!(output.contains("\\footnotemark[1]"));
-        assert!(output.contains("\\footnotetext[1]{note text}"));
+        assert!(output.contains("\\footnote{note text}"));
+        assert!(!output.contains("\\footnotetext"));
     }
 
     #[test]

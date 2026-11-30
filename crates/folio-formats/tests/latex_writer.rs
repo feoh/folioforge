@@ -55,6 +55,47 @@ fn latex_writer_matches_the_captioned_tabular_probe() {
 }
 
 #[test]
+fn latex_writer_matches_the_pinned_simple_plain_text_note_probe() {
+    let output = render(
+        include_bytes!("compat/latex/writer/simple-note.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/simple-note.expected.tex")
+    );
+}
+
+#[test]
+fn latex_writer_rejects_unsupported_note_structures() {
+    let mut json: serde_json::Value =
+        serde_json::from_slice(include_bytes!("compat/latex/writer/simple-note.json")).unwrap();
+    *json.pointer_mut("/blocks/0/c/3/c/0/c/0").unwrap() = serde_json::json!({
+        "t": "Strong",
+        "c": [{"t": "Str", "c": "carefully"}]
+    });
+    let document = folio_formats::json::decode(&serde_json::to_vec(&json).unwrap()).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    let error = LatexWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("plain-text paragraph"));
+}
+
+#[test]
 fn latex_writer_rejects_table_cell_spans_instead_of_flattening_them() {
     let mut json: serde_json::Value =
         serde_json::from_slice(include_bytes!("compat/latex/writer/captioned-tabular.json"))
