@@ -84,7 +84,7 @@ fn write_document(
                 [Inline::Math(MathType::DisplayMath, math)] => {
                     write_display_math(format, dialect, math, &mut output)?
                 }
-                _ => write_inlines(format, dialect, inlines, &mut output)?,
+                _ => write_paragraph_inlines(format, dialect, inlines, &mut output)?,
             },
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::HorizontalRule => output.push_str("'''''"),
@@ -107,7 +107,10 @@ fn write_document(
                     && attr.key_values.is_empty()
                     && (attr.identifier.is_empty() || safe_identifier(&attr.identifier)) =>
             {
-                if !attr.identifier.is_empty() {
+                if !attr.identifier.is_empty()
+                    && generated_heading_identifier(inlines).as_deref()
+                        != Some(attr.identifier.as_str())
+                {
                     output.push_str("[[");
                     output.push_str(&attr.identifier);
                     output.push_str("]]\n");
@@ -127,6 +130,65 @@ fn write_document(
     output.push('\n');
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_paragraph_inlines(
+    format: &str,
+    dialect: Dialect,
+    inlines: &[Inline],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    let mut line_width = 0usize;
+    let mut token_start = 0usize;
+    for separator in 0..=inlines.len() {
+        if separator < inlines.len()
+            && !matches!(inlines[separator], Inline::Space | Inline::SoftBreak)
+        {
+            continue;
+        }
+        if token_start < separator {
+            let mut token = String::new();
+            write_inlines(
+                format,
+                dialect,
+                &inlines[token_start..separator],
+                &mut token,
+            )?;
+            let token_width = token.chars().count();
+            if line_width > 0 {
+                if line_width + 1 + token_width > 72 {
+                    output.push('\n');
+                    line_width = 0;
+                } else {
+                    output.push(' ');
+                    line_width += 1;
+                }
+            }
+            output.push_str(&token);
+            line_width += token_width;
+        }
+        token_start = separator.saturating_add(1);
+    }
+    Ok(())
+}
+
+fn generated_heading_identifier(inlines: &[Inline]) -> Option<String> {
+    let [Inline::Str(text)] = inlines else {
+        return None;
+    };
+    let mut identifier = String::new();
+    for character in text.chars() {
+        if character.is_ascii_alphanumeric() {
+            identifier.push(character.to_ascii_lowercase());
+        } else if character.is_whitespace() && !identifier.is_empty() && !identifier.ends_with('-')
+        {
+            identifier.push('-');
+        }
+    }
+    while identifier.ends_with('-') {
+        identifier.pop();
+    }
+    Some(identifier)
 }
 
 fn write_block_quote(
@@ -430,7 +492,7 @@ fn write_table_cell(
                             if character == '|' {
                                 output.push_str("{vbar}");
                             } else {
-                                output.push(character);
+                                write_literal_character(character, output);
                             }
                         }
                     }
@@ -689,12 +751,24 @@ fn write_safe_text(format: &str, text: &str, output: &mut String) -> Result<(), 
             "text contains characters outside the verified subset",
         ));
     }
-    output.push_str(text);
+    for character in text.chars() {
+        write_literal_character(character, output);
+    }
     Ok(())
 }
 
+fn write_literal_character(character: char, output: &mut String) {
+    if matches!(character, '[' | ']' | '*' | '_' | '\\') {
+        output.push_str("++");
+        output.push(character);
+        output.push_str("++");
+    } else {
+        output.push(character);
+    }
+}
+
 fn safe_text_character(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | ',')
+    ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | ',' | ':' | '[' | ']' | '*' | '_' | '\\')
 }
 
 fn safe_link_target(url: &str) -> bool {

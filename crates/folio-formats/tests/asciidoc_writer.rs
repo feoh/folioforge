@@ -5,6 +5,10 @@ use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, 
 use folio_formats::{json, registry::FormatError};
 
 const PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/partial-probe.json");
+const INDEPENDENT_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/independent-probe.json");
+const INDEPENDENT_MODERN: &str = include_str!("compat/asciidoc/writer/asciidoc.expected");
+const INDEPENDENT_LEGACY: &str = include_str!("compat/asciidoc/writer/asciidoc_legacy.expected");
+const INDEPENDENT_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/asciidoctor.expected");
 const MODERN: &str = include_str!("compat/asciidoc/writer/partial-asciidoc.expected");
 const LEGACY: &str = include_str!("compat/asciidoc/writer/partial-asciidoc_legacy.expected");
 const ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/partial-asciidoctor.expected");
@@ -167,6 +171,23 @@ fn typed_writers_match_the_pinned_safe_subset_and_preserve_dialect_difference() 
     assert_eq!(render(&AsciidoctorWriter, &document).unwrap(), ASCIIDOCTOR);
     assert_eq!(MODERN, ASCIIDOCTOR);
     assert_ne!(MODERN, LEGACY);
+}
+
+#[test]
+fn typed_writers_match_the_independent_required_probe_in_all_dialects() {
+    let document = json::decode(INDEPENDENT_PROBE).expect("valid independent Pandoc JSON fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        INDEPENDENT_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        INDEPENDENT_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        INDEPENDENT_ASCIIDOCTOR
+    );
 }
 
 #[test]
@@ -615,13 +636,15 @@ fn typed_writers_reject_constructs_outside_the_verified_subset() {
     assert!(render(&AsciiDocWriter, &document).is_err());
 
     document.blocks = vec![Block::Para(vec![folio_core::model::Inline::Str(
-        "unsafe *markup*".to_owned(),
+        "literal *markup*".to_owned(),
     )])];
-    assert!(
-        render(&AsciiDocLegacyWriter, &document)
-            .unwrap_err()
-            .message
-            .contains("characters outside the verified subset")
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        "literal ++*++markup++*++\n"
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        "literal ++*++markup++*++\n"
     );
 
     document.blocks = vec![Block::Para(vec![folio_core::model::Inline::Note(vec![

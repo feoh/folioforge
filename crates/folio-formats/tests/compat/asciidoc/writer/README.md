@@ -1,6 +1,6 @@
 # AsciiDoc writer conformance probe
 
-`independent-probe.json` is an independently authored Pandoc 1.23.1.2 JSON AST fixture created specifically for Folioforge (CC0-1.0, authored by Folioforge contributors, 2026-11-30). It is not a Folioforge-reader round trip and contains no copied Pandoc/AsciiDoc sample. It covers source-language code-block attributes, AsciiDoc-sensitive literal characters, a heading identifier and internal cross-reference, a substitution-sensitive code span, a table, and a footnote. The footnote is included as a potentially lossy construct, not a claim of adapter support.
+`independent-probe.json` is an independently authored Pandoc 1.23.1.2 JSON AST fixture created specifically for Folioforge (CC0-1.0, authored by Folioforge contributors, 2026-11-30). It is not a Folioforge-reader round trip and contains no copied Pandoc/AsciiDoc sample. It covers source-language code-block attributes, AsciiDoc-sensitive literal characters, a heading identifier and internal cross-reference, a substitution-sensitive code span, a table, and a plain-text footnote. The complete independently authored probe is now output-tested against all three writer candidates.
 
 Reference files were obtained from the checksum-pinned official Pandoc 3.14 Linux amd64 executable at `/tmp/folioforge-pandoc314/pandoc-3.14/bin/pandoc`, verified with `--version` as `pandoc 3.14`. Reproduce each exact writer comparison from the repository root with:
 
