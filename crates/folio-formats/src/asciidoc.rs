@@ -758,17 +758,37 @@ fn write_safe_text(format: &str, text: &str, output: &mut String) -> Result<(), 
 }
 
 fn write_literal_character(character: char, output: &mut String) {
-    if matches!(character, '[' | ']' | '*' | '_' | '\\') {
+    if matches!(character, '[' | ']' | '*' | '_' | '\\' | '#') {
         output.push_str("++");
         output.push(character);
         output.push_str("++");
+    } else if character == '+' {
+        output.push_str("{plus}");
     } else {
         output.push(character);
     }
 }
 
 fn safe_text_character(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | ',' | ':' | '[' | ']' | '*' | '_' | '\\')
+    ch.is_ascii_alphanumeric()
+        || matches!(
+            ch,
+            ' ' | '.'
+                | ','
+                | ':'
+                | '['
+                | ']'
+                | '*'
+                | '_'
+                | '\\'
+                | '#'
+                | '+'
+                | '&'
+                | ';'
+                | '~'
+                | '^'
+                | '/'
+        )
 }
 
 fn safe_link_target(url: &str) -> bool {

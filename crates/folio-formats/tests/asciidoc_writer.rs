@@ -133,6 +133,14 @@ const LONG_CAPTION_TABLE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/long-caption-table-asciidoc_legacy.expected");
 const LONG_CAPTION_TABLE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/long-caption-table-asciidoctor.expected");
+const LITERAL_PUNCTUATION_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/literal-punctuation-probe.json");
+const LITERAL_PUNCTUATION_MODERN: &str =
+    include_str!("compat/asciidoc/writer/literal-punctuation-asciidoc.expected");
+const LITERAL_PUNCTUATION_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/literal-punctuation-asciidoc_legacy.expected");
+const LITERAL_PUNCTUATION_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/literal-punctuation-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -187,6 +195,24 @@ fn typed_writers_match_the_independent_required_probe_in_all_dialects() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         INDEPENDENT_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_literal_punctuation_substitutions() {
+    let document =
+        json::decode(LITERAL_PUNCTUATION_PROBE).expect("valid literal punctuation fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        LITERAL_PUNCTUATION_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        LITERAL_PUNCTUATION_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        LITERAL_PUNCTUATION_ASCIIDOCTOR
     );
 }
 

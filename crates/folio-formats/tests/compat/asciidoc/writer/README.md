@@ -36,6 +36,8 @@ The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asc
 
 `style-probe.json` is an independently authored CC0-1.0 AST covering emphasis, strong, strikeout, and underline; its three snapshots record Pandoc's standard AsciiDoc delimiters and roles. The partial writers support those modeled styles in the safe inline subset.
 
+`literal-punctuation-probe.json` is an independently authored CC0-1.0 paragraph with hash, plus, ampersand, tilde, caret, and slash substitutions. Its pinned snapshots show `++#++` for a literal hash and `{plus}` for plus; tilde, caret, slash, and the tested entity text are emitted literally.
+
 `quote-probe.json` is an independently authored CC0-1.0 AST with one quoted paragraph. The snapshots record Pandoc's `____` delimited block output. The partial writers accept only exactly one plain paragraph in a quote; nested or multi-block quotes are rejected.
 
 `horizontal-rule-probe.json` is an independently authored CC0-1.0 AST containing only a horizontal rule. The three snapshots record Pandoc's five-apostrophe thematic-break marker.
