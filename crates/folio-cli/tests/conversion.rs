@@ -106,7 +106,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"json\n");
+    assert_eq!(output.stdout, b"json\nman\n");
 }
 
 #[test]

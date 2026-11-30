@@ -195,6 +195,9 @@ impl FormatRegistry {
                 Some(Box::new(JsonAdapter)),
             )
             .expect("built-in format names are unique");
+        registry
+            .register("man", &[], &[], None, Some(Box::new(crate::man::ManWriter)))
+            .expect("built-in format names are unique");
         for name in [
             "markdown",
             "markdown_strict",

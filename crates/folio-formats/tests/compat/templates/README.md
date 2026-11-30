@@ -1,0 +1,3 @@
+# Template expansion probes
+
+`metadata.json`, `metadata.html`, and `metadata.tex` are independently authored minimal probes for metadata lookup, list iteration/separators, literal `$$`, and body insertion. `metadata.html.out` and `metadata.tex.out` are byte-exact outputs from the checksum-pinned Pandoc 3.14 executable using `-f json -t html` / `-t latex` and the corresponding custom `--template` file. They do not copy or derive from Pandoc's bundled default templates. This repository has not bundled any Pandoc template assets; future format defaults must be independently authored or have their provenance/license recorded before reuse.

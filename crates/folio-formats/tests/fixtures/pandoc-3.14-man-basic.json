@@ -1,0 +1,14 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {
+    "title": {"t": "MetaInlines", "c": [{"t": "Str", "c": "sample"}]},
+    "section": {"t": "MetaString", "c": "1"},
+    "date": {"t": "MetaString", "c": "2026-11-30"}
+  },
+  "blocks": [
+    {"t": "Header", "c": [1, ["name", [], []], [{"t": "Str", "c": "NAME"}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "sample"}, {"t": "Space"}, {"t": "Str", "c": "-"}, {"t": "Space"}, {"t": "Emph", "c": [{"t": "Str", "c": "example"}]}, {"t": "Space"}, {"t": "Str", "c": "text."}]},
+    {"t": "BulletList", "c": [[{"t": "Plain", "c": [{"t": "Str", "c": "first"}]}], [{"t": "Plain", "c": [{"t": "Code", "c": [["", [], []], "second"]}]}]]},
+    {"t": "CodeBlock", "c": [["", [], []], ".unsafe"]}
+  ]
+}

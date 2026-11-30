@@ -98,6 +98,18 @@
       "candidate_exit": 2,
       "expected_errors": ["unterminated flow sequence"],
       "expected_warnings": []
+    },
+    {
+      "id": "man-writer-basic-document",
+      "reader": "json",
+      "writer": "man",
+      "input": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+      "json_document": "crates/folio-formats/tests/fixtures/pandoc-3.14-man-basic.json",
+      "compare_as": "text",
+      "feature_ids": ["man-writer", "man-page-metadata", "roff-escaping", "basic-blocks", "inline-formatting"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }

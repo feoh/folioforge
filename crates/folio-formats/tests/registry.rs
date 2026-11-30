@@ -17,9 +17,10 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "markdown_strict",
         ]
     );
-    assert_eq!(registry.names(Direction::Output), ["json"]);
+    assert_eq!(registry.names(Direction::Output), ["json", "man"]);
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
+    assert!(registry.writer("man").is_ok());
     assert!(registry.reader("markdown").is_ok());
     assert!(registry.reader("markdown_github").is_ok());
     assert!(registry.reader("gfm").is_err());

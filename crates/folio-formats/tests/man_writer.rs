@@ -1,0 +1,57 @@
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::{ConversionContext, ResourceOptions};
+use std::path::PathBuf;
+
+fn new_context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn man_writer_formats_content_and_escapes_request_injection() {
+    let fixture = include_bytes!("fixtures/pandoc-3.14-man-basic.json");
+    let document = folio_formats::json::decode(fixture).unwrap();
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let text = String::from_utf8(output.main).unwrap();
+    assert!(text.starts_with(".SH NAME\n"));
+    assert!(text.contains("\\f[I]example\\f[R]"));
+    assert!(text.contains(".IP \\(bu 2\n"));
+    assert!(text.contains("\\f[CR]second\\f[R]"));
+    assert!(text.contains(".EX\n\\&.unsafe\n.EE\n"));
+}
+
+#[test]
+fn man_writer_emits_a_newline_for_empty_documents() {
+    let registry = FormatRegistry::builtins();
+    let mut context = new_context();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("man")
+        .unwrap()
+        .write(
+            &folio_core::model::Document::empty(),
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(output.main, b"\n");
+}
