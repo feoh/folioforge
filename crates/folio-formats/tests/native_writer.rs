@@ -251,6 +251,24 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
         include_bytes!("compat/native/writer/standalone-inline-title-probe.expected")
     );
 
+    let inline_title_only_document = folio_formats::json::decode(include_bytes!(
+        "compat/native/writer/standalone-inline-title-only-probe.json"
+    ))
+    .unwrap();
+    let mut standalone_inline_title_only_output = BufferedOutput::default();
+    NativeWriter
+        .write(
+            &inline_title_only_document,
+            &standalone_options,
+            &mut context(),
+            &mut standalone_inline_title_only_output,
+        )
+        .unwrap();
+    assert_eq!(
+        standalone_inline_title_only_output.main,
+        include_bytes!("compat/native/writer/standalone-inline-title-only-probe.expected")
+    );
+
     let unsupported_standalone = br#"{"pandoc-api-version":[1,23,1,2],"meta":{"author":{"t":"MetaString","c":"A"}},"blocks":[]}"#;
     let document = folio_formats::json::decode(unsupported_standalone).unwrap();
     let mut output = BufferedOutput::default();
