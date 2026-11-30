@@ -21,8 +21,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - name: Verify lockfile
-        run: cargo generate-lockfile --offline --locked
+      - name: Fetch dependencies and verify lockfile
+        run: cargo fetch --locked
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Build (offline)
