@@ -350,18 +350,10 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     }
     let header = &table.head.rows[0];
     if !attr_is_empty(&header.attr)
-        || header.cells.len() != table.columns.len()
+        || !simple_table_row(&header.cells, table.columns.len())
         || !table.bodies[0].body_rows.iter().all(|row| {
-            attr_is_empty(&row.attr)
-                && row.cells.len() == table.columns.len()
-                && row.cells.iter().all(|cell| {
-                    cell.row_span == 1 && cell.column_span == 1 && attr_is_empty(&cell.attr)
-                })
+            attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
         })
-        || header
-            .cells
-            .iter()
-            .any(|cell| cell.row_span != 1 || cell.column_span != 1 || !attr_is_empty(&cell.attr))
     {
         return Err(unsupported(
             format,
@@ -453,6 +445,17 @@ fn format_percent(value: f64) -> String {
     value.round().to_string()
 }
 
+fn simple_table_row(cells: &[folio_core::model::Cell], columns: usize) -> bool {
+    let mut occupied_columns = 0usize;
+    for cell in cells {
+        if cell.row_span != 1 || cell.column_span < 1 || !attr_is_empty(&cell.attr) {
+            return false;
+        }
+        occupied_columns = occupied_columns.saturating_add(cell.column_span as usize);
+    }
+    occupied_columns == columns
+}
+
 fn write_table_row(
     format: &str,
     cells: &[folio_core::model::Cell],
@@ -461,6 +464,9 @@ fn write_table_row(
     for (index, cell) in cells.iter().enumerate() {
         if index > 0 {
             output.push(' ');
+        }
+        if cell.column_span > 1 {
+            output.push_str(&format!("{}+", cell.column_span));
         }
         output.push_str(match cell.alignment {
             Alignment::Default => "",

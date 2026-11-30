@@ -38,6 +38,8 @@ const TABLE_PIPE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoc_legacy.expected");
 const TABLE_PIPE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoctor.expected");
+const COLSPAN_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/colspan-probe.json");
+const COLSPAN_EXPECTED: &str = include_str!("compat/asciidoc/writer/colspan-asciidoc.expected");
 const NOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/note-probe.json");
 const NOTE_MODERN: &str = include_str!("compat/asciidoc/writer/note-asciidoc.expected");
 const NOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/note-asciidoc_legacy.expected");
@@ -502,6 +504,39 @@ fn typed_writers_match_supported_default_two_column_tables() {
         render(&AsciidoctorWriter, &document).unwrap(),
         TWO_COLUMN_TABLE_ASCIIDOCTOR
     );
+}
+
+#[test]
+fn typed_writers_match_horizontal_table_column_spans() {
+    let document = json::decode(COLSPAN_PROBE).expect("valid column-span table fixture");
+    for writer in [
+        &AsciiDocWriter as &dyn Writer,
+        &AsciiDocLegacyWriter as &dyn Writer,
+        &AsciidoctorWriter as &dyn Writer,
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), COLSPAN_EXPECTED);
+    }
+}
+
+#[test]
+fn typed_writers_reject_row_spans_and_unfilled_table_rows() {
+    let mut document = json::decode(COLSPAN_PROBE).expect("valid column-span table fixture");
+    {
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture table")
+        };
+        table.bodies[0].body_rows[0].cells[0].row_span = 2;
+    }
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
+    {
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture table")
+        };
+        table.bodies[0].body_rows[0].cells[0].row_span = 1;
+        table.bodies[0].body_rows[0].cells[0].column_span = 1;
+    }
+    assert!(render(&AsciiDocWriter, &document).is_err());
 }
 
 #[test]
