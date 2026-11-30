@@ -112,6 +112,8 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
         rendered.push(match inline {
             Inline::Str(text) => format!("Str {}", quoted(text, false)?),
             Inline::Space => "Space".to_owned(),
+            Inline::SoftBreak => "SoftBreak".to_owned(),
+            Inline::LineBreak => "LineBreak".to_owned(),
             Inline::Quoted(quote_type, children) => format!(
                 "Quoted {} {}",
                 match quote_type {

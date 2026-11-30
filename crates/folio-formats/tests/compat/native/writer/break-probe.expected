@@ -1,0 +1,3 @@
+[ Para [ Str "a" , SoftBreak , Str "b" ]
+, Para [ Str "c" , LineBreak , Str "d" ]
+]
