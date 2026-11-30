@@ -1,0 +1,5 @@
+[ Para [ Str "before" ]
+, OrderedList
+    ( 1 , Decimal , Period ) [ [ Para [ Str "x" ] ] ]
+, Para [ Str "after" ]
+]

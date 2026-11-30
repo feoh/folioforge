@@ -4,7 +4,9 @@
 //! pinned Pandoc 3.14 oracle. Root block-list wrapping is supported when every
 //! item fits on one line; other pretty-printer layouts fail explicitly.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Attr, Block, Document, Inline};
+use folio_core::model::{
+    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+};
 use folio_core::resource::ConversionContext;
 
 const RIBBON_WIDTH: usize = 60;
@@ -37,9 +39,9 @@ impl Writer for NativeWriter {
         let output = if compact.len() <= RIBBON_WIDTH {
             format!("{compact}\n")
         } else {
-            if blocks.iter().any(|block| block.len() + 2 > RIBBON_WIDTH) {
+            if blocks.iter().any(|block| !fits_root_layout(block)) {
                 return Err(unsupported(
-                    "a wrapped block-list item exceeds the verified one-line layout",
+                    "a wrapped block-list item exceeds the verified layout",
                 ));
             }
             let mut output = String::from("[ ");
@@ -79,6 +81,7 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
                 .collect::<Result<Vec<_>, _>>()?;
             format!("BulletList {}", format_list(&items))
         }
+        Block::OrderedList(attributes, items) => format_ordered_list(attributes, items)?,
         Block::CodeBlock(attr, code) => {
             format!("CodeBlock {} {}", format_attr(attr)?, quoted(code, true)?)
         }
@@ -101,9 +104,77 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
             ));
         }
     };
-    if rendered.len() > RIBBON_WIDTH {
+    if rendered.contains('\n') {
+        if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
+            return Err(unsupported(
+                "block constructor exceeds the verified multiline pretty-print layout",
+            ));
+        }
+    } else if rendered.len() > RIBBON_WIDTH {
         return Err(unsupported(
             "block constructor exceeds the verified one-line pretty-print layout",
+        ));
+    }
+    Ok(rendered)
+}
+
+fn fits_root_layout(block: &str) -> bool {
+    block.lines().all(|line| line.len() + 2 <= RIBBON_WIDTH)
+}
+
+fn format_ordered_list(
+    attributes: &ListAttributes,
+    items: &[Vec<Block>],
+) -> Result<String, FormatError> {
+    if attributes.start != 1
+        || attributes.style != ListNumberStyle::Decimal
+        || attributes.delimiter != ListNumberDelimiter::Period
+        || items.len() != 1
+        || items[0].len() != 1
+    {
+        return Err(unsupported(
+            "ordered lists are supported only for the pinned decimal-period single-paragraph shape",
+        ));
+    }
+    let Block::Para(inlines) = &items[0][0] else {
+        return Err(unsupported(
+            "ordered-list items support a single plain-text paragraph only",
+        ));
+    };
+    if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
+        return Err(unsupported(
+            "ordered-list items support a single plain-text paragraph only",
+        ));
+    }
+    let item = format_block(&items[0][0])?;
+    if item.contains('\n') {
+        return Err(unsupported(
+            "multiline blocks inside ordered lists are outside the verified layout subset",
+        ));
+    }
+    let style = match attributes.style {
+        ListNumberStyle::DefaultStyle => "DefaultStyle",
+        ListNumberStyle::Example => "Example",
+        ListNumberStyle::Decimal => "Decimal",
+        ListNumberStyle::LowerRoman => "LowerRoman",
+        ListNumberStyle::UpperRoman => "UpperRoman",
+        ListNumberStyle::LowerAlpha => "LowerAlpha",
+        ListNumberStyle::UpperAlpha => "UpperAlpha",
+    };
+    let delimiter = match attributes.delimiter {
+        ListNumberDelimiter::DefaultDelim => "DefaultDelim",
+        ListNumberDelimiter::Period => "Period",
+        ListNumberDelimiter::OneParen => "OneParen",
+        ListNumberDelimiter::TwoParens => "TwoParens",
+    };
+    let rendered = format!(
+        "OrderedList\n    ( {} , {style} , {delimiter} ) {}",
+        attributes.start,
+        format_list(&[format_list(&[item])])
+    );
+    if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
+        return Err(unsupported(
+            "ordered list exceeds the verified multiline pretty-print layout",
         ));
     }
     Ok(rendered)
@@ -114,6 +185,11 @@ fn format_block_list(blocks: &[Block]) -> Result<String, FormatError> {
         .iter()
         .map(format_block)
         .collect::<Result<Vec<_>, _>>()?;
+    if blocks.iter().any(|block| block.contains('\n')) {
+        return Err(unsupported(
+            "multiline constructors nested in block lists are outside the verified layout subset",
+        ));
+    }
     let rendered = format_list(&blocks);
     if rendered.len() > RIBBON_WIDTH {
         return Err(unsupported(
