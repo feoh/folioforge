@@ -30,7 +30,7 @@ impl Writer for TypstWriter {
         if output.contains(TABLE_UNSUPPORTED) {
             return Err(FormatError::new(
                 "typst",
-                "table shape requires unsupported attributes, widths, spans, cell alignments, or multiple footer rows",
+                "table shape requires unsupported attributes, widths, row spans, cell alignments, or multiple footer rows",
             ));
         }
         if !output.ends_with('\n') {
@@ -229,7 +229,11 @@ fn write_table_cells(cells: &[folio_core::model::Cell], out: &mut String) {
         if index > 0 {
             out.push_str(", ");
         }
-        out.push('[');
+        if cell.column_span > 1 {
+            out.push_str(&format!("table.cell(colspan: {})[", cell.column_span));
+        } else {
+            out.push('[');
+        }
         blocks(&cell.blocks, out);
         if cell
             .blocks
@@ -250,66 +254,72 @@ fn table_shape_is_supported(table: &Table) -> bool {
         attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
     };
     let columns = table.columns.len();
+    let column_alignments = column_alignments(table);
     if !empty_attr(&table.attr)
         || !empty_attr(&table.head.attr)
         || !empty_attr(&table.foot.attr)
         || table.foot.rows.len() > 1
         || table.columns.iter().any(|column| column.width.is_some())
-        || table
-            .head
-            .rows
-            .iter()
-            .any(|row| !empty_attr(&row.attr) || !simple_cells(&row.cells, columns))
+        || table.head.rows.iter().any(|row| {
+            !empty_attr(&row.attr) || !cells_fit_columns(&row.cells, &column_alignments, columns)
+        })
         || table.bodies.iter().any(|body| {
             !empty_attr(&body.attr)
                 || body
                     .intermediate_head
                     .iter()
                     .chain(&body.body_rows)
-                    .any(|row| !empty_attr(&row.attr) || !simple_cells(&row.cells, columns))
+                    .any(|row| {
+                        !empty_attr(&row.attr)
+                            || !cells_fit_columns(&row.cells, &column_alignments, columns)
+                    })
         })
-        || table
-            .foot
-            .rows
-            .iter()
-            .any(|row| !empty_attr(&row.attr) || !simple_cells(&row.cells, columns))
+        || table.foot.rows.iter().any(|row| {
+            !empty_attr(&row.attr) || !cells_fit_columns(&row.cells, &column_alignments, columns)
+        })
     {
         return false;
     }
+    true
+}
 
-    let column_alignments = table
+fn column_alignments(table: &Table) -> Vec<folio_core::model::Alignment> {
+    table
         .columns
         .iter()
         .map(|column| column.alignment)
-        .collect::<Vec<_>>();
-    table
-        .head
-        .rows
-        .iter()
-        .chain(
-            table
-                .bodies
-                .iter()
-                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-        )
-        .chain(&table.foot.rows)
-        .flat_map(|row| &row.cells)
-        .zip(column_alignments.iter().cycle())
-        .all(|(cell, column_alignment)| {
-            cell.alignment == folio_core::model::Alignment::Default
-                || cell.alignment == *column_alignment
-        })
+        .collect()
 }
 
-fn simple_cells(cells: &[folio_core::model::Cell], columns: usize) -> bool {
-    cells.len() == columns
-        && cells.iter().all(|cell| {
-            cell.attr.identifier.is_empty()
-                && cell.attr.classes.is_empty()
-                && cell.attr.key_values.is_empty()
-                && cell.row_span == 1
-                && cell.column_span == 1
-        })
+fn cells_fit_columns(
+    cells: &[folio_core::model::Cell],
+    column_alignments: &[folio_core::model::Alignment],
+    columns: usize,
+) -> bool {
+    let mut column = 0usize;
+    for cell in cells {
+        if !cell.attr.identifier.is_empty()
+            || !cell.attr.classes.is_empty()
+            || !cell.attr.key_values.is_empty()
+            || cell.row_span != 1
+            || cell.column_span < 1
+        {
+            return false;
+        }
+        let end = column.saturating_add(cell.column_span as usize);
+        if end > columns {
+            return false;
+        }
+        let covered = &column_alignments[column..end];
+        if covered.iter().any(|alignment| *alignment != covered[0])
+            || (cell.alignment != folio_core::model::Alignment::Default
+                && covered.iter().any(|alignment| *alignment != cell.alignment))
+        {
+            return false;
+        }
+        column = end;
+    }
+    column == columns
 }
 
 const NOTE_UNSUPPORTED: &str = "\u{0}unsupported-typst-note\u{0}";

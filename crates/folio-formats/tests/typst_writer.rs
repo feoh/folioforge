@@ -109,7 +109,18 @@ fn typst_writer_matches_pinned_table_sections_and_footer() {
 }
 
 #[test]
-fn typst_writer_rejects_unimplemented_table_spans() {
+fn typst_writer_matches_pinned_horizontal_column_span_output() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/table-colspan.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/table-colspan.expected.typ")
+    );
+}
+
+#[test]
+fn typst_writer_rejects_unimplemented_row_spans() {
     let json = include_str!("compat/typst/writer/table-sections.json").replace(
         "{\"t\":\"AlignDefault\"},1,1,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"Key\"}]}]]",
         "{\"t\":\"AlignDefault\"},2,1,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"Key\"}]}]]",
