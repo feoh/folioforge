@@ -337,11 +337,21 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
         || !table.caption.long.is_empty()
         || values.iter().flatten().any(|cell| cell.len() > 1);
     let mut widths = vec![1; columns];
-    for row in &values {
-        for (index, cell) in row.iter().enumerate() {
+    for (row_index, row) in values.iter().enumerate() {
+        let mut column = 0;
+        for (cell_index, cell) in row.iter().enumerate() {
+            let span = rows[row_index].cells[cell_index].column_span as usize;
             for line in cell {
-                widths[index] = widths[index].max(line.width());
+                if span == 1 {
+                    widths[column] = widths[column].max(line.width());
+                } else {
+                    let per_column = line.width().div_ceil(span);
+                    for width in &mut widths[column..column + span] {
+                        *width = (*width).max(per_column);
+                    }
+                }
             }
+            column += span;
         }
     }
     if grid {

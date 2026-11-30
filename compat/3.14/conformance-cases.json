@@ -600,6 +600,18 @@
       "expected_warnings": []
     },
     {
+      "id": "rst-writer-column-span-widths",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/column-span-widths.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/column-span-widths.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "grid-table", "column-spans", "span-aware-column-widths"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "texinfo-writer-independent-probe",
       "reader": "json",
       "writer": "texinfo",

@@ -89,6 +89,15 @@ fn rst_writer_renders_horizontal_column_spans_in_grid_tables() {
 }
 
 #[test]
+fn rst_writer_measures_cells_after_a_span_in_their_actual_column() {
+    let output = write(include_bytes!("compat/rst/writer/column-span-widths.json"));
+    assert_eq!(
+        output,
+        include_str!("compat/rst/writer/column-span-widths.rst")
+    );
+}
+
+#[test]
 fn rst_writer_rejects_column_spans_when_the_table_is_not_a_grid() {
     let mut json: serde_json::Value = serde_json::from_slice(include_bytes!(
         "compat/rst/writer/horizontal-column-span.json"
