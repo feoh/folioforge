@@ -1,0 +1,174 @@
+//! Deliberately narrow AsciiDoc writers for independently verified safe syntax.
+//!
+//! These adapters are not registered: they reject document constructs and text
+//! outside the checked subset rather than silently emitting lossy output.
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use folio_core::model::{Block, Document, Inline};
+use folio_core::resource::ConversionContext;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AsciiDocWriter;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AsciiDocLegacyWriter;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AsciidoctorWriter;
+
+#[derive(Clone, Copy)]
+enum Dialect {
+    Modern,
+    Legacy,
+}
+
+impl Writer for AsciiDocWriter {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        write_document("asciidoc", Dialect::Modern, document, options, sink)
+    }
+}
+
+impl Writer for AsciiDocLegacyWriter {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        write_document("asciidoc_legacy", Dialect::Legacy, document, options, sink)
+    }
+}
+
+impl Writer for AsciidoctorWriter {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        _context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        write_document("asciidoctor", Dialect::Modern, document, options, sink)
+    }
+}
+
+fn write_document(
+    format: &str,
+    dialect: Dialect,
+    document: &Document,
+    options: &FormatOptions,
+    sink: &mut dyn ArtifactSink,
+) -> Result<(), FormatError> {
+    if options.standalone || !options.extensions.is_empty() {
+        return Err(unsupported(
+            format,
+            "standalone output and extension overrides are unsupported",
+        ));
+    }
+    let mut output = String::new();
+    for (index, block) in document.blocks.iter().enumerate() {
+        if index > 0 {
+            output.push_str("\n\n");
+        }
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                write_inlines(format, dialect, inlines, &mut output)?;
+            }
+            Block::Header(level, attr, inlines)
+                if (1..=6).contains(level)
+                    && attr.identifier.is_empty()
+                    && attr.classes.is_empty()
+                    && attr.key_values.is_empty() =>
+            {
+                output.push_str(&"=".repeat(*level as usize + 1));
+                output.push(' ');
+                write_inlines(format, dialect, inlines, &mut output)?;
+            }
+            _ => {
+                return Err(unsupported(
+                    format,
+                    "only plain paragraphs and un-attributed level 1-6 headings are supported",
+                ));
+            }
+        }
+    }
+    output.push('\n');
+    sink.write_main(output.as_bytes())
+        .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_inlines(
+    format: &str,
+    dialect: Dialect,
+    inlines: &[Inline],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => write_safe_text(format, text, output)?,
+            Inline::Space | Inline::SoftBreak => output.push(' '),
+            Inline::Code(attr, text)
+                if attr.identifier.is_empty()
+                    && attr.classes.is_empty()
+                    && attr.key_values.is_empty()
+                    && code_is_safe(text) =>
+            {
+                output.push('`');
+                for ch in text.chars() {
+                    if matches!(ch, '[' | ']') {
+                        if matches!(dialect, Dialect::Modern) {
+                            output.push_str("++");
+                        }
+                        output.push(ch);
+                        if matches!(dialect, Dialect::Modern) {
+                            output.push_str("++");
+                        }
+                    } else {
+                        output.push(ch);
+                    }
+                }
+                output.push('`');
+            }
+            _ => {
+                return Err(unsupported(
+                    format,
+                    "unsupported inline or unsafe literal text",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_safe_text(format: &str, text: &str, output: &mut String) -> Result<(), FormatError> {
+    if !text.chars().all(safe_text_character) {
+        return Err(unsupported(
+            format,
+            "text contains characters outside the verified subset",
+        ));
+    }
+    output.push_str(text);
+    Ok(())
+}
+
+fn safe_text_character(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | ',')
+}
+
+fn code_is_safe(text: &str) -> bool {
+    !text.is_empty()
+        && !text.contains('`')
+        && !text.contains('\n')
+        && text
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | ',' | '[' | ']'))
+}
+
+fn unsupported(format: &str, reason: &str) -> FormatError {
+    FormatError::new(format, reason)
+}

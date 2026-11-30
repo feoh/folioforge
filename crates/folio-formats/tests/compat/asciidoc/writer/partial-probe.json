@@ -1,0 +1,8 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t":"Header","c":[2,["",[],[]],[{"t":"Str","c":"A heading"}] ]},
+    {"t":"Para","c":[{"t":"Str","c":"A safe paragraph with "},{"t":"Code","c":[["",[],[]],"bracket[code]value"]},{"t":"Str","c":"."}]}
+  ]
+}

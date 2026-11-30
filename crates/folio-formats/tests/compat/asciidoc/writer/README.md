@@ -11,3 +11,7 @@ Reference files were obtained from the checksum-pinned official Pandoc 3.14 Linu
 ```
 
 The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asciidoctor.expected` respectively. `asciidoctor` prints a deprecation warning to stderr and otherwise matches modern `asciidoc`. The code-span feature demonstrates the observed modern/legacy difference: modern writers protect brackets inside monospace content with `++` passthrough delimiters; legacy does not. The reference executable is test infrastructure only and is never invoked by normal Folioforge conversions.
+
+## Typed partial-writer probe
+
+`partial-probe.json` is a separate, independently authored CC0-1.0 probe covering only un-attributed level-2 headings, safe alphanumeric paragraph text and a code span containing square brackets. `partial-asciidoc.expected`, `partial-asciidoc_legacy.expected`, and `partial-asciidoctor.expected` record stdout from the same checksum-pinned executable (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`). The outputs establish that modern `asciidoc` and `asciidoctor` use `++[++`/`++]++` passthrough delimiters inside the monospace span while legacy writes the brackets directly. They provide evidence only for that restricted typed subset, not for tables, attributes, links, arbitrary text escaping, standalone output, or other AST constructors.
