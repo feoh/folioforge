@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
 const STRUCTURAL_NORMALIZER: &str = r#"
-import html.parser, json, sys, zipfile, xml.parsers.expat as expat
+import html.parser, json, re, sys, zipfile, xml.parsers.expat as expat
 kind, filename = sys.argv[1:]
 data = open(filename, 'rb').read()
 def xml_events(payload):
@@ -34,14 +34,27 @@ def xml_events(payload):
 if kind == 'html':
     class Parser(html.parser.HTMLParser):
         void={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
+        flow={'html','head','body','blockquote','div','section','ul','ol','li','dl','table','thead','tbody','tfoot','tr','figure'}
         def __init__(self):
-            super().__init__(convert_charrefs=True); self.nodes=[]
-        def handle_starttag(self, tag, attrs): self.nodes.append(['start', tag, sorted(attrs)])
+            super().__init__(convert_charrefs=True); self.nodes=[]; self.stack=[]
+        def handle_starttag(self, tag, attrs):
+            self.nodes.append(['start', tag, sorted(attrs)])
+            if tag not in self.void: self.stack.append(tag)
         def handle_startendtag(self, tag, attrs):
             self.nodes.append(['start', tag, sorted(attrs)])
             if tag not in self.void: self.nodes.append(['end', tag])
-        def handle_endtag(self, tag): self.nodes.append(['end', tag])
-        def handle_data(self, text): self.nodes.append(['text', text])
+        def handle_endtag(self, tag):
+            self.nodes.append(['end', tag])
+            for index in range(len(self.stack) - 1, -1, -1):
+                if self.stack[index] == tag:
+                    del self.stack[index:]
+                    break
+        def handle_data(self, text):
+            if any(tag in {'pre','code','textarea','script','style'} for tag in self.stack):
+                self.nodes.append(['text', text]); return
+            collapsed=re.sub(r'[ \t\r\n\f]+', ' ', text)
+            if not collapsed.strip() and (not self.stack or self.stack[-1] in self.flow): return
+            self.nodes.append(['text', collapsed])
         def handle_comment(self, text): self.nodes.append(['comment', text])
         def handle_decl(self, text): self.nodes.append(['decl', text])
         def handle_pi(self, text): self.nodes.append(['pi', text])
@@ -989,6 +1002,39 @@ mod tests {
                 b"<p>deleted</p>",
                 &scratch,
                 "html-text",
+                &config
+            )
+            .is_err()
+        );
+        assert!(
+            compare(
+                "html",
+                b"<p>one</p>\n<p>two</p>",
+                b"<p>one</p><p>two</p>",
+                &scratch,
+                "html-flow-whitespace",
+                &config
+            )
+            .is_ok()
+        );
+        assert!(
+            compare(
+                "html",
+                b"<body><p>one </p><p>two</p></body>",
+                b"<body><p>one</p><p>two</p></body>",
+                &scratch,
+                "html-phrasing-whitespace",
+                &config
+            )
+            .is_err()
+        );
+        assert!(
+            compare(
+                "html",
+                b"<pre><code>a  b</code></pre>",
+                b"<pre><code>a b</code></pre>",
+                &scratch,
+                "html-preformatted-whitespace",
                 &config
             )
             .is_err()

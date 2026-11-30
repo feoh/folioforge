@@ -87,7 +87,7 @@ fn html_tree_serialization_escapes_attributes_preserves_code_and_links_notes() {
 #[test]
 fn html4_and_html5_figures_tables_and_empty_input() {
     let doc = Document::empty();
-    assert_eq!(render("html5", &doc, false), "");
+    assert_eq!(render("html5", &doc, false), "\n");
     let mut d = Document::empty();
     d.blocks.push(Block::Figure(
         Attr::empty(),
@@ -99,9 +99,35 @@ fn html4_and_html5_figures_tables_and_empty_input() {
     ));
     assert!(
         render("html5", &d, false)
-            .contains("<figure><p>body</p><figcaption><p>Caption</p></figcaption></figure>")
+            .contains("<figure><p>body</p><figcaption>Caption</figcaption></figure>")
     );
-    assert!(render("html4", &d, false).contains("class=\"figure\""));
+    assert!(render("html4", &d, false).contains("class=\"float\""));
+}
+
+#[test]
+fn html_writer_preserves_semantics_in_the_field_notes_fixture() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/html/writer/field-notes.json")).unwrap();
+    let actual = render("html5", &document, false);
+    let oracle = include_str!("compat/html/writer/field-notes.html");
+    for expected in [
+        "<h1",
+        "A morning survey",
+        "<em>three herons</em>",
+        "href=\"https://example.org/observatory\"",
+        "<blockquote>",
+        "<table>",
+        "Species",
+        "<section id=\"footnotes\"",
+        "class=\"footnote-back\"",
+        "The count excludes birds heard but not seen.",
+    ] {
+        assert!(actual.contains(expected), "candidate missing {expected:?}");
+        assert!(
+            oracle.contains(expected),
+            "Pandoc oracle missing {expected:?}"
+        );
+    }
 }
 
 #[test]

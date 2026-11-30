@@ -494,18 +494,21 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || !cli.include_before_body.is_empty()
         || !cli.include_after_body.is_empty()
         || cli.language.is_some();
-    let xwiki_standalone = to.0 == "xwiki"
-        && cli.standalone
-        && cli.template.is_none()
+    let no_custom_template_inputs = cli.template.is_none()
         && cli.data_dir.is_none()
         && cli.metadata.is_empty()
         && cli.variables.is_empty()
         && cli.include_before_body.is_empty()
         && cli.include_after_body.is_empty()
         && cli.language.is_none();
+    let xwiki_standalone = to.0 == "xwiki" && cli.standalone && no_custom_template_inputs;
+    let html_standalone = matches!(to.0.as_str(), "html" | "html4" | "html5")
+        && cli.standalone
+        && no_custom_template_inputs;
     if template_requested
         && !matches!(to.0.as_str(), "plain" | "ansi" | "man" | "texinfo")
         && !xwiki_standalone
+        && !html_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",

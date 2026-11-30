@@ -69,6 +69,34 @@ fn standalone_plain_uses_bundled_template_and_metadata_overrides() {
 }
 
 #[test]
+fn standalone_html_accepts_its_native_shell_and_title_metadata() {
+    let mut child = Command::new(binary())
+        .args(["-f", "json", "-t", "html5", "--standalone"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(TEMPLATE_JSON)
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let html = String::from_utf8(output.stdout).unwrap();
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("<title>Reference</title>"));
+    assert!(html.contains("<body><p>body</p>"));
+    assert!(html.ends_with("</body></html>"));
+}
+
+#[test]
 fn custom_template_uses_data_directory_metadata_and_body_includes() {
     let data_dir = temp_path("data");
     let templates = data_dir.join("templates");

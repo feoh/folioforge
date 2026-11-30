@@ -1,7 +1,7 @@
 //! Native HTML 4/5 writers. The serializer builds an element tree before emitting markup.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Document, Inline, MathType, QuoteType, Table,
+    Alignment, Attr, Block, Caption, Document, Inline, MathType, MetaValue, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -36,7 +36,7 @@ impl Node {
             void: true,
         }
     }
-    fn serialize(&self, out: &mut String, html5: bool) {
+    fn serialize(&self, out: &mut String, _html5: bool) {
         match self {
             Self::Text(s) => text_escape(s, out),
             Self::Raw(s) => out.push_str(s),
@@ -55,15 +55,19 @@ impl Node {
                     attr_escape(value, out);
                     out.push('"');
                 }
-                out.push('>');
-                if !void {
+                if *void {
+                    out.push_str(" />");
+                    if matches!(*name, "br" | "hr") {
+                        out.push('\n');
+                    }
+                } else {
+                    out.push('>');
                     for child in children {
-                        child.serialize(out, html5);
+                        child.serialize(out, _html5);
                     }
                     out.push_str("</");
                     out.push_str(name);
                     out.push('>');
-                } else if !html5 && matches!(*name, "br" | "hr" | "img") { /* HTML 4 empty elements are still valid without XML slash. */
                 }
             }
         }
@@ -215,6 +219,19 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
 fn wrap(name: &'static str, children: Vec<Node>) -> Vec<Node> {
     vec![Node::element(name, vec![], children)]
 }
+fn metadata_plain(value: &MetaValue) -> String {
+    match value {
+        MetaValue::String(value) => value.clone(),
+        MetaValue::Inlines(inlines) => inline_plain(inlines),
+        MetaValue::List(values) => values
+            .iter()
+            .map(metadata_plain)
+            .collect::<Vec<_>>()
+            .join(", "),
+        MetaValue::Bool(value) => value.to_string(),
+        MetaValue::Map(_) | MetaValue::Blocks(_) => String::new(),
+    }
+}
 fn inline_plain(v: &[Inline]) -> String {
     let mut s = String::new();
     for i in v {
@@ -325,7 +342,7 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                         if html5 {
                             vec![]
                         } else {
-                            vec![("class".into(), "figure-caption".into())]
+                            vec![("class".into(), "figcaption".into())]
                         },
                         caption_nodes(caption, notes, html5),
                     ));
@@ -336,7 +353,7 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                         attrs(a)
                     } else {
                         let mut at = attrs(a);
-                        at.push(("class".into(), "figure".into()));
+                        at.push(("class".into(), "float".into()));
                         at
                     },
                     children,
@@ -347,10 +364,10 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
         .collect()
 }
 fn caption_nodes(c: &Caption, n: &mut Vec<Vec<Block>>, h: bool) -> Vec<Node> {
-    if !c.long.is_empty() {
-        blocks(&c.long, n, h)
-    } else {
-        inline(c.short.as_deref().unwrap_or(&[]), n, h)
+    match c.long.as_slice() {
+        [Block::Plain(content)] | [Block::Para(content)] => inline(content, n, h),
+        [] => inline(c.short.as_deref().unwrap_or(&[]), n, h),
+        _ => blocks(&c.long, n, h),
     }
 }
 fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
@@ -364,7 +381,7 @@ fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
     }
     let mut head = Vec::new();
     for r in &t.head.rows {
-        head.push(row(r, true, n, h));
+        head.push(row(r, true, n, h, &t.columns));
     }
     if !head.is_empty() {
         children.push(Node::element("thead", vec![], head));
@@ -372,7 +389,7 @@ fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
     let mut body = Vec::new();
     for b in &t.bodies {
         for r in b.intermediate_head.iter().chain(&b.body_rows) {
-            body.push(row(r, false, n, h));
+            body.push(row(r, false, n, h, &t.columns));
         }
     }
     if !body.is_empty() {
@@ -382,18 +399,29 @@ fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
         children.push(Node::element(
             "tfoot",
             vec![],
-            t.foot.rows.iter().map(|r| row(r, false, n, h)).collect(),
+            t.foot
+                .rows
+                .iter()
+                .map(|r| row(r, false, n, h, &t.columns))
+                .collect(),
         ));
     }
     Node::element("table", attrs(&t.attr), children)
 }
-fn row(r: &folio_core::model::Row, header: bool, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
+fn row(
+    r: &folio_core::model::Row,
+    header: bool,
+    n: &mut Vec<Vec<Block>>,
+    h: bool,
+    columns: &[folio_core::model::ColumnSpec],
+) -> Node {
     Node::element(
         "tr",
         attrs(&r.attr),
         r.cells
             .iter()
-            .map(|c| {
+            .enumerate()
+            .map(|(index, c)| {
                 let tag = if header { "th" } else { "td" };
                 let mut a = attrs(&c.attr);
                 if c.row_span > 1 {
@@ -402,7 +430,12 @@ fn row(r: &folio_core::model::Row, header: bool, n: &mut Vec<Vec<Block>>, h: boo
                 if c.column_span > 1 {
                     a.push(("colspan".into(), c.column_span.to_string()));
                 }
-                let align = match c.alignment {
+                let alignment = columns
+                    .get(index)
+                    .map(|column| column.alignment)
+                    .filter(|alignment| *alignment != Alignment::Default)
+                    .unwrap_or(c.alignment);
+                let align = match alignment {
                     Alignment::Default => None,
                     Alignment::Left => Some("left"),
                     Alignment::Right => Some("right"),
@@ -412,7 +445,7 @@ fn row(r: &folio_core::model::Row, header: bool, n: &mut Vec<Vec<Block>>, h: boo
                     a.push((
                         if h { "style".into() } else { "align".into() },
                         if h {
-                            format!("text-align:{x}")
+                            format!("text-align: {x};")
                         } else {
                             x.into()
                         },
@@ -493,12 +526,25 @@ impl Writer for HtmlWriter {
                 "</ol></div>"
             });
         }
-        if !root.is_empty() {
+        if !root.is_empty() || !options.standalone {
             root.push('\n');
         }
         let mut out = String::new();
         if options.standalone {
-            out.push_str(if html5{"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title></title></head><body>"}else{"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" /><title></title></head><body>"});
+            let title = doc
+                .metadata
+                .get("title")
+                .map(metadata_plain)
+                .unwrap_or_default();
+            if html5 {
+                out.push_str("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>");
+                text_escape(&title, &mut out);
+                out.push_str("</title></head><body>");
+            } else {
+                out.push_str("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" /><title>");
+                text_escape(&title, &mut out);
+                out.push_str("</title></head><body>");
+            }
         }
         out.push_str(&root);
         if options.standalone {
