@@ -1,0 +1,27 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t":"Header","c":[1,["section",[],[]],[{"t":"Str","c":"Section"}]]},
+    {"t":"Para","c":[{"t":"Str","c":"Escapes: [brackets], *stars*, _underscores_, and \\slash."},{"t":"Space"},{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"back to section"}],["#section",""]]},{"t":"Space"},{"t":"Code","c":[["",[],[]],"code[with]brackets"]}]},
+    {"t":"CodeBlock","c":[["",["rust"],[]],"fn answer() { 42 }\n"]},
+    {"t":"Table","c":[
+      ["",[],[]], [null,[]],
+      [[{"t":"AlignDefault"},{"t":"ColWidthDefault"}]],
+      [["",[],[]], [
+        [["",[],[]], [
+          [["",[],[]], {"t":"AlignDefault"}, 1, 1, [{"t":"Plain","c":[{"t":"Str","c":"Name"}]}]]
+        ]]
+      ]],
+      [[["",[],[]], 0, [], [
+        [["",[],[]], [
+          [["",[],[]], {"t":"AlignDefault"}, 1, 1, [
+            {"t":"Para","c":[{"t":"Str","c":"alpha"}]}
+          ]]
+        ]]
+      ]]],
+      [["",[],[]], []]
+    ]},
+    {"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"This note has no AsciiDoc representation in the adapter."}]}]}]}
+  ]
+}

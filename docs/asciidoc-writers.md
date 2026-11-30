@@ -1,0 +1,7 @@
+# AsciiDoc writer compatibility status
+
+Folioforge does not currently register output adapters for `asciidoc`, `asciidoc_legacy`, or `asciidoctor`; no AsciiDoc reader is registered either. A basic native adapter was compared with the pinned Pandoc 3.14 output and did not conform, so it was removed rather than advertised. Normal conversions do not invoke Pandoc or an AsciiDoc processor.
+
+The independently authored probe is `crates/folio-formats/tests/compat/asciidoc/writer/independent-probe.json` (CC0-1.0; provenance and reproduction commands are documented in that fixture directory). It exercises source-language code-block attributes, substitution-sensitive escaped content, a heading identifier and cross-reference, a table, and a footnote. The exact pinned Pandoc 3.14 outputs are stored beside it. The code-span probe demonstrates a real modern/legacy difference: modern `asciidoc` and its deprecated `asciidoctor` synonym protect `[`/`]` inside the monospace span using passthrough delimiters, while `asciidoc_legacy` leaves the brackets unprotected. All other fixture features are independently visible in each output; their presence is not a claim that Folioforge supports them.
+
+No include resolution is implemented or claimed. The probe and expected files are oracle evidence only, not a conformance claim for an active writer. Adapters should remain unregistered until a future independently tested implementation matches the supported Pandoc 3.14 probe scope.

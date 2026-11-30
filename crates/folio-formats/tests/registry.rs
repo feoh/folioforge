@@ -59,6 +59,10 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     );
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
+    for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
+        assert!(registry.writer(name).is_err());
+        assert!(registry.reader(name).is_err());
+    }
     assert!(registry.writer("csljson").is_ok());
     assert!(registry.reader("csljson").is_err());
     assert!(registry.writer("ipynb").is_ok());

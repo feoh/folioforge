@@ -1,0 +1,17 @@
+== Section
+
+Escapes: ++[++brackets++]++, ++*++stars++*++, ++_++underscores++_++, and ++\++slash.
+link:#section[back to section] `code++[++with++]++brackets`
+
+[source,rust]
+----
+fn answer() { 42 }
+----
+
+[cols="",options="header",]
+|===
+|Name
+|alpha
+|===
+
+footnote:[This note has no AsciiDoc representation in the adapter.]
