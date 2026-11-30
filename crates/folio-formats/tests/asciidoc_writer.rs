@@ -43,6 +43,9 @@ const COLSPAN_EXPECTED: &str = include_str!("compat/asciidoc/writer/colspan-asci
 const TABLE_FOOTER_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/table-footer-probe.json");
 const TABLE_FOOTER_EXPECTED: &str =
     include_str!("compat/asciidoc/writer/table-footer-asciidoc.expected");
+const HTTPS_IMAGE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/https-image-probe.json");
+const HTTPS_IMAGE_EXPECTED: &str =
+    include_str!("compat/asciidoc/writer/https-image-asciidoc.expected");
 const NOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/note-probe.json");
 const NOTE_MODERN: &str = include_str!("compat/asciidoc/writer/note-asciidoc.expected");
 const NOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/note-asciidoc_legacy.expected");
@@ -607,6 +610,29 @@ fn code_block_writer_rejects_injected_delimiters_and_attributes() {
         attr.identifier = "injected-id".to_owned();
     }
     assert!(render(&AsciiDocWriter, &document).is_err());
+}
+
+#[test]
+fn typed_writers_match_restricted_https_image_output() {
+    let document = json::decode(HTTPS_IMAGE_PROBE).expect("valid HTTPS image fixture");
+    for writer in [
+        &AsciiDocWriter as &dyn Writer,
+        &AsciiDocLegacyWriter as &dyn Writer,
+        &AsciidoctorWriter as &dyn Writer,
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), HTTPS_IMAGE_EXPECTED);
+    }
+
+    let mut unsafe_document = document;
+    let Block::Para(inlines) = &mut unsafe_document.blocks[0] else {
+        panic!("fixture image paragraph")
+    };
+    let [Inline::Str(_), Inline::Space, Inline::Image(_, _, target)] = inlines.as_mut_slice()
+    else {
+        panic!("fixture image")
+    };
+    target.url = "file:///etc/passwd".to_owned();
+    assert!(render(&AsciiDocWriter, &unsafe_document).is_err());
 }
 
 #[test]

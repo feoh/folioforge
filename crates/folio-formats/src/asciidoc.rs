@@ -695,6 +695,18 @@ fn write_inlines(
                 write_inlines(format, dialect, note, output)?;
                 output.push(']');
             }
+            Inline::Image(attr, alt, target)
+                if attr_is_empty(attr)
+                    && target.title.is_empty()
+                    && safe_image_target(&target.url)
+                    && !alt.is_empty() =>
+            {
+                output.push_str("image:");
+                output.push_str(&target.url);
+                output.push('[');
+                write_inlines(format, dialect, alt, output)?;
+                output.push(']');
+            }
             Inline::Link(attr, label, target)
                 if attr.identifier.is_empty()
                     && attr.classes.is_empty()
@@ -808,12 +820,19 @@ fn safe_text_character(ch: char) -> bool {
 }
 
 fn safe_link_target(url: &str) -> bool {
-    safe_internal_target(url)
-        || (url.starts_with("https://")
-            && url.len() > "https://".len()
-            && url.chars().all(|ch| {
-                ch.is_ascii_alphanumeric() || matches!(ch, ':' | '/' | '.' | '-' | '_' | '~')
-            }))
+    safe_internal_target(url) || safe_https_url(url)
+}
+
+fn safe_image_target(url: &str) -> bool {
+    safe_https_url(url)
+}
+
+fn safe_https_url(url: &str) -> bool {
+    url.starts_with("https://")
+        && url.len() > "https://".len()
+        && url
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '/' | '.' | '-' | '_' | '~'))
 }
 
 fn safe_internal_target(url: &str) -> bool {
