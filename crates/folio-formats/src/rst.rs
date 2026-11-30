@@ -198,6 +198,21 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
             }
         }
     }
+    if grid {
+        for (index, column) in table.columns.iter().enumerate() {
+            if let Some(proportion) = column.width {
+                // Pandoc's default reStructuredText line width is 72 columns;
+                // three columns of that allocation are consumed by grid-cell borders/padding.
+                let normalized = if proportion.is_finite() {
+                    proportion.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let proportional_width = ((normalized * 72.0 - 3.0).floor() as usize).clamp(1, 69);
+                widths[index] = widths[index].max(proportional_width);
+            }
+        }
+    }
     if !table.caption.long.is_empty() || table.caption.short.is_some() {
         for width in &mut widths {
             *width = (*width).max(5);

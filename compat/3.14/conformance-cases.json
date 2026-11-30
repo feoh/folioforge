@@ -527,6 +527,18 @@
       "expected_warnings": []
     },
     {
+      "id": "rst-writer-proportional-columns",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/proportional-columns.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/proportional-columns.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "grid-table", "proportional-column-widths"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "texinfo-writer-independent-probe",
       "reader": "json",
       "writer": "texinfo",

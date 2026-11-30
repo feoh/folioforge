@@ -60,6 +60,10 @@ fn rst_writer_matches_pandoc_multiline_table_shapes() {
             "pandoc-3.14-markdown-nested-multiline-table.json",
             "- table\n\n  +---+---+\n  | A | B |\n  +===+===+\n  | a | b |\n  +---+---+\n",
         ),
+        (
+            "../compat/rst/writer/proportional-columns.json",
+            "+------------------------------------------+--------------------+------+\n| Topic                                    | Value              | Unit |\n+==========================================+====================+======+\n| Alpha                                    | 42                 | kg   |\n+------------------------------------------+--------------------+------+\n",
+        ),
     ];
     for (fixture, expected) in cases {
         let output = write(
@@ -71,6 +75,18 @@ fn rst_writer_matches_pandoc_multiline_table_shapes() {
         );
         assert_eq!(output, expected, "{fixture}");
     }
+}
+
+#[test]
+fn rst_writer_bounds_untrusted_proportional_column_widths() {
+    let fixture = include_str!("compat/rst/writer/proportional-columns.json");
+    let input = fixture.replace("0.6", "1e300");
+    let output = write(input.as_bytes());
+    assert!(
+        output.len() < 1_000,
+        "unbounded table output: {} bytes",
+        output.len()
+    );
 }
 
 #[test]
