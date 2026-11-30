@@ -5,7 +5,7 @@
 //! item fits on one line; other pretty-printer layouts fail explicitly.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MetaValue,
 };
 use folio_core::resource::ConversionContext;
 
@@ -22,16 +22,11 @@ impl Writer for NativeWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         if options.standalone {
-            if document.metadata.is_empty() && document.blocks.is_empty() {
-                sink.write_main(b"Pandoc Meta { unMeta = fromList [] } []\n")
-                    .map_err(|error| {
-                        FormatError::new("native", format!("failed writing output: {error}"))
-                    })?;
-                return Ok(());
-            }
-            return Err(unsupported(
-                "standalone native output with metadata or blocks is outside the verified subset",
-            ));
+            let output = format_standalone(document)?;
+            sink.write_main(output.as_bytes()).map_err(|error| {
+                FormatError::new("native", format!("failed writing output: {error}"))
+            })?;
+            return Ok(());
         }
         let mut blocks = Vec::with_capacity(document.blocks.len());
         for block in &document.blocks {
@@ -66,6 +61,43 @@ impl Writer for NativeWriter {
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("native", format!("failed writing output: {error}")))
     }
+}
+
+fn format_standalone(document: &Document) -> Result<String, FormatError> {
+    if document.metadata.is_empty() && document.blocks.is_empty() {
+        return Ok("Pandoc Meta { unMeta = fromList [] } []\n".to_owned());
+    }
+    if document.metadata.len() != 1 || document.blocks.len() != 1 {
+        return Err(unsupported(
+            "standalone native output is supported only for an empty document or the pinned title/paragraph shape",
+        ));
+    }
+    let Some(MetaValue::String(title)) = document.metadata.get("title") else {
+        return Err(unsupported(
+            "standalone native output is supported only for a plain-string title",
+        ));
+    };
+    let Block::Para(inlines) = &document.blocks[0] else {
+        return Err(unsupported(
+            "standalone native output supports one plain-text paragraph only",
+        ));
+    };
+    if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
+        return Err(unsupported(
+            "standalone native output supports one plain-text paragraph only",
+        ));
+    }
+    let title = quoted(title, false)?;
+    let body = format_list(&[format_block(&document.blocks[0])?]);
+    let output = format!(
+        "Pandoc\n  Meta {{ unMeta = fromList [ ( \"title\" , MetaString {title} ) ] }}\n  {body}\n"
+    );
+    if output.lines().any(|line| line.len() > 80) {
+        return Err(unsupported(
+            "standalone native output exceeds the verified wrapper layout",
+        ));
+    }
+    Ok(output)
 }
 
 fn format_block(block: &Block) -> Result<String, FormatError> {
