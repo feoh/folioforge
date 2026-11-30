@@ -219,6 +219,12 @@ fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
     for block in blocks {
         match block {
             Block::Table(table) => {
+                if table.columns.is_empty() {
+                    return Err(FormatError::new(
+                        "latex",
+                        "tables without declared columns are unsupported",
+                    ));
+                }
                 let rows = table
                     .head
                     .rows
@@ -230,14 +236,22 @@ fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
                             .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
                     )
                     .chain(table.foot.rows.iter());
-                for cell in rows.flat_map(|row| &row.cells) {
-                    if cell.row_span != 1 || cell.column_span != 1 {
+                for row in rows {
+                    if row.cells.len() != table.columns.len() {
                         return Err(FormatError::new(
                             "latex",
-                            "table cell row/column spans are unsupported",
+                            "table rows whose cell count differs from declared columns are unsupported",
                         ));
                     }
-                    validate_table_spans(&cell.blocks)?;
+                    for cell in &row.cells {
+                        if cell.row_span != 1 || cell.column_span != 1 {
+                            return Err(FormatError::new(
+                                "latex",
+                                "table cell row/column spans are unsupported",
+                            ));
+                        }
+                        validate_table_spans(&cell.blocks)?;
+                    }
                 }
                 validate_table_spans(&table.caption.long)?;
             }
