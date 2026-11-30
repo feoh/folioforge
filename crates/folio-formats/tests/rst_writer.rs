@@ -98,6 +98,24 @@ fn rst_writer_measures_cells_after_a_span_in_their_actual_column() {
 }
 
 #[test]
+fn rst_writer_rejects_spanned_tables_with_overflowing_explicit_proportions() {
+    let mut json: serde_json::Value =
+        serde_json::from_slice(include_bytes!("compat/rst/writer/column-span-widths.json"))
+            .unwrap();
+    let table = json.pointer_mut("/blocks/0/c").unwrap();
+    for (column, proportion) in table[2]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .zip([0.7, 0.2, 0.1])
+    {
+        column[1] = serde_json::json!({"t": "ColWidth", "c": proportion});
+    }
+    let error = write_result(&serde_json::to_vec(&json).unwrap()).unwrap_err();
+    assert!(error.contains("overflowing content under explicit proportions"));
+}
+
+#[test]
 fn rst_writer_rejects_column_spans_when_the_table_is_not_a_grid() {
     let mut json: serde_json::Value = serde_json::from_slice(include_bytes!(
         "compat/rst/writer/horizontal-column-span.json"

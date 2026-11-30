@@ -4,7 +4,7 @@
 //! collected and emitted as document-level definitions.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue, Table,
+    Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -91,7 +91,7 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                         })
                     });
                 }
-                for row in rows {
+                for row in &rows {
                     let covered_columns = row.cells.iter().try_fold(0usize, |sum, cell| {
                         usize::try_from(cell.column_span)
                             .ok()
@@ -136,6 +136,7 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                         }
                     }
                 }
+                validate_spanned_proportional_widths(table, &rows)?;
                 if let Some(caption) = &table.caption.short {
                     validate_table_inlines(caption)?;
                 }
@@ -177,6 +178,82 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
         }
     }
     Ok(())
+}
+
+fn validate_spanned_proportional_widths(table: &Table, rows: &[&Row]) -> Result<(), FormatError> {
+    if !rows
+        .iter()
+        .any(|row| row.cells.iter().any(|cell| cell.column_span > 1))
+    {
+        return Ok(());
+    }
+    let has_explicit_widths = table.columns.iter().any(|column| column.width.is_some());
+    if !has_explicit_widths {
+        return Ok(());
+    }
+    if table.columns.iter().any(|column| column.width.is_none()) {
+        return Err(FormatError::new(
+            "rst",
+            "column spans with mixed explicit and default column widths are unsupported",
+        ));
+    }
+
+    let mut spanned_columns = vec![false; table.columns.len()];
+    for row in rows {
+        let mut column = 0;
+        for cell in &row.cells {
+            let span = cell.column_span as usize;
+            if span > 1 {
+                spanned_columns[column..column + span].fill(true);
+            }
+            column += span;
+        }
+    }
+    let widths = table
+        .columns
+        .iter()
+        .zip(spanned_columns)
+        .map(|(column, spanned)| {
+            proportional_column_width(column.width.expect("all widths are explicit"), spanned)
+        })
+        .collect::<Vec<_>>();
+    for row in rows {
+        let mut column = 0;
+        for cell in &row.cells {
+            let span = cell.column_span as usize;
+            let available = if span == 1 {
+                widths[column]
+            } else {
+                widths[column..column + span].iter().sum::<usize>() + 3 * (span - 1)
+            };
+            let required = cell_lines(cell)
+                .iter()
+                .map(|line| line.width())
+                .max()
+                .unwrap_or(0);
+            if required > available {
+                return Err(FormatError::new(
+                    "rst",
+                    "column span with overflowing content under explicit proportions is unsupported",
+                ));
+            }
+            column += span;
+        }
+    }
+    Ok(())
+}
+
+fn proportional_column_width(proportion: f64, spanned: bool) -> usize {
+    // Pandoc's default reStructuredText line width is 72 columns; three columns
+    // of that allocation are consumed by grid-cell borders/padding.
+    let normalized = if proportion.is_finite() {
+        proportion.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let width = ((normalized * 72.0 - 3.0).floor() as usize).clamp(1, 69);
+    // Pandoc budgets two additional columns per spanned proportional column.
+    width + usize::from(spanned) * 2
 }
 
 fn validate_table_inlines(inlines: &[Inline]) -> Result<(), FormatError> {
@@ -370,17 +447,10 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
             if let Some(proportion) = column.width {
                 // Pandoc's default reStructuredText line width is 72 columns;
                 // three columns of that allocation are consumed by grid-cell borders/padding.
-                let normalized = if proportion.is_finite() {
-                    proportion.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let proportional_width = ((normalized * 72.0 - 3.0).floor() as usize).clamp(1, 69);
-                // Pandoc's RST grid geometry budgets two additional columns per spanned
-                // proportional column, even when the cell text itself needs less space.
-                let proportional_width =
-                    proportional_width + usize::from(spanned_columns[index]) * 2;
-                widths[index] = widths[index].max(proportional_width);
+                widths[index] = widths[index].max(proportional_column_width(
+                    proportion,
+                    spanned_columns[index],
+                ));
             }
         }
     }
