@@ -35,6 +35,20 @@ fn typst_writer_handles_empty_and_minimal_documents() {
 }
 
 #[test]
+fn typst_writer_emits_ordinary_document_constructs() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/ordinary-probe.json"))
+            .unwrap();
+    let output = render(&document);
+    assert!(
+        output.starts_with("= Ordinary heading\n\n#list("),
+        "{output:?}"
+    );
+    assert!(output.contains("#link(\"https://example.test/a?x=1&y=2\")[linked]"));
+    assert!(output.ends_with("```\nprint(\"hello\")\n```\n"));
+}
+
+#[test]
 fn typst_writer_covers_reference_probe_constructors() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/typst/writer/independent-probe.json"))
@@ -79,6 +93,8 @@ fn typst_writer_omits_untrusted_source_and_never_reads_resources() {
     assert!(output.contains("#text[alt]"));
     assert!(!output.contains("#image"));
     assert!(!output.contains("#include"));
+    // Pandoc 3.14 emits image(...) and #include(...) for this same AST. Those
+    // executable/resource-reading constructs are deliberately dropped here.
 }
 
 #[test]
@@ -109,4 +125,6 @@ fn typst_writer_documents_lossy_model_shapes() {
     )
     .unwrap();
     assert_eq!(render(&document), " \n");
+    // Pandoc 3.14 preserves this note as #footnote[note body]; the current
+    // model projection intentionally drops notes and unsupported raw inlines.
 }
