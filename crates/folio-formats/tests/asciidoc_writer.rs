@@ -86,6 +86,14 @@ const ALIGNED_TABLE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/aligned-table-asciidoc_legacy.expected");
 const ALIGNED_TABLE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/aligned-table-asciidoctor.expected");
+const WEIGHTED_TABLE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/weighted-table-probe.json");
+const WEIGHTED_TABLE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/weighted-table-asciidoc.expected");
+const WEIGHTED_TABLE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/weighted-table-asciidoc_legacy.expected");
+const WEIGHTED_TABLE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/weighted-table-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -244,6 +252,23 @@ fn typed_writers_match_pinned_simple_footnote_output() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         NOTE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_relative_table_column_widths() {
+    let document = json::decode(WEIGHTED_TABLE_PROBE).expect("valid weighted table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        WEIGHTED_TABLE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        WEIGHTED_TABLE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        WEIGHTED_TABLE_ASCIIDOCTOR
     );
 }
 
@@ -412,6 +437,18 @@ fn typed_writers_match_the_pinned_empty_document_termination() {
     assert_eq!(render(&AsciiDocWriter, &document).unwrap(), "\n");
     assert_eq!(render(&AsciiDocLegacyWriter, &document).unwrap(), "\n");
     assert_eq!(render(&AsciidoctorWriter, &document).unwrap(), "\n");
+}
+
+#[test]
+fn typed_writers_reject_nonpositive_table_column_widths() {
+    let mut document = json::decode(WEIGHTED_TABLE_PROBE).expect("valid weighted table fixture");
+    let Block::Table(table) = &mut document.blocks[0] else {
+        panic!("fixture contains a table");
+    };
+    table.columns[0].width = Some(0.0);
+    assert!(render(&AsciiDocWriter, &document).is_err());
+    assert!(render(&AsciiDocLegacyWriter, &document).is_err());
+    assert!(render(&AsciidoctorWriter, &document).is_err());
 }
 
 #[test]

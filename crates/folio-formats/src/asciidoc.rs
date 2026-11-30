@@ -177,7 +177,7 @@ fn write_list(
 
 fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), FormatError> {
     let supported = !table.columns.is_empty()
-        && table.columns.iter().all(|column| column.width.is_none())
+        && supported_column_widths(&table.columns)
         && attr_is_empty(&table.attr)
         && table.caption.long.is_empty()
         && attr_is_empty(&table.head.attr)
@@ -191,7 +191,7 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     if !supported {
         return Err(unsupported(
             format,
-            "tables require default column widths, at most a short caption, one header row, and a single simple body",
+            "tables require supported relative column widths, at most a short caption, one header row, and a single simple body",
         ));
     }
     let header = &table.head.rows[0];
@@ -219,10 +219,21 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
             "unsupported table row or cell attributes",
         ));
     }
-    output.push_str("[cols=\"");
+    let total_width: f64 = table.columns.iter().filter_map(|column| column.width).sum();
+    output.push('[');
+    if total_width > 0.0 {
+        output.push_str("width=\"");
+        output.push_str(&format_percent(total_width * 100.0));
+        output.push_str("%\",");
+    }
+    output.push_str("cols=\"");
     for (index, column) in table.columns.iter().enumerate() {
         if index > 0 {
             output.push(',');
+        }
+        if let Some(width) = column.width {
+            output.push_str(&format_percent(width / total_width * 100.0));
+            output.push('%');
         }
         output.push_str(match column.alignment {
             Alignment::Default => "",
@@ -240,6 +251,23 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     }
     output.push_str("|===");
     Ok(())
+}
+
+fn supported_column_widths(columns: &[folio_core::model::ColumnSpec]) -> bool {
+    let has_widths = columns.iter().any(|column| column.width.is_some());
+    let total_width: f64 = columns.iter().filter_map(|column| column.width).sum();
+    !has_widths
+        || (total_width.is_finite()
+            && total_width > 0.0
+            && columns.iter().all(|column| {
+                column
+                    .width
+                    .is_none_or(|width| width.is_finite() && width > 0.0)
+            }))
+}
+
+fn format_percent(value: f64) -> String {
+    value.to_string()
 }
 
 fn write_table_row(
