@@ -254,6 +254,15 @@ impl FormatRegistry {
             )
             .expect("built-in format names are unique");
         registry
+            .register(
+                "djot",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::djot::DjotWriter)),
+            )
+            .expect("built-in Djot writer name is unique");
+        registry
             .register("rtf", &[], &[], None, Some(Box::new(crate::rtf::RtfWriter)))
             .expect("built-in format names are unique");
         for name in ["html", "html4", "html5"] {

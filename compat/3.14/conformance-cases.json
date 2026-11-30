@@ -27,6 +27,55 @@
       "expected_warnings": []
     },
     {
+      "id": "djot-writer-field-guide",
+      "reader": "json",
+      "writer": "djot",
+      "input": "crates/folio-formats/tests/compat/djot/writer/field-guide.json",
+      "json_document": "crates/folio-formats/tests/compat/djot/writer/field-guide.json",
+      "writer_options": ["--wrap=none"],
+      "compare_as": "text",
+      "feature_ids": ["djot-writer", "adjacent-attributed-spans", "nested-list-link", "soft-and-hard-breaks", "literal-brace-escaping"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-writer-minimal",
+      "reader": "json",
+      "writer": "djot",
+      "input": "crates/folio-formats/tests/compat/djot/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/djot/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["djot-writer", "minimal-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-writer-citation-lossy-fallback",
+      "reader": "json",
+      "writer": "djot",
+      "input": "crates/folio-formats/tests/compat/djot/writer/citation.json",
+      "json_document": "crates/folio-formats/tests/compat/djot/writer/citation.json",
+      "compare_as": "text",
+      "feature_ids": ["djot-writer", "citation-lossy-fallback"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-writer-empty",
+      "reader": "json",
+      "writer": "djot",
+      "input": "crates/folio-formats/tests/compat/djot/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/djot/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["djot-writer", "empty-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "pandoc-types-1.23.1.2-all-constructors",
       "reader": "json",
       "writer": "json",

@@ -11,6 +11,7 @@ pub mod bbcode;
 pub mod bib;
 pub mod context;
 pub mod csl;
+pub mod djot;
 pub mod dokuwiki;
 pub mod haddock;
 pub mod html;
