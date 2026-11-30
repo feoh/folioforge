@@ -75,6 +75,7 @@ struct Case {
     compare_as: String,
     features: Vec<String>,
     writer_options: Vec<String>,
+    pandoc_data_dirs: Vec<PathBuf>,
     expected_exit: i32,
     candidate_exit: Option<i32>,
     expected_errors: Vec<String>,
@@ -192,6 +193,27 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                     .collect::<Result<Vec<_>, _>>()?,
                 Some(_) => return Err("case field 'writer_options' must be an array".into()),
             };
+            let pandoc_data_dirs = match row.get("pandoc_data_dirs") {
+                None => Vec::new(),
+                Some(Value::Array(values)) => values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        let path = value.as_str().ok_or_else(|| {
+                            format!("case field 'pandoc_data_dirs'/{index} must be a string")
+                        })?;
+                        let path = root.join(path);
+                        if !path.is_dir() {
+                            return Err(format!(
+                                "case Pandoc data directory does not exist: {}",
+                                path.display()
+                            ));
+                        }
+                        Ok(path)
+                    })
+                    .collect::<Result<Vec<_>, String>>()?,
+                Some(_) => return Err("case field 'pandoc_data_dirs' must be an array".into()),
+            };
             Ok(Case {
                 id: string("id")?,
                 reader: string("reader")?,
@@ -201,6 +223,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 compare_as: string("compare_as")?,
                 features: strings("feature_ids")?,
                 writer_options,
+                pandoc_data_dirs,
                 expected_exit: row
                     .get("expected_exit")
                     .and_then(Value::as_i64)
@@ -356,6 +379,7 @@ fn verify_config(config: &Config, home: &Path) -> Result<(), String> {
         &config.execution_paths(),
         &["--version".into()],
         None,
+        &[],
     )?;
     let version = String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -418,6 +442,7 @@ fn run_reference(
     extra_paths: &[PathBuf],
     args: &[String],
     input: Option<&Path>,
+    pandoc_data_dirs: &[PathBuf],
 ) -> Result<Output, String> {
     let mut command = Command::new(pandoc);
     command.args(args).env_clear();
@@ -428,6 +453,13 @@ fn run_reference(
     }
     for (key, value) in reference_env(pandoc, home, extra_paths)? {
         command.env(key, value);
+    }
+    if !pandoc_data_dirs.is_empty() {
+        command.env(
+            "PANDOC_DATA_DIRS",
+            env::join_paths(pandoc_data_dirs)
+                .map_err(|error| format!("invalid Pandoc data directories: {error}"))?,
+        );
     }
     command.output().map_err(|error| {
         format!(
@@ -443,13 +475,23 @@ fn run_candidate(
     extra_paths: &[PathBuf],
     args: &[String],
     input: &Path,
+    pandoc_data_dirs: &[PathBuf],
 ) -> Result<Output, String> {
-    let output = Command::new(binary)
+    let mut command = Command::new(binary);
+    command
         .args(args)
         .arg(input)
         .current_dir(input.parent().unwrap_or(Path::new(ROOT)))
         .env_clear()
-        .envs(candidate_env(home, extra_paths)?)
+        .envs(candidate_env(home, extra_paths)?);
+    if !pandoc_data_dirs.is_empty() {
+        command.env(
+            "PANDOC_DATA_DIRS",
+            env::join_paths(pandoc_data_dirs)
+                .map_err(|error| format!("invalid Pandoc data directories: {error}"))?,
+        );
+    }
+    let output = command
         .output()
         .map_err(|error| format!("failed to run Folioforge {}: {error}", binary.display()))?;
     Ok(output)
@@ -715,6 +757,7 @@ fn run_case(
         &extra_paths,
         &pandoc_args,
         Some(input),
+        &case.pandoc_data_dirs,
     )?;
     let native = run_candidate(
         &config.folioforge,
@@ -722,6 +765,7 @@ fn run_case(
         &extra_paths,
         &folioforge_args,
         input,
+        &case.pandoc_data_dirs,
     )?;
     check_expected(case, &reference, "Pandoc")?;
     check_expected(case, &native, "Folioforge")?;

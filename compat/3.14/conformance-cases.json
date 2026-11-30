@@ -208,6 +208,20 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "plain-template-pandoc-data-dirs",
+      "reader": "json",
+      "writer": "plain",
+      "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+      "compare_as": "text",
+      "feature_ids": ["custom-template", "PANDOC_DATA_DIRS", "template-search"],
+      "writer_options": ["--standalone", "--template=directory-probe.template"],
+      "pandoc_data_dirs": ["crates/folio-formats/tests/compat/templates/data-dir"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }
