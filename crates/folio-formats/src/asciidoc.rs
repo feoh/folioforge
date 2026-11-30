@@ -83,6 +83,9 @@ fn write_document(
             }
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::Table(table) => write_table(format, table, &mut output)?,
+            Block::BlockQuote(children) => {
+                write_block_quote(format, dialect, children, &mut output)?
+            }
             Block::BulletList(items) => write_list(format, dialect, items, None, &mut output)?,
             Block::OrderedList(attributes, items) => {
                 write_list(format, dialect, items, Some(attributes), &mut output)?
@@ -113,6 +116,24 @@ fn write_document(
     output.push('\n');
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_block_quote(
+    format: &str,
+    dialect: Dialect,
+    blocks: &[Block],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    let [Block::Plain(inlines) | Block::Para(inlines)] = blocks else {
+        return Err(unsupported(
+            format,
+            "block quotes must contain exactly one plain paragraph",
+        ));
+    };
+    output.push_str("____\n");
+    write_inlines(format, dialect, inlines, output)?;
+    output.push_str("\n____");
+    Ok(())
 }
 
 fn write_list(

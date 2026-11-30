@@ -50,6 +50,10 @@ const STYLE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/style-probe.js
 const STYLE_MODERN: &str = include_str!("compat/asciidoc/writer/style-asciidoc.expected");
 const STYLE_LEGACY: &str = include_str!("compat/asciidoc/writer/style-asciidoc_legacy.expected");
 const STYLE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/style-asciidoctor.expected");
+const QUOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/quote-probe.json");
+const QUOTE_MODERN: &str = include_str!("compat/asciidoc/writer/quote-asciidoc.expected");
+const QUOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/quote-asciidoc_legacy.expected");
+const QUOTE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/quote-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -121,6 +125,20 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_simple_delimited_block_quotes() {
+    let document = json::decode(QUOTE_PROBE).expect("valid block quote fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), QUOTE_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        QUOTE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        QUOTE_ASCIIDOCTOR
     );
 }
 
