@@ -79,6 +79,7 @@ fn write_document(
             Block::Plain(inlines) | Block::Para(inlines) => {
                 write_inlines(format, dialect, inlines, &mut output)?;
             }
+            Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::Header(level, attr, inlines)
                 if (1..=6).contains(level)
                     && attr.identifier.is_empty()
@@ -100,6 +101,51 @@ fn write_document(
     output.push('\n');
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_code_block(
+    format: &str,
+    attr: &folio_core::model::Attr,
+    code: &str,
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if !attr.identifier.is_empty() || !attr.key_values.is_empty() || attr.classes.len() > 1 {
+        return Err(unsupported(
+            format,
+            "attributed code blocks are unsupported",
+        ));
+    }
+    let language = attr.classes.first().map(String::as_str);
+    if language.is_some_and(|value| !safe_language(value)) {
+        return Err(unsupported(format, "unsafe source language attribute"));
+    }
+    let delimiter = if language.is_some() { "----" } else { "...." };
+    if code.lines().any(|line| line == delimiter) {
+        return Err(unsupported(
+            format,
+            "code block contains its AsciiDoc delimiter",
+        ));
+    }
+    if let Some(language) = language {
+        output.push_str("[source,");
+        output.push_str(language);
+        output.push_str("]\n----\n");
+    } else {
+        output.push_str("....\n");
+    }
+    output.push_str(code);
+    if !code.ends_with('\n') {
+        output.push('\n');
+    }
+    output.push_str(delimiter);
+    Ok(())
+}
+
+fn safe_language(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
 }
 
 fn write_inlines(

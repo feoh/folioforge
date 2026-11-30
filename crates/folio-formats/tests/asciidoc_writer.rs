@@ -15,6 +15,12 @@ const INLINE_LINK_LEGACY: &str =
     include_str!("compat/asciidoc/writer/inline-link-asciidoc_legacy.expected");
 const INLINE_LINK_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/inline-link-asciidoctor.expected");
+const CODE_BLOCK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/code-block-probe.json");
+const CODE_BLOCK_MODERN: &str = include_str!("compat/asciidoc/writer/code-block-asciidoc.expected");
+const CODE_BLOCK_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/code-block-asciidoc_legacy.expected");
+const CODE_BLOCK_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/code-block-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -62,6 +68,44 @@ fn typed_writers_match_pinned_emphasis_strong_and_link_output_for_each_dialect()
         render(&AsciidoctorWriter, &document).unwrap(),
         INLINE_LINK_ASCIIDOCTOR
     );
+}
+
+#[test]
+fn typed_writers_match_pinned_source_and_literal_code_blocks() {
+    let document = json::decode(CODE_BLOCK_PROBE).expect("valid code-block fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        CODE_BLOCK_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        CODE_BLOCK_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn code_block_writer_rejects_injected_delimiters_and_attributes() {
+    let mut document = json::decode(CODE_BLOCK_PROBE).expect("valid code-block fixture");
+    {
+        let Block::CodeBlock(_, code) = &mut document.blocks[0] else {
+            panic!("fixture code block")
+        };
+        *code = "----\nunsafe delimiter\n".to_owned();
+    }
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
+    {
+        let Block::CodeBlock(attr, code) = &mut document.blocks[0] else {
+            panic!("fixture code block")
+        };
+        *code = "safe code\n".to_owned();
+        attr.identifier = "injected-id".to_owned();
+    }
+    assert!(render(&AsciiDocWriter, &document).is_err());
 }
 
 #[test]

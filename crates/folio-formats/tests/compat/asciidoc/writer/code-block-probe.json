@@ -1,0 +1,8 @@
+{
+  "pandoc-api-version": [1,23,1,2],
+  "meta": {},
+  "blocks": [
+    {"t":"CodeBlock","c":[["",["rust"],[]],"fn main() {\n    println!(\"hello\");\n}\n"]},
+    {"t":"CodeBlock","c":[["",[],[]],"literal text\n"]}
+  ]
+}

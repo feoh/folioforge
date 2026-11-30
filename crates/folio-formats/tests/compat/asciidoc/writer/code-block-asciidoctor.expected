@@ -1,0 +1,10 @@
+[source,rust]
+----
+fn main() {
+    println!("hello");
+}
+----
+
+....
+literal text
+....
