@@ -46,6 +46,8 @@ pub struct FormatOptions {
     pub wrap: crate::writer::WrapMode,
     /// Target terminal width for automatic wrapping.
     pub columns: usize,
+    /// PDF engine selected for writers whose output changes for PDF routing.
+    pub pdf_engine: Option<String>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -56,6 +58,7 @@ impl Default for FormatOptions {
             standalone: false,
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
+            pdf_engine: None,
             template: crate::template::TemplateOptions::default(),
         }
     }
@@ -227,6 +230,9 @@ impl FormatRegistry {
         }
         registry
             .register("man", &[], &[], None, Some(Box::new(crate::man::ManWriter)))
+            .expect("built-in format names are unique");
+        registry
+            .register("ms", &[], &[], None, Some(Box::new(crate::ms::MsWriter)))
             .expect("built-in format names are unique");
         registry
             .register(

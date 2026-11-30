@@ -10,6 +10,8 @@ const PANDOC_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json");
 const TEMPLATE_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/templates/metadata.json");
+const MS_FIELD_NOTES_JSON: &[u8] =
+    include_bytes!("../../folio-formats/tests/compat/ms/writer/field-notes.json");
 const MARKDOWN_HTML_SOURCE: &[u8] = include_bytes!("fixtures/markdown-html-roundtrip.md");
 const MARKDOWN_HTML_ORACLE: &[u8] =
     include_bytes!("fixtures/pandoc-3.14-markdown-html-roundtrip.json");
@@ -270,6 +272,35 @@ fn markdown_json_html_pipeline_matches_direct_file_and_stdin() {
 }
 
 #[test]
+fn ms_cli_supports_standalone_and_pdf_engine_link_options() {
+    let input = temp_path("ms-field-notes.json");
+    fs::write(&input, MS_FIELD_NOTES_JSON).unwrap();
+
+    let groff = Command::new(binary())
+        .args(["-f", "json", "-t", "ms", "--pdf-engine=groff"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(groff.status.success());
+    assert!(groff.stderr.is_empty());
+    let groff_text = String::from_utf8(groff.stdout).unwrap();
+    assert!(groff_text.contains(".pdfhref L -D \"overview\""));
+    assert!(groff_text.contains(".pdfhref W -D \"https://example.org/river/log\""));
+
+    let standalone = Command::new(binary())
+        .args(["-f", "json", "-t", "ms", "--standalone"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(standalone.status.success());
+    assert!(standalone.stderr.is_empty());
+    let standalone_text = String::from_utf8(standalone.stdout).unwrap();
+    assert!(standalone_text.starts_with(".EQ\ndelim @@\n.EN\n.TL\nRiver Survey Field Notes\n"));
+
+    fs::remove_file(input).unwrap();
+}
+
+#[test]
 fn json_file_conversion_uses_suffixes_and_stages_output() {
     let input = temp_path("source.json");
     let output = temp_path("result.json");
@@ -335,7 +366,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\ndokuwiki\nhtml\nhtml4\nhtml5\njira\njson\nman\nmarkua\nmediawiki\nplain\ntexinfo\nvimdoc\nxwiki\nzimwiki\n"
+        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\ndokuwiki\nhtml\nhtml4\nhtml5\njira\njson\nman\nmarkua\nmediawiki\nms\nplain\ntexinfo\nvimdoc\nxwiki\nzimwiki\n"
     );
 }
 

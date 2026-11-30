@@ -36,6 +36,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "man",
             "markua",
             "mediawiki",
+            "ms",
             "plain",
             "texinfo",
             "vimdoc",
@@ -46,6 +47,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
     assert!(registry.writer("man").is_ok());
+    assert!(registry.writer("ms").is_ok());
+    assert!(registry.reader("ms").is_err());
     for name in [
         "bbcode",
         "bbcode_fluxbb",

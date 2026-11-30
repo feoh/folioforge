@@ -20,6 +20,7 @@ struct Cli {
     standalone: bool,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
+    pdf_engine: Option<String>,
     template: Option<PathBuf>,
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
@@ -32,7 +33,7 @@ struct Cli {
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select roff PDF link macros for ms output (groff or pdfroff)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -56,6 +57,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         standalone: false,
         wrap: None,
         columns: None,
+        pdf_engine: None,
         template: None,
         data_dir: None,
         metadata: Vec::new(),
@@ -123,6 +125,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
             cli.columns = Some(parse_columns(&arg_value(&args, &mut index, "--columns")?)?);
+        } else if !positional_only && raw == "--pdf-engine" {
+            let value = arg_value(&args, &mut index, "--pdf-engine")?;
+            if cli.pdf_engine.replace(value).is_some() {
+                return Err("--pdf-engine may be specified only once".into());
+            }
         } else if !positional_only && raw == "--template" {
             if cli
                 .template
@@ -186,6 +193,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         {
             cli.columns = Some(parse_columns(value)?);
         } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--pdf-engine="))
+        {
+            if cli.pdf_engine.replace(value.to_owned()).is_some() {
+                return Err("--pdf-engine may be specified only once".into());
+            }
+        } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
         {
             if cli.template.replace(PathBuf::from(value)).is_some() {
@@ -226,6 +241,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.standalone
             || cli.wrap.is_some()
             || cli.columns.is_some()
+            || cli.pdf_engine.is_some()
             || cli.template.is_some()
             || cli.data_dir.is_some()
             || !cli.metadata.is_empty()
@@ -480,6 +496,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         }
     };
     to.1.standalone = cli.standalone;
+    if let Some(engine) = cli.pdf_engine {
+        if to.0 != "ms" {
+            return Err("--pdf-engine is currently supported only with -t ms".into());
+        }
+        if !matches!(engine.as_str(), "groff" | "pdfroff") {
+            return Err("--pdf-engine for ms output must be groff or pdfroff".into());
+        }
+        to.1.pdf_engine = Some(engine);
+    }
     if let Some(wrap) = cli.wrap {
         to.1.wrap = wrap;
     }
@@ -505,10 +530,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let html_standalone = matches!(to.0.as_str(), "html" | "html4" | "html5")
         && cli.standalone
         && no_custom_template_inputs;
+    let ms_standalone = to.0 == "ms" && cli.standalone && no_custom_template_inputs;
     if template_requested
         && !matches!(to.0.as_str(), "plain" | "ansi" | "man" | "texinfo")
         && !xwiki_standalone
         && !html_standalone
+        && !ms_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",

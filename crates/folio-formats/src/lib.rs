@@ -19,6 +19,7 @@ mod markdown_inline;
 pub mod markua;
 pub mod md;
 pub mod mediawiki;
+pub mod ms;
 pub mod plain;
 pub mod registry;
 pub mod template;

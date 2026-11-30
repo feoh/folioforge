@@ -598,7 +598,8 @@ fn manifest(
     {{"option":"--mathml/--webtex/--katex/--mathjax","default":"math rendering is target- and option-dependent","owner":"folio-formats::math::<writer>"}},
     {{"option":"--wrap/--columns","default":"wrap=auto; columns=72","owner":"folio-formats::writer::<text-format>"}},
     {{"option":"--ipynb-output","default":"best","owner":"folio-formats::writer::ipynb"}},
-    {{"option":"--pdf-engine/--pdf-engine-opt","default":"route-specific defaults in pdf_engine_routes; explicit engine options are passed through","owner":"folio-formats::writer::pdf"}}
+    {{"option":"--pdf-engine","default":"route-specific defaults in pdf_engine_routes; explicit engine options are passed through","owner":"folio-formats::writer::ms + folio-formats::writer::pdf"}},
+    {{"option":"--pdf-engine-opt","default":"explicit engine arguments are passed through","owner":"folio-formats::writer::pdf"}}
   ],
   "regeneration": "cargo run --locked --offline -p folio-pandoc-inventory -- --pandoc PATH --archive PATH --write",
   "verification": "cargo run --locked --offline -p folio-pandoc-inventory -- --pandoc PATH --archive PATH --check"
