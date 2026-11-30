@@ -42,6 +42,10 @@ const TODO_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/todo-probe.json
 const TODO_MODERN: &str = include_str!("compat/asciidoc/writer/todo-asciidoc.expected");
 const TODO_LEGACY: &str = include_str!("compat/asciidoc/writer/todo-asciidoc_legacy.expected");
 const TODO_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/todo-asciidoctor.expected");
+const LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-probe.json");
+const LIST_MODERN: &str = include_str!("compat/asciidoc/writer/list-asciidoc.expected");
+const LIST_LEGACY: &str = include_str!("compat/asciidoc/writer/list-asciidoc_legacy.expected");
+const LIST_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/list-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -105,6 +109,20 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_supported_simple_list_output() {
+    let document = json::decode(LIST_PROBE).expect("valid list fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), LIST_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        LIST_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        LIST_ASCIIDOCTOR
     );
 }
 

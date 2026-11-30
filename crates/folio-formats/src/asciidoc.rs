@@ -3,7 +3,9 @@
 //! These adapters are not registered: they reject document constructs and text
 //! outside the checked subset rather than silently emitting lossy output.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Alignment, Block, Document, Inline, Table};
+use folio_core::model::{
+    Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, Table,
+};
 use folio_core::resource::ConversionContext;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -81,6 +83,10 @@ fn write_document(
             }
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::Table(table) => write_table(format, table, &mut output)?,
+            Block::BulletList(items) => write_list(format, dialect, items, None, &mut output)?,
+            Block::OrderedList(attributes, items) => {
+                write_list(format, dialect, items, Some(attributes), &mut output)?
+            }
             Block::Header(level, attr, inlines)
                 if (1..=6).contains(level)
                     && attr.classes.is_empty()
@@ -107,6 +113,44 @@ fn write_document(
     output.push('\n');
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_list(
+    format: &str,
+    dialect: Dialect,
+    items: &[Vec<Block>],
+    ordered: Option<&ListAttributes>,
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if items.is_empty() {
+        return Err(unsupported(format, "empty lists are unsupported"));
+    }
+    if let Some(attributes) = ordered {
+        if attributes.start != 1
+            || attributes.style != ListNumberStyle::Decimal
+            || attributes.delimiter != ListNumberDelimiter::Period
+        {
+            return Err(unsupported(
+                format,
+                "only default decimal ordered lists are supported",
+            ));
+        }
+        output.push_str("[arabic]\n");
+    }
+    for (index, item) in items.iter().enumerate() {
+        if index > 0 {
+            output.push('\n');
+        }
+        output.push_str(if ordered.is_some() { ". " } else { "* " });
+        let [Block::Plain(inlines) | Block::Para(inlines)] = item.as_slice() else {
+            return Err(unsupported(
+                format,
+                "list items must contain exactly one plain paragraph",
+            ));
+        };
+        write_inlines(format, dialect, inlines, output)?;
+    }
+    Ok(())
 }
 
 fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), FormatError> {

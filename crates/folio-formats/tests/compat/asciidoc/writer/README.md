@@ -31,3 +31,5 @@ The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asc
 `note-probe.json` is an independently authored CC0-1.0 Pandoc AST for a single plain-text footnote in a paragraph. All three pinned snapshots use Pandoc's `footnote:[...]` syntax. The partial writers accept only one nonempty plain-text paragraph per note; nested blocks, inline markup, and nested notes are rejected.
 
 `todo-probe.json` is an independently authored CC0-1.0 AST with a heading containing the modeled `todo` span around the literal `TODO`. The pinned outputs preserve it as `[.todo]#TODO#`; other span attributes are not supported by the partial writers.
+
+`list-probe.json` is an independently authored CC0-1.0 AST for two flat bullet items and a default decimal ordered list with two plain-text items. Its dialect snapshots match pinned Pandoc 3.14. Only flat lists whose items each contain one plain paragraph are supported; nested or multi-block items and non-default ordered-list attributes are rejected.
