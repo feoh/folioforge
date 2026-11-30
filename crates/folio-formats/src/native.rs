@@ -82,6 +82,11 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
         Block::CodeBlock(attr, code) => {
             format!("CodeBlock {} {}", format_attr(attr)?, quoted(code, true)?)
         }
+        Block::RawBlock(format, text) => format!(
+            "RawBlock (Format {}) {}",
+            quoted(format, false)?,
+            quoted(text, true)?
+        ),
         Block::LineBlock(lines) => {
             let lines = lines
                 .iter()
