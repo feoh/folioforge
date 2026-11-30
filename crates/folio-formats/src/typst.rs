@@ -267,7 +267,7 @@ fn table_shape_is_supported(table: &Table) -> bool {
     };
     let columns = table.columns.len();
     let column_alignments = column_alignments(table);
-    if !empty_attr(&table.attr)
+    !(!empty_attr(&table.attr)
         || !empty_attr(&table.head.attr)
         || !empty_attr(&table.foot.attr)
         || table.foot.rows.len() > 1
@@ -288,11 +288,7 @@ fn table_shape_is_supported(table: &Table) -> bool {
         })
         || table.foot.rows.iter().any(|row| {
             !empty_attr(&row.attr) || !cells_fit_columns(&row.cells, &column_alignments, columns)
-        })
-    {
-        return false;
-    }
-    true
+        }))
 }
 
 fn widths_are_supported(table: &Table) -> bool {
