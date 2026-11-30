@@ -114,6 +114,13 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
             Inline::Code(attr, text) => {
                 format!("Code {} {}", format_attr(attr)?, quoted(text, false)?)
             }
+            Inline::Link(attr, label, target) => format!(
+                "Link {} {} ( {} , {} )",
+                format_attr(attr)?,
+                format_inlines(label)?,
+                quoted(&target.url, false)?,
+                quoted(&target.title, false)?
+            ),
             Inline::Note(blocks) => format!("Note {}", format_block_list(blocks)?),
             _ => {
                 return Err(unsupported(
