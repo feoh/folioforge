@@ -2053,6 +2053,18 @@
       "expected_warnings": []
     },
     {
+      "id": "typst-writer-link-only",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/safe-ordinary.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/safe-ordinary.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "safe-link"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "commonmark-writer-ordinary-release-note",
       "reader": "json",
       "writer": "commonmark",

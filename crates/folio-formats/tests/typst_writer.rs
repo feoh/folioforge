@@ -49,6 +49,17 @@ fn typst_writer_emits_ordinary_document_constructs() {
 }
 
 #[test]
+fn typst_writer_matches_the_pinned_link_only_oracle() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/safe-ordinary.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/safe-ordinary.expected.typ")
+    );
+}
+
+#[test]
 fn typst_writer_covers_reference_probe_constructors() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/typst/writer/independent-probe.json"))
