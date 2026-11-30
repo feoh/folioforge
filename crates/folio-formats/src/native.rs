@@ -122,6 +122,11 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
                 },
                 quoted(text, false)?
             ),
+            Inline::RawInline(format, text) => format!(
+                "RawInline (Format {}) {}",
+                quoted(format, false)?,
+                quoted(text, false)?
+            ),
             Inline::Quoted(quote_type, children) => format!(
                 "Quoted {} {}",
                 match quote_type {
