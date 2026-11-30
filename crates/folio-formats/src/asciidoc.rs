@@ -87,9 +87,11 @@ fn write_document(
             Block::BlockQuote(children) => {
                 write_block_quote(format, dialect, children, &mut output)?
             }
-            Block::BulletList(items) => write_list(format, dialect, items, None, &mut output)?,
+            Block::BulletList(items) => {
+                write_list(format, dialect, items, None, 1, 1, &mut output)?
+            }
             Block::OrderedList(attributes, items) => {
-                write_list(format, dialect, items, Some(attributes), &mut output)?
+                write_list(format, dialect, items, Some(*attributes), 1, 1, &mut output)?
             }
             Block::Header(level, attr, inlines)
                 if (1..=6).contains(level)
@@ -141,11 +143,16 @@ fn write_list(
     format: &str,
     dialect: Dialect,
     items: &[Vec<Block>],
-    ordered: Option<&ListAttributes>,
+    ordered: Option<ListAttributes>,
+    level: usize,
+    depth: usize,
     output: &mut String,
 ) -> Result<(), FormatError> {
     if items.is_empty() {
         return Err(unsupported(format, "empty lists are unsupported"));
+    }
+    if depth > 16 {
+        return Err(unsupported(format, "nested list depth exceeds 16 levels"));
     }
     if let Some(attributes) = ordered {
         if attributes.start != 1
@@ -163,14 +170,51 @@ fn write_list(
         if index > 0 {
             output.push('\n');
         }
-        output.push_str(if ordered.is_some() { ". " } else { "* " });
-        let [Block::Plain(inlines) | Block::Para(inlines)] = item.as_slice() else {
+        let Some((first, nested_blocks)) = item.split_first() else {
+            return Err(unsupported(format, "empty list items are unsupported"));
+        };
+        output.push_str(&if ordered.is_some() {
+            ".".repeat(level)
+        } else {
+            "*".repeat(level)
+        });
+        output.push(' ');
+        let (Block::Plain(inlines) | Block::Para(inlines)) = first else {
             return Err(unsupported(
                 format,
-                "list items must contain exactly one plain paragraph",
+                "list items must start with one plain paragraph",
             ));
         };
         write_inlines(format, dialect, inlines, output)?;
+        for nested in nested_blocks {
+            output.push('\n');
+            match nested {
+                Block::BulletList(children) => write_list(
+                    format,
+                    dialect,
+                    children,
+                    None,
+                    if ordered.is_none() { level + 1 } else { 1 },
+                    depth + 1,
+                    output,
+                )?,
+                Block::OrderedList(attributes, children) => write_list(
+                    format,
+                    dialect,
+                    children,
+                    Some(*attributes),
+                    if ordered.is_some() { level + 1 } else { 1 },
+                    depth + 1,
+                    output,
+                )?,
+                _ => {
+                    return Err(unsupported(
+                        format,
+                        "list items may contain only a plain paragraph and nested lists",
+                    ));
+                }
+            }
+        }
     }
     Ok(())
 }

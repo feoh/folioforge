@@ -46,6 +46,13 @@ const LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-probe.json
 const LIST_MODERN: &str = include_str!("compat/asciidoc/writer/list-asciidoc.expected");
 const LIST_LEGACY: &str = include_str!("compat/asciidoc/writer/list-asciidoc_legacy.expected");
 const LIST_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/list-asciidoctor.expected");
+const NESTED_LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/nested-list-probe.json");
+const NESTED_LIST_MODERN: &str =
+    include_str!("compat/asciidoc/writer/nested-list-asciidoc.expected");
+const NESTED_LIST_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/nested-list-asciidoc_legacy.expected");
+const NESTED_LIST_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/nested-list-asciidoctor.expected");
 const STYLE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/style-probe.json");
 const STYLE_MODERN: &str = include_str!("compat/asciidoc/writer/style-asciidoc.expected");
 const STYLE_LEGACY: &str = include_str!("compat/asciidoc/writer/style-asciidoc_legacy.expected");
@@ -240,6 +247,23 @@ fn typed_writers_match_supported_simple_list_output() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         LIST_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_simple_nested_bullet_and_ordered_lists() {
+    let document = json::decode(NESTED_LIST_PROBE).expect("valid nested list fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        NESTED_LIST_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        NESTED_LIST_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        NESTED_LIST_ASCIIDOCTOR
     );
 }
 
