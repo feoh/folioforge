@@ -1,4 +1,4 @@
-use folio_core::model::Block;
+use folio_core::model::{Block, Inline, MathType};
 use folio_core::resource::ConversionContext;
 use folio_formats::asciidoc::{AsciiDocLegacyWriter, AsciiDocWriter, AsciidoctorWriter};
 use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, Writer};
@@ -61,6 +61,10 @@ const DEFINITION_LIST_LEGACY: &str =
     include_str!("compat/asciidoc/writer/definition-list-asciidoc_legacy.expected");
 const DEFINITION_LIST_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/definition-list-asciidoctor.expected");
+const MATH_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/math-probe.json");
+const MATH_MODERN: &str = include_str!("compat/asciidoc/writer/math-asciidoc.expected");
+const MATH_LEGACY: &str = include_str!("compat/asciidoc/writer/math-asciidoc_legacy.expected");
+const MATH_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/math-asciidoctor.expected");
 const STYLE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/style-probe.json");
 const STYLE_MODERN: &str = include_str!("compat/asciidoc/writer/style-asciidoc.expected");
 const STYLE_LEGACY: &str = include_str!("compat/asciidoc/writer/style-asciidoc_legacy.expected");
@@ -256,6 +260,35 @@ fn typed_writers_match_supported_simple_list_output() {
         render(&AsciidoctorWriter, &document).unwrap(),
         LIST_ASCIIDOCTOR
     );
+}
+
+#[test]
+fn typed_writers_match_pinned_inline_and_display_math_dialects() {
+    let document = json::decode(MATH_PROBE).expect("valid math fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), MATH_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MATH_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MATH_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_reject_unsafe_math_delimiters() {
+    let mut document = json::decode(MATH_PROBE).expect("valid math fixture");
+    let Block::Para(inlines) = &mut document.blocks[0] else {
+        panic!("fixture begins with a paragraph");
+    };
+    let [Inline::Math(MathType::InlineMath, math)] = inlines.as_mut_slice() else {
+        panic!("fixture begins with inline math");
+    };
+    *math = "x]include::/etc/passwd[]".to_owned();
+    assert!(render(&AsciiDocWriter, &document).is_err());
+    assert!(render(&AsciiDocLegacyWriter, &document).is_err());
+    assert!(render(&AsciidoctorWriter, &document).is_err());
 }
 
 #[test]

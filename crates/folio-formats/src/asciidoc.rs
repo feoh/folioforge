@@ -4,7 +4,8 @@
 //! outside the checked subset rather than silently emitting lossy output.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, Table,
+    Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    MathType, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -78,9 +79,13 @@ fn write_document(
             output.push_str("\n\n");
         }
         match block {
-            Block::Plain(inlines) | Block::Para(inlines) => {
-                write_inlines(format, dialect, inlines, &mut output)?;
-            }
+            Block::Plain(inlines) => write_inlines(format, dialect, inlines, &mut output)?,
+            Block::Para(inlines) => match inlines.as_slice() {
+                [Inline::Math(MathType::DisplayMath, math)] => {
+                    write_display_math(format, dialect, math, &mut output)?
+                }
+                _ => write_inlines(format, dialect, inlines, &mut output)?,
+            },
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::HorizontalRule => output.push_str("'''''"),
             Block::Table(table) => write_table(format, table, &mut output)?,
@@ -493,6 +498,62 @@ fn safe_language(value: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
 }
 
+fn write_inline_math(
+    format: &str,
+    dialect: Dialect,
+    math: &str,
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if math.is_empty() || !safe_math_text(math, false) {
+        return Err(unsupported(format, "math contains unsupported TeX syntax"));
+    }
+    output.push_str("latexmath:[");
+    if matches!(dialect, Dialect::Legacy) {
+        output.push('$');
+    }
+    output.push_str(math);
+    if matches!(dialect, Dialect::Legacy) {
+        output.push('$');
+    }
+    output.push(']');
+    Ok(())
+}
+
+fn write_display_math(
+    format: &str,
+    dialect: Dialect,
+    math: &str,
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if math.is_empty() || !safe_math_text(math, true) || math.lines().any(|line| line == "++++") {
+        return Err(unsupported(
+            format,
+            "display math contains unsupported TeX syntax",
+        ));
+    }
+    output.push_str("[latexmath]\n++++\n");
+    if matches!(dialect, Dialect::Legacy) {
+        output.push_str("\\[");
+    }
+    output.push_str(math);
+    if matches!(dialect, Dialect::Legacy) {
+        output.push_str("\\]");
+    }
+    output.push_str("\n++++");
+    Ok(())
+}
+
+fn safe_math_text(math: &str, multiline: bool) -> bool {
+    math.chars().all(|ch| {
+        ch.is_ascii_alphanumeric()
+            || matches!(
+                ch,
+                ' ' | '+' | '-' | '=' | '*' | '/' | '(' | ')' | '^' | '_' | '.' | ','
+            )
+            || (multiline && ch == '\n')
+    })
+}
+
 fn write_inlines(
     format: &str,
     dialect: Dialect,
@@ -502,6 +563,9 @@ fn write_inlines(
     for inline in inlines {
         match inline {
             Inline::Str(text) => write_safe_text(format, text, output)?,
+            Inline::Math(MathType::InlineMath, math) => {
+                write_inline_math(format, dialect, math, output)?
+            }
             Inline::Space | Inline::SoftBreak => output.push(' '),
             Inline::Span(attr, children)
                 if attr.identifier.is_empty()
