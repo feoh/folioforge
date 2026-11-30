@@ -28,6 +28,12 @@ const ANCHOR_LINK_LEGACY: &str =
     include_str!("compat/asciidoc/writer/anchor-link-asciidoc_legacy.expected");
 const ANCHOR_LINK_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/anchor-link-asciidoctor.expected");
+const TABLE_PIPE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/table-pipe-probe.json");
+const TABLE_PIPE_MODERN: &str = include_str!("compat/asciidoc/writer/table-pipe-asciidoc.expected");
+const TABLE_PIPE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/table-pipe-asciidoc_legacy.expected");
+const TABLE_PIPE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/table-pipe-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -91,6 +97,23 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_escape_table_delimiters_in_the_supported_single_column_shape() {
+    let document = json::decode(TABLE_PIPE_PROBE).expect("valid table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        TABLE_PIPE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        TABLE_PIPE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        TABLE_PIPE_ASCIIDOCTOR
     );
 }
 

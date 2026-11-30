@@ -3,7 +3,7 @@
 //! These adapters are not registered: they reject document constructs and text
 //! outside the checked subset rather than silently emitting lossy output.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Document, Inline};
+use folio_core::model::{Alignment, Block, Document, Inline, Table};
 use folio_core::resource::ConversionContext;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -80,6 +80,7 @@ fn write_document(
                 write_inlines(format, dialect, inlines, &mut output)?;
             }
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
+            Block::Table(table) => write_table(format, table, &mut output)?,
             Block::Header(level, attr, inlines)
                 if (1..=6).contains(level)
                     && attr.classes.is_empty()
@@ -106,6 +107,103 @@ fn write_document(
     output.push('\n');
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), FormatError> {
+    let supported = table.columns.len() == 1
+        && table.columns[0].alignment == Alignment::Default
+        && table.columns[0].width.is_none()
+        && attr_is_empty(&table.attr)
+        && table.caption.short.is_none()
+        && table.caption.long.is_empty()
+        && attr_is_empty(&table.head.attr)
+        && table.head.rows.len() == 1
+        && table.bodies.len() == 1
+        && attr_is_empty(&table.bodies[0].attr)
+        && table.bodies[0].row_head_columns == 0
+        && table.bodies[0].intermediate_head.is_empty()
+        && table.foot.rows.is_empty()
+        && attr_is_empty(&table.foot.attr);
+    if !supported {
+        return Err(unsupported(
+            format,
+            "only one-column, uncaptained tables with one header row and a single simple body are supported",
+        ));
+    }
+    let header = &table.head.rows[0];
+    if !attr_is_empty(&header.attr)
+        || header.cells.len() != 1
+        || !table.bodies[0].body_rows.iter().all(|row| {
+            attr_is_empty(&row.attr)
+                && row.cells.len() == 1
+                && row.cells.iter().all(|cell| {
+                    cell.alignment == Alignment::Default
+                        && cell.row_span == 1
+                        && cell.column_span == 1
+                        && attr_is_empty(&cell.attr)
+                })
+        })
+        || header.cells.iter().any(|cell| {
+            cell.alignment != Alignment::Default
+                || cell.row_span != 1
+                || cell.column_span != 1
+                || !attr_is_empty(&cell.attr)
+        })
+    {
+        return Err(unsupported(
+            format,
+            "unsupported table row or cell attributes",
+        ));
+    }
+    output.push_str("[cols=\"\",options=\"header\",]\n|===\n|");
+    write_table_cell(format, &header.cells[0].blocks, output)?;
+    output.push('\n');
+    for row in &table.bodies[0].body_rows {
+        output.push('|');
+        write_table_cell(format, &row.cells[0].blocks, output)?;
+        output.push('\n');
+    }
+    output.push_str("|===");
+    Ok(())
+}
+
+fn write_table_cell(
+    format: &str,
+    blocks: &[Block],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    match blocks {
+        [] => Ok(()),
+        [Block::Plain(inlines) | Block::Para(inlines)] => {
+            for inline in inlines {
+                match inline {
+                    Inline::Str(text) => {
+                        if !text.chars().all(|ch| safe_text_character(ch) || ch == '|') {
+                            return Err(unsupported(format, "unsafe literal table cell text"));
+                        }
+                        for character in text.chars() {
+                            if character == '|' {
+                                output.push_str("{vbar}");
+                            } else {
+                                output.push(character);
+                            }
+                        }
+                    }
+                    Inline::Space | Inline::SoftBreak => output.push(' '),
+                    _ => return Err(unsupported(format, "unsupported inline in table cell")),
+                }
+            }
+            Ok(())
+        }
+        _ => Err(unsupported(
+            format,
+            "table cells must contain at most one plain paragraph",
+        )),
+    }
+}
+
+fn attr_is_empty(attr: &folio_core::model::Attr) -> bool {
+    attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
 }
 
 fn write_code_block(
