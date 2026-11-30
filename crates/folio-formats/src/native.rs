@@ -114,6 +114,7 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
             Inline::Code(attr, text) => {
                 format!("Code {} {}", format_attr(attr)?, quoted(text, false)?)
             }
+            Inline::Note(blocks) => format!("Note {}", format_block_list(blocks)?),
             _ => {
                 return Err(unsupported(
                     "inline constructor is outside the verified subset",
