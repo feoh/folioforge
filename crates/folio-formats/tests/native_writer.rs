@@ -48,6 +48,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/bullet-probe.json").as_slice(),
             include_bytes!("compat/native/writer/bullet-probe.expected").as_slice(),
         ),
+        (
+            include_bytes!("compat/native/writer/unicode-control-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/unicode-control-probe.expected").as_slice(),
+        ),
     ] {
         assert_eq!(render(input).unwrap().as_bytes(), expected);
     }

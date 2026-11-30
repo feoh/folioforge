@@ -154,22 +154,88 @@ fn format_list(items: &[String]) -> String {
 }
 
 fn quoted(value: &str, allow_newline: bool) -> Result<String, FormatError> {
+    let characters = value.chars().collect::<Vec<_>>();
     let mut output = String::from("\"");
-    for character in value.chars() {
+    let mut previous_numeric_escape = false;
+    for (index, character) in characters.iter().copied().enumerate() {
+        if previous_numeric_escape && character.is_ascii_digit() {
+            output.push_str("\\&");
+        }
+        previous_numeric_escape = false;
         match character {
             '"' => output.push_str("\\\""),
             '\\' => output.push_str("\\\\"),
             '\n' if allow_newline => output.push_str("\\n"),
-            character if character.is_ascii_graphic() || character == ' ' => output.push(character),
-            _ => {
+            '\n' => {
                 return Err(unsupported(
-                    "string contains a character outside the verified quoting subset",
+                    "newline is only supported in code-block strings",
                 ));
             }
+            '\t' => output.push_str("\\t"),
+            '\r' => output.push_str("\\r"),
+            character if control_escape(character).is_some() => {
+                output.push('\\');
+                output.push_str(control_escape(character).expect("checked as present"));
+            }
+            character if character.is_ascii_graphic() || character == ' ' => {
+                output.push(character);
+            }
+            character => {
+                output.push('\\');
+                output.push_str(&(character as u32).to_string());
+                previous_numeric_escape = true;
+            }
+        }
+        if previous_numeric_escape
+            && characters
+                .get(index + 1)
+                .is_some_and(|next| next.is_ascii_digit())
+        {
+            output.push_str("\\&");
+            previous_numeric_escape = false;
         }
     }
     output.push('"');
     Ok(output)
+}
+
+fn control_escape(character: char) -> Option<&'static str> {
+    Some(match character {
+        '\0' => "NUL",
+        '\u{1}' => "SOH",
+        '\u{2}' => "STX",
+        '\u{3}' => "ETX",
+        '\u{4}' => "EOT",
+        '\u{5}' => "ENQ",
+        '\u{6}' => "ACK",
+        '\u{7}' => "a",
+        '\u{8}' => "b",
+        '\u{9}' => "t",
+        '\n' => "n",
+        '\u{b}' => "v",
+        '\u{c}' => "f",
+        '\r' => "r",
+        '\u{e}' => "SO",
+        '\u{f}' => "SI",
+        '\u{10}' => "DLE",
+        '\u{11}' => "DC1",
+        '\u{12}' => "DC2",
+        '\u{13}' => "DC3",
+        '\u{14}' => "DC4",
+        '\u{15}' => "NAK",
+        '\u{16}' => "SYN",
+        '\u{17}' => "ETB",
+        '\u{18}' => "CAN",
+        '\u{19}' => "EM",
+        '\u{1a}' => "SUB",
+        '\u{1b}' => "ESC",
+        '\u{1c}' => "FS",
+        '\u{1d}' => "GS",
+        '\u{1e}' => "RS",
+        '\u{1f}' => "US",
+        '\u{7f}' => "DEL",
+        _ => return None,
+    })
 }
 
 fn unsupported(message: &str) -> FormatError {
