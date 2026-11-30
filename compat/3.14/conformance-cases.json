@@ -588,6 +588,18 @@
       "expected_warnings": []
     },
     {
+      "id": "rst-writer-horizontal-column-span",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/horizontal-column-span.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/horizontal-column-span.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "grid-table", "column-spans"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "texinfo-writer-independent-probe",
       "reader": "json",
       "writer": "texinfo",
@@ -2084,6 +2096,18 @@
       "json_document": "crates/folio-formats/tests/compat/typst/writer/code-only.json",
       "compare_as": "text",
       "feature_ids": ["typst-writer", "code-block"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "typst-writer-plain-note",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/note.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/note.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "plain-footnote"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []

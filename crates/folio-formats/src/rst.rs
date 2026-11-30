@@ -74,12 +74,46 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                             .iter()
                             .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
                     )
-                    .chain(table.foot.rows.iter());
+                    .chain(table.foot.rows.iter())
+                    .collect::<Vec<_>>();
+                let mut grid = table.columns.iter().any(|column| column.width.is_some())
+                    || table.caption.short.is_some()
+                    || !table.caption.long.is_empty();
+                for row in &rows {
+                    grid |= row.cells.iter().any(|cell| {
+                        cell.blocks.iter().any(|block| match block {
+                            Block::Plain(inlines) | Block::Para(inlines) => {
+                                inlines.iter().any(|inline| {
+                                    matches!(inline, Inline::SoftBreak | Inline::LineBreak)
+                                })
+                            }
+                            _ => true,
+                        })
+                    });
+                }
                 for row in rows {
-                    if row.cells.len() != table.columns.len()
+                    let covered_columns = row.cells.iter().try_fold(0usize, |sum, cell| {
+                        usize::try_from(cell.column_span)
+                            .ok()
+                            .and_then(|span| sum.checked_add(span))
+                    });
+                    if covered_columns != Some(table.columns.len())
                         || row.cells.iter().any(|cell| {
                             cell.row_span != 1
-                                || cell.column_span != 1
+                                || cell.column_span < 1
+                                || (cell.column_span != 1
+                                    && (!grid
+                                        || cell.blocks.iter().any(|block| match block {
+                                            Block::Plain(inlines) | Block::Para(inlines) => {
+                                                inlines.iter().any(|inline| {
+                                                    matches!(
+                                                        inline,
+                                                        Inline::SoftBreak | Inline::LineBreak
+                                                    )
+                                                })
+                                            }
+                                            _ => true,
+                                        })))
                                 || cell
                                     .blocks
                                     .iter()
@@ -88,7 +122,7 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                     {
                         return Err(FormatError::new(
                             "rst",
-                            "table row widths, cell spans, and non-paragraph cell blocks are unsupported",
+                            "table row widths, row spans, non-grid column spans, multiline spanned cells, and non-paragraph cell blocks are unsupported",
                         ));
                     }
                     for cell in &row.cells {
@@ -311,6 +345,17 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
         }
     }
     if grid {
+        let mut spanned_columns = vec![false; columns];
+        for row in &rows {
+            let mut start = 0;
+            for cell in &row.cells {
+                let end = start + cell.column_span as usize;
+                if cell.column_span > 1 {
+                    spanned_columns[start..end].fill(true);
+                }
+                start = end;
+            }
+        }
         for (index, column) in table.columns.iter().enumerate() {
             if let Some(proportion) = column.width {
                 // Pandoc's default reStructuredText line width is 72 columns;
@@ -321,6 +366,10 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
                     0.0
                 };
                 let proportional_width = ((normalized * 72.0 - 3.0).floor() as usize).clamp(1, 69);
+                // Pandoc's RST grid geometry budgets two additional columns per spanned
+                // proportional column, even when the cell text itself needs less space.
+                let proportional_width =
+                    proportional_width + usize::from(spanned_columns[index]) * 2;
                 widths[index] = widths[index].max(proportional_width);
             }
         }
@@ -350,33 +399,47 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
         pad.push_str("   ");
     }
     if grid {
-        let border = |marker: char| {
+        let border = |marker: char, spans: Option<&[usize]>| {
             let mut line = String::new();
-            for (index, width) in widths.iter().enumerate() {
-                if index > 0 {
+            let mut column = 0;
+            let mut cell_index = 0;
+            while column < columns {
+                if column > 0 {
                     line.push('+');
                 }
+                let span = spans.map(|spans| spans[cell_index]).unwrap_or(1);
+                let segment_width =
+                    widths[column..column + span].iter().sum::<usize>() + 3 * span - 1;
                 line.push(marker);
-                line.push_str(&marker.to_string().repeat(*width));
+                line.push_str(&marker.to_string().repeat(segment_width - 2));
                 line.push(marker);
+                column += span;
+                cell_index += 1;
             }
             format!("{}+{}+", pad, line)
         };
-        out.push_str(&border('-'));
+        let first_row_spans = rows.first().map(|row| {
+            row.cells
+                .iter()
+                .map(|cell| cell.column_span as usize)
+                .collect::<Vec<_>>()
+        });
+        out.push_str(&border('-', first_row_spans.as_deref()));
         out.push('\n');
         for (row_index, row) in values.iter().enumerate() {
             let height = row.iter().map(Vec::len).max().unwrap_or(1);
             for line_index in 0..height {
                 out.push_str(&pad);
-                for (column, width) in widths.iter().enumerate() {
-                    let value = row
-                        .get(column)
-                        .and_then(|cell| cell.get(line_index))
-                        .map(String::as_str)
-                        .unwrap_or("");
+                let mut column = 0;
+                for (cell_index, cell) in row.iter().enumerate() {
+                    let span = rows[row_index].cells[cell_index].column_span as usize;
+                    let cell_width =
+                        widths[column..column + span].iter().sum::<usize>() + 3 * (span - 1);
+                    let value = cell.get(line_index).map(String::as_str).unwrap_or("");
                     out.push_str("| ");
                     out.push_str(value);
-                    out.push_str(&" ".repeat(width.saturating_sub(value.width()) + 1));
+                    out.push_str(&" ".repeat(cell_width.saturating_sub(value.width()) + 1));
+                    column += span;
                 }
                 out.push('|');
                 out.push('\n');
@@ -386,11 +449,11 @@ fn render_table(table: &Table, out: &mut String, indent: usize) {
             } else {
                 '-'
             };
-            out.push_str(&border(marker));
+            out.push_str(&border(marker, None));
             out.push('\n');
         }
         if rows.is_empty() {
-            out.push_str(&border('-'));
+            out.push_str(&border('-', None));
         }
     } else {
         let separator = || {

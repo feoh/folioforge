@@ -82,13 +82,17 @@ fn rst_writer_matches_pandoc_multiline_table_shapes() {
 }
 
 #[test]
-fn rst_writer_rejects_unimplemented_table_spans_and_cell_blocks() {
+fn rst_writer_renders_horizontal_column_spans_in_grid_tables() {
+    let input = include_bytes!("compat/rst/writer/horizontal-column-span.json");
+    let expected = include_str!("compat/rst/writer/horizontal-column-span.rst");
+    assert_eq!(write(input), expected);
+}
+
+#[test]
+fn rst_writer_rejects_row_spans_and_unsupported_cells() {
     let input = include_bytes!("compat/rst/writer/span-and-block-cells.json");
     let error = write_result(input).unwrap_err();
-    assert!(
-        error.contains("row widths, cell spans, and non-paragraph cell blocks are unsupported"),
-        "{error}"
-    );
+    assert!(error.contains("row spans"), "{error}");
 }
 
 #[test]
