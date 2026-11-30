@@ -1,0 +1,4 @@
+[ OrderedList
+    ( 1 , Decimal , Period )
+    [ [ Para [ Str "a" ] ] , [ Para [ Str "b" ] ] ]
+]

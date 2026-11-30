@@ -182,28 +182,33 @@ fn format_ordered_list(
     if attributes.start != 1
         || attributes.style != ListNumberStyle::Decimal
         || attributes.delimiter != ListNumberDelimiter::Period
-        || items.len() != 1
-        || items[0].len() != 1
+        || items.is_empty()
+        || items.len() > 2
+        || items.iter().any(|item| item.len() != 1)
     {
         return Err(unsupported(
             "ordered lists are supported only for the pinned decimal-period single-paragraph shape",
         ));
     }
-    let Block::Para(inlines) = &items[0][0] else {
-        return Err(unsupported(
-            "ordered-list items support a single plain-text paragraph only",
-        ));
-    };
-    if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
-        return Err(unsupported(
-            "ordered-list items support a single plain-text paragraph only",
-        ));
-    }
-    let item = format_block(&items[0][0])?;
-    if item.contains('\n') {
-        return Err(unsupported(
-            "multiline blocks inside ordered lists are outside the verified layout subset",
-        ));
+    let mut rendered_items = Vec::with_capacity(items.len());
+    for item in items {
+        let Block::Para(inlines) = &item[0] else {
+            return Err(unsupported(
+                "ordered-list items support one plain-text paragraph each",
+            ));
+        };
+        if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
+            return Err(unsupported(
+                "ordered-list items support one plain-text paragraph each",
+            ));
+        }
+        let block = format_block(&item[0])?;
+        if block.contains('\n') {
+            return Err(unsupported(
+                "multiline blocks inside ordered lists are outside the verified layout subset",
+            ));
+        }
+        rendered_items.push(format_list(&[block]));
     }
     let style = match attributes.style {
         ListNumberStyle::DefaultStyle => "DefaultStyle",
@@ -220,11 +225,18 @@ fn format_ordered_list(
         ListNumberDelimiter::OneParen => "OneParen",
         ListNumberDelimiter::TwoParens => "TwoParens",
     };
-    let rendered = format!(
-        "OrderedList\n    ( {} , {style} , {delimiter} ) {}",
-        attributes.start,
-        format_list(&[format_list(&[item])])
-    );
+    let item_list = format_list(&rendered_items);
+    let rendered = if items.len() == 1 {
+        format!(
+            "OrderedList\n    ( {} , {style} , {delimiter} ) {item_list}",
+            attributes.start
+        )
+    } else {
+        format!(
+            "OrderedList\n    ( {} , {style} , {delimiter} )\n    {item_list}",
+            attributes.start
+        )
+    };
     if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
         return Err(unsupported(
             "ordered list exceeds the verified multiline pretty-print layout",

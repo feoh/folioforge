@@ -121,6 +121,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/ordered-list-probe.expected").as_slice(),
         ),
         (
+            include_bytes!("compat/native/writer/ordered-list-two-item-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/ordered-list-two-item-probe.expected").as_slice(),
+        ),
+        (
             include_bytes!("compat/native/writer/definition-list-probe.json").as_slice(),
             include_bytes!("compat/native/writer/definition-list-probe.expected").as_slice(),
         ),
@@ -259,7 +263,7 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
         include_bytes!("compat/native/writer/metadata-standalone.expected")
     );
 
-    let ordered_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[1,{"t":"Decimal"},{"t":"Period"}],[[{"t":"Para","c":[{"t":"Str","c":"one"}]}],[{"t":"Para","c":[{"t":"Str","c":"two"}]}]]]}]}"#;
+    let ordered_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[1,{"t":"LowerRoman"},{"t":"Period"}],[[{"t":"Para","c":[{"t":"Str","c":"one"}]}],[{"t":"Para","c":[{"t":"Str","c":"two"}]}]]]}]}"#;
     assert!(
         render(ordered_list)
             .unwrap_err()
