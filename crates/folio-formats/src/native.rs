@@ -121,6 +121,13 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
                 quoted(&target.url, false)?,
                 quoted(&target.title, false)?
             ),
+            Inline::Image(attr, alt, target) => format!(
+                "Image {} {} ( {} , {} )",
+                format_attr(attr)?,
+                format_inlines(alt)?,
+                quoted(&target.url, false)?,
+                quoted(&target.title, false)?
+            ),
             Inline::Span(attr, children) => {
                 format!("Span {} {}", format_attr(attr)?, format_inlines(children)?)
             }
