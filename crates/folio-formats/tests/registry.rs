@@ -27,6 +27,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "bbcode_phpbb",
             "bbcode_steam",
             "bbcode_xenforo",
+            "biblatex",
+            "bibtex",
             "csljson",
             "dokuwiki",
             "html",
@@ -49,6 +51,10 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("json").is_ok());
     assert!(registry.writer("csljson").is_ok());
     assert!(registry.reader("csljson").is_err());
+    assert!(registry.writer("bibtex").is_ok());
+    assert!(registry.reader("bibtex").is_err());
+    assert!(registry.writer("biblatex").is_ok());
+    assert!(registry.reader("biblatex").is_err());
     assert!(registry.writer("man").is_ok());
     assert!(registry.writer("ms").is_ok());
     assert!(registry.reader("ms").is_err());

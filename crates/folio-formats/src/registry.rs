@@ -226,6 +226,24 @@ impl FormatRegistry {
                 Some(Box::new(crate::csl::CslJsonWriter)),
             )
             .expect("built-in format names are unique");
+        registry
+            .register(
+                "bibtex",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::bib::BibtexWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "biblatex",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::bib::BiblatexWriter)),
+            )
+            .expect("built-in format names are unique");
         for name in ["html", "html4", "html5"] {
             registry
                 .register(

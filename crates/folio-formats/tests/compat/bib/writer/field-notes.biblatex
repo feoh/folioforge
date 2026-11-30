@@ -1,0 +1,15 @@
+@article{cruz2001,
+  author = {de la Cruz Jr., José},
+  title = {Café {\{DNA\}}},
+  journal = {Journal of River Studies},
+  volume = {12},
+  number = {3},
+  pages = {12-19},
+  date = {1999-02-20/2001-03-04}
+}
+@inproceedings{survey2019,
+  author = {{Open River Laboratory}},
+  title = {Survey of the {Estuary}},
+  booktitle = {Proceedings of River Studies},
+  date = {2019-10}
+}
