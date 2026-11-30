@@ -121,6 +121,9 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
                 quoted(&target.url, false)?,
                 quoted(&target.title, false)?
             ),
+            Inline::Span(attr, children) => {
+                format!("Span {} {}", format_attr(attr)?, format_inlines(children)?)
+            }
             Inline::Note(blocks) => format!("Note {}", format_block_list(blocks)?),
             _ => {
                 return Err(unsupported(
