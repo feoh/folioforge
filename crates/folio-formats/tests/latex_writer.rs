@@ -43,6 +43,45 @@ fn latex_writer_renders_the_independent_ordinary_document_probe() {
 }
 
 #[test]
+fn latex_writer_matches_the_captioned_tabular_probe() {
+    let output = render(
+        include_bytes!("compat/latex/writer/captioned-tabular.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/captioned-tabular.expected.tex")
+    );
+}
+
+#[test]
+fn latex_writer_rejects_table_cell_spans_instead_of_flattening_them() {
+    let mut json: serde_json::Value =
+        serde_json::from_slice(include_bytes!("compat/latex/writer/captioned-tabular.json"))
+            .unwrap();
+    *json.pointer_mut("/blocks/0/c/4/0/3/0/1/0/2").unwrap() = serde_json::json!(2);
+    let document = folio_formats::json::decode(&serde_json::to_vec(&json).unwrap()).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    let error = LatexWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("spans are unsupported"));
+}
+
+#[test]
 fn latex_writer_minimal_and_standalone_are_well_formed_fragments() {
     let minimal = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"hello"}]}]}"#;
     assert_eq!(render(minimal, &FormatOptions::default()), "hello\n");

@@ -13,6 +13,7 @@ impl Writer for LatexWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        validate_table_spans(&document.blocks)?;
         let mut out = String::new();
         if options.standalone {
             out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\begin{document}\n");
@@ -161,29 +162,48 @@ fn table_out(
             _ => "l",
         })
         .collect::<String>();
-    out.push_str("\\begin{longtable}{");
-    out.push_str(if cols.is_empty() { "l" } else { &cols });
-    out.push_str("}\n");
+    out.push_str("\\begin{longtable}[]{@{}");
+    out.push_str(&cols);
+    out.push_str("@{}}\n");
     if let Some(caption) = table.caption.short.as_ref() {
         out.push_str("\\caption{");
         inlines(caption, out, notes, options);
-        out.push_str("}\\\\\n");
+        out.push_str("}\\tabularnewline\n");
     } else if !table.caption.long.is_empty() {
         out.push_str("\\caption{");
         blocks(&table.caption.long, out, notes, options);
-        out.push_str("}\\\\\n");
+        out.push_str("}\\tabularnewline\n");
     }
-    let rows = table
-        .head
-        .rows
-        .iter()
-        .chain(
-            table
-                .bodies
-                .iter()
-                .flat_map(|b| b.intermediate_head.iter().chain(&b.body_rows)),
-        )
-        .chain(table.foot.rows.iter());
+
+    table_rule("\\toprule", out);
+    rows_out(&table.head.rows, out, notes, options);
+    table_rule("\\midrule", out);
+    out.push_str("\\endfirsthead\n");
+    table_rule("\\toprule", out);
+    rows_out(&table.head.rows, out, notes, options);
+    table_rule("\\midrule", out);
+    out.push_str("\\endhead\n");
+    table_rule("\\bottomrule", out);
+    out.push_str("\\endlastfoot\n");
+    for body in &table.bodies {
+        rows_out(&body.intermediate_head, out, notes, options);
+        rows_out(&body.body_rows, out, notes, options);
+    }
+    rows_out(&table.foot.rows, out, notes, options);
+    out.push_str("\\end{longtable}");
+}
+
+fn table_rule(rule: &str, out: &mut String) {
+    out.push_str(rule);
+    out.push_str("\\noalign{}\n");
+}
+
+fn rows_out(
+    rows: &[folio_core::model::Row],
+    out: &mut String,
+    notes: &mut Vec<Vec<Block>>,
+    options: &FormatOptions,
+) {
     for row in rows {
         for (i, cell) in row.cells.iter().enumerate() {
             if i > 0 {
@@ -193,7 +213,57 @@ fn table_out(
         }
         out.push_str(" \\\\\n");
     }
-    out.push_str("\\end{longtable}");
+}
+
+fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
+    for block in blocks {
+        match block {
+            Block::Table(table) => {
+                let rows = table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter());
+                for cell in rows.flat_map(|row| &row.cells) {
+                    if cell.row_span != 1 || cell.column_span != 1 {
+                        return Err(FormatError::new(
+                            "latex",
+                            "table cell row/column spans are unsupported",
+                        ));
+                    }
+                    validate_table_spans(&cell.blocks)?;
+                }
+                validate_table_spans(&table.caption.long)?;
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                validate_table_spans(children)?
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    validate_table_spans(item)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        validate_table_spans(definition)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                validate_table_spans(&caption.long)?;
+                validate_table_spans(content)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn inlines(
