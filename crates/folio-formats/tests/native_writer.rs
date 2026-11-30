@@ -1,0 +1,71 @@
+use folio_core::resource::ResourceOptions;
+use folio_formats::ConversionContext;
+use folio_formats::native::NativeWriter;
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry, Writer};
+use std::path::PathBuf;
+
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+fn render(source: &[u8]) -> Result<String, String> {
+    let document = folio_formats::json::decode(source).unwrap();
+    let mut output = BufferedOutput::default();
+    NativeWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(String::from_utf8(output.main).unwrap())
+}
+
+#[test]
+fn native_candidate_matches_pandoc_314_constructor_probes() {
+    for (input, expected) in [
+        (
+            include_bytes!("compat/native/writer/empty-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/empty-probe.expected").as_slice(),
+        ),
+        (
+            include_bytes!("compat/native/writer/short-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/short-probe.expected").as_slice(),
+        ),
+        (
+            include_bytes!("compat/native/writer/wrapped-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/wrapped-probe.expected").as_slice(),
+        ),
+        (
+            include_bytes!("compat/native/writer/bullet-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/bullet-probe.expected").as_slice(),
+        ),
+    ] {
+        assert_eq!(render(input).unwrap().as_bytes(), expected);
+    }
+}
+
+#[test]
+fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
+    let long = format!(
+        r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{{"t":"Para","c":[{{"t":"Str","c":"{}"}}]}}]}}"#,
+        "x".repeat(70)
+    );
+    let error = render(long.as_bytes()).unwrap_err();
+    assert!(
+        error.contains(
+            "native: block constructor exceeds the verified one-line pretty-print layout"
+        )
+    );
+
+    let registry = FormatRegistry::builtins();
+    assert!(registry.writer("native").is_err());
+}

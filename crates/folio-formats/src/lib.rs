@@ -31,6 +31,7 @@ pub mod md;
 pub mod mediawiki;
 pub mod ms;
 pub mod muse;
+pub mod native;
 pub mod org;
 pub mod plain;
 pub mod pod;

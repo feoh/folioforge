@@ -1,0 +1,6 @@
+[ Header 2 ( "id" , [ "brief" ] , [] ) [ Str "Title" ]
+, BlockQuote [ Para [ Str "quoted" ] ]
+, Para [ Str "third" ]
+, CodeBlock ( "" , [] , [] ) "line one\nline two"
+, HorizontalRule
+]
