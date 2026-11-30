@@ -1,0 +1,4 @@
+\starttext
+$if(title)$\title{$title$}\stop
+$endif$$body$
+\stoptext

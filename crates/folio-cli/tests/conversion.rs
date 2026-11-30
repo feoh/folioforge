@@ -437,7 +437,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncsljson\ndokuwiki\nhtml\nhtml4\nhtml5\njira\njson\nman\nmarkua\nmediawiki\nms\nplain\nrtf\ntexinfo\nvimdoc\nxwiki\nzimwiki\n"
+        b"ansi\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncontext\ncsljson\ndokuwiki\nhaddock\nhtml\nhtml4\nhtml5\njira\njson\nman\nmarkua\nmediawiki\nms\nmuse\nplain\nrtf\nt2t\ntexinfo\ntextile\nvimdoc\nxwiki\nzimwiki\n"
     );
 }
 

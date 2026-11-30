@@ -29,8 +29,10 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "bbcode_xenforo",
             "biblatex",
             "bibtex",
+            "context",
             "csljson",
             "dokuwiki",
+            "haddock",
             "html",
             "html4",
             "html5",
@@ -40,9 +42,12 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "markua",
             "mediawiki",
             "ms",
+            "muse",
             "plain",
             "rtf",
+            "t2t",
             "texinfo",
+            "textile",
             "vimdoc",
             "xwiki",
             "zimwiki"
@@ -56,9 +61,15 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("rtf").is_err());
     assert!(registry.writer("bibtex").is_ok());
     assert!(registry.reader("bibtex").is_err());
+    assert!(registry.writer("textile").is_ok());
+    assert!(registry.reader("textile").is_err());
     assert!(registry.writer("biblatex").is_ok());
     assert!(registry.reader("biblatex").is_err());
     assert!(registry.writer("man").is_ok());
+    assert!(registry.writer("haddock").is_ok());
+    assert!(registry.reader("haddock").is_err());
+    assert!(registry.writer("t2t").is_ok());
+    assert!(registry.reader("t2t").is_err());
     assert!(registry.writer("ms").is_ok());
     assert!(registry.reader("ms").is_err());
     for name in [
@@ -74,6 +85,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     }
     assert!(registry.writer("markua").is_ok());
     assert!(registry.reader("markua").is_err());
+    assert!(registry.writer("muse").is_ok());
+    assert!(registry.reader("muse").is_err());
     assert!(registry.writer("texinfo").is_ok());
     assert!(registry.reader("texinfo").is_err());
     assert!(registry.writer("vimdoc").is_ok());

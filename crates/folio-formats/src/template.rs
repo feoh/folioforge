@@ -897,6 +897,8 @@ impl TemplateOptions {
             "plain" => include_str!("../templates/plain.template"),
             "man" => include_str!("../templates/man.template"),
             "texinfo" => include_str!("../templates/texinfo.template"),
+            "context" => include_str!("../templates/context.template"),
+            "haddock" => include_str!("../templates/haddock.template"),
             _ if self.template.is_some() => "$body$",
             _ => {
                 return Err(TemplateError::new(format!(

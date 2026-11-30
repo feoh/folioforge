@@ -1,0 +1,3 @@
+# Haddock writer fixtures
+
+`independent-probe.json`, `empty.json`, `minimal.json`, and `lossy.json` are independently authored Pandoc 1.23.1.2 JSON ASTs; none was generated from a Folioforge reader or round trip. These original fixtures and their accompanying documentation are licensed under the repository's Apache-2.0 OR MIT terms. The probe covers a qualified identifier link, a module link, emphasis/strong/code inline nodes, a multiline Haskell code block, a description list, and literal slash/backslash/at-sign markup characters. `lossy.json` documents omission of unsupported table and raw-block constructs. Expected Haddock text is compared with the checksum-pinned Pandoc 3.14 executable; no Pandoc process is used by normal conversion.

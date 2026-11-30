@@ -9,8 +9,10 @@ pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
 
 pub mod bbcode;
 pub mod bib;
+pub mod context;
 pub mod csl;
 pub mod dokuwiki;
+pub mod haddock;
 pub mod html;
 pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.
@@ -22,11 +24,14 @@ pub mod markua;
 pub mod md;
 pub mod mediawiki;
 pub mod ms;
+pub mod muse;
 pub mod plain;
 pub mod registry;
 pub mod rtf;
+pub mod t2t;
 pub mod template;
 pub mod texinfo;
+pub mod textile;
 pub mod vimdoc;
 pub mod writer;
 pub mod xwiki;

@@ -1,0 +1,11 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2], "meta": {},
+  "blocks": [
+    {"t":"Header","c":[2,["intro",["wide"],[["role","note"]]],[{"t":"Str","c":"Attributed"},{"t":"Space"},{"t":"Str","c":"heading"}]]},
+    {"t":"Para","c":[{"t":"Str","c":"Literal *asterisks* and | pipes"},{"t":"Space"},{"t":"Strong","c":[{"t":"Str","c":"bold"}]},{"t":"Space"},{"t":"Emph","c":[{"t":"Str","c":"italic"}]},{"t":"Space"},{"t":"Code","c":[["",[],[]],"x*y"]},{"t":"Space"},{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"guide"}],["https://example.test/a?b=1&c=2","Example"]]}]},
+    {"t":"Para","c":[{"t":"Image","c":[["",[],[]],[{"t":"Str","c":"a"},{"t":"Space"},{"t":"Str","c":"map"}],["map.png","Map"]]}]},
+    {"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"outer"}]},{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"nested"}]}]]}]]},
+    {"t":"OrderedList","c":[[3,{"t":"Decimal"},{"t":"OneParen"}],[[{"t":"Plain","c":[{"t":"Str","c":"numbered"}]}]]]},
+    {"t":"RawBlock","c":["html","<aside>unsupported</aside>"]}
+  ]
+}

@@ -259,6 +259,15 @@ impl FormatRegistry {
                 .expect("built-in HTML writer names are unique");
         }
         registry
+            .register(
+                "haddock",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::haddock::HaddockWriter)),
+            )
+            .expect("built-in Haddock writer name is unique");
+        registry
             .register("man", &[], &[], None, Some(Box::new(crate::man::ManWriter)))
             .expect("built-in format names are unique");
         registry
@@ -271,6 +280,27 @@ impl FormatRegistry {
                 &[],
                 None,
                 Some(Box::new(crate::markua::MarkuaWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register("t2t", &[], &[], None, Some(Box::new(crate::t2t::T2tWriter)))
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "muse",
+                &[],
+                &["amuse"],
+                None,
+                Some(Box::new(crate::muse::MuseWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "context",
+                &[],
+                &["ctx"],
+                None,
+                Some(Box::new(crate::context::ContextWriter)),
             )
             .expect("built-in format names are unique");
         registry
@@ -334,6 +364,15 @@ impl FormatRegistry {
                 &[],
                 None,
                 Some(Box::new(crate::zimwiki::ZimWikiWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "textile",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::textile::TextileWriter)),
             )
             .expect("built-in format names are unique");
         for name in [

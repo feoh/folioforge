@@ -1,0 +1,12 @@
+h2(wide#intro). Attributed heading
+
+Literal &#42;asterisks&#42; and &#124; pipes *bold* _italic_ @x*y@ "guide":https://example.test/a?b=1&c=2
+
+!map.png(Map)!
+
+* outer
+** nested
+
+#3 numbered
+
+<aside>unsupported</aside>

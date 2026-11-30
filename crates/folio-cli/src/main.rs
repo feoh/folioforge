@@ -536,14 +536,21 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && cli.standalone
         && no_custom_template_inputs;
     let rtf_standalone = to.0 == "rtf" && cli.standalone && no_custom_template_inputs;
+    let muse_standalone = to.0 == "muse" && cli.standalone && no_custom_template_inputs;
+    let t2t_standalone = to.0 == "t2t" && cli.standalone && no_custom_template_inputs;
     if template_requested
-        && !matches!(to.0.as_str(), "plain" | "ansi" | "man" | "texinfo")
+        && !matches!(
+            to.0.as_str(),
+            "plain" | "ansi" | "man" | "texinfo" | "haddock"
+        )
         && !xwiki_standalone
         && !html_standalone
         && !ms_standalone
         && !csljson_standalone
         && !bibliography_standalone
         && !rtf_standalone
+        && !muse_standalone
+        && !t2t_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",
