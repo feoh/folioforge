@@ -219,6 +219,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "vimdoc",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::vimdoc::VimdocWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
                 "dokuwiki",
                 &[],
                 &[],

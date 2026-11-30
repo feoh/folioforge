@@ -187,7 +187,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\ndokuwiki\njira\njson\nman\nmediawiki\nplain\nxwiki\nzimwiki\n"
+        b"ansi\ndokuwiki\njira\njson\nman\nmediawiki\nplain\nvimdoc\nxwiki\nzimwiki\n"
     );
 }
 

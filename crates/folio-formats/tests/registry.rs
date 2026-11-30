@@ -27,6 +27,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "man",
             "mediawiki",
             "plain",
+            "vimdoc",
             "xwiki",
             "zimwiki"
         ]
@@ -34,6 +35,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
     assert!(registry.writer("man").is_ok());
+    assert!(registry.writer("vimdoc").is_ok());
+    assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());
     assert!(registry.writer("jira").is_ok());
     assert!(registry.writer("mediawiki").is_ok());
