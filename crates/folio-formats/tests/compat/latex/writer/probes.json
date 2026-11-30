@@ -1,0 +1,13 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t": "Div", "c": [["", ["probe-box"], []], [{"t": "Para", "c": [{"t": "Str", "c": "Inside"}, {"t": "Space"}, {"t": "Str", "c": "the"}, {"t": "Space"}, {"t": "Str", "c": "box."}]}, {"t": "BlockQuote", "c": [{"t": "Para", "c": [{"t": "Str", "c": "Nested"}, {"t": "Space"}, {"t": "Str", "c": "block."}]}]}]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "Percent"}, {"t": "Space"}, {"t": "Str", "c": "is"}, {"t": "Space"}, {"t": "Str", "c": "safe"}, {"t": "Space"}, {"t": "Str", "c": "at"}, {"t": "Space"}, {"t": "Str", "c": "50%"}, {"t": "Space"}, {"t": "Str", "c": "here."}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "InlineMath"}, "\\alpha + \\beta"]}, {"t": "Space"}, {"t": "Str", "c": "and"}, {"t": "Space"}, {"t": "Math", "c": [{"t": "InlineMath"}, "x_1"]}, {"t": "Space"}, {"t": "RawInline", "c": ["latex", "\\textcolor{blue}{macro argument}"]}]},
+    {"t": "RawBlock", "c": ["latex", "\\mysterycommand{one}{two}"]},
+    {"t": "Para", "c": [{"t": "Str", "c": "Unknown"}, {"t": "Space"}, {"t": "Str", "c": "command"}, {"t": "Space"}, {"t": "Str", "c": "probe."}]},
+    {"t": "Para", "c": [{"t": "Math", "c": [{"t": "DisplayMath"}, "\\begin{aligned}a &= b + c \\\\ d &= e - f\\end{aligned}"]}]},
+    {"t": "HorizontalRule"}
+  ]
+}
