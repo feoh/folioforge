@@ -37,12 +37,13 @@ impl Writer for TypstWriter {
 
 fn blocks(items: &[Block], out: &mut String) {
     let mut emitted = false;
+    let mut previous_was_header = false;
     for block in items {
         if matches!(block, Block::RawBlock(_, _)) {
             continue;
         }
         if emitted && !out.ends_with("\n\n") {
-            out.push_str("\n\n");
+            out.push_str(if previous_was_header { "\n" } else { "\n\n" });
         }
         let before = out.len();
         match block {
@@ -115,7 +116,10 @@ fn blocks(items: &[Block], out: &mut String) {
             }
             Block::Table(table) => table_write(table, out),
         }
-        emitted |= out.len() > before;
+        if out.len() > before {
+            emitted = true;
+            previous_was_header = matches!(block, Block::Header(..));
+        }
     }
 }
 
@@ -150,37 +154,69 @@ fn caption(value: &Caption, out: &mut String) {
 }
 
 fn table_write(table: &Table, out: &mut String) {
-    let cells = table
-        .head
-        .rows
-        .iter()
-        .chain(
-            table
-                .bodies
-                .iter()
-                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-        )
-        .chain(table.foot.rows.iter())
-        .flat_map(|row| row.cells.iter())
-        .collect::<Vec<_>>();
-    out.push_str(&format!("#table(columns: {}, ", table.columns.len().max(1)));
+    out.push_str("#figure(\n  align(center)[#table(\n");
+    out.push_str(&format!(
+        "    columns: {},\n    align: (",
+        table.columns.len().max(1)
+    ));
+    for index in 0..table.columns.len().max(1) {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        let alignment = table
+            .columns
+            .get(index)
+            .map(|column| column.alignment)
+            .unwrap_or(folio_core::model::Alignment::Default);
+        out.push_str(match alignment {
+            folio_core::model::Alignment::Default => "auto",
+            folio_core::model::Alignment::Left => "left",
+            folio_core::model::Alignment::Center => "center",
+            folio_core::model::Alignment::Right => "right",
+        });
+    }
+    out.push_str(",),\n");
+
+    for row in &table.head.rows {
+        out.push_str("    table.header(");
+        write_table_cells(&row.cells, false, out);
+        out.push_str("),\n    table.hline(),\n");
+    }
+    for body in &table.bodies {
+        for row in body.intermediate_head.iter().chain(&body.body_rows) {
+            out.push_str("    ");
+            write_table_cells(&row.cells, true, out);
+            out.push('\n');
+        }
+    }
+    for row in &table.foot.rows {
+        out.push_str("    ");
+        write_table_cells(&row.cells, true, out);
+        out.push('\n');
+    }
+    out.push_str("  )]");
+    if !table.caption.long.is_empty() || table.caption.short.is_some() {
+        out.push_str("\n  , caption: [");
+        caption(&table.caption, out);
+        out.push(']');
+    }
+    out.push_str("\n  , kind: table\n  )");
+}
+
+fn write_table_cells(cells: &[folio_core::model::Cell], paragraph_spacing: bool, out: &mut String) {
     for (index, cell) in cells.iter().enumerate() {
         if index > 0 {
             out.push_str(", ");
         }
         out.push('[');
         blocks(&cell.blocks, out);
+        if paragraph_spacing && !cell.blocks.is_empty() {
+            out.push_str("\n\n    ");
+        }
         out.push(']');
     }
-    out.push(')');
-    if !table.caption.long.is_empty() || table.caption.short.is_some() {
-        out.push_str("\n#figure(");
-        // Typst's figure wrapper gives a table caption without evaluating source.
-        let table_text = out.split_off(out.rfind("#table").unwrap_or(0));
-        out.push_str(&table_text);
-        out.push_str(", caption: [");
-        caption(&table.caption, out);
-        out.push_str("])");
+    if !cells.is_empty() {
+        out.push(',');
     }
 }
 

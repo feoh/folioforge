@@ -50,7 +50,7 @@ fn typst_writer_emits_ordinary_document_constructs() {
             .unwrap();
     let output = render(&document);
     assert!(
-        output.starts_with("= Ordinary heading\n\n#list("),
+        output.starts_with("= Ordinary heading\n#list("),
         "{output:?}"
     );
     assert!(output.contains("#link(\"https://example.test/a?x=1&y=2\")[linked]"));
@@ -87,25 +87,14 @@ fn typst_writer_matches_pinned_heading_and_code_oracles() {
 }
 
 #[test]
-fn typst_writer_covers_reference_probe_constructors() {
+fn typst_writer_matches_pinned_required_constructor_probe() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/typst/writer/independent-probe.json"))
             .unwrap();
-    let output = render(&document);
-    for expected in [
-        "#link(\"https://example.test/a\\\"b\")[go]",
-        "== Heading \\# escaped",
-        "```\na\"b\\c\n```",
-        "#figure([",
-        "caption: [\n    Figure caption",
-        "$ x + y $",
-        "#table(columns: 1",
-    ] {
-        assert!(
-            output.contains(expected),
-            "missing {expected:?} in {output:?}"
-        );
-    }
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/independent-probe.expected.typ")
+    );
 }
 
 #[test]

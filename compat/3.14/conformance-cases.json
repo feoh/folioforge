@@ -2357,6 +2357,18 @@
       "expected_warnings": []
     },
     {
+      "id": "typst-writer-required-constructors",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/independent-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/independent-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "safe-link", "heading", "code-block", "figure-caption", "figure-label", "display-math", "table-header-body"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "typst-writer-figure-caption-label",
       "reader": "json",
       "writer": "typst",
