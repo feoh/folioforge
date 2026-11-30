@@ -9,12 +9,16 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert_eq!(
         registry.names(Direction::Input),
         [
+            "csv",
             "json",
             "markdown",
             "markdown_github",
             "markdown_mmd",
             "markdown_phpextra",
             "markdown_strict",
+            "pod",
+            "ris",
+            "tsv",
         ]
     );
     assert_eq!(
@@ -120,6 +124,10 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("ansi").is_ok());
     assert!(registry.reader("markdown").is_ok());
     assert!(registry.reader("markdown_github").is_ok());
+    for name in ["csv", "tsv", "pod", "ris"] {
+        assert!(registry.reader(name).is_ok());
+        assert!(registry.writer(name).is_err());
+    }
     assert!(registry.reader("gfm").is_err());
     assert!(registry.writer("pdf").is_err());
 }

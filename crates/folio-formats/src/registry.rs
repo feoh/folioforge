@@ -504,6 +504,42 @@ impl FormatRegistry {
                 .expect("built-in Markdown reader names are unique");
         }
         registry
+            .register(
+                "csv",
+                &[],
+                &["csv"],
+                Some(Box::new(crate::delim::DelimitedReader::csv())),
+                None,
+            )
+            .expect("built-in CSV reader name is unique");
+        registry
+            .register(
+                "tsv",
+                &[],
+                &["tsv"],
+                Some(Box::new(crate::delim::DelimitedReader::tsv())),
+                None,
+            )
+            .expect("built-in TSV reader name is unique");
+        registry
+            .register(
+                "pod",
+                &[],
+                &["pod"],
+                Some(Box::new(crate::pod::PodReader)),
+                None,
+            )
+            .expect("built-in POD reader name is unique");
+        registry
+            .register(
+                "ris",
+                &[],
+                &["ris"],
+                Some(Box::new(crate::ris::RisReader)),
+                None,
+            )
+            .expect("built-in RIS reader name is unique");
+        registry
     }
 
     /// Register exactly the directions implemented by an adapter. Aliases and

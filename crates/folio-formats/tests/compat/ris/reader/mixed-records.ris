@@ -1,0 +1,25 @@
+TY  - JOUR
+ID  - alpha-1
+TI  - An independently authored title
+T2  - Journal of Field Notes
+AU  - Rivera, Ana
+AU  - Chen, Bo
+PY  - 2021/04/09
+VL  - 12
+IS  - 3
+SP  - 45
+EP  - 59
+DO  - 10.5555/example.1
+KW  - first keyword
+KW  - second keyword
+N1  - Notes stay with alpha
+ER  -
+
+TY  - BOOK
+ID  - beta-2
+TI  - A Separate Book
+A1  - Morgan, Casey
+PB  - Northwind Press
+CY  - Halifax
+Y1  - 2019
+ER  -

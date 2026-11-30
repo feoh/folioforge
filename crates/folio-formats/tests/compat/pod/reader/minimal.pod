@@ -1,0 +1,3 @@
+=head1 Minimal
+
+A short paragraph.

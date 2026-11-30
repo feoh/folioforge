@@ -1,0 +1,32 @@
+#!/usr/bin/perl
+# Ordinary Perl source with an embedded POD section, authored for Folioforge's reader tests.
+
+=head1 NAME
+
+Widget::Example - a small example
+
+=head1 DESCRIPTION
+
+This is B<bold with I<nested emphasis>> and C<< $value < 3 >>.
+See L<the manual|https://example.test/widget>.
+
+=over 4
+
+=item * First item
+
+The first item has a paragraph and B<strong text>.
+
+=item Second item
+
+The second item has C<< literal <angle> brackets >>.
+
+=back
+
+=begin html
+
+<p>Retained as an HTML raw block.</p>
+
+=end html
+
+=cut
+sub implementation { return 1; }
