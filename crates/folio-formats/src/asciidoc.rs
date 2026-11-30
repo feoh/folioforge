@@ -82,10 +82,15 @@ fn write_document(
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::Header(level, attr, inlines)
                 if (1..=6).contains(level)
-                    && attr.identifier.is_empty()
                     && attr.classes.is_empty()
-                    && attr.key_values.is_empty() =>
+                    && attr.key_values.is_empty()
+                    && (attr.identifier.is_empty() || safe_identifier(&attr.identifier)) =>
             {
+                if !attr.identifier.is_empty() {
+                    output.push_str("[[");
+                    output.push_str(&attr.identifier);
+                    output.push_str("]]\n");
+                }
                 output.push_str(&"=".repeat(*level as usize + 1));
                 output.push(' ');
                 write_inlines(format, dialect, inlines, &mut output)?;
@@ -180,6 +185,9 @@ fn write_inlines(
                     && !label.is_empty()
                     && !label.iter().any(|item| matches!(item, Inline::Link(..))) =>
             {
+                if target.url.starts_with('#') {
+                    output.push_str("link:");
+                }
                 output.push_str(&target.url);
                 output.push('[');
                 write_inlines(format, dialect, label, output)?;
@@ -234,11 +242,23 @@ fn safe_text_character(ch: char) -> bool {
 }
 
 fn safe_link_target(url: &str) -> bool {
-    url.starts_with("https://")
-        && url.len() > "https://".len()
-        && url
+    safe_internal_target(url)
+        || (url.starts_with("https://")
+            && url.len() > "https://".len()
+            && url.chars().all(|ch| {
+                ch.is_ascii_alphanumeric() || matches!(ch, ':' | '/' | '.' | '-' | '_' | '~')
+            }))
+}
+
+fn safe_internal_target(url: &str) -> bool {
+    url.strip_prefix('#').is_some_and(safe_identifier)
+}
+
+fn safe_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '/' | '.' | '-' | '_' | '~'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
 }
 
 fn code_is_safe(text: &str) -> bool {

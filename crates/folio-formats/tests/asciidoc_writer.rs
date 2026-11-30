@@ -21,6 +21,13 @@ const CODE_BLOCK_LEGACY: &str =
     include_str!("compat/asciidoc/writer/code-block-asciidoc_legacy.expected");
 const CODE_BLOCK_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/code-block-asciidoctor.expected");
+const ANCHOR_LINK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/anchor-link-probe.json");
+const ANCHOR_LINK_MODERN: &str =
+    include_str!("compat/asciidoc/writer/anchor-link-asciidoc.expected");
+const ANCHOR_LINK_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/anchor-link-asciidoc_legacy.expected");
+const ANCHOR_LINK_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/anchor-link-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -84,6 +91,23 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_custom_anchor_and_internal_link_output() {
+    let document = json::decode(ANCHOR_LINK_PROBE).expect("valid anchor/link fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        ANCHOR_LINK_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        ANCHOR_LINK_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        ANCHOR_LINK_ASCIIDOCTOR
     );
 }
 
