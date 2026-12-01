@@ -18,6 +18,32 @@ fn context() -> ConversionContext {
 }
 
 #[test]
+fn independent_profile_probe_matches_each_pinned_fragment_snapshot() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/md/writer/profile-probe.json"))
+            .expect("the independently authored Pandoc JSON probe is valid");
+
+    for format in ["markdown_mmd", "markdown_phpextra", "markdown_github"] {
+        let expected = std::fs::read(format!(
+            "{}/tests/compat/md/writer/profile-probe-{format}.md",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("the pinned writer snapshot exists");
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap_or_else(|error| panic!("{format}: {error}"));
+        assert_eq!(output.main, expected, "writer profile {format}");
+    }
+}
+
+#[test]
 fn all_five_profiles_render_the_shared_basic_subset() {
     let mut document = Document::empty();
     document.blocks = vec![

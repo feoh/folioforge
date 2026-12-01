@@ -125,7 +125,7 @@ impl Renderer {
                     (
                         Block::Plain(_) | Block::Para(_),
                         Block::BulletList(_) | Block::OrderedList(_, _),
-                    ) => "\n",
+                    ) if depth > 0 => "\n",
                     _ => "\n\n",
                 };
                 self.out.push_str(separator);
