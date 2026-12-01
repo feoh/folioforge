@@ -606,6 +606,12 @@ impl InlineParser<'_> {
                 self.cursor += consumed;
                 continue;
             }
+            if let Some((consumed, inline)) = self.try_bare_autolink() {
+                flush_plain(&mut plain, &mut out, self.options);
+                out.push(inline);
+                self.cursor += consumed;
+                continue;
+            }
             if let Some((consumed, inline)) = self.try_autolink() {
                 flush_plain(&mut plain, &mut out, self.options);
                 out.push(inline);
@@ -980,6 +986,45 @@ impl InlineParser<'_> {
         )))
     }
 
+    fn try_bare_autolink(&self) -> Option<(usize, Inline)> {
+        if !self.options.extension_enabled("autolink_bare_uris")
+            || self.source[..self.cursor]
+                .chars()
+                .next_back()
+                .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
+        {
+            return None;
+        }
+        let rest = &self.source[self.cursor..];
+        if !rest.starts_with("http://") && !rest.starts_with("https://") {
+            return None;
+        }
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let mut label = &rest[..end];
+        while label
+            .chars()
+            .next_back()
+            .is_some_and(|ch| matches!(ch, '.' | ',' | '!' | '?' | ';' | ':'))
+        {
+            label = &label[..label.len() - 1];
+        }
+        if label.is_empty() {
+            return None;
+        }
+        let url = label.to_owned();
+        Some((
+            label.len(),
+            Inline::Link(
+                Attr::empty(),
+                vec![Inline::Str(label.to_owned())],
+                Target {
+                    url,
+                    title: String::new(),
+                },
+            ),
+        ))
+    }
+
     fn try_autolink(&self) -> Option<(usize, Inline)> {
         if self.source.as_bytes()[self.cursor] != b'<' {
             return None;
@@ -988,7 +1033,8 @@ impl InlineParser<'_> {
         let end = self.cursor + close + 1;
         let label = &self.source[self.cursor + 1..end - 1];
         let (scheme, _) = label.split_once(':')?;
-        if scheme.is_empty()
+        if scheme.len() < 2
+            || label.chars().any(char::is_whitespace)
             || !scheme.as_bytes()[0].is_ascii_alphabetic()
             || !scheme
                 .bytes()
@@ -1406,6 +1452,18 @@ fn find_closing_delimiter(
     let mut cursor = start;
     while let Some(offset) = source[cursor..].find(delimiter) {
         let position = cursor + offset;
+        let marker = delimiter.as_bytes()[0];
+        let run_start = source[..position]
+            .bytes()
+            .rev()
+            .take_while(|byte| *byte == marker)
+            .count();
+        let run_end = position
+            + source[position..]
+                .bytes()
+                .take_while(|byte| *byte == marker)
+                .count();
+        let exact_delimiter_run = run_start + run_end - position == delimiter.len();
         let intraword_underscore = delimiter == "_"
             && protect_intraword_underscore
             && source[..position]
@@ -1416,7 +1474,11 @@ fn find_closing_delimiter(
                 .chars()
                 .next()
                 .is_some_and(char::is_alphanumeric);
-        if position > start && !source[..position].ends_with('\\') && !intraword_underscore {
+        if position > start
+            && exact_delimiter_run
+            && !source[..position].ends_with('\\')
+            && !intraword_underscore
+        {
             return Some(position);
         }
         cursor = position + delimiter.len();

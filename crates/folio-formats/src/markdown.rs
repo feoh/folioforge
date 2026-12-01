@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 const DEFAULT_MAX_DEPTH: usize = 512;
 const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "all_symbols_escapable",
+    "autolink_bare_uris",
     "auto_identifiers",
     "backtick_code_blocks",
     "blank_before_blockquote",

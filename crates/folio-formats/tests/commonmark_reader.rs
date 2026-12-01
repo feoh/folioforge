@@ -37,7 +37,7 @@ fn contains_constructor(document: &Value, constructor: &str) -> bool {
 
 #[test]
 fn commonmark_family_readers_parse_core_and_profile_specific_syntax() {
-    let source = "<https://example.test/guide>\n\n*emphasis* and **strong**\n\n| left | right |\n| --- | --- |\n| A | B |\n\n- [x] verify output\n\n<kbd>Ctrl+S</kbd>\n";
+    let source = "<https://example.test/guide>\n\n*outer **nested** emphasis*\n\n| left | right |\n| --- | --- |\n| A | B |\n\n- [x] verify output\n\n<kbd>Ctrl+S</kbd>\n";
     for name in ["commonmark", "commonmark_x", "gfm"] {
         let document = read(name, source).unwrap();
         assert!(
@@ -69,6 +69,18 @@ fn commonmark_family_readers_parse_core_and_profile_specific_syntax() {
                 "{name}: {document}"
             );
         }
+    }
+}
+
+#[test]
+fn bare_uri_autolinking_is_enabled_only_for_gfm_by_default() {
+    for name in ["commonmark", "commonmark_x", "gfm"] {
+        let document = read(name, "Read https://example.test/guide now.\n").unwrap();
+        assert_eq!(
+            contains_constructor(&document, "Link"),
+            name == "gfm",
+            "{name}: {document}"
+        );
     }
 }
 
