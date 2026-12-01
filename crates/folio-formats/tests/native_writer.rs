@@ -150,6 +150,10 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
             include_bytes!("compat/native/writer/code-block-attr-probe.expected").as_slice(),
         ),
         (
+            include_bytes!("compat/native/writer/code-block-multiline-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/code-block-multiline-probe.expected").as_slice(),
+        ),
+        (
             include_bytes!("compat/native/writer/definition-list-probe.json").as_slice(),
             include_bytes!("compat/native/writer/definition-list-probe.expected").as_slice(),
         ),
