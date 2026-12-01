@@ -93,6 +93,10 @@ const MULTI_PARAGRAPH_QUOTE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoc_legacy.expected");
 const MULTI_PARAGRAPH_QUOTE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoctor.expected");
+const ADMONITION_DIV_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/admonition-div-probe.json");
+const ADMONITION_DIV_EXPECTED: &str =
+    include_str!("compat/asciidoc/writer/admonition-div-asciidoc.expected");
 const HORIZONTAL_RULE_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/horizontal-rule-probe.json");
 const HORIZONTAL_RULE_MODERN: &str =
@@ -336,6 +340,47 @@ fn typed_writers_match_pinned_multi_paragraph_block_quotes() {
         render(&AsciidoctorWriter, &document).unwrap(),
         MULTI_PARAGRAPH_QUOTE_ASCIIDOCTOR
     );
+}
+
+#[test]
+fn typed_writers_match_pinned_note_admonition_div_output() {
+    let document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        ADMONITION_DIV_EXPECTED
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        ADMONITION_DIV_EXPECTED
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        ADMONITION_DIV_EXPECTED
+    );
+}
+
+#[test]
+fn typed_writers_reject_unsupported_note_div_attributes_and_contents() {
+    let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    let Block::Div(attr, _) = &mut document.blocks[0] else {
+        panic!("fixture contains a div")
+    };
+    attr.classes = vec!["warning".to_owned()];
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
+    let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    let Block::Div(attr, _) = &mut document.blocks[0] else {
+        panic!("fixture contains a div")
+    };
+    attr.identifier = "note-id".to_owned();
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
+    let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    let Block::Div(_, blocks) = &mut document.blocks[0] else {
+        panic!("fixture contains a div")
+    };
+    *blocks = vec![Block::HorizontalRule];
+    assert!(render(&AsciiDocWriter, &document).is_err());
 }
 
 #[test]

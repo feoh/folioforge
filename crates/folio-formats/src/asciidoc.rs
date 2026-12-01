@@ -92,6 +92,9 @@ fn write_document(
             Block::BlockQuote(children) => {
                 write_block_quote(format, dialect, children, &mut output)?
             }
+            Block::Div(attr, children) => {
+                write_note_div(format, dialect, attr, children, &mut output)?
+            }
             Block::DefinitionList(items) => {
                 write_definition_list(format, dialect, items, &mut output)?
             }
@@ -218,6 +221,37 @@ fn write_block_quote(
         write_paragraph_inlines(format, dialect, inlines, output)?;
     }
     output.push_str("\n____");
+    Ok(())
+}
+
+fn write_note_div(
+    format: &str,
+    dialect: Dialect,
+    attr: &folio_core::model::Attr,
+    blocks: &[Block],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if !attr.identifier.is_empty()
+        || attr.classes.as_slice() != ["note"]
+        || !attr.key_values.is_empty()
+    {
+        return Err(unsupported(
+            format,
+            "only a note div without an ID or key/value attributes is supported",
+        ));
+    }
+    let [Block::Plain(inlines) | Block::Para(inlines)] = blocks else {
+        return Err(unsupported(
+            format,
+            "note divs must contain one plain paragraph",
+        ));
+    };
+    if inlines.is_empty() {
+        return Err(unsupported(format, "note div paragraphs must be nonempty"));
+    }
+    output.push_str("[NOTE]\n====\n");
+    write_paragraph_inlines(format, dialect, inlines, output)?;
+    output.push_str("\n====");
     Ok(())
 }
 
