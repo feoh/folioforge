@@ -93,7 +93,7 @@ fn write_document(
                 write_block_quote(format, dialect, children, &mut output)?
             }
             Block::Div(attr, children) => {
-                write_note_div(format, dialect, attr, children, &mut output)?
+                write_admonition_div(format, dialect, attr, children, &mut output)?
             }
             Block::DefinitionList(items) => {
                 write_definition_list(format, dialect, items, &mut output)?
@@ -224,32 +224,47 @@ fn write_block_quote(
     Ok(())
 }
 
-fn write_note_div(
+fn write_admonition_div(
     format: &str,
     dialect: Dialect,
     attr: &folio_core::model::Attr,
     blocks: &[Block],
     output: &mut String,
 ) -> Result<(), FormatError> {
-    if !attr.identifier.is_empty()
-        || attr.classes.as_slice() != ["note"]
-        || !attr.key_values.is_empty()
-    {
+    let admonition = match attr.classes.as_slice() {
+        [class] if class == "note" => "NOTE",
+        [class] if class == "tip" => "TIP",
+        [class] if class == "important" => "IMPORTANT",
+        [class] if class == "warning" => "WARNING",
+        [class] if class == "caution" => "CAUTION",
+        _ => {
+            return Err(unsupported(
+                format,
+                "only note, tip, important, warning, or caution divs without an ID or key/value attributes are supported",
+            ));
+        }
+    };
+    if !attr.identifier.is_empty() || !attr.key_values.is_empty() {
         return Err(unsupported(
             format,
-            "only a note div without an ID or key/value attributes is supported",
+            "admonition divs cannot have an ID or key/value attributes",
         ));
     }
     let [Block::Plain(inlines) | Block::Para(inlines)] = blocks else {
         return Err(unsupported(
             format,
-            "note divs must contain one plain paragraph",
+            "admonition divs must contain one plain paragraph",
         ));
     };
     if inlines.is_empty() {
-        return Err(unsupported(format, "note div paragraphs must be nonempty"));
+        return Err(unsupported(
+            format,
+            "admonition div paragraphs must be nonempty",
+        ));
     }
-    output.push_str("[NOTE]\n====\n");
+    output.push('[');
+    output.push_str(admonition);
+    output.push_str("]\n====\n");
     write_paragraph_inlines(format, dialect, inlines, output)?;
     output.push_str("\n====");
     Ok(())

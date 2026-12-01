@@ -360,12 +360,45 @@ fn typed_writers_match_pinned_note_admonition_div_output() {
 }
 
 #[test]
-fn typed_writers_reject_unsupported_note_div_attributes_and_contents() {
+fn typed_writers_match_pinned_admonition_div_roles() {
+    let cases = [
+        ("tip", "[TIP]\n====\nOperational note.\n====\n"),
+        ("important", "[IMPORTANT]\n====\nOperational note.\n====\n"),
+        ("warning", "[WARNING]\n====\nOperational note.\n====\n"),
+        ("caution", "[CAUTION]\n====\nOperational note.\n====\n"),
+    ];
+    for (class, expected) in cases {
+        let mut document =
+            json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+        let Block::Div(attr, _) = &mut document.blocks[0] else {
+            panic!("fixture contains a div")
+        };
+        attr.classes = vec![class.to_owned()];
+        assert_eq!(
+            render(&AsciiDocWriter, &document).unwrap(),
+            expected,
+            "{class}"
+        );
+        assert_eq!(
+            render(&AsciiDocLegacyWriter, &document).unwrap(),
+            expected,
+            "{class}"
+        );
+        assert_eq!(
+            render(&AsciidoctorWriter, &document).unwrap(),
+            expected,
+            "{class}"
+        );
+    }
+}
+
+#[test]
+fn typed_writers_reject_unsupported_admonition_div_attributes_and_contents() {
     let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
     let Block::Div(attr, _) = &mut document.blocks[0] else {
         panic!("fixture contains a div")
     };
-    attr.classes = vec!["warning".to_owned()];
+    attr.classes = vec!["unknown-admonition".to_owned()];
     assert!(render(&AsciiDocWriter, &document).is_err());
 
     let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
