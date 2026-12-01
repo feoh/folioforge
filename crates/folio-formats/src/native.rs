@@ -126,13 +126,7 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
         Block::Div(attr, blocks) => {
             format!("Div {} {}", format_attr(attr)?, format_block_list(blocks)?)
         }
-        Block::BulletList(items) => {
-            let items = items
-                .iter()
-                .map(|item| format_block_list(item))
-                .collect::<Result<Vec<_>, _>>()?;
-            format!("BulletList {}", format_list(&items))
-        }
+        Block::BulletList(items) => format_bullet_list(items)?,
         Block::OrderedList(attributes, items) => format_ordered_list(attributes, items)?,
         Block::DefinitionList(entries) => format_definition_list(entries)?,
         Block::CodeBlock(attr, code) => {
@@ -173,6 +167,45 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
 
 fn fits_root_layout(block: &str) -> bool {
     block.lines().all(|line| line.len() + 2 <= RIBBON_WIDTH)
+}
+
+fn format_bullet_list(items: &[Vec<Block>]) -> Result<String, FormatError> {
+    if items.is_empty() || items.len() > 2 {
+        return Err(unsupported(
+            "bullet lists are supported only with one or two pinned plain-text items",
+        ));
+    }
+    let mut rendered_items = Vec::with_capacity(items.len());
+    for item in items {
+        if item.len() != 1 {
+            return Err(unsupported(
+                "bullet lists support one plain-text paragraph per item",
+            ));
+        }
+        let Block::Plain(inlines) = &item[0] else {
+            return Err(unsupported(
+                "bullet lists support one plain-text paragraph per item",
+            ));
+        };
+        if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
+            return Err(unsupported(
+                "bullet lists support one plain-text paragraph per item",
+            ));
+        }
+        rendered_items.push(format_list(&[format_block(&item[0])?]));
+    }
+    let item_list = format_list(&rendered_items);
+    let rendered = if items.len() == 1 {
+        format!("BulletList {item_list}")
+    } else {
+        format!("BulletList\n    {item_list}")
+    };
+    if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
+        return Err(unsupported(
+            "bullet list exceeds the verified pretty-print layout",
+        ));
+    }
+    Ok(rendered)
 }
 
 fn format_ordered_list(
