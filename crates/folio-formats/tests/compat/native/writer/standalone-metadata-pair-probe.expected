@@ -1,0 +1,9 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "author" , MetaString "Ada" )
+          , ( "title" , MetaString "Report" )
+          ]
+    }
+  [ Para [ Str "Text" ] ]

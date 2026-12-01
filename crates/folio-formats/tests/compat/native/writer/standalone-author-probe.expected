@@ -1,0 +1,6 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList [ ( "author" , MetaString "Ada Lovelace" ) ]
+    }
+  []

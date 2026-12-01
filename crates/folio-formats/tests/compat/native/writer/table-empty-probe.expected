@@ -1,0 +1,8 @@
+[ Table
+    ( "" , [] , [] )
+    (Caption Nothing [])
+    []
+    (TableHead ( "" , [] , [] ) [])
+    []
+    (TableFoot ( "" , [] , [] ) [])
+]

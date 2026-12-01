@@ -1,0 +1,10 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "keywords"
+            , MetaList [ MetaString "one" , MetaString "two" ]
+            )
+          ]
+    }
+  []

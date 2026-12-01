@@ -1,0 +1,6 @@
+[ BulletList
+    [ [ Plain [ Str "a" ] ]
+    , [ Plain [ Str "b" ] ]
+    , [ Plain [ Str "c" ] ]
+    ]
+]

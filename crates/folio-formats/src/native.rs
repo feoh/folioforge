@@ -5,7 +5,8 @@
 //! item fits on one line; other pretty-printer layouts fail explicitly.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MetaValue,
+    Alignment, Attr, Block, DiagnosticCode, Document, Inline, ListAttributes, ListNumberDelimiter,
+    ListNumberStyle, MetaValue,
 };
 use folio_core::resource::ConversionContext;
 
@@ -18,9 +19,22 @@ impl Writer for NativeWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if let Some(diagnostic) =
+            context
+                .validate_document(document)
+                .into_iter()
+                .find(|diagnostic| {
+                    matches!(
+                        diagnostic.code,
+                        DiagnosticCode::NestingLimitExceeded | DiagnosticCode::NodeLimitExceeded
+                    )
+                })
+        {
+            return Err(FormatError::new("native", diagnostic.to_string()));
+        }
         if options.standalone {
             let output = format_standalone(document)?;
             sink.write_main(output.as_bytes()).map_err(|error| {
@@ -64,17 +78,103 @@ impl Writer for NativeWriter {
 }
 
 fn format_standalone(document: &Document) -> Result<String, FormatError> {
-    if document.metadata.is_empty() && document.blocks.is_empty() {
-        return Ok("Pandoc Meta { unMeta = fromList [] } []\n".to_owned());
+    if document.metadata.is_empty() {
+        if document.blocks.is_empty() {
+            return Ok("Pandoc Meta { unMeta = fromList [] } []\n".to_owned());
+        }
+        if let [Block::Para(inlines)] = document.blocks.as_slice() {
+            let block = format!("Para {}", format_inlines(inlines)?);
+            let output = format!("Pandoc\n  Meta {{ unMeta = fromList [] }} [ {block} ]\n");
+            if output.lines().all(|line| line.len() <= 80) {
+                return Ok(output);
+            }
+        }
+        return Err(unsupported(
+            "standalone native output with empty metadata supports at most one bounded plain paragraph",
+        ));
+    }
+    if document.metadata.len() > 1 {
+        return format_standalone_string_metadata(document);
     }
     if document.metadata.len() != 1 || document.blocks.len() > 1 {
         return Err(unsupported(
-            "standalone native output is supported only for an empty document or the pinned title/paragraph shape",
+            "standalone native output is supported only for an empty document or the pinned metadata/paragraph shapes",
         ));
     }
-    let title = match document.metadata.get("title") {
-        Some(MetaValue::String(title)) => format!("MetaString {}", quoted(title, false)?),
-        Some(MetaValue::Inlines(inlines)) if matches!(inlines.as_slice(), [Inline::Str(_)]) => {
+    let (metadata_key, metadata_value) = document
+        .metadata
+        .iter()
+        .next()
+        .expect("standalone metadata count was checked");
+    if metadata_key == "author" {
+        let MetaValue::String(author) = metadata_value else {
+            return Err(unsupported(
+                "standalone native author output supports one plain-string author only",
+            ));
+        };
+        if !document.blocks.is_empty() {
+            return Err(unsupported(
+                "standalone native author output supports an empty body only",
+            ));
+        }
+        return Ok(format!(
+            "Pandoc\n  Meta\n    {{ unMeta =\n        fromList [ ( \"author\" , MetaString {} ) ]\n    }}\n  []\n",
+            quoted(author, false)?
+        ));
+    }
+    if let MetaValue::Bool(value) = metadata_value {
+        if !document.blocks.is_empty() {
+            return Err(unsupported(
+                "standalone native boolean metadata output supports an empty body only",
+            ));
+        }
+        let output = format!(
+            "Pandoc\n  Meta {{ unMeta = fromList [ ( {} , MetaBool {} ) ] }}\n  []\n",
+            quoted(metadata_key, false)?,
+            if *value { "True" } else { "False" }
+        );
+        if output.lines().any(|line| line.len() > 80) {
+            return Err(unsupported(
+                "standalone native boolean metadata exceeds the verified wrapper layout",
+            ));
+        }
+        return Ok(output);
+    }
+    if let MetaValue::List(values) = metadata_value {
+        if !document.blocks.is_empty() || values.is_empty() || values.len() > 2 {
+            return Err(unsupported(
+                "standalone native list metadata supports one or two strings with an empty body",
+            ));
+        }
+        let values = values
+            .iter()
+            .map(|value| match value {
+                MetaValue::String(value) => Ok(format!("MetaString {}", quoted(value, false)?)),
+                _ => Err(unsupported(
+                    "standalone native list metadata supports plain strings only",
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let list = format!("MetaList {}", format_list(&values));
+        let key = quoted(metadata_key, false)?;
+        let output = format!(
+            "Pandoc\n  Meta\n    {{ unMeta =\n        fromList\n          [ ( {key}\n            , {list}\n            )\n          ]\n    }}\n  []\n"
+        );
+        if output.lines().any(|line| line.len() > 80) {
+            return Err(unsupported(
+                "standalone native list metadata exceeds the verified wrapper layout",
+            ));
+        }
+        return Ok(output);
+    }
+    if metadata_key != "title" {
+        return Err(unsupported(
+            "standalone native output supports only the pinned title or author metadata shapes",
+        ));
+    }
+    let title = match metadata_value {
+        MetaValue::String(title) => format!("MetaString {}", quoted(title, false)?),
+        MetaValue::Inlines(inlines) if is_plain_title_inlines(inlines) => {
             format!("MetaInlines {}", format_inlines(inlines)?)
         }
         _ => {
@@ -98,7 +198,11 @@ fn format_standalone(document: &Document) -> Result<String, FormatError> {
     } else {
         "[]".to_owned()
     };
-    let output = if title.starts_with("MetaInlines ") {
+    let output = if matches!(metadata_value, MetaValue::Inlines(inlines) if inlines.len() > 1) {
+        format!(
+            "Pandoc\n  Meta\n    {{ unMeta =\n        fromList\n          [ ( \"title\"\n            , {title}\n            )\n          ]\n    }}\n  {body}\n"
+        )
+    } else if title.starts_with("MetaInlines ") {
         format!(
             "Pandoc\n  Meta\n    {{ unMeta =\n        fromList [ ( \"title\" , {title} ) ]\n    }}\n  {body}\n"
         )
@@ -113,18 +217,111 @@ fn format_standalone(document: &Document) -> Result<String, FormatError> {
     Ok(output)
 }
 
+fn is_plain_title_inlines(inlines: &[Inline]) -> bool {
+    !inlines.is_empty()
+        && inlines.len() <= 5
+        && inlines.iter().enumerate().all(|(index, inline)| {
+            if index % 2 == 0 {
+                matches!(inline, Inline::Str(_))
+            } else {
+                matches!(inline, Inline::Space)
+            }
+        })
+}
+
+fn format_standalone_string_metadata(document: &Document) -> Result<String, FormatError> {
+    if document.metadata.len() > 4 || document.blocks.len() > 1 {
+        return Err(unsupported(
+            "standalone native multi-field metadata supports at most four fields and one paragraph",
+        ));
+    }
+    let mut entries = Vec::with_capacity(document.metadata.len());
+    for (key, value) in &document.metadata {
+        let MetaValue::String(value) = value else {
+            return Err(unsupported(
+                "standalone native multi-field metadata supports plain strings only",
+            ));
+        };
+        entries.push(format!(
+            "( {} , MetaString {} )",
+            quoted(key, false)?,
+            quoted(value, false)?
+        ));
+    }
+    let metadata = format!(
+        "[ {}\n          {}\n          ]",
+        entries[0],
+        entries[1..]
+            .iter()
+            .map(|entry| format!(", {entry}"))
+            .collect::<Vec<_>>()
+            .join("\n          ")
+    );
+    let body = match document.blocks.as_slice() {
+        [] => "[]".to_owned(),
+        [Block::Para(inlines)] if matches!(inlines.as_slice(), [Inline::Str(_)]) => {
+            format_list(&[format_block(&document.blocks[0])?])
+        }
+        _ => {
+            return Err(unsupported(
+                "standalone native multi-field metadata supports one plain-text paragraph only",
+            ));
+        }
+    };
+    let output = format!(
+        "Pandoc\n  Meta\n    {{ unMeta =\n        fromList\n          {metadata}\n    }}\n  {body}\n"
+    );
+    if output.lines().any(|line| line.len() > 80) {
+        return Err(unsupported(
+            "standalone native multi-field metadata exceeds the verified wrapper layout",
+        ));
+    }
+    Ok(output)
+}
+
 fn format_block(block: &Block) -> Result<String, FormatError> {
     let rendered = match block {
         Block::Plain(inlines) => format!("Plain {}", format_inlines(inlines)?),
         Block::Para(inlines) => format!("Para {}", format_inlines(inlines)?),
-        Block::Header(level, attr, inlines) => format!(
-            "Header {level} {} {}",
-            format_attr(attr)?,
-            format_inlines(inlines)?
-        ),
+        Block::Header(level, attr, inlines) => {
+            let compact = format!(
+                "Header {level} {} {}",
+                format_attr(attr)?,
+                format_inlines(inlines)?
+            );
+            if compact.len() > RIBBON_WIDTH {
+                if !matches!(inlines.as_slice(), [Inline::Str(_)]) {
+                    return Err(unsupported(
+                        "wrapped headers support one plain-text title only",
+                    ));
+                }
+                format!(
+                    "Header\n    {level}\n    {}\n    {}",
+                    format_attr_multiline(attr)?,
+                    format_inlines(inlines)?
+                )
+            } else {
+                compact
+            }
+        }
         Block::BlockQuote(blocks) => format!("BlockQuote {}", format_block_list(blocks)?),
         Block::Div(attr, blocks) => {
-            format!("Div {} {}", format_attr(attr)?, format_block_list(blocks)?)
+            let compact = format!("Div {} {}", format_attr(attr)?, format_block_list(blocks)?);
+            if compact.len() > RIBBON_WIDTH {
+                if !matches!(blocks.as_slice(), [Block::Para(inlines)] if matches!(inlines.as_slice(), [Inline::Str(_)]))
+                {
+                    return Err(unsupported(
+                        "wrapped Div supports one plain-text paragraph only",
+                    ));
+                }
+                format!(
+                    "Div\n    {}\n    {}",
+                    format_attr_multiline(attr)?,
+                    format_block_list(blocks)?
+                )
+            } else {
+                compact
+            }
         }
         Block::BulletList(items) => format_bullet_list(items)?,
         Block::OrderedList(attributes, items) => format_ordered_list(attributes, items)?,
@@ -144,6 +341,7 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
                 .collect::<Result<Vec<_>, _>>()?;
             format!("LineBlock {}", format_list(&lines))
         }
+        Block::Table(table) => format_table(table)?,
         Block::HorizontalRule => "HorizontalRule".to_owned(),
         _ => {
             return Err(unsupported(
@@ -151,8 +349,13 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
             ));
         }
     };
+    let ribbon_width = if matches!(block, Block::Table(_)) {
+        80
+    } else {
+        RIBBON_WIDTH
+    };
     if rendered.contains('\n') {
-        if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
+        if rendered.lines().any(|line| line.len() > ribbon_width) {
             return Err(unsupported(
                 "block constructor exceeds the verified multiline pretty-print layout",
             ));
@@ -166,13 +369,15 @@ fn format_block(block: &Block) -> Result<String, FormatError> {
 }
 
 fn fits_root_layout(block: &str) -> bool {
-    block.lines().all(|line| line.len() + 2 <= RIBBON_WIDTH)
+    block
+        .lines()
+        .all(|line| line.len() + 2 <= RIBBON_WIDTH || line.len() <= 80)
 }
 
 fn format_bullet_list(items: &[Vec<Block>]) -> Result<String, FormatError> {
-    if items.is_empty() || items.len() > 2 {
+    if items.is_empty() || items.len() > 3 {
         return Err(unsupported(
-            "bullet lists are supported only with one or two pinned plain-text items",
+            "bullet lists are supported only with up to three pinned plain-text items",
         ));
     }
     let mut rendered_items = Vec::with_capacity(items.len());
@@ -197,8 +402,13 @@ fn format_bullet_list(items: &[Vec<Block>]) -> Result<String, FormatError> {
     let item_list = format_list(&rendered_items);
     let rendered = if items.len() == 1 {
         format!("BulletList {item_list}")
-    } else {
+    } else if format!("    {item_list}").len() <= RIBBON_WIDTH {
         format!("BulletList\n    {item_list}")
+    } else {
+        format!(
+            "BulletList\n    [ {}\n    ]",
+            rendered_items.join("\n    , ")
+        )
     };
     if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
         return Err(unsupported(
@@ -223,7 +433,7 @@ fn format_ordered_list(
     );
     if !verified_attributes
         || items.is_empty()
-        || items.len() > 2
+        || items.len() > 3
         || items.iter().any(|item| item.len() != 1)
     {
         return Err(unsupported(
@@ -266,16 +476,16 @@ fn format_ordered_list(
         ListNumberDelimiter::TwoParens => "TwoParens",
     };
     let item_list = format_list(&rendered_items);
+    let prefix = format!(
+        "OrderedList\n    ( {} , {style} , {delimiter} )",
+        attributes.start
+    );
     let rendered = if items.len() == 1 {
-        format!(
-            "OrderedList\n    ( {} , {style} , {delimiter} ) {item_list}",
-            attributes.start
-        )
+        format!("{prefix} {item_list}")
+    } else if format!("    {item_list}").len() <= RIBBON_WIDTH {
+        format!("{prefix}\n    {item_list}")
     } else {
-        format!(
-            "OrderedList\n    ( {} , {style} , {delimiter} )\n    {item_list}",
-            attributes.start
-        )
+        format!("{prefix}\n    [ {}\n    ]", rendered_items.join("\n    , "))
     };
     if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
         return Err(unsupported(
@@ -332,6 +542,219 @@ fn format_definition_list(
         ));
     }
     Ok(rendered)
+}
+
+fn format_table(table: &folio_core::model::Table) -> Result<String, FormatError> {
+    let empty_attr = Attr::empty();
+    if table.columns.is_empty()
+        && table.caption.short.is_none()
+        && table.caption.long.is_empty()
+        && table.head.attr == empty_attr
+        && table.head.rows.is_empty()
+        && table.bodies.is_empty()
+        && table.foot.attr == empty_attr
+        && table.foot.rows.is_empty()
+    {
+        return Ok(format!(
+            "Table\n    {}\n    (Caption Nothing [])\n    []\n    (TableHead ( \"\" , [] , [] ) [])\n    []\n    (TableFoot ( \"\" , [] , [] ) [])",
+            format_attr(&table.attr)?
+        ));
+    }
+    let supported = table
+        .caption
+        .short
+        .as_ref()
+        .is_none_or(|inlines| matches!(inlines.as_slice(), [Inline::Str(_)]))
+        && table.caption.long.len() <= 1
+        && table
+            .caption
+            .long
+            .iter()
+            .all(|block| matches!(block, Block::Plain(_) | Block::Para(_)))
+        && !table.columns.is_empty()
+        && table
+            .columns
+            .iter()
+            .all(|column| column.alignment == Alignment::Default && column.width.is_none())
+        && table.head.attr == empty_attr
+        && !table.head.rows.is_empty()
+        && table.head.rows.len() <= 2
+        && table.bodies.len() == 1
+        && table.foot.attr == empty_attr
+        && table.foot.rows.len() <= 1;
+    if !supported {
+        return Err(unsupported(
+            "native tables currently support default-width columns with one or two header rows and one or two body rows",
+        ));
+    }
+    let header = &table.head.rows[0];
+    let body = &table.bodies[0];
+    if header.attr != empty_attr
+        || table
+            .head
+            .rows
+            .iter()
+            .any(|row| row.attr != empty_attr || row.cells.len() != table.columns.len())
+        || body.attr != empty_attr
+        || body.row_head_columns != 0
+        || !body.intermediate_head.is_empty()
+        || body.body_rows.is_empty()
+        || body.body_rows.len() > 2
+        || body
+            .body_rows
+            .iter()
+            .any(|row| row.attr != empty_attr || row.cells.len() != table.columns.len())
+    {
+        return Err(unsupported(
+            "native tables currently support one or two header rows and one or two body rows matching the column count",
+        ));
+    }
+    let table_attr = format_attr(&table.attr)?;
+    let caption_blocks = table
+        .caption
+        .long
+        .iter()
+        .map(format_block)
+        .collect::<Result<Vec<_>, _>>()?;
+    let short_caption = match &table.caption.short {
+        Some(inlines) => format!("(Just {})", format_inlines(inlines)?),
+        None => "Nothing".to_owned(),
+    };
+    let caption = format!("(Caption {short_caption} {})", format_list(&caption_blocks));
+    let columns = table
+        .columns
+        .iter()
+        .map(|_| "( AlignDefault , ColWidthDefault )".to_owned())
+        .collect::<Vec<_>>();
+    let column_list = if columns.len() == 1 {
+        format_list(&columns)
+    } else {
+        format!(
+            "[ {}\n    {}\n    ]",
+            columns[0],
+            columns[1..]
+                .iter()
+                .map(|column| format!(", {column}"))
+                .collect::<Vec<_>>()
+                .join("\n    ")
+        )
+    };
+    let header_fields_indent = if table
+        .head
+        .rows
+        .iter()
+        .flat_map(|row| &row.cells)
+        .all(table_cell_is_single_plain_string)
+    {
+        15
+    } else {
+        16
+    };
+    let header = table
+        .head
+        .rows
+        .iter()
+        .map(|row| format_table_row(&row.cells, 11, 11, 11, header_fields_indent))
+        .collect::<Result<Vec<_>, _>>()?
+        .join("\n       , ");
+    let body_cells_indent = 12;
+    let body_close_indent = 12;
+    let body_fields_indent = 16;
+    let body = body
+        .body_rows
+        .iter()
+        .map(|row| {
+            format_table_row(
+                &row.cells,
+                12,
+                body_cells_indent,
+                body_close_indent,
+                body_fields_indent,
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .join("\n        , ");
+    let foot = if let Some(row) = table.foot.rows.first() {
+        if row.attr != empty_attr || row.cells.len() != table.columns.len() {
+            return Err(unsupported(
+                "native table footer rows must match the table column count",
+            ));
+        }
+        let foot_fields_indent = 15;
+        let row = format_table_row(&row.cells, 11, 11, 11, foot_fields_indent)?;
+        format!("(TableFoot\n       ( \"\" , [] , [] )\n       [ {row}\n       ])")
+    } else {
+        "(TableFoot ( \"\" , [] , [] ) [])".to_owned()
+    };
+    Ok(format!(
+        "Table\n    {table_attr}\n    {caption}\n    {column_list}\n    (TableHead\n       ( \"\" , [] , [] )\n       [ {header}\n       ])\n    [ TableBody\n        ( \"\" , [] , [] )\n        (RowHeadColumns 0)\n        []\n        [ {body}\n        ]\n    ]\n    {foot}"
+    ))
+}
+
+fn format_table_row(
+    cells: &[folio_core::model::Cell],
+    row_indentation: usize,
+    cells_indentation: usize,
+    cells_close_indentation: usize,
+    cell_fields_indentation: usize,
+) -> Result<String, FormatError> {
+    let row_indent = " ".repeat(row_indentation);
+    let cells_indent = " ".repeat(cells_indentation);
+    let cells = cells
+        .iter()
+        .map(|cell| format_table_cell(cell, cell_fields_indentation))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut row = format!(
+        "Row\n{row_indent}( \"\" , [] , [] )\n{cells_indent}[ {}",
+        cells[0]
+    );
+    for cell in &cells[1..] {
+        row.push_str(&format!("\n{cells_indent}, "));
+        row.push_str(cell);
+    }
+    row.push_str(&format!("\n{}]", " ".repeat(cells_close_indentation)));
+    Ok(row)
+}
+
+fn table_cell_is_single_plain_string(cell: &folio_core::model::Cell) -> bool {
+    matches!(cell.blocks.as_slice(), [Block::Plain(inlines)] if matches!(inlines.as_slice(), [Inline::Str(_)]))
+}
+
+fn format_table_cell(
+    cell: &folio_core::model::Cell,
+    indentation: usize,
+) -> Result<String, FormatError> {
+    if cell.attr != Attr::empty()
+        || cell.alignment != Alignment::Default
+        || cell.row_span != 1
+        || cell.column_span != 1
+        || !matches!(cell.blocks.as_slice(), [Block::Plain(_)])
+    {
+        return Err(unsupported(
+            "native table cells support one unspanned plain-text cell only",
+        ));
+    }
+    let indent = " ".repeat(indentation);
+    let content = match cell.blocks.as_slice() {
+        [Block::Plain(inlines)] => {
+            let flat = format!("[ Plain {} ]", format_inlines(inlines)?);
+            if indentation + flat.len() <= RIBBON_WIDTH {
+                flat
+            } else {
+                let open = format!("[ Plain {}", format_inlines(inlines)?);
+                if indentation + open.len() > 80 {
+                    return Err(unsupported(
+                        "native table cell inline content exceeds the verified layout",
+                    ));
+                }
+                format!("{open}\n{indent}]")
+            }
+        }
+        _ => format_block_list(&cell.blocks)?,
+    };
+    Ok(format!(
+        "Cell\n{indent}( \"\" , [] , [] )\n{indent}AlignDefault\n{indent}(RowSpan 1)\n{indent}(ColSpan 1)\n{indent}{content}"
+    ))
 }
 
 fn format_block_list(blocks: &[Block]) -> Result<String, FormatError> {
@@ -424,6 +847,35 @@ fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {
         });
     }
     Ok(format_list(&rendered))
+}
+
+fn format_attr_multiline(attr: &Attr) -> Result<String, FormatError> {
+    let id = quoted(&attr.identifier, false)?;
+    let classes = attr
+        .classes
+        .iter()
+        .map(|class| quoted(class, false))
+        .collect::<Result<Vec<_>, _>>()?;
+    let key_values = attr
+        .key_values
+        .iter()
+        .map(|(key, value)| {
+            Ok(format!(
+                "( {} , {} )",
+                quoted(key, false)?,
+                quoted(value, false)?
+            ))
+        })
+        .collect::<Result<Vec<_>, FormatError>>()?;
+    let classes = format_list(&classes);
+    let key_values = format_list(&key_values);
+    let rendered = format!("( {id}\n    , {classes}\n    , {key_values}\n    )");
+    if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
+        return Err(unsupported(
+            "header attributes exceed the verified multiline layout",
+        ));
+    }
+    Ok(rendered)
 }
 
 fn format_attr(attr: &Attr) -> Result<String, FormatError> {

@@ -1,0 +1,7 @@
+[ Div
+    ( "section"
+    , [ "example" , "highlight" ]
+    , [ ( "data-kind" , "demo" ) ]
+    )
+    [ Para [ Str "Text" ] ]
+]
