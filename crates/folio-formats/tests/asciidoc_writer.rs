@@ -85,6 +85,14 @@ const QUOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/quote-probe.js
 const QUOTE_MODERN: &str = include_str!("compat/asciidoc/writer/quote-asciidoc.expected");
 const QUOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/quote-asciidoc_legacy.expected");
 const QUOTE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/quote-asciidoctor.expected");
+const MULTI_PARAGRAPH_QUOTE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multi-paragraph-quote-probe.json");
+const MULTI_PARAGRAPH_QUOTE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoc.expected");
+const MULTI_PARAGRAPH_QUOTE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoc_legacy.expected");
+const MULTI_PARAGRAPH_QUOTE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoctor.expected");
 const HORIZONTAL_RULE_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/horizontal-rule-probe.json");
 const HORIZONTAL_RULE_MODERN: &str =
@@ -309,6 +317,24 @@ fn typed_writers_match_pinned_simple_delimited_block_quotes() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         QUOTE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_multi_paragraph_block_quotes() {
+    let document = json::decode(MULTI_PARAGRAPH_QUOTE_PROBE)
+        .expect("valid multi-paragraph block quote fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_QUOTE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_QUOTE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_QUOTE_ASCIIDOCTOR
     );
 }
 

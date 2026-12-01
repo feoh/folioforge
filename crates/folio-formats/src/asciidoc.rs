@@ -197,14 +197,26 @@ fn write_block_quote(
     blocks: &[Block],
     output: &mut String,
 ) -> Result<(), FormatError> {
-    let [Block::Plain(inlines) | Block::Para(inlines)] = blocks else {
+    if blocks.is_empty()
+        || blocks
+            .iter()
+            .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_)))
+    {
         return Err(unsupported(
             format,
-            "block quotes must contain exactly one plain paragraph",
+            "block quotes must contain one or more plain paragraphs",
         ));
-    };
+    }
     output.push_str("____\n");
-    write_inlines(format, dialect, inlines, output)?;
+    for (index, block) in blocks.iter().enumerate() {
+        if index > 0 {
+            output.push_str("\n\n");
+        }
+        let (Block::Plain(inlines) | Block::Para(inlines)) = block else {
+            unreachable!("block quote paragraph shape checked above")
+        };
+        write_paragraph_inlines(format, dialect, inlines, output)?;
+    }
     output.push_str("\n____");
     Ok(())
 }

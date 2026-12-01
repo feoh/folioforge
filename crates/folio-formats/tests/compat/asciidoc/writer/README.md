@@ -44,7 +44,7 @@ The stdout outputs are `asciidoc.expected`, `asciidoc_legacy.expected`, and `asc
 
 `literal-punctuation-probe.json` is an independently authored CC0-1.0 paragraph with hash, plus, ampersand, tilde, caret, and slash substitutions. Its pinned snapshots show `++#++` for a literal hash and `{plus}` for plus; tilde, caret, slash, and the tested entity text are emitted literally.
 
-`quote-probe.json` is an independently authored CC0-1.0 AST with one quoted paragraph. The snapshots record Pandoc's `____` delimited block output. The partial writers accept only exactly one plain paragraph in a quote; nested or multi-block quotes are rejected.
+`quote-probe.json` is an independently authored CC0-1.0 AST with one quoted paragraph. The snapshots record Pandoc's `____` delimited block output. `multi-paragraph-quote-probe.json` adds a second plain paragraph and its three snapshots verify Pandoc's blank-line separation inside the same block delimiters. The partial writers accept one or more plain paragraphs in a quote; nested blocks remain rejected.
 
 `horizontal-rule-probe.json` is an independently authored CC0-1.0 AST containing only a horizontal rule. The three snapshots record Pandoc's five-apostrophe thematic-break marker.
 
