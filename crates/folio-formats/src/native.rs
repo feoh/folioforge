@@ -288,34 +288,44 @@ fn format_ordered_list(
 fn format_definition_list(
     entries: &[(Vec<Inline>, Vec<Vec<Block>>)],
 ) -> Result<String, FormatError> {
-    if entries.len() != 1 {
+    if entries.is_empty() || entries.len() > 2 {
         return Err(unsupported(
-            "definition lists are supported only for one pinned term-definition pair",
+            "definition lists are supported only for one or two pinned term-definition pairs",
         ));
     }
-    let (term, definitions) = &entries[0];
-    if !matches!(term.as_slice(), [Inline::Str(_)])
-        || definitions.len() != 1
-        || definitions[0].len() != 1
-    {
-        return Err(unsupported(
-            "definition lists support one plain-text term and one plain-text definition only",
-        ));
+    let mut rendered_entries = Vec::with_capacity(entries.len());
+    for (term, definitions) in entries {
+        if !matches!(term.as_slice(), [Inline::Str(_)])
+            || definitions.len() != 1
+            || definitions[0].len() != 1
+        {
+            return Err(unsupported(
+                "definition lists support one plain-text term and one plain-text definition only",
+            ));
+        }
+        let Block::Plain(definition) = &definitions[0][0] else {
+            return Err(unsupported(
+                "definition lists support one plain-text term and one plain-text definition only",
+            ));
+        };
+        if !matches!(definition.as_slice(), [Inline::Str(_)]) {
+            return Err(unsupported(
+                "definition lists support one plain-text term and one plain-text definition only",
+            ));
+        }
+        let term = format_inlines(term)?;
+        let definition = format_block(&definitions[0][0])?;
+        let definitions = format_list(&[format_list(&[definition])]);
+        rendered_entries.push(format!("( {term} , {definitions} )"));
     }
-    let Block::Plain(definition) = &definitions[0][0] else {
-        return Err(unsupported(
-            "definition lists support one plain-text term and one plain-text definition only",
-        ));
+    let rendered = if rendered_entries.len() == 1 {
+        format!("DefinitionList\n    [ {} ]", rendered_entries[0])
+    } else {
+        format!(
+            "DefinitionList\n    [ {}\n    , {}\n    ]",
+            rendered_entries[0], rendered_entries[1]
+        )
     };
-    if !matches!(definition.as_slice(), [Inline::Str(_)]) {
-        return Err(unsupported(
-            "definition lists support one plain-text term and one plain-text definition only",
-        ));
-    }
-    let term = format_inlines(term)?;
-    let definition = format_block(&definitions[0][0])?;
-    let definitions = format_list(&[format_list(&[definition])]);
-    let rendered = format!("DefinitionList\n    [ ( {term} , {definitions} ) ]");
     if rendered.lines().any(|line| line.len() > RIBBON_WIDTH) {
         return Err(unsupported(
             "definition list exceeds the verified multiline pretty-print layout",

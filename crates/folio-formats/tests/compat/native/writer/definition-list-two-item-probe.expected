@@ -1,0 +1,5 @@
+[ DefinitionList
+    [ ( [ Str "a" ] , [ [ Plain [ Str "x" ] ] ] )
+    , ( [ Str "b" ] , [ [ Plain [ Str "y" ] ] ] )
+    ]
+]
