@@ -481,7 +481,7 @@ impl FormatRegistry {
                     name,
                     &[],
                     extensions,
-                    None,
+                    Some(Box::new(crate::md::MarkdownReader::new(name))),
                     Some(Box::new(crate::common::CommonMarkWriter(profile))),
                 )
                 .expect("built-in CommonMark writer names are unique");

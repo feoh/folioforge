@@ -606,6 +606,12 @@ impl InlineParser<'_> {
                 self.cursor += consumed;
                 continue;
             }
+            if let Some((consumed, inline)) = self.try_autolink() {
+                flush_plain(&mut plain, &mut out, self.options);
+                out.push(inline);
+                self.cursor += consumed;
+                continue;
+            }
             if let Some((consumed, inline)) = self.try_raw_inline()? {
                 flush_plain(&mut plain, &mut out, self.options);
                 out.push(inline);
@@ -972,6 +978,36 @@ impl InlineParser<'_> {
             close + "</span>".len() - self.cursor,
             Inline::Span(attr, children),
         )))
+    }
+
+    fn try_autolink(&self) -> Option<(usize, Inline)> {
+        if self.source.as_bytes()[self.cursor] != b'<' {
+            return None;
+        }
+        let close = self.source[self.cursor..].find('>')?;
+        let end = self.cursor + close + 1;
+        let label = &self.source[self.cursor + 1..end - 1];
+        let (scheme, _) = label.split_once(':')?;
+        if scheme.is_empty()
+            || !scheme.as_bytes()[0].is_ascii_alphabetic()
+            || !scheme
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
+        {
+            return None;
+        }
+        let url = label.to_owned();
+        Some((
+            end - self.cursor,
+            Inline::Link(
+                Attr::empty(),
+                vec![Inline::Str(label.to_owned())],
+                Target {
+                    url,
+                    title: String::new(),
+                },
+            ),
+        ))
     }
 
     fn try_raw_inline(&self) -> Result<Option<(usize, Inline)>, MarkdownError> {

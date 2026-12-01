@@ -143,6 +143,9 @@ impl MarkdownOptions {
                 | "markdown_mmd"
                 | "markdown_phpextra"
                 | "markdown_github"
+                | "commonmark"
+                | "commonmark_x"
+                | "gfm"
         ) {
             return Err(MarkdownError {
                 line: 0,
