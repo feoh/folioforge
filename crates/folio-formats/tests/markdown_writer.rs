@@ -52,6 +52,34 @@ fn all_five_profiles_render_the_shared_basic_subset() {
 }
 
 #[test]
+fn link_titles_escape_delimiters_and_flatten_line_breaks() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![Inline::Link(
+        Attr::empty(),
+        vec![Inline::Str("reference".into())],
+        folio_core::model::Target {
+            url: "https://example.test/path".into(),
+            title: "quoted \" and slash \\ and\nnext".into(),
+        },
+    )]));
+    let mut output = BufferedOutput::default();
+    MarkdownWriter::new("markdown")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(
+        output.main,
+        "[reference](https://example.test/path \"quoted \\\" and slash \\\\ and next\")\n"
+            .as_bytes()
+    );
+}
+
+#[test]
 fn heading_identifier_fallback_matches_profile_snapshots() {
     let mut document = Document::empty();
     document.blocks.push(Block::Header(

@@ -502,7 +502,7 @@ impl Renderer {
                     self.out.push_str(&escape_destination(&target.url));
                     if !target.title.is_empty() {
                         self.out.push_str(" \"");
-                        self.out.push_str(&target.title.replace('"', "\\\""));
+                        self.out.push_str(&escape_title(&target.title));
                         self.out.push('"');
                     }
                     self.out.push(')');
@@ -618,4 +618,19 @@ fn escape_destination(url: &str) -> String {
     url.replace(' ', "%20")
         .replace('(', "%28")
         .replace(')', "%29")
+}
+
+fn escape_title(title: &str) -> String {
+    let mut escaped = String::with_capacity(title.len());
+    for ch in title.chars() {
+        match ch {
+            '\\' | '"' => {
+                escaped.push('\\');
+                escaped.push(ch);
+            }
+            '\n' | '\r' => escaped.push(' '),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
 }
