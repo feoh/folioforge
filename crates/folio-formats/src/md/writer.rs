@@ -2,7 +2,8 @@
 //! Pandoc constructors and profile-specific extensions fail instead of vanishing.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    Table,
 };
 use folio_core::resource::ConversionContext;
 use std::cell::RefCell;
@@ -120,13 +121,24 @@ impl Renderer {
         }
         for (index, block) in blocks.iter().enumerate() {
             if index > 0 {
-                self.out.push_str("\n\n");
+                let separator = match (&blocks[index - 1], block) {
+                    (
+                        Block::Plain(_) | Block::Para(_),
+                        Block::BulletList(_) | Block::OrderedList(_, _),
+                    ) => "\n",
+                    _ => "\n\n",
+                };
+                self.out.push_str(separator);
             }
             match block {
                 Block::Plain(xs) | Block::Para(xs) => self.inlines(xs)?,
                 Block::Header(level, attr, xs) => {
-                    if !attr_is_empty(attr) {
-                        return Err(error(self.profile, "header attributes are not implemented"));
+                    if (!attr.classes.is_empty() || !attr.key_values.is_empty())
+                        || (self.profile == Profile::PhpExtra
+                            && !attr.identifier.is_empty()
+                            && !valid_header_identifier(&attr.identifier))
+                    {
+                        return Err(error(self.profile, "unsupported header attributes"));
                     }
                     if !(1..=6).contains(level) {
                         return Err(error(self.profile, format!("invalid header level {level}")));
@@ -134,6 +146,11 @@ impl Renderer {
                     self.out.push_str(&"#".repeat(*level as usize));
                     self.out.push(' ');
                     self.inlines(xs)?;
+                    if self.profile == Profile::PhpExtra && !attr.identifier.is_empty() {
+                        self.out.push_str(" {#");
+                        self.out.push_str(&attr.identifier);
+                        self.out.push('}');
+                    }
                 }
                 Block::HorizontalRule => self.out.push_str("---"),
                 Block::RawBlock(format, text) if format.eq_ignore_ascii_case("html") => {
@@ -173,6 +190,7 @@ impl Renderer {
                 Block::Div(attr, children) => self.div(attr, children, depth)?,
                 Block::BulletList(items) => self.list(items, None, depth)?,
                 Block::OrderedList(attrs, items) => self.list(items, Some(*attrs), depth)?,
+                Block::Table(table) => self.pipe_table(table)?,
                 _ => {
                     return Err(error(
                         self.profile,
@@ -263,6 +281,127 @@ impl Renderer {
         Ok(())
     }
 
+    fn pipe_table(&mut self, table: &Table) -> Result<(), FormatError> {
+        if matches!(self.profile, Profile::Markdown | Profile::Strict) {
+            return Err(error(
+                self.profile,
+                "this Markdown profile's table representation is not implemented",
+            ));
+        }
+        if !attr_is_empty(&table.attr)
+            || table.caption.short.is_some()
+            || !table.caption.long.is_empty()
+            || table.head.rows.len() != 1
+            || !attr_is_empty(&table.head.attr)
+            || !table.foot.rows.is_empty()
+            || !attr_is_empty(&table.foot.attr)
+            || table.bodies.len() != 1
+        {
+            return Err(error(self.profile, "unsupported table structure"));
+        }
+        let body = &table.bodies[0];
+        if !attr_is_empty(&body.attr)
+            || body.row_head_columns != 0
+            || !body.intermediate_head.is_empty()
+        {
+            return Err(error(self.profile, "unsupported table body structure"));
+        }
+        let columns = table.columns.len();
+        if columns == 0 || table.head.rows[0].cells.len() != columns {
+            return Err(error(
+                self.profile,
+                "table header does not match its columns",
+            ));
+        }
+        let mut rows = vec![self.table_row(&table.head.rows[0].cells, columns)?];
+        for row in &body.body_rows {
+            if !attr_is_empty(&row.attr) || row.cells.len() != columns {
+                return Err(error(self.profile, "table row does not match its columns"));
+            }
+            rows.push(self.table_row(&row.cells, columns)?);
+        }
+        let widths = (0..columns)
+            .map(|column| {
+                rows.iter()
+                    .map(|row| row[column].chars().count() + 2)
+                    .max()
+                    .unwrap_or(3)
+                    .max(3)
+            })
+            .collect::<Vec<_>>();
+        let write_row = |cells: &[String], out: &mut String| {
+            out.push('|');
+            for (index, cell) in cells.iter().enumerate() {
+                let width = widths[index];
+                out.push(' ');
+                out.push_str(cell);
+                out.push_str(&" ".repeat(width.saturating_sub(cell.chars().count() + 1)));
+                out.push('|');
+            }
+        };
+        write_row(&rows[0], &mut self.out);
+        self.out.push('\n');
+        self.out.push('|');
+        for (column, width) in widths.iter().enumerate() {
+            let dashes = width - 1;
+            match table.columns[column].alignment {
+                Alignment::Default => self.out.push_str(&"-".repeat(*width)),
+                Alignment::Left => {
+                    self.out.push(':');
+                    self.out.push_str(&"-".repeat(dashes));
+                }
+                Alignment::Right => {
+                    self.out.push_str(&"-".repeat(dashes));
+                    self.out.push(':');
+                }
+                Alignment::Center => {
+                    self.out.push(':');
+                    self.out.push_str(&"-".repeat(width.saturating_sub(2)));
+                    self.out.push(':');
+                }
+            }
+            self.out.push('|');
+        }
+        for row in rows.iter().skip(1) {
+            self.out.push('\n');
+            write_row(row, &mut self.out);
+        }
+        Ok(())
+    }
+
+    fn table_row(
+        &mut self,
+        cells: &[folio_core::model::Cell],
+        columns: usize,
+    ) -> Result<Vec<String>, FormatError> {
+        let mut rendered = Vec::with_capacity(columns);
+        for cell in cells {
+            if !attr_is_empty(&cell.attr)
+                || cell.row_span != 1
+                || cell.column_span != 1
+                || !matches!(cell.alignment, Alignment::Default)
+                || cell.blocks.len() != 1
+            {
+                return Err(error(self.profile, "unsupported table cell structure"));
+            }
+            let inline = match &cell.blocks[0] {
+                Block::Plain(inline) | Block::Para(inline) => inline,
+                _ => return Err(error(self.profile, "table cells must contain inline text")),
+            };
+            let mut renderer = Renderer {
+                profile: self.profile,
+                out: String::new(),
+                notes: Rc::clone(&self.notes),
+            };
+            renderer.inlines(inline)?;
+            rendered.push(renderer.out.replace('|', "\\|"));
+        }
+        if rendered.len() != columns {
+            return Err(error(self.profile, "table row does not match its columns"));
+        }
+        Ok(rendered)
+    }
+
     fn list(
         &mut self,
         items: &[Vec<Block>],
@@ -301,18 +440,17 @@ impl Renderer {
                 notes: Rc::clone(&self.notes),
             };
             nested.blocks(item, depth + 1)?;
-            let indent = "  ".repeat(depth);
             let mut lines = nested.out.trim_end().lines();
             if let Some(line) = lines.next() {
-                self.out.push_str(&indent);
                 self.out.push_str(&marker);
                 self.out.push(' ');
                 self.out.push_str(line);
                 for line in lines {
                     self.out.push('\n');
-                    self.out.push_str(&indent);
-                    self.out.push_str(&" ".repeat(marker.len() + 1));
-                    self.out.push_str(line);
+                    if !line.is_empty() {
+                        self.out.push_str(&" ".repeat(marker.len() + 1));
+                        self.out.push_str(line);
+                    }
                 }
             } else {
                 return Err(error(
@@ -369,6 +507,23 @@ impl Renderer {
                     }
                     self.out.push(')');
                 }
+                Inline::RawInline(format, text) if format.eq_ignore_ascii_case("html") => {
+                    self.out.push_str(text);
+                }
+                Inline::Cite(_, rendered) => {
+                    let mut citation = Renderer {
+                        profile: self.profile,
+                        out: String::new(),
+                        notes: Rc::clone(&self.notes),
+                    };
+                    citation.inlines(rendered)?;
+                    if self.profile == Profile::Markdown {
+                        self.out
+                            .push_str(&citation.out.replace("\\[", "[").replace("\\]", "]"));
+                    } else {
+                        self.out.push_str(&citation.out);
+                    }
+                }
                 Inline::Note(blocks) => {
                     let mut notes = self.notes.borrow_mut();
                     let number = notes.len() + 1;
@@ -415,6 +570,12 @@ impl Renderer {
 
 fn attr_is_empty(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
+}
+fn valid_header_identifier(identifier: &str) -> bool {
+    !identifier.is_empty()
+        && identifier
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 fn longest_run(text: &str, needle: char) -> usize {
     let (mut longest, mut current) = (0, 0);

@@ -1,4 +1,7 @@
-use folio_core::model::{Block, Document, Inline};
+use folio_core::model::{
+    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
+    Row, Table, TableBody, TableFoot, TableHead,
+};
 use folio_formats::md::writer::MarkdownWriter;
 use folio_formats::registry::{BufferedOutput, FormatOptions, Writer};
 use folio_formats::{ConversionContext, ResourceOptions};
@@ -46,6 +49,42 @@ fn all_five_profiles_render_the_shared_basic_subset() {
         assert_eq!(output.main, expected, "writer profile {format}");
     }
     assert!(MarkdownWriter::new("gfm").is_none());
+}
+
+#[test]
+fn heading_identifier_fallback_matches_profile_snapshots() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Header(
+        2,
+        Attr {
+            identifier: "release-checklist".into(),
+            classes: Vec::new(),
+            key_values: Vec::new(),
+        },
+        vec![Inline::Str("Release checklist".into())],
+    ));
+    for (format, expected) in [
+        ("markdown", "## Release checklist\n"),
+        ("markdown_strict", "## Release checklist\n"),
+        ("markdown_mmd", "## Release checklist\n"),
+        (
+            "markdown_phpextra",
+            "## Release checklist {#release-checklist}\n",
+        ),
+        ("markdown_github", "## Release checklist\n"),
+    ] {
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap();
+        assert_eq!(output.main, expected.as_bytes(), "{format}");
+    }
 }
 
 #[test]
@@ -182,6 +221,35 @@ fn raw_html_blocks_match_all_five_pinned_profiles() {
 }
 
 #[test]
+fn raw_html_inlines_match_all_five_profiles() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![
+        Inline::Str("Before ".into()),
+        Inline::RawInline("html".into(), "<em>raw</em>".into()),
+        Inline::Str(" after".into()),
+    ]));
+    for format in [
+        "markdown",
+        "markdown_strict",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_github",
+    ] {
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap();
+        assert_eq!(output.main, b"Before <em>raw</em> after\n", "{format}");
+    }
+}
+
+#[test]
 fn excessive_block_nesting_fails_with_a_bounded_error() {
     let mut document = Document::empty();
     let mut block = Block::Para(vec![Inline::Str("deep".into())]);
@@ -200,6 +268,114 @@ fn excessive_block_nesting_fails_with_a_bounded_error() {
         )
         .unwrap_err();
     assert!(error.to_string().contains("nesting exceeds"));
+}
+
+#[test]
+fn pipe_tables_preserve_cells_and_column_alignment_for_supported_profiles() {
+    let cell = |text: &str| Cell {
+        attr: Attr::empty(),
+        alignment: Alignment::Default,
+        row_span: 1,
+        column_span: 1,
+        blocks: vec![Block::Plain(vec![Inline::Str(text.into())])],
+    };
+    let row = |cells| Row {
+        attr: Attr::empty(),
+        cells,
+    };
+    let table = Box::new(Table {
+        attr: Attr::empty(),
+        caption: Caption {
+            short: None,
+            long: Vec::new(),
+        },
+        columns: vec![
+            ColumnSpec {
+                alignment: Alignment::Left,
+                width: None,
+            },
+            ColumnSpec {
+                alignment: Alignment::Center,
+                width: None,
+            },
+        ],
+        head: TableHead {
+            attr: Attr::empty(),
+            rows: vec![row(vec![cell("Check"), cell("Result")])],
+        },
+        bodies: vec![TableBody {
+            attr: Attr::empty(),
+            row_head_columns: 0,
+            intermediate_head: Vec::new(),
+            body_rows: vec![row(vec![cell("Build"), cell("ready")])],
+        }],
+        foot: TableFoot {
+            attr: Attr::empty(),
+            rows: Vec::new(),
+        },
+    });
+    let mut document = Document::empty();
+    document.blocks.push(Block::BulletList(vec![vec![
+        Block::Plain(vec![Inline::Str("Ship the release".into())]),
+        Block::BulletList(vec![vec![
+            Block::Plain(vec![Inline::Str("Include this table:".into())]),
+            Block::Table(table),
+        ]]),
+    ]]));
+
+    for format in ["markdown_mmd", "markdown_phpextra", "markdown_github"] {
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap();
+        assert_eq!(
+            output.main,
+            b"- Ship the release\n  - Include this table:\n\n    | Check | Result |\n    |:------|:------:|\n    | Build | ready  |\n",
+            "{format}"
+        );
+    }
+}
+
+#[test]
+fn citation_fallback_uses_profile_specific_bracket_escaping() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![Inline::Cite(
+        vec![Citation {
+            id: "doe2024".into(),
+            mode: CitationMode::NormalCitation,
+            prefix: Vec::new(),
+            suffix: vec![Inline::Str("pp. 12-14".into())],
+            note_number: 1,
+            hash: 0,
+        }],
+        vec![Inline::Str("[@doe2024, pp. 12-14]".into())],
+    )]));
+
+    for (format, expected) in [
+        ("markdown", "[@doe2024, pp. 12-14]\n"),
+        ("markdown_strict", "\\[@doe2024, pp. 12-14\\]\n"),
+        ("markdown_mmd", "\\[@doe2024, pp. 12-14\\]\n"),
+        ("markdown_phpextra", "\\[@doe2024, pp. 12-14\\]\n"),
+        ("markdown_github", "\\[@doe2024, pp. 12-14\\]\n"),
+    ] {
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap();
+        assert_eq!(output.main, expected.as_bytes(), "{format}");
+    }
 }
 
 #[test]
