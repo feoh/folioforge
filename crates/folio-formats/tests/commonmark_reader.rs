@@ -3,6 +3,10 @@ use folio_formats::{ConversionContext, ResourceOptions};
 use serde_json::Value;
 
 fn read(name: &str, source: &str) -> Result<Value, String> {
+    read_with_options(name, source, FormatOptions::default())
+}
+
+fn read_with_options(name: &str, source: &str, options: FormatOptions) -> Result<Value, String> {
     let registry = FormatRegistry::builtins();
     let reader = registry.reader(name).map_err(|error| error.to_string())?;
     let mut context = ConversionContext::new(ResourceOptions {
@@ -14,7 +18,7 @@ fn read(name: &str, source: &str) -> Result<Value, String> {
     })
     .map_err(|error| error.to_string())?;
     let document = reader
-        .read(source.as_bytes(), &FormatOptions::default(), &mut context)
+        .read(source.as_bytes(), &options, &mut context)
         .map_err(|error| error.to_string())?;
     serde_json::from_slice(&folio_formats::json::encode(&document).unwrap())
         .map_err(|error| error.to_string())
@@ -73,6 +77,55 @@ fn commonmark_family_readers_parse_core_and_profile_specific_syntax() {
 }
 
 #[test]
+fn commonmark_family_matches_pandoc_314_reader_snapshots() {
+    let source = include_str!("compat/common/reader/independent-commonmark.md");
+    for (name, expected) in [
+        (
+            "commonmark",
+            include_str!("compat/common/reader/independent-commonmark.expected.json"),
+        ),
+        (
+            "commonmark_x",
+            include_str!("compat/common/reader/independent-commonmark_x.expected.json"),
+        ),
+        (
+            "gfm",
+            include_str!("compat/common/reader/independent-gfm.expected.json"),
+        ),
+    ] {
+        let actual = read(name, source).unwrap();
+        let expected: Value = serde_json::from_str(expected).unwrap();
+        assert_eq!(
+            actual, expected,
+            "{name} reader profile differs from Pandoc 3.14"
+        );
+    }
+}
+
+#[test]
+fn commonmark_family_matches_pandoc_314_truncated_link_recovery() {
+    let source = include_str!("compat/common/reader/truncated-link.md");
+    for (name, expected) in [
+        (
+            "commonmark",
+            include_str!("compat/common/reader/truncated-link-commonmark.expected.json"),
+        ),
+        (
+            "commonmark_x",
+            include_str!("compat/common/reader/truncated-link-commonmark_x.expected.json"),
+        ),
+        (
+            "gfm",
+            include_str!("compat/common/reader/truncated-link-gfm.expected.json"),
+        ),
+    ] {
+        let actual = read(name, source).unwrap();
+        let expected: Value = serde_json::from_str(expected).unwrap();
+        assert_eq!(actual, expected, "{name} truncated-input recovery differs");
+    }
+}
+
+#[test]
 fn bare_uri_autolinking_is_enabled_only_for_gfm_by_default() {
     for name in ["commonmark", "commonmark_x", "gfm"] {
         let document = read(name, "Read https://example.test/guide now.\n").unwrap();
@@ -80,6 +133,35 @@ fn bare_uri_autolinking_is_enabled_only_for_gfm_by_default() {
             contains_constructor(&document, "Link"),
             name == "gfm",
             "{name}: {document}"
+        );
+    }
+}
+
+#[test]
+fn strikeout_extension_override_matches_each_profile_default() {
+    for (name, default_enabled) in [("commonmark", false), ("commonmark_x", true), ("gfm", true)] {
+        let default = read(name, "~~marked~~\n").unwrap();
+        assert_eq!(
+            contains_constructor(&default, "Strikeout"),
+            default_enabled,
+            "{name} default: {default}"
+        );
+        let overridden = read_with_options(
+            name,
+            "~~marked~~\n",
+            FormatOptions {
+                extensions: vec![folio_formats::registry::ExtensionOverride {
+                    name: "strikeout".into(),
+                    enabled: !default_enabled,
+                }],
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            contains_constructor(&overridden, "Strikeout"),
+            !default_enabled,
+            "{name} override: {overridden}"
         );
     }
 }

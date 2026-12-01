@@ -19,7 +19,8 @@ pub(super) fn resolve_document(
     apply_block_extensions(&mut document.blocks, options);
     assign_heading_ids(
         &mut document.blocks,
-        options.extension_enabled("auto_identifiers"),
+        options.extension_enabled("auto_identifiers")
+            || options.extension_enabled("gfm_auto_identifiers"),
         &mut std::collections::HashMap::new(),
     );
     for value in document.metadata.values_mut() {
@@ -1250,6 +1251,7 @@ fn markdown_escapable(ch: char) -> bool {
             | '('
             | ')'
             | '>'
+            | '|'
             | '#'
             | '+'
             | '-'
