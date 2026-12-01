@@ -180,6 +180,14 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
         )
     );
 
+    let full_header_attr = include_bytes!("compat/native/writer/header-full-attr-probe.json");
+    let error = render(full_header_attr).unwrap_err();
+    assert!(
+        error.contains(
+            "native: block constructor exceeds the verified one-line pretty-print layout"
+        )
+    );
+
     let empty_document =
         folio_formats::json::decode(include_bytes!("compat/native/writer/empty-probe.json"))
             .unwrap();
