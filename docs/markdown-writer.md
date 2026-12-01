@@ -1,0 +1,7 @@
+# Markdown-family writers
+
+`crates/folio-formats/src/md/writer.rs` currently contains an unregistered, bounded writer core for the five distinct Pandoc Markdown output names: `markdown`, `markdown_strict`, `markdown_mmd`, `markdown_phpextra`, and `markdown_github`. In particular, `markdown_github` is not an alias for `gfm`.
+
+The experimental core emits plain paragraphs, ATX headers, horizontal rules, fenced code blocks without attributes, block quotes, basic bullet/decimal lists, profile-specific Div representations, HTML raw blocks, emphasis, strong emphasis, code spans, links, external images, and soft/hard line breaks. Markdown uses nested colon fences, MultiMarkdown and PHP Extra use HTML Divs with `markdown="1"`, and Strict/GitHub unwrap the Div while keeping its children. Unsupported AST constructors and attributes return errors rather than disappearing. `markdown_strict` rejects strikeout. Standalone/templates, metadata blocks, table/profile rules, citations, notes, non-HTML raw formats, extension overrides, and media artifact bundles are not implemented. The writers therefore remain unregistered and are not yet claimed compatible.
+
+Reference-only outputs under `crates/folio-formats/tests/compat/md/writer/` were captured with the checksum-pinned Pandoc 3.14 executable. The focused test covers the shared basic subset; each profile still needs its own differential cases before registration. Full task acceptance also requires the bounded profile option/extension behavior and all required oracle comparisons described in the compatibility task.
