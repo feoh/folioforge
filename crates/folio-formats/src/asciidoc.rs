@@ -645,6 +645,7 @@ fn write_inlines(
                 write_inline_math(format, dialect, math, output)?
             }
             Inline::Space | Inline::SoftBreak => output.push(' '),
+            Inline::LineBreak => output.push_str(" +\n"),
             Inline::Span(attr, children)
                 if attr.identifier.is_empty()
                     && attr.classes.len() == 1

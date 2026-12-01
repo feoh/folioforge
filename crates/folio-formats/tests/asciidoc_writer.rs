@@ -149,6 +149,12 @@ const LITERAL_PUNCTUATION_LEGACY: &str =
     include_str!("compat/asciidoc/writer/literal-punctuation-asciidoc_legacy.expected");
 const LITERAL_PUNCTUATION_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/literal-punctuation-asciidoctor.expected");
+const LINE_BREAK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/line-break-probe.json");
+const LINE_BREAK_MODERN: &str = include_str!("compat/asciidoc/writer/line-break-asciidoc.expected");
+const LINE_BREAK_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/line-break-asciidoc_legacy.expected");
+const LINE_BREAK_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/line-break-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -221,6 +227,23 @@ fn typed_writers_match_pinned_literal_punctuation_substitutions() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         LITERAL_PUNCTUATION_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_hard_line_break_output_for_each_dialect() {
+    let document = json::decode(LINE_BREAK_PROBE).expect("valid hard line-break fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        LINE_BREAK_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        LINE_BREAK_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        LINE_BREAK_ASCIIDOCTOR
     );
 }
 
