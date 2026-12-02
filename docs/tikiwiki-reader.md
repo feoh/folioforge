@@ -19,7 +19,7 @@ Folioforge reads TikiWiki markup natively with `--from tikiwiki` (for example `f
 | `auto_identifiers` | on | heading identifiers from the heading text, `-1`, `-2`… for repeats, `section` when empty |
 | `gfm_auto_identifiers` | off | GitHub-style identifiers (spaces become `-`, leading digits and combining marks kept, `.` dropped) |
 | `ascii_identifiers` | off | identifiers reduced to the ASCII part of each character's canonical decomposition |
-| `east_asian_line_breaks` | off | drops soft breaks between two wide characters (soft breaks only arise inside `{SUP()}`/`{SUB()}` macros) |
+| `east_asian_line_breaks` | off | drops soft breaks between two wide characters (soft breaks only arise inside `{SUP()}`/`{SUB()}` and `{TAG(tag=>sup|sub)}` macros) |
 
 Each extension has an on/off probe in `crates/folio-formats/tests/tikiwiki_reader.rs` against Pandoc snapshots.
 
