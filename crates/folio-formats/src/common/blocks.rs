@@ -93,6 +93,9 @@ pub(super) struct Node {
     /// Number of text lines added; GFM table headers must be a paragraph's only line.
     line_count: usize,
     depth: usize,
+    /// A list item in which a loose definition list (term before a blank line)
+    /// formed: Pandoc makes its list loose and accepts no further item content.
+    loose_content: bool,
 }
 
 pub(super) struct BlockTree {
@@ -199,6 +202,7 @@ impl Node {
             start_line,
             line_count: 0,
             depth,
+            loose_content: false,
         }
     }
 }
@@ -370,7 +374,9 @@ impl Parser<'_> {
                 }
                 Kind::Item(data, _) => {
                     let width = data.marker_offset + data.padding;
-                    if self.indent >= width {
+                    // Pandoc accepts no further non-blank lines into an item once a
+                    // loose definition list formed in it (lazy continuation aside).
+                    if self.indent >= width && !self.nodes[container].loose_content {
                         self.advance_offset(width, true);
                         true
                     } else if self.blank && !self.nodes[container].children.is_empty() {
@@ -880,6 +886,9 @@ impl Parser<'_> {
                 if !matches!(self.nodes[last].kind, Kind::Paragraph) {
                     return None;
                 }
+                if matches!(self.nodes[container].kind, Kind::Item(..)) {
+                    self.nodes[container].loose_content = true;
+                }
                 (container, Some(last), false)
             }
         };
@@ -959,6 +968,9 @@ impl Parser<'_> {
     fn list_is_tight(&self, list: usize) -> bool {
         let items = &self.nodes[list].children;
         for (position, item) in items.iter().enumerate() {
+            if self.nodes[*item].loose_content {
+                return false;
+            }
             let has_next_item = position + 1 < items.len();
             if self.nodes[*item].last_line_blank && has_next_item {
                 return false;
