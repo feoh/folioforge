@@ -1,0 +1,32 @@
+! Volunteer Onboarding
+
+Welcome to the __Riverside Food Co-op__ volunteer wiki. This page collects what a new volunteer needs in the first week. If anything here is out of date, edit the page or ask on ((VolunteerDesk|the volunteer desk page)).
+
+!! Before your first shift
+# Read the ((SafetyRules|safety rules)) and the [https://example.org/handbook.pdf|volunteer handbook].
+# Sign the waiver at the front counter.
+# Pick a shift on the ((ShiftCalendar)).
+## Morning shifts start at 7:30.
+## Evening shifts end after the cooler check.
+# Bring closed-toe shoes.
+
+!! Who to ask
+||Area|Contact|Hours||Receiving|Dana|Mon-Fri 7-11||Front desk|Priya|daily 9-5||Bulk bins|Sam|weekends||
+
+!! Things to know
+* Members get a 10% discount; volunteers working 4+ hours a month get 15%.
+* The walk-in cooler door must close fully. ''Check the latch'' every time. {img src="images/cooler-latch.jpg" alt="Cooler latch, closed" desc="Latch in the closed position"}
+* Lost and found is behind the ~np~__staff only__~/np~ door.
+** Unclaimed items are donated after 30 days.
+
+;Shift lead:the person running the floor for that shift
+;Cooler check:temperature log at close, kept in the binder
+
+!!! Label printer
+The printer in receiving uses this command from the shop laptop:
+{CODE(colors=bash)}lp -d receiving-zebra labels.txt
+{CODE}
+Ask for help if the output looks like ~np~%%%~/np~ garbage instead of a label.
+
+----
+Last reviewed by the volunteer committee.%%%Questions? Visit [https://example.org/contact|the contact page].

@@ -1,0 +1,8 @@
+! Unclosed __strong heading
+A [https://example.org/broken|link label that never closes
+and ((WikiPage|a wiki link missing its end
+{CODE()}code without an end marker
+||cell|without a closing delimiter
+''emph '' with a space before the closer and -+code +-
+* item
+++ continuation with the wrong depth

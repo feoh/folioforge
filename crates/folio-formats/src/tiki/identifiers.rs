@@ -1,0 +1,156 @@
+//! Heading identifiers for the `auto_identifiers`, `gfm_auto_identifiers`
+//! and `ascii_identifiers` reader extensions.
+use super::categories::{LETTER, MARK, NUMBER};
+use super::nfd_ascii::NFD_ASCII;
+use folio_core::model::Inline;
+use std::collections::HashSet;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct IdentifierOptions {
+    pub(super) auto: bool,
+    pub(super) gfm: bool,
+    pub(super) ascii: bool,
+}
+
+/// Identifiers already used in the document, with Pandoc's `-N` suffixing.
+#[derive(Debug, Default)]
+pub(super) struct IdentifierRegistry {
+    used: HashSet<String>,
+}
+
+impl IdentifierRegistry {
+    /// Returns the identifier for a heading without an explicit one, or an
+    /// empty string when automatic identifiers are disabled.
+    pub(super) fn register(&mut self, options: IdentifierOptions, inlines: &[Inline]) -> String {
+        if !options.auto {
+            return String::new();
+        }
+        let mut base = inline_list_to_identifier(options, inlines);
+        if base.is_empty() {
+            base = "section".to_owned();
+        }
+        let identifier = if self.used.contains(&base) {
+            (1..=60000)
+                .map(|number| format!("{base}-{number}"))
+                .find(|candidate| !self.used.contains(candidate))
+                .unwrap_or(base)
+        } else {
+            base
+        };
+        self.used.insert(identifier.clone());
+        identifier
+    }
+}
+
+fn inline_list_to_identifier(options: IdentifierOptions, inlines: &[Inline]) -> String {
+    let mut text = String::new();
+    stringify(inlines, &mut text);
+    let lowered = text.to_lowercase();
+    let allowed = |ch: char| {
+        is_letter(ch)
+            || in_ranges(NUMBER, ch)
+            || ch == '_'
+            || ch == '-'
+            || haskell_is_space(ch)
+            || if options.gfm {
+                in_ranges(MARK, ch) || is_connector_punctuation(ch)
+            } else {
+                ch == '.'
+            }
+    };
+    let filtered: String = lowered.chars().filter(|ch| allowed(*ch)).collect();
+    let ident = if options.gfm {
+        filtered
+            .chars()
+            .map(|ch| if haskell_is_space(ch) { '-' } else { ch })
+            .collect()
+    } else {
+        filtered
+            .split(haskell_is_space)
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join("-")
+    };
+    let ident = if options.ascii {
+        ident.chars().filter_map(ascii_residue).collect()
+    } else {
+        ident
+    };
+    if options.gfm {
+        ident
+    } else {
+        ident
+            .trim_start_matches(|ch: char| !is_letter(ch))
+            .to_owned()
+    }
+}
+
+/// General category Pc, which GitHub-style identifiers keep.
+fn is_connector_punctuation(ch: char) -> bool {
+    matches!(
+        ch,
+        '_' | '\u{203f}' | '\u{2040}' | '\u{2054}' | '\u{fe33}' | '\u{fe34}' | '\u{fe4d}'
+            ..='\u{fe4f}' | '\u{ff3f}'
+    )
+}
+
+/// Haskell's `isAlpha`: general category L*.
+fn is_letter(ch: char) -> bool {
+    in_ranges(LETTER, ch)
+}
+
+fn in_ranges(ranges: &[(char, char)], ch: char) -> bool {
+    ranges
+        .binary_search_by(|(start, end)| {
+            if *end < ch {
+                std::cmp::Ordering::Less
+            } else if *start > ch {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        })
+        .is_ok()
+}
+
+fn ascii_residue(ch: char) -> Option<char> {
+    if ch.is_ascii() {
+        return Some(ch);
+    }
+    NFD_ASCII
+        .binary_search_by_key(&ch, |(from, _)| *from)
+        .ok()
+        .map(|index| NFD_ASCII[index].1)
+}
+
+/// Pandoc's `stringify`: the text of every nested inline in document order.
+fn stringify(inlines: &[Inline], out: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => out.push_str(text),
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => stringify(children, out),
+            Inline::RawInline(_, _) | Inline::Note(_) => {}
+        }
+    }
+}
+
+/// Haskell's `Data.Char.isSpace`.
+pub(super) fn haskell_is_space(ch: char) -> bool {
+    matches!(
+        ch,
+        ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
+}

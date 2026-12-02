@@ -1,0 +1,24 @@
+! Release checklist
+
+Before tagging, read ((ReleasePolicy|the release policy)) and the [https://example.org/changelog|changelog].
+
+!! Steps
+# Freeze the ''main'' branch
+## Announce the freeze on ((TeamChat))
+## Update __version__ numbers
+# Build artifacts
+* Linux
+* macOS
+** universal binary
+#
+# Publish
+
+!! Owners
+||Task|Owner|Link||Build|Kim|[https://ci.example.org/|CI]||Docs|Ola|((DocsHome))||
+
+;Freeze:no merges except fixes
+;Tag:signed, with -+git tag -s+-
+
+----
+{CODE(colors=bash)}make release VERSION=2.4
+{CODE}

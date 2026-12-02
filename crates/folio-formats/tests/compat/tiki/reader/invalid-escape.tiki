@@ -1,0 +1,1 @@
+Decimal escapes such as ~65~ are fine, but ~1114112~ is past U+10FFFF.

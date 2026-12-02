@@ -1,0 +1,11 @@
+||Name|Role||Ada|Engineer||
+
+||Region|Owner
+North|Kim
+South|Ola||
+
+|| padded | cells ||short||
+
+||__Bold__|''emph''|[https://example.org/|pipe splits the link]||
+
+||unterminated|table
