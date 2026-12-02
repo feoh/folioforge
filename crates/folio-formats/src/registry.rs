@@ -540,6 +540,15 @@ impl FormatRegistry {
             )
             .expect("built-in RIS reader name is unique");
         registry
+            .register(
+                "twiki",
+                &[],
+                &[],
+                Some(Box::new(crate::twiki::TwikiReader)),
+                None,
+            )
+            .expect("built-in TWiki reader name is unique");
+        registry
     }
 
     /// Register exactly the directions implemented by an adapter. Aliases and
