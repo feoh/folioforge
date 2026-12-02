@@ -576,6 +576,15 @@ impl FormatRegistry {
             )
             .expect("built-in TWiki reader name is unique");
         registry
+            .register(
+                "mdoc",
+                &[],
+                crate::mdoc::EXTENSIONS,
+                Some(Box::new(crate::mdoc::MdocReader)),
+                None,
+            )
+            .expect("built-in mdoc reader name is unique");
+        registry
     }
 
     /// Register exactly the directions implemented by an adapter. Aliases and
