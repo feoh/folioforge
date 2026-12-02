@@ -1113,7 +1113,7 @@ pub(super) fn push_text_inlines(out: &mut Vec<Inline>, text: &str) {
     }
 }
 
-/// Append with the merging rules of Pandoc's `Inlines` monoid.
+/// Append with the merging Pandoc's CommonMark reader performs.
 pub(super) fn push_inline(out: &mut Vec<Inline>, inline: Inline) {
     let Some(last) = out.last_mut() else {
         out.push(inline);
@@ -1126,15 +1126,12 @@ pub(super) fn push_inline(out: &mut Vec<Inline>, inline: Inline) {
         (last @ Inline::Space, inline @ (Inline::SoftBreak | Inline::LineBreak))
         | (last @ Inline::SoftBreak, inline @ Inline::LineBreak) => *last = inline,
         (Inline::Str(left), Inline::Str(right)) => left.push_str(&right),
+        // Adjacent same-kind wrappers join, but their contents are not re-normalized.
         (Inline::Emph(left), Inline::Emph(right))
         | (Inline::Strong(left), Inline::Strong(right))
         | (Inline::Subscript(left), Inline::Subscript(right))
         | (Inline::Superscript(left), Inline::Superscript(right))
-        | (Inline::Strikeout(left), Inline::Strikeout(right)) => {
-            for inline in right {
-                push_inline(left, inline);
-            }
-        }
+        | (Inline::Strikeout(left), Inline::Strikeout(right)) => left.extend(right),
         (_, inline) => out.push(inline),
     }
 }
