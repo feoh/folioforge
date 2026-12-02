@@ -1,7 +1,11 @@
-//! Native reStructuredText writer.
+//! Native reStructuredText writer, plus the [`reader`].
 //!
 //! Unsupported raw spans are omitted; references, substitutions and notes are
 //! collected and emitted as document-level definitions.
+mod reader;
+
+pub use reader::RstReader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table,

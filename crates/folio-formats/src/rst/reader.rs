@@ -1,0 +1,552 @@
+//! Reader for reStructuredText, matching Pandoc 3.14's `rst` reader.
+//!
+//! The reference parses in a single pass ([`blocks`], [`inlines`],
+//! [`directives`], [`tables`]). Hyperlink references, substitution
+//! references and footnote references become placeholder links
+//! (`##REF##name`, `##SUBST##|name|`, `##NOTE##label`) that are resolved
+//! after the whole document, including nested definitions, has been read
+//! (see [`resolve`]). Input is prepared as the reference CLI does: UTF-8
+//! only, byte-order mark and carriage returns removed, tabs expanded to
+//! four-column stops. Behavior and limitations are documented in
+//! `docs/rst-reader.md`.
+mod blocks;
+mod directives;
+mod inlines;
+mod resolve;
+mod tables;
+
+use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
+use folio_core::model::{Attr, Block, Document, Inline, MetaValue};
+use folio_core::resource::ConversionContext;
+use std::collections::{BTreeMap, HashMap};
+
+/// Extensions Pandoc 3.14 lists for `rst` input. `smart` and
+/// `literate_haskell` are listed but not implemented; enabling them is an
+/// error rather than a silent difference.
+const EXTENSIONS: &[&str] = &[
+    "ascii_identifiers",
+    "auto_identifiers",
+    "east_asian_line_breaks",
+    "gfm_auto_identifiers",
+    "literate_haskell",
+    "smart",
+];
+
+/// Nesting limit for block containers and inline recursion, so hostile
+/// input cannot exhaust the native stack.
+pub(super) const MAX_DEPTH: usize = 64;
+
+pub struct RstReader;
+
+impl Reader for RstReader {
+    fn supports_extension(&self, name: &str) -> bool {
+        EXTENSIONS.contains(&name)
+    }
+
+    fn read(
+        &self,
+        source: &[u8],
+        options: &FormatOptions,
+        _context: &mut ConversionContext,
+    ) -> Result<Document, FormatError> {
+        let mut identifiers = IdentifierOptions {
+            auto: true,
+            gfm: false,
+            ascii: false,
+        };
+        let mut east_asian_line_breaks = false;
+        for extension in &options.extensions {
+            match extension.name.as_str() {
+                "auto_identifiers" => identifiers.auto = extension.enabled,
+                "gfm_auto_identifiers" => identifiers.gfm = extension.enabled,
+                "ascii_identifiers" => identifiers.ascii = extension.enabled,
+                "east_asian_line_breaks" => east_asian_line_breaks = extension.enabled,
+                "smart" | "literate_haskell" if !extension.enabled => {}
+                "smart" | "literate_haskell" => {
+                    return Err(FormatError::new(
+                        "rst",
+                        format!(
+                            "extension {:?} is not implemented by this reader",
+                            extension.name
+                        ),
+                    ));
+                }
+                other => {
+                    return Err(FormatError::new(
+                        "rst",
+                        format!("unknown extension {other:?}"),
+                    ));
+                }
+            }
+        }
+        let text = std::str::from_utf8(source).map_err(|error| {
+            FormatError::new("rst", format!("input is not valid UTF-8: {error}"))
+        })?;
+        let text = normalize(text);
+        let mut state = State::new(identifiers);
+        let mut blocks = {
+            let mut parser = Parser::new(&text, &mut state, false);
+            parser.parse_document()
+        };
+        if state.too_deep {
+            return Err(FormatError::new(
+                "rst",
+                format!("block or inline structure is nested deeper than {MAX_DEPTH} levels"),
+            ));
+        }
+        if !state.citations.is_empty() {
+            let items = std::mem::take(&mut state.citations)
+                .into_iter()
+                .map(|(label, body)| {
+                    (
+                        vec![Inline::Span(
+                            Attr {
+                                identifier: label.clone(),
+                                classes: vec!["citation-label".to_owned()],
+                                key_values: Vec::new(),
+                            },
+                            vec![Inline::Str(label)],
+                        )],
+                        vec![body],
+                    )
+                })
+                .collect();
+            blocks.push(Block::Div(
+                Attr {
+                    identifier: "citations".to_owned(),
+                    ..Attr::empty()
+                },
+                vec![Block::DefinitionList(items)],
+            ));
+        }
+        resolve::references(&mut blocks, &mut state);
+        resolve::notes(&mut blocks, &mut state);
+        let mut metadata = BTreeMap::new();
+        if options.standalone {
+            title_transform(&mut blocks, &mut metadata);
+        }
+        if east_asian_line_breaks {
+            crate::vimwiki::east_asian_blocks(&mut blocks);
+            metadata
+                .values_mut()
+                .for_each(crate::vimwiki::east_asian_meta);
+        }
+        Ok(Document {
+            api_version: vec![1, 23, 1, 2],
+            metadata,
+            blocks,
+            ..Document::empty()
+        })
+    }
+}
+
+/// A hyperlink target: URL, title and the attributes the link receives.
+#[derive(Clone, Debug)]
+pub(super) struct Target {
+    pub(super) url: String,
+    pub(super) title: String,
+    pub(super) attr: Attr,
+}
+
+impl Default for Target {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            title: String::new(),
+            attr: Attr::empty(),
+        }
+    }
+}
+
+/// Section adornment styles: the character and whether it has an overline.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct HeaderStyle {
+    pub(super) adornment: char,
+    pub(super) overline: bool,
+}
+
+/// Everything collected while parsing that later references resolve against.
+pub(super) struct State {
+    pub(super) keys: HashMap<String, Target>,
+    pub(super) anonymous_keys: Vec<Target>,
+    pub(super) substitutions: HashMap<String, Inline>,
+    pub(super) notes: Vec<(String, Vec<Block>)>,
+    pub(super) citations: BTreeMap<String, Vec<Block>>,
+    pub(super) header_styles: Vec<HeaderStyle>,
+    pub(super) identifier_options: IdentifierOptions,
+    pub(super) identifiers: IdentifierRegistry,
+    pub(super) depth: usize,
+    pub(super) too_deep: bool,
+}
+
+impl State {
+    fn new(identifier_options: IdentifierOptions) -> Self {
+        Self {
+            keys: HashMap::new(),
+            anonymous_keys: Vec::new(),
+            substitutions: HashMap::new(),
+            notes: Vec::new(),
+            citations: BTreeMap::new(),
+            header_styles: Vec::new(),
+            identifier_options,
+            identifiers: IdentifierRegistry::default(),
+            depth: 0,
+            too_deep: false,
+        }
+    }
+
+    /// Pandoc's `registerHeader` for a header without an explicit identifier.
+    pub(super) fn header_identifier(&mut self, inlines: &[Inline]) -> String {
+        self.identifiers.register(self.identifier_options, inlines)
+    }
+}
+
+/// Character-level parser over one source text; nested bodies get their own
+/// parser sharing the [`State`].
+pub(super) struct Parser<'s> {
+    pub(super) c: Vec<char>,
+    pub(super) pos: usize,
+    pub(super) st: &'s mut State,
+    /// Pandoc's `ListItemState`: a list marker at the start of a line ends
+    /// the current paragraph.
+    pub(super) list_item: bool,
+    /// End position of the last `str`-like token (Pandoc's `stateLastStrPos`);
+    /// inline markup cannot start there.
+    pub(super) last_str_end: Option<usize>,
+}
+
+impl<'s> Parser<'s> {
+    pub(super) fn new(text: &str, st: &'s mut State, list_item: bool) -> Self {
+        Self {
+            c: text.chars().collect(),
+            pos: 0,
+            st,
+            list_item,
+            last_str_end: None,
+        }
+    }
+
+    pub(super) fn peek(&self) -> Option<char> {
+        self.c.get(self.pos).copied()
+    }
+
+    pub(super) fn peek_at(&self, offset: usize) -> Option<char> {
+        self.c.get(self.pos + offset).copied()
+    }
+
+    pub(super) fn at_eof(&self) -> bool {
+        self.pos >= self.c.len()
+    }
+
+    pub(super) fn starts_with(&self, text: &str) -> bool {
+        let mut index = self.pos;
+        for ch in text.chars() {
+            if self.c.get(index) != Some(&ch) {
+                return false;
+            }
+            index += 1;
+        }
+        true
+    }
+
+    pub(super) fn eat(&mut self, ch: char) -> bool {
+        if self.peek() == Some(ch) {
+            self.pos += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn eat_str(&mut self, text: &str) -> bool {
+        if self.starts_with(text) {
+            self.pos += text.chars().count();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn skip_spaces(&mut self) -> usize {
+        let start = self.pos;
+        while matches!(self.peek(), Some(' ' | '\t')) {
+            self.pos += 1;
+        }
+        self.pos - start
+    }
+
+    /// Index of the newline ending the line that contains `index`.
+    pub(super) fn line_end(&self, index: usize) -> usize {
+        let mut end = index;
+        while end < self.c.len() && self.c[end] != '\n' {
+            end += 1;
+        }
+        end
+    }
+
+    /// Pandoc's `anyLine`: the rest of the line, consuming its newline.
+    pub(super) fn any_line(&mut self) -> Option<String> {
+        if self.at_eof() {
+            return None;
+        }
+        let end = self.line_end(self.pos);
+        let line: String = self.c[self.pos..end].iter().collect();
+        self.pos = (end + 1).min(self.c.len());
+        Some(line)
+    }
+
+    /// Whether a blank line (spaces then a newline) starts at `index`.
+    pub(super) fn blank_line_at(&self, index: usize) -> bool {
+        let mut index = index;
+        while matches!(self.c.get(index), Some(' ' | '\t')) {
+            index += 1;
+        }
+        self.c.get(index) == Some(&'\n')
+    }
+
+    /// Pandoc's `blanklines`: one or more blank lines, as newlines.
+    pub(super) fn blank_lines(&mut self) -> Option<String> {
+        let mut out = String::new();
+        while self.blank_line_at(self.pos) {
+            self.pos = self.line_end(self.pos) + 1;
+            out.push('\n');
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
+    /// Run a nested parse when the nesting budget allows it.
+    pub(super) fn nested<T: Default>(&mut self, body: impl FnOnce(&mut Self) -> T) -> T {
+        if self.st.depth >= MAX_DEPTH {
+            self.st.too_deep = true;
+            return T::default();
+        }
+        self.st.depth += 1;
+        let result = body(self);
+        self.st.depth -= 1;
+        result
+    }
+
+    /// Pandoc's `parseFromString' parseBlocks`.
+    pub(super) fn parse_blocks_text(&mut self, text: &str, list_item: bool) -> Vec<Block> {
+        self.nested(|parser| {
+            let mut inner = Parser::new(text, parser.st, list_item);
+            inner.parse_blocks()
+        })
+    }
+
+    /// Pandoc's `parseInlineFromText`: trimmed inlines of a whole text.
+    pub(super) fn parse_inline_text(&mut self, text: &str) -> Vec<Inline> {
+        self.nested(|parser| {
+            let mut inner = Parser::new(text, parser.st, false);
+            let mut out = inlines::Builder::default();
+            while let Some(piece) = inner.inline() {
+                out.extend(piece);
+            }
+            out.trimmed()
+        })
+    }
+}
+
+/// Pandoc's `toKey`: brackets stripped, lowercased, whitespace normalized.
+pub(super) fn to_key(text: &str) -> String {
+    let text = text
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(text);
+    text.to_lowercase()
+        .split(is_space)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Haskell's `isSpace`.
+pub(super) fn is_space(ch: char) -> bool {
+    crate::tiki::identifiers::haskell_is_space(ch)
+}
+
+/// Pandoc's `stringify`.
+pub(super) fn stringify(inlines: &[Inline]) -> String {
+    let mut out = String::new();
+    stringify_into(inlines, &mut out);
+    out
+}
+
+fn stringify_into(inlines: &[Inline], out: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => out.push_str(text),
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => stringify_into(children, out),
+            Inline::Quoted(kind, children) => {
+                let (open, close) = match kind {
+                    folio_core::model::QuoteType::SingleQuote => ('\u{2018}', '\u{2019}'),
+                    folio_core::model::QuoteType::DoubleQuote => ('\u{201c}', '\u{201d}'),
+                };
+                out.push(open);
+                stringify_into(children, out);
+                out.push(close);
+            }
+            Inline::RawInline(_, _) | Inline::Note(_) => {}
+        }
+    }
+}
+
+/// The reference CLI's text preparation plus `readRST`'s trailing newlines.
+fn normalize(text: &str) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out = String::with_capacity(text.len() + 2);
+    let mut column = 0;
+    for ch in text.chars() {
+        match ch {
+            '\r' => {}
+            '\t' => {
+                let width = 4 - column % 4;
+                out.extend(std::iter::repeat_n(' ', width));
+                column += width;
+            }
+            '\n' => {
+                out.push('\n');
+                column = 0;
+            }
+            _ => {
+                out.push(ch);
+                column += 1;
+            }
+        }
+    }
+    out.push_str("\n\n");
+    out
+}
+
+/// Pandoc's `titleTransform` plus bibliographic fields (standalone only).
+fn title_transform(blocks: &mut Vec<Block>, metadata: &mut BTreeMap<String, MetaValue>) {
+    let is_header =
+        |block: &Block, level: i64| matches!(block, Block::Header(l, _, _) if *l == level);
+    match blocks.as_slice() {
+        [Block::Header(1, _, _), Block::Header(2, _, _), rest @ ..]
+            if !rest.iter().any(|b| is_header(b, 1) || is_header(b, 2)) =>
+        {
+            let mut drained: Vec<Block> = blocks.drain(..2).collect();
+            if let (Block::Header(_, _, subtitle), Block::Header(_, _, title)) =
+                (drained.pop().unwrap(), drained.pop().unwrap())
+            {
+                metadata.insert("title".to_owned(), MetaValue::Inlines(title));
+                metadata.insert("subtitle".to_owned(), MetaValue::Inlines(subtitle));
+            }
+            promote_headers(blocks, 2);
+        }
+        [Block::Header(1, _, _), rest @ ..] if !rest.iter().any(|b| is_header(b, 1)) => {
+            if let Block::Header(_, _, title) = blocks.remove(0) {
+                metadata.insert("title".to_owned(), MetaValue::Inlines(title));
+            }
+            promote_headers(blocks, 1);
+        }
+        _ => {}
+    }
+    if let Some(Block::DefinitionList(_)) = blocks.first()
+        && let Block::DefinitionList(items) = blocks.remove(0)
+    {
+        let mut fields = BTreeMap::new();
+        for (term, definitions) in items {
+            let key = stringify(&term).to_lowercase();
+            let key = if key == "authors" {
+                "author".to_owned()
+            } else {
+                key
+            };
+            let blocks: Vec<Block> = definitions.into_iter().flatten().collect();
+            let value = match blocks.as_slice() {
+                [Block::Plain(inlines)] | [Block::Para(inlines)] => {
+                    if key == "author" {
+                        split_authors(inlines)
+                    } else {
+                        MetaValue::Inlines(inlines.clone())
+                    }
+                }
+                _ => MetaValue::Blocks(blocks),
+            };
+            fields.entry(key).or_insert(value);
+        }
+        metadata.extend(fields);
+    }
+}
+
+fn promote_headers(blocks: &mut [Block], by: i64) {
+    for block in blocks {
+        if let Block::Header(level, _, _) = block {
+            *level -= by;
+        }
+    }
+}
+
+/// Authors separated by `;` become a list.
+fn split_authors(inlines: &[Inline]) -> MetaValue {
+    let mut pieces: Vec<Inline> = Vec::new();
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) if text.contains(';') => {
+                for (index, part) in text.split(';').enumerate() {
+                    if index > 0 {
+                        pieces.push(Inline::Str(";".to_owned()));
+                    }
+                    if !part.is_empty() {
+                        pieces.push(Inline::Str(part.to_owned()));
+                    }
+                }
+            }
+            Inline::Str(text) if text.is_empty() => {}
+            other => pieces.push(other.clone()),
+        }
+    }
+    let is_sp = |inline: &Inline| {
+        matches!(
+            inline,
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak
+        )
+    };
+    MetaValue::List(
+        pieces
+            .split(|inline| matches!(inline, Inline::Str(text) if text == ";"))
+            .map(|author| {
+                let start = author
+                    .iter()
+                    .position(|i| !is_sp(i))
+                    .unwrap_or(author.len());
+                let end = author
+                    .iter()
+                    .rposition(|i| !is_sp(i))
+                    .map_or(start, |e| e + 1);
+                MetaValue::Inlines(author[start..end.max(start)].to_vec())
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalization_matches_reference_cli() {
+        assert_eq!(normalize("\u{feff}a\tb\r\n"), "a   b\n\n\n");
+        assert_eq!(normalize(""), "\n\n");
+    }
+
+    #[test]
+    fn keys_ignore_case_whitespace_and_brackets() {
+        assert_eq!(to_key("  Python \n Home "), "python home");
+        assert_eq!(to_key("[CIT2002]"), "cit2002");
+    }
+}

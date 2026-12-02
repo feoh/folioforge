@@ -193,5 +193,5 @@ fn rst_writer_handles_empty_document_and_is_registered_output_only() {
     );
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("rst").is_ok());
-    assert!(registry.reader("rst").is_err());
+    assert!(registry.reader("rst").is_ok());
 }
