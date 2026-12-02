@@ -1,0 +1,9 @@
+Named link: [Harbour office http://harbour.example/office] and [one word target].
+Image: [ferry.png] and [photos/Pier.JPG] and a linked image [[ferry.png] http://harbour.example/].
+Bare URLs: http://harbour.example/path?day=mon&time=9#north, https://user:secret@harbour.example/x and www.harbour.example/info.
+Guessed hosts: ftp.harbour.example and WWW2.harbour.example.
+E-mail: office@harbour.example, tickets.desk@harbour.example?subject=Refund and not..an@address.example.
+Not links: [nolabel] [ spaced target] [label ] [] [label [nested] target].
+A link across lines: [first
+second target].
+Query form edge: http://harbour.example/a? and http://harbour.example/b?x=1;y=*2.

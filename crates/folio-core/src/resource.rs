@@ -115,6 +115,10 @@ impl ConversionContext {
         })
     }
 
+    /// Identity of the converted input (commonly its path as given), if any.
+    pub fn source(&self) -> Option<&str> {
+        self.source.as_deref()
+    }
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
     }

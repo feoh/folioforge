@@ -28,6 +28,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "native",
             "pod",
             "ris",
+            "t2t",
             "textile",
             "tikiwiki",
             "tsv",
@@ -101,7 +102,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("haddock").is_ok());
     assert!(registry.reader("haddock").is_ok());
     assert!(registry.writer("t2t").is_ok());
-    assert!(registry.reader("t2t").is_err());
+    assert!(registry.reader("t2t").is_ok());
     assert!(registry.writer("ms").is_ok());
     assert!(registry.reader("ms").is_err());
     for name in [

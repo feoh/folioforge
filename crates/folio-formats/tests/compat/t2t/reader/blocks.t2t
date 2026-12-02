@@ -1,0 +1,42 @@
+Verbatim area:
+
+```
+  keep   **spacing**
+	and tabs
+```
+
+``` one-line verbatim with //marks//
+
+Raw area:
+
+"""
+raw **text** stays
+"""
+
+""" one raw line
+
+Tagged area:
+
+'''
+<div class="note">tagged</div>
+'''
+
+''' <hr>
+
+%%%
+This comment area
+is dropped.
+%%%
+
+% A comment line.
+
+--------------------
+====================
+  ___________________  
+
+	A quoted paragraph
+	that continues.
+		A nested quote.
+
+Paragraph text
+````

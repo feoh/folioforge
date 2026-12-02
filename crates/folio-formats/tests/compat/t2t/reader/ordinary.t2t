@@ -1,0 +1,68 @@
+Tidewatch User Guide
+Marta Velasquez
+Version 1.4 - April 2027
+%!target: html
+%!encoding: UTF-8
+%!options: --toc
+
+% Internal note: keep this guide in sync with the release notes.
+
+= Introduction =[intro]
+
+**Tidewatch** is a small command-line program that prints tide tables
+for harbours along the coast. It reads station data from a local file,
+so it works //offline//, on a boat or in a cabin without network access.
+
+This guide covers installation, daily use and a few common problems.
+Send corrections to docs@tidewatch.example.
+
+= Installation =[install]
+
+== Requirements ==
+
+- a POSIX shell
+- about 5 MB of disk space
+- a station file, see [the station list http://tidewatch.example/stations]
+
+
+== Steps ==
+
++ Download the archive from www.tidewatch.example/download.
++ Unpack it into your home directory:
+``` tar xzf tidewatch-1.4.tar.gz
++ Put the ``bin`` directory on your ``PATH``.
+
+
+= Daily use =[use]
+
+Run ``tidewatch`` with the name of a station:
+
+```
+$ tidewatch --station "North Pier" --days 2
+North Pier   high 05:12  2.9 m   low 11:30  0.6 m
+North Pier   high 17:41  3.1 m   low 23:58  0.4 m
+```
+
+The most useful options are:
+
+|| Option | Meaning | Default |
+| ``--station`` | station name or code | none |
+| ``--days`` | number of days to print | 1 |
+| ``--units`` | ``m`` or ``ft`` | m |
+
+	**Tip:** a station code such as ``NP01`` is faster to type than the
+	full name.
+
+= Troubleshooting =[trouble]
+
+: Unknown station
+  Check the spelling, or run ``tidewatch --list``.
+: Times look wrong
+  Tidewatch prints local time. Set ``TZ`` if your computer uses UTC.
+: Nothing happens
+  The station file may be missing. Download it again.
+
+--------------------------------------------------------------
+
+Tidewatch is free software. Report bugs at
+https://tidewatch.example/issues and see [logo.png] for the project logo.

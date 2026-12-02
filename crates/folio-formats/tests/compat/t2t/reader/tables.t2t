@@ -1,0 +1,15 @@
+|| Route | Departs | Fare |
+| North pier |   07:10 |  2.50 |
+|  Lighthouse  | 07:50   | **3.00** |
+| Island ||
+% a comment line between rows
+| Night boat | 23:40 | ``n/a`` | extra cell |
+
+| no header row | b |
+|  | empty first cell |
+|
+
+| a | b
+Not a table|a|b|
+  | indented row | ok |
+||

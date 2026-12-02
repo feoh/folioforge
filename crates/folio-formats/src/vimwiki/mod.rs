@@ -247,7 +247,7 @@ fn east_asian_inlines(inlines: &mut Vec<Inline>) {
     }
 }
 
-fn east_asian_blocks(blocks: &mut [Block]) {
+pub(crate) fn east_asian_blocks(blocks: &mut [Block]) {
     for block in blocks {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
@@ -289,7 +289,7 @@ fn east_asian_blocks(blocks: &mut [Block]) {
     }
 }
 
-fn east_asian_meta(value: &mut MetaValue) {
+pub(crate) fn east_asian_meta(value: &mut MetaValue) {
     match value {
         MetaValue::Inlines(inlines) => east_asian_inlines(inlines),
         MetaValue::Blocks(blocks) => east_asian_blocks(blocks),

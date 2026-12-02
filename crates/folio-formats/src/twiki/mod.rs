@@ -7,7 +7,7 @@
 mod autolink;
 mod builder;
 mod dialect;
-mod entities;
+pub(crate) mod entities;
 mod identifiers;
 
 use crate::registry::{FormatError, FormatOptions, Reader};

@@ -456,7 +456,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .as_deref()
         .map(|name| parse_format_spec(name, Direction::Input, &registry))
         .transpose()?;
-    let from = match from_spec {
+    let mut from = match from_spec {
         Some(format) => format,
         None => {
             let path = cli
@@ -495,6 +495,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             (inferred, FormatOptions::default())
         }
     };
+    // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
+    from.1.standalone = cli.standalone;
     to.1.standalone = cli.standalone;
     if let Some(engine) = cli.pdf_engine {
         if to.0 != "ms" {
@@ -538,6 +540,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let rtf_standalone = to.0 == "rtf" && cli.standalone && no_custom_template_inputs;
     let muse_standalone = to.0 == "muse" && cli.standalone && no_custom_template_inputs;
     let t2t_standalone = to.0 == "t2t" && cli.standalone && no_custom_template_inputs;
+    let json_standalone = to.0 == "json" && cli.standalone && no_custom_template_inputs;
     if template_requested
         && !matches!(
             to.0.as_str(),
@@ -551,6 +554,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !rtf_standalone
         && !muse_standalone
         && !t2t_standalone
+        && !json_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",

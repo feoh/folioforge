@@ -172,13 +172,15 @@ impl Writer for JsonAdapter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let bytes = json::encode(document).map_err(FormatError::from)?;
+        // Pandoc ends only non-standalone text output with a newline.
+        let ending: &[u8] = if options.standalone { b"" } else { b"\n" };
         sink.write_main(&bytes)
-            .and_then(|()| sink.write_main(b"\n"))
+            .and_then(|()| sink.write_main(ending))
             .map_err(|error| FormatError::new("json", format!("failed writing output: {error}")))
     }
 }
@@ -301,7 +303,13 @@ impl FormatRegistry {
             )
             .expect("built-in format names are unique");
         registry
-            .register("t2t", &[], &[], None, Some(Box::new(crate::t2t::T2tWriter)))
+            .register(
+                "t2t",
+                &[],
+                &[],
+                Some(Box::new(crate::t2t::T2tReader)),
+                Some(Box::new(crate::t2t::T2tWriter)),
+            )
             .expect("built-in format names are unique");
         registry
             .register(

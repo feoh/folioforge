@@ -1,4 +1,12 @@
-//! Native txt2tags writer (Pandoc's `t2t` output format).
+//! Native txt2tags writer (Pandoc's `t2t` output format) and, in
+//! [`reader`], the `t2t` input reader.
+mod builder;
+mod parser;
+mod reader;
+mod uri;
+
+pub use reader::T2tReader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, MetaValue, Table};
 use folio_core::resource::ConversionContext;

@@ -112,6 +112,76 @@ fn csljson_writer_accepts_standalone_and_emits_bibliography_array() {
 }
 
 #[test]
+fn standalone_json_output_matches_reference_and_drops_the_final_newline() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let run = |args: &[&str]| {
+        let output = isolated_command(&home)
+            .args(args)
+            .arg(MARKDOWN_HTML_SOURCE_PATH)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    // Pandoc 3.14 `-s -t json` emits the oracle AST without its final
+    // newline; the markdown reader ignores -s.
+    let fragment = run(&["-f", "markdown", "-t", "json"]);
+    let standalone = run(&["-s", "-f", "markdown", "-t", "json"]);
+    assert!(fragment.ends_with(b"}\n"));
+    assert!(standalone.ends_with(b"]}"));
+    assert_eq!(standalone, fragment[..fragment.len() - 1]);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&standalone).unwrap(),
+        serde_json::from_slice::<Value>(MARKDOWN_HTML_ORACLE).unwrap()
+    );
+    // Custom template inputs stay unsupported for JSON output.
+    let templated = isolated_command(&home)
+        .args(["-s", "-f", "markdown", "-t", "json", "-V", "x=y"])
+        .arg(MARKDOWN_HTML_SOURCE_PATH)
+        .output()
+        .unwrap();
+    assert!(!templated.status.success());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn standalone_t2t_input_reads_the_three_line_header() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let fixtures = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../folio-formats/tests/compat/t2t/reader"
+    );
+    let source = fs::read(format!("{fixtures}/header.t2t")).unwrap();
+    for (args, expected) in [
+        (
+            &["-s", "-f", "t2t", "-t", "json"][..],
+            "header.standalone.expected.json",
+        ),
+        (&["-f", "t2t", "-t", "json"][..], "header.expected.json"),
+    ] {
+        let output = run_with_stdin(args, &source, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+            serde_json::from_slice::<Value>(&fs::read(format!("{fixtures}/{expected}")).unwrap())
+                .unwrap(),
+            "{args:?}"
+        );
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn bibliography_writers_accept_standalone_and_preserve_profile_output() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
@@ -427,7 +497,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(input.status.success());
     assert_eq!(
         input.stdout,
-        b"commonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndokuwiki\ngfm\nhaddock\njira\njson\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmediawiki\nnative\npod\nris\ntextile\ntikiwiki\ntsv\ntwiki\nvimwiki\n"
+        b"commonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndokuwiki\ngfm\nhaddock\njira\njson\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmediawiki\nnative\npod\nris\nt2t\ntextile\ntikiwiki\ntsv\ntwiki\nvimwiki\n"
     );
 
     let output = Command::new(binary())
