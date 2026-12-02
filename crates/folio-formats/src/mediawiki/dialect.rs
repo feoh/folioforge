@@ -1343,17 +1343,20 @@ impl<'s> Parser<'s> {
                 {
                     return None;
                 }
-                if self.char_at(at + 1) == Some('|') {
-                    Some(at + 2)
+                // In column one a single marker separates; elsewhere it must
+                // be doubled (and a doubled marker in column one leaves the
+                // second character as cell text).
+                if column_one {
+                    Some(at + 1)
                 } else {
-                    column_one.then_some(at + 1)
+                    (self.char_at(at + 1) == Some('|')).then_some(at + 2)
                 }
             }
             '!' => {
-                if self.char_at(at + 1) == Some('!') {
-                    Some(at + 2)
+                if column_one {
+                    Some(at + 1)
                 } else {
-                    column_one.then_some(at + 1)
+                    (self.char_at(at + 1) == Some('!')).then_some(at + 2)
                 }
             }
             _ => None,
@@ -1538,24 +1541,32 @@ impl<'s> Parser<'s> {
         cells
     }
 
-    fn table_cell(&mut self) -> Option<ParsedCell> {
-        let mark = self.mark();
-        self.pos = self.cellsep_at(self.pos)?;
-        self.skip_spaces();
+    /// A cell separator plus optional `key=value` attributes. Attributes must
+    /// be closed by `|`; otherwise this is not a cell start at all, and the
+    /// text stays part of the previous cell (or the row fails).
+    fn cell_start_at(&mut self, index: usize) -> Option<(usize, Vec<(String, String)>)> {
+        let after_separator = self.cellsep_at(index)?;
+        let saved = self.pos;
+        self.pos = self.skip_spaces_from(after_separator);
         let attributes = self.parse_attributes();
+        let mut ok = true;
         if !attributes.is_empty() {
             self.skip_spaces();
-            if self.peek() == Some('|') && self.char_at(self.pos + 1) != Some('|') {
-                self.pos += 1;
-            } else {
-                self.reset(mark);
-                return None;
-            }
+            ok = self.eat("|");
         }
+        let end = self.pos;
+        self.pos = saved;
+        ok.then_some((end, attributes))
+    }
+
+    fn table_cell(&mut self) -> Option<ParsedCell> {
+        let mark = self.mark();
+        let (start, attributes) = self.cell_start_at(self.pos)?;
+        self.pos = start;
         self.skip_spaces();
         let mut content = String::new();
         while self.pos < self.src.len() {
-            if self.cellsep_at(self.pos).is_some()
+            if self.cell_start_at(self.pos).is_some()
                 || self.rowsep_at(self.pos).is_some()
                 || self.table_end_at(self.pos).is_some()
             {

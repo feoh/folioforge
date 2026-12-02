@@ -1,5 +1,6 @@
 //! Wikitable assembly: cell attributes, column specifications and the
 //! pandoc-types table normalization (row/column span clipping and padding).
+use super::inlines::restore_note_paragraphs;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Row, Table, TableBody, TableFoot, TableHead,
 };
@@ -110,10 +111,6 @@ pub(super) fn build(parsed: ParsedTable) -> Block {
         })
         .collect();
 
-    let plain_cells =
-        parsed.rows.iter().flatten().all(|cell| {
-            cell.blocks.is_empty() || matches!(cell.blocks.as_slice(), [Block::Para(_)])
-        });
     let mut rows: Vec<Row> = parsed
         .rows
         .into_iter()
@@ -126,18 +123,12 @@ pub(super) fn build(parsed: ParsedTable) -> Block {
                     let row_span = cell.span("rowspan");
                     let column_span = cell.span("colspan");
                     let attr = cell.attr();
-                    let mut blocks = cell.blocks;
-                    if plain_cells {
-                        if let [Block::Para(inlines)] = blocks.as_mut_slice() {
-                            blocks = vec![Block::Plain(std::mem::take(inlines))];
-                        }
-                    }
                     Cell {
                         attr,
                         alignment,
                         row_span,
                         column_span,
-                        blocks,
+                        blocks: cell.blocks,
                     }
                 })
                 .collect(),
@@ -149,10 +140,34 @@ pub(super) fn build(parsed: ParsedTable) -> Block {
         Vec::new()
     };
     let width = columns.len();
-    let caption = if parsed.caption.is_empty() {
+    let mut head_rows = normalize_section(width, head_rows);
+    let mut body_rows = normalize_section(width, rows);
+    // Cells that are all single paragraphs (judged after clipping to the
+    // column count) become `Plain`.
+    let plain_cells = head_rows
+        .iter()
+        .chain(&body_rows)
+        .flat_map(|row| &row.cells)
+        .all(|cell| cell.blocks.is_empty() || matches!(cell.blocks.as_slice(), [Block::Para(_)]));
+    let mut caption_inlines = parsed.caption;
+    if plain_cells {
+        restore_note_paragraphs(&mut caption_inlines);
+        for cell in head_rows
+            .iter_mut()
+            .chain(body_rows.iter_mut())
+            .flat_map(|row| row.cells.iter_mut())
+        {
+            if let [Block::Para(inlines)] = cell.blocks.as_mut_slice() {
+                restore_note_paragraphs(inlines);
+                let inlines = std::mem::take(inlines);
+                cell.blocks = vec![Block::Plain(inlines)];
+            }
+        }
+    }
+    let caption = if caption_inlines.is_empty() {
         Vec::new()
     } else {
-        vec![Block::Plain(parsed.caption)]
+        vec![Block::Plain(caption_inlines)]
     };
     Block::Table(Box::new(Table {
         attr: Attr::empty(),
@@ -163,13 +178,13 @@ pub(super) fn build(parsed: ParsedTable) -> Block {
         columns,
         head: TableHead {
             attr: Attr::empty(),
-            rows: normalize_section(width, head_rows),
+            rows: head_rows,
         },
         bodies: vec![TableBody {
             attr: Attr::empty(),
             row_head_columns: 0,
             intermediate_head: Vec::new(),
-            body_rows: normalize_section(width, rows),
+            body_rows,
         }],
         foot: TableFoot {
             attr: Attr::empty(),

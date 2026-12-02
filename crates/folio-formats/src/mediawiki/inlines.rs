@@ -1,7 +1,7 @@
 //! Inline sequence helpers that reproduce the pandoc-types builder rules the
 //! MediaWiki reader relies on: concatenation merges adjacent text and spacing,
 //! paragraphs trim surrounding spaces, and titles use `stringify`.
-use folio_core::model::{Attr, Inline, QuoteType};
+use folio_core::model::{Attr, Block, Inline, QuoteType};
 
 /// Append `next`, merging it with the current last inline like the builder's
 /// `Inlines` semigroup.
@@ -122,30 +122,100 @@ fn stringify_into(inlines: &[Inline], output: &mut String) {
     }
 }
 
-/// The reader's `encode`: every `Str`/`Space` (at any depth) becomes inline
-/// code, then adjacent top-level code spans with equal attributes merge.
+/// In a table whose cells are all simple paragraphs the reference keeps
+/// single-paragraph notes as `Para` (elsewhere they become `Plain`). Applies
+/// at any depth, including notes nested in notes.
+pub(super) fn restore_note_paragraphs(inlines: &mut [Inline]) {
+    for inline in inlines {
+        match inline {
+            Inline::Note(blocks) => {
+                if let [Block::Plain(content)] = blocks.as_mut_slice() {
+                    let content = std::mem::take(content);
+                    blocks[0] = Block::Para(content);
+                }
+                for block in blocks.iter_mut() {
+                    if let Block::Para(content) | Block::Plain(content) = block {
+                        restore_note_paragraphs(content);
+                    }
+                }
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Cite(_, children) => restore_note_paragraphs(children),
+            _ => {}
+        }
+    }
+}
+
+/// The reader's `encode` for preformatted text: in every inline list (at any
+/// depth, including inside notes) each maximal run of `Str`/`Space`/`SoftBreak` becomes a
+/// single inline code span. Existing code spans are left as they are.
 pub(super) fn encode(inlines: Vec<Inline>) -> Vec<Inline> {
-    let converted: Vec<Inline> = inlines.into_iter().map(str_to_code).collect();
-    let mut output: Vec<Inline> = Vec::with_capacity(converted.len());
-    for inline in converted {
-        if let (Some(Inline::Code(left_attr, left)), Inline::Code(right_attr, right)) =
-            (output.last_mut(), &inline)
-        {
-            if left_attr == right_attr {
-                left.push_str(right);
-                continue;
+    let mut output: Vec<Inline> = Vec::with_capacity(inlines.len());
+    let mut run: Option<String> = None;
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => run.get_or_insert_with(String::new).push_str(&text),
+            Inline::Space | Inline::SoftBreak => run.get_or_insert_with(String::new).push(' '),
+            other => {
+                if let Some(text) = run.take() {
+                    output.push(Inline::Code(Attr::empty(), text));
+                }
+                output.push(encode_children(other));
             }
         }
-        output.push(inline);
+    }
+    if let Some(text) = run {
+        output.push(Inline::Code(Attr::empty(), text));
     }
     output
 }
 
-fn str_to_code(inline: Inline) -> Inline {
-    let deep = |children: Vec<Inline>| children.into_iter().map(str_to_code).collect();
+fn encode_blocks(blocks: Vec<Block>) -> Vec<Block> {
+    blocks
+        .into_iter()
+        .map(|block| match block {
+            Block::Plain(inlines) => Block::Plain(encode(inlines)),
+            Block::Para(inlines) => Block::Para(encode(inlines)),
+            Block::Header(level, attr, inlines) => Block::Header(level, attr, encode(inlines)),
+            Block::LineBlock(lines) => Block::LineBlock(lines.into_iter().map(encode).collect()),
+            Block::BlockQuote(children) => Block::BlockQuote(encode_blocks(children)),
+            Block::Div(attr, children) => Block::Div(attr, encode_blocks(children)),
+            Block::BulletList(items) => {
+                Block::BulletList(items.into_iter().map(encode_blocks).collect())
+            }
+            Block::OrderedList(attributes, items) => {
+                Block::OrderedList(attributes, items.into_iter().map(encode_blocks).collect())
+            }
+            Block::DefinitionList(items) => Block::DefinitionList(
+                items
+                    .into_iter()
+                    .map(|(term, definitions)| {
+                        (
+                            encode(term),
+                            definitions.into_iter().map(encode_blocks).collect(),
+                        )
+                    })
+                    .collect(),
+            ),
+            other => other,
+        })
+        .collect()
+}
+
+fn encode_children(inline: Inline) -> Inline {
+    let deep = encode;
     match inline {
-        Inline::Str(text) => Inline::Code(Attr::empty(), text),
-        Inline::Space => Inline::Code(Attr::empty(), " ".into()),
+        Inline::Note(blocks) => Inline::Note(encode_blocks(blocks)),
         Inline::Emph(children) => Inline::Emph(deep(children)),
         Inline::Underline(children) => Inline::Underline(deep(children)),
         Inline::Strong(children) => Inline::Strong(deep(children)),
