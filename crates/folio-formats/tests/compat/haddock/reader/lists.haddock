@@ -1,0 +1,24 @@
+* First bullet
+continued on the next line
+* Second bullet
+
+    An indented paragraph inside the second bullet.
+
+    * A nested bullet
+
+- A dash bullet joins the same list
+
+1. First
+2. Second
+(3) Parenthesised third
+
+7. A list starting at seven
+
+[@key@] The term is monospaced.
+[term]: A colon after the term is dropped.
+[multi] First line
+    continuation of the definition.
+
+    A second paragraph in the definition.
+
+[link](https://example.org) at the start is a paragraph, not a term.

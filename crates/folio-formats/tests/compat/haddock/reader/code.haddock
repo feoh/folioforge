@@ -1,0 +1,36 @@
+Bird tracks keep markup literal:
+
+> main :: IO ()
+> main = do
+>   let xs = [1, 2, 3] -- 'identifier' /not emphasis/
+>   print (sum xs)
+
+>no space after the track
+>  two spaces
+
+A code block parses inline markup:
+
+@
+insertWith :: 'Ord' k => (a -> a -> a) -> k -> a -> 'Data.Map.Map' k a
+  -- /emphasised/ comment
+@
+
+   @
+   indented block
+     keeps relative indent
+   @
+
+@whole paragraph in monospace@
+
+Examples:
+
+>>> fmap (+1) (Just 2)
+Just 3
+>>> putStrLn "a\n\nb"
+a
+<BLANKLINE>
+b
+
+prop> \xs -> reverse (reverse xs) == (xs :: [Int])
+
+@since 0.6.1

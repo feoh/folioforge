@@ -1,0 +1,7 @@
+Escaped slash: a\/b\/c is not emphasis, and 1\/2 stays a fraction.
+Escaped at: user\@example.org and \@not code\@.
+Escaped quotes: \'notAnIdentifier\' and \"Not.A.Module\".
+Escaped angle and brackets: \<not a link\> and \[not a label\](x).
+Escaped underscores: \_\_not bold\_\_ and a trailing backslash \
+Escaped hash: \#not an anchor\# and a literal backslash \\ here.
+Character references: &#65;&#x42;&#X43; &#955; and an incomplete &#x; &#12 stay text.

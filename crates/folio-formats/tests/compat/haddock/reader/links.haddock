@@ -1,0 +1,11 @@
+Module links: "Data.Map", "Data.Map.Strict#v:insert", "Text.Read\#readMaybe".
+Labelled module link: [the map module]("Data.Map") and [spaced]( "Data.Set" ).
+Not a module: "lowercase.module", "Data..Map" and "Data.Map with spaces".
+
+Hyperlinks: <https://hackage.haskell.org/package/containers the containers package>,
+<https://example.org/plain>, [markdown style](https://www.haskell.org/) and
+[split
+target] (https://example.org/split).
+Bare URL: https://example.org/path?q=1, then ftp://files.example.org/pub.
+A link label with markup: [an /emphatic/ __label__](https://example.org/l).
+Not a link: [no target] and <not closed.

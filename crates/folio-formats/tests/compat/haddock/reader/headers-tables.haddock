@@ -1,0 +1,31 @@
+= Top level
+
+Body text.
+
+== Second level with 'ident'
+Text directly under the header.
+
+====== Sixth level
+======= Seven signs keep one
+Strictness of the folds:
+
++------------+-----------+
+| Function   | Strictness|
++============+===========+
+| 'foldl'    | lazy      |
+| (sum)      |           |
++------------+-----------+
+| 'foldl''   | strict    |
++------------+-----------+
+| spans both columns     |
++------------------------+
+
++-----+-----+
+| no  | head|
++-----+-----+
+
+= A table directly after a header
+
++---+
+| t |
++---+

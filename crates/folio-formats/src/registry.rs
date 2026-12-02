@@ -281,7 +281,7 @@ impl FormatRegistry {
                 "haddock",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::haddock::HaddockReader)),
                 Some(Box::new(crate::haddock::HaddockWriter)),
             )
             .expect("built-in Haddock writer name is unique");
