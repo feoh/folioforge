@@ -256,16 +256,31 @@ impl<'a> TblLexer<'a> {
         let mut columns = Vec::new();
         loop {
             self.skip_spacetab();
-            // A bar attached to the next column is a prefix; a free-standing
-            // bar is a column type of its own, which the reference rejects.
-            if self.peek() == Some('|') {
-                self.pos += 1;
-                if matches!(self.peek(), Some(' ' | '\t')) {
+            // A single bar attached to the next column is a prefix; a
+            // free-standing or double bar is a column type of its own, which
+            // the reference cannot convert.
+            let bars = self.chars[self.pos..]
+                .iter()
+                .take_while(|character| **character == '|')
+                .count();
+            if bars > 0 {
+                self.pos += bars;
+                if bars > 1 || matches!(self.peek(), Some(' ' | '\t')) {
                     columns.push(None);
                     continue;
                 }
+                if !self.peek().is_some_and(is_column_key) {
+                    return Err(self.unexpected());
+                }
             }
             let Some(key) = self.peek() else { break };
+            // Free-standing digits set column separation only.
+            if key.is_ascii_digit() {
+                while self.peek().is_some_and(|c| c.is_ascii_digit()) {
+                    self.pos += 1;
+                }
+                continue;
+            }
             let alignment = match key {
                 'l' | 'L' | 'a' | 'A' => Some(Alignment::Left),
                 'c' | 'C' => Some(Alignment::Center),
@@ -387,9 +402,14 @@ impl<'a> TblLexer<'a> {
             }
             self.pos += 1;
             if character == '\\' {
-                if let Some(next) = self.peek().filter(|next| *next != '\n') {
-                    text.push(next);
-                    self.pos += 1;
+                match self.peek() {
+                    // An escaped newline continues the cell on the next line.
+                    Some('\n') => self.pos += 1,
+                    Some(next) => {
+                        text.push(next);
+                        self.pos += 1;
+                    }
+                    None => {}
                 }
             } else {
                 text.push(character);
@@ -397,4 +417,25 @@ impl<'a> TblLexer<'a> {
         }
         Ok(text)
     }
+}
+
+fn is_column_key(character: char) -> bool {
+    matches!(
+        character,
+        'l' | 'L'
+            | 'a'
+            | 'A'
+            | 'c'
+            | 'C'
+            | 'r'
+            | 'R'
+            | 'n'
+            | 'N'
+            | 's'
+            | 'S'
+            | '^'
+            | '_'
+            | '-'
+            | '='
+    )
 }
