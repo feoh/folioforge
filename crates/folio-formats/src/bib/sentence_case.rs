@@ -181,8 +181,7 @@ fn transform_text(text: &str, state: &mut State, final_string: bool) -> String {
     // slash or dash) of the title's last string.
     let last_word_start = final_string.then(|| {
         text.char_indices()
-            .filter(|&(_, c)| is_word_break(c))
-            .last()
+            .rfind(|&(_, c)| is_word_break(c))
             .map_or(0, |(index, c)| index + c.len_utf8())
     });
     let mut output = String::with_capacity(text.len());
