@@ -1,4 +1,14 @@
-//! DokuWiki text writer.
+//! DokuWiki text writer; the reader lives in the `dokuwiki/` submodules.
+mod blocks;
+mod builder;
+mod entities;
+mod inlines;
+mod links;
+mod reader;
+mod uri;
+
+pub use reader::DokuWikiReader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, Table};
 use folio_core::resource::ConversionContext;

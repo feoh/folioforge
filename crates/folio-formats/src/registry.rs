@@ -365,7 +365,7 @@ impl FormatRegistry {
                 "dokuwiki",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::dokuwiki::DokuWikiReader)),
                 Some(Box::new(crate::dokuwiki::DokuWikiWriter)),
             )
             .expect("built-in format names are unique");
