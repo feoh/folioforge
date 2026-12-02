@@ -239,6 +239,11 @@ impl Lexer {
     fn text_line(&mut self, out: &mut Vec<Token>) -> Result<(), LexError> {
         if self.copy_mode && self.starts_with("\\&") {
             self.pos += 2;
+            // The reference requires text after a line-initial `\&` in a
+            // macro body.
+            if self.peek() == Some('\n') {
+                return Err(self.error_at(self.pos, "unexpected '\\n'"));
+            }
         }
         let mut parts = Vec::new();
         while !self.at_line_end() {
@@ -654,7 +659,9 @@ impl Lexer {
                 }
                 Ok(Vec::new())
             }
-            '%' | '&' | ')' | ',' | '/' | ':' | 'a' | 'c' | '\n' | '{' | '}' => Ok(Vec::new()),
+            // A group opener is only valid right after a condition.
+            '{' => Err(unexpected(self)),
+            '%' | '&' | ')' | ',' | '/' | ':' | 'a' | 'c' | '\n' | '}' => Ok(Vec::new()),
             '*' => self.string_reference().ok_or_else(|| unexpected(self)),
             '-' => text("-"),
             '.' => text("."),

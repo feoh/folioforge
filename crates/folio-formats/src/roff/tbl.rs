@@ -323,9 +323,7 @@ impl<'a> TblLexer<'a> {
                             }
                         }
                     } else {
-                        if matches!(self.peek(), Some('+' | '-')) {
-                            self.pos += 1;
-                        }
+                        // Unsigned only: a following `-` is a rule column.
                         while self.peek().is_some_and(|c| c.is_ascii_digit()) {
                             self.pos += 1;
                         }
