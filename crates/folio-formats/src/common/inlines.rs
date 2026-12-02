@@ -102,6 +102,13 @@ impl InlineParser<'_, '_> {
         }
     }
 
+    /// Text from an escape or entity. Pandoc's parser yields it as its own text node,
+    /// which bounds email autolinks and inline attribute targets; the boundary is
+    /// marked with NUL, which cannot occur in block text (NUL becomes U+FFFD).
+    fn push_separate_text(&mut self, text: &str) {
+        self.push_text(&format!("{SEGMENT}{text}{SEGMENT}"));
+    }
+
     fn run(&mut self) {
         while let Some(ch) = self.peek_char() {
             match ch {
@@ -138,7 +145,7 @@ impl InlineParser<'_, '_> {
                 '<' => self.angle(),
                 '&' => {
                     if let Some((decoded, consumed)) = decode_entity(self.rest()) {
-                        self.push_text(&decoded);
+                        self.push_separate_text(&decoded);
                         self.pos += consumed;
                     } else {
                         self.push_text("&");
@@ -212,7 +219,7 @@ impl InlineParser<'_, '_> {
             }
             Some(next) if is_ascii_punctuation(next) => {
                 let mut buffer = [0; 4];
-                self.push_text(next.encode_utf8(&mut buffer));
+                self.push_separate_text(next.encode_utf8(&mut buffer));
                 self.pos += 2;
             }
             _ => {
@@ -645,8 +652,8 @@ fn display_math_end(body: &str) -> Option<usize> {
     None
 }
 
-/// GFM extended autolinks: `www.`, `http(s)://`, `ftp://` and bare email addresses.
-/// URLs must follow a line start, whitespace or one of `*_~([`; emails a non-word char.
+/// GFM extended `www.`, `http(s)://` and `ftp://` autolinks; they must follow a line
+/// start, whitespace or one of `*_~([`. Email autolinks are found at `@`.
 fn bare_autolink(text: &str, before: Option<char>) -> Option<(String, String, usize)> {
     if before.is_some_and(char::is_alphanumeric) {
         return None;
@@ -654,7 +661,7 @@ fn bare_autolink(text: &str, before: Option<char>) -> Option<(String, String, us
     let url_allowed =
         before.is_none_or(|ch| ch.is_whitespace() || matches!(ch, '*' | '_' | '~' | '(' | '['));
     let (prefix_len, url_prefix) = if !url_allowed {
-        return bare_email(text);
+        return None;
     } else if text.starts_with("http://") {
         (7, "")
     } else if text.starts_with("https://") {
@@ -664,7 +671,7 @@ fn bare_autolink(text: &str, before: Option<char>) -> Option<(String, String, us
     } else if text.starts_with("www.") {
         (0, "http://")
     } else {
-        return bare_email(text);
+        return None;
     };
     let domain = domain_length(&text[prefix_len..])?;
     let mut end = prefix_len + domain;
@@ -724,20 +731,6 @@ fn domain_length(text: &str) -> Option<usize> {
     (parts >= 2).then_some(end)
 }
 
-fn bare_email(text: &str) -> Option<(String, String, usize)> {
-    let name = text
-        .char_indices()
-        .find(|(_, ch)| !(ch.is_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+')))
-        .map_or(text.len(), |(index, _)| index);
-    if name == 0 || !text[name..].starts_with('@') {
-        return None;
-    }
-    let domain = domain_length(&text[name + 1..])?;
-    let end = name + 1 + domain;
-    let label = &text[..end];
-    Some((label.to_owned(), format!("mailto:{label}"), end))
-}
-
 fn literal_delimiter(ch: char, count: usize) -> String {
     let fallback = match ch {
         '\'' => '\u{2019}',
@@ -778,6 +771,7 @@ fn wrap(ch: char, length: usize, inlines: Vec<Inline>) -> Inline {
 /// Wrappers nested deeper than this are rejected so no reader output can exhaust the stack.
 pub(super) const MAX_INLINE_DEPTH: usize = 512;
 const NIL: usize = usize::MAX;
+const SEGMENT: char = '\0';
 
 /// The spec's `process emphasis` procedure, run over a doubly linked list of pieces
 /// and a separate delimiter list so matching stays linear in the input size.
@@ -872,7 +866,7 @@ fn resolve_pieces(pieces: Vec<Piece>, ctx: &InlineContext<'_>) -> (Vec<Inline>, 
             inner.push(slots[cursor].take().expect("linked pieces are present"));
             cursor = next[cursor];
         }
-        let (inlines, depth) = pieces_to_inlines(inner);
+        let (inlines, depth) = pieces_to_inlines(inner, ctx.ext.autolink_bare_uris);
         let node = if depth >= MAX_INLINE_DEPTH {
             ctx.depth_exceeded.set(true);
             Piece::Node(Inline::Str(String::new()))
@@ -910,7 +904,7 @@ fn resolve_pieces(pieces: Vec<Piece>, ctx: &InlineContext<'_>) -> (Vec<Inline>, 
         }
         cursor = next[cursor];
     }
-    pieces_to_inlines(ordered)
+    pieces_to_inlines(ordered, ctx.ext.autolink_bare_uris)
 }
 
 /// Remove `index` from a linked list; `head` is updated when it was the first entry.
@@ -929,7 +923,15 @@ fn unlink(next: &mut [usize], prev: &mut [usize], head: Option<&mut usize>, inde
 }
 
 /// Convert resolved pieces to inlines, also returning the deepest wrapper nesting.
-fn pieces_to_inlines(pieces: Vec<Piece>) -> (Vec<Inline>, usize) {
+/// `emails` enables GFM email autolinks, which cmark-gfm finds in the final text.
+fn pieces_to_inlines(pieces: Vec<Piece>, emails: bool) -> (Vec<Inline>, usize) {
+    let flush = |out: &mut Vec<Inline>, text: &str| {
+        if emails {
+            push_text_with_emails(out, text);
+        } else {
+            push_text_inlines(out, &text.replace(SEGMENT, ""));
+        }
+    };
     let mut out = Vec::new();
     let mut text = String::new();
     let mut depth = 0;
@@ -941,22 +943,22 @@ fn pieces_to_inlines(pieces: Vec<Piece>) -> (Vec<Inline>, usize) {
                 text.push_str(&literal_delimiter(delimiter.ch, delimiter.count));
             }
             Piece::Node(inline) => {
-                push_text_inlines(&mut out, &std::mem::take(&mut text));
+                flush(&mut out, &std::mem::take(&mut text));
                 push_inline(&mut out, inline);
             }
             Piece::Nested(inline, nested) => {
                 depth = depth.max(nested);
-                push_text_inlines(&mut out, &std::mem::take(&mut text));
+                flush(&mut out, &std::mem::take(&mut text));
                 push_inline(&mut out, inline);
             }
             Piece::Attributes(attr) => {
                 let chunk = split_last_chunk(&mut text);
-                push_text_inlines(&mut out, &std::mem::take(&mut text));
+                flush(&mut out, &std::mem::take(&mut text));
                 let target = if chunk.is_empty() {
                     out.pop()
                 } else {
                     let mut inlines = Vec::new();
-                    push_text_inlines(&mut inlines, &chunk);
+                    flush(&mut inlines, &chunk);
                     (inlines.len() == 1).then(|| inlines.remove(0))
                 };
                 if let Some(target) = target {
@@ -965,7 +967,7 @@ fn pieces_to_inlines(pieces: Vec<Piece>) -> (Vec<Inline>, usize) {
             }
         }
     }
-    push_text_inlines(&mut out, &text);
+    flush(&mut out, &text);
     (out, depth)
 }
 
@@ -975,7 +977,9 @@ fn split_last_chunk(text: &mut String) -> String {
     let Some(last) = text.chars().next_back() else {
         return String::new();
     };
-    let start = if last.is_alphanumeric() || last.is_whitespace() {
+    let start = if last == SEGMENT {
+        text[..text.len() - 1].rfind(SEGMENT).unwrap_or(0)
+    } else if last.is_alphanumeric() || last.is_whitespace() {
         let word = last.is_alphanumeric();
         text.char_indices()
             .rev()
@@ -1020,6 +1024,53 @@ fn apply_attributes(inline: Inline, attr: Attr) -> Inline {
             Inline::Span(attr, vec![other])
         }
     }
+}
+
+/// Push text, turning `local@domain.tld` into `mailto:` links. As in cmark-gfm the
+/// local part is scanned back from `@`; the domain needs a dot and must not end in
+/// `-` or `_`; trailing dots stay text.
+fn push_text_with_emails(out: &mut Vec<Inline>, text: &str) {
+    let mut emitted = 0;
+    let mut search = 0;
+    while let Some(offset) = text[search..].find('@') {
+        let at = search + offset;
+        search = at + 1;
+        let local_start = text[emitted..at]
+            .char_indices()
+            .rev()
+            .take_while(|(_, ch)| ch.is_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+'))
+            .last()
+            .map(|(index, _)| emitted + index);
+        let Some(local_start) = local_start else {
+            continue;
+        };
+        let rest = &text[at + 1..];
+        let run = rest
+            .char_indices()
+            .find(|(_, ch)| !(ch.is_alphanumeric() || matches!(ch, '.' | '-' | '_')))
+            .map_or(rest.len(), |(index, _)| index);
+        let domain = rest[..run].trim_end_matches('.');
+        if !domain.contains('.') || domain.ends_with(['-', '_']) {
+            continue;
+        }
+        let end = at + 1 + domain.len();
+        let label = &text[local_start..end];
+        push_text_inlines(out, &text[emitted..local_start].replace(SEGMENT, ""));
+        push_inline(
+            out,
+            Inline::Link(
+                Attr::empty(),
+                vec![Inline::Str(label.to_owned())],
+                Target {
+                    url: format!("mailto:{label}"),
+                    title: String::new(),
+                },
+            ),
+        );
+        emitted = end;
+        search = end;
+    }
+    push_text_inlines(out, &text[emitted..].replace(SEGMENT, ""));
 }
 
 /// Pandoc's `Builder.text`: whitespace runs become `Space`, or `SoftBreak` with a newline.

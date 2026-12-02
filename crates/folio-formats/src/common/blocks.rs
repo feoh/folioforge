@@ -819,7 +819,17 @@ impl Parser<'_> {
         match &self.nodes[node].kind {
             Kind::Paragraph => {
                 if !self.resolve_reference_definitions(node) {
-                    self.nodes[parent].children.retain(|child| *child != node);
+                    // Only link reference definitions: the paragraph disappears, and a
+                    // pending attribute line is consumed with it, as in Pandoc.
+                    let siblings = &mut self.nodes[parent].children;
+                    if let Some(position) = siblings.iter().position(|child| *child == node) {
+                        siblings.remove(position);
+                        if let Some(previous) = position.checked_sub(1).map(|index| siblings[index])
+                            && matches!(self.nodes[previous].kind, Kind::AttributeBlock(_))
+                        {
+                            self.nodes[parent].children.remove(position - 1);
+                        }
+                    }
                 }
             }
             Kind::CodeBlock(CodeFence { fence: None, .. }) => {
