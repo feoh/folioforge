@@ -1,4 +1,12 @@
-//! Native writer for MediaWiki syntax.
+//! Native reader and writer for MediaWiki syntax.
+mod dialect;
+mod inlines;
+mod lexicon;
+mod reader;
+mod table;
+
+pub use reader::MediaWikiReader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, MathType, QuoteType, Table};
 use folio_core::resource::ConversionContext;
