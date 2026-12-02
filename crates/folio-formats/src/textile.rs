@@ -1,4 +1,6 @@
 //! Native reader and writer for Textile syntax.
+mod ascii;
+mod category;
 mod entities;
 mod html;
 mod reader;

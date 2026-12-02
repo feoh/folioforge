@@ -4,6 +4,7 @@
 //! definitions, replacing them with blank lines. The second pass parses the
 //! remaining text into blocks with backtracking parsers whose order matches
 //! the reference reader, so ambiguous input resolves the same way.
+use super::category::{is_letter, is_letter_or_number, is_mark_or_connector};
 use super::entities;
 use super::html::{self, HtmlTag, TagKind, starts_with};
 use crate::registry::{FormatError, FormatOptions, Reader};
@@ -64,6 +65,7 @@ struct TextileExtensions {
     old_dashes: bool,
     auto_identifiers: bool,
     gfm_auto_identifiers: bool,
+    ascii_identifiers: bool,
 }
 
 impl Default for TextileExtensions {
@@ -73,6 +75,7 @@ impl Default for TextileExtensions {
             old_dashes: true,
             auto_identifiers: true,
             gfm_auto_identifiers: false,
+            ascii_identifiers: false,
         }
     }
 }
@@ -80,22 +83,20 @@ impl Default for TextileExtensions {
 impl TextileExtensions {
     fn from_options(options: &FormatOptions) -> Result<Self, FormatError> {
         let mut extensions = Self::default();
-        let mut unsupported = Vec::new();
+        let mut raw_tex = false;
         for extension in &options.extensions {
             match extension.name.as_str() {
                 "smart" => extensions.smart = extension.enabled,
                 "old_dashes" => extensions.old_dashes = extension.enabled,
                 "auto_identifiers" => extensions.auto_identifiers = extension.enabled,
                 "gfm_auto_identifiers" => extensions.gfm_auto_identifiers = extension.enabled,
+                "ascii_identifiers" => extensions.ascii_identifiers = extension.enabled,
                 // Textile line endings become LineBreak, never SoftBreak, so
                 // the East Asian SoftBreak pass has nothing to remove.
                 "east_asian_line_breaks" => {}
-                name @ ("raw_tex" | "ascii_identifiers") => {
-                    unsupported.retain(|known| *known != name);
-                    if extension.enabled {
-                        unsupported.push(name);
-                    }
-                }
+                // Pandoc delegates raw TeX recognition to its LaTeX reader,
+                // whose per-command argument signatures are not modeled here.
+                "raw_tex" => raw_tex = extension.enabled,
                 other => {
                     return Err(FormatError::new(
                         FORMAT,
@@ -104,10 +105,10 @@ impl TextileExtensions {
                 }
             }
         }
-        if let Some(name) = unsupported.first() {
+        if raw_tex {
             return Err(FormatError::new(
                 FORMAT,
-                format!("the {name} extension is not implemented for the textile reader"),
+                "the raw_tex extension is not implemented for the textile reader",
             ));
         }
         Ok(extensions)
@@ -129,11 +130,16 @@ fn read_with(source: &str, extensions: TextileExtensions) -> Result<Document, Fo
     let second_pass = first_pass(&chars, &mut shared);
     let mut parser = Parser::new(second_pass, &mut shared);
     let blocks = parser.parse_blocks().map_err(|error| {
+        // The first pass keeps one output line per source line, so line
+        // numbers in the second-pass text match the source.
+        let before = &parser.s[..error.position.min(parser.s.len())];
+        let line = before.iter().filter(|c| **c == '\n').count() + 1;
+        let column = before.iter().rev().take_while(|c| **c != '\n').count() + 1;
         FormatError::new(
             FORMAT,
             format!(
-                "parse error at character {}: unexpected end of {}",
-                error.position, error.context
+                "parse error at line {line}, column {column}: unexpected end of {}",
+                error.context
             ),
         )
     })?;
@@ -432,7 +438,7 @@ fn attr_is_null(attr: &Attr) -> bool {
 // ---------------------------------------------------------------------------
 // Second pass parser.
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum QuoteContext {
     None,
     Single,
@@ -457,7 +463,33 @@ struct Parser<'a> {
     /// parser clears it, matching Parsec's consumed-error propagation.
     consumed_error: bool,
     depth: usize,
+    /// Inline attempts known to fail at a position. Pandoc's parser is
+    /// exponential on nested unclosed delimiters; remembering failures keeps
+    /// the same results in polynomial time.
+    failures: HashSet<FailureKey>,
+    /// Failures that hit `MAX_INLINE_DEPTH` depend on the nesting depth, so
+    /// they are remembered per depth.
+    depth_failures: HashSet<(FailureKey, usize)>,
+    /// Count of inline parses refused by `MAX_INLINE_DEPTH`.
+    depth_cutoffs: usize,
     shared: &'a mut Shared,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct FailureKey {
+    pos: usize,
+    parser: InlineParser,
+    quote: QuoteContext,
+    after_string: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum InlineParser {
+    Markup(&'static str),
+    Grouped,
+    Link,
+    DoubleQuoted,
+    SingleQuoted,
 }
 
 type Attribute = fn(&mut Attr, String);
@@ -471,6 +503,9 @@ impl<'a> Parser<'a> {
             quote: QuoteContext::None,
             consumed_error: false,
             depth: 0,
+            failures: HashSet::new(),
+            depth_failures: HashSet::new(),
+            depth_cutoffs: 0,
             shared,
         }
     }
@@ -484,6 +519,9 @@ impl<'a> Parser<'a> {
             quote: self.quote,
             consumed_error: false,
             depth: self.depth,
+            failures: HashSet::new(),
+            depth_failures: HashSet::new(),
+            depth_cutoffs: 0,
             shared: &mut *self.shared,
         };
         parse(&mut sub)
@@ -516,6 +554,33 @@ impl<'a> Parser<'a> {
         let result = parse(self);
         if result.is_none() {
             self.reset(mark);
+        }
+        result
+    }
+
+    /// `attempt`, skipping work already known to fail at this position.
+    fn memo_attempt<T>(
+        &mut self,
+        parser: InlineParser,
+        parse: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        let key = FailureKey {
+            pos: self.pos,
+            parser,
+            quote: self.quote,
+            after_string: !self.not_after_string(),
+        };
+        if self.failures.contains(&key) || self.depth_failures.contains(&(key, self.depth)) {
+            return None;
+        }
+        let cutoffs = self.depth_cutoffs;
+        let result = self.attempt(parse);
+        if result.is_none() {
+            if self.depth_cutoffs == cutoffs {
+                self.failures.insert(key);
+            } else {
+                self.depth_failures.insert((key, self.depth));
+            }
         }
         result
     }
@@ -1207,11 +1272,12 @@ impl<'a> Parser<'a> {
             any = true;
         }
         if self.consumed_error {
+            // `code_tt` rewinds to the unclosed tag before flagging the error.
             let position = self.pos;
             self.reset(mark);
             return Err(Fatal {
                 position,
-                context: "paragraph inside <tt>",
+                context: "paragraph inside the <tt> opened here",
             });
         }
         if !any {
@@ -1233,7 +1299,7 @@ impl<'a> Parser<'a> {
     fn register_header(&mut self, mut attr: Attr, inlines: &[Inline]) -> Attr {
         let extensions = self.shared.extensions;
         if attr.identifier.is_empty() && extensions.auto_identifiers {
-            let base = match inline_identifier(inlines, extensions.gfm_auto_identifiers) {
+            let base = match inline_identifier(inlines, extensions) {
                 identifier if identifier.is_empty() => "section".to_owned(),
                 identifier => identifier,
             };
@@ -1330,7 +1396,11 @@ impl<'a> Parser<'a> {
     // -- Inlines ------------------------------------------------------------
 
     fn inline(&mut self) -> Option<Vec<Inline>> {
-        if self.depth >= MAX_INLINE_DEPTH || self.at_end() {
+        if self.at_end() {
+            return None;
+        }
+        if self.depth >= MAX_INLINE_DEPTH {
+            self.depth_cutoffs += 1;
             return None;
         }
         self.depth += 1;
@@ -1527,8 +1597,8 @@ impl<'a> Parser<'a> {
         !(border == "-" && self.peek() == Some('-'))
     }
 
-    fn simple_inline(&mut self, border: &str, kind: MarkupKind) -> Option<Vec<Inline>> {
-        self.attempt(|p| {
+    fn simple_inline(&mut self, border: &'static str, kind: MarkupKind) -> Option<Vec<Inline>> {
+        self.memo_attempt(InlineParser::Markup(border), |p| {
             if !p.not_after_string() || !p.border(border) {
                 return None;
             }
@@ -1575,7 +1645,7 @@ impl<'a> Parser<'a> {
     }
 
     fn grouped_inline_markup(&mut self) -> Option<Vec<Inline>> {
-        self.attempt(|p| {
+        self.memo_attempt(InlineParser::Grouped, |p| {
             if !p.eat('[') {
                 return None;
             }
@@ -1649,7 +1719,7 @@ impl<'a> Parser<'a> {
     }
 
     fn link(&mut self) -> Option<Vec<Inline>> {
-        self.attempt(|p| {
+        self.memo_attempt(InlineParser::Link, |p| {
             let bracketed = p.eat('[');
             if !p.eat('"') || p.peek().is_some_and(|c| " \t\n\r".contains(c)) {
                 return None;
@@ -1904,7 +1974,7 @@ impl<'a> Parser<'a> {
             (p.quote_char('"') && !p.peek().is_some_and(char::is_whitespace)).then_some(())
         });
         opened?;
-        let quoted = self.attempt(|p| {
+        let quoted = self.memo_attempt(InlineParser::DoubleQuoted, |p| {
             let saved_quote = p.quote;
             p.quote = QuoteContext::Double;
             let mut content = Vec::new();
@@ -1931,7 +2001,7 @@ impl<'a> Parser<'a> {
             (p.quote_char('\'') && !p.peek().is_some_and(char::is_whitespace)).then_some(())
         });
         opened?;
-        let quoted = self.attempt(|p| {
+        let quoted = self.memo_attempt(InlineParser::SingleQuoted, |p| {
             let saved_quote = p.quote;
             p.quote = QuoteContext::Single;
             let mut content = Vec::new();
@@ -2246,44 +2316,39 @@ fn stringify(inlines: &[Inline], out: &mut String) {
     }
 }
 
-fn is_mark_or_connector(c: char) -> bool {
-    matches!(
-        c,
-        '\u{300}'..='\u{36f}'
-            | '\u{483}'..='\u{489}'
-            | '\u{591}'..='\u{5bd}'
-            | '\u{1ab0}'..='\u{1aff}'
-            | '\u{1dc0}'..='\u{1dff}'
-            | '\u{20d0}'..='\u{20ff}'
-            | '\u{fe20}'..='\u{fe2f}'
-            | '\u{203f}'
-            | '\u{2040}'
-            | '\u{2054}'
-            | '\u{fe33}'
-            | '\u{fe34}'
-            | '\u{fe4d}'..='\u{fe4f}'
-            | '\u{ff3f}'
-    )
-}
-
-fn inline_identifier(inlines: &[Inline], gfm: bool) -> String {
+/// Pandoc's `inlineListToIdentifier`: build the identifier, optionally fold
+/// it to ASCII, then (outside GFM mode) drop everything before the first letter.
+fn inline_identifier(inlines: &[Inline], extensions: TextileExtensions) -> String {
     let mut text = String::new();
     stringify(inlines, &mut text);
     let lower = text.to_lowercase();
-    if gfm {
+    let identifier: String = if extensions.gfm_auto_identifiers {
         lower
             .chars()
             .map(|c| if c.is_whitespace() { '-' } else { c })
-            .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_' || is_mark_or_connector(*c))
+            .filter(|c| {
+                is_letter_or_number(*c) || *c == '-' || *c == '_' || is_mark_or_connector(*c)
+            })
             .collect()
     } else {
         let filtered: String = lower
             .chars()
-            .filter(|c| c.is_whitespace() || c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            .filter(|c| {
+                c.is_whitespace() || is_letter_or_number(*c) || matches!(c, '_' | '-' | '.')
+            })
             .collect();
-        let joined = filtered.split_whitespace().collect::<Vec<_>>().join("-");
-        joined
-            .trim_start_matches(|c: char| !c.is_alphabetic())
+        filtered.split_whitespace().collect::<Vec<_>>().join("-")
+    };
+    let identifier = if extensions.ascii_identifiers {
+        identifier.chars().filter_map(super::ascii::fold).collect()
+    } else {
+        identifier
+    };
+    if extensions.gfm_auto_identifiers {
+        identifier
+    } else {
+        identifier
+            .trim_start_matches(|c: char| !is_letter(c))
             .to_owned()
     }
 }
