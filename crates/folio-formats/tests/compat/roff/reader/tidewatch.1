@@ -1,0 +1,89 @@
+.\" tidewatch.1 - independently authored CC0-1.0 sample manual page for
+.\" Folioforge's man reader conformance tests. Not derived from any project.
+.TH TIDEWATCH 1 "2026-11-30" "tidewatch 0.4.2" "Field Station Tools"
+.SH NAME
+tidewatch \- log and summarize tide gauge readings
+.SH SYNOPSIS
+.B tidewatch
+.RB [ \-q | \-\-quiet ]
+.RB [ \-s
+.IR station ]
+.RI [ file ...]
+.br
+.B tidewatch
+.B \-\-summary
+.I month
+.SH DESCRIPTION
+.B tidewatch
+reads gauge readings from each
+.I file
+(or standard input) and appends them to the station log.
+Readings older than the log's last entry are rejected with a warning;
+use \fB\-\-force\fR to accept them anyway.
+.PP
+Heights are recorded in metres relative to chart datum.
+A negative height such as \-0.35 means the water is below datum,
+while a hyphenated station name like \fIouter\-harbor\fP is kept as written.
+.SS Input format
+Each reading is one line containing an ISO 8601 timestamp and a height:
+.PP
+.RS 4
+.nf
+2026\-11\-30T06:15Z  1.82
+2026\-11\-30T06:30Z  1.77
+.fi
+.RE
+.PP
+Lines starting with a hash mark are comments.
+A line that must begin with a period is written with a leading
+zero-width escape:
+.PP
+\&.calibrate is not a request here.
+.SH OPTIONS
+.TP
+.BR \-q ", " \-\-quiet
+Print nothing except errors.
+.TP
+\fB\-s\fR \fIstation\fR, \fB\-\-station\fR=\fIstation\fR
+Use
+.I station
+instead of the value of
+.BR TIDEWATCH_STATION .
+.TP
+.B \-\-summary
+Print the high and low water for each day of
+.IR month ,
+given as
+.IR YYYY \- MM .
+.IP
+Days without readings are omitted.
+.TP
+.B \-\-force
+Accept out-of-order readings.
+.SH EXIT STATUS
+.IP 0 4
+All readings were stored.
+.IP 1 4
+At least one reading was rejected.
+.IP 2 4
+The log could not be opened.
+.SH FILES
+.TP
+.I ~/.local/share/tidewatch/log
+The station log, one reading per line.
+.SH NOTES
+Gauges drift; compare against the reference staff weekly:
+.IP \(bu 2
+check the staff zero after storms;
+.IP \(bu 2
+record the offset with
+.BR "tidewatch \-\-note" .
+.PP
+Report problems at
+.UR https://tidewatch.example/issues
+the issue tracker
+.UE .
+Copyright \(co 2026 the Tidewatch authors.
+.SH SEE ALSO
+.BR tides (5),
+.BR cron (8)

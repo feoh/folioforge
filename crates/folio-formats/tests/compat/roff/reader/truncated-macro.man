@@ -1,0 +1,5 @@
+.TH TRUNCATED 1
+.SH NAME
+truncated \- unterminated macro
+.de broken
+.B never closed

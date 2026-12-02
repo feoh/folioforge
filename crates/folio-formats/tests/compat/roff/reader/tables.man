@@ -1,0 +1,37 @@
+.TH TABLES 5 2026-12-02
+.SH STATIONS
+A simple table with a header row and a rule:
+.TS
+tab(;);
+lb c r.
+Station;Datum;Offset (m)
+_
+North pier;CD;\-0.12
+Outer harbor;LAT;0.48
+.TE
+.PP
+Text blocks make the cells block-level and the columns equal width:
+.TS
+box center;
+l l.
+T{
+.B gauge
+T}	T{
+Reads the tide gauge.
+.PP
+Writes one line per reading.
+T}
+T{
+.B summary
+T}	T{
+Prints daily extremes.
+T}
+.TE
+.PP
+A spanned column cannot be represented and becomes a placeholder:
+.TS
+c s
+l l.
+Merged heading
+a	b
+.TE

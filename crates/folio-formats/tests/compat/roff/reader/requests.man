@@ -1,0 +1,23 @@
+.TH REQUESTS 1
+.\" String and macro definitions are expanded; other requests are skipped.
+.ds TW \fBtidewatch\fR
+.de Op
+.RB [ \\$1 ]
+..
+.SH DESCRIPTION
+\*(TW expands a string.
+.Op \-v
+.if n Shown for nroff.
+.if t Hidden for troff.
+.ie n .ds MODE terminal
+.el .ds MODE typeset
+Mode: \*[MODE].
+.nr X 5
+.ad l
+.na
+.hy 0
+.ne 3
+.in +4
+Unknown requests produce no output.
+.sp
+After spacing.

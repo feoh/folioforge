@@ -1,0 +1,17 @@
+.TH CODE 1
+.SH EXAMPLES
+Run:
+.PP
+.nf
+$ tidewatch \-s pier \fBlog.txt\fR
+
+  # blank line above is kept
+.fi
+.PP
+An example block:
+.EX
+for f in *.log; do
+    tidewatch "$f"
+done
+.EE
+Back to filled text.

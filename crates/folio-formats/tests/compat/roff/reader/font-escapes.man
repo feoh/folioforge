@@ -1,0 +1,17 @@
+.TH FONTS 1
+.SH DESCRIPTION
+Plain \fBbold\fR, \fIitalic\fP, \fBbold \fIthen italic\fP back to bold\fR.
+Previous font: \fBb\fIi\fPb\fPi\fR end.
+Combined: \f(BIbold italic\fR \f[BI]bracketed\f[] \f(CWmono  spaced\fR
+\f[CB]mono bold\fR \f[I]\f[B]last wins\fR.
+Spaces inside: x\fB y \fRz.
+Unclosed font at line end \fBcarries
+to the next line\fR only in roff.
+.B Bold macro with \fIitalic\fR inside
+.I italic macro
+.BI bold italic bold
+.IB italic bold italic
+.RI roman italic roman
+.IR italic roman
+.BR bold roman
+.RB roman bold

@@ -1,0 +1,37 @@
+.TH TAGGED 1
+.SH OPTIONS
+.TP
+.B \-a
+First option.
+.TP 8
+\fB\-b\fR, \fB\-\-bee\fR=\fIVALUE\fR
+Second option,
+spanning two source lines.
+.IP
+A continuation paragraph via a bare IP.
+.TP
+.B \-c
+.TQ
+.B \-\-sea
+Two tags joined by TQ.
+.RS
+Indented block inside the definition.
+.RE
+.TP
+.B \-d
+
+Blank line before the definition.
+
+And a second paragraph.
+.PP
+Ordinary paragraph ends the list.
+.IP \(bu 2
+Bullet one.
+.IP \(bu 2
+Bullet two.
+.IP 1. 4
+Numbered one.
+.IP 2. 4
+Numbered two.
+.IP tag 4
+Tagged with IP.

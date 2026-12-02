@@ -288,7 +288,13 @@ impl FormatRegistry {
             )
             .expect("built-in Haddock writer name is unique");
         registry
-            .register("man", &[], &[], None, Some(Box::new(crate::man::ManWriter)))
+            .register(
+                "man",
+                &[],
+                &[],
+                Some(Box::new(crate::roff::ManReader)),
+                Some(Box::new(crate::man::ManWriter)),
+            )
             .expect("built-in format names are unique");
         registry
             .register("ms", &[], &[], None, Some(Box::new(crate::ms::MsWriter)))

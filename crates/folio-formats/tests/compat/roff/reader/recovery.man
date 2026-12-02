@@ -1,0 +1,13 @@
+.TH RECOVERY 1
+.SH DESCRIPTION
+.RE
+A stray RE and fi are ignored.
+.fi
+Unknown glyphs \[nosuch] and \(zz become replacement characters.
+.UR https://unterminated.example/
+link text without UE
+.RS
+indented block never closed
+.SH NEXT
+.nf
+no-fill block that never ends

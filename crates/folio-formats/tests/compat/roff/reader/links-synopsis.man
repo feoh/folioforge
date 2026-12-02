@@ -1,0 +1,16 @@
+.TH LINKS 1
+.SH SYNOPSIS
+.SY tidewatch
+.OP \-q
+.OP \-s station
+.RI [ file ...]
+.YS
+.SH SEE ALSO
+The project site is
+.UR https://tidewatch.example/
+the tidewatch home page
+.UE ,
+and mail goes to
+.MT maintainers@tidewatch.example
+the maintainers
+.ME .
