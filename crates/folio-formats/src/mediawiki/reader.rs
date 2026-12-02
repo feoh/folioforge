@@ -9,6 +9,10 @@ const SUPPORTED_EXTENSIONS: &[&str] = &["auto_identifiers", "gfm_auto_identifier
 
 const TAB_STOP: usize = 4;
 
+/// Stack reserved for the parser thread; the nesting ceiling (the depth quota)
+/// needs well under this even in unoptimized builds.
+const PARSER_STACK_BYTES: usize = 64 * 1024 * 1024;
+
 pub struct MediaWikiReader;
 
 impl Reader for MediaWikiReader {
@@ -20,7 +24,7 @@ impl Reader for MediaWikiReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let input = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("mediawiki", format!("input is not valid UTF-8: {error}"))
@@ -45,15 +49,19 @@ impl Reader for MediaWikiReader {
             (true, true) => IdentifierStyle::Gfm,
         };
         let normalized = normalize(input);
-        let parsed = dialect::parse(&normalized, style).map_err(|failure| {
-            FormatError::new(
-                "mediawiki",
-                format!(
-                    "Error at (line {}, column {}): {}",
-                    failure.line, failure.column, failure.message
-                ),
-            )
-        })?;
+        // Bound rule recursion by the conversion's structural depth quota so
+        // hostile nesting fails cleanly instead of exhausting the stack.
+        let max_depth = context.validation_limits().max_depth;
+        let parsed =
+            parse_on_dedicated_stack(&normalized, style, max_depth)?.map_err(|failure| {
+                FormatError::new(
+                    "mediawiki",
+                    format!(
+                        "Error at (line {}, column {}): {}",
+                        failure.line, failure.column, failure.message
+                    ),
+                )
+            })?;
         let metadata = parsed
             .behavior_switches
             .into_iter()
@@ -66,6 +74,28 @@ impl Reader for MediaWikiReader {
             ..Document::empty()
         })
     }
+}
+
+/// Run the recursive-descent parser on a scoped thread with a known stack, so
+/// the depth ceiling holds regardless of the caller's (possibly small) stack.
+/// Falls back to the current thread if a thread cannot be spawned.
+fn parse_on_dedicated_stack(
+    source: &[char],
+    style: IdentifierStyle,
+    max_depth: usize,
+) -> Result<Result<dialect::ParsedSource, dialect::ParseFailure>, FormatError> {
+    std::thread::scope(|scope| {
+        let spawned = std::thread::Builder::new()
+            .name("mediawiki-reader".into())
+            .stack_size(PARSER_STACK_BYTES)
+            .spawn_scoped(scope, || dialect::parse(source, style, max_depth));
+        match spawned {
+            Ok(handle) => handle.join().map_err(|_| {
+                FormatError::new("mediawiki", "internal error: the parser thread panicked")
+            }),
+            Err(_) => Ok(dialect::parse(source, style, max_depth)),
+        }
+    })
 }
 
 /// Drop a byte-order mark and carriage returns, expand tabs to a stop of four

@@ -1,0 +1,12 @@
+{{Infobox bird
+| name   = Grey heron
+| status = {{IUCN|LC}}
+| range  = Europe, Asia
+}}
+The grey heron {{lang|la|Ardea cinerea}} wades in {{convert|10|cm}} of water.
+Parameters such as {{{1|default}}} stay raw; {{ space}} and {{#if:x|y}} are literal.
+
+{{Clear}}
+* {{Cite book
+|title=Waders
+|year=2020}} after the citation

@@ -1,0 +1,21 @@
+* Packing list
+** tent
+**# poles
+**# pegs
+**: stake the windward side first
+*# first-aid kit
+*: keep it at the top of the bag
+*
+* rain shell
+# Morning
+#* coffee
+#*: (optional)
+#
+# Afternoon
+## climb
+##; summit : about two hours
+; Trailhead
+: car park by the river
+: overflow lot
+;Ridge: exposed in wind
+::nested indent

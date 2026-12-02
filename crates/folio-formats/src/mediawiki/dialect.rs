@@ -43,7 +43,28 @@ struct State {
     identifier_log: Vec<String>,
     behavior_switches: Vec<String>,
     nesting_budget: usize,
+    /// Current block/inline rule recursion and its ceiling; exceeding the
+    /// ceiling aborts the parse instead of exhausting the stack.
+    depth: usize,
+    max_depth: usize,
+    /// Rule entries so far and their ceiling. Wikitables nested in cells are
+    /// parsed twice per level (as Pandoc does, so state effects double), which
+    /// is exponential in table depth; the budget turns that into an error.
+    steps: u64,
+    max_steps: u64,
+    aborted: Option<Abort>,
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Abort {
+    TooDeep,
+    TooComplex,
+}
+
+/// Rule entries allowed per input character, plus a fixed allowance; ordinary
+/// documents use a small fraction of this.
+const STEPS_PER_CHAR: u64 = 500;
+const BASE_STEPS: u64 = 2_000_000;
 
 /// The parsed body plus the behavior switches (`__TOC__` and similar) that the
 /// reference reader records as boolean metadata.
@@ -92,6 +113,7 @@ impl Tag {
 pub(super) fn parse(
     source: &[char],
     identifier_style: IdentifierStyle,
+    max_depth: usize,
 ) -> Result<ParsedSource, ParseFailure> {
     let mut state = State {
         identifier_style,
@@ -101,14 +123,34 @@ pub(super) fn parse(
         identifier_log: Vec::new(),
         behavior_switches: Vec::new(),
         nesting_budget: MAX_NESTING,
+        depth: 0,
+        max_depth,
+        steps: 0,
+        max_steps: BASE_STEPS + STEPS_PER_CHAR * source.len() as u64,
+        aborted: None,
     };
     let mut parser = Parser {
         src: source.to_vec(),
         pos: 0,
         first_column_one: true,
         state: &mut state,
+        failed: HashSet::new(),
     };
-    let mut blocks = match parser.many_blocks() {
+    let parsed = parser.many_blocks();
+    if let Some(abort) = parser.state.aborted {
+        let message = match abort {
+            Abort::TooDeep => format!("markup is nested more than {max_depth} levels deep"),
+            Abort::TooComplex => {
+                "markup is too complex to parse (deeply nested wikitables)".to_owned()
+            }
+        };
+        return Err(ParseFailure {
+            line: 1,
+            column: 1,
+            message,
+        });
+    }
+    let mut blocks = match parsed {
         Ok(blocks) => blocks,
         Err(failure) => {
             let message = parser.describe_unexpected(failure.at);
@@ -146,6 +188,9 @@ pub(super) fn parse(
     })
 }
 
+/// Memo key for failed `{{...}}` attempts (inline rule keys use `char << 3`).
+const TEMPLATE_RULE: u32 = u32::MAX;
+
 /// An alternative tried by `inline` for a given leading character.
 type InlineRule<'s> = fn(&mut Parser<'s>) -> Option<Vec<Inline>>;
 
@@ -155,6 +200,8 @@ struct Parser<'s> {
     /// Whether index 0 counts as column one (false for nested content).
     first_column_one: bool,
     state: &'s mut State,
+    /// Rule attempts known to fail: (rule, position, nesting budget).
+    failed: HashSet<(u32, usize, usize)>,
 }
 
 fn is_list_start_char(ch: char) -> bool {
@@ -478,6 +525,7 @@ impl<'s> Parser<'s> {
             pos: 0,
             first_column_one: false,
             state: &mut *self.state,
+            failed: HashSet::new(),
         };
         rule(&mut parser)
     }
@@ -734,6 +782,33 @@ impl<'s> Parser<'s> {
     }
 
     fn block(&mut self) -> Result<Option<Vec<Block>>, TableFailure> {
+        if !self.enter() {
+            return Ok(None);
+        }
+        let result = self.block_inner();
+        self.state.depth -= 1;
+        result
+    }
+
+    /// Track rule recursion; false once the nesting ceiling is reached.
+    fn enter(&mut self) -> bool {
+        if self.state.aborted.is_some() {
+            return false;
+        }
+        if self.state.depth >= self.state.max_depth {
+            self.state.aborted = Some(Abort::TooDeep);
+            return false;
+        }
+        self.state.steps += 1;
+        if self.state.steps > self.state.max_steps {
+            self.state.aborted = Some(Abort::TooComplex);
+            return false;
+        }
+        self.state.depth += 1;
+        true
+    }
+
+    fn block_inner(&mut self) -> Result<Option<Vec<Block>>, TableFailure> {
         if self.pos >= self.src.len() {
             return Ok(None);
         }
@@ -1600,6 +1675,15 @@ impl<'s> Parser<'s> {
     // ----- inlines ------------------------------------------------------------
 
     fn inline(&mut self) -> Option<Vec<Inline>> {
+        if !self.enter() {
+            return None;
+        }
+        let result = self.inline_inner();
+        self.state.depth -= 1;
+        result
+    }
+
+    fn inline_inner(&mut self) -> Option<Vec<Inline>> {
         let ch = self.peek()?;
         if let Some(inlines) = self.whitespace() {
             return Some(inlines);
@@ -1622,10 +1706,23 @@ impl<'s> Parser<'s> {
             '_' => &[Self::behavior_switch],
             _ => &[],
         };
-        for rule in rules {
+        for (index, rule) in rules.iter().enumerate() {
+            // Failed attempts are remembered so unclosed nested constructs
+            // (`[[a|[[a|...`, `<sup><sup>...`) cost polynomial, not
+            // exponential, time. A rule's outcome depends only on the position
+            // and the remaining emphasis nesting budget.
+            let key = (
+                (u32::from(ch) << 3) | index as u32,
+                self.pos,
+                self.state.nesting_budget,
+            );
+            if self.failed.contains(&key) {
+                continue;
+            }
             if let Some(inlines) = rule(self) {
                 return Some(inlines);
             }
+            self.failed.insert(key);
         }
         self.special()
     }
@@ -2264,6 +2361,18 @@ impl<'s> Parser<'s> {
         if !self.looking_at("{{") {
             return None;
         }
+        let key = (TEMPLATE_RULE, self.pos, 0);
+        if self.failed.contains(&key) {
+            return None;
+        }
+        let result = self.template_uncached();
+        if result.is_none() {
+            self.failed.insert(key);
+        }
+        result
+    }
+
+    fn template_uncached(&mut self) -> Option<String> {
         let next = self.char_at(self.pos + 2)?;
         if next == '{' || !(next.is_alphabetic() || next.is_ascii_digit() || next == ':') {
             return None;
