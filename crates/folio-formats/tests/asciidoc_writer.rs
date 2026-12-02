@@ -85,6 +85,18 @@ const QUOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/quote-probe.js
 const QUOTE_MODERN: &str = include_str!("compat/asciidoc/writer/quote-asciidoc.expected");
 const QUOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/quote-asciidoc_legacy.expected");
 const QUOTE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/quote-asciidoctor.expected");
+const MULTI_PARAGRAPH_QUOTE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multi-paragraph-quote-probe.json");
+const MULTI_PARAGRAPH_QUOTE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoc.expected");
+const MULTI_PARAGRAPH_QUOTE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoc_legacy.expected");
+const MULTI_PARAGRAPH_QUOTE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-quote-asciidoctor.expected");
+const ADMONITION_DIV_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/admonition-div-probe.json");
+const ADMONITION_DIV_EXPECTED: &str =
+    include_str!("compat/asciidoc/writer/admonition-div-asciidoc.expected");
 const HORIZONTAL_RULE_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/horizontal-rule-probe.json");
 const HORIZONTAL_RULE_MODERN: &str =
@@ -149,6 +161,12 @@ const LITERAL_PUNCTUATION_LEGACY: &str =
     include_str!("compat/asciidoc/writer/literal-punctuation-asciidoc_legacy.expected");
 const LITERAL_PUNCTUATION_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/literal-punctuation-asciidoctor.expected");
+const LINE_BREAK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/line-break-probe.json");
+const LINE_BREAK_MODERN: &str = include_str!("compat/asciidoc/writer/line-break-asciidoc.expected");
+const LINE_BREAK_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/line-break-asciidoc_legacy.expected");
+const LINE_BREAK_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/line-break-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -225,6 +243,23 @@ fn typed_writers_match_pinned_literal_punctuation_substitutions() {
 }
 
 #[test]
+fn typed_writers_match_pinned_hard_line_break_output_for_each_dialect() {
+    let document = json::decode(LINE_BREAK_PROBE).expect("valid hard line-break fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        LINE_BREAK_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        LINE_BREAK_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        LINE_BREAK_ASCIIDOCTOR
+    );
+}
+
+#[test]
 fn typed_writers_match_pinned_emphasis_strong_and_link_output_for_each_dialect() {
     let document = json::decode(INLINE_LINK_PROBE).expect("valid independent Pandoc JSON fixture");
     assert_eq!(
@@ -287,6 +322,98 @@ fn typed_writers_match_pinned_simple_delimited_block_quotes() {
         render(&AsciidoctorWriter, &document).unwrap(),
         QUOTE_ASCIIDOCTOR
     );
+}
+
+#[test]
+fn typed_writers_match_pinned_multi_paragraph_block_quotes() {
+    let document = json::decode(MULTI_PARAGRAPH_QUOTE_PROBE)
+        .expect("valid multi-paragraph block quote fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_QUOTE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_QUOTE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_QUOTE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_note_admonition_div_output() {
+    let document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        ADMONITION_DIV_EXPECTED
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        ADMONITION_DIV_EXPECTED
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        ADMONITION_DIV_EXPECTED
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_admonition_div_roles() {
+    let cases = [
+        ("tip", "[TIP]\n====\nOperational note.\n====\n"),
+        ("important", "[IMPORTANT]\n====\nOperational note.\n====\n"),
+        ("warning", "[WARNING]\n====\nOperational note.\n====\n"),
+        ("caution", "[CAUTION]\n====\nOperational note.\n====\n"),
+    ];
+    for (class, expected) in cases {
+        let mut document =
+            json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+        let Block::Div(attr, _) = &mut document.blocks[0] else {
+            panic!("fixture contains a div")
+        };
+        attr.classes = vec![class.to_owned()];
+        assert_eq!(
+            render(&AsciiDocWriter, &document).unwrap(),
+            expected,
+            "{class}"
+        );
+        assert_eq!(
+            render(&AsciiDocLegacyWriter, &document).unwrap(),
+            expected,
+            "{class}"
+        );
+        assert_eq!(
+            render(&AsciidoctorWriter, &document).unwrap(),
+            expected,
+            "{class}"
+        );
+    }
+}
+
+#[test]
+fn typed_writers_reject_unsupported_admonition_div_attributes_and_contents() {
+    let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    let Block::Div(attr, _) = &mut document.blocks[0] else {
+        panic!("fixture contains a div")
+    };
+    attr.classes = vec!["unknown-admonition".to_owned()];
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
+    let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    let Block::Div(attr, _) = &mut document.blocks[0] else {
+        panic!("fixture contains a div")
+    };
+    attr.identifier = "note-id".to_owned();
+    assert!(render(&AsciiDocWriter, &document).is_err());
+
+    let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    let Block::Div(_, blocks) = &mut document.blocks[0] else {
+        panic!("fixture contains a div")
+    };
+    *blocks = vec![Block::HorizontalRule];
+    assert!(render(&AsciiDocWriter, &document).is_err());
 }
 
 #[test]

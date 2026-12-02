@@ -92,6 +92,9 @@ fn write_document(
             Block::BlockQuote(children) => {
                 write_block_quote(format, dialect, children, &mut output)?
             }
+            Block::Div(attr, children) => {
+                write_admonition_div(format, dialect, attr, children, &mut output)?
+            }
             Block::DefinitionList(items) => {
                 write_definition_list(format, dialect, items, &mut output)?
             }
@@ -197,15 +200,73 @@ fn write_block_quote(
     blocks: &[Block],
     output: &mut String,
 ) -> Result<(), FormatError> {
+    if blocks.is_empty()
+        || blocks
+            .iter()
+            .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_)))
+    {
+        return Err(unsupported(
+            format,
+            "block quotes must contain one or more plain paragraphs",
+        ));
+    }
+    output.push_str("____\n");
+    for (index, block) in blocks.iter().enumerate() {
+        if index > 0 {
+            output.push_str("\n\n");
+        }
+        let (Block::Plain(inlines) | Block::Para(inlines)) = block else {
+            unreachable!("block quote paragraph shape checked above")
+        };
+        write_paragraph_inlines(format, dialect, inlines, output)?;
+    }
+    output.push_str("\n____");
+    Ok(())
+}
+
+fn write_admonition_div(
+    format: &str,
+    dialect: Dialect,
+    attr: &folio_core::model::Attr,
+    blocks: &[Block],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    let admonition = match attr.classes.as_slice() {
+        [class] if class == "note" => "NOTE",
+        [class] if class == "tip" => "TIP",
+        [class] if class == "important" => "IMPORTANT",
+        [class] if class == "warning" => "WARNING",
+        [class] if class == "caution" => "CAUTION",
+        _ => {
+            return Err(unsupported(
+                format,
+                "only note, tip, important, warning, or caution divs without an ID or key/value attributes are supported",
+            ));
+        }
+    };
+    if !attr.identifier.is_empty() || !attr.key_values.is_empty() {
+        return Err(unsupported(
+            format,
+            "admonition divs cannot have an ID or key/value attributes",
+        ));
+    }
     let [Block::Plain(inlines) | Block::Para(inlines)] = blocks else {
         return Err(unsupported(
             format,
-            "block quotes must contain exactly one plain paragraph",
+            "admonition divs must contain one plain paragraph",
         ));
     };
-    output.push_str("____\n");
-    write_inlines(format, dialect, inlines, output)?;
-    output.push_str("\n____");
+    if inlines.is_empty() {
+        return Err(unsupported(
+            format,
+            "admonition div paragraphs must be nonempty",
+        ));
+    }
+    output.push('[');
+    output.push_str(admonition);
+    output.push_str("]\n====\n");
+    write_paragraph_inlines(format, dialect, inlines, output)?;
+    output.push_str("\n====");
     Ok(())
 }
 
@@ -645,6 +706,7 @@ fn write_inlines(
                 write_inline_math(format, dialect, math, output)?
             }
             Inline::Space | Inline::SoftBreak => output.push(' '),
+            Inline::LineBreak => output.push_str(" +\n"),
             Inline::Span(attr, children)
                 if attr.identifier.is_empty()
                     && attr.classes.len() == 1
