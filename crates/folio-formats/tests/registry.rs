@@ -20,6 +20,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "markdown_mmd",
             "markdown_phpextra",
             "markdown_strict",
+            "muse",
             "pod",
             "ris",
             "tikiwiki",
@@ -111,7 +112,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("markua").is_ok());
     assert!(registry.reader("markua").is_err());
     assert!(registry.writer("muse").is_ok());
-    assert!(registry.reader("muse").is_err());
+    assert!(registry.reader("muse").is_ok());
     assert!(registry.writer("org").is_ok());
     assert!(registry.reader("org").is_err());
     assert!(registry.writer("texinfo").is_ok());

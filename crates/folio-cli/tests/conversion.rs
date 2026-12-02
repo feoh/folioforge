@@ -427,7 +427,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(input.status.success());
     assert_eq!(
         input.stdout,
-        b"commonmark\ncommonmark_x\ncreole\ncsv\ngfm\njson\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\npod\nris\ntikiwiki\ntsv\ntwiki\nvimwiki\n"
+        b"commonmark\ncommonmark_x\ncreole\ncsv\ngfm\njson\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmuse\npod\nris\ntikiwiki\ntsv\ntwiki\nvimwiki\n"
     );
 
     let output = Command::new(binary())
