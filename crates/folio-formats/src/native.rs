@@ -3,6 +3,14 @@
 //! This implements only constructor forms checked byte-for-byte against the
 //! pinned Pandoc 3.14 oracle. Root block-list wrapping is supported when every
 //! item fits on one line; other pretty-printer layouts fail explicitly.
+//!
+//! The registered `native` reader lives in [`reader`].
+mod east_asian;
+mod haskell;
+pub mod reader;
+
+pub use reader::NativeReader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Attr, Block, DiagnosticCode, Document, Inline, ListAttributes, ListNumberDelimiter,

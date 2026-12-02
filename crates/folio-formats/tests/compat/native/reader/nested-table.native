@@ -1,0 +1,96 @@
+[ Table
+    ( "tbl-outer" , [ "grid" , "striped" ] , [ ( "data-source" , "survey" ) , ( "style" , "width:80%" ) ] )
+    (Caption
+       (Just [ Str "Short" , Space , Str "caption" ])
+       [ Para
+           [ Str "Long"
+           , Space
+           , Str "caption"
+           , Note [ Para [ Str "Caption" , Space , Str "note." ] ]
+           ]
+       ])
+    [ ( AlignLeft , ColWidth 0.25 )
+    , ( AlignRight , ColWidth 0.75 )
+    ]
+    (TableHead
+       ( "" , [ "head" ] , [] )
+       [ Row
+           ( "" , [] , [] )
+           [ Cell
+               ( "" , [] , [] )
+               AlignDefault
+               (RowSpan 1)
+               (ColSpan 2)
+               [ Plain [ Str "Spanning" , Space , Str "header" ] ]
+           ]
+       ])
+    [ TableBody
+        ( "body-1" , [] , [] )
+        (RowHeadColumns 1)
+        [ Row
+            ( "" , [] , [] )
+            [ Cell ( "" , [] , [] ) AlignCenter (RowSpan 1) (ColSpan 2) [ Plain [ Str "Intermediate" ] ] ]
+        ]
+        [ Row
+            ( "r1" , [] , [ ( "k" , "v" ) ] )
+            [ Cell
+                ( "" , [] , [] )
+                AlignDefault
+                (RowSpan 2)
+                (ColSpan 1)
+                [ Plain [ Str "Tall" ] ]
+            , Cell
+                ( "c" , [ "inner" ] , [] )
+                AlignDefault
+                (RowSpan 1)
+                (ColSpan 1)
+                [ Table
+                    ( "tbl-inner" , [] , [] )
+                    (Caption Nothing [])
+                    [ ( AlignDefault , ColWidthDefault ) ]
+                    (TableHead ( "" , [] , [] ) [])
+                    [ TableBody
+                        ( "" , [] , [] )
+                        (RowHeadColumns 0)
+                        []
+                        [ Row
+                            ( "" , [] , [] )
+                            [ Cell
+                                ( "" , [] , [] )
+                                AlignDefault
+                                (RowSpan 1)
+                                (ColSpan 1)
+                                [ Para
+                                    [ Str "Nested"
+                                    , Note
+                                        [ Para [ Str "Note" , Space , Str "in" , Space , Str "a" , Space , Str "nested" , Space , Str "table." ]
+                                        , BulletList
+                                            [ [ Plain [ Span ( "s1" , [ "mark" ] , [ ( "lang" , "fr" ) ] ) [ Str "imbriqu\233e" ] ] ] ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                    (TableFoot ( "" , [] , [] ) [])
+                ]
+            ]
+        , Row
+            ( "" , [] , [] )
+            [ Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) [ Plain [ Code ( "code-id" , [ "py" ] , [ ( "data-line" , "3" ) ] ) "x = 1" ] ]
+            ]
+        ]
+    ]
+    (TableFoot
+       ( "" , [ "foot" ] , [] )
+       [ Row
+           ( "" , [] , [] )
+           [ Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) []
+           , Cell ( "" , [] , [] ) AlignRight (RowSpan 1) (ColSpan 1) [ Plain [ Str "Total" ] ]
+           ]
+       ])
+, Figure
+    ( "fig-1" , [ "wide" ] , [] )
+    (Caption Nothing [ Plain [ Str "A" , Space , Str "figure." ] ])
+    [ Plain [ Image ( "" , [] , [ ( "width" , "50%" ) ] ) [ Str "Chart" ] ( "img/chart.png" , "" ) ] ]
+]

@@ -1,0 +1,34 @@
+[ ((Header (-1) (("hdr",[],[])) [((Str ("paren")))]))
+, Header - 2 ( "" , [] , [] ) [ Str "negative level without parentheses" ]
+, Header 0x10 ( "" , [] , [] ) [ Str "hex level" ]
+, Header 0O17 ( "" , [] , [] ) [ Str "octal level" ]
+, Header 99999999999999999999 ( "" , [] , [] ) [ Str "wraps like Int" ]
+, OrderedList ((-7),(Example),(OneParen)) [ [ Plain [ Str "x" ] ] ]
+, Para[Str"tight",Space,Str"spacing"]
+, Para [ Cite
+           [ Citation { citationId = "doe2020"
+                      , citationPrefix = [ Str "see" ]
+                      , citationSuffix = [ Str "p." , Space , Str "4" ]
+                      , citationMode = NormalCitation
+                      , citationNoteNum = -1
+                      , citationHash = 0x7fffffffffffffff
+                      }
+           , Citation{citationId="roe",citationPrefix=[],citationSuffix=[],citationMode=AuthorInText,citationNoteNum=(2),citationHash=(-9223372036854775808)}
+           ]
+           [ Str "[see" , Space , Str "@doe2020" , Space , Str "p." , Space , Str "4;" , Space , Str "@roe]" ]
+       ]
+, Para [ Math DisplayMath "e^{i\\pi}+1=0" , Math InlineMath "x" , RawInline (Format ("tex")) "\\LaTeX" ]
+, Para [ Emph [ Underline [ Strong [ Strikeout [ Superscript [ Subscript [ SmallCaps [ Str "deep" ] ] ] ] ] ] ] ]
+, Table
+    ( "" , [] , [] )
+    (Caption Nothing [])
+    [ ( AlignDefault , ColWidth 1 )
+    , ( AlignDefault , ColWidth 1.5e-1 )
+    , ( AlignDefault , ColWidth -2.5E+2 )
+    , ( AlignDefault , ColWidth (0x10) )
+    , ( AlignDefault , ColWidth NaN )
+    ]
+    (TableHead ( "" , [] , [] ) [])
+    []
+    (TableFoot ( "" , [] , [] ) [])
+]

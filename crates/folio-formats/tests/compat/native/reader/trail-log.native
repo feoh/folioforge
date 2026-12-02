@@ -1,0 +1,320 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "author"
+            , MetaList
+                [ MetaInlines [ Str "Mara" , Space , Str "Quist" ]
+                , MetaInlines [ Str "Tomasz" , Space , Str "Brede" ]
+                ]
+            )
+          , ( "date" , MetaInlines [ Str "2026-10-17" ] )
+          , ( "lang" , MetaInlines [ Str "en-US" ] )
+          , ( "title"
+            , MetaInlines
+                [ Str "Ridge" , Space , Str "Loop" , Space , Str "work" , Space , Str "day" ]
+            )
+          ]
+    }
+  [ Header
+      1
+      ( "summary" , [] , [] )
+      [ Str "Summary" ]
+  , Para
+      [ Str "Nine"
+      , Space
+      , Str "volunteers"
+      , Space
+      , Str "cleared"
+      , Space
+      , Str "the"
+      , Space
+      , Str "north"
+      , Space
+      , Str "switchbacks"
+      , Space
+      , Str "and"
+      , Space
+      , Str "rebuilt"
+      , Space
+      , Str "two"
+      , Space
+      , Str "drainage"
+      , Space
+      , Str "dips."
+      , SoftBreak
+      , Str "The"
+      , Space
+      , Str "crew"
+      , Space
+      , Str "met"
+      , Space
+      , Str "at"
+      , Space
+      , Str "the"
+      , Space
+      , Link
+          ( "" , [] , [] )
+          [ Str "upper" , Space , Str "trailhead" ]
+          ( "https://maps.example.org/ridge-loop" , "" )
+      , Space
+      , Str "at"
+      , Space
+      , Str "8:00"
+      , Space
+      , Str "and"
+      , Space
+      , Str "finished"
+      , Space
+      , Str "by"
+      , Space
+      , Str "14:30."
+      , Note
+          [ Para
+              [ Str "Rain"
+              , Space
+              , Str "delayed"
+              , Space
+              , Str "the"
+              , Space
+              , Str "start"
+              , Space
+              , Str "by"
+              , Space
+              , Str "about"
+              , Space
+              , Str "twenty"
+              , Space
+              , Str "minutes."
+              ]
+          ]
+      ]
+  , Header
+      2
+      ( "work-completed" , [] , [] )
+      [ Str "Work" , Space , Str "completed" ]
+  , BulletList
+      [ [ Plain
+            [ Str "Removed"
+            , Space
+            , Str "three"
+            , Space
+            , Str "fallen"
+            , Space
+            , Str "trees"
+            , Space
+            , Str "between"
+            , Space
+            , Str "mile"
+            , Space
+            , Str "markers"
+            , Space
+            , Str "2"
+            , Space
+            , Str "and"
+            , Space
+            , Str "3."
+            ]
+        ]
+      , [ Plain
+            [ Str "Reset"
+            , Space
+            , Str "rock"
+            , Space
+            , Str "steps"
+            , Space
+            , Str "at"
+            , Space
+            , Emph [ Str "Hawk" , Space , Str "Point" ]
+            , Str "."
+            ]
+        ]
+      , [ Plain
+            [ Str "Brushed"
+            , Space
+            , Str "back"
+            , Space
+            , Str "about"
+            , Space
+            , Str "400"
+            , Space
+            , Str "m"
+            , Space
+            , Str "of"
+            , Space
+            , Str "corridor."
+            ]
+        ]
+      ]
+  , Header
+      2
+      ( "hours" , [] , [] )
+      [ Str "Hours" ]
+  , Table
+      ( "" , [] , [] )
+      (Caption
+         Nothing
+         [ Plain
+             [ Str "Volunteer" , Space , Str "hours" , Space , Str "by" , Space , Str "task." ]
+         ])
+      [ ( AlignLeft , ColWidthDefault )
+      , ( AlignRight , ColWidthDefault )
+      ]
+      (TableHead
+         ( "" , [] , [] )
+         [ Row
+             ( "" , [] , [] )
+             [ Cell
+                 ( "" , [] , [] )
+                 AlignDefault
+                 (RowSpan 1)
+                 (ColSpan 1)
+                 [ Plain [ Str "Task" ] ]
+             , Cell
+                 ( "" , [] , [] )
+                 AlignDefault
+                 (RowSpan 1)
+                 (ColSpan 1)
+                 [ Plain [ Str "Hours" ] ]
+             ]
+         ])
+      [ TableBody
+          ( "" , [] , [] )
+          (RowHeadColumns 0)
+          []
+          [ Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "Sawing" ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "18" ] ]
+              ]
+          , Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "Drainage" ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "22.5" ] ]
+              ]
+          , Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "Brushing" ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "12" ] ]
+              ]
+          ]
+      ]
+      (TableFoot ( "" , [] , [] ) [])
+  , Header
+      2
+      ( "next-steps" , [] , [] )
+      [ Str "Next" , Space , Str "steps" ]
+  , OrderedList
+      ( 1 , Decimal , Period )
+      [ [ Para
+            [ Str "Order"
+            , Space
+            , Str "two"
+            , Space
+            , Str "more"
+            , Space
+            , Str "pulaskis"
+            , Space
+            , Str "before"
+            , Space
+            , Str "the"
+            , Space
+            , Str "November"
+            , Space
+            , Str "session."
+            ]
+        ]
+      , [ Para
+            [ Str "Ask"
+            , Space
+            , Str "the"
+            , Space
+            , Str "district"
+            , Space
+            , Str "office"
+            , Space
+            , Str "about"
+            , Space
+            , Str "the"
+            , Space
+            , Code ( "" , [] , [] ) "RL-07"
+            , Space
+            , Str "culvert"
+            , Space
+            , Str "permit."
+            ]
+        ]
+      ]
+  , BlockQuote
+      [ Para
+          [ Quoted
+              DoubleQuote
+              [ Str "Leave"
+              , Space
+              , Str "the"
+              , Space
+              , Str "trail"
+              , Space
+              , Str "better"
+              , Space
+              , Str "than"
+              , Space
+              , Str "you"
+              , Space
+              , Str "found"
+              , Space
+              , Str "it."
+              ]
+          , Space
+          , Str "\8212"
+          , Space
+          , Str "crew"
+          , Space
+          , Str "motto"
+          ]
+      ]
+  , Figure
+      ( "" , [] , [] )
+      (Caption
+         Nothing
+         [ Plain
+             [ Str "Rebuilt" , Space , Str "drainage" , Space , Str "dip" ]
+         ])
+      [ Plain
+          [ Image
+              ( "" , [] , [] )
+              [ Str "Rebuilt" , Space , Str "drainage" , Space , Str "dip" ]
+              ( "photos/dip-2.jpg" , "" )
+          ]
+      ]
+  ]

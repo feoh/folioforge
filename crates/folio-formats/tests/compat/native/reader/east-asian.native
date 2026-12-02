@@ -1,0 +1,29 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "title" , MetaInlines [ Str "日本" , SoftBreak , Str "語" ] ) ]
+    }
+  [ Para
+      [ Str "東京"
+      , SoftBreak
+      , Str "大阪"
+      , SoftBreak
+      , Str "Kyoto"
+      , SoftBreak
+      , Emph [ Str "札幌" ]
+      , SoftBreak
+      , Quoted DoubleQuote [ Str "神戸" ]
+      , SoftBreak
+      , Str "한국"
+      , SoftBreak
+      , Str "ＡＢ"
+      , SoftBreak
+      , Str "ｱ"
+      ]
+  , Para
+      [ Note [ Para [ Str "注" , SoftBreak , Str "釈" ] ]
+      , SoftBreak
+      , Str "本文"
+      ]
+  ]

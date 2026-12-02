@@ -1,0 +1,6 @@
+[	Para
+	[ Str "tab	here"
+	, Space　, Str "a		b"
+	] 
+, Plain [ Str "" ]
+]
