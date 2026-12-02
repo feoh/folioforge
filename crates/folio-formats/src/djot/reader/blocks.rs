@@ -30,7 +30,6 @@ pub(super) fn parse(text: &str) -> Parsed {
         lines,
         stack: vec![Open::new(Kind::Document, Attr::default())],
         pending_attr: Attr::default(),
-        pending_depth: 0,
         blank_after_attr: false,
         references: HashMap::new(),
         auto_references: HashMap::new(),
@@ -81,6 +80,8 @@ impl Marker {
     }
 }
 
+/// A run of items with compatible markers; one list container holds
+/// consecutive runs, each of which becomes its own list.
 struct ListState {
     /// The first item's marker.
     marker: Marker,
@@ -105,7 +106,8 @@ struct TableState {
 enum Kind {
     Document,
     BlockQuote,
-    List(ListState),
+    /// Runs of items, the current one last.
+    List(Vec<ListState>),
     ListItem {
         column: usize,
         checked: bool,
@@ -134,6 +136,13 @@ enum Kind {
         label: String,
         column: usize,
         url: String,
+    },
+    /// Block attributes still missing their closing brace, or (once
+    /// `failed`) a paragraph that continues on more indented lines.
+    Attributes {
+        column: usize,
+        lines: Vec<String>,
+        failed: bool,
     },
 }
 
@@ -182,9 +191,6 @@ struct BlockParser {
     lines: Vec<Vec<char>>,
     stack: Vec<Open>,
     pending_attr: Attr,
-    /// Stack depth where the pending attributes were given; they are
-    /// dropped when that container closes.
-    pending_depth: usize,
     blank_after_attr: bool,
     references: HashMap<String, (String, Attr)>,
     auto_references: HashMap<String, String>,
@@ -497,6 +503,18 @@ fn definition_label(line: &[char], pos: usize) -> Option<(String, usize)> {
     Some((line[pos + 1..end].iter().collect(), end + 2))
 }
 
+/// Attributes filling a whole block: anything but whitespace after the
+/// closing brace makes them fail.
+fn scan_block_attributes(text: &[char]) -> attr::Scan {
+    match attr::scan(text, 0) {
+        attr::Scan::Done(attr, end) if text[end..].iter().all(|ch| ch.is_whitespace()) => {
+            attr::Scan::Done(attr, end)
+        }
+        attr::Scan::Done(..) => attr::Scan::Failed,
+        other => other,
+    }
+}
+
 fn code_fence(line: &[char], pos: usize) -> Option<(usize, String)> {
     let fence = count(line, pos, '`');
     if fence < 3 {
@@ -554,7 +572,7 @@ impl BlockParser {
                         && heading_level(line, start).is_none_or(|found| found == *level)
                 }
                 Kind::Table(_) => table_cells(line, pos).is_some(),
-                Kind::Reference { column, .. } => {
+                Kind::Reference { column, .. } | Kind::Attributes { column, .. } => {
                     !is_blank(line, pos) && skip_spaces(line, pos) > *column
                 }
             };
@@ -632,6 +650,22 @@ impl BlockParser {
                     self.table_row(&line, pos);
                     return index + 1;
                 }
+                Kind::Attributes { lines, failed, .. } => {
+                    lines.push(content);
+                    if !*failed {
+                        let text: Vec<char> = lines.join("\n").chars().collect();
+                        match scan_block_attributes(&text) {
+                            attr::Scan::Done(attr, _) => {
+                                self.stack.pop();
+                                self.blank_after_attr = false;
+                                self.pending_attr.merge(&attr);
+                            }
+                            attr::Scan::Incomplete => {}
+                            attr::Scan::Failed => *failed = true,
+                        }
+                    }
+                    return index + 1;
+                }
                 _ => {}
             }
         }
@@ -663,8 +697,10 @@ impl BlockParser {
     /// innermost matched block quote.
     fn mark_blank(&mut self, last_quote: usize, matched: usize) {
         for open in self.stack[last_quote..matched].iter_mut().rev() {
-            if let Kind::List(list) = &mut open.kind {
-                list.pending_blank = true;
+            if let Kind::List(runs) = &mut open.kind {
+                if let Some(run) = runs.last_mut() {
+                    run.pending_blank = true;
+                }
                 return;
             }
         }
@@ -683,7 +719,10 @@ impl BlockParser {
         if !matches!(item.kind, Kind::ListItem { .. }) {
             return;
         }
-        if let Kind::List(list) = &mut lower[depth - 2].kind {
+        if let Some(list) = match &mut lower[depth - 2].kind {
+            Kind::List(runs) => runs.last_mut(),
+            _ => None,
+        } {
             if list.pending_blank {
                 let first_definition =
                     matches!(list.marker, Marker::Definition) && item.children.len() == 1;
@@ -752,12 +791,11 @@ impl BlockParser {
         self.push_child(Block { attr, kind });
     }
 
+    /// A list container stays open only for another item.
     fn close_list_unless(&mut self, marker: Option<&Marker>) {
-        if let Kind::List(list) = &self.tip().kind {
-            if marker.is_none_or(|marker| !marker.continues(list)) {
-                let depth = self.stack.len() - 1;
-                self.close_to(depth);
-            }
+        if matches!(self.tip().kind, Kind::List(_)) && marker.is_none() {
+            let depth = self.stack.len() - 1;
+            self.close_to(depth);
         }
     }
 
@@ -862,34 +900,38 @@ impl BlockParser {
     }
 
     fn open_item(&mut self, marker: Marker, column: usize) {
-        let continues = matches!(&self.tip().kind, Kind::List(list) if marker.continues(list));
-        if continues {
-            if let Kind::List(list) = &mut self.stack.last_mut().expect("open").kind {
-                if let Marker::Ordered { styles, .. } = &marker {
-                    list.styles.retain(|style| styles.contains(style));
-                }
-                if list.pending_blank
-                    && list
-                        .items
-                        .last()
-                        .is_some_and(|item| !item.blocks.is_empty())
-                {
-                    list.loose = true;
-                }
-                list.pending_blank = false;
-            }
-        } else {
-            let styles = match &marker {
+        let new_run = |marker: &Marker| ListState {
+            marker: marker.clone(),
+            styles: match marker {
                 Marker::Ordered { styles, .. } => styles.clone(),
                 _ => Vec::new(),
-            };
-            self.push_open(Kind::List(ListState {
-                marker: marker.clone(),
-                styles,
-                items: Vec::new(),
-                pending_blank: false,
-                loose: false,
-            }));
+            },
+            items: Vec::new(),
+            pending_blank: false,
+            loose: false,
+        };
+        if let Kind::List(runs) = &mut self.stack.last_mut().expect("open").kind {
+            // A new item in an open list container keeps any pending
+            // attributes for its first block.
+            match runs.last_mut() {
+                Some(list) if marker.continues(list) => {
+                    if let Marker::Ordered { styles, .. } = &marker {
+                        list.styles.retain(|style| styles.contains(style));
+                    }
+                    if list.pending_blank
+                        && list
+                            .items
+                            .last()
+                            .is_some_and(|item| !item.blocks.is_empty())
+                    {
+                        list.loose = true;
+                    }
+                    list.pending_blank = false;
+                }
+                _ => runs.push(new_run(&marker)),
+            }
+        } else {
+            self.push_open(Kind::List(vec![new_run(&marker)]));
         }
         let checked = matches!(marker, Marker::Task(_, true));
         self.stack.push(Open::new(
@@ -937,41 +979,25 @@ impl BlockParser {
         table.rows.push(row);
     }
 
-    /// A line starting with `{`: block attributes, possibly over several
-    /// lines, or (when they do not parse) a one-line paragraph.
+    /// A line starting with `{`: block attributes, possibly continued on
+    /// more indented lines, or (when they do not parse) a paragraph.
     fn attribute_block(&mut self, index: usize, line: &[char], pos: usize) -> usize {
-        let mut text: Vec<char> = line[pos..].to_vec();
-        let mut last = index;
-        loop {
-            match attr::scan(&text, 0) {
-                attr::Scan::Done(attr, end) if text[end..].iter().all(|ch| ch.is_whitespace()) => {
-                    self.note_block_start(false);
-                    self.blank_after_attr = false;
-                    self.pending_attr.merge(&attr);
-                    self.pending_depth = self.stack.len();
-                    return last + 1;
-                }
-                attr::Scan::Incomplete if last + 1 < self.lines.len() => {
-                    let next = &self.lines[last + 1];
-                    let (matched, next_pos, _) = self.match_containers(next);
-                    if matched != self.stack.len() {
-                        break;
-                    }
-                    text.push('\n');
-                    text.extend_from_slice(&next[next_pos.min(next.len())..]);
-                    last += 1;
-                }
-                _ => break,
-            }
-        }
-        let content = trimmed(line, pos);
         self.note_block_start(false);
-        let attr = self.take_attr();
-        let inlines = inlines::parse(&content);
-        self.push_child(Block {
-            attr,
-            kind: BlockKind::Para(inlines),
-        });
+        let text: Vec<char> = line[pos..].to_vec();
+        let scan = scan_block_attributes(&text);
+        if let attr::Scan::Done(attr, _) = scan {
+            self.blank_after_attr = false;
+            self.pending_attr.merge(&attr);
+            return index + 1;
+        }
+        self.stack.push(Open::new(
+            Kind::Attributes {
+                column: pos,
+                lines: vec![text.iter().collect()],
+                failed: scan == attr::Scan::Failed,
+            },
+            Attr::default(),
+        ));
         index + 1
     }
 
@@ -979,11 +1005,6 @@ impl BlockParser {
     fn close_to(&mut self, depth: usize) {
         while self.stack.len() > depth {
             let open = self.stack.pop().expect("open");
-            if self.stack.len() < self.pending_depth {
-                self.pending_attr = Attr::default();
-                self.blank_after_attr = false;
-                self.pending_depth = 0;
-            }
             self.finish(open);
         }
     }
@@ -1042,7 +1063,10 @@ impl BlockParser {
             Kind::BlockQuote => BlockKind::BlockQuote(children),
             Kind::Div { .. } => BlockKind::Div(children),
             Kind::ListItem { checked, .. } => {
-                if let Kind::List(list) = &mut self.stack.last_mut().expect("open").kind {
+                if let Some(list) = match &mut self.stack.last_mut().expect("open").kind {
+                    Kind::List(runs) => runs.last_mut(),
+                    _ => None,
+                } {
                     list.items.push(Item {
                         blocks: children,
                         checked,
@@ -1050,7 +1074,16 @@ impl BlockParser {
                 }
                 return;
             }
-            Kind::List(list) => finish_list(list),
+            Kind::List(runs) => {
+                let mut attr = Some(attr);
+                for run in runs {
+                    self.push_child(Block {
+                        attr: attr.take().unwrap_or_default(),
+                        kind: finish_list(run),
+                    });
+                }
+                return;
+            }
             Kind::Footnote { label, .. } => {
                 self.footnotes.insert(label, children);
                 return;
@@ -1061,6 +1094,14 @@ impl BlockParser {
                 return;
             }
             Kind::Para(lines) => BlockKind::Para(inlines::parse(&join_lines(&lines))),
+            Kind::Attributes { lines, .. } => {
+                let attr = self.take_attr();
+                self.push_child(Block {
+                    attr,
+                    kind: BlockKind::Para(inlines::parse(&join_lines(&lines))),
+                });
+                return;
+            }
             Kind::Heading { level, lines } => {
                 let content = inlines::parse(join_lines(&lines).trim_start());
                 let mut parent = self.stack.pop().expect("open");

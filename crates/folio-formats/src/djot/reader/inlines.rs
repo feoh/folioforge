@@ -540,6 +540,16 @@ impl Parser {
             _ => None,
         };
         if let Some(kind) = kind {
+            // `{X}` where `X}` closes an open `{X`: the brace is text.
+            if self.peek(2) == Some('}')
+                && self
+                    .find_opener(|open| open == kind)
+                    .is_some_and(|slot| !self.is_empty_content(slot))
+            {
+                self.push_str("{");
+                self.pos += 1;
+                return;
+            }
             let quote = matches!(kind, OpenKind::DoubleQuote | OpenKind::SingleQuote);
             if quote || !self.attributes_at(self.pos + 2) {
                 self.open(kind);
@@ -630,7 +640,9 @@ impl Parser {
     }
 
     fn hyphens(&mut self) {
-        let delete_open = self.find_opener(|kind| kind == OpenKind::Delete);
+        let delete_open = self
+            .find_opener(|kind| kind == OpenKind::Delete)
+            .filter(|&slot| !self.is_empty_content(slot));
         if self.peek(1) == Some('}') {
             if let Some(slot) = delete_open {
                 self.close_container(slot, Container::Delete);
