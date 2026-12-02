@@ -6,10 +6,10 @@ use folio_core::model::Inline;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) struct IdentifierOptions {
-    pub(super) auto: bool,
-    pub(super) gfm: bool,
-    pub(super) ascii: bool,
+pub(crate) struct IdentifierOptions {
+    pub(crate) auto: bool,
+    pub(crate) gfm: bool,
+    pub(crate) ascii: bool,
 }
 
 /// Identifiers already used in the document, with Pandoc's `-N` suffixing.
@@ -42,7 +42,9 @@ impl IdentifierRegistry {
     }
 }
 
-fn inline_list_to_identifier(options: IdentifierOptions, inlines: &[Inline]) -> String {
+/// Pandoc's `inlineListToIdentifier`, before the `section` fallback and
+/// `-N` uniqueness suffixes.
+pub(crate) fn inline_list_to_identifier(options: IdentifierOptions, inlines: &[Inline]) -> String {
     let mut text = String::new();
     stringify(inlines, &mut text);
     let lowered = text.to_lowercase();
@@ -95,8 +97,16 @@ fn is_connector_punctuation(ch: char) -> bool {
 }
 
 /// Haskell's `isAlpha`: general category L*.
-fn is_letter(ch: char) -> bool {
+pub(crate) fn is_letter(ch: char) -> bool {
     in_ranges(LETTER, ch)
+}
+
+/// Haskell's `isAlphaNum`: general categories L* and N*.
+pub(crate) fn is_alpha_num(ch: char) -> bool {
+    if ch.is_ascii() {
+        return ch.is_ascii_alphanumeric();
+    }
+    in_ranges(LETTER, ch) || in_ranges(NUMBER, ch)
 }
 
 fn in_ranges(ranges: &[(char, char)], ch: char) -> bool {
@@ -147,7 +157,7 @@ fn stringify(inlines: &[Inline], out: &mut String) {
 }
 
 /// Haskell's `Data.Char.isSpace`.
-pub(super) fn haskell_is_space(ch: char) -> bool {
+pub(crate) fn haskell_is_space(ch: char) -> bool {
     matches!(
         ch,
         ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{a0}' | '\u{1680}' | '\u{2000}'
