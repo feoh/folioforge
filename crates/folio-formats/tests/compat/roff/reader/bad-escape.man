@@ -1,0 +1,3 @@
+.TH BADESCAPE 1
+.SH NAME
+bad \f[BI escape

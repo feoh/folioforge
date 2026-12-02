@@ -1,0 +1,9 @@
+.TH DASHES 1
+.SH DESCRIPTION
+Options: \-v, \-\-verbose, and a plain-hyphen word like re-read.
+Typographic: \(hy hyphen, \(mi minus, \(en en dash, \(em em dash,
+\[u2212] Unicode minus, \[em] bracketed em dash.
+.B \-\-long\-option
+and
+.BR \-x ,
+then a bare - between spaces.

@@ -1,0 +1,18 @@
+.TH HEADINGS 5 2026-12-01
+.SH NAME
+headings \- section heading probe
+.SH "QUOTED SECTION TITLE"
+Body after a quoted heading.
+.SS Subsection with \fBbold\fR words
+Text.
+.SH
+NEXT LINE HEADING
+The heading text came from the following line.
+.SH OPTIONS
+.SH OPTIONS
+.SS "1. Numbered intro"
+.SH \-\-help and \(em dashes
+.SH
+.SS options-1
+.TH LATE 9
+Trailing paragraph after a second title line.

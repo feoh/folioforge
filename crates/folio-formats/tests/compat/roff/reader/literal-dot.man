@@ -1,0 +1,18 @@
+.TH DOTS 1
+.SH DESCRIPTION
+A text line follows that starts with an escaped period:
+\&.this is not a request
+and one with an escaped apostrophe:
+\&'neither is this
+.\" A comment line is dropped.
+Text with an inline comment \" this part is dropped
+continues here.
+.PP
+Escaped specials: \e backslash, \\ also backslash, \(aq quote, \(dq double.
+Spaces: a\ b\~c and zero-width\&joiner.
+.SH .DOT HEADING
+\&.SH inside text stays text.
+.nf
+\&.literal dot in no-fill
+  indented line
+.fi
