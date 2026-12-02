@@ -1,0 +1,5 @@
+This has //italic text// and //two// spans.
+
+An //unclosed italic runs to the paragraph end.
+
+Adjacent //a////b// spans join.

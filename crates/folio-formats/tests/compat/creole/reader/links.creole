@@ -1,0 +1,3 @@
+[[https://example.org/docs|the docs]] and [[Plain Page]] plus https://example.org/a_(b)?q=1. Done.
+
+A picture link [[Gallery|{{thumb.png|Thumbnail}}]] and a target with spaces [[Two Words|label]].

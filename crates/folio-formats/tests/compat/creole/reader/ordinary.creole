@@ -1,0 +1,44 @@
+= Riverside Community Garden =
+
+Welcome to the **Riverside Community Garden** wiki. This page collects
+what new members need for the //spring season//. Questions go to the
+[[Coordinators|garden coordinators]] or the mailing list at
+mailto:plots@riverside-garden.example.
+
+== Getting started ==
+
+# Sign the member agreement at the tool shed.
+# Pick up your plot marker and a key.
+## Keys are numbered; write yours on the sign-out sheet.
+## Lost keys cost five dollars to replace.
+# Read the [[Planting Calendar]] before sowing anything.
+
+== Shared tools ==
+
+|= Tool |= Location |= Notes |
+| Wheelbarrows | North shed | Return them //upright// |
+| Hoses | Tap stations | Coil after use |
+| Compost sifter | Bin 3 | Ask a coordinator |
+
+== Rules of thumb ==
+
+* Water early in the morning.
+* Keep paths clear:
+** no tools left on the gravel,
+** no plants spilling past the edge stakes.
+* Label seedlings, for example {{{tomato - cherry - 05/12}}}.
+
+----
+
+Our watering timer runs this schedule:
+
+{{{
+Mon  06:00  beds 1-12
+Wed  06:00  beds 13-24
+Sat  07:30  all beds
+}}}
+
+{{plot-map.png|Map of the plots}}
+
+Last updated by the volunteers.\\
+See https://riverside-garden.example/news for announcements.
