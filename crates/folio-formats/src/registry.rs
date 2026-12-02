@@ -453,7 +453,7 @@ impl FormatRegistry {
                 "muse",
                 &[],
                 &["amuse"],
-                None,
+                Some(Box::new(crate::muse::MuseReader)),
                 Some(Box::new(crate::muse::MuseWriter)),
             )
             .expect("built-in format names are unique");
