@@ -30,6 +30,7 @@ pub(super) fn parse(text: &str) -> Parsed {
         lines,
         stack: vec![Open::new(Kind::Document, Attr::default())],
         pending_attr: Attr::default(),
+        pending_depth: 0,
         blank_after_attr: false,
         references: HashMap::new(),
         auto_references: HashMap::new(),
@@ -41,13 +42,10 @@ pub(super) fn parse(text: &str) -> Parsed {
         index = parser.process_line(index);
     }
     parser.close_to(1);
-    let document = parser
-        .stack
-        .pop()
-        .map(|open| open.children)
-        .unwrap_or_default();
+    let mut document = parser.stack.pop().expect("the document is always open");
+    parser.close_sections(&mut document, 0);
     Parsed {
-        blocks: sectionize(document),
+        blocks: document.children,
         references: parser.references,
         auto_references: parser.auto_references,
         footnotes: parser.footnotes,
@@ -139,10 +137,20 @@ enum Kind {
     },
 }
 
+/// A heading and the blocks after it, until a heading of the same or a
+/// higher level closes it.
+struct Section {
+    level: usize,
+    attr: Attr,
+    blocks: Vec<Block>,
+}
+
 struct Open {
     kind: Kind,
     attr: Attr,
     children: Vec<Block>,
+    /// Open sections, outermost first.
+    sections: Vec<Section>,
 }
 
 impl Open {
@@ -151,6 +159,21 @@ impl Open {
             kind,
             attr,
             children: Vec::new(),
+            sections: Vec::new(),
+        }
+    }
+
+    fn last_block(&self) -> Option<&Block> {
+        match self.sections.last() {
+            Some(section) => section.blocks.last(),
+            None => self.children.last(),
+        }
+    }
+
+    fn last_block_mut(&mut self) -> Option<&mut Block> {
+        match self.sections.last_mut() {
+            Some(section) => section.blocks.last_mut(),
+            None => self.children.last_mut(),
         }
     }
 }
@@ -159,6 +182,9 @@ struct BlockParser {
     lines: Vec<Vec<char>>,
     stack: Vec<Open>,
     pending_attr: Attr,
+    /// Stack depth where the pending attributes were given; they are
+    /// dropped when that container closes.
+    pending_depth: usize,
     blank_after_attr: bool,
     references: HashMap<String, (String, Attr)>,
     auto_references: HashMap<String, String>,
@@ -185,6 +211,16 @@ fn rest(line: &[char], pos: usize) -> String {
 
 fn trimmed(line: &[char], pos: usize) -> String {
     rest(line, pos).trim().to_owned()
+}
+
+/// Paragraph-like content of a line: leading whitespace removed, trailing
+/// whitespace kept (it matters inside verbatim spans).
+fn content_of(line: &[char], pos: usize) -> String {
+    rest(line, pos).trim_start().to_owned()
+}
+
+fn join_lines(lines: &[String]) -> String {
+    lines.join("\n").trim_end().to_owned()
 }
 
 fn count(line: &[char], pos: usize, ch: char) -> usize {
@@ -369,8 +405,11 @@ fn table_cells(line: &[char], pos: usize) -> Option<Vec<String>> {
     while end > pos && line[end - 1].is_whitespace() {
         end -= 1;
     }
-    if line.get(pos) != Some(&'|') || end < pos + 2 {
+    if line.get(pos) != Some(&'|') || end < pos + 1 {
         return None;
+    }
+    if end == pos + 1 {
+        return Some(Vec::new());
     }
     let mut cells = Vec::new();
     let mut cell = String::new();
@@ -400,12 +439,16 @@ fn table_cells(line: &[char], pos: usize) -> Option<Vec<String>> {
                         search += 1;
                     }
                 }
-                let stop = close.unwrap_or(index + run).min(end);
+                let stop = close.unwrap_or(end).min(end);
                 cell.extend(&line[index..stop]);
                 index = stop;
             }
             '|' => {
-                cells.push(cell.trim().to_owned());
+                let mut text = cell.trim().to_owned();
+                if text.ends_with('\\') && cell.trim_start().len() > text.len() {
+                    text.push(' ');
+                }
+                cells.push(text);
                 cell.clear();
                 closed = true;
                 index += 1;
@@ -450,11 +493,6 @@ fn definition_label(line: &[char], pos: usize) -> Option<(String, usize)> {
     }
     if end >= line.len() || end == pos + 1 || line.get(end + 1) != Some(&':') {
         return None;
-    }
-    match line.get(end + 2) {
-        None => {}
-        Some(ch) if ch.is_whitespace() => {}
-        Some(_) => return None,
     }
     Some((line[pos + 1..end].iter().collect(), end + 2))
 }
@@ -570,7 +608,7 @@ impl BlockParser {
         let blank = is_blank(&line, pos);
         let all = matched == self.stack.len();
         if all && !blank {
-            let content = trimmed(&line, pos);
+            let content = content_of(&line, pos);
             match &mut self.stack.last_mut().expect("open").kind {
                 Kind::Para(lines) | Kind::Caption(lines) => {
                     lines.push(content);
@@ -579,7 +617,7 @@ impl BlockParser {
                 Kind::Heading { level, lines } => {
                     let start = skip_spaces(&line, pos);
                     let text = if heading_level(&line, start).is_some() {
-                        trimmed(&line, start + *level)
+                        content_of(&line, start + *level)
                     } else {
                         content
                     };
@@ -587,7 +625,7 @@ impl BlockParser {
                     return index + 1;
                 }
                 Kind::Reference { url, .. } => {
-                    url.push_str(&content);
+                    url.extend(content.split_whitespace());
                     return index + 1;
                 }
                 Kind::Table(_) => {
@@ -600,9 +638,9 @@ impl BlockParser {
         if !all
             && !blank
             && matches!(self.tip().kind, Kind::Para(_) | Kind::Caption(_))
-            && !self.starts_block(&line, pos)
+            && !self.interrupts_lazy_paragraph(&line, pos, matched)
         {
-            let content = trimmed(&line, pos);
+            let content = content_of(&line, pos);
             if let Kind::Para(lines) | Kind::Caption(lines) =
                 &mut self.stack.last_mut().expect("open").kind
             {
@@ -668,6 +706,16 @@ impl BlockParser {
         pos
     }
 
+    /// Whether the line starts a block where the innermost matched container
+    /// accepts one: inside a list only another item counts.
+    fn interrupts_lazy_paragraph(&self, line: &[char], pos: usize, matched: usize) -> bool {
+        if let Kind::List(_) = self.stack[matched - 1].kind {
+            let pos = skip_spaces(line, pos);
+            return list_marker(line, pos).is_some() && !is_thematic_break(line, pos);
+        }
+        self.starts_block(line, pos)
+    }
+
     fn starts_block(&self, line: &[char], pos: usize) -> bool {
         let pos = skip_spaces(line, pos);
         block_quote_marker(line, pos).is_some()
@@ -727,7 +775,7 @@ impl BlockParser {
                 continue;
             }
             if let Some(level) = heading_level(line, pos) {
-                let text = trimmed(line, pos + level);
+                let text = content_of(line, pos + level);
                 self.push_open(Kind::Heading {
                     level,
                     lines: vec![text],
@@ -788,7 +836,7 @@ impl BlockParser {
                 self.push_open(Kind::Reference {
                     label,
                     column: pos,
-                    url: trimmed(line, after),
+                    url: rest(line, after).split_whitespace().collect(),
                 });
                 return index + 1;
             }
@@ -796,18 +844,18 @@ impl BlockParser {
                 return self.attribute_block(index, line, pos);
             }
             if line.get(pos) == Some(&'^')
-                && line.get(pos + 1).is_none_or(|ch| ch.is_whitespace())
-                && self.tip().children.last().is_some_and(|child| {
+                && line.get(pos + 1) == Some(&' ')
+                && self.tip().last_block().is_some_and(|child| {
                     matches!(child.kind, BlockKind::Table { caption: None, .. })
                 })
             {
                 self.stack.push(Open::new(
-                    Kind::Caption(vec![trimmed(line, pos + 1)]),
+                    Kind::Caption(vec![content_of(line, pos + 1)]),
                     Attr::default(),
                 ));
                 return index + 1;
             }
-            let text = trimmed(line, pos);
+            let text = content_of(line, pos);
             self.push_open(Kind::Para(vec![text]));
             return index + 1;
         }
@@ -851,7 +899,7 @@ impl BlockParser {
     }
 
     fn table_row(&mut self, line: &[char], pos: usize) {
-        let Some(cells) = table_cells(line, pos) else {
+        let Some(cells) = table_cells(line, pos).filter(|cells| !cells.is_empty()) else {
             return;
         };
         let Kind::Table(table) = &mut self.stack.last_mut().expect("open").kind else {
@@ -900,6 +948,7 @@ impl BlockParser {
                     self.note_block_start(false);
                     self.blank_after_attr = false;
                     self.pending_attr.merge(&attr);
+                    self.pending_depth = self.stack.len();
                     return last + 1;
                 }
                 attr::Scan::Incomplete if last + 1 < self.lines.len() => {
@@ -930,24 +979,72 @@ impl BlockParser {
     fn close_to(&mut self, depth: usize) {
         while self.stack.len() > depth {
             let open = self.stack.pop().expect("open");
+            if self.stack.len() < self.pending_depth {
+                self.pending_attr = Attr::default();
+                self.blank_after_attr = false;
+                self.pending_depth = 0;
+            }
             self.finish(open);
         }
     }
 
-    fn finish(&mut self, open: Open) {
+    /// Close the container's sections whose level is at least `level`,
+    /// assigning heading identifiers in closing order.
+    fn close_sections(&mut self, open: &mut Open, level: usize) {
+        while open
+            .sections
+            .last()
+            .is_some_and(|section| section.level >= level)
+        {
+            let Some(section) = open.sections.pop() else {
+                break;
+            };
+            let text = match section.blocks.first() {
+                Some(Block {
+                    kind: BlockKind::Heading(_, content),
+                    ..
+                }) => inlines::plain_text(content),
+                _ => String::new(),
+            };
+            let mut attr = section.attr;
+            let id = match attr.identifier() {
+                Some(id) => id.to_owned(),
+                None => {
+                    let id = self.unique_id(&identifier(&text));
+                    attr.insert("id", id.clone());
+                    id
+                }
+            };
+            self.used_ids.insert(id.clone());
+            self.auto_references
+                .insert(inlines::normalize_label(&text), format!("#{id}"));
+            let block = Block {
+                attr,
+                kind: BlockKind::Section(section.blocks),
+            };
+            match open.sections.last_mut() {
+                Some(parent) => parent.blocks.push(block),
+                None => open.children.push(block),
+            }
+        }
+    }
+
+    fn finish(&mut self, mut open: Open) {
+        self.close_sections(&mut open, 0);
         let Open {
             kind,
             attr,
             children,
+            ..
         } = open;
         let block_kind = match kind {
             Kind::Document => return,
-            Kind::BlockQuote => BlockKind::BlockQuote(sectionize(children)),
-            Kind::Div { .. } => BlockKind::Div(sectionize(children)),
+            Kind::BlockQuote => BlockKind::BlockQuote(children),
+            Kind::Div { .. } => BlockKind::Div(children),
             Kind::ListItem { checked, .. } => {
                 if let Kind::List(list) = &mut self.stack.last_mut().expect("open").kind {
                     list.items.push(Item {
-                        blocks: sectionize(children),
+                        blocks: children,
                         checked,
                     });
                 }
@@ -955,7 +1052,7 @@ impl BlockParser {
             }
             Kind::List(list) => finish_list(list),
             Kind::Footnote { label, .. } => {
-                self.footnotes.insert(label, sectionize(children));
+                self.footnotes.insert(label, children);
                 return;
             }
             Kind::Reference { label, url, .. } => {
@@ -963,26 +1060,20 @@ impl BlockParser {
                     .insert(inlines::normalize_label(&label), (url, attr));
                 return;
             }
-            Kind::Para(lines) => BlockKind::Para(inlines::parse(&lines.join("\n"))),
+            Kind::Para(lines) => BlockKind::Para(inlines::parse(&join_lines(&lines))),
             Kind::Heading { level, lines } => {
-                let content = inlines::parse(&lines.join("\n"));
-                let mut attr = attr;
-                let text = inlines::plain_text(&content);
-                let id = match attr.identifier() {
-                    Some(id) => id.to_owned(),
-                    None => {
-                        let id = self.unique_id(&identifier(&text));
-                        attr.insert("id", id.clone());
-                        id
-                    }
-                };
-                self.used_ids.insert(id.clone());
-                self.auto_references
-                    .insert(inlines::normalize_label(&text), format!("#{id}"));
-                self.push_child(Block {
+                let content = inlines::parse(join_lines(&lines).trim_start());
+                let mut parent = self.stack.pop().expect("open");
+                self.close_sections(&mut parent, level);
+                parent.sections.push(Section {
+                    level,
                     attr,
-                    kind: BlockKind::Heading(level, content),
+                    blocks: vec![Block {
+                        attr: Attr::default(),
+                        kind: BlockKind::Heading(level, content),
+                    }],
                 });
+                self.stack.push(parent);
                 return;
             }
             Kind::Code { info, text, .. } => match info.strip_prefix('=') {
@@ -1000,12 +1091,12 @@ impl BlockParser {
                 rows: table.rows,
             },
             Kind::Caption(lines) => {
-                let caption = inlines::parse(&lines.join("\n"));
+                let caption = inlines::parse(&join_lines(&lines));
                 let parent = self.stack.last_mut().expect("open");
                 if let Some(Block {
                     kind: BlockKind::Table { caption: slot, .. },
                     ..
-                }) = parent.children.last_mut()
+                }) = parent.last_block_mut()
                 {
                     *slot = Some(vec![Block {
                         attr: Attr::default(),
@@ -1023,7 +1114,10 @@ impl BlockParser {
 
     fn push_child(&mut self, block: Block) {
         if let Some(parent) = self.stack.last_mut() {
-            parent.children.push(block);
+            match parent.sections.last_mut() {
+                Some(section) => section.blocks.push(block),
+                None => parent.children.push(block),
+            }
         }
     }
 
@@ -1082,53 +1176,4 @@ fn finish_list(list: ListState) -> BlockKind {
         tight: !list.loose,
         items: list.items.into_iter().map(|item| item.blocks).collect(),
     }
-}
-
-/// Group each heading with the blocks after it, up to the next heading of the
-/// same or a higher level, into a section carrying the heading's attributes.
-fn sectionize(blocks: Vec<Block>) -> Vec<Block> {
-    struct Section {
-        level: usize,
-        attr: Attr,
-        blocks: Vec<Block>,
-    }
-    fn close(stack: &mut Vec<Section>, out: &mut Vec<Block>) {
-        if let Some(section) = stack.pop() {
-            let block = Block {
-                attr: section.attr,
-                kind: BlockKind::Section(section.blocks),
-            };
-            match stack.last_mut() {
-                Some(parent) => parent.blocks.push(block),
-                None => out.push(block),
-            }
-        }
-    }
-    let mut out = Vec::new();
-    let mut stack: Vec<Section> = Vec::new();
-    for block in blocks {
-        if let BlockKind::Heading(level, _) = block.kind {
-            while stack.last().is_some_and(|section| section.level >= level) {
-                close(&mut stack, &mut out);
-            }
-            let Block { attr, kind } = block;
-            stack.push(Section {
-                level,
-                attr,
-                blocks: vec![Block {
-                    attr: Attr::default(),
-                    kind,
-                }],
-            });
-        } else {
-            match stack.last_mut() {
-                Some(section) => section.blocks.push(block),
-                None => out.push(block),
-            }
-        }
-    }
-    while !stack.is_empty() {
-        close(&mut stack, &mut out);
-    }
-    out
 }

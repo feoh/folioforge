@@ -175,6 +175,13 @@ impl Parser {
             })
     }
 
+    /// An emphasis-like opener directly followed by attributes is literal
+    /// text that the attributes then apply to.
+    fn attributes_at(&self, index: usize) -> bool {
+        self.chars.get(index) == Some(&'{')
+            && matches!(attr::scan(&self.chars, index), attr::Scan::Done(..))
+    }
+
     fn is_empty_content(&self, slot: usize) -> bool {
         self.openers[slot] + 1 == self.pieces.len()
     }
@@ -247,6 +254,15 @@ impl Parser {
     }
 
     fn escape(&mut self) {
+        let mut spaces = 1;
+        while self.peek(spaces) == Some(' ') {
+            spaces += 1;
+        }
+        if spaces > 1 && self.peek(spaces) == Some('\n') {
+            self.push(InlineKind::HardBreak);
+            self.pos += spaces + 1;
+            return;
+        }
         match self.peek(1) {
             Some('\n') => {
                 self.push(InlineKind::HardBreak);
@@ -395,7 +411,7 @@ impl Parser {
             while end < self.chars.len() && !matches!(self.chars[end], ']' | '\n') {
                 end += 1;
             }
-            if end > start && self.chars.get(end) == Some(&']') {
+            if self.chars.get(end) == Some(&']') {
                 let label: String = self.chars[start..end].iter().collect();
                 self.push(InlineKind::FootnoteReference(label));
                 self.pos = end + 1;
@@ -436,10 +452,10 @@ impl Parser {
             Some('[') => {
                 let start = after + 1;
                 let mut end = start;
-                while end < self.chars.len() && self.chars[end] != ']' {
+                while end < self.chars.len() && !matches!(self.chars[end], ']' | '[') {
                     end += 1;
                 }
-                if end < self.chars.len() {
+                if self.chars.get(end) == Some(&']') {
                     let raw: String = self.chars[start..end].iter().collect();
                     let content = self.close(slot);
                     let label = if raw.is_empty() {
@@ -510,6 +526,8 @@ impl Parser {
         let next = self.peek(1);
         let has_after = self.pos + 2 < self.chars.len();
         let kind = match next {
+            Some('"') => Some(OpenKind::DoubleQuote),
+            Some('\'') => Some(OpenKind::SingleQuote),
             Some(ch) if has_after => match ch {
                 '_' | '*' | '^' | '~' => {
                     Delim::from_char(ch).map(|delim| OpenKind::Delim { delim, brace: true })
@@ -517,19 +535,25 @@ impl Parser {
                 '=' => Some(OpenKind::Highlight),
                 '+' => Some(OpenKind::Insert),
                 '-' => Some(OpenKind::Delete),
-                '"' => Some(OpenKind::DoubleQuote),
-                '\'' => Some(OpenKind::SingleQuote),
                 _ => None,
             },
             _ => None,
         };
         if let Some(kind) = kind {
-            self.open(kind);
+            let quote = matches!(kind, OpenKind::DoubleQuote | OpenKind::SingleQuote);
+            if quote || !self.attributes_at(self.pos + 2) {
+                self.open(kind);
+            } else {
+                self.push(InlineKind::Str(kind.literal()));
+            }
             self.pos += 2;
             return;
         }
         if let attr::Scan::Done(attr, end) = attr::scan(&self.chars, self.pos) {
-            self.pieces.push(Piece::Attr(attr));
+            // Attributes right after an opener have nothing to attach to.
+            if !matches!(self.pieces.last(), Some(Piece::Opener(_))) {
+                self.pieces.push(Piece::Attr(attr));
+            }
             self.pos = end;
             return;
         }
@@ -550,6 +574,14 @@ impl Parser {
                 self.pos += 2;
                 return;
             }
+            if let Some(slot) = self.find_opener(|kind| {
+                kind == OpenKind::Delim {
+                    delim,
+                    brace: false,
+                }
+            }) {
+                self.kill_from(slot);
+            }
         } else if let Some(slot) = self.find_opener(|kind| {
             kind == OpenKind::Delim {
                 delim,
@@ -564,7 +596,11 @@ impl Parser {
                 return;
             }
         }
-        if self.peek(1).is_some_and(|next| !next.is_whitespace()) {
+        if self
+            .peek(1)
+            .is_some_and(|next| !next.is_whitespace() && next != '}')
+            && !self.attributes_at(self.pos + 1)
+        {
             self.open(OpenKind::Delim {
                 delim,
                 brace: false,
@@ -606,8 +642,13 @@ impl Parser {
         while self.peek(run) == Some('-') {
             run += 1;
         }
-        if delete_open.is_some() && self.peek(run) == Some('}') {
+        if self.peek(run) == Some('}') {
             run -= 1;
+        }
+        if run == 0 {
+            self.push_str("-");
+            self.pos += 1;
+            return;
         }
         let text = if run == 1 {
             "-".to_owned()
@@ -717,10 +758,32 @@ fn resolve(pieces: Vec<Piece>) -> Vec<Inline> {
                         out.push(last);
                     }
                 }
+                merge_equal_attr_text(&mut out);
             }
         }
     }
     out
+}
+
+/// Adjacent text nodes carrying identical attributes are one node.
+fn merge_equal_attr_text(out: &mut Vec<Inline>) {
+    let [.., previous, last] = out.as_slice() else {
+        return;
+    };
+    if previous.attr != last.attr {
+        return;
+    }
+    if let (InlineKind::Str(_), InlineKind::Str(text)) = (&previous.kind, &last.kind) {
+        let text = text.clone();
+        out.pop();
+        if let Some(Inline {
+            kind: InlineKind::Str(existing),
+            ..
+        }) = out.last_mut()
+        {
+            existing.push_str(&text);
+        }
+    }
 }
 
 fn push_merged(out: &mut Vec<Inline>, node: Inline) {
@@ -769,8 +832,12 @@ fn collect_text(inlines: &[Inline], out: &mut String) {
             | InlineKind::Verbatim(text)
             | InlineKind::Math { text, .. }
             | InlineKind::UrlLink(text)
-            | InlineKind::EmailLink(text)
-            | InlineKind::FootnoteReference(text) => out.push_str(text),
+            | InlineKind::EmailLink(text) => out.push_str(text),
+            InlineKind::FootnoteReference(label) => {
+                out.push_str("[^");
+                out.push_str(label);
+                out.push(']');
+            }
             InlineKind::SoftBreak | InlineKind::HardBreak => out.push('\n'),
             InlineKind::NonBreakingSpace => out.push(' '),
             InlineKind::RawInline { .. } => {}
