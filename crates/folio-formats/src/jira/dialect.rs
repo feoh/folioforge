@@ -8,7 +8,7 @@
 
 /// Nesting limit for recursive constructs; deeper input is read as literal text
 /// so hostile documents cannot exhaust the stack.
-pub(super) const MAX_NESTING: usize = 64;
+pub(super) const MAX_NESTING: usize = 256;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum JiraBlock {
@@ -154,6 +154,9 @@ pub(super) struct Parser {
     pub(super) depth: usize,
     /// Memoized inline construct attempts keyed by position, construct and flags.
     pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, Flags, JiraInline)>>,
+    /// Positions of possible closing delimiters, built on first use per
+    /// delimiter, so openers without any later closer fail without scanning.
+    pub(super) closers: std::collections::HashMap<(String, bool), Vec<usize>>,
     /// End position of the last icon or bare URL, after which delimited
     /// markup may open even though the previous character is alphanumeric.
     pub(super) non_str_end: Option<usize>,
@@ -169,6 +172,7 @@ pub(super) fn parse_document(source: &str) -> Vec<JiraBlock> {
         depth: 0,
         memo: std::collections::HashMap::new(),
         non_str_end: None,
+        closers: std::collections::HashMap::new(),
     };
     let mut blocks = Vec::new();
     loop {
@@ -701,6 +705,9 @@ impl Parser {
     /// Inside a list item, blank lines are not skipped (they end the item), so
     /// only one newline may separate blocks there.
     fn blocks_until(&mut self, closing: &str) -> Option<Vec<JiraBlock>> {
+        if !self.closer_after(closing, self.pos, false) {
+            return None;
+        }
         let mut blocks = Vec::new();
         loop {
             if self.eat(closing) {

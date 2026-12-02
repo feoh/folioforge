@@ -137,6 +137,31 @@ impl Parser {
         result
     }
 
+    /// Whether `closing` occurs at or after `from`. With `flanking`, only
+    /// occurrences that could close delimited text count: not after
+    /// whitespace and not before an alphanumeric character.
+    pub(super) fn closer_after(&mut self, closing: &str, from: usize, flanking: bool) -> bool {
+        let chars = &self.chars;
+        let positions = self
+            .closers
+            .entry((closing.to_owned(), flanking))
+            .or_insert_with(|| {
+                let pattern: Vec<char> = closing.chars().collect();
+                (0..chars.len())
+                    .filter(|&at| {
+                        chars[at..].starts_with(&pattern)
+                            && (!flanking
+                                || (at > 0
+                                    && !matches!(chars[at - 1], ' ' | '\t' | '\n')
+                                    && !chars
+                                        .get(at + pattern.len())
+                                        .is_some_and(|c| c.is_alphanumeric())))
+                    })
+                    .collect()
+            });
+        positions.last().is_some_and(|&last| last >= from)
+    }
+
     /// Whether the previous character is alphanumeric text. Icons and bare
     /// URLs do not count: markup may start right after them.
     fn previous_is_alphanumeric(&self) -> bool {
@@ -224,7 +249,7 @@ impl Parser {
     }
 
     fn link(&mut self) -> Option<JiraInline> {
-        if self.flags.in_link || !self.eat_char('[') {
+        if self.flags.in_link || !self.eat_char('[') || !self.closer_after("]", self.pos, false) {
             return None;
         }
         self.with_flags(
@@ -415,6 +440,9 @@ impl Parser {
         let style = Style::from_delimiter(delimiter)?;
         self.pos += 3;
         let closing = format!("{{{delimiter}}}");
+        if !self.closer_after(&closing, self.pos, false) {
+            return None;
+        }
         let styled = self.with_flags(
             |flags| flags.no_newlines = true,
             |parser| {
@@ -447,6 +475,9 @@ impl Parser {
             return None;
         }
         if matches!(self.peek(), None | Some(' ' | '\t' | '\n')) {
+            return None;
+        }
+        if !self.closer_after(closing, self.pos + 1, true) {
             return None;
         }
         let closing_len = closing.chars().count();
@@ -507,7 +538,7 @@ impl Parser {
     }
 
     fn color_inline(&mut self) -> Option<JiraInline> {
-        if !self.eat("{color:") {
+        if !self.eat("{color:") || !self.closer_after("{color}", self.pos, false) {
             return None;
         }
         let name = self.color_name()?;
