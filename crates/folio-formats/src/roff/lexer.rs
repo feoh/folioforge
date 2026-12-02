@@ -12,6 +12,10 @@ use std::collections::HashMap;
 /// self-amplifying definitions fail instead of exhausting memory.
 const EXPANSION_BUDGET: usize = 1_000_000;
 
+/// Upper bound on strings reread from their text after a one-character
+/// escape (see [`Lexer::escape`]).
+const MAX_REREADS: usize = 10_000;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Font {
     pub bold: bool,
@@ -85,6 +89,7 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
         group_depth: 0,
         starts_mid_line: false,
         simple_escape_end: None,
+        rereads: 0,
         budget: EXPANSION_BUDGET,
     };
     let mut tokens = Vec::new();
@@ -124,6 +129,7 @@ struct Lexer {
     starts_mid_line: bool,
     /// Where the last one-character escape ended.
     simple_escape_end: Option<usize>,
+    rereads: usize,
     budget: usize,
 }
 
@@ -367,6 +373,7 @@ impl Lexer {
             group_depth: 0,
             starts_mid_line: !line_start,
             simple_escape_end: None,
+            rereads: self.rereads,
             budget: self.budget,
         };
         let mut tokens = Vec::new();
@@ -374,6 +381,7 @@ impl Lexer {
             lexer.token(&mut tokens)?;
         }
         self.budget = lexer.budget;
+        self.rereads = lexer.rereads;
         Ok(tokens)
     }
 
@@ -614,7 +622,9 @@ impl Lexer {
     /// Parse one escape starting at a backslash.
     ///
     /// As observed in the reference, a string interpolated directly after a
-    /// one-character escape (`\&\*S`, `\-\*S`) loses its font changes.
+    /// one-character escape (`\&\*S`, `\-\*S`) is reread from its plain
+    /// text: its font changes are lost and escapes spelled out with glyphs
+    /// such as `\[rs]` take effect.
     fn escape(&mut self) -> Result<Vec<Part>, LexError> {
         let start = self.pos;
         let after_simple = self.simple_escape_end == Some(start);
@@ -627,10 +637,18 @@ impl Lexer {
             );
         self.simple_escape_end = simple.then_some(self.pos);
         if after_simple && consumed.starts_with("\\*") {
-            return Ok(parts
-                .into_iter()
-                .filter(|part| !matches!(part, Part::Font(_)))
-                .collect());
+            let reread: Vec<char> = parts_text(&parts).chars().collect();
+            // A self-referencing reread never terminates in the reference;
+            // here it is bounded.
+            self.rereads += 1;
+            if self.rereads > MAX_REREADS {
+                return Err(self.error_at(start, "string reread limit exceeded"));
+            }
+            self.spend(reread.len().max(1))?;
+            self.chars.splice(start..self.pos, reread);
+            self.pos = start;
+            self.simple_escape_end = None;
+            return Ok(Vec::new());
         }
         Ok(parts)
     }

@@ -160,6 +160,9 @@ fn hostile_inputs_never_panic() {
     ];
     // A macro that doubles itself is bounded by the expansion budget.
     inputs.push(b".de A\n.A\n.A\n..\n.A\n".to_vec());
+    // A string reread after `\&` that names itself; the reference never
+    // terminates on this input.
+    inputs.push(b".ds A \\[rs]&\\[rs]*A\n\\&\\*A z\n".to_vec());
     for input in inputs {
         let result = std::panic::catch_unwind(|| read(&input));
         assert!(result.is_ok(), "panicked on {input:?}");
