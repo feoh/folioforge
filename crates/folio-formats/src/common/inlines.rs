@@ -679,8 +679,21 @@ fn bare_autolink(text: &str, before: Option<char>) -> Option<(String, String, us
     };
     let domain = domain_length(&text[prefix_len..])?;
     let mut end = prefix_len + domain;
+    // The path ends at whitespace, `<`, or a `]` with no `[` open.
+    let mut brackets = 0usize;
     end += text[end..]
-        .find(|ch: char| ch.is_whitespace() || ch == '<')
+        .find(|ch: char| match ch {
+            '[' => {
+                brackets += 1;
+                false
+            }
+            ']' if brackets > 0 => {
+                brackets -= 1;
+                false
+            }
+            ']' | '<' => true,
+            _ => ch.is_whitespace(),
+        })
         .unwrap_or(text.len() - end);
     let mut label = &text[..end];
     loop {
