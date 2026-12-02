@@ -800,9 +800,16 @@ fn run_case(
     )?;
     check_expected(case, &reference, "Pandoc")?;
     check_expected(case, &native, "Folioforge")?;
+    // A reader route always emits Pandoc JSON, even for a pair case whose
+    // `compare_as` describes the writer's output format.
+    let compare_as = if route == "reader" {
+        "json"
+    } else {
+        case.compare_as.as_str()
+    };
     if case.expected_exit == 0 {
         compare(
-            &case.compare_as,
+            compare_as,
             &reference.stdout,
             &native.stdout,
             scratch,
