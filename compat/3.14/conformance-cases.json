@@ -3883,6 +3883,18 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "mdoc-reader-library",
+      "reader": "mdoc",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/mdoc/reader/library.mdoc",
+      "json_document": "crates/folio-formats/tests/compat/mdoc/reader/library.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["mdoc-reader", "function-synopsis", "fo-fa-fc", "column-tables", "references", "standards", "multi-line-quotes", "font-blocks", "spacing-mode", "return-values", "library"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }

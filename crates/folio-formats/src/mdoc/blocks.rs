@@ -58,6 +58,7 @@ struct Pending {
     /// `Sm off` for the line being added and for the previous line.
     spacing_off: bool,
     previous_spacing_off: bool,
+    previous_text_line: bool,
 }
 
 /// A SYNOPSIS line block, started by `Nm`, `In`, `Fd`, `Vt` or `Ft`.
@@ -93,9 +94,12 @@ fn synopsis_kind(name: &str) -> Option<SynopsisKind> {
 impl Pending {
     fn add(&mut self, line: LineInlines) {
         let empty = line.inlines.is_empty();
-        let attached =
-            self.open_end || line.close_start || (self.spacing_off && self.previous_spacing_off);
+        let attached = self.open_end
+            || line.close_start
+            || (line.apostrophe_start && !self.previous_text_line)
+            || (self.spacing_off && self.previous_spacing_off);
         self.previous_spacing_off = self.spacing_off;
+        self.previous_text_line = line.text_line;
         let target = match self.synopsis.as_mut() {
             Some(synopsis) => synopsis.current(),
             None => self.para.get_or_insert_with(Inlines::new),
@@ -303,6 +307,7 @@ impl Parser {
                     }
                     pending.add(LineInlines {
                         inlines: text(&unescape(&raw)),
+                        text_line: true,
                         ..LineInlines::default()
                     });
                 }
@@ -475,7 +480,7 @@ impl Parser {
                 pending.add(LineInlines {
                     inlines: Inlines::one(markers::open(marker)),
                     open_end: true,
-                    close_start: false,
+                    ..LineInlines::default()
                 });
                 pending.regions += 1;
             }
@@ -483,8 +488,8 @@ impl Parser {
             "Ef" => {
                 pending.add(LineInlines {
                     inlines: Inlines::one(markers::close(Marker::Emphasis)),
-                    open_end: false,
                     close_start: true,
+                    ..LineInlines::default()
                 });
                 pending.regions -= 1;
             }

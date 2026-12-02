@@ -29,6 +29,10 @@ pub(super) struct LineInlines {
     pub(super) inlines: Inlines,
     pub(super) open_end: bool,
     pub(super) close_start: bool,
+    /// The line begins with `Ap`, which attaches to a preceding macro line
+    /// but not to a preceding text line.
+    pub(super) apostrophe_start: bool,
+    pub(super) text_line: bool,
 }
 
 #[derive(Debug, Default)]
@@ -36,7 +40,11 @@ struct Builder {
     out: Inlines,
     started: bool,
     nospace: bool,
+    /// The line begins with the closing half of a multi-line enclosure.
     close_start: bool,
+    /// The line ends with the opening half of a multi-line enclosure.
+    open_end: bool,
+    apostrophe_start: bool,
     fl_prefix: String,
     spacing_off: bool,
 }
@@ -52,6 +60,7 @@ impl Builder {
         self.out.append(item);
         self.started = true;
         self.nospace = false;
+        self.open_end = false;
     }
 
     fn open(&mut self, text: &str) {
@@ -60,26 +69,26 @@ impl Builder {
     }
 
     fn close(&mut self, text: &str) {
-        if !self.started {
-            self.close_start = true;
-        }
         self.out.push(Inline::Str(text.to_owned()));
         self.started = true;
         self.nospace = false;
+        self.open_end = false;
     }
 
-    fn open_marker(&mut self, marker: Marker) {
-        self.word(Inlines::one(markers::open(marker)));
+    fn open_part(&mut self, item: Inline) {
+        self.word(Inlines::one(item));
         self.nospace = true;
+        self.open_end = true;
     }
 
-    fn close_marker(&mut self, marker: Marker) {
+    fn close_part(&mut self, item: Inline) {
         if !self.started {
             self.close_start = true;
         }
-        self.out.push(markers::close(marker));
+        self.out.push(item);
         self.started = true;
         self.nospace = false;
+        self.open_end = false;
     }
 
     fn middle(&mut self, text: &str) {
@@ -388,6 +397,8 @@ struct Seq<'a> {
     /// Inside enclosures and headings an opening delimiter attaches only to
     /// literal words that are closed again; elsewhere it always attaches.
     enclosed: bool,
+    /// Trailing delimiters of a nested enclosure, for the enclosing one.
+    hoisted: Vec<String>,
 }
 
 impl<'a> Seq<'a> {
@@ -403,6 +414,7 @@ impl<'a> Seq<'a> {
             context,
             line,
             enclosed: false,
+            hoisted: Vec::new(),
         }
     }
 
@@ -421,7 +433,7 @@ impl<'a> Seq<'a> {
                     if self.pos >= self.tail {
                         break;
                     }
-                    self.plain_step();
+                    self.plain_step(self.tail);
                 }
             }
         }
@@ -429,7 +441,9 @@ impl<'a> Seq<'a> {
     }
 
     /// One item of literal text outside any semantic macro.
-    fn plain_step(&mut self) {
+    /// One literal-text item. Free text (not owned by a macro) stops at
+    /// `limit`, before trailing delimiters an enclosure hoists.
+    fn plain_step(&mut self, limit: usize) {
         match &self.toks[self.pos] {
             Tok::Lit(text) => {
                 self.b.word(Inlines::str(text.clone()));
@@ -454,7 +468,7 @@ impl<'a> Seq<'a> {
                     index += 1;
                 }
                 let closed = index > self.pos
-                    && index < self.tail
+                    && index < limit
                     && matches!(self.toks.get(index), Some(Tok::Close(_)));
                 if closed || !self.enclosed {
                     self.b.open(&opens);
@@ -463,6 +477,14 @@ impl<'a> Seq<'a> {
                 }
             }
             Tok::Macro(_) => {}
+        }
+    }
+
+    /// Literal words that belong to a macro (`No`, `Tn`, `Ox`, ...),
+    /// including their trailing delimiters.
+    fn owned_text(&mut self) {
+        while self.peek().is_some_and(|tok| !matches!(tok, Tok::Macro(_))) {
+            self.plain_step(self.toks.len());
         }
     }
 
@@ -501,14 +523,15 @@ impl<'a> Seq<'a> {
         }
         if let Some((opening, text)) = part_enclosure(name) {
             if opening {
-                self.b.open(text);
+                self.b.open_part(Inline::Str(text.to_owned()));
             } else {
-                self.b.close(text);
+                self.b.close_part(Inline::Str(text.to_owned()));
             }
             return Ok(());
         }
         if let Some((_, text)) = OS_NAMES.iter().find(|(macro_name, _)| *macro_name == name) {
             self.b.word(super::inlines::text(text));
+            self.owned_text();
             return Ok(());
         }
         match name {
@@ -526,21 +549,22 @@ impl<'a> Seq<'a> {
                 let item = Inlines::one(code("Ql", stringify(&inner.into_vec())));
                 self.finish_enclosure(item, tail);
             }
-            "No" | "Tn" | "Xo" | "Xc" | "Ta" => {}
-            "Do" => self.b.open_marker(Marker::DoubleQuote),
-            "Dc" => self.b.close_marker(Marker::DoubleQuote),
-            "So" => self.b.open_marker(Marker::SingleQuote),
-            "Sc" => self.b.close_marker(Marker::SingleQuote),
+            "No" | "Tn" => self.owned_text(),
+            "Xo" | "Xc" | "Ta" => {}
+            "Do" => self.b.open_part(markers::open(Marker::DoubleQuote)),
+            "Dc" => self.b.close_part(markers::close(Marker::DoubleQuote)),
+            "So" => self.b.open_part(markers::open(Marker::SingleQuote)),
+            "Sc" => self.b.close_part(markers::close(Marker::SingleQuote)),
             "Eo" => {
                 if let Some(tok) = self.peek() {
                     self.pos += 1;
-                    self.b.open(tok.text());
+                    self.b.open_part(Inline::Str(tok.text().to_owned()));
                 }
             }
             "Ec" => {
                 if let Some(tok) = self.peek() {
                     self.pos += 1;
-                    self.b.close(tok.text());
+                    self.b.close_part(Inline::Str(tok.text().to_owned()));
                 }
             }
             "St" => {
@@ -559,6 +583,7 @@ impl<'a> Seq<'a> {
             }
             "Ns" => self.b.nospace = true,
             "Ap" => {
+                self.b.apostrophe_start |= !self.b.started;
                 self.b.close("'");
                 self.b.nospace = true;
             }
@@ -653,6 +678,7 @@ impl<'a> Seq<'a> {
                 }
                 let name = version.unwrap_or_else(|| "AT&T UNIX".to_owned());
                 self.b.word(super::inlines::text(&name));
+                self.owned_text();
             }
             "Bx" => {
                 let lits = self.lits();
@@ -670,6 +696,7 @@ impl<'a> Seq<'a> {
                     }
                 }
                 self.b.word(Inlines::str(text));
+                self.owned_text();
             }
             // Callable macros without output consume the rest of the line.
             _ => self.pos = self.toks.len(),
@@ -781,8 +808,13 @@ impl<'a> Seq<'a> {
 
     fn finish_enclosure(&mut self, item: Inlines, tail: Vec<String>) {
         self.b.word(item);
-        for text in tail {
-            self.b.close(&text);
+        if self.enclosed {
+            // Trailing delimiters move out through every enclosure level.
+            self.hoisted.extend(tail);
+        } else {
+            for text in tail {
+                self.b.close(&text);
+            }
         }
     }
 
@@ -803,6 +835,8 @@ fn enclose<'a>(
         .take_while(|tok| matches!(tok, Tok::Open(_) | Tok::Middle(_)))
         .count();
     let (lead, body) = toks.split_at(lead_len);
+    // Trailing closing delimiters of free text are hoisted; a macro that
+    // owns its arguments keeps the delimiters that follow them.
     let tail_start = body.len()
         - body
             .iter()
@@ -812,10 +846,8 @@ fn enclose<'a>(
     let mut seq = Seq::new(body, tail_start, context, line);
     seq.enclosed = true;
     seq.run()?;
-    let tail = body[seq.pos..]
-        .iter()
-        .map(|tok| tok.text().to_owned())
-        .collect();
+    let mut tail = std::mem::take(&mut seq.hoisted);
+    tail.extend(body[seq.pos..].iter().map(|tok| tok.text().to_owned()));
     Ok((lead, seq.b.out, tail))
 }
 
@@ -828,8 +860,10 @@ pub(super) fn macro_line(
     let mut seq = Seq::new(toks, toks.len(), context, line);
     seq.run()?;
     Ok(LineInlines {
-        open_end: seq.b.nospace && seq.b.started,
+        open_end: seq.b.open_end,
         close_start: seq.b.close_start,
+        apostrophe_start: seq.b.apostrophe_start,
+        text_line: false,
         inlines: seq.b.out,
     })
 }

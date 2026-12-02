@@ -61,6 +61,7 @@ fn mdoc_fixtures_match_pinned_reference_json() {
         "punctuation",
         "displays",
         "recovery",
+        "library",
         "ordinary",
         "east-asian",
     ] {
