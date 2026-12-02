@@ -205,6 +205,25 @@ fn is_word_boundary(c: char) -> bool {
     MARKUP_CHARS.contains(c) || STRING_BREAKERS.contains(c)
 }
 
+/// Haskell's `isSpace`: ASCII whitespace, no-break space and category Zs.
+fn is_space(c: char) -> bool {
+    matches!(
+        c,
+        ' ' | '\t'..='\r'
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+    )
+}
+
+/// Pandoc's `trim`, which only strips ASCII space, tab and line endings.
+fn trim_ascii_space(text: &str) -> &str {
+    text.trim_matches([' ', '\t', '\n', '\r'])
+}
+
 fn is_space_char(c: char) -> bool {
     c == ' ' || c == '\t'
 }
@@ -351,7 +370,7 @@ fn reference_key(s: &[char], pos: usize, shared: &mut Shared) -> Option<usize> {
     }
     let mut at = pos + 1;
     let name_start = at;
-    while at < s.len() && s[at] != ']' && !s[at].is_whitespace() {
+    while at < s.len() && !matches!(s[at], ']' | ' ' | '\t' | '\n' | '\r') {
         at += 1;
     }
     if at == name_start || s.get(at) != Some(&']') {
@@ -372,7 +391,8 @@ fn reference_key(s: &[char], pos: usize, shared: &mut Shared) -> Option<usize> {
 }
 
 fn reference_key_name(name: &str) -> String {
-    name.split_whitespace()
+    name.split(is_space)
+        .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
@@ -696,7 +716,7 @@ impl<'a> Parser<'a> {
         content: impl Fn(&mut Self) -> Option<char>,
     ) -> Option<String> {
         self.attempt(|p| {
-            if !p.eat(start) || p.peek().is_some_and(char::is_whitespace) {
+            if !p.eat(start) || p.peek().is_some_and(is_space) {
                 return None;
             }
             let mut text = String::new();
@@ -1137,7 +1157,7 @@ impl<'a> Parser<'a> {
                         return None;
                     }
                     let raw = q.any_line()?;
-                    q.sub_parse(raw.trim(), |sub| sub.many_inlines())
+                    q.sub_parse(trim_ascii_space(&raw), |sub| sub.many_inlines())
                 })
                 .unwrap_or_default();
             let mut rows = Vec::new();
@@ -1209,7 +1229,7 @@ impl<'a> Parser<'a> {
                 }
             }
             let raw: String = p.s[start..p.pos].iter().collect();
-            let raw = raw.trim().to_owned();
+            let raw = trim_ascii_space(&raw).to_owned();
             let mut blocks = p
                 .sub_parse(&format!("{raw}\n\n"), |sub| sub.parse_blocks())
                 .ok()?;
@@ -1512,7 +1532,7 @@ impl<'a> Parser<'a> {
 
     fn code_at(&mut self) -> Option<Vec<Inline>> {
         self.attempt(|p| {
-            if p.peek() != Some('@') || p.peek_at(1).is_some_and(char::is_whitespace) {
+            if p.peek() != Some('@') || p.peek_at(1).is_some_and(is_space) {
                 return None;
             }
             let code = p.enclosed('@', '@', Self::any_char_prime)?;
@@ -1616,7 +1636,7 @@ impl<'a> Parser<'a> {
                     if p.border(border) {
                         if kind == MarkupKind::Span {
                             // A `%` span closes only before whitespace or the end.
-                            if p.peek().is_none_or(char::is_whitespace) {
+                            if p.peek().is_none_or(is_space) {
                                 break;
                             }
                         } else if p.peek().is_some_and(char::is_alphanumeric) {
@@ -1772,7 +1792,8 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// One or more non-space URL characters up to `stop`.
+    /// One or more URL characters (Pandoc's `nonspaceChar`: anything but
+    /// ASCII space, tab and line endings) up to `stop`.
     fn url_until(&mut self, stop: impl Fn(&mut Self) -> bool) -> Option<String> {
         let mut url = String::new();
         loop {
@@ -1783,8 +1804,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
             match self.peek() {
-                Some('[') | None => return None,
-                Some(c) if c.is_whitespace() => return None,
+                None | Some(' ' | '\t' | '\n' | '\r') => return None,
                 Some(c) => {
                     url.push(c);
                     self.pos += 1;
@@ -1798,9 +1818,9 @@ impl<'a> Parser<'a> {
     fn at_link_url_stop(&mut self) -> bool {
         match self.peek() {
             None => true,
-            Some(c) if c.is_whitespace() => true,
+            Some(c) if is_space(c) => true,
             Some('[' | ']') => true,
-            Some(c) if "!.,;:*".contains(c) => self.peek_at(1).is_none_or(char::is_whitespace),
+            Some(c) if "!.,;:*".contains(c) => self.peek_at(1).is_none_or(is_space),
             Some(_) => false,
         }
     }
@@ -1815,7 +1835,7 @@ impl<'a> Parser<'a> {
 
     fn image(&mut self) -> Option<Vec<Inline>> {
         self.attempt(|p| {
-            if !p.eat('!') || p.peek().is_some_and(char::is_whitespace) {
+            if !p.eat('!') || p.peek().is_some_and(is_space) {
                 return None;
             }
             let mut attr = p.attributes()?;
@@ -1929,7 +1949,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
             let start = p.pos;
-            while p.peek().is_some_and(|c| c != ';' && !c.is_whitespace()) {
+            while p.peek().is_some_and(|c| c != ';' && !is_space(c)) {
                 p.pos += 1;
             }
             if p.pos == start || !p.eat(';') {
@@ -1971,7 +1991,8 @@ impl<'a> Parser<'a> {
             return None;
         }
         let opened = self.attempt(|p| {
-            (p.quote_char('"') && !p.peek().is_some_and(char::is_whitespace)).then_some(())
+            (p.quote_char('"') && !p.peek().is_some_and(|c| matches!(c, ' ' | '\t' | '\n')))
+                .then_some(())
         });
         opened?;
         let quoted = self.memo_attempt(InlineParser::DoubleQuoted, |p| {
@@ -1998,7 +2019,8 @@ impl<'a> Parser<'a> {
             return None;
         }
         let opened = self.attempt(|p| {
-            (p.quote_char('\'') && !p.peek().is_some_and(char::is_whitespace)).then_some(())
+            (p.quote_char('\'') && !p.peek().is_some_and(|c| matches!(c, ' ' | '\t' | '\n')))
+                .then_some(())
         });
         opened?;
         let quoted = self.memo_attempt(InlineParser::SingleQuoted, |p| {
@@ -2113,7 +2135,12 @@ fn add_lang(attr: &mut Attr, lang: String) {
 
 /// `(class class #id)`: the last word names the identifier when it starts with `#`.
 fn set_class_id(attr: &mut Attr, text: String) {
-    let mut words: Vec<String> = text.split_whitespace().rev().map(str::to_owned).collect();
+    let mut words: Vec<String> = text
+        .split(is_space)
+        .filter(|word| !word.is_empty())
+        .rev()
+        .map(str::to_owned)
+        .collect();
     attr.identifier.clear();
     if let Some(identifier) = words.first().and_then(|word| word.strip_prefix('#')) {
         attr.identifier = identifier.to_owned();
@@ -2149,10 +2176,13 @@ fn pick_styles(properties: &[&str], style: &str) -> Vec<(String, String)> {
         if chars.get(at) == Some(&';') {
             at += 1;
         }
-        while at < chars.len() && chars[at].is_whitespace() {
+        while at < chars.len() && matches!(chars[at], ' ' | '\t' | '\n' | '\r') {
             at += 1;
         }
-        rules.push((property.trim().to_owned(), value.trim().to_owned()));
+        rules.push((
+            trim_ascii_space(&property).to_owned(),
+            trim_ascii_space(&value).to_owned(),
+        ));
     }
     if rules.is_empty() {
         return Vec::new();
@@ -2174,7 +2204,11 @@ fn pre_attr(tag: &HtmlTag) -> Attr {
             }
             "class" => {
                 if attr.classes.is_empty() {
-                    attr.classes = value.split_whitespace().map(str::to_owned).collect();
+                    attr.classes = value
+                        .split(is_space)
+                        .filter(|word| !word.is_empty())
+                        .map(str::to_owned)
+                        .collect();
                 }
             }
             _ => attr.key_values.push((key.clone(), value.clone())),
@@ -2325,7 +2359,7 @@ fn inline_identifier(inlines: &[Inline], extensions: TextileExtensions) -> Strin
     let identifier: String = if extensions.gfm_auto_identifiers {
         lower
             .chars()
-            .map(|c| if c.is_whitespace() { '-' } else { c })
+            .map(|c| if is_space(c) { '-' } else { c })
             .filter(|c| {
                 is_letter_or_number(*c) || *c == '-' || *c == '_' || is_mark_or_connector(*c)
             })
@@ -2333,11 +2367,13 @@ fn inline_identifier(inlines: &[Inline], extensions: TextileExtensions) -> Strin
     } else {
         let filtered: String = lower
             .chars()
-            .filter(|c| {
-                c.is_whitespace() || is_letter_or_number(*c) || matches!(c, '_' | '-' | '.')
-            })
+            .filter(|c| is_space(*c) || is_letter_or_number(*c) || matches!(c, '_' | '-' | '.'))
             .collect();
-        filtered.split_whitespace().collect::<Vec<_>>().join("-")
+        filtered
+            .split(is_space)
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join("-")
     };
     let identifier = if extensions.ascii_identifiers {
         identifier.chars().filter_map(super::ascii::fold).collect()

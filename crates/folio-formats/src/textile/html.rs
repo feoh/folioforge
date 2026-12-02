@@ -148,6 +148,11 @@ const BLOCK_OR_INLINE_TAGS: &[&str] = &[
     "object", "progress", "script", "source", "svg", "video",
 ];
 
+/// HTML's ASCII whitespace: space, tab, line feed, form feed, carriage return.
+fn is_html_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\u{c}' | '\r')
+}
+
 fn is_name_start(c: char) -> bool {
     c.is_alphabetic()
 }
@@ -213,7 +218,7 @@ pub(super) fn scan(s: &[char], pos: usize) -> Option<HtmlTag> {
     }
     let name: String = s[name_start..at].iter().collect::<String>().to_lowercase();
     if closing {
-        while at < s.len() && s[at].is_whitespace() {
+        while at < s.len() && is_html_space(s[at]) {
             at += 1;
         }
         if s.get(at) != Some(&'>') {
@@ -229,7 +234,7 @@ pub(super) fn scan(s: &[char], pos: usize) -> Option<HtmlTag> {
     let mut attrs = Vec::new();
     loop {
         let before_space = at;
-        while at < s.len() && s[at].is_whitespace() {
+        while at < s.len() && is_html_space(s[at]) {
             at += 1;
         }
         match s.get(at) {
@@ -243,7 +248,7 @@ pub(super) fn scan(s: &[char], pos: usize) -> Option<HtmlTag> {
             Some(_) => {}
         }
         let attr_start = at;
-        while at < s.len() && !s[at].is_whitespace() && !matches!(s[at], '=' | '>' | '/') {
+        while at < s.len() && !is_html_space(s[at]) && !matches!(s[at], '=' | '>' | '/') {
             at += 1;
         }
         let attr_name: String = s[attr_start..at].iter().collect();
@@ -253,12 +258,12 @@ pub(super) fn scan(s: &[char], pos: usize) -> Option<HtmlTag> {
         }
         let mut value = String::new();
         let mut probe = at;
-        while probe < s.len() && s[probe].is_whitespace() {
+        while probe < s.len() && is_html_space(s[probe]) {
             probe += 1;
         }
         if s.get(probe) == Some(&'=') {
             at = probe + 1;
-            while at < s.len() && s[at].is_whitespace() {
+            while at < s.len() && is_html_space(s[at]) {
                 at += 1;
             }
             match s.get(at) {
@@ -276,7 +281,7 @@ pub(super) fn scan(s: &[char], pos: usize) -> Option<HtmlTag> {
                 }
                 Some(_) => {
                     let value_start = at;
-                    while at < s.len() && !s[at].is_whitespace() && s[at] != '>' {
+                    while at < s.len() && !is_html_space(s[at]) && s[at] != '>' {
                         at += 1;
                     }
                     value = s[value_start..at].iter().collect();
