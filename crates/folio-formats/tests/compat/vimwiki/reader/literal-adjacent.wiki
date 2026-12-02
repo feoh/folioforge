@@ -1,0 +1,4 @@
+before[[Inline Page]]after and *[[Bold Page]]* and _[[Emph Page]]_.
+`code`[[Code Neighbour]] then [[Star Neighbour]]*literal star*.
+*bold*[[Glued Bold]] and [[Glued Link]]_emph_ and *not bold*text.
+Unbalanced [[Half]link]] stays text; ~~[[Struck]]~~ is struck.

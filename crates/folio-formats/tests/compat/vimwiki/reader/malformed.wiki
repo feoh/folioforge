@@ -1,0 +1,8 @@
+= Heading with mismatched close ==
+An [[unterminated link that never closes
+and a {{image that never closes either
+| half | table
+| row |missing||
+{{{python
+this preformatted block is never closed
+*unclosed bold and _unclosed emph

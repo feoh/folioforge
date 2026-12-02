@@ -1,0 +1,38 @@
+%title Home Server Maintenance
+%date 2024-05-02
+%% Personal notes; last reviewed after the spring upgrade.
+
+= Home Server Maintenance =
+
+Running notes for the little server in the hall closet. See also
+[[Network Inventory]] and the [[Backups#Offsite|offsite backup page]].
+
+== Weekly routine ==
+* [X] Check disk health with `smartctl`
+* [X] Rotate logs
+* [o] Review failed logins :security:
+  * [X] SSH
+  * [ ] Web dashboard
+* [ ] Update the [[Runbook]]
+
+== Upgrade log ==
+| Date       | Component | Result   |
+|------------|-----------|----------|
+| 2024-03-02 | kernel    | *ok*     |
+| 2024-04-11 | database  | rolled back |
+
+Database upgrade notes:
+{{{sql
+SELECT count(*) FROM jobs WHERE state = 'stuck';
+}}}
+
+== Glossary ==
+NAS:: the network attached storage box
+UPS:: the battery unit under the desk
+
+TODO: replace the fan before summer. Vendor page:
+https://example.com/parts/fan-120mm and support at help@example.com.
+
+Power draw is roughly $P = V I$ watts.
+----
+Last reviewed by _me_; ~~nobody else~~ yet.

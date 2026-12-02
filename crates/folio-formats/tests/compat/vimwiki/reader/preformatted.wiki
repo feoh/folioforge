@@ -1,0 +1,17 @@
+{{{
+plain preformatted
+  keeps indentation
+}}}
+{{{python class="numbered" id="snippet" data-start="3"
+def greet(name):
+	return "hi " + name
+}}}
+  {{{sh
+  echo indented fence
+    }}}  
+{{{
+
+leading blank line kept
+}}}
+{{{
+}}}

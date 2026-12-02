@@ -1,0 +1,14 @@
+%title Nested Combination
+= Release Checklist =
+* [X] Draft notes in [[Release Notes#Draft]]
+  * [O] Review with [[team/Reviewers|the reviewers]]
+    {{{sh
+    make release
+    }}}
+    then tag the build
+  * [ ] Publish to [[local:dist/index.html]]
+* [.] Announce
+  1. [X] Mailing list
+  2. [ ] Blog post on [[https://example.org/blog|the blog]]
+== Release Checklist ==
+    Quoted reminder with a [[Style Guide]] link.
