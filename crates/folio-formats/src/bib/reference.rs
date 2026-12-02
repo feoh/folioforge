@@ -241,7 +241,9 @@ impl<'a> Entry<'a> {
 
     /// A field read as LaTeX; its paragraphs are concatenated.
     fn field(&self, name: &str) -> Option<Vec<Inline>> {
-        self.raw(name).map(|raw| latex::paragraphs(raw).concat())
+        self.raw(name)
+            .and_then(latex::paragraphs)
+            .map(|paragraphs| paragraphs.concat())
     }
 
     fn title(&self, name: &str) -> Option<Vec<Inline>> {
@@ -255,7 +257,7 @@ impl<'a> Entry<'a> {
 
     /// A one-paragraph field split at ` and `.
     fn literal_list(&self, name: &str) -> Option<Vec<Vec<Inline>>> {
-        let mut paragraphs = latex::paragraphs(self.raw(name)?);
+        let mut paragraphs = latex::paragraphs(self.raw(name)?)?;
         if paragraphs.len() != 1 {
             return None;
         }
@@ -409,7 +411,7 @@ impl<'a> Entry<'a> {
     }
 
     fn names(&self, field: &str, options: &Options) -> Option<MetaValue> {
-        let mut paragraphs = latex::paragraphs(self.raw(field)?.trim());
+        let mut paragraphs = latex::paragraphs(self.raw(field)?.trim())?;
         if paragraphs.len() != 1 {
             return None;
         }

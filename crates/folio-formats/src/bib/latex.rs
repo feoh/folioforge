@@ -17,14 +17,16 @@ use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
 const NBSP: &str = "\u{a0}";
 
 /// Read a field into paragraphs of inlines. Paragraphs are trimmed, empty
-/// ones are dropped, and soft breaks become spaces.
-pub(super) fn paragraphs(text: &str) -> Vec<Vec<Inline>> {
+/// ones are dropped, and soft breaks become spaces. `None` means the field
+/// does not parse (unclosed math), and the reference then ignores it.
+pub(super) fn paragraphs(text: &str) -> Option<Vec<Vec<Inline>>> {
     let chars: Vec<char> = text.chars().collect();
     let mut parser = Parser {
         chars: &chars,
         pos: 0,
         depth: 0,
         missing_close: Vec::new(),
+        failed: false,
     };
     let mut paragraphs = Vec::new();
     let mut current = Inlines::default();
@@ -37,8 +39,11 @@ pub(super) fn paragraphs(text: &str) -> Vec<Vec<Inline>> {
         if !inlines.is_empty() {
             paragraphs.push(inlines);
         }
+        if parser.failed {
+            return None;
+        }
         if stop == Stop::End {
-            return paragraphs;
+            return Some(paragraphs);
         }
     }
 }
@@ -205,6 +210,8 @@ struct Parser<'a> {
     /// Closing delimiters already known to be missing from a position on,
     /// so that repeated unclosed math does not rescan the field.
     missing_close: Vec<(&'static str, usize)>,
+    /// Set when the field cannot be parsed; parsing stops at once.
+    failed: bool,
 }
 
 fn is_ordinary(c: char) -> bool {
@@ -421,21 +428,27 @@ impl Parser<'_> {
         None
     }
 
+    /// `$$…$$` display math, else `$…$` inline math (so an unclosed `$$`
+    /// is empty inline math); an unclosed `$` fails the field.
     fn dollar_math(&mut self, out: &mut Inlines) {
-        let start = self.pos;
-        let (delimiter, kind) = if self.starts_with("$$") {
-            ("$$", MathType::DisplayMath)
-        } else {
-            ("$", MathType::InlineMath)
-        };
-        self.pos += delimiter.len();
-        match self.raw_until(delimiter) {
-            Some(math) => out.push(Inline::Math(kind, math.trim().to_owned())),
-            None => {
-                self.pos = start + 1;
-                out.push(Inline::Str("$".into()));
+        if self.starts_with("$$") {
+            self.pos += 2;
+            match self.raw_until("$$") {
+                Some(math) => out.push(Inline::Math(MathType::DisplayMath, math.trim().to_owned())),
+                None => out.push(Inline::Math(MathType::InlineMath, String::new())),
             }
+            return;
         }
+        self.pos += 1;
+        match self.raw_until("$") {
+            Some(math) => out.push(Inline::Math(MathType::InlineMath, math.trim().to_owned())),
+            None => self.fail(),
+        }
+    }
+
+    fn fail(&mut self) {
+        self.failed = true;
+        self.pos = self.chars.len();
     }
 
     /// One command argument: a group's contents, one command, one word, or
@@ -620,6 +633,14 @@ impl Parser<'_> {
                 ));
             }
             "newline" => out.push(Inline::LineBreak),
+            "ensuremath" => {
+                let math = self.braced_text();
+                out.push(Inline::Math(MathType::InlineMath, math));
+            }
+            "nolinkurl" => {
+                let url = self.braced_text();
+                out.push(Inline::Code(Attr::empty(), url));
+            }
             _ => {
                 while self.raw_group('[', ']').is_some() {}
                 while self.raw_group('{', '}').is_some() {}
@@ -657,10 +678,7 @@ impl Parser<'_> {
                 };
                 match self.raw_until(close) {
                     Some(math) => out.push(Inline::Math(kind, math.trim().to_owned())),
-                    None => out.push(Inline::RawInline(
-                        "latex".into(),
-                        self.chars[start..self.pos].iter().collect(),
-                    )),
+                    None => self.fail(),
                 }
             }
             _ => out.push(Inline::RawInline(
@@ -793,7 +811,7 @@ mod tests {
     use super::*;
 
     fn read(text: &str) -> Vec<Inline> {
-        paragraphs(text).concat()
+        paragraphs(text).unwrap().concat()
     }
 
     fn s(text: &str) -> Inline {
@@ -830,7 +848,8 @@ mod tests {
 
     #[test]
     fn paragraphs_split_on_blank_lines_and_par() {
-        assert_eq!(paragraphs("a\n\nb \\par c").len(), 3);
+        assert_eq!(paragraphs("a\n\nb \\par c").unwrap().len(), 3);
+        assert_eq!(paragraphs("cost 5$ only"), None);
     }
 
     #[test]
