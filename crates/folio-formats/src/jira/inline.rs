@@ -123,14 +123,17 @@ impl Parser {
             self.non_str_end == Some(self.pos),
         );
         if let Some(cached) = self.memo.get(&key) {
-            return cached.clone().map(|(end, inline)| {
+            return cached.clone().map(|(end, flags, inline)| {
                 self.pos = end;
+                self.flags = flags;
                 inline
             });
         }
         let result = self.nested(parse);
-        self.memo
-            .insert(key, result.clone().map(|inline| (self.pos, inline)));
+        self.memo.insert(
+            key,
+            result.clone().map(|inline| (self.pos, self.flags, inline)),
+        );
         result
     }
 
@@ -297,8 +300,14 @@ impl Parser {
         if !self.eat_char('~') {
             return None;
         }
-        let user = self.target_text(|c| !c.is_control() && !matches!(c, '|' | ']'))?;
-        Some((LinkKind::User, user))
+        let start = self.pos;
+        while self
+            .peek()
+            .is_some_and(|c| !c.is_control() && !matches!(c, '|' | ']'))
+        {
+            self.pos += 1;
+        }
+        Some((LinkKind::User, self.chars[start..self.pos].iter().collect()))
     }
 
     fn anchor_target(&mut self) -> Option<(LinkKind, String)> {
@@ -387,7 +396,15 @@ impl Parser {
         let delimiter = self.peek()?;
         let style = Style::from_delimiter(delimiter)?;
         let content = self.enclosed(&delimiter.to_string(), true)?;
+        self.end_single_line_markup();
         Some(JiraInline::Styled(style, content))
+    }
+
+    /// Like the reference parser, completing styled text clears the
+    /// single-line restriction rather than restoring the enclosing value, so
+    /// text after nested styling inside styled text may span lines.
+    fn end_single_line_markup(&mut self) {
+        self.flags.no_newlines = false;
     }
 
     fn forced_styled(&mut self) -> Option<JiraInline> {
@@ -398,7 +415,7 @@ impl Parser {
         let style = Style::from_delimiter(delimiter)?;
         self.pos += 3;
         let closing = format!("{{{delimiter}}}");
-        self.with_flags(
+        let styled = self.with_flags(
             |flags| flags.no_newlines = true,
             |parser| {
                 let mut content = Vec::new();
@@ -407,7 +424,9 @@ impl Parser {
                 }
                 Some(JiraInline::Styled(style, content))
             },
-        )
+        )?;
+        self.end_single_line_markup();
+        Some(styled)
     }
 
     fn monospaced(&mut self) -> Option<JiraInline> {

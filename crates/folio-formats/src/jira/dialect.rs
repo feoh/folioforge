@@ -153,7 +153,7 @@ pub(super) struct Parser {
     pub(super) flags: Flags,
     pub(super) depth: usize,
     /// Memoized inline construct attempts keyed by position, construct and flags.
-    pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, JiraInline)>>,
+    pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, Flags, JiraInline)>>,
     /// End position of the last icon or bare URL, after which delimited
     /// markup may open even though the previous character is alphanumeric.
     pub(super) non_str_end: Option<usize>,
@@ -297,8 +297,9 @@ impl Parser {
         matches!(self.chars.get(index), None | Some('\n'))
     }
 
+    /// Skip at most one line ending, including whitespace before it.
     fn skip_one_newline(&mut self) {
-        self.eat_char('\n');
+        self.blank_line();
     }
 
     pub(super) fn with_flags<T>(
@@ -624,9 +625,15 @@ impl Parser {
             let blocks = self.with_flags(
                 |flags| flags.in_table = true,
                 |parser| {
-                    parser.skip_whitespace();
                     let mut blocks = Vec::new();
-                    while let Some(block) = parser.cell_block() {
+                    // Each block in a cell may be indented, except that inside a
+                    // list item only the first block's indentation is skipped.
+                    while let Some(block) = {
+                        if blocks.is_empty() || !parser.flags.in_list {
+                            parser.skip_whitespace();
+                        }
+                        parser.cell_block()
+                    } {
                         // A list in a cell keeps the newline that ended its
                         // last item, so the row continues on the next line.
                         if matches!(block, JiraBlock::List(..)) {
