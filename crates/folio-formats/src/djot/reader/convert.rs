@@ -97,9 +97,11 @@ impl<'a> Converter<'a> {
                 let marker = if done { "[X]" } else { "[ ]" };
                 match blocks.first_mut() {
                     Some(pandoc::Block::Para(inlines)) => {
-                        let mut prefixed = vec![pandoc::Inline::Str(marker.to_owned())];
-                        push_all(&mut prefixed, vec![pandoc::Inline::Space]);
-                        push_all(&mut prefixed, std::mem::take(inlines));
+                        let mut prefixed = vec![
+                            pandoc::Inline::Str(marker.to_owned()),
+                            pandoc::Inline::Space,
+                        ];
+                        prefixed.append(inlines);
                         *inlines = prefixed;
                     }
                     _ => blocks.insert(
