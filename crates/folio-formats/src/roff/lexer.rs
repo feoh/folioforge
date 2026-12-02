@@ -827,13 +827,18 @@ impl Lexer {
     }
 
     fn font_escape(&mut self) -> Option<Vec<Part>> {
-        // A string interpolated as the font name is expanded in place first.
-        if self.starts_with("\\*") {
-            let start = self.pos;
-            self.pos += 2;
+        // A string interpolated as (or inside) the font name is expanded in
+        // place first: `\f\*[S]`, `\f(\*(S`, `\f[\*(S]`.
+        let offset = usize::from(matches!(self.peek(), Some('(' | '[')));
+        if self.chars.get(self.pos + offset) == Some(&'\\')
+            && self.chars.get(self.pos + offset + 1) == Some(&'*')
+        {
+            let opener = self.pos;
+            let start = self.pos + offset;
+            self.pos = start + 2;
             let replacement: Vec<char> = parts_text(&self.string_reference()?).chars().collect();
             self.chars.splice(start..self.pos, replacement);
-            self.pos = start;
+            self.pos = opener;
         }
         let name = match self.escape_arg() {
             Some(name) => name,

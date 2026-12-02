@@ -797,8 +797,11 @@ fn ordered_marker(text: &str) -> Option<ListAttributes> {
         style,
         delimiter,
     };
+    // As observed in the reference, a period marker may also follow an
+    // opening parenthesis: `(1.1)` is a decimal list with a period.
     for (open, close, delimiter) in [
         (false, '.', ListNumberDelimiter::Period),
+        (true, '.', ListNumberDelimiter::Period),
         (false, ')', ListNumberDelimiter::OneParen),
         (true, ')', ListNumberDelimiter::TwoParens),
     ] {
