@@ -6,14 +6,13 @@ use super::blocks::{
     AlertKind, BlockTree, CodeFence, Kind, ListKind, MAX_BLOCK_DEPTH, parse_blocks,
 };
 use super::inlines::{InlineContext, MAX_INLINE_DEPTH, parse_inlines};
-use super::scan::unescape;
+use super::scan::{LinkRefDefinition, normalize_label, unescape};
 use super::yaml::{self, Yaml};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
-    ListNumberDelimiter, ListNumberStyle, MathType, MetaValue, Row, Table, TableBody, TableFoot,
-    TableHead,
+    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes, MathType,
+    MetaValue, Row, Table, TableBody, TableFoot, TableHead,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::{BTreeMap, HashMap};
@@ -61,9 +60,11 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "bracketed_spans",
     "definition_lists",
     "emoji",
+    "fancy_lists",
     "fenced_divs",
     "footnotes",
     "gfm_auto_identifiers",
+    "implicit_header_references",
     "pipe_tables",
     "raw_attribute",
     "raw_html",
@@ -85,9 +86,11 @@ pub(super) struct Extensions {
     pub bracketed_spans: bool,
     pub definition_lists: bool,
     pub emoji: bool,
+    pub fancy_lists: bool,
     pub fenced_divs: bool,
     pub footnotes: bool,
     pub gfm_auto_identifiers: bool,
+    pub implicit_header_references: bool,
     pub pipe_tables: bool,
     pub raw_attribute: bool,
     pub smart: bool,
@@ -108,11 +111,13 @@ impl Extensions {
             "bracketed_spans" => &mut self.bracketed_spans,
             "definition_lists" => &mut self.definition_lists,
             "fenced_divs" => &mut self.fenced_divs,
+            "fancy_lists" => &mut self.fancy_lists,
             "raw_attribute" => &mut self.raw_attribute,
             "autolink_bare_uris" => &mut self.autolink_bare_uris,
             "emoji" => &mut self.emoji,
             "footnotes" => &mut self.footnotes,
             "gfm_auto_identifiers" => &mut self.gfm_auto_identifiers,
+            "implicit_header_references" => &mut self.implicit_header_references,
             "pipe_tables" => &mut self.pipe_tables,
             "smart" => &mut self.smart,
             "strikeout" => &mut self.strikeout,
@@ -337,16 +342,84 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
     if tree.depth_exceeded {
         return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));
     }
+    let mut blocks = convert_tree(&tree, extensions, &tree.references)?;
+    if !extensions.implicit_header_references {
+        return Ok(blocks);
+    }
+    // Headings act as link reference definitions targeting their identifiers; explicit
+    // definitions and earlier headings win. Inline parsing reruns with the additions.
+    let mut labels = Vec::new();
+    collect_heading_labels(&tree, BlockTree::ROOT, extensions, &mut labels);
+    let mut identifiers = Vec::new();
+    visit_headers(&mut blocks, &mut |attr, _| {
+        identifiers.push(attr.identifier.clone())
+    });
+    if labels.len() != identifiers.len() {
+        return Ok(blocks);
+    }
+    let mut references = tree.references.clone();
+    let mut added = false;
+    for (label, identifier) in labels.into_iter().zip(identifiers) {
+        let key = normalize_label(&label);
+        if identifier.is_empty() || key.is_empty() || references.contains_key(&key) {
+            continue;
+        }
+        references.insert(
+            key,
+            LinkRefDefinition {
+                label,
+                url: format!("#{identifier}"),
+                title: String::new(),
+            },
+        );
+        added = true;
+    }
+    if added {
+        convert_tree(&tree, extensions, &references)
+    } else {
+        Ok(blocks)
+    }
+}
+
+/// Raw heading texts in document order, matching the headers `visit_headers` sees.
+fn collect_heading_labels(
+    tree: &BlockTree,
+    node: usize,
+    extensions: &Extensions,
+    labels: &mut Vec<String>,
+) {
+    for &child in &tree.nodes[node].children {
+        match &tree.nodes[child].kind {
+            Kind::Heading(_) => {
+                let content = &tree.nodes[child].content;
+                let label = if extensions.attributes {
+                    split_trailing_attributes(content).0
+                } else {
+                    content
+                };
+                labels.push(label.to_owned());
+            }
+            Kind::FootnoteDefinition(_) => {}
+            _ => collect_heading_labels(tree, child, extensions, labels),
+        }
+    }
+}
+
+fn convert_tree(
+    tree: &BlockTree,
+    extensions: &Extensions,
+    references: &HashMap<String, LinkRefDefinition>,
+) -> Result<Vec<Block>, String> {
     let no_footnotes = HashMap::new();
     let mut footnotes = HashMap::new();
     let footnote_context = InlineContext {
         ext: extensions,
-        references: &tree.references,
+        references,
         footnotes: &no_footnotes,
         depth_exceeded: std::cell::Cell::new(false),
     };
     let footnote_converter = Converter {
-        tree: &tree,
+        tree,
         ctx: footnote_context,
         attribute_ids: Default::default(),
     };
@@ -359,10 +432,10 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
         }
     }
     let converter = Converter {
-        tree: &tree,
+        tree,
         ctx: InlineContext {
             ext: extensions,
-            references: &tree.references,
+            references,
             footnotes: &footnotes,
             depth_exceeded: std::cell::Cell::new(false),
         },
@@ -529,15 +602,11 @@ impl Converter<'_> {
                     .collect();
                 match data.kind {
                     ListKind::Bullet(_) => Block::BulletList(items),
-                    ListKind::Ordered(delimiter) => Block::OrderedList(
+                    ListKind::Ordered(style, delimiter) => Block::OrderedList(
                         ListAttributes {
                             start: i64::try_from(data.start).unwrap_or(i64::MAX),
-                            style: ListNumberStyle::Decimal,
-                            delimiter: if delimiter == b')' {
-                                ListNumberDelimiter::OneParen
-                            } else {
-                                ListNumberDelimiter::Period
-                            },
+                            style,
+                            delimiter,
                         },
                         items,
                     ),

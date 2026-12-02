@@ -6,7 +6,7 @@
 use super::Extensions;
 use super::attributes::{append_attributes, parse_attributes};
 use super::scan::{LinkRefDefinition, normalize_label, parse_link_reference_definition};
-use folio_core::model::{Alignment, Attr};
+use folio_core::model::{Alignment, Attr, ListNumberDelimiter, ListNumberStyle};
 use std::collections::HashMap;
 
 const TAB_STOP: usize = 4;
@@ -17,7 +17,7 @@ pub(super) const MAX_BLOCK_DEPTH: usize = 512;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ListKind {
     Bullet(u8),
-    Ordered(u8),
+    Ordered(ListNumberStyle, ListNumberDelimiter),
 }
 
 #[derive(Clone, Debug)]
@@ -630,9 +630,15 @@ impl Parser<'_> {
                 || matches!(self.nodes[*container].kind, Kind::List(_)))
                 && self.indent < CODE_INDENT)
                 .then(|| {
+                    let current = match &self.nodes[*container].kind {
+                        Kind::List(data) => Some(data.kind),
+                        _ => None,
+                    };
                     list_marker(
                         &rest_from_nonspace,
                         matches!(self.nodes[*container].kind, Kind::Paragraph),
+                        self.ext.fancy_lists,
+                        current,
                     )
                 })
                 .flatten()
@@ -1085,32 +1091,42 @@ fn thematic_break(rest: &[u8]) -> bool {
     count >= 3
 }
 
-/// Returns the list data and the marker width in bytes.
-fn list_marker(rest: &[u8], interrupts_paragraph: bool) -> Option<(ListData, usize)> {
+/// Returns the list data and the marker width in bytes. `current` is the list being
+/// continued, which decides whether an ambiguous letter such as `i` is roman.
+fn list_marker(
+    rest: &[u8],
+    interrupts_paragraph: bool,
+    fancy: bool,
+    current: Option<ListKind>,
+) -> Option<(ListData, usize)> {
     let first = *rest.first()?;
     let (kind, start, width) = if matches!(first, b'*' | b'+' | b'-') {
         (ListKind::Bullet(first), 1, 1)
     } else {
-        let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
-        if !(1..=9).contains(&digits) {
-            return None;
-        }
-        let delimiter = *rest.get(digits)?;
-        if !matches!(delimiter, b'.' | b')') {
-            return None;
-        }
-        let start = std::str::from_utf8(&rest[..digits]).ok()?.parse().ok()?;
-        (ListKind::Ordered(delimiter), start, digits + 1)
+        let (style, delimiter, start, width) = ordered_marker(rest, fancy, current)?;
+        (ListKind::Ordered(style, delimiter), start, width)
     };
     let after = rest.get(width).copied();
     if !matches!(after, None | Some(b' ' | b'\t')) {
+        return None;
+    }
+    // An uppercase letter or numeral with a period needs two spaces (or a tab), so
+    // initials such as `B. Smith` stay text.
+    if let ListKind::Ordered(
+        ListNumberStyle::UpperAlpha | ListNumberStyle::UpperRoman,
+        ListNumberDelimiter::Period,
+    ) = kind
+        && !(after == Some(b'\t') || rest.get(width..width + 2) == Some(b"  "))
+    {
         return None;
     }
     if interrupts_paragraph {
         let blank_item = rest[width..]
             .iter()
             .all(|byte| matches!(byte, b' ' | b'\t'));
-        if blank_item || (matches!(kind, ListKind::Ordered(_)) && start != 1) {
+        let ordered_interrupts =
+            matches!(kind, ListKind::Ordered(ListNumberStyle::Decimal, _)) && start == 1;
+        if blank_item || (matches!(kind, ListKind::Ordered(..)) && !ordered_interrupts) {
             return None;
         }
     }
@@ -1125,6 +1141,101 @@ fn list_marker(rest: &[u8], interrupts_paragraph: bool) -> Option<(ListData, usi
         },
         width,
     ))
+}
+
+/// Decimal markers, plus letters and roman numerals with `.`, `)` or `(…)` when
+/// `fancy_lists` is on. Returns style, delimiter, start number and width.
+fn ordered_marker(
+    rest: &[u8],
+    fancy: bool,
+    current: Option<ListKind>,
+) -> Option<(ListNumberStyle, ListNumberDelimiter, u64, usize)> {
+    let open_paren = fancy && rest.first() == Some(&b'(');
+    let body = &rest[usize::from(open_paren)..];
+    let digits = body.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    let letters = body
+        .iter()
+        .take_while(|byte| byte.is_ascii_alphabetic())
+        .count();
+    let length = digits.max(letters);
+    let delimiter = match (open_paren, body.get(length)?) {
+        (true, b')') => ListNumberDelimiter::TwoParens,
+        (false, b'.') => ListNumberDelimiter::Period,
+        (false, b')') => ListNumberDelimiter::OneParen,
+        _ => return None,
+    };
+    let width = usize::from(open_paren) + length + 1;
+    if digits > 0 {
+        if digits > 9 {
+            return None;
+        }
+        let start = std::str::from_utf8(&body[..digits]).ok()?.parse().ok()?;
+        return Some((ListNumberStyle::Decimal, delimiter, start, width));
+    }
+    if !fancy || letters == 0 {
+        return None;
+    }
+    let marker = std::str::from_utf8(&body[..letters]).ok()?;
+    let upper = marker.bytes().all(|byte| byte.is_ascii_uppercase());
+    if !upper && !marker.bytes().all(|byte| byte.is_ascii_lowercase()) {
+        return None;
+    }
+    let (alpha_style, roman_style) = if upper {
+        (ListNumberStyle::UpperAlpha, ListNumberStyle::UpperRoman)
+    } else {
+        (ListNumberStyle::LowerAlpha, ListNumberStyle::LowerRoman)
+    };
+    let alpha =
+        (letters == 1).then(|| u64::from(marker.to_ascii_lowercase().as_bytes()[0] - b'a' + 1));
+    let roman = roman_value(&marker.to_ascii_lowercase());
+    let continuing =
+        |style| matches!(current, Some(ListKind::Ordered(existing, _)) if existing == style);
+    let (style, start) = match (alpha, roman) {
+        (Some(alpha), _) if continuing(alpha_style) => (alpha_style, alpha),
+        (_, Some(roman)) if continuing(roman_style) => (roman_style, roman),
+        (Some(_), Some(roman)) if marker.eq_ignore_ascii_case("i") => (roman_style, roman),
+        (Some(alpha), _) => (alpha_style, alpha),
+        (None, Some(roman)) => (roman_style, roman),
+        (None, None) => return None,
+    };
+    Some((style, delimiter, start, width))
+}
+
+/// Lenient roman numerals as Pandoc reads them (`iiii` is 4, `mmmm` is 4000).
+fn roman_value(text: &str) -> Option<u64> {
+    let mut rest = text;
+    let mut total = 0;
+    let thousands = rest.bytes().take_while(|byte| *byte == b'm').count();
+    total += 1000 * thousands as u64;
+    rest = &rest[thousands..];
+    for (one, five, ten, unit) in [
+        ("c", "d", "m", 100),
+        ("x", "l", "c", 10),
+        ("i", "v", "x", 1),
+    ] {
+        let nine = format!("{one}{ten}");
+        let four = format!("{one}{five}");
+        if let Some(after) = rest.strip_prefix(nine.as_str()) {
+            total += 9 * unit;
+            rest = after;
+        } else if let Some(after) = rest.strip_prefix(four.as_str()) {
+            total += 4 * unit;
+            rest = after;
+        } else {
+            if let Some(after) = rest.strip_prefix(five) {
+                total += 5 * unit;
+                rest = after;
+            }
+            let ones = rest
+                .bytes()
+                .take_while(|byte| byte == &one.as_bytes()[0])
+                .count()
+                .min(4);
+            total += ones as u64 * unit;
+            rest = &rest[ones..];
+        }
+    }
+    (rest.is_empty() && total > 0).then_some(total)
 }
 
 fn task_marker(rest: &[u8]) -> Option<bool> {
