@@ -4,6 +4,7 @@
 //! requests (`.de`, `.ds`, constant `.if`/`.ie`/`.el` conditions). It never
 //! opens included files (`.so`), runs programs, or evaluates other troff
 //! requests; unknown requests are skipped like the reference reader does.
+mod compose;
 mod glyphs;
 mod inlines;
 mod lexer;

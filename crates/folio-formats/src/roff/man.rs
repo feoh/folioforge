@@ -353,7 +353,11 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                 }
                 Token::Text(parts) => {
-                    lines.push(parts_text(parts));
+                    // Lines holding only font changes add nothing.
+                    let line = parts_text(parts);
+                    if !line.is_empty() {
+                        lines.push(line);
+                    }
                     self.pos += 1;
                 }
                 Token::Control { name, .. } => {
@@ -567,6 +571,7 @@ impl<'a> Parser<'a> {
         }
         let start = self.pos;
         self.pos += 1;
+        self.skip_empty_lines();
         let Some(term) = self.inline() else {
             self.pos = start;
             return None;

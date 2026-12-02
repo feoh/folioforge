@@ -4,7 +4,7 @@
 //! `.if`/`.ie`/`.el` conditions) and inline escapes. It never opens files,
 //! runs programs, or evaluates arbitrary troff requests: everything else
 //! becomes a [`Token::Control`] for the man macro parser to interpret or skip.
-use super::glyphs;
+use super::{compose, glyphs};
 use std::collections::HashMap;
 
 /// Upper bound on token parts produced by macro and string expansion, so
@@ -225,18 +225,10 @@ impl Lexer {
             }
         }
         self.finish_line();
-        // A line without any text (only font changes or zero-width escapes)
-        // produces no text line at all.
-        let has_text = parts.iter().any(|part| match part {
-            Part::Str(text) => !text.is_empty(),
-            Part::MacroArg(_) => true,
-            Part::Font(_) => false,
-        });
-        if has_text {
-            let first = parts
-                .iter()
-                .position(|part| !matches!(part, Part::Str(text) if text.is_empty()))
-                .unwrap_or(0);
+        let first = parts
+            .iter()
+            .position(|part| !matches!(part, Part::Str(text) if text.is_empty()));
+        if let Some(first) = first {
             parts.drain(..first);
             out.push(Token::Text(parts));
         }
@@ -367,6 +359,9 @@ impl Lexer {
         let test = if name == "el" {
             self.last_expression.map(|value| !value)
         } else {
+            if self.peek() == Some('\n') {
+                return Err(self.error_at(self.pos, "unexpected '\\n'"));
+            }
             self.expression()
         };
         self.skip_spaces();
@@ -548,7 +543,7 @@ impl Lexer {
             |lexer: &Lexer| lexer.error_at(escape_pos, format!("unexpected {:?}", character));
         if matches!(character, '(' | '[') {
             let name = self.escape_arg().ok_or_else(|| unexpected(self))?;
-            return Ok(vec![Part::Str(resolve_glyph(&name).to_string())]);
+            return Ok(vec![Part::Str(resolve_glyph(&name))]);
         }
         self.pos += 1;
         let text = |value: &str| Ok(vec![Part::Str(value.to_owned())]);
@@ -584,7 +579,7 @@ impl Lexer {
             }
             'C' => {
                 let name = self.quote_arg().ok_or_else(|| unexpected(self))?;
-                Ok(vec![Part::Str(resolve_glyph(&name).to_string())])
+                Ok(vec![Part::Str(resolve_glyph(&name))])
             }
             'E' if self.copy_mode => Ok(Vec::new()),
             'E' | 'e' | '\\' => text("\\"),
@@ -804,15 +799,31 @@ fn expand_macro(body: &[Token], args: &[Arg]) -> Vec<Token> {
         .collect()
 }
 
-fn resolve_glyph(name: &str) -> char {
+fn resolve_glyph(name: &str) -> String {
     let spaced = name.replace("_u", " u");
     let mut words = spaced.split_whitespace();
-    match (words.next(), words.next()) {
-        (Some(word), None) => glyphs::lookup(word)
-            .or_else(|| unicode_glyph(word))
-            .unwrap_or('\u{FFFD}'),
-        // Composed glyphs (`\[e aa]`) are not supported.
-        _ => '\u{FFFD}',
+    let Some(first) = words.next() else {
+        return "\u{FFFD}".into();
+    };
+    let accents: Vec<&str> = words.collect();
+    if accents.is_empty() {
+        return glyphs::lookup(first)
+            .or_else(|| unicode_glyph(first))
+            .unwrap_or('\u{FFFD}')
+            .to_string();
+    }
+    // A composite glyph: a base followed by accent names, normalized to NFC.
+    let mut single = first.chars();
+    let base = glyphs::lookup(first)
+        .or_else(|| unicode_glyph(first))
+        .or_else(|| single.next().filter(|_| single.next().is_none()));
+    let marks: Option<Vec<char>> = accents
+        .iter()
+        .map(|accent| compose::accent(accent).or_else(|| unicode_glyph(accent)))
+        .collect();
+    match (base, marks) {
+        (Some(base), Some(marks)) => compose::nfc(base, &marks),
+        _ => "\u{FFFD}".into(),
     }
 }
 

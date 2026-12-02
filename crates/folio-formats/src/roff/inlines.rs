@@ -18,7 +18,7 @@ fn append(mut left: Vec<Inline>, right: Vec<Inline>) -> Vec<Inline> {
         (Inline::Space, Inline::Space) => left.push(Inline::Space),
         (Inline::Space | Inline::SoftBreak, Inline::SoftBreak)
         | (Inline::SoftBreak, Inline::Space) => left.push(Inline::SoftBreak),
-        (Inline::Space | Inline::SoftBreak | Inline::LineBreak, Inline::LineBreak)
+        (Inline::Space | Inline::SoftBreak, Inline::LineBreak)
         | (Inline::LineBreak, Inline::Space | Inline::SoftBreak) => left.push(Inline::LineBreak),
         (Inline::Str(mut a), Inline::Str(b)) => {
             a.push_str(&b);

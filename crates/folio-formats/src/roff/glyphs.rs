@@ -3,7 +3,9 @@
 //! The names are groff special-character names (see groff_char(7)); each
 //! entry's code point is the value the pinned Pandoc 3.14 man reader produces
 //! for `\[name]`, recorded by probing the reference with every two-character
-//! printable ASCII name and every glyph name in groff's `devutf8` font.
+//! printable ASCII name, every three-character name over letters, digits and
+//! common symbols, and every glyph name listed in groff's fonts and
+//! groff_char(7).
 //! Unlisted names decode to U+FFFD, as in the reference.
 
 /// Sorted by name (byte order) for binary search.
@@ -192,6 +194,21 @@ pub(super) const GLYPHS: &[(&str, char)] = &[
     ("bb", '\u{00A6}'),
     ("bq", '\u{201A}'),
     ("br", '\u{2502}'),
+    ("braceex", '\u{23AA}'),
+    ("braceleftbt", '\u{23A9}'),
+    ("braceleftex", '\u{23AA}'),
+    ("braceleftmid", '\u{23A8}'),
+    ("bracelefttp", '\u{23A7}'),
+    ("bracerightbt", '\u{23AD}'),
+    ("bracerightex", '\u{23AA}'),
+    ("bracerightmid", '\u{23AC}'),
+    ("bracerighttp", '\u{23AB}'),
+    ("bracketleftbt", '\u{23A3}'),
+    ("bracketleftex", '\u{23A2}'),
+    ("bracketlefttp", '\u{23A1}'),
+    ("bracketrightbt", '\u{23A6}'),
+    ("bracketrightex", '\u{23A5}'),
+    ("bracketrighttp", '\u{23A4}'),
     ("bu", '\u{00B7}'),
     ("bv", '\u{23AA}'),
     ("c*", '\u{2297}'),
@@ -199,6 +216,7 @@ pub(super) const GLYPHS: &[(&str, char)] = &[
     ("ca", '\u{2229}'),
     ("ci", '\u{25CB}'),
     ("co", '\u{00A9}'),
+    ("coproduct", '\u{2210}'),
     ("cq", '\u{2019}'),
     ("ct", '\u{00A2}'),
     ("cu", '\u{222A}'),
@@ -226,11 +244,13 @@ pub(super) const GLYPHS: &[(&str, char)] = &[
     ("gr", '\u{2207}'),
     ("hA", '\u{21D4}'),
     ("ha", '^'),
+    ("hbar", '\u{210F}'),
     ("ho", '\u{02DB}'),
     ("hy", '\u{2010}'),
     ("ib", '\u{2286}'),
     ("if", '\u{221E}'),
     ("ij", '\u{0133}'),
+    ("integral", '\u{222B}'),
     ("ip", '\u{2287}'),
     ("is", '\u{222B}'),
     ("lA", '\u{21D0}'),
@@ -260,10 +280,17 @@ pub(super) const GLYPHS: &[(&str, char)] = &[
     ("oe", '\u{0153}'),
     ("oq", '\u{2018}'),
     ("or", '|'),
+    ("parenleftbt", '\u{239D}'),
+    ("parenleftex", '\u{239C}'),
+    ("parenlefttp", '\u{239B}'),
+    ("parenrightbt", '\u{23A0}'),
+    ("parenrightex", '\u{239F}'),
+    ("parenrighttp", '\u{239E}'),
     ("pc", '\u{00B7}'),
     ("pd", '\u{2202}'),
     ("pl", '+'),
     ("pp", '\u{22A5}'),
+    ("product", '\u{220F}'),
     ("ps", '\u{00B6}'),
     ("pt", '\u{221D}'),
     ("r!", '\u{00A1}'),
@@ -290,13 +317,19 @@ pub(super) const GLYPHS: &[(&str, char)] = &[
     ("sl", '/'),
     ("sp", '\u{2283}'),
     ("sq", '\u{25A1}'),
+    ("sqrt", '\u{221A}'),
     ("sr", '\u{221A}'),
     ("ss", '\u{00DF}'),
     ("st", '\u{220B}'),
+    ("sum", '\u{2211}'),
+    ("t+-", '\u{00B1}'),
+    ("tdi", '\u{00F7}'),
     ("te", '\u{2203}'),
     ("tf", '\u{2234}'),
     ("ti", '~'),
     ("tm", '\u{2122}'),
+    ("tmu", '\u{00D7}'),
+    ("tno", '\u{00AC}'),
     ("ts", '\u{03C2}'),
     ("uA", '\u{21D1}'),
     ("ua", '\u{2191}'),
@@ -324,4 +357,17 @@ pub(super) fn lookup(name: &str) -> Option<char> {
         .binary_search_by(|(candidate, _)| (*candidate).cmp(name))
         .ok()
         .map(|index| GLYPHS[index].1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_is_sorted_and_unique_for_binary_search() {
+        assert!(GLYPHS.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        assert_eq!(lookup("em"), Some('\u{2014}'));
+        assert_eq!(lookup("tmu"), Some('\u{00D7}'));
+        assert_eq!(lookup("nosuch"), None);
+    }
 }
