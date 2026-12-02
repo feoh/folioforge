@@ -1,0 +1,104 @@
+.\" Independently authored for Folioforge; CC0-1.0.
+.\" A fictional utility, written in the style of a BSD manual page.
+.Dd $Mdocdate: March 14 2026 $
+.Dt SPOOLCHK 8
+.Os
+.Sh NAME
+.Nm spoolchk
+.Nd verify and repair a print spool directory
+.Sh SYNOPSIS
+.Nm spoolchk
+.Op Fl nqv
+.Op Fl d Ar directory
+.Op Fl m Ar mode
+.Ar queue ...
+.Nm spoolchk
+.Fl V
+.Sh DESCRIPTION
+The
+.Nm
+utility walks each named
+.Ar queue
+below the spool directory and checks that every control file has a
+matching data file.
+Orphaned files are reported, and with
+.Fl m Cm repair
+they are moved aside rather than deleted.
+.Pp
+The options are as follows:
+.Bl -tag -width Ds
+.It Fl d Ar directory
+Use
+.Ar directory
+as the spool root instead of
+.Pa /var/spool/output .
+.It Fl m Ar mode
+Select what happens to orphaned files.
+The
+.Ar mode
+is one of:
+.Bl -tag -width "repair"
+.It Cm report
+Print one line per orphan and exit
+.Pq the default .
+.It Cm repair
+Move orphans to a
+.Pa lost+found
+subdirectory.
+.El
+.It Fl n
+Do not change anything; implies
+.Fl v .
+.It Fl q
+Quiet mode: only errors are printed.
+.It Fl V
+Print the version number and exit.
+.It Fl v
+Verbose mode.
+Each control file is listed as it is checked.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width SPOOLROOT
+.It Ev SPOOLROOT
+If set, overrides the default spool root; the
+.Fl d
+option takes precedence.
+.El
+.Sh FILES
+.Bl -tag -width "/var/spool/output" -compact
+.It Pa /var/spool/output
+default spool root
+.It Pa /etc/printcap
+queue definitions
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Check two queues and report what would be repaired:
+.Bd -literal -offset indent
+# spoolchk -n -m repair lp1 lp2
+.Ed
+.Pp
+Quietly check the default queue:
+.Dl $ spoolchk \-q lp
+.Sh DIAGNOSTICS
+.Bl -bullet
+.It
+.Dq orphan control file
+means a
+.Sq cf
+file exists without its
+.Sq df
+partner.
+.It
+.Dq unreadable queue
+is reported when the directory cannot be opened; see
+.Xr chmod 1 .
+.El
+.Sh SEE ALSO
+.Xr lpd 8 ,
+.Xr printcap 5
+.Sh AUTHORS
+.An Ada Quill Aq Mt ada@example.org
+.Sh BUGS
+Queues on remote hosts are not checked \(em only local spools are.

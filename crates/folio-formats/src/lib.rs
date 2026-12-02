@@ -29,6 +29,7 @@ pub mod markdown;
 mod markdown_inline;
 pub mod markua;
 pub mod md;
+pub mod mdoc;
 pub mod mediawiki;
 pub mod ms;
 pub mod muse;

@@ -1,0 +1,46 @@
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl c Ar file , Fl \-config Ns = Ns Ar file
+Read settings from
+.Ar file .
+.It Xo
+.Fl m
+.Ar mode
+.Xc
+Choose a mode:
+.Bl -tag -width "strict" -compact
+.It Cm strict
+Reject unknown keys.
+.It Cm lenient Pq default
+Ignore unknown keys.
+The keys are listed:
+.Bl -bullet -compact
+.It
+.Dq name
+.It
+.Sq colour
+and
+.Ql shade
+.El
+.El
+.Pp
+Modes may be combined.
+.It Fl q
+.It Fl v
+Be verbose; repeat for more:
+.Bl -enum -offset indent
+.It
+warnings
+.It
+notices
+.Bl -dash
+.It
+nested dash item
+.El
+.El
+.It Ev LAMP_HOME
+The state directory.
+
+A second paragraph in the item.
+.El
+After the list.

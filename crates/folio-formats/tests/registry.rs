@@ -25,6 +25,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "markdown_mmd",
             "markdown_phpextra",
             "markdown_strict",
+            "mdoc",
             "mediawiki",
             "native",
             "pod",
