@@ -34,9 +34,25 @@ impl fmt::Display for ParseError {
         writeln!(f, "Error at (line {}, column {}):", self.line, self.column)?;
         match self.unexpected {
             None => write!(f, "unexpected end of input"),
-            Some('\n') => write!(f, "unexpected '\\n'"),
-            Some(c) => write!(f, "unexpected '{c}'"),
+            Some(c) => write!(f, "unexpected '{}'", haskell_char(c)),
         }
+    }
+}
+
+/// A character as Haskell's `show` writes it between quotes.
+fn haskell_char(c: char) -> String {
+    const CONTROL: [&str; 32] = [
+        "NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "a", "b", "t", "n", "v", "f", "r", "SO",
+        "SI", "DLE", "DC1", "DC2", "DC3", "DC4", "NAK", "SYN", "ETB", "CAN", "EM", "SUB", "ESC",
+        "FS", "GS", "RS", "US",
+    ];
+    match c {
+        '\\' => "\\\\".into(),
+        '\'' => "\\'".into(),
+        ' '..='~' => c.to_string(),
+        '\u{7f}' => "\\DEL".into(),
+        c if (c as u32) < 32 => format!("\\{}", CONTROL[c as usize]),
+        c => format!("\\{}", c as u32),
     }
 }
 
@@ -67,6 +83,10 @@ struct Parser {
 
 fn is_name_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '+')
+}
+
+fn is_key_char(c: char) -> bool {
+    !c.is_whitespace() && !"\"#%,<>\\^{|}~".contains(c)
 }
 
 fn resolve_alias(name: String) -> String {
@@ -201,10 +221,7 @@ impl Parser {
         self.expect('{')?;
         self.spaces();
         let start = self.pos;
-        while self
-            .peek()
-            .is_some_and(|c| !c.is_whitespace() && c != ',' && c != '}')
-        {
+        while self.peek().is_some_and(is_key_char) {
             self.pos += 1;
         }
         if self.pos == start {
@@ -247,12 +264,19 @@ impl Parser {
             .to_lowercase())
     }
 
-    /// `name = piece # piece …`, followed by optional spaces.
+    /// `name = piece # piece …`, followed by optional spaces. The value may
+    /// be empty (`name = ,`), but `#` must be followed by a piece.
     fn field(&mut self) -> Step<(String, String)> {
         let name = resolve_alias(self.name()?);
         self.spaces();
         self.expect('=')?;
         self.spaces();
+        let starts_piece = self
+            .peek()
+            .is_some_and(|c| c == '{' || c == '"' || is_name_char(c));
+        if !starts_piece {
+            return Ok((name, String::new()));
+        }
         let mut value = self.piece()?;
         loop {
             let before = self.pos;

@@ -74,7 +74,10 @@ fn read_bytes(source: &[u8], profile: Profile) -> Result<Document, FormatError> 
 /// Parse a bibliography into a document whose metadata holds `references`.
 fn read(source: &str, profile: Profile) -> Result<Document, FormatError> {
     let mut source = normalize_source(source);
-    // The reference parses its input with a trailing newline appended.
+    // The reference ends its input with a newline and then appends another.
+    if !source.ends_with('\n') {
+        source.push('\n');
+    }
     source.push('\n');
     let items = parse::parse(&source)
         .map_err(|error| FormatError::new(format_name(profile), error.to_string()))?;

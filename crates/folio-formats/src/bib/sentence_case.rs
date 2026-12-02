@@ -132,6 +132,10 @@ fn transform(inlines: &mut [Inline], state: &mut State) {
             // A line break never starts a new sentence.
             Inline::LineBreak => *state = State::AfterWordEnd,
             Inline::Span(attr, children) if is_nocase(attr) => {
+                // Inside a word the span stays protected but loses `nocase`.
+                if *state == State::AfterWordChar {
+                    *attr = Attr::empty();
+                }
                 advance(&super::latex::stringify(children), state)
             }
             Inline::SmallCaps(children) => advance(&super::latex::stringify(children), state),

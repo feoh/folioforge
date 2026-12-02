@@ -148,6 +148,24 @@ fn meld(left: Vec<Inline>, right: Vec<Inline>) -> Vec<Inline> {
     joined.0
 }
 
+/// Wrap the trimmed inlines, keeping a leading and trailing space outside.
+fn extract_spaces(wrap: fn(Vec<Inline>) -> Inline, inlines: Vec<Inline>) -> Vec<Inline> {
+    let is_space = |inline: Option<&Inline>| match inline {
+        Some(Inline::Space) => Some(Inline::Space),
+        Some(Inline::SoftBreak) => Some(Inline::SoftBreak),
+        _ => None,
+    };
+    let left = is_space(inlines.first());
+    let right = is_space(inlines.last());
+    let mut wrapped = Inlines::default();
+    wrapped.append(left.into_iter().collect());
+    wrapped.push(wrap(trim(inlines)));
+    if let Some(right) = right {
+        wrapped.push(right);
+    }
+    wrapped.0
+}
+
 fn trim(mut inlines: Vec<Inline>) -> Vec<Inline> {
     let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
     while inlines.last().is_some_and(is_space) {
@@ -278,6 +296,8 @@ impl Parser<'_> {
                     self.pos += 1;
                     return Stop::Brace;
                 }
+                // A closing brace ends an open quote without closing it.
+                Context::DoubleQuote | Context::SingleQuote if c == '}' => return Stop::End,
                 Context::DoubleQuote if self.starts_with("''") => return Stop::Quote,
                 Context::SingleQuote
                     if c == '\'' && !self.peek_at(1).is_some_and(char::is_alphabetic) =>
@@ -327,15 +347,15 @@ impl Parser<'_> {
             '{' => {
                 self.pos += 1;
                 let mut group = Inlines::default();
-                self.inlines(&mut group, Context::Group);
+                if self.inlines(&mut group, Context::Group) != Stop::Brace {
+                    self.fail();
+                }
                 if !group.0.is_empty() {
                     out.push(Inline::Span(Attr::empty(), group.0));
                 }
             }
-            '}' => {
-                self.pos += 1;
-                out.push(Inline::Str("}".into()));
-            }
+            // An unbalanced closing brace (a comment hid its opener).
+            '}' => self.fail(),
             '$' => self.dollar_math(out),
             '~' => {
                 self.pos += 1;
@@ -466,10 +486,12 @@ impl Parser<'_> {
     fn token_within(&mut self) -> Vec<Inline> {
         let mut out = Inlines::default();
         match self.peek() {
-            None | Some(' ' | '\t' | '\n') => {}
+            None | Some(' ' | '\t' | '\n' | '}') => {}
             Some('{') => {
                 self.pos += 1;
-                self.inlines(&mut out, Context::Group);
+                if self.inlines(&mut out, Context::Group) != Stop::Brace {
+                    self.fail();
+                }
             }
             Some('\\') => self.command(&mut out),
             Some(c) if c.is_alphanumeric() => {
@@ -508,7 +530,11 @@ impl Parser<'_> {
                 }
             }
         }
-        self.pos = start;
+        if open == '{' {
+            self.fail();
+        } else {
+            self.pos = start;
+        }
         None
     }
 
@@ -579,7 +605,16 @@ impl Parser<'_> {
         };
         if let Some(wrap) = wrap {
             let argument = self.token();
-            out.push(wrap(argument));
+            // Font commands move edge spaces outside the formatted text.
+            let spaces_outside = !matches!(
+                name.as_str(),
+                "underline" | "enquote" | "mkbibquote" | "mkbibemph" | "mkbibitalic" | "mkbibbold"
+            );
+            if spaces_outside {
+                out.append(extract_spaces(wrap, argument));
+            } else {
+                out.push(wrap(argument));
+            }
             return;
         }
         match name.as_str() {
