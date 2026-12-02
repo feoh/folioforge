@@ -14,6 +14,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "creole",
             "csv",
             "gfm",
+            "haddock",
             "json",
             "markdown",
             "markdown_github",
@@ -92,7 +93,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("biblatex").is_err());
     assert!(registry.writer("man").is_ok());
     assert!(registry.writer("haddock").is_ok());
-    assert!(registry.reader("haddock").is_err());
+    assert!(registry.reader("haddock").is_ok());
     assert!(registry.writer("t2t").is_ok());
     assert!(registry.reader("t2t").is_err());
     assert!(registry.writer("ms").is_ok());

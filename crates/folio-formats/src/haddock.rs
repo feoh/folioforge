@@ -1,7 +1,11 @@
-//! Native writer for Haddock documentation syntax.
+//! Native writer for Haddock documentation syntax, plus the [`reader`].
 //!
 //! Haddock links, emphasis and bird-track examples have local escaping rules;
 //! unsupported raw blocks are omitted rather than emitted as source markup.
+
+mod reader;
+
+pub use reader::HaddockReader;
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, QuoteType};
