@@ -1,7 +1,12 @@
-//! Native writer for Djot, the lightweight document syntax.
+//! Native writer for Djot, the lightweight document syntax, plus the
+//! [`reader`].
 //!
 //! The implementation is intentionally typed: model constructors are handled
 //! directly and unsupported structures follow Pandoc's text-oriented fallback.
+mod reader;
+
+pub use reader::DjotReader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Attr, Block, Document, Inline, ListAttributes, MathType, QuoteType, Target,

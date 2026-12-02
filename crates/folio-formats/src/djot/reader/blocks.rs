@@ -1,0 +1,1134 @@
+//! Djot block parsing: a line-by-line container parser in the style of the
+//! reference library.
+//!
+//! Each line is first matched against the open containers (block quotes need
+//! their `>`, list items and footnotes need indentation beyond their marker,
+//! a div ends at a long enough closing fence). Paragraphs and headings are
+//! never interrupted by another block start; a paragraph also continues
+//! lazily when the containers around it do not match. Reference and
+//! footnote definitions are collected separately, and headings get their
+//! identifiers when they close, in document order.
+use super::ast::{Alignment, Block, BlockKind, Cell, ListKind, OrderedDelim, OrderedStyle};
+use super::attr::{self, Attr};
+use super::inlines;
+use std::collections::{HashMap, HashSet};
+
+/// Everything the block parser produces.
+pub(super) struct Parsed {
+    pub(super) blocks: Vec<Block>,
+    pub(super) references: HashMap<String, (String, Attr)>,
+    pub(super) auto_references: HashMap<String, String>,
+    pub(super) footnotes: HashMap<String, Vec<Block>>,
+}
+
+pub(super) fn parse(text: &str) -> Parsed {
+    let lines: Vec<Vec<char>> = text
+        .split('\n')
+        .map(|line| line.chars().collect())
+        .collect();
+    let mut parser = BlockParser {
+        lines,
+        stack: vec![Open::new(Kind::Document, Attr::default())],
+        pending_attr: Attr::default(),
+        blank_after_attr: false,
+        references: HashMap::new(),
+        auto_references: HashMap::new(),
+        footnotes: HashMap::new(),
+        used_ids: HashSet::new(),
+    };
+    let mut index = 0;
+    while index < parser.lines.len() {
+        index = parser.process_line(index);
+    }
+    parser.close_to(1);
+    let document = parser
+        .stack
+        .pop()
+        .map(|open| open.children)
+        .unwrap_or_default();
+    Parsed {
+        blocks: sectionize(document),
+        references: parser.references,
+        auto_references: parser.auto_references,
+        footnotes: parser.footnotes,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Marker {
+    Bullet(char),
+    Task(char, bool),
+    Definition,
+    Ordered {
+        delim: OrderedDelim,
+        styles: Vec<OrderedStyle>,
+        text: String,
+    },
+}
+
+impl Marker {
+    fn continues(&self, list: &ListState) -> bool {
+        match (self, &list.marker) {
+            (Marker::Bullet(a), Marker::Bullet(b)) => a == b,
+            (Marker::Task(a, _), Marker::Task(b, _)) => a == b,
+            (Marker::Definition, Marker::Definition) => true,
+            (
+                Marker::Ordered { delim, styles, .. },
+                Marker::Ordered {
+                    delim: list_delim, ..
+                },
+            ) => delim == list_delim && list.styles.iter().any(|style| styles.contains(style)),
+            _ => false,
+        }
+    }
+}
+
+struct ListState {
+    /// The first item's marker.
+    marker: Marker,
+    /// Ordered styles still consistent with every item so far.
+    styles: Vec<OrderedStyle>,
+    items: Vec<Item>,
+    /// A blank line was seen while this was the innermost open list.
+    pending_blank: bool,
+    loose: bool,
+}
+
+struct Item {
+    blocks: Vec<Block>,
+    checked: bool,
+}
+
+struct TableState {
+    rows: Vec<Vec<Cell>>,
+    alignments: Vec<Alignment>,
+}
+
+enum Kind {
+    Document,
+    BlockQuote,
+    List(ListState),
+    ListItem {
+        column: usize,
+        checked: bool,
+    },
+    Footnote {
+        label: String,
+        column: usize,
+    },
+    Div {
+        fence: usize,
+    },
+    Para(Vec<String>),
+    Heading {
+        level: usize,
+        lines: Vec<String>,
+    },
+    Code {
+        fence: usize,
+        column: usize,
+        info: String,
+        text: String,
+    },
+    Table(TableState),
+    Caption(Vec<String>),
+    Reference {
+        label: String,
+        column: usize,
+        url: String,
+    },
+}
+
+struct Open {
+    kind: Kind,
+    attr: Attr,
+    children: Vec<Block>,
+}
+
+impl Open {
+    fn new(kind: Kind, attr: Attr) -> Self {
+        Self {
+            kind,
+            attr,
+            children: Vec::new(),
+        }
+    }
+}
+
+struct BlockParser {
+    lines: Vec<Vec<char>>,
+    stack: Vec<Open>,
+    pending_attr: Attr,
+    blank_after_attr: bool,
+    references: HashMap<String, (String, Attr)>,
+    auto_references: HashMap<String, String>,
+    footnotes: HashMap<String, Vec<Block>>,
+    used_ids: HashSet<String>,
+}
+
+fn skip_spaces(line: &[char], mut pos: usize) -> usize {
+    while pos < line.len() && line[pos] == ' ' {
+        pos += 1;
+    }
+    pos
+}
+
+fn is_blank(line: &[char], pos: usize) -> bool {
+    line[pos.min(line.len())..]
+        .iter()
+        .all(|ch| ch.is_whitespace())
+}
+
+fn rest(line: &[char], pos: usize) -> String {
+    line[pos.min(line.len())..].iter().collect()
+}
+
+fn trimmed(line: &[char], pos: usize) -> String {
+    rest(line, pos).trim().to_owned()
+}
+
+fn count(line: &[char], pos: usize, ch: char) -> usize {
+    line[pos.min(line.len())..]
+        .iter()
+        .take_while(|&&c| c == ch)
+        .count()
+}
+
+/// `>` followed by a space or the end of the line; returns the content position.
+fn block_quote_marker(line: &[char], pos: usize) -> Option<usize> {
+    let pos = skip_spaces(line, pos);
+    if line.get(pos) != Some(&'>') {
+        return None;
+    }
+    match line.get(pos + 1) {
+        None => Some(pos + 1),
+        Some(' ') => Some(pos + 2),
+        Some(ch) if ch.is_whitespace() => Some(pos + 1),
+        Some(_) => None,
+    }
+}
+
+fn heading_level(line: &[char], pos: usize) -> Option<usize> {
+    let level = count(line, pos, '#');
+    if level == 0 {
+        return None;
+    }
+    match line.get(pos + level) {
+        None => Some(level),
+        Some(ch) if ch.is_whitespace() => Some(level),
+        Some(_) => None,
+    }
+}
+
+fn closing_code_fence(line: &[char], pos: usize, fence: usize) -> bool {
+    let pos = skip_spaces(line, pos);
+    let run = count(line, pos, '`');
+    run >= fence && is_blank(line, pos + run)
+}
+
+fn closing_div_fence(line: &[char], pos: usize, fence: usize) -> bool {
+    let pos = skip_spaces(line, pos);
+    let run = count(line, pos, ':');
+    run >= fence && is_blank(line, pos + run)
+}
+
+fn is_thematic_break(line: &[char], pos: usize) -> bool {
+    let mut marks = 0;
+    for &ch in &line[pos.min(line.len())..] {
+        match ch {
+            '-' | '*' => marks += 1,
+            ch if ch.is_whitespace() => {}
+            _ => return false,
+        }
+    }
+    marks >= 3
+}
+
+fn roman_value(text: &str) -> Option<i64> {
+    let mut total = 0i64;
+    let mut previous = 0i64;
+    for ch in text.chars().rev() {
+        let value = match ch.to_ascii_lowercase() {
+            'i' => 1,
+            'v' => 5,
+            'x' => 10,
+            'l' => 50,
+            'c' => 100,
+            'd' => 500,
+            'm' => 1000,
+            _ => return None,
+        };
+        if value < previous {
+            total -= value;
+        } else {
+            total += value;
+            previous = value;
+        }
+    }
+    Some(total)
+}
+
+fn ordered_value(style: OrderedStyle, text: &str) -> i64 {
+    match style {
+        OrderedStyle::Decimal => text.parse().unwrap_or(1),
+        OrderedStyle::LowerAlpha | OrderedStyle::UpperAlpha => text
+            .chars()
+            .next()
+            .map_or(1, |ch| i64::from(ch.to_ascii_lowercase() as u8 - b'a') + 1),
+        OrderedStyle::LowerRoman | OrderedStyle::UpperRoman => roman_value(text).unwrap_or(1),
+    }
+}
+
+/// A list item marker at `pos`; returns it with the position of the content.
+fn list_marker(line: &[char], pos: usize) -> Option<(Marker, usize)> {
+    let followed_by_space = |index: usize| match line.get(index) {
+        None => true,
+        Some(ch) => ch.is_whitespace(),
+    };
+    let first = *line.get(pos)?;
+    if matches!(first, '-' | '*' | '+') && followed_by_space(pos + 1) {
+        let after = skip_spaces(line, pos + 1);
+        if line.get(after) == Some(&'[')
+            && line.get(after + 2) == Some(&']')
+            && followed_by_space(after + 3)
+        {
+            if let Some(&state) = line.get(after + 1) {
+                if matches!(state, ' ' | 'x' | 'X') {
+                    return Some((
+                        Marker::Task(first, state != ' '),
+                        skip_spaces(line, after + 3),
+                    ));
+                }
+            }
+        }
+        return Some((Marker::Bullet(first), after));
+    }
+    if first == ':' && followed_by_space(pos + 1) {
+        return Some((Marker::Definition, skip_spaces(line, pos + 1)));
+    }
+    let parenthesized = first == '(';
+    let start = if parenthesized { pos + 1 } else { pos };
+    let mut end = start;
+    while end < line.len() && line[end].is_ascii_alphanumeric() {
+        end += 1;
+    }
+    if end == start {
+        return None;
+    }
+    let text: String = line[start..end].iter().collect();
+    let delim = match (parenthesized, line.get(end)) {
+        (true, Some(')')) => OrderedDelim::TwoParens,
+        (false, Some(')')) => OrderedDelim::OneParen,
+        (false, Some('.')) => OrderedDelim::Period,
+        _ => return None,
+    };
+    if !followed_by_space(end + 1) {
+        return None;
+    }
+    let styles = if text.chars().all(|ch| ch.is_ascii_digit()) {
+        if text.len() > 9 {
+            return None;
+        }
+        vec![OrderedStyle::Decimal]
+    } else if text.chars().count() == 1 {
+        let ch = text.chars().next()?;
+        let (alpha, roman) = if ch.is_ascii_lowercase() {
+            (OrderedStyle::LowerAlpha, OrderedStyle::LowerRoman)
+        } else if ch.is_ascii_uppercase() {
+            (OrderedStyle::UpperAlpha, OrderedStyle::UpperRoman)
+        } else {
+            return None;
+        };
+        match ch.to_ascii_lowercase() {
+            'i' => vec![roman, alpha],
+            'v' | 'x' | 'l' | 'c' | 'd' | 'm' => vec![alpha, roman],
+            _ => vec![alpha],
+        }
+    } else if text.chars().all(|ch| "ivxlcdm".contains(ch)) {
+        vec![OrderedStyle::LowerRoman]
+    } else if text.chars().all(|ch| "IVXLCDM".contains(ch)) {
+        vec![OrderedStyle::UpperRoman]
+    } else {
+        return None;
+    };
+    Some((
+        Marker::Ordered {
+            delim,
+            styles,
+            text,
+        },
+        skip_spaces(line, end + 1),
+    ))
+}
+
+/// Split a table row into raw cell texts, or `None` when the line is not a
+/// row. Escaped bars and bars inside verbatim do not separate cells.
+fn table_cells(line: &[char], pos: usize) -> Option<Vec<String>> {
+    let pos = skip_spaces(line, pos);
+    let mut end = line.len();
+    while end > pos && line[end - 1].is_whitespace() {
+        end -= 1;
+    }
+    if line.get(pos) != Some(&'|') || end < pos + 2 {
+        return None;
+    }
+    let mut cells = Vec::new();
+    let mut cell = String::new();
+    let mut index = pos + 1;
+    let mut closed = false;
+    while index < end {
+        closed = false;
+        match line[index] {
+            '\\' if index + 1 < end => {
+                cell.push('\\');
+                cell.push(line[index + 1]);
+                index += 2;
+            }
+            '`' => {
+                let run = count(line, index, '`');
+                let mut search = index + run;
+                let mut close = None;
+                while search < end {
+                    if line[search] == '`' {
+                        let length = count(line, search, '`');
+                        if length == run {
+                            close = Some(search + length);
+                            break;
+                        }
+                        search += length;
+                    } else {
+                        search += 1;
+                    }
+                }
+                let stop = close.unwrap_or(index + run).min(end);
+                cell.extend(&line[index..stop]);
+                index = stop;
+            }
+            '|' => {
+                cells.push(cell.trim().to_owned());
+                cell.clear();
+                closed = true;
+                index += 1;
+            }
+            ch => {
+                cell.push(ch);
+                index += 1;
+            }
+        }
+    }
+    closed.then_some(cells)
+}
+
+fn separator_alignments(cells: &[String]) -> Option<Vec<Alignment>> {
+    cells
+        .iter()
+        .map(|cell| {
+            let left = cell.starts_with(':');
+            let right = cell.ends_with(':') && cell.len() > 1;
+            let dashes = cell.trim_start_matches(':').trim_end_matches(':');
+            if dashes.is_empty() || !dashes.chars().all(|ch| ch == '-') {
+                return None;
+            }
+            Some(match (left, right) {
+                (true, true) => Alignment::Center,
+                (true, false) => Alignment::Left,
+                (false, true) => Alignment::Right,
+                (false, false) => Alignment::Default,
+            })
+        })
+        .collect()
+}
+
+/// `[label]:` at `pos`; returns the label and the position after the colon.
+fn definition_label(line: &[char], pos: usize) -> Option<(String, usize)> {
+    if line.get(pos) != Some(&'[') {
+        return None;
+    }
+    let mut end = pos + 1;
+    while end < line.len() && line[end] != ']' {
+        end += 1;
+    }
+    if end >= line.len() || end == pos + 1 || line.get(end + 1) != Some(&':') {
+        return None;
+    }
+    match line.get(end + 2) {
+        None => {}
+        Some(ch) if ch.is_whitespace() => {}
+        Some(_) => return None,
+    }
+    Some((line[pos + 1..end].iter().collect(), end + 2))
+}
+
+fn code_fence(line: &[char], pos: usize) -> Option<(usize, String)> {
+    let fence = count(line, pos, '`');
+    if fence < 3 {
+        return None;
+    }
+    let info = trimmed(line, pos + fence);
+    if info.contains('`') || info.contains(char::is_whitespace) {
+        return None;
+    }
+    Some((fence, info))
+}
+
+fn div_fence(line: &[char], pos: usize) -> Option<(usize, String)> {
+    let fence = count(line, pos, ':');
+    if fence < 3 {
+        return None;
+    }
+    let class = trimmed(line, pos + fence);
+    if class.contains(char::is_whitespace) {
+        return None;
+    }
+    Some((fence, class))
+}
+
+impl BlockParser {
+    fn tip(&self) -> &Open {
+        self.stack.last().expect("the document is always open")
+    }
+
+    /// Match the line against the open containers without side effects:
+    /// how many matched and where their content starts.
+    fn match_containers(&self, line: &[char]) -> (usize, usize, usize) {
+        let mut pos = 0;
+        let mut matched = 1;
+        let mut last_quote = 0;
+        while matched < self.stack.len() {
+            let ok = match &self.stack[matched].kind {
+                Kind::BlockQuote => match block_quote_marker(line, pos) {
+                    Some(next) => {
+                        pos = next;
+                        last_quote = matched;
+                        true
+                    }
+                    None => false,
+                },
+                Kind::List(_) | Kind::Document => true,
+                Kind::ListItem { column, .. } | Kind::Footnote { column, .. } => {
+                    is_blank(line, pos) || skip_spaces(line, pos) > *column
+                }
+                Kind::Div { .. } | Kind::Code { .. } => true,
+                Kind::Para(_) | Kind::Caption(_) => !is_blank(line, pos),
+                Kind::Heading { level, .. } => {
+                    let start = skip_spaces(line, pos);
+                    !is_blank(line, pos)
+                        && heading_level(line, start).is_none_or(|found| found == *level)
+                }
+                Kind::Table(_) => table_cells(line, pos).is_some(),
+                Kind::Reference { column, .. } => {
+                    !is_blank(line, pos) && skip_spaces(line, pos) > *column
+                }
+            };
+            if !ok {
+                break;
+            }
+            matched += 1;
+        }
+        (matched, pos, last_quote)
+    }
+
+    /// Process the line at `index`; returns the index of the next line.
+    fn process_line(&mut self, index: usize) -> usize {
+        let line = self.lines[index].clone();
+        let (matched, pos, last_quote) = self.match_containers(&line);
+        // A div's closing fence or a code block's content take the line.
+        for depth in 1..matched {
+            match &self.stack[depth].kind {
+                Kind::Div { fence } => {
+                    let inside_code =
+                        matches!(self.tip().kind, Kind::Code { .. }) && matched == self.stack.len();
+                    if !inside_code && closing_div_fence(&line, self.line_pos(&line, depth), *fence)
+                    {
+                        self.close_to(depth);
+                        return index + 1;
+                    }
+                }
+                Kind::Code { fence, column, .. } => {
+                    let (fence, column) = (*fence, *column);
+                    let start = self.line_pos(&line, depth);
+                    if is_blank(&line, start) {
+                        self.mark_blank(last_quote, matched);
+                    }
+                    if closing_code_fence(&line, start, fence) {
+                        self.close_to(depth);
+                    } else {
+                        let mut content = start;
+                        while content < line.len() && content < column && line[content] == ' ' {
+                            content += 1;
+                        }
+                        if let Kind::Code { text, .. } = &mut self.stack[depth].kind {
+                            text.push_str(&rest(&line, content));
+                            text.push('\n');
+                        }
+                    }
+                    return index + 1;
+                }
+                _ => {}
+            }
+        }
+        let blank = is_blank(&line, pos);
+        let all = matched == self.stack.len();
+        if all && !blank {
+            let content = trimmed(&line, pos);
+            match &mut self.stack.last_mut().expect("open").kind {
+                Kind::Para(lines) | Kind::Caption(lines) => {
+                    lines.push(content);
+                    return index + 1;
+                }
+                Kind::Heading { level, lines } => {
+                    let start = skip_spaces(&line, pos);
+                    let text = if heading_level(&line, start).is_some() {
+                        trimmed(&line, start + *level)
+                    } else {
+                        content
+                    };
+                    lines.push(text);
+                    return index + 1;
+                }
+                Kind::Reference { url, .. } => {
+                    url.push_str(&content);
+                    return index + 1;
+                }
+                Kind::Table(_) => {
+                    self.table_row(&line, pos);
+                    return index + 1;
+                }
+                _ => {}
+            }
+        }
+        if !all
+            && !blank
+            && matches!(self.tip().kind, Kind::Para(_) | Kind::Caption(_))
+            && !self.starts_block(&line, pos)
+        {
+            let content = trimmed(&line, pos);
+            if let Kind::Para(lines) | Kind::Caption(lines) =
+                &mut self.stack.last_mut().expect("open").kind
+            {
+                lines.push(content);
+            }
+            return index + 1;
+        }
+        self.close_to(matched);
+        if blank {
+            self.mark_blank(last_quote, self.stack.len());
+            if !self.pending_attr.is_empty() {
+                self.blank_after_attr = true;
+            }
+            return index + 1;
+        }
+        self.open_blocks(index, &line, pos)
+    }
+
+    /// Attribute a blank line to the innermost open list below the
+    /// innermost matched block quote.
+    fn mark_blank(&mut self, last_quote: usize, matched: usize) {
+        for open in self.stack[last_quote..matched].iter_mut().rev() {
+            if let Kind::List(list) = &mut open.kind {
+                list.pending_blank = true;
+                return;
+            }
+        }
+    }
+
+    /// A block starts directly inside a list item: after a blank line it
+    /// makes the list loose, unless it is a list itself or the first
+    /// definition after a definition term.
+    fn note_block_start(&mut self, is_list: bool) {
+        let depth = self.stack.len();
+        if depth < 2 {
+            return;
+        }
+        let (lower, upper) = self.stack.split_at_mut(depth - 1);
+        let item = &upper[0];
+        if !matches!(item.kind, Kind::ListItem { .. }) {
+            return;
+        }
+        if let Kind::List(list) = &mut lower[depth - 2].kind {
+            if list.pending_blank {
+                let first_definition =
+                    matches!(list.marker, Marker::Definition) && item.children.len() == 1;
+                if !is_list && !first_definition {
+                    list.loose = true;
+                }
+                list.pending_blank = false;
+            }
+        }
+    }
+
+    /// The content position of the line inside the container at `depth`.
+    fn line_pos(&self, line: &[char], depth: usize) -> usize {
+        let mut pos = 0;
+        for open in &self.stack[1..depth] {
+            if let Kind::BlockQuote = open.kind {
+                pos = block_quote_marker(line, pos).unwrap_or(pos);
+            }
+        }
+        pos
+    }
+
+    fn starts_block(&self, line: &[char], pos: usize) -> bool {
+        let pos = skip_spaces(line, pos);
+        block_quote_marker(line, pos).is_some()
+            || heading_level(line, pos).is_some()
+            || code_fence(line, pos).is_some()
+            || div_fence(line, pos).is_some()
+            || is_thematic_break(line, pos)
+            || list_marker(line, pos).is_some()
+            || table_cells(line, pos).is_some()
+            || definition_label(line, pos).is_some()
+            || line.get(pos) == Some(&'{')
+    }
+
+    /// Take the pending block attributes for a new block.
+    fn take_attr(&mut self) -> Attr {
+        if self.blank_after_attr {
+            self.pending_attr = Attr::default();
+            self.blank_after_attr = false;
+        }
+        std::mem::take(&mut self.pending_attr)
+    }
+
+    /// Open a container or leaf as a child of the tip.
+    fn push_open(&mut self, kind: Kind) {
+        self.note_block_start(matches!(kind, Kind::List(_)));
+        let attr = self.take_attr();
+        self.stack.push(Open::new(kind, attr));
+    }
+
+    /// Add a finished leaf block to the tip.
+    fn add_leaf(&mut self, kind: BlockKind) {
+        self.note_block_start(false);
+        let attr = self.take_attr();
+        self.push_child(Block { attr, kind });
+    }
+
+    fn close_list_unless(&mut self, marker: Option<&Marker>) {
+        if let Kind::List(list) = &self.tip().kind {
+            if marker.is_none_or(|marker| !marker.continues(list)) {
+                let depth = self.stack.len() - 1;
+                self.close_to(depth);
+            }
+        }
+    }
+
+    fn open_blocks(&mut self, index: usize, line: &[char], mut pos: usize) -> usize {
+        loop {
+            pos = skip_spaces(line, pos);
+            let marker = list_marker(line, pos).filter(|_| !is_thematic_break(line, pos));
+            self.close_list_unless(marker.as_ref().map(|(marker, _)| marker));
+            if let Some(next) = block_quote_marker(line, pos) {
+                self.push_open(Kind::BlockQuote);
+                pos = next;
+                if is_blank(line, pos) {
+                    return index + 1;
+                }
+                continue;
+            }
+            if let Some(level) = heading_level(line, pos) {
+                let text = trimmed(line, pos + level);
+                self.push_open(Kind::Heading {
+                    level,
+                    lines: vec![text],
+                });
+                return index + 1;
+            }
+            if let Some((fence, info)) = code_fence(line, pos) {
+                self.push_open(Kind::Code {
+                    fence,
+                    column: pos,
+                    info,
+                    text: String::new(),
+                });
+                return index + 1;
+            }
+            if let Some((fence, class)) = div_fence(line, pos) {
+                let mut attr = Attr::default();
+                if !class.is_empty() {
+                    attr.insert("class", class);
+                }
+                self.note_block_start(false);
+                attr.merge(&self.take_attr());
+                self.stack.push(Open::new(Kind::Div { fence }, attr));
+                return index + 1;
+            }
+            if is_thematic_break(line, pos) {
+                self.add_leaf(BlockKind::ThematicBreak);
+                return index + 1;
+            }
+            if let Some((marker, content)) = marker {
+                self.open_item(marker, pos);
+                pos = content;
+                if is_blank(line, pos) {
+                    return index + 1;
+                }
+                continue;
+            }
+            if table_cells(line, pos).is_some() {
+                self.push_open(Kind::Table(TableState {
+                    rows: Vec::new(),
+                    alignments: Vec::new(),
+                }));
+                self.table_row(line, pos);
+                return index + 1;
+            }
+            if let Some((label, after)) = definition_label(line, pos) {
+                if let Some(note) = label.strip_prefix('^') {
+                    self.push_open(Kind::Footnote {
+                        label: note.to_owned(),
+                        column: pos,
+                    });
+                    pos = after;
+                    if is_blank(line, pos) {
+                        return index + 1;
+                    }
+                    continue;
+                }
+                self.push_open(Kind::Reference {
+                    label,
+                    column: pos,
+                    url: trimmed(line, after),
+                });
+                return index + 1;
+            }
+            if line.get(pos) == Some(&'{') {
+                return self.attribute_block(index, line, pos);
+            }
+            if line.get(pos) == Some(&'^')
+                && line.get(pos + 1).is_none_or(|ch| ch.is_whitespace())
+                && self.tip().children.last().is_some_and(|child| {
+                    matches!(child.kind, BlockKind::Table { caption: None, .. })
+                })
+            {
+                self.stack.push(Open::new(
+                    Kind::Caption(vec![trimmed(line, pos + 1)]),
+                    Attr::default(),
+                ));
+                return index + 1;
+            }
+            let text = trimmed(line, pos);
+            self.push_open(Kind::Para(vec![text]));
+            return index + 1;
+        }
+    }
+
+    fn open_item(&mut self, marker: Marker, column: usize) {
+        let continues = matches!(&self.tip().kind, Kind::List(list) if marker.continues(list));
+        if continues {
+            if let Kind::List(list) = &mut self.stack.last_mut().expect("open").kind {
+                if let Marker::Ordered { styles, .. } = &marker {
+                    list.styles.retain(|style| styles.contains(style));
+                }
+                if list.pending_blank
+                    && list
+                        .items
+                        .last()
+                        .is_some_and(|item| !item.blocks.is_empty())
+                {
+                    list.loose = true;
+                }
+                list.pending_blank = false;
+            }
+        } else {
+            let styles = match &marker {
+                Marker::Ordered { styles, .. } => styles.clone(),
+                _ => Vec::new(),
+            };
+            self.push_open(Kind::List(ListState {
+                marker: marker.clone(),
+                styles,
+                items: Vec::new(),
+                pending_blank: false,
+                loose: false,
+            }));
+        }
+        let checked = matches!(marker, Marker::Task(_, true));
+        self.stack.push(Open::new(
+            Kind::ListItem { column, checked },
+            Attr::default(),
+        ));
+    }
+
+    fn table_row(&mut self, line: &[char], pos: usize) {
+        let Some(cells) = table_cells(line, pos) else {
+            return;
+        };
+        let Kind::Table(table) = &mut self.stack.last_mut().expect("open").kind else {
+            return;
+        };
+        if let Some(alignments) = separator_alignments(&cells) {
+            if let Some(last) = table.rows.last_mut() {
+                let mut header: Vec<Cell> = last
+                    .drain(..)
+                    .zip(alignments.iter())
+                    .map(|(mut cell, &alignment)| {
+                        cell.head = true;
+                        cell.alignment = alignment;
+                        cell
+                    })
+                    .collect();
+                std::mem::swap(last, &mut header);
+            }
+            table.alignments = alignments;
+            return;
+        }
+        let row = cells
+            .iter()
+            .enumerate()
+            .map(|(column, text)| Cell {
+                head: false,
+                alignment: table
+                    .alignments
+                    .get(column)
+                    .copied()
+                    .unwrap_or(Alignment::Default),
+                inlines: inlines::parse(text),
+            })
+            .collect();
+        table.rows.push(row);
+    }
+
+    /// A line starting with `{`: block attributes, possibly over several
+    /// lines, or (when they do not parse) a one-line paragraph.
+    fn attribute_block(&mut self, index: usize, line: &[char], pos: usize) -> usize {
+        let mut text: Vec<char> = line[pos..].to_vec();
+        let mut last = index;
+        loop {
+            match attr::scan(&text, 0) {
+                attr::Scan::Done(attr, end) if text[end..].iter().all(|ch| ch.is_whitespace()) => {
+                    self.note_block_start(false);
+                    self.blank_after_attr = false;
+                    self.pending_attr.merge(&attr);
+                    return last + 1;
+                }
+                attr::Scan::Incomplete if last + 1 < self.lines.len() => {
+                    let next = &self.lines[last + 1];
+                    let (matched, next_pos, _) = self.match_containers(next);
+                    if matched != self.stack.len() {
+                        break;
+                    }
+                    text.push('\n');
+                    text.extend_from_slice(&next[next_pos.min(next.len())..]);
+                    last += 1;
+                }
+                _ => break,
+            }
+        }
+        let content = trimmed(line, pos);
+        self.note_block_start(false);
+        let attr = self.take_attr();
+        let inlines = inlines::parse(&content);
+        self.push_child(Block {
+            attr,
+            kind: BlockKind::Para(inlines),
+        });
+        index + 1
+    }
+
+    /// Close every open container from `depth` upward.
+    fn close_to(&mut self, depth: usize) {
+        while self.stack.len() > depth {
+            let open = self.stack.pop().expect("open");
+            self.finish(open);
+        }
+    }
+
+    fn finish(&mut self, open: Open) {
+        let Open {
+            kind,
+            attr,
+            children,
+        } = open;
+        let block_kind = match kind {
+            Kind::Document => return,
+            Kind::BlockQuote => BlockKind::BlockQuote(sectionize(children)),
+            Kind::Div { .. } => BlockKind::Div(sectionize(children)),
+            Kind::ListItem { checked, .. } => {
+                if let Kind::List(list) = &mut self.stack.last_mut().expect("open").kind {
+                    list.items.push(Item {
+                        blocks: sectionize(children),
+                        checked,
+                    });
+                }
+                return;
+            }
+            Kind::List(list) => finish_list(list),
+            Kind::Footnote { label, .. } => {
+                self.footnotes.insert(label, sectionize(children));
+                return;
+            }
+            Kind::Reference { label, url, .. } => {
+                self.references
+                    .insert(inlines::normalize_label(&label), (url, attr));
+                return;
+            }
+            Kind::Para(lines) => BlockKind::Para(inlines::parse(&lines.join("\n"))),
+            Kind::Heading { level, lines } => {
+                let content = inlines::parse(&lines.join("\n"));
+                let mut attr = attr;
+                let text = inlines::plain_text(&content);
+                let id = match attr.identifier() {
+                    Some(id) => id.to_owned(),
+                    None => {
+                        let id = self.unique_id(&identifier(&text));
+                        attr.insert("id", id.clone());
+                        id
+                    }
+                };
+                self.used_ids.insert(id.clone());
+                self.auto_references
+                    .insert(inlines::normalize_label(&text), format!("#{id}"));
+                self.push_child(Block {
+                    attr,
+                    kind: BlockKind::Heading(level, content),
+                });
+                return;
+            }
+            Kind::Code { info, text, .. } => match info.strip_prefix('=') {
+                Some(format) => BlockKind::RawBlock {
+                    format: format.to_owned(),
+                    text,
+                },
+                None => BlockKind::CodeBlock {
+                    language: info,
+                    text,
+                },
+            },
+            Kind::Table(table) => BlockKind::Table {
+                caption: None,
+                rows: table.rows,
+            },
+            Kind::Caption(lines) => {
+                let caption = inlines::parse(&lines.join("\n"));
+                let parent = self.stack.last_mut().expect("open");
+                if let Some(Block {
+                    kind: BlockKind::Table { caption: slot, .. },
+                    ..
+                }) = parent.children.last_mut()
+                {
+                    *slot = Some(vec![Block {
+                        attr: Attr::default(),
+                        kind: BlockKind::Para(caption),
+                    }]);
+                }
+                return;
+            }
+        };
+        self.push_child(Block {
+            attr,
+            kind: block_kind,
+        });
+    }
+
+    fn push_child(&mut self, block: Block) {
+        if let Some(parent) = self.stack.last_mut() {
+            parent.children.push(block);
+        }
+    }
+
+    fn unique_id(&self, base: &str) -> String {
+        if !self.used_ids.contains(base) {
+            return base.to_owned();
+        }
+        (1..)
+            .map(|n| format!("{base}-{n}"))
+            .find(|candidate| !self.used_ids.contains(candidate))
+            .expect("an unused identifier exists")
+    }
+}
+
+/// The reference's heading identifier: symbols become spaces, then the words
+/// are joined with `-` (`sec` when nothing remains).
+fn identifier(text: &str) -> String {
+    let replaced: String = text
+        .chars()
+        .map(|ch| {
+            if "][~!@#$%^&*(){}`,.<>\\|=+/".contains(ch) {
+                ' '
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let words: Vec<&str> = replaced.split_whitespace().collect();
+    if words.is_empty() {
+        "sec".to_owned()
+    } else {
+        words.join("-")
+    }
+}
+
+fn finish_list(list: ListState) -> BlockKind {
+    let kind = match &list.marker {
+        Marker::Bullet(_) => ListKind::Bullet,
+        Marker::Task(_, _) => ListKind::Task(list.items.iter().map(|item| item.checked).collect()),
+        Marker::Definition => ListKind::Definition,
+        Marker::Ordered { delim, text, .. } => {
+            let style = list
+                .styles
+                .first()
+                .copied()
+                .unwrap_or(OrderedStyle::Decimal);
+            ListKind::Ordered {
+                style,
+                delim: *delim,
+                start: ordered_value(style, text),
+            }
+        }
+    };
+    BlockKind::List {
+        kind,
+        tight: !list.loose,
+        items: list.items.into_iter().map(|item| item.blocks).collect(),
+    }
+}
+
+/// Group each heading with the blocks after it, up to the next heading of the
+/// same or a higher level, into a section carrying the heading's attributes.
+fn sectionize(blocks: Vec<Block>) -> Vec<Block> {
+    struct Section {
+        level: usize,
+        attr: Attr,
+        blocks: Vec<Block>,
+    }
+    fn close(stack: &mut Vec<Section>, out: &mut Vec<Block>) {
+        if let Some(section) = stack.pop() {
+            let block = Block {
+                attr: section.attr,
+                kind: BlockKind::Section(section.blocks),
+            };
+            match stack.last_mut() {
+                Some(parent) => parent.blocks.push(block),
+                None => out.push(block),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut stack: Vec<Section> = Vec::new();
+    for block in blocks {
+        if let BlockKind::Heading(level, _) = block.kind {
+            while stack.last().is_some_and(|section| section.level >= level) {
+                close(&mut stack, &mut out);
+            }
+            let Block { attr, kind } = block;
+            stack.push(Section {
+                level,
+                attr,
+                blocks: vec![Block {
+                    attr: Attr::default(),
+                    kind,
+                }],
+            });
+        } else {
+            match stack.last_mut() {
+                Some(section) => section.blocks.push(block),
+                None => out.push(block),
+            }
+        }
+    }
+    while !stack.is_empty() {
+        close(&mut stack, &mut out);
+    }
+    out
+}
