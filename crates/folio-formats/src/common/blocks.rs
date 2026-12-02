@@ -10,6 +10,8 @@ use std::collections::HashMap;
 
 const TAB_STOP: usize = 4;
 const CODE_INDENT: usize = 4;
+/// Deeper block nesting is rejected so conversion cannot exhaust the stack.
+pub(super) const MAX_BLOCK_DEPTH: usize = 512;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ListKind {
@@ -78,11 +80,13 @@ pub(super) struct Node {
     start_line: usize,
     /// Number of text lines added; GFM table headers must be a paragraph's only line.
     line_count: usize,
+    depth: usize,
 }
 
 pub(super) struct BlockTree {
     pub nodes: Vec<Node>,
     pub references: HashMap<String, LinkRefDefinition>,
+    pub depth_exceeded: bool,
 }
 
 impl BlockTree {
@@ -103,12 +107,13 @@ struct Parser<'e> {
     indent: usize,
     blank: bool,
     partially_consumed_tab: bool,
+    depth_exceeded: bool,
 }
 
 pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
     let mut parser = Parser {
         ext,
-        nodes: vec![Node::new(Kind::Document, None, 0)],
+        nodes: vec![Node::new(Kind::Document, None, 0, 0)],
         references: HashMap::new(),
         tip: BlockTree::ROOT,
         line: Vec::new(),
@@ -120,6 +125,7 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
         indent: 0,
         blank: false,
         partially_consumed_tab: false,
+        depth_exceeded: false,
     };
     for line in split_lines(source) {
         parser.process_line(line);
@@ -136,6 +142,7 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
     BlockTree {
         nodes: parser.nodes,
         references: parser.references,
+        depth_exceeded: parser.depth_exceeded,
     }
 }
 
@@ -169,7 +176,7 @@ fn split_lines(source: &str) -> Vec<&str> {
 }
 
 impl Node {
-    fn new(kind: Kind, parent: Option<usize>, start_line: usize) -> Self {
+    fn new(kind: Kind, parent: Option<usize>, start_line: usize, depth: usize) -> Self {
         Self {
             kind,
             children: Vec::new(),
@@ -179,6 +186,7 @@ impl Node {
             last_line_blank: false,
             start_line,
             line_count: 0,
+            depth,
         }
     }
 }
@@ -292,8 +300,10 @@ impl Parser<'_> {
             parent = self.finalize(parent);
         }
         let index = self.nodes.len();
+        let depth = self.nodes[parent].depth + 1;
+        self.depth_exceeded |= depth > MAX_BLOCK_DEPTH;
         self.nodes
-            .push(Node::new(kind, Some(parent), self.line_number));
+            .push(Node::new(kind, Some(parent), self.line_number, depth));
         self.nodes[parent].children.push(index);
         index
     }

@@ -1,7 +1,9 @@
 //! CommonMark, `commonmark_x` and GFM input: profile extensions, block-tree
 //! conversion to the document model, metadata blocks and heading identifiers.
 use super::Profile;
-use super::blocks::{AlertKind, BlockTree, CodeFence, Kind, ListKind, parse_blocks};
+use super::blocks::{
+    AlertKind, BlockTree, CodeFence, Kind, ListKind, MAX_BLOCK_DEPTH, parse_blocks,
+};
 use super::inlines::{InlineContext, parse_inlines};
 use super::scan::unescape;
 use super::yaml::{self, Yaml};
@@ -179,9 +181,9 @@ impl Reader for CommonMarkReader {
             match parsed {
                 Yaml::Mapping(entries) => {
                     for (key, value) in entries {
-                        document
-                            .metadata
-                            .insert(key, meta_value(value, &extensions));
+                        let value = meta_value(value, &extensions)
+                            .map_err(|error| FormatError::new(name, error))?;
+                        document.metadata.insert(key, value);
                     }
                     body = rest;
                 }
@@ -189,7 +191,8 @@ impl Reader for CommonMarkReader {
                 _ => {}
             }
         }
-        document.blocks = parse_document_blocks(body, &extensions);
+        document.blocks = parse_document_blocks(body, &extensions)
+            .map_err(|error| FormatError::new(name, error))?;
         Ok(document)
     }
 }
@@ -230,31 +233,31 @@ fn metadata_block(source: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn meta_value(value: Yaml, extensions: &Extensions) -> MetaValue {
-    match value {
+fn meta_value(value: Yaml, extensions: &Extensions) -> Result<MetaValue, String> {
+    Ok(match value {
         Yaml::Null => MetaValue::String(String::new()),
         Yaml::Bool(value) => MetaValue::Bool(value),
         Yaml::Sequence(items) => MetaValue::List(
             items
                 .into_iter()
                 .map(|item| meta_value(item, extensions))
-                .collect(),
+                .collect::<Result<_, _>>()?,
         ),
         Yaml::Mapping(entries) => MetaValue::Map(
             entries
                 .into_iter()
-                .map(|(key, value)| (key, meta_value(value, extensions)))
-                .collect::<BTreeMap<_, _>>(),
+                .map(|(key, value)| Ok((key, meta_value(value, extensions)?)))
+                .collect::<Result<BTreeMap<_, _>, String>>()?,
         ),
         Yaml::Text(text) => {
-            let blocks = parse_document_blocks(&text, extensions);
+            let blocks = parse_document_blocks(&text, extensions)?;
             if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                 MetaValue::Blocks(blocks)
             } else {
                 MetaValue::Inlines(blocks_to_inlines(blocks))
             }
         }
-    }
+    })
 }
 
 /// Collapse a metadata scalar's blocks into inline content.
@@ -308,9 +311,12 @@ fn normalize_source(source: &str) -> String {
 
 const TAB_STOP: usize = 4;
 
-fn parse_document_blocks(source: &str, extensions: &Extensions) -> Vec<Block> {
+fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Block>, String> {
     let source = normalize_source(source);
     let tree = parse_blocks(&source, extensions);
+    if tree.depth_exceeded {
+        return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));
+    }
     let no_footnotes = HashMap::new();
     let mut footnotes = HashMap::new();
     let footnote_context = InlineContext {
@@ -342,7 +348,7 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Vec<Block> {
     if extensions.gfm_auto_identifiers {
         assign_identifiers(&mut blocks, &mut HashMap::new());
     }
-    blocks
+    Ok(blocks)
 }
 
 struct Converter<'a> {
