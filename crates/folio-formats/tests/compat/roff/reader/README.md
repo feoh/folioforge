@@ -18,6 +18,7 @@ Each `*.expected.json` is the exact `pandoc -f man -t json FILE` output of the c
 | `code-blocks.man` | `.nf`/`.fi` and `.EX`/`.EE` | exit 0, font escapes dropped and blank lines kept |
 | `links-synopsis.man` | `.UR`/`.UE`, `.MT`/`.ME`, `.SY`/`.OP`/`.YS` | exit 0 |
 | `requests.man` | `.ds`, `.de` with `\\$1`, `.if`/`.ie`/`.el`, skipped layout requests | exit 0 |
+| `tables.man` | tbl tables: a header row separated by `_`, `T{`/`T}` text blocks (equal relative widths), and a spanned column the reference replaces with a `TABLE` paragraph | exit 0 |
 | `recovery.man` | stray `.RE`/`.fi`, unknown glyphs, `.UR` without `.UE`, unclosed `.RS` and `.nf` | exit 0 with the reference's recovery |
 | `truncated-macro.man` | `.de` with no `..` terminator | reference exit 64, Folioforge exit 2, both report `line 7, column 1` / `unexpected end of input` |
 | `bad-escape.man` | unterminated `\f[BI` | reference exit 64, Folioforge exit 2, both report `line 3, column 6` / `unexpected 'f'` |

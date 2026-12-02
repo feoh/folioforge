@@ -5,7 +5,8 @@
 - `lexer.rs` turns source text into text lines, empty lines and control lines. It expands inline escapes, `.ds` strings, `.de` macros (with `\$N` arguments) and constant `.if`/`.ie`/`.el` conditions, and tracks the current and previous font.
 - `man.rs` interprets the man macros as blocks and inlines.
 - `inlines.rs` builds inline sequences with the same normalization as Pandoc's builder (merging adjacent text, spaces and like emphasis) and groups font changes into `Strong`/`Emph`/`Code` spans the way the reference does.
-- `glyphs.rs` and `compose.rs` hold the named-glyph table and the NFC composition used by composite glyphs.
+- `tbl.rs` lexes tbl(1) tables (`.TS`/`.TE`); their cells are then lexed as roff and parsed like ordinary content.
+- `glyphs.rs` and `compose.rs` hold the named-glyph table and the NFC composition used by composite glyphs; `unicode.rs` holds the Haskell character classes used for header identifiers.
 
 Reading never opens `.so` include files, runs programs, or touches the network, and it evaluates no troff request other than the definitions and constant conditions listed above. Every other request is skipped, as the reference skips it.
 
@@ -21,16 +22,17 @@ Reading never opens `.so` include files, runs programs, or touches the network, 
 | Lists | `.TP` (with `.TQ` extra terms), `.IP` with bullet (`\(bu`, `*`, `-`, `+`), ordered (decimal, `#`, letters, roman numerals, `@` example markers, with `.`, `)` or `(…)` delimiters) or tag markers. A bare `.IP`, `.RS`/`.RE`, no-fill blocks and later paragraphs continue an item. |
 | Indents | `.RS`/`.RE` become `BlockQuote`; a bare `.IP` paragraph becomes a block quote. |
 | Code | `.nf`/`.fi` and `.EX`/`.EE` become `CodeBlock`s with formatting removed and blank lines kept. |
+| Tables | `.TS`/`.TE` become `Table` blocks: the options line (`tab(x)` sets the separator), format lines (the first sets column alignments; `.T&` adds more), and rows with simple or `T{`/`T}` cells. A first row followed by a `_`/`=` rule is the header in multi-column tables. Tables whose cells are all plain inlines keep default widths; otherwise columns get equal relative widths. Format lines with spans, rules or free-standing bars produce the reference's `TABLE` placeholder paragraph, and tables inside no-fill text appear as a `TABLE` line. |
 | Links | `.UR`/`.UE` and `.MT`/`.ME` (with a `mailto:` prefix); text after the closing macro follows the link. |
 | Synopsis | `.SY`, `.OP` and `.YS`. |
-| Escapes | `\-` and `-` are both U+002D; `\(hy`, `\(mi`, `\(en`, `\(em` and the other groff glyph names map to their code points; `\[uXXXX]`; composite glyphs such as `\[e aa]`; `\e`, `\\`, `\&`, `\%`, `\c`, `\~`, `\ `, `\0`, `\|`, `\^`, comments (`\"`, `\#`, `.\"`), and the ignored motion, size and register escapes. Unknown glyph names become U+FFFD. |
+| Escapes | `\-` and `-` are both U+002D; `\(hy`, `\(mi`, `\(en`, `\(em` and the other groff glyph names map to their code points; `\[uXXXX]`; composite glyphs such as `\[e aa]`; `\e`, `\\`, `\&`, `\%`, `\c`, `\~`, `\ `, `\0`, `\|`, `\^`, comments (`\"`, `\#`, `.\"`), and the ignored motion, size and register escapes. Unknown glyph names become U+FFFD. A string interpolated directly after a one-character escape (`\&\*S`) is reread from its plain text, as the reference does: its font changes are lost and escapes spelled with glyphs such as `\[rs]` take effect. |
 | Encoding | UTF-8, with a Latin-1 fallback for input that is not valid UTF-8. A byte-order mark and carriage returns are dropped. |
 
 `east_asian_line_breaks` is accepted but changes nothing: the man reader never produces `SoftBreak`, so the extension has nothing to act on (pinned by a test against the reference's output with `+east_asian_line_breaks`).
 
 ## Errors and recovery
 
-Where the reference reports a parse error, Folioforge reports one at the same line and column: an unterminated `.de` (`unexpected end of input`), an unterminated `\{` group, a malformed `\f[`, `\(` or `\[` escape, a condition with no expression, and a stray `\}` inside a macro body. The CLI exits with status 2 (Pandoc uses 64). A stray `\}` elsewhere ends the document, as in the reference. Unclosed `.RS`, `.nf` and `.UR` blocks, stray `.RE`/`.fi`, and unknown requests are recovered the same way the reference recovers them. Nesting deeper than 200 `.RS`/list levels and macro or string expansion past one million parts are rejected with an error instead of exhausting memory or the stack.
+Where the reference reports a parse error, Folioforge reports one at the same line and column: an unterminated `.de` (`unexpected end of input`), an unterminated `\{` group, a malformed `\f[`, `\(` or `\[` escape, a condition with no expression, and a stray `\}` inside a macro body. The CLI exits with status 2 (Pandoc uses 64). A stray `\}` elsewhere ends the document, as in the reference. Unclosed `.RS`, `.nf` and `.UR` blocks, stray `.RE`/`.fi`, and unknown requests are recovered the same way the reference recovers them. Malformed tbl option, format and row lines, a `\{` outside a condition, and an empty `\&` line in a macro body are also reported at the reference's position. Nesting deeper than 200 `.RS`/list levels, macro or string expansion past one million parts, and more than 10,000 string rereads are rejected with an error instead of exhausting memory or the stack; a self-referencing reread is an input on which the reference itself never terminates.
 
 ## Evidence
 
@@ -44,11 +46,10 @@ cargo run --locked --offline -p xtask -- compat reader man \
 
 `crates/folio-formats/tests/man_reader.rs` checks the same fixtures offline against the pinned snapshots, plus the `auto_identifiers` on/off and `east_asian_line_breaks` cases, the malformed inputs, inputs that must not panic, and the `.so` case.
 
-During development the reader was also compared with the reference on about 3,000 manual pages installed on the development machine (excluding `.so` redirect stubs). Every page without a `tbl` table produced identical JSON. These pages are third-party material, so they are not committed and are not part of the pinned evidence.
+During development the reader was also compared with the reference on every manual page installed on the development machine: about 28,000 pages across all sections, excluding `.so` redirect stubs. Every page produced identical JSON, or the same error exit when the reference rejects the page. These pages are third-party material, so they are not committed and are not part of the pinned evidence.
 
 ## Limitations
 
-- `tbl` tables (`.TS`/`.TE`) are rejected with an error. The reference converts them to `Table` blocks.
 - `.so` includes are never read. The reference tries to load the file and warns when it cannot; Folioforge skips the request without a warning.
 - Invalid UTF-8 is decoded as Latin-1 like the reference, but without its warning.
 - Composite glyphs are normalized exactly for the thirteen combining marks that roff accent names denote. Other combining characters given as `uXXXX` accents are appended without NFC reordering or composition.

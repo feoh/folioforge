@@ -57,6 +57,7 @@ fn every_pinned_snapshot_matches() {
         ("links-synopsis.man", "links-synopsis.expected.json"),
         ("requests.man", "requests.expected.json"),
         ("recovery.man", "recovery.expected.json"),
+        ("tables.man", "tables.expected.json"),
     ] {
         assert_eq!(
             read(&fixture(source)).unwrap(),
