@@ -3,6 +3,7 @@
 //! Text is accumulated as raw strings and converted at the end the way Pandoc's
 //! builder does: whitespace runs become `Space`/`SoftBreak`, adjacent `Str`s merge.
 use super::Extensions;
+use super::emoji::EMOJI;
 use super::scan::{
     LinkRefDefinition, autolink, decode_entity, inline_html, is_ascii_punctuation, is_punctuation,
     is_unicode_whitespace, normalize_label, parse_link_destination, parse_link_label,
@@ -133,6 +134,12 @@ impl InlineParser<'_, '_> {
                     }
                 }
                 '$' if self.ctx.ext.tex_math_dollars => self.math(),
+                ':' if self.ctx.ext.emoji => {
+                    if !self.emoji() {
+                        self.push_text(":");
+                        self.pos += 1;
+                    }
+                }
                 '-' if self.ctx.ext.smart => self.dashes(),
                 '.' if self.ctx.ext.smart && self.rest().starts_with("...") => {
                     self.push_text("\u{2026}");
@@ -441,6 +448,32 @@ impl InlineParser<'_, '_> {
         }
         self.push_text("<");
         self.pos += 1;
+    }
+
+    /// `:alias:` with a known alias becomes Pandoc's emoji span.
+    fn emoji(&mut self) -> bool {
+        let rest = &self.rest()[1..];
+        let length = rest
+            .bytes()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'-'))
+            .count();
+        if length == 0 || rest.as_bytes().get(length) != Some(&b':') {
+            return false;
+        }
+        let alias = &rest[..length];
+        let Ok(index) = EMOJI.binary_search_by(|(candidate, _)| (*candidate).cmp(alias)) else {
+            return false;
+        };
+        self.pieces.push(Piece::Node(Inline::Span(
+            Attr {
+                identifier: String::new(),
+                classes: vec!["emoji".into()],
+                key_values: vec![("data-emoji".into(), alias.to_owned())],
+            },
+            vec![Inline::Str(EMOJI[index].1.to_owned())],
+        )));
+        self.pos += 1 + length + 1;
+        true
     }
 
     fn math(&mut self) {
