@@ -1,0 +1,3 @@
+See [the runbook|https://wiki.example.test/ops/runbook?step=2&lang=en#rollback] or [*on-call* notes|https://example.test/oncall].
+Mail [the team|mailto:ops@example.test], open [^deploy.log], ping [Jordan|~jdoe] and jump to [rollback steps|#rollback].
+Unlabeled: [https://example.test/status] and a bare https://example.test/plain link.

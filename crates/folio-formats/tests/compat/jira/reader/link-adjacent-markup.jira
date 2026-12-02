@@ -1,0 +1,3 @@
+*[bold link|https://example.test/a]* stays literal, _[em link|https://example.test/b]_ is emphasized.
+Price*[deal|https://example.test/c]*today and \[escaped|https://example.test/d\] text.
+{{[code|https://example.test/e]}} and see:[docs|https://example.test/f]. Also ([paren|https://example.test/g]).

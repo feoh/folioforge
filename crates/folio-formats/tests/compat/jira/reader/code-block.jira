@@ -1,0 +1,14 @@
+{code:python|title=retry.py|linenumbers=true}
+def retry(fn, attempts=3):
+    for n in range(attempts):
+        if fn():  # *not bold* [not|a link]
+            return n
+{code}
+
+{code}
+int total = a + b;
+{code}
+
+{noformat}
+raw   spacing   kept
+{noformat}

@@ -1,0 +1,28 @@
+h2. Rollout plan
+
+# Prepare the [release branch|https://example.test/branches/4.2]
+## Freeze merges
+## Tag the build:
+{code:bash}
+git tag -s v4.2.0
+{code}
+# Verify services
+||Check||Result||
+|smoke tests|(/) *pass*|
+|load test|_pending_|
+#* owner: [~jdoe]
+# Announce
+
+{quote}
+h2. Note from QA
+Run {{make verify}} first, see [the checklist|https://example.test/qa].
+* staging
+** eu-west
+{quote}
+
+{panel:title=Rollback|borderStyle=dashed}
+If anything fails, revert with:
+{noformat}
+deploy --rollback v4.1.9
+{noformat}
+{panel}

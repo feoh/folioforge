@@ -1,0 +1,7 @@
+h2. Incident summary
+
+The service *recovered* after a restart.
+
+{code:bash}
+systemctl restart api
+journalctl -u api --since

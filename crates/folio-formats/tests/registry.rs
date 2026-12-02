@@ -16,6 +16,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "csv",
             "dokuwiki",
             "gfm",
+            "jira",
             "json",
             "markdown",
             "markdown_github",
@@ -126,6 +127,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("dokuwiki").is_ok());
     assert!(registry.reader("dokuwiki").is_ok());
     assert!(registry.writer("jira").is_ok());
+    assert!(registry.reader("jira").is_ok());
     assert!(registry.writer("mediawiki").is_ok());
     assert!(registry.reader("mediawiki").is_err());
     assert!(registry.writer("xwiki").is_ok());

@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"部署窗口"},{"t":"LineBreak"},{"t":"Str","c":"已确认"},{"t":"Space"},{"t":"Strong","c":[{"t":"Str","c":"成功"}]}]},{"t":"Para","c":[{"t":"Str","c":"日本語の"},{"t":"LineBreak"},{"t":"Str","c":"テキスト"}]}]}

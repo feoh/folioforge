@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Diagram:"},{"t":"Space"},{"t":"Image","c":[["",[],[["width","16"]]],[],["data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==","Tiny pixel"]]},{"t":"Space"},{"t":"Str","c":"and"},{"t":"Space"},{"t":"Image","c":[["",["thumbnail"],[]],[],["https://example.test/remote.png",""]]}]}]}
