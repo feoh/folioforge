@@ -60,7 +60,6 @@ struct TableFailure {
 #[derive(Clone, Copy)]
 struct Mark {
     pos: usize,
-    virtual_column_one: Option<usize>,
     next_link_number: u32,
     categories: usize,
     identifiers: usize,
@@ -107,7 +106,6 @@ pub(super) fn parse(
         src: source.to_vec(),
         pos: 0,
         first_column_one: true,
-        virtual_column_one: None,
         state: &mut state,
     };
     let mut blocks = match parser.many_blocks() {
@@ -120,13 +118,15 @@ pub(super) fn parse(
     let stop = parser.pos;
     parser.skip_whitespace();
     if parser.pos < parser.src.len() {
-        let message = match parser.html_tag_at(stop) {
-            Some(tag) if tag.closing => {
-                format!("unexpected (TagClose {:?},{:?})", tag.name, tag.raw)
-            }
-            _ => "unexpected end of input".to_owned(),
+        // The reference consumes the stray tag before reporting it.
+        let (at, message) = match parser.html_tag_at(parser.pos) {
+            Some(tag) if tag.closing => (
+                tag.end,
+                format!("unexpected (TagClose {:?},{:?})", tag.name, tag.raw),
+            ),
+            _ => (stop, "unexpected end of input".to_owned()),
         };
-        return Err(parser.failure(stop, message));
+        return Err(parser.failure(at, message));
     }
     let categories = std::mem::take(&mut parser.state.categories);
     if !categories.is_empty() {
@@ -154,8 +154,6 @@ struct Parser<'s> {
     pos: usize,
     /// Whether index 0 counts as column one (false for nested content).
     first_column_one: bool,
-    /// A position treated as column one after a definition term ends at `:`.
-    virtual_column_one: Option<usize>,
     state: &'s mut State,
 }
 
@@ -215,7 +213,8 @@ fn single_para_to_plain(blocks: Vec<Block>) -> Vec<Block> {
     }
 }
 
-/// `addUnderscores`: words joined by `_`, with runs of `_` collapsed.
+/// `addUnderscores`: words joined by `_`, runs of `_` collapsed and trailing
+/// underscores dropped.
 fn add_underscores(value: &str) -> String {
     let joined = value.split_whitespace().collect::<Vec<_>>().join("_");
     let mut output = String::with_capacity(joined.len());
@@ -224,6 +223,9 @@ fn add_underscores(value: &str) -> String {
             continue;
         }
         output.push(ch);
+    }
+    while output.ends_with('_') {
+        output.pop();
     }
     output
 }
@@ -261,6 +263,11 @@ fn character_reference(chars: &[char]) -> Option<(String, usize)> {
     }
     let end = chars.iter().take(40).position(|ch| *ch == ';')?;
     let body: String = chars[1..end].iter().collect();
+    Some((reference_body(&body)?, end + 1))
+}
+
+/// Decode the name or number between `&` and `;`.
+fn reference_body(body: &str) -> Option<String> {
     let decoded = if let Some(number) = body.strip_prefix('#') {
         let value = if let Some(hex) = number.strip_prefix(['x', 'X']) {
             if hex.is_empty() || !hex.chars().all(|ch| ch.is_ascii_hexdigit()) {
@@ -278,9 +285,40 @@ fn character_reference(chars: &[char]) -> Option<(String, usize)> {
         if body.is_empty() || !body.chars().all(|ch| ch.is_ascii_alphanumeric()) {
             return None;
         }
-        lexicon::named_entity(&body)?.to_owned()
+        lexicon::named_entity(body)?.to_owned()
     };
-    Some((decoded, end + 1))
+    Some(decoded)
+}
+
+/// Pandoc's `fromEntities`, applied to bare and bracketed URIs: a reference
+/// runs from `&` to the next whitespace or `;`, and the `;` is optional.
+fn from_entities(value: &str) -> String {
+    let mut output = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(amp) = rest.find('&') {
+        output.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        let name_end = after
+            .find(|ch: char| ch.is_whitespace() || ch == ';')
+            .unwrap_or(after.len());
+        match reference_body(&after[..name_end]) {
+            Some(decoded) => {
+                output.push_str(&decoded);
+                let skip = if after[name_end..].starts_with(';') {
+                    name_end + 1
+                } else {
+                    name_end
+                };
+                rest = &after[skip..];
+            }
+            None => {
+                output.push('&');
+                rest = after;
+            }
+        }
+    }
+    output.push_str(rest);
+    output
 }
 
 /// Replace every valid character reference in `value`.
@@ -383,9 +421,6 @@ impl<'s> Parser<'s> {
     }
 
     fn is_column_one(&self, index: usize) -> bool {
-        if self.virtual_column_one == Some(index) {
-            return true;
-        }
         if index == 0 {
             self.first_column_one
         } else {
@@ -415,7 +450,6 @@ impl<'s> Parser<'s> {
     fn mark(&self) -> Mark {
         Mark {
             pos: self.pos,
-            virtual_column_one: self.virtual_column_one,
             next_link_number: self.state.next_link_number,
             categories: self.state.categories.len(),
             identifiers: self.state.identifier_log.len(),
@@ -425,7 +459,6 @@ impl<'s> Parser<'s> {
 
     fn reset(&mut self, mark: Mark) {
         self.pos = mark.pos;
-        self.virtual_column_one = mark.virtual_column_one;
         self.state.next_link_number = mark.next_link_number;
         self.state.categories.truncate(mark.categories);
         self.state
@@ -444,7 +477,6 @@ impl<'s> Parser<'s> {
             src: text.chars().collect(),
             pos: 0,
             first_column_one: false,
-            virtual_column_one: None,
             state: &mut *self.state,
         };
         rule(&mut parser)
@@ -760,8 +792,10 @@ impl<'s> Parser<'s> {
         true
     }
 
+    /// `----` closes a line; unlike other block markers it is not anchored to
+    /// column one (so it applies after a list marker or a block tag).
     fn hrule_at(&self, index: usize) -> Option<usize> {
-        if !self.is_column_one(index) || !self.looking_at_from(index, "----") {
+        if !self.looking_at_from(index, "----") {
             return None;
         }
         let mut at = index + 4;
@@ -850,6 +884,7 @@ impl<'s> Parser<'s> {
     // ----- lists --------------------------------------------------------------
 
     /// `manyTill listChunk newline`: a line in which templates may span newlines.
+    /// `<math>...</math>` spans also keep their newlines.
     fn list_line(&mut self) -> Option<String> {
         let mut line = String::new();
         loop {
@@ -859,8 +894,11 @@ impl<'s> Parser<'s> {
                     return Some(line);
                 }
                 ch => {
+                    let start = self.pos;
                     if let Some(raw) = self.template() {
                         line.push_str(&raw);
+                    } else if self.text_in_tags("math").is_some() {
+                        line.push_str(&self.slice(start, self.pos));
                     } else {
                         line.push(ch);
                         self.pos += 1;
@@ -911,8 +949,11 @@ impl<'s> Parser<'s> {
         }
     }
 
+    /// One `*`/`#`/`:` item. Bullet and ordered items are anchored to column
+    /// one; definition (`:`) items are not, which is how `;term: def` and a
+    /// leading `:` inside another item become definition lists.
     fn list_item(&mut self, marker: char) -> Option<Vec<Block>> {
-        if !self.is_column_one(self.pos) {
+        if marker != ':' && !self.is_column_one(self.pos) {
             return None;
         }
         let mark = self.mark();
@@ -1070,37 +1111,27 @@ impl<'s> Parser<'s> {
     }
 
     /// A `;` term on one line. When the term stops at `:`, the rest of the line
-    /// is parsed again as if it began in column one (an inline definition).
+    /// is left for the (unanchored) definition item rule.
     fn definition_term(&mut self) -> Option<Vec<Inline>> {
         if !self.is_column_one(self.pos) || self.peek() != Some(';') {
             return None;
         }
         self.pos += 1;
         self.skip_spaces();
-        let line_start = self.pos;
-        let line_end = self.src[line_start..]
-            .iter()
-            .position(|ch| *ch == '\n')
-            .map_or(self.src.len(), |offset| line_start + offset);
-        let line = self.slice(line_start, line_end);
-        let (term, consumed) = self.sub_parse(&line, |parser| {
-            let mut term = Vec::new();
-            while parser.peek().is_some_and(|ch| ch != ':') {
-                match parser.inline() {
-                    Some(inlines) => extend(&mut term, inlines),
-                    None => break,
-                }
+        // Inlines are read in place, so nested spans (emphasis, links, refs,
+        // templates) may continue onto later lines; the term itself stops at
+        // a top-level newline, `:`, or the first construct that is not inline.
+        let mut term = Vec::new();
+        while self.peek().is_some_and(|ch| ch != ':' && ch != '\n') {
+            match self.inline() {
+                Some(inlines) => extend(&mut term, inlines),
+                None => break,
             }
-            (trim(term), parser.pos)
-        });
-        let resume = line_start + consumed;
-        if resume >= line_end {
-            self.pos = (line_end + 1).min(self.src.len());
-        } else {
-            self.pos = resume;
-            self.virtual_column_one = Some(resume);
         }
-        Some(term)
+        if self.peek() == Some('\n') {
+            self.pos += 1;
+        }
+        Some(trim(term))
     }
 
     // ----- other blocks -------------------------------------------------------
@@ -1442,7 +1473,14 @@ impl<'s> Parser<'s> {
         if let Some(end) = self.rowsep_at(self.pos) {
             self.pos = end;
         }
-        let has_header = self.char_at(self.skip_spaces_from(self.pos)) == Some('!');
+        // The reference probes for a header row with an untried lookahead, so
+        // indentation that is not followed by `!` is a hard parse error.
+        let header_probe = self.skip_spaces_from(self.pos);
+        let has_header = self.char_at(header_probe) == Some('!');
+        if !has_header && header_probe > self.pos {
+            self.pos = header_probe;
+            return None;
+        }
         let mut rows = vec![self.table_row()];
         while let Some(end) = self.rowsep_at(self.pos) {
             self.pos = end;
@@ -1834,16 +1872,9 @@ impl<'s> Parser<'s> {
         let mark = self.mark();
         self.pos += 2;
         let name_start = self.pos;
-        loop {
-            match self.peek() {
-                None | Some('\n') => {
-                    self.reset(mark);
-                    return None;
-                }
-                Some('|') => break,
-                Some(']') if self.char_at(self.pos + 1) == Some(']') => break,
-                Some(_) => self.pos += 1,
-            }
+        // The page name may span lines; it stops at the first `|` or `]`.
+        while self.peek().is_some_and(|ch| !matches!(ch, '|' | ']')) {
+            self.pos += 1;
         }
         let page = self
             .slice(name_start, self.pos)
@@ -2002,7 +2033,7 @@ impl<'s> Parser<'s> {
         if self.eat("/") {
             body.push('/');
         }
-        let uri = format!("{scheme}:{body}");
+        let uri = from_entities(&format!("{scheme}:{body}"));
         let escaped = escape_uri(&uri);
         Some((uri, escaped))
     }
