@@ -526,12 +526,15 @@ impl<'a> Parser<'a> {
             return None;
         };
         let mut blocks = vec![first];
+        // Each continuation is exactly one empty line (or `.sp`) followed by
+        // a paragraph or a no-fill block.
         loop {
             let save = self.pos;
-            if self.skip_empty_lines() == 0 {
+            if !matches!(self.peek(), Some(Token::Empty)) {
                 break;
             }
-            match self.para() {
+            self.pos += 1;
+            match self.code_block().or_else(|| self.para()) {
                 Some(block) => blocks.push(block),
                 None => {
                     self.pos = save;
@@ -848,11 +851,21 @@ const NUMBER_FORMS: [NumberForm; 8] = [
         if chars.first() != Some(&'@') {
             return None;
         }
-        let label = chars[1..]
-            .iter()
-            .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
-            .count();
-        Some((1, ListNumberStyle::Example, 1 + label))
+        // Label characters are alphanumerics, plus `_` or `-` only when an
+        // alphanumeric follows.
+        let mut used = 1;
+        while let Some(&character) = chars.get(used) {
+            let joins = matches!(character, '_' | '-')
+                && chars
+                    .get(used + 1)
+                    .is_some_and(|next| super::unicode::is_alpha_num(*next));
+            if super::unicode::is_alpha_num(character) || joins {
+                used += 1;
+            } else {
+                break;
+            }
+        }
+        Some((1, ListNumberStyle::Example, used))
     },
     |chars| match chars.first() {
         Some('i') => Some((1, ListNumberStyle::LowerRoman, 1)),
