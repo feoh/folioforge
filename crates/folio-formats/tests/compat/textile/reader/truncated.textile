@@ -1,0 +1,13 @@
+h2. Truncated *markup
+
+"An unfinished link":
+
+!broken-image.png(missing close
+
+|a|b
+|c|d|
+
+See note[9] which has no body.
+
+bc.. extended code without
+a closing block

@@ -1,0 +1,15 @@
+Multiply 2 * 3 * 4 and keep every asterisk.
+
+An *unclosed strong run stays literal.
+
+A footnote marker like *a * stays literal too, but *real strong* works.
+
+Asterisks inside words: foo*bar*baz and 5*6.
+
+Escaped with equals: ==*not strong*== and <notextile>*also plain*</notextile>.
+
+Bracketed: x[*strong*]y and **double** with ** empty.
+
+* * *
+
+Glob patterns: *.rs, src/**/*.toml, and a lone * at the end *

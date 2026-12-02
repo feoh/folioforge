@@ -21,7 +21,7 @@ fn context() -> ConversionContext {
 fn textile_writer_matches_independent_pandoc_fixtures() {
     let registry = FormatRegistry::builtins();
     assert!(registry.names(Direction::Output).contains(&"textile"));
-    assert!(!registry.names(Direction::Input).contains(&"textile"));
+    assert!(registry.names(Direction::Input).contains(&"textile"));
     for (source, expected) in [
         (
             include_bytes!("compat/textile/writer/probe.json").as_slice(),

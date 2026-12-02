@@ -410,7 +410,7 @@ impl FormatRegistry {
                 "textile",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::textile::TextileReader)),
                 Some(Box::new(crate::textile::TextileWriter)),
             )
             .expect("built-in format names are unique");

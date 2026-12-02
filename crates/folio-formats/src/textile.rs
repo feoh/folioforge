@@ -1,10 +1,17 @@
-//! Native writer for Textile syntax.
+//! Native reader and writer for Textile syntax.
+mod ascii;
+mod category;
+mod entities;
+mod html;
+mod reader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, Table,
     Target,
 };
 use folio_core::resource::ConversionContext;
+pub use reader::{TextileReader, read};
 
 pub struct TextileWriter;
 

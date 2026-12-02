@@ -22,6 +22,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "markdown_strict",
             "pod",
             "ris",
+            "textile",
             "tikiwiki",
             "tsv",
             "twiki",
@@ -87,7 +88,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("bibtex").is_ok());
     assert!(registry.reader("bibtex").is_err());
     assert!(registry.writer("textile").is_ok());
-    assert!(registry.reader("textile").is_err());
+    assert!(registry.reader("textile").is_ok());
     assert!(registry.writer("biblatex").is_ok());
     assert!(registry.reader("biblatex").is_err());
     assert!(registry.writer("man").is_ok());
