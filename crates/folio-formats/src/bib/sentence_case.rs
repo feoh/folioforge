@@ -17,22 +17,22 @@ enum State {
     AfterWordEnd,
     AfterWordChar,
     AfterSentenceEndingPunctuation,
-    /// Before a final string: a capitalized word there is lowered even
-    /// after sentence-ending punctuation.
+    /// Before the title's last word, right after a sentence end: the word
+    /// is lowered if capitalized and otherwise left alone.
     BeforeLastWord,
 }
 
 pub(super) fn sentence_case(mut inlines: Vec<Inline>) -> Vec<Inline> {
     protect(&mut inlines);
     let mut state = State::Start;
-    let last_is_str = matches!(inlines.last(), Some(Inline::Str(_)));
-    let split = inlines.len() - usize::from(last_is_str);
-    let (body, last) = inlines.split_at_mut(split);
+    let (body, last) = match inlines.split_last_mut() {
+        Some((Inline::Str(text), body)) => (body, Some(text)),
+        _ => (inlines.as_mut_slice(), None),
+    };
     transform(body, &mut state);
-    if state == State::StartSentence {
-        state = State::BeforeLastWord;
+    if let Some(text) = last {
+        *text = transform_text(text, &mut state, true);
     }
-    transform(last, &mut state);
     unprotect(&mut inlines);
     inlines
 }
@@ -127,10 +127,10 @@ pub(super) fn is_punctuation(c: char) -> bool {
 fn transform(inlines: &mut [Inline], state: &mut State) {
     for inline in inlines {
         match inline {
-            Inline::Str(text) => *text = transform_text(text, state),
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak => {
-                *state = after_char(*state, ' ');
-            }
+            Inline::Str(text) => *text = transform_text(text, state, false),
+            Inline::Space | Inline::SoftBreak => *state = after_char(*state, ' '),
+            // A line break never starts a new sentence.
+            Inline::LineBreak => *state = State::AfterWordEnd,
             Inline::Span(attr, children) if is_nocase(attr) => {
                 advance(&super::latex::stringify(children), state)
             }
@@ -164,28 +164,45 @@ fn after_char(state: State, c: char) -> State {
                 State::AfterWordEnd
             }
         }
-        '-' | '/' | '\u{2013}' | '\u{2014}' => State::AfterWordEnd,
+        c if is_word_break(c) => State::AfterWordEnd,
         _ if state == State::AfterSentenceEndingPunctuation => State::AfterWordChar,
         _ => state,
     }
 }
 
-fn transform_text(text: &str, state: &mut State) -> String {
+/// Convert one string; `final_string` marks the title's last inline, whose
+/// last word is handled as [`State::BeforeLastWord`] after a sentence end.
+fn is_word_break(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '-' | '/' | '\u{2013}' | '\u{2014}')
+}
+
+fn transform_text(text: &str, state: &mut State, final_string: bool) -> String {
+    // The last word starts after the final word break (space, hyphen,
+    // slash or dash) of the title's last string.
+    let last_word_start = final_string.then(|| {
+        text.char_indices()
+            .filter(|&(_, c)| is_word_break(c))
+            .last()
+            .map_or(0, |(index, c)| index + c.len_utf8())
+    });
     let mut output = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
+    let mut chars = text.char_indices().peekable();
+    while let Some((index, c)) = chars.next() {
         if !c.is_alphanumeric() {
             *state = after_char(*state, c);
             output.push(c);
             continue;
         }
         let mut word = String::from(c);
-        while let Some(&next) = chars.peek() {
+        while let Some(&(_, next)) = chars.peek() {
             if !next.is_alphanumeric() {
                 break;
             }
             word.push(next);
             chars.next();
+        }
+        if last_word_start.is_some_and(|start| index >= start) && *state == State::StartSentence {
+            *state = State::BeforeLastWord;
         }
         output.push_str(&sentence_case_word(*state, &word));
         *state = State::AfterWordChar;
