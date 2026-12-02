@@ -1,0 +1,40 @@
+h1. OPS-1287: Checkout API returns 502 after config reload
+
+*Reporter:* [~mlopez]  *Severity:* {color:red}High{color}  *Component:* checkout-api
+
+h3. Summary
+After the nightly config reload, roughly 4% of {{POST /v2/checkout}} requests fail with a *502* from the edge proxy. The problem started on _2026-11-28_ -- see the [Grafana board|https://grafana.example.test/d/checkout?from=now-7d] and the attached [^proxy-errors.csv].
+
+h3. Steps to reproduce
+# Deploy build {{4.18.2}} to *staging*
+# Trigger a reload:
+{code:bash}
+curl -X POST https://staging.example.test/admin/reload \
+     -H "Authorization: Bearer $TOKEN"
+{code}
+# Send 1000 checkout requests with the load script
+#* expected: all succeed
+#* actual: 30-50 fail with 502
+
+h3. Environment
+||Setting||Staging||Production||
+|proxy|envoy 1.31|envoy 1.30|
+|pool size|64|128|
+|keepalive| -on- off|on|
+
+h3. Logs
+{noformat}
+[2026-11-28T03:12:44Z] upstream connect error or disconnect/reset before headers
+[2026-11-28T03:12:44Z] reset reason: connection termination
+{noformat}
+
+bq. The reload drains the pool but the proxy keeps stale connections for ~30s. (i) This matches the earlier OPS-1102 incident.
+
+{panel:title=Proposed fix|borderStyle=solid|bgColor=#f4f5f7}
+Set {{drain_timeout}} below the proxy idle timeout and retry idempotent requests once.
+* Patch: [PR #2213|https://git.example.test/checkout/pull/2213]
+* Owner: [Priya|~pnair]
+{panel}
+
+----
+Questions? Mail [the checkout team|mailto:checkout@example.test] (y)

@@ -19,15 +19,19 @@ impl Reader for JiraReader {
         name == "east_asian_line_breaks"
     }
 
+    /// Images stay references in the AST; `data:` URIs are additionally
+    /// decoded into the document's media store under the conversion quotas.
     fn read(
         &self,
         source: &[u8],
         _options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("jira", format!("input is not UTF-8: {error}")))?;
-        Ok(read(source))
+        let mut document = read(source);
+        crate::md::media::resolve_embedded_images(&mut document, context, "jira")?;
+        Ok(document)
     }
 }
 

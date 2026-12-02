@@ -1,6 +1,6 @@
 //! Markdown reader profiles and the format-registry adapter.
 
-mod media;
+pub(crate) mod media;
 mod reader;
 pub mod writer;
 

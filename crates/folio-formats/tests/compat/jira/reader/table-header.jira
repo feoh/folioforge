@@ -1,0 +1,4 @@
+||Service||Owner||Status||
+|api|[Platform|https://example.test/platform]|(/) up|
+|worker| *Data* |(x) down|
+|cron|

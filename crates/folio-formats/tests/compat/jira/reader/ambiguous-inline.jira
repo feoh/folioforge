@@ -1,0 +1,3 @@
+*unclosed bold and _half emphasis [label|https://example.test
+x*y* stays literal, *a *b* c* nests, {{}} is empty and ??a?? cites.
+[not a link|relative/page] -- a---b --- *-*

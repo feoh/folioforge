@@ -5,3 +5,6 @@
 crates/folio-formats/tests/compat/delim/reader/*.csv -text whitespace=cr-at-eol
 crates/folio-formats/tests/compat/delim/reader/*.tsv -text whitespace=cr-at-eol,-trailing-space
 crates/folio-formats/tests/compat/ris/reader/*.ris -text whitespace=cr-at-eol
+
+# A trailing space after a Jira list marker is the empty-item probe itself.
+crates/folio-formats/tests/compat/jira/reader/*.jira whitespace=-trailing-space
