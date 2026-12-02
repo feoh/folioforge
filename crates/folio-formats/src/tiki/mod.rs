@@ -6,7 +6,7 @@ mod builder;
 mod categories;
 mod dialect;
 mod entities;
-mod identifiers;
+pub(crate) mod identifiers;
 mod nfd_ascii;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
