@@ -24,6 +24,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "ris",
             "tikiwiki",
             "tsv",
+            "twiki",
             "vimwiki",
         ]
     );
@@ -133,7 +134,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     for name in ["commonmark", "commonmark_x", "gfm"] {
         assert!(registry.reader(name).is_ok());
     }
-    for name in ["csv", "tsv", "pod", "ris", "creole", "tikiwiki"] {
+    for name in ["csv", "tsv", "pod", "ris", "creole", "tikiwiki", "twiki"] {
         assert!(registry.reader(name).is_ok());
         assert!(registry.writer(name).is_err());
     }

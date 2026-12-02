@@ -1,0 +1,28 @@
+   * First item
+   * Second item
+     continued on an indented line
+      * Nested under second
+         * Third level
+      * Back to second level
+   * Third item
+
+   1. Ordered one
+   1. Ordered two
+      a. Lower alpha
+      a. Lower alpha again
+         i. Roman
+
+   I. Upper roman
+   A. stays inside the previous item
+
+   $ Term: Definition text
+   $ Another term: More *definition*
+      * nested bullet
+
+   * Item before an empty one
+   * 
+   * Item after the empty one
+
+Paragraph after lists.
+   * Three-space items need the marker space
+   *tight marker is text

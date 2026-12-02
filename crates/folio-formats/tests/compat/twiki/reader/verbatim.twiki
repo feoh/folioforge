@@ -1,0 +1,21 @@
+Before the block.
+<verbatim>
+  indented *not bold* [[NotALink]]
+	tab-indented &amp; literal
+
+WikiWord stays text
+</verbatim>
+<verbatim class="perl python" id="snippet" data-lang="perl">
+my $x = 1;
+</verbatim>
+<pre>
+pre block
+</pre>
+<literal>
+<div class="raw">raw *html* here</div>
+</literal>
+<literal format="latex">
+\textbf{raw latex}
+</literal>
+Inline <code class="k">a &lt; b</code>, =code with  two spaces=, ==bold code== and <b>html bold</b>.
+<!-- a comment that disappears -->

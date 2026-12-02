@@ -1,0 +1,35 @@
+%META:TOPICINFO{author="RiverOtter" date="1764633600" format="1.1" version="3"}%
+---+!! Lab Equipment Booking
+%TOC%
+
+This topic describes how the Field Station books shared equipment. Questions go to
+the StationManager or to bookings@fieldstation.example.
+
+---++ Booking rules
+   1. Check the calendar on [[BookingCalendar][the booking calendar]] first.
+   1. Reserve at most *two* consecutive days per instrument.
+   1. Cancel unused slots before 09:00 so others can use them.
+      * Late cancellations are recorded in CancellationLog.
+      * Repeated no-shows lose booking rights for a week.
+
+---++ Instruments
+| *Instrument* | *Room* | *Contact* |
+| Spectrometer | B-104 | MayaQuist |
+| Drone kit | Hangar | [[mailto:flight@fieldstation.example][Flight desk]] |
+| Water sampler | Dock | _ask at reception_ |
+
+---++ Calibration
+Run the calibration script before every session:
+
+<verbatim>
+./calibrate --instrument spectrometer --log /var/log/cal.log
+</verbatim>
+
+Readings outside the range =0.95–1.05= must be reported. See
+http://fieldstation.example/docs/calibration for the full procedure.
+
+---++ Notes
+   $ Owner: StationManager
+   $ Reviewed: 2026-11-30, by RiverOtter
+<!-- Internal: update the room list after the hangar move. -->
+-- Main.RiverOtter - 30 Nov 2026
