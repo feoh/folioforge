@@ -355,6 +355,7 @@ impl Parser<'_> {
             "unicode" => vec![Block::Para(text(
                 &words(&top)
                     .iter()
+                    .take_while(|word| *word != "..")
                     .map(|word| unicode_code(word))
                     .collect::<Vec<_>>()
                     .join(" "),

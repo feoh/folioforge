@@ -37,7 +37,7 @@ impl<'s> Parser<'s> {
         if self.at_eof() {
             return None;
         }
-        let alternatives: [BlockParser<'s>; 15] = [
+        let alternatives: [BlockParser<'s>; 16] = [
             Self::code_block,
             Self::block_quote,
             Self::field_list,
@@ -49,6 +49,7 @@ impl<'s> Parser<'s> {
             Self::hrule,
             Self::line_block,
             Self::table,
+            Self::option_list,
             Self::bullet_list,
             Self::ordered_list,
             Self::definition_list,
@@ -297,7 +298,10 @@ impl<'s> Parser<'s> {
     /// Pandoc's `targetURI`: continuation lines join without whitespace.
     fn target_uri(&mut self) -> Option<Target> {
         self.skip_spaces();
-        if self.peek() == Some('\n') && !self.blank_line_at(self.pos + 1) {
+        if self.peek() == Some('\n')
+            && self.count_spaces(self.pos + 1) > 0
+            && !self.blank_line_at(self.pos + 1)
+        {
             self.pos += 1;
         }
         let mut contents = String::new();
@@ -905,6 +909,106 @@ impl<'s> Parser<'s> {
         })
     }
 
+    /// Option lists (`-v, --verbose  Description`) as definition lists
+    /// whose terms are the option text in `Code`.
+    fn option_list(&mut self) -> Option<Vec<Block>> {
+        let mut items = Vec::new();
+        while let Some(item) = self.option_item() {
+            items.push(item);
+            self.blank_lines();
+        }
+        (!items.is_empty()).then(|| vec![Block::DefinitionList(items)])
+    }
+
+    fn option_item(&mut self) -> Option<(Vec<Inline>, Vec<Vec<Block>>)> {
+        let start = self.pos;
+        loop {
+            if !self.option() {
+                self.pos = start;
+                return None;
+            }
+            if !self.eat_str(", ") {
+                break;
+            }
+        }
+        let options: String = self.c[start..self.pos].iter().collect();
+        let mut description = if self.peek() == Some('\n') {
+            self.pos += 1;
+            String::new()
+        } else if self.skip_spaces() >= 2 && self.peek() != Some('\n') {
+            self.any_line().unwrap_or_default() + "\n"
+        } else {
+            self.pos = start;
+            return None;
+        };
+        while self.count_spaces(self.pos) > 0 && !self.blank_line_at(self.pos) {
+            self.skip_spaces();
+            description.push_str(&self.any_line().unwrap_or_default());
+            description.push('\n');
+        }
+        if description.is_empty() {
+            self.pos = start;
+            return None;
+        }
+        let contents = self.parse_blocks_text(&(description + "\n"), false);
+        Some((vec![Inline::Code(Attr::empty(), options)], vec![contents]))
+    }
+
+    /// One option: `-x`, `-x ARG`, `--long`, `--long=ARG`, `--long ARG`, `/X`.
+    fn option(&mut self) -> bool {
+        let start = self.pos;
+        let long = self.eat_str("--");
+        if long {
+            let name_start = self.pos;
+            while self
+                .peek()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+            {
+                self.pos += 1;
+            }
+            if self.pos == name_start {
+                self.pos = start;
+                return false;
+            }
+        } else if self.eat('-') || self.eat('/') {
+            if !self.peek().is_some_and(|ch| ch.is_ascii_alphanumeric()) {
+                self.pos = start;
+                return false;
+            }
+            self.pos += 1;
+        } else {
+            return false;
+        }
+        let save = self.pos;
+        let separator = if long { self.eat('=') || self.eat(' ') } else { self.eat(' ') };
+        if separator && !self.option_argument() {
+            self.pos = save;
+        }
+        if !separator {
+            self.pos = save;
+        }
+        !self.peek().is_some_and(|ch| ch.is_alphanumeric())
+    }
+
+    fn option_argument(&mut self) -> bool {
+        if self.eat('<') {
+            while self.peek().is_some_and(|ch| ch != '>' && ch != '\n') {
+                self.pos += 1;
+            }
+            return self.eat('>');
+        }
+        if !self.peek().is_some_and(|ch| ch.is_ascii_alphabetic()) {
+            return false;
+        }
+        while self
+            .peek()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+        {
+            self.pos += 1;
+        }
+        true
+    }
+
     fn definition_list(&mut self) -> Option<Vec<Block>> {
         let mut items = Vec::new();
         loop {
@@ -976,8 +1080,16 @@ impl<'s> Parser<'s> {
     }
 }
 
-/// Pandoc's `compactify`: a lone final `Para` becomes `Plain`.
+/// A list with any paragraph item is loose: every item's `Plain` becomes
+/// `Para`. Then Pandoc's `compactify`: a lone final `Para` becomes `Plain`.
 pub(super) fn compactify(mut items: Vec<Vec<Block>>) -> Vec<Vec<Block>> {
+    if items.iter().flatten().any(|block| matches!(block, Block::Para(_))) {
+        for block in items.iter_mut().flatten() {
+            if let Block::Plain(inlines) = block {
+                *block = Block::Para(std::mem::take(inlines));
+            }
+        }
+    }
     let paras = items
         .iter()
         .flatten()

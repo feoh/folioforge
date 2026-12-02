@@ -797,15 +797,15 @@ impl Parser<'_> {
         if is_uri(&src) {
             let key = to_key(&super::stringify(&label));
             self.st.keys.entry(key).or_insert(super::Target {
-                url: escape_uri(&src),
+                url: src.clone(),
                 ..super::Target::default()
             });
-            return Some(link(label, escape_uri(&src)));
+            return Some(link(label, src));
         }
         if let Some(reference) = src.strip_suffix('_') {
             return Some(link(label, format!("##REF##{reference}")));
         }
-        Some(link(label, escape_uri(&src)))
+        Some(link(label, src))
     }
 
     /// `name_`, `` `quoted name`_ ``, `name__`, `[CITATION]_`.
