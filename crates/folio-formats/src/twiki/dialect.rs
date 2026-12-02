@@ -15,10 +15,12 @@ use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
+use std::collections::HashMap;
 
 /// Maximum nesting of blocks and inlines. Pandoc has no limit; this bound
-/// keeps pathological input from exhausting the native stack.
-pub(super) const MAX_NESTING: usize = 200;
+/// keeps pathological input from exhausting the native stack and matches the
+/// document model's default validation depth.
+pub(super) const MAX_NESTING: usize = 512;
 
 #[derive(Debug)]
 pub(super) enum Fail {
@@ -72,7 +74,23 @@ pub(super) struct Parser {
     allow_links: bool,
     identifiers: Identifiers,
     depth: usize,
+    /// Identifies the current input buffer for [`Parser::list_memo`].
+    input_id: usize,
+    next_input_id: usize,
+    /// Results of `list` keyed by (input, position, prefix, links allowed).
+    /// A list item's lines are parsed once as look-ahead and then again for
+    /// real at every nesting level, which is exponential in list depth
+    /// without this memo. `list` touches no other parser state.
+    list_memo: HashMap<ListKey, Option<(usize, Vec<Block>)>>,
+    /// Results of `inline` keyed by (input, position, links allowed), with
+    /// the end position. Nested `*`/`_`/`=` delimiters that never close make
+    /// the reference grammar retry the same inline exponentially often;
+    /// `inline` is a pure function of this key.
+    inline_memo: HashMap<InlineKey, (usize, Option<Inlines>)>,
 }
+
+type ListKey = (usize, usize, String, bool);
+type InlineKey = (usize, usize, bool);
 
 impl Parser {
     pub(super) fn new(text: &str, identifiers: Identifiers) -> Self {
@@ -82,6 +100,10 @@ impl Parser {
             allow_links: true,
             identifiers,
             depth: 0,
+            input_id: 0,
+            next_input_id: 1,
+            list_memo: HashMap::new(),
+            inline_memo: HashMap::new(),
         }
     }
 
@@ -209,9 +231,12 @@ impl Parser {
     ) -> Res<T> {
         let saved_input = std::mem::replace(&mut self.input, text.chars().collect());
         let saved_pos = std::mem::replace(&mut self.pos, 0);
+        let saved_id = std::mem::replace(&mut self.input_id, self.next_input_id);
+        self.next_input_id += 1;
         let result = parser(self);
         self.input = saved_input;
         self.pos = saved_pos;
+        self.input_id = saved_id;
         result
     }
 
@@ -410,11 +435,32 @@ impl Parser {
     }
 
     fn list(&mut self, prefix: &str) -> Res<Vec<Block>> {
-        alt!(self;
+        let key = (self.input_id, self.pos, prefix.to_owned(), self.allow_links);
+        if let Some(memo) = self.list_memo.get(&key) {
+            return match memo.clone() {
+                Some((end, blocks)) => {
+                    self.pos = end;
+                    Ok(blocks)
+                }
+                None => Err(Fail::Backtrack),
+            };
+        }
+        // Every alternative is wrapped in `attempt`, so failure never consumes.
+        let result = alt!(self;
             self.attempt(|p| p.parse_list(prefix, false)),
             self.attempt(|p| p.parse_list(prefix, true)),
             self.definition_list(prefix),
-        )
+        );
+        match &result {
+            Ok(blocks) => {
+                self.list_memo.insert(key, Some((self.pos, blocks.clone())));
+            }
+            Err(Fail::Backtrack) => {
+                self.list_memo.insert(key, None);
+            }
+            Err(Fail::TooDeep) => {}
+        }
+        result
     }
 
     fn parse_list(&mut self, prefix: &str, ordered: bool) -> Res<Vec<Block>> {
@@ -698,6 +744,26 @@ impl Parser {
     // ---- inlines -----------------------------------------------------
 
     fn inline(&mut self) -> Res<Inlines> {
+        let key = (self.input_id, self.pos, self.allow_links);
+        if let Some((end, memo)) = self.inline_memo.get(&key) {
+            self.pos = *end;
+            return memo.clone().ok_or(Fail::Backtrack);
+        }
+        let result = self.inline_uncached();
+        match &result {
+            Ok(inlines) => {
+                self.inline_memo
+                    .insert(key, (self.pos, Some(inlines.clone())));
+            }
+            Err(Fail::Backtrack) => {
+                self.inline_memo.insert(key, (self.pos, None));
+            }
+            Err(Fail::TooDeep) => {}
+        }
+        result
+    }
+
+    fn inline_uncached(&mut self) -> Res<Inlines> {
         self.enter()?;
         let result = alt!(self;
             self.whitespace(),

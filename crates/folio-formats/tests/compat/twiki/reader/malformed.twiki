@@ -1,0 +1,5 @@
+---+ Malformed
+
+An HTML-style <b>bold element
+
+spans a blank line</b>, which the reference rejects.

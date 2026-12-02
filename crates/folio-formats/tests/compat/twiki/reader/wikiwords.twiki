@@ -1,0 +1,10 @@
+See WikiWord, MainPage and TopicName2 for details.
+Not links: Wikiword ABC aWikiWord Wiki_Word 2WikiWord AB2 A2b.
+Partly linked: Main.WebHome WikiWord_suffix (ParenWord) WikiWord#Anchor.
+Escaped: !NoLinkHere and <nop>AlsoPlain and !*not bold*.
+Mixed case runs: ABcD AbCD Ab1C2D ÉtéLong.
+
+<noautolink>
+NoAutoLink sections keep WikiWords and http://example.org/plain as text.
+</noautolink>
+Outside again: WikiWord.

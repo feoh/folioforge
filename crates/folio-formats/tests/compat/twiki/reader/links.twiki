@@ -1,0 +1,11 @@
+Explicit: [[WebHome]] and [[WebHome][the home page]] and [[Web.SomeTopic]].
+Spaced targets: [[Release notes]] and [[http://example.org/a b?c=d][a spaced URL]].
+Formatted label: [[http://example.org/guide][*Bold* _and_ =code=]] stays one link.
+Label WikiWords are not relinked: [[OtherTopic][SeeWikiWord here]].
+Anchors: [[#Section2][jump]] and [[%ATTACHURL%/diagram.png]].
+Adjacent literal markup: =code=[[WebHome][home]] then [[WebHome][home]]=code= and =[[NotALink]]=.
+Wrapped: *[[WebHome]]*, _[[WebHome][emph]]_.
+Bare: http://example.org/path. and https://example.org/q?x=1&amp;y=2, mailto:team@example.org or ops@example.org.
+Braces and pipes are escaped: http://example.org/{id}|raw
+Escaped URI: !http://example.org/not-linked
+Unclosed: [[broken and [[x][]]] and [[]empty]].
