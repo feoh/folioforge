@@ -545,6 +545,23 @@ impl Parser<'_> {
             "sout" => Some(Inline::Strikeout),
             "textsf" => Some(|inlines| Inline::Span(class("sans-serif"), inlines)),
             "textrm" => Some(|inlines| Inline::Span(class("roman"), inlines)),
+            "textup" => Some(|inlines| Inline::Span(class("upright"), inlines)),
+            "textmd" => Some(|inlines| Inline::Span(class("medium"), inlines)),
+            "textnormal" => Some(|inlines| Inline::Span(class("nodecor"), inlines)),
+            "textsl" => Some(Inline::Emph),
+            "enquote" => Some(|inlines| Inline::Quoted(QuoteType::DoubleQuote, inlines)),
+            "mkbibquote" => Some(|inlines| {
+                Inline::Span(
+                    Attr::empty(),
+                    vec![Inline::Quoted(QuoteType::DoubleQuote, inlines)],
+                )
+            }),
+            "mkbibemph" | "mkbibitalic" => {
+                Some(|inlines| Inline::Span(Attr::empty(), vec![Inline::Emph(inlines)]))
+            }
+            "mkbibbold" => {
+                Some(|inlines| Inline::Span(Attr::empty(), vec![Inline::Strong(inlines)]))
+            }
             _ => None,
         };
         if let Some(wrap) = wrap {
@@ -557,7 +574,7 @@ impl Parser<'_> {
                 let argument = self.token();
                 out.push(Inline::Code(Attr::empty(), stringify(&argument)));
             }
-            "em" | "it" | "bf" => {
+            "em" | "it" | "itshape" | "slshape" | "bf" | "bfseries" | "scshape" => {
                 // A declaration applies to the rest of the enclosing group,
                 // whose closing brace is left for the caller.
                 let mut rest = Inlines::default();
@@ -565,11 +582,19 @@ impl Parser<'_> {
                     self.pos -= 1;
                 }
                 let rest = rest.0;
-                out.push(if name == "bf" {
-                    Inline::Strong(rest)
-                } else {
-                    Inline::Emph(rest)
+                out.push(match name.as_str() {
+                    "bf" | "bfseries" => Inline::Strong(rest),
+                    "scshape" => Inline::SmallCaps(rest),
+                    _ => Inline::Emph(rest),
                 });
+            }
+            "uppercase" | "MakeUppercase" | "lowercase" | "MakeLowercase" => {
+                let mut argument = self.token();
+                change_case(
+                    &mut argument,
+                    matches!(name.as_str(), "uppercase" | "MakeUppercase"),
+                );
+                out.append(argument);
             }
             "url" => {
                 let url = self.braced_text();
@@ -665,6 +690,32 @@ impl Parser<'_> {
     }
 }
 
+/// `\MakeUppercase` and friends: change the case of every string.
+fn change_case(inlines: &mut [Inline], upper: bool) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => {
+                *text = if upper {
+                    text.to_uppercase()
+                } else {
+                    text.to_lowercase()
+                }
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children) => change_case(children, upper),
+            _ => {}
+        }
+    }
+}
+
 fn class(name: &str) -> Attr {
     Attr {
         identifier: String::new(),
@@ -719,6 +770,20 @@ fn letter(name: &str) -> Option<&'static str> {
         "textquoteright" => "’",
         "guillemotleft" => "«",
         "guillemotright" => "»",
+        "S" => "§",
+        "P" => "¶",
+        "copyright" => "©",
+        "textregistered" => "®",
+        "textdegree" => "°",
+        "textasciitilde" => "~",
+        "textasciicircum" => "^",
+        "textbackslash" => "\\",
+        "textless" => "<",
+        "textgreater" => ">",
+        "pounds" => "£",
+        "euro" => "€",
+        "slash" => "/",
+        "hyphen" => "-",
         _ => return None,
     })
 }

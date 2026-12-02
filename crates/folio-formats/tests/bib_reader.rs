@@ -23,7 +23,10 @@ macro_rules! fixture {
     };
 }
 
-fn fixtures() -> [(&'static str, &'static [u8], &'static [u8], &'static [u8]); 13] {
+/// A fixture name, its source, and the pinned BibTeX and BibLaTeX outputs.
+type Fixture = (&'static str, &'static [u8], &'static [u8], &'static [u8]);
+
+fn fixtures() -> [Fixture; 13] {
     [
         fixture!("two-entries"),
         fixture!("empty"),
@@ -183,7 +186,7 @@ fn every_prefix_of_every_fixture_reads_or_fails_without_panicking() {
         let text = std::str::from_utf8(source).unwrap();
         for (index, _) in text.char_indices() {
             for format in ["bibtex", "biblatex"] {
-                let _ = read(format, text[..index].as_bytes(), &FormatOptions::default());
+                let _ = read(format, &text.as_bytes()[..index], &FormatOptions::default());
             }
         }
     }
