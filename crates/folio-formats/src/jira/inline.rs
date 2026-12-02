@@ -61,6 +61,7 @@ impl Parser {
             return Some(JiraInline::Space);
         }
         if let Some(emoji) = self.attempt(Self::emoji) {
+            self.non_str_end = Some(self.pos);
             return Some(emoji);
         }
         if let Some(dash) = self.attempt(Self::dash) {
@@ -69,6 +70,7 @@ impl Parser {
         if !self.flags.in_link
             && let Some(url) = self.attempt(Self::autolink)
         {
+            self.non_str_end = Some(self.pos);
             return Some(JiraInline::AutoLink(url));
         }
         if !SPECIAL_CHARS.contains(c) {
@@ -105,34 +107,42 @@ impl Parser {
     }
 
     /// Cache recursive inline attempts so failed delimiters cannot cause
-    /// exponential backtracking.
+    /// exponential backtracking. Below [`MAX_NESTING`](super::dialect::MAX_NESTING)
+    /// an attempt is a pure function of position, construct and flags; beyond
+    /// it, results computed at one depth are reused at others, which keeps
+    /// hostile input polynomial at the cost of an approximate reading.
     fn memoized(
         &mut self,
         construct: Construct,
         parse: fn(&mut Self) -> Option<JiraInline>,
     ) -> Option<JiraInline> {
-        let key = (self.pos, construct as u8, self.flags);
+        let key = (
+            self.pos,
+            construct as u8,
+            self.flags,
+            self.non_str_end == Some(self.pos),
+        );
         if let Some(cached) = self.memo.get(&key) {
             return cached.clone().map(|(end, inline)| {
                 self.pos = end;
                 inline
             });
         }
-        let outer_limited = std::mem::replace(&mut self.depth_limited, false);
         let result = self.nested(parse);
-        if result.is_some() || !self.depth_limited {
-            self.memo
-                .insert(key, result.clone().map(|inline| (self.pos, inline)));
-        }
-        self.depth_limited |= outer_limited;
+        self.memo
+            .insert(key, result.clone().map(|inline| (self.pos, inline)));
         result
     }
 
+    /// Whether the previous character is alphanumeric text. Icons and bare
+    /// URLs do not count: markup may start right after them.
     fn previous_is_alphanumeric(&self) -> bool {
-        self.pos
-            .checked_sub(1)
-            .and_then(|index| self.chars.get(index))
-            .is_some_and(|c| c.is_alphanumeric())
+        self.non_str_end != Some(self.pos)
+            && self
+                .pos
+                .checked_sub(1)
+                .and_then(|index| self.chars.get(index))
+                .is_some_and(|c| c.is_alphanumeric())
     }
 
     fn emoji(&mut self) -> Option<JiraInline> {
@@ -278,7 +288,8 @@ impl Parser {
     }
 
     fn attachment_target(&mut self) -> Option<(LinkKind, String)> {
-        let name = self.target_text(|c| !c.is_control() && !matches!(c, '|' | ']'))?;
+        let name = self
+            .target_text(|c| !c.is_control() && !matches!(c, '|' | ']' | '/' | ':' | ';' | '\\'))?;
         Some((LinkKind::Attachment, name))
     }
 
@@ -496,8 +507,24 @@ impl Parser {
         if c == '\\'
             && let Some(escaped) = self.peek_at(1).filter(|c| is_punctuation(*c))
         {
-            self.pos += 2;
-            return Some(JiraInline::SpecialChar(escaped));
+            // An escaped icon code must be a complete icon; otherwise the
+            // backslash stays literal.
+            let icon = EMOJI
+                .iter()
+                .find(|(text, _)| self.starts_with_at(self.pos + 1, text));
+            match icon {
+                Some((text, _)) => {
+                    let len = text.chars().count();
+                    if !self.peek_at(1 + len).is_some_and(char::is_alphanumeric) {
+                        self.pos += 1 + len;
+                        return Some(JiraInline::Str((*text).to_owned()));
+                    }
+                }
+                None => {
+                    self.pos += 2;
+                    return Some(JiraInline::SpecialChar(escaped));
+                }
+            }
         }
         let excluded = (c == '|' && (self.flags.in_table || self.flags.in_link))
             || (matches!(c, ']' | '^') && self.flags.in_link);

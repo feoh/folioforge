@@ -145,15 +145,18 @@ pub(super) struct Flags {
     pub(super) no_newlines: bool,
 }
 
+pub(super) type MemoKey = (usize, u8, Flags, bool);
+
 pub(super) struct Parser {
     pub(super) chars: Vec<char>,
     pub(super) pos: usize,
     pub(super) flags: Flags,
     pub(super) depth: usize,
-    /// Set when a construct was refused because of [`MAX_NESTING`].
-    pub(super) depth_limited: bool,
     /// Memoized inline construct attempts keyed by position, construct and flags.
-    pub(super) memo: std::collections::HashMap<(usize, u8, Flags), Option<(usize, JiraInline)>>,
+    pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, JiraInline)>>,
+    /// End position of the last icon or bare URL, after which delimited
+    /// markup may open even though the previous character is alphanumeric.
+    pub(super) non_str_end: Option<usize>,
 }
 
 /// Parse a Jira document. Unparsable trailing content is dropped, as in the
@@ -164,8 +167,8 @@ pub(super) fn parse_document(source: &str) -> Vec<JiraBlock> {
         pos: 0,
         flags: Flags::default(),
         depth: 0,
-        depth_limited: false,
         memo: std::collections::HashMap::new(),
+        non_str_end: None,
     };
     let mut blocks = Vec::new();
     loop {
@@ -313,9 +316,11 @@ impl Parser {
     /// Run `parse`, restoring the position when it fails.
     pub(super) fn attempt<T>(&mut self, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         let start = self.pos;
+        let non_str_end = self.non_str_end;
         let result = parse(self);
         if result.is_none() {
             self.pos = start;
+            self.non_str_end = non_str_end;
         }
         result
     }
@@ -323,7 +328,6 @@ impl Parser {
     /// Guard recursive constructs against unbounded nesting.
     pub(super) fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         if self.depth >= MAX_NESTING {
-            self.depth_limited = true;
             return None;
         }
         self.depth += 1;
@@ -413,7 +417,8 @@ impl Parser {
         })
     }
 
-    /// Blocks allowed inside a table cell.
+    /// Blocks allowed inside a table cell; a table inside a list item cannot
+    /// contain lists.
     fn cell_block(&mut self) -> Option<JiraBlock> {
         self.nested(|parser| {
             parser
@@ -463,6 +468,13 @@ impl Parser {
     }
 
     fn para(&mut self) -> Option<JiraBlock> {
+        // Trailing whitespace at the end of input is not a paragraph.
+        if self.chars[self.pos.min(self.chars.len())..]
+            .iter()
+            .all(|c| *c == ' ')
+        {
+            return None;
+        }
         if self.flags.in_list {
             if self.blank_rest_of_line_at(self.pos) {
                 return None;
@@ -486,7 +498,9 @@ impl Parser {
 
     /// A list whose items are at `depth` (zero-based count of leading markers).
     fn list(&mut self, depth: usize) -> Option<JiraBlock> {
-        if depth >= MAX_NESTING {
+        // A new list cannot start inside a list item; deeper lists are
+        // handled by the item itself.
+        if depth >= MAX_NESTING || (depth == 0 && self.flags.in_list) {
             return None;
         }
         let (_, markers) = self.list_marker_at(self.pos)?;
@@ -552,8 +566,16 @@ impl Parser {
                 self.pos = start;
                 break;
             }
-            // A rule ends the list; it can only be an item's first block.
-            if self.attempt(Self::horizontal_rule).is_some() {
+            // A rule ends the list; it can only be an item's first block. So
+            // does a line starting with marker characters that do not form an
+            // item marker.
+            let mut first = self.pos;
+            while self.chars.get(first) == Some(&' ') {
+                first += 1;
+            }
+            if matches!(self.chars.get(first), Some('*' | '-' | '#'))
+                || self.attempt(Self::horizontal_rule).is_some()
+            {
                 self.pos = start;
                 break;
             }
@@ -605,7 +627,18 @@ impl Parser {
                     parser.skip_whitespace();
                     let mut blocks = Vec::new();
                     while let Some(block) = parser.cell_block() {
+                        // A list in a cell keeps the newline that ended its
+                        // last item, so the row continues on the next line.
+                        if matches!(block, JiraBlock::List(..)) {
+                            parser.eat_char('\n');
+                        }
                         blocks.push(block);
+                        // Inside a list item, a cell block also takes one
+                        // following newline, so the row continues on the next
+                        // line.
+                        if parser.flags.in_list {
+                            parser.eat_char('\n');
+                        }
                     }
                     Some(blocks)
                 },
@@ -652,25 +685,27 @@ impl Parser {
             return None;
         }
         self.blank_line();
+        self.skip_spaces();
         let blocks = self.blocks_until("{quote}")?;
         Some(JiraBlock::BlockQuote(blocks))
     }
 
     /// Blocks up to and including `closing`; blank lines between blocks are skipped.
+    /// Inside a list item, blank lines are not skipped (they end the item), so
+    /// only one newline may separate blocks there.
     fn blocks_until(&mut self, closing: &str) -> Option<Vec<JiraBlock>> {
-        self.with_flags(
-            |flags| *flags = Flags::default(),
-            |parser| {
-                let mut blocks = Vec::new();
-                loop {
-                    if parser.eat(closing) {
-                        return Some(blocks);
-                    }
-                    blocks.push(parser.block()?);
-                    parser.skip_blank_lines();
-                }
-            },
-        )
+        let mut blocks = Vec::new();
+        loop {
+            if self.eat(closing) {
+                return Some(blocks);
+            }
+            blocks.push(self.block()?);
+            if self.flags.in_list {
+                self.skip_one_newline();
+            } else {
+                self.skip_blank_lines();
+            }
+        }
     }
 
     fn code(&mut self) -> Option<JiraBlock> {
