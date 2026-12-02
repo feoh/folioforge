@@ -81,17 +81,22 @@ pub(super) fn take_while_escaped(s: &[char], pos: usize, keep: impl Fn(char) -> 
 
 /// `takeUntil`: scan to the end marker (honouring backslash escapes), require
 /// that the consumed text ends with it, and return the non-empty text before.
-fn take_until(s: &[char], pos: usize, end: &str) -> Parsed<Vec<char>> {
+fn take_until(s: &[char], pos: usize, end: &str, single_line: bool) -> Parsed<Vec<char>> {
     let end: Vec<char> = end.chars().collect();
     let mut at = pos;
     let mut escaped = false;
     let mut matched = 0;
     while let Some(&ch) = s.get(at) {
+        if matched == end.len() {
+            break;
+        }
+        if single_line && ch == '\n' {
+            // The caller rejects text containing a newline; stop scanning.
+            return None;
+        }
         if escaped {
             escaped = false;
             matched = 0;
-        } else if matched == end.len() {
-            break;
         } else if end[matched] == ch {
             matched += 1;
         } else {
@@ -107,12 +112,13 @@ fn take_until(s: &[char], pos: usize, end: &str) -> Parsed<Vec<char>> {
     Some((consumed[..consumed.len() - end.len()].to_vec(), at))
 }
 
-fn without_newline(found: Parsed<Vec<char>>) -> Parsed<Vec<char>> {
-    found.filter(|(text, _)| !text.contains(&'\n'))
+fn delimited(s: &[char], pos: usize, open: &str, end: &str) -> Parsed<Vec<char>> {
+    take_until(s, literal(s, pos, open)?, end, false)
 }
 
-fn delimited(s: &[char], pos: usize, open: &str, end: &str) -> Parsed<Vec<char>> {
-    take_until(s, literal(s, pos, open)?, end)
+/// [`delimited`] where the reference rejects text containing a newline.
+fn delimited_line(s: &[char], pos: usize, open: &str, end: &str) -> Parsed<Vec<char>> {
+    take_until(s, literal(s, pos, open)?, end, true)
 }
 
 fn monospace(s: &[char], pos: usize) -> Parsed<Doc> {
@@ -136,7 +142,7 @@ fn anchor(s: &[char], pos: usize) -> Parsed<Doc> {
 
 fn emphasis(s: &[char], pos: usize) -> Parsed<Doc> {
     let start = literal(s, pos, "/")?;
-    let end = take_while_escaped(s, start, |ch| ch != '/');
+    let end = take_while_escaped(s, start, |ch| ch != '/' && ch != '\n');
     if end == start || s.get(end) != Some(&'/') || s[start..end].contains(&'\n') {
         return None;
     }
@@ -145,12 +151,12 @@ fn emphasis(s: &[char], pos: usize) -> Parsed<Doc> {
 }
 
 fn bold(s: &[char], pos: usize) -> Parsed<Doc> {
-    let (text, next) = without_newline(delimited(s, pos, "__", "__"))?;
+    let (text, next) = delimited_line(s, pos, "__", "__")?;
     Some((Doc::Bold(Box::new(parse_paragraph(&text))), next))
 }
 
 fn math_inline(s: &[char], pos: usize) -> Parsed<Doc> {
-    let (text, next) = without_newline(delimited(s, pos, "\\(", "\\)"))?;
+    let (text, next) = delimited_line(s, pos, "\\(", "\\)")?;
     Some((Doc::MathInline(text.into_iter().collect()), next))
 }
 
@@ -160,7 +166,7 @@ fn math_display(s: &[char], pos: usize) -> Parsed<Doc> {
 }
 
 fn picture(s: &[char], pos: usize) -> Parsed<Doc> {
-    let (text, next) = without_newline(delimited(s, pos, "<<", ">>"))?;
+    let (text, next) = delimited_line(s, pos, "<<", ">>")?;
     let (uri, title) = make_labeled(&text);
     Some((
         Doc::Pic {
@@ -172,7 +178,7 @@ fn picture(s: &[char], pos: usize) -> Parsed<Doc> {
 }
 
 fn angle_bracket_link(s: &[char], pos: usize) -> Parsed<Doc> {
-    let (text, next) = without_newline(delimited(s, pos, "<", ">"))?;
+    let (text, next) = delimited_line(s, pos, "<", ">")?;
     let (url, label) = make_labeled(&text);
     Some((
         Doc::Hyperlink {
@@ -613,10 +619,15 @@ mod tests {
     #[test]
     fn take_until_keeps_reference_escape_quirks() {
         assert_eq!(
-            take_until(&chars("a\\>>"), 0, ">>").map(|(text, _)| text),
+            take_until(&chars("a\\>>"), 0, ">>", false).map(|(text, _)| text),
             Some(chars("a\\"))
         );
-        assert_eq!(take_until(&chars(">>"), 0, ">>"), None);
-        assert_eq!(take_until(&chars("abc"), 0, ">>"), None);
+        assert_eq!(take_until(&chars(">>"), 0, ">>", false), None);
+        assert_eq!(take_until(&chars("abc"), 0, ">>", false), None);
+        assert_eq!(take_until(&chars("a\nb>>"), 0, ">>", true), None);
+        assert_eq!(
+            take_until(&chars("a>>\nb"), 0, ">>", true),
+            Some((chars("a"), 3))
+        );
     }
 }

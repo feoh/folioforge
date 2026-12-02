@@ -147,8 +147,9 @@ fn grid_table(table: &GridTable) -> Result<Table, Failure> {
         Some((first, rest)) => (Some(first), rest.iter().chain(&table.body_rows).collect()),
     };
     let width = body.iter().map(|row| row.len()).max().unwrap_or(0);
-    // `B.table` clips every row to the column count and pads short rows;
-    // clipped cells are never evaluated.
+    // `B.table` clips every row to the column count and pads short rows.
+    // Clipped header cells are still converted first, so a failure inside
+    // one fails the read as in the reference.
     let row = |cells: Vec<Vec<Block>>| Row {
         attr: Attr::empty(),
         cells: cells
@@ -167,11 +168,11 @@ fn grid_table(table: &GridTable) -> Result<Table, Failure> {
     };
     let mut head_rows = Vec::new();
     if let Some(header) = header.filter(|row| !row.is_empty()) {
-        head_rows.push(row(clipped_cells(header, width)?));
+        head_rows.push(row(row_cells(header)?));
     }
     let mut body_rows = Vec::with_capacity(body.len());
     for cells_row in body {
-        body_rows.push(row(clipped_cells(cells_row, width)?));
+        body_rows.push(row(row_cells(cells_row)?));
     }
     Ok(Table {
         attr: Attr::empty(),
@@ -203,8 +204,8 @@ fn grid_table(table: &GridTable) -> Result<Table, Failure> {
     })
 }
 
-fn clipped_cells(row: &[Doc], width: usize) -> Result<Vec<Vec<Block>>, Failure> {
-    row.iter().take(width).map(blocks).collect()
+fn row_cells(row: &[Doc]) -> Result<Vec<Vec<Block>>, Failure> {
+    row.iter().map(blocks).collect()
 }
 
 pub(super) fn inlines(doc: &Doc, code: bool) -> Result<Vec<Inline>, Failure> {

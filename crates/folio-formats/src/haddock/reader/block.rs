@@ -9,7 +9,9 @@ use super::markup::{self, Doc, Example};
 use super::{Failure, is_horizontal_space, is_space, table};
 
 /// Deepest indentation-nested paragraph level read before failing cleanly.
-pub(super) const MAX_NESTING: usize = 64;
+/// Each level costs about 11 KiB of stack in debug builds; 128 levels fit a
+/// default 2 MiB thread stack with margin. The reference reads deeper input.
+pub(super) const MAX_NESTING: usize = 128;
 
 /// `parseParas`: blank-line separated paragraphs.
 pub(super) fn parse_paras(text: &[char], depth: usize) -> Result<Doc, Failure> {
