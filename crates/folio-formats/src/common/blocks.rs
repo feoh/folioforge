@@ -48,6 +48,13 @@ pub(super) enum Kind {
     /// A list item; `Some(checked)` marks a GFM task-list item.
     Item(ListData, Option<bool>),
     FootnoteDefinition(String),
+    /// A `definition_lists` list; children alternate terms and definitions.
+    DefinitionList,
+    /// A definition list term (closed paragraph text).
+    DefinitionTerm,
+    /// One `: definition`: content column relative to its marker, and whether it is
+    /// tight (no blank line between it and its term).
+    Definition(usize, bool),
     /// An `attributes` line that applies to the next sibling block.
     AttributeBlock(Attr),
     /// A `fenced_divs` container: colon count, opener indentation and attributes.
@@ -203,7 +210,9 @@ fn can_contain(parent: &Kind, child: &Kind) -> bool {
         | Kind::Alert(_)
         | Kind::Item(..)
         | Kind::FootnoteDefinition(_)
-        | Kind::FencedDiv(..) => !matches!(child, Kind::Item(..)),
+        | Kind::FencedDiv(..)
+        | Kind::Definition(..) => !matches!(child, Kind::Item(..)),
+        Kind::DefinitionList => matches!(child, Kind::DefinitionTerm | Kind::Definition(..)),
         Kind::List(_) => matches!(child, Kind::Item(..)),
         _ => false,
     }
@@ -333,9 +342,9 @@ impl Parser<'_> {
         let Some((mut container, all_matched)) = self.check_open_blocks() else {
             return;
         };
-        let last_matched = container;
+        let mut last_matched = container;
         let maybe_lazy = matches!(self.nodes[self.tip].kind, Kind::Paragraph);
-        if !self.open_new_blocks(&mut container, all_matched, maybe_lazy) {
+        if !self.open_new_blocks(&mut container, &mut last_matched, all_matched, maybe_lazy) {
             return;
         }
         self.add_text(container, last_matched);
@@ -444,7 +453,19 @@ impl Parser<'_> {
                     }
                     false
                 }
-                Kind::List(_) => true,
+                Kind::List(_) | Kind::DefinitionList => true,
+                Kind::Definition(padding, _) => {
+                    let padding = *padding;
+                    if self.indent >= padding {
+                        self.advance_offset(padding, true);
+                        true
+                    } else if self.blank {
+                        self.advance_to_first_nonspace();
+                        true
+                    } else {
+                        false
+                    }
+                }
                 Kind::AttributeBlock(_) => {
                     // Consecutive attribute lines accumulate into one block.
                     if self.indent < CODE_INDENT
@@ -457,7 +478,9 @@ impl Parser<'_> {
                     }
                     false
                 }
-                Kind::Document | Kind::Heading(_) | Kind::ThematicBreak => false,
+                Kind::Document | Kind::Heading(_) | Kind::ThematicBreak | Kind::DefinitionTerm => {
+                    false
+                }
             };
             if !matched {
                 let parent = self.nodes[container].parent.unwrap_or(BlockTree::ROOT);
@@ -471,6 +494,7 @@ impl Parser<'_> {
     fn open_new_blocks(
         &mut self,
         container: &mut usize,
+        last_matched: &mut usize,
         all_matched: bool,
         mut maybe_lazy: bool,
     ) -> bool {
@@ -569,6 +593,33 @@ impl Parser<'_> {
                 let indent = self.indent;
                 *container = self.add_child(*container, Kind::FencedDiv(fence, indent, attr));
                 self.advance_to_end();
+            } else if (!indented && self.ext.definition_lists)
+                && definition_marker(&rest_from_nonspace)
+                && let Some(definition) = self.start_definition(*container, all_matched)
+            {
+                // The open term paragraph was the deepest matched block; it is now closed.
+                if *last_matched == *container
+                    && matches!(self.nodes[*container].kind, Kind::DefinitionTerm)
+                {
+                    *last_matched = definition;
+                    self.tip = definition;
+                }
+                let marker_offset = self.indent;
+                self.advance_offset(self.first_nonspace + 1 - self.offset, false);
+                let saved = (self.offset, self.column, self.partially_consumed_tab);
+                while self.column - saved.1 <= 4 && matches!(self.peek(self.offset), b' ' | b'\t') {
+                    self.advance_offset(1, true);
+                }
+                let mut spaces = self.column - saved.1;
+                if spaces > 4 {
+                    (self.offset, self.column, self.partially_consumed_tab) = saved;
+                    self.advance_offset(1, true);
+                    spaces = 1;
+                }
+                if let Kind::Definition(padding, _) = &mut self.nodes[definition].kind {
+                    *padding = marker_offset + 1 + spaces;
+                }
+                *container = definition;
             } else if let Some((label, consumed)) = (!indented && self.ext.footnotes)
                 .then(|| footnote_definition_start(&rest_from_nonspace))
                 .flatten()
@@ -788,6 +839,72 @@ impl Parser<'_> {
         parent
     }
 
+    /// Start a definition after a term paragraph: the open paragraph `container`
+    /// (tight) or the closed paragraph just before it (loose). Consecutive items
+    /// join the preceding definition list. Returns the new definition node.
+    fn start_definition(&mut self, container: usize, all_matched: bool) -> Option<usize> {
+        let (parent, term, tight) = match self.nodes[container].kind {
+            Kind::Paragraph if all_matched => {
+                (self.nodes[container].parent?, Some(container), true)
+            }
+            Kind::Paragraph => return None,
+            Kind::DefinitionList => (container, None, true),
+            _ => {
+                let last = *self.nodes[container].children.last()?;
+                if !matches!(self.nodes[last].kind, Kind::Paragraph) {
+                    return None;
+                }
+                (container, Some(last), false)
+            }
+        };
+        let list = match term {
+            None => container,
+            Some(term) => {
+                // Pandoc takes the term text as written, without link reference definitions.
+                if self.nodes[term].content.trim().is_empty() {
+                    return None;
+                }
+                self.nodes[term].open = false;
+                self.nodes[term].kind = Kind::DefinitionTerm;
+                self.nodes[parent].children.pop();
+                let previous = self.nodes[parent].children.last().copied();
+                let list = match previous {
+                    Some(previous) if matches!(self.nodes[previous].kind, Kind::DefinitionList) => {
+                        self.nodes[previous].open = true;
+                        previous
+                    }
+                    _ => {
+                        let list = self.nodes.len();
+                        let depth = self.nodes[parent].depth + 1;
+                        self.nodes.push(Node::new(
+                            Kind::DefinitionList,
+                            Some(parent),
+                            self.nodes[term].start_line,
+                            depth,
+                        ));
+                        self.nodes[parent].children.push(list);
+                        list
+                    }
+                };
+                self.nodes[term].parent = Some(list);
+                self.nodes[term].depth = self.nodes[list].depth + 1;
+                self.nodes[list].children.push(term);
+                list
+            }
+        };
+        let definition = self.nodes.len();
+        let depth = self.nodes[list].depth + 1;
+        self.depth_exceeded |= depth > MAX_BLOCK_DEPTH;
+        self.nodes.push(Node::new(
+            Kind::Definition(0, tight),
+            Some(list),
+            self.line_number,
+            depth,
+        ));
+        self.nodes[list].children.push(definition);
+        Some(definition)
+    }
+
     /// Whether an open fenced div below `node` would claim a closing fence of `length`.
     fn has_open_div_at_most(&self, node: usize, length: usize) -> bool {
         let mut current = node;
@@ -882,6 +999,13 @@ fn opening_fence(rest: &[u8]) -> Option<(u8, usize, String)> {
     }
     let info = String::from_utf8_lossy(info).trim().to_owned();
     Some((fence_char, fence_len, info))
+}
+
+/// `:` or `~` followed by whitespace and content.
+fn definition_marker(rest: &[u8]) -> bool {
+    matches!(rest.first(), Some(b':' | b'~'))
+        && matches!(rest.get(1), Some(b' ' | b'\t'))
+        && rest[2..].iter().any(|byte| !matches!(byte, b' ' | b'\t'))
 }
 
 /// A line holding only `{attributes}`.

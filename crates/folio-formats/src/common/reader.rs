@@ -59,6 +59,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "attributes",
     "autolink_bare_uris",
     "bracketed_spans",
+    "definition_lists",
     "emoji",
     "fenced_divs",
     "footnotes",
@@ -82,6 +83,7 @@ pub(super) struct Extensions {
     pub attributes: bool,
     pub autolink_bare_uris: bool,
     pub bracketed_spans: bool,
+    pub definition_lists: bool,
     pub emoji: bool,
     pub fenced_divs: bool,
     pub footnotes: bool,
@@ -104,6 +106,7 @@ impl Extensions {
             "alerts" => &mut self.alerts,
             "attributes" => &mut self.attributes,
             "bracketed_spans" => &mut self.bracketed_spans,
+            "definition_lists" => &mut self.definition_lists,
             "fenced_divs" => &mut self.fenced_divs,
             "raw_attribute" => &mut self.raw_attribute,
             "autolink_bare_uris" => &mut self.autolink_bare_uris,
@@ -421,7 +424,9 @@ impl Converter<'_> {
             Kind::Document
             | Kind::Item(..)
             | Kind::FootnoteDefinition(_)
-            | Kind::AttributeBlock(_) => return None,
+            | Kind::AttributeBlock(_)
+            | Kind::DefinitionTerm
+            | Kind::Definition(..) => return None,
             Kind::Paragraph => {
                 let inlines = self.inlines(&node.content);
                 if tight {
@@ -473,6 +478,23 @@ impl Converter<'_> {
             Kind::HtmlBlock(_) => Block::RawBlock("html".into(), node.content.clone()),
             Kind::BlockQuote => Block::BlockQuote(self.children(index, false)),
             Kind::FencedDiv(_, _, attr) => Block::Div(attr.clone(), self.children(index, false)),
+            Kind::DefinitionList => {
+                let mut items: Vec<(Vec<Inline>, Vec<Vec<Block>>)> = Vec::new();
+                for &child in &node.children {
+                    match &self.tree.nodes[child].kind {
+                        Kind::DefinitionTerm => {
+                            items.push((self.inlines(&self.tree.nodes[child].content), Vec::new()))
+                        }
+                        Kind::Definition(_, tight) => {
+                            if let Some((_, definitions)) = items.last_mut() {
+                                definitions.push(self.children(child, *tight));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Block::DefinitionList(items)
+            }
             Kind::Alert(kind) => {
                 let (class, title) = match kind {
                     AlertKind::Note => ("note", "Note"),
@@ -694,6 +716,13 @@ fn visit_headers(blocks: &mut [Block], visit: &mut impl FnMut(&mut Attr, &[Inlin
             Block::BulletList(items) | Block::OrderedList(_, items) => {
                 for item in items {
                     visit_headers(item, visit);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        visit_headers(definition, visit);
+                    }
                 }
             }
             _ => {}
