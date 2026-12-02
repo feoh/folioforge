@@ -326,19 +326,32 @@ fn decode_reference(name: &str) -> Option<String> {
 }
 
 /// Replace every decodable character reference in `text`.
+///
+/// Like Pandoc's `fromEntities`, a reference runs from `&` to the next
+/// whitespace or `;`, and the `;` is optional.
 fn from_entities(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
     let mut output = String::new();
-    let mut at = 0;
-    while at < chars.len() {
-        if let Some((decoded, next)) = character_reference(&chars, at) {
-            output.push_str(&decoded);
-            at = next;
-        } else {
-            output.push(chars[at]);
-            at += 1;
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        output.push_str(&rest[..start]);
+        let reference = &rest[start..];
+        let end = reference
+            .find(|ch: char| ch == ';' || is_haskell_space(ch))
+            .unwrap_or(reference.len());
+        let name = &reference[1..end];
+        match decode_reference(name).filter(|_| !name.is_empty()) {
+            Some(decoded) => {
+                output.push_str(&decoded);
+                rest = &reference[end..];
+                rest = rest.strip_prefix(';').unwrap_or(rest);
+            }
+            None => {
+                output.push_str(&reference[..end]);
+                rest = &reference[end..];
+            }
         }
     }
+    output.push_str(rest);
     output
 }
 

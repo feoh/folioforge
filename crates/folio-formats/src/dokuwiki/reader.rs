@@ -22,7 +22,8 @@ const SUPPORTED_EXTENSIONS: &[&str] = &[
 const DEFAULT_ENABLED: &[&str] = &["smart"];
 /// Nesting bound for recursive inline/quote/list rules. Pandoc has no such
 /// bound; deeper constructs are read as literal text instead of exhausting
-/// the stack.
+/// the stack. Memoised results may reflect the depth at which a position was
+/// first parsed, so documents nested beyond this bound can differ from Pandoc.
 pub(super) const MAX_NESTING: usize = 128;
 /// Pandoc expands tabs to this stop before any reader sees the input.
 const TAB_STOP: usize = 4;
@@ -140,7 +141,6 @@ pub(super) struct Parser {
     pub(super) smart: bool,
     pub(super) quote: QuoteContext,
     pub(super) depth: usize,
-    pub(super) depth_exceeded: bool,
     memo: HashMap<(Construct, usize, QuoteContext), Option<(Inlines, usize)>>,
 }
 
@@ -151,7 +151,6 @@ impl Parser {
             smart,
             quote: QuoteContext::None,
             depth: 0,
-            depth_exceeded: false,
             memo: HashMap::new(),
         }
     }
@@ -187,8 +186,8 @@ impl Parser {
         (line, column)
     }
 
-    /// Run `parse` once per (construct, position, quote context). Results that
-    /// were cut short by the nesting bound are not cached.
+    /// Run `parse` once per (construct, position, quote context), so failed
+    /// openers are not re-scanned to the end of the paragraph.
     pub(super) fn memoized(
         &mut self,
         construct: Construct,
@@ -199,12 +198,8 @@ impl Parser {
         if let Some(result) = self.memo.get(&key) {
             return result.clone();
         }
-        let outer_exceeded = std::mem::replace(&mut self.depth_exceeded, false);
         let result = parse(self);
-        if !self.depth_exceeded {
-            self.memo.insert(key, result.clone());
-        }
-        self.depth_exceeded |= outer_exceeded;
+        self.memo.insert(key, result.clone());
         result
     }
 }

@@ -10,6 +10,12 @@ use folio_core::model::{
 
 type BlockResult = Result<Option<(Vec<Block>, usize)>, ParseFailure>;
 
+enum QuoteElement {
+    Line(Inlines),
+    Code(Block),
+    Nested(Block),
+}
+
 fn is_space_char(ch: Option<char>) -> bool {
     matches!(ch, Some(' ' | '\t'))
 }
@@ -133,7 +139,6 @@ impl Parser {
     /// spaces; deeper items nest under the preceding item.
     fn list(&mut self, at: usize, indent: usize) -> Option<(Block, usize)> {
         if indent / 2 > MAX_NESTING {
-            self.depth_exceeded = true;
             return None;
         }
         if let Some((items, next)) = self.list_items(at, indent, '*') {
@@ -168,14 +173,19 @@ impl Parser {
         (!items.is_empty()).then_some((items, position))
     }
 
+    /// `indent` spaces, at most one extra space, the marker and a space.
     fn list_item(&mut self, at: usize, indent: usize, marker: char) -> Option<(Vec<Block>, usize)> {
-        if !(at..at + indent).all(|index| self.at(index) == Some(' '))
-            || self.at(at + indent) != Some(marker)
-            || self.at(at + indent + 1) != Some(' ')
-        {
+        if !(at..at + indent).all(|index| self.at(index) == Some(' ')) {
             return None;
         }
-        self.mixed_line(at + indent + 2)
+        let mut position = at + indent;
+        if self.at(position) == Some(' ') {
+            position += 1;
+        }
+        if self.at(position) != Some(marker) || self.at(position + 1) != Some(' ') {
+            return None;
+        }
+        self.mixed_line(position + 2)
     }
 
     /// Inline text up to the end of the line, where complete `<code>`/`<file>`
@@ -221,54 +231,83 @@ impl Parser {
         (position > at).then(|| (Block::CodeBlock(Attr::empty(), code), position))
     }
 
-    /// `>`-prefixed lines. Consecutive lines at one depth join into a single
-    /// `Plain` with hard line breaks; deeper prefixes open nested quotes.
+    /// `>`-prefixed lines. Consecutive text lines at one depth join into a
+    /// single `Plain` with hard line breaks; deeper prefixes open nested
+    /// quotes. Reference quirk: a text group directly followed by a
+    /// `<code>`/`<file>` line is discarded.
     fn quote(&mut self, at: usize, level: usize) -> Option<(Block, usize)> {
         if self.at(at) != Some('>') {
             return None;
         }
         if level >= MAX_NESTING {
-            self.depth_exceeded = true;
             return None;
         }
         let depth = level + 1;
-        let (mut blocks, mut position) = self.quote_contents(at + 1, depth)?;
+        let (first, mut position) = self.quote_element(at + 1, depth)?;
+        let mut elements = vec![first];
         loop {
             let prefix_end = position + depth;
             if !(position..prefix_end).all(|index| self.at(index) == Some('>')) {
                 break;
             }
-            let Some((more, next)) = self.quote_contents(prefix_end, depth) else {
+            let Some((element, next)) = self.quote_element(prefix_end, depth) else {
                 break;
             };
-            blocks.extend(more);
+            elements.push(element);
             position = next;
         }
+        let mut blocks = Vec::new();
+        let mut text: Option<Inlines> = None;
+        for element in elements {
+            match element {
+                QuoteElement::Line(line) => match text.as_mut() {
+                    Some(text) => {
+                        text.append(Inlines::one(Inline::LineBreak));
+                        text.append(line);
+                    }
+                    None => text = Some(line),
+                },
+                QuoteElement::Code(code) => {
+                    text = None;
+                    blocks.push(code);
+                }
+                QuoteElement::Nested(nested) => {
+                    blocks.extend(text.take().and_then(plain));
+                    blocks.push(nested);
+                }
+            }
+        }
+        blocks.extend(text.and_then(plain));
         Some((Block::BlockQuote(blocks), position))
     }
 
-    fn quote_contents(&mut self, at: usize, depth: usize) -> Option<(Vec<Block>, usize)> {
-        if let Some((nested, next)) = self.quote(at, depth) {
-            return Some((vec![nested], next));
+    /// One line after the quote prefix. A further `>` commits to a nested
+    /// quote: when that fails, so does the enclosing quote (Pandoc consumed
+    /// the `>` without backtracking).
+    fn quote_element(&mut self, at: usize, depth: usize) -> Option<(QuoteElement, usize)> {
+        if self.at(at) == Some('>') {
+            return self
+                .quote(at, depth)
+                .map(|(nested, next)| (QuoteElement::Nested(nested), next));
         }
-        let (mut lines, mut position) = self.quote_line(at)?;
-        loop {
-            let prefix_end = position + depth;
-            if !(position..prefix_end).all(|index| self.at(index) == Some('>'))
-                || self.at(prefix_end) == Some('>')
-            {
-                break;
+        let mut start = at;
+        while is_space_char(self.at(start)) {
+            start += 1;
+        }
+        if let Some((code, mut next)) = self.code_tag(start) {
+            while is_space_char(self.at(next)) {
+                next += 1;
             }
-            let Some((line, next)) = self.quote_line(prefix_end) else {
-                break;
-            };
-            lines.append(Inlines::one(Inline::LineBreak));
-            lines.append(line);
-            position = next;
+            if self.at(next) == Some('\n') {
+                next += 1;
+            }
+            return Some((QuoteElement::Code(code), next));
         }
-        Some((plain(lines.trimmed()).into_iter().collect(), position))
+        self.quote_line(start)
+            .map(|(line, next)| (QuoteElement::Line(line), next))
     }
 
+    /// The rest of a quote line; it must not be empty.
     fn quote_line(&mut self, at: usize) -> Option<(Inlines, usize)> {
         let (mut line, mut position) = self.inline_prime(at)?;
         loop {
@@ -363,13 +402,19 @@ impl Parser {
             return Ok(None);
         };
         let mut rows: Vec<Vec<Vec<Block>>> = Vec::new();
+        let mut alignments = Vec::new();
         let mut position = at;
         while matches!(self.at(position), Some('|' | '^')) {
-            let (first, mut next) = self.table_cell(position)?;
+            let (first, alignment, mut next) = self.table_cell(position)?;
             let mut cells = vec![first];
-            while let Ok((cell, after)) = self.table_cell(next) {
+            let mut row_alignments = vec![alignment];
+            while let Ok((cell, alignment, after)) = self.table_cell(next) {
                 cells.push(cell);
+                row_alignments.push(alignment);
                 next = after;
+            }
+            if rows.is_empty() {
+                alignments = row_alignments;
             }
             while self.at(next).is_some_and(|ch| ch != '\n') {
                 next += 1;
@@ -405,13 +450,13 @@ impl Parser {
                 short: None,
                 long: Vec::new(),
             },
-            columns: vec![
-                ColumnSpec {
-                    alignment: Alignment::Default,
+            columns: alignments
+                .into_iter()
+                .map(|alignment| ColumnSpec {
+                    alignment,
                     width: None,
-                };
-                width
-            ],
+                })
+                .collect(),
             head: TableHead {
                 attr: Attr::empty(),
                 rows: head_rows,
@@ -430,10 +475,15 @@ impl Parser {
         Ok(Some((Block::Table(Box::new(table)), position)))
     }
 
-    /// One cell starting at its separator and ending before the next one.
-    fn table_cell(&mut self, at: usize) -> Result<(Vec<Block>, usize), ParseFailure> {
+    /// One cell starting at its separator and ending before the next one,
+    /// with the column alignment its padding implies when in the first row:
+    /// a leading whitespace token of two or more spaces aligns right, a
+    /// trailing one aligns left, both center.
+    fn table_cell(&mut self, at: usize) -> Result<(Vec<Block>, Alignment, usize), ParseFailure> {
         let mut content = Inlines::default();
         let mut position = at + 1;
+        let mut leading_padding = None;
+        let mut trailing_padding = 0;
         while !matches!(self.at(position), Some('|' | '^')) {
             if let Some((_, code_end)) = self.code_tag(position) {
                 return Err(ParseFailure {
@@ -452,10 +502,27 @@ impl Parser {
                     message: "unterminated table cell; expecting inline",
                 });
             };
+            let padding = if inline.0 == [Inline::Space] && is_space_char(self.at(position)) {
+                next - position
+            } else {
+                0
+            };
+            leading_padding.get_or_insert(padding);
+            trailing_padding = padding;
             content.append(inline);
             position = next;
         }
-        Ok((plain(content.trimmed()).into_iter().collect(), position))
+        let alignment = match (leading_padding.unwrap_or(0) >= 2, trailing_padding >= 2) {
+            (true, true) => Alignment::Center,
+            (true, false) => Alignment::Right,
+            (false, true) => Alignment::Left,
+            (false, false) => Alignment::Default,
+        };
+        Ok((
+            plain(content.trimmed()).into_iter().collect(),
+            alignment,
+            position,
+        ))
     }
 
     fn para(&mut self, at: usize) -> Option<(Vec<Block>, usize)> {

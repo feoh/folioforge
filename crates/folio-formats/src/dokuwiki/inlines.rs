@@ -117,6 +117,8 @@ impl Parser {
         })
     }
 
+    /// Pandoc's `many1Till` refuses an empty body: the closer may not follow
+    /// the opener immediately.
     fn delimited_inlines(&mut self, start: usize, close: &str) -> InlineResult {
         if is_space_char(self.at(start)) {
             return None;
@@ -124,8 +126,8 @@ impl Parser {
         let mut content = Inlines::default();
         let mut position = start;
         loop {
-            if position > start && self.starts_with(position, close) {
-                return Some((content, position + close.chars().count()));
+            if self.starts_with(position, close) {
+                return (position > start).then(|| (content, position + close.chars().count()));
             }
             if is_space_char(self.at(position)) {
                 let (space, next) = self.whitespace(position)?;
@@ -144,7 +146,6 @@ impl Parser {
 
     fn nested_inline(&mut self, at: usize) -> InlineResult {
         if self.depth >= MAX_NESTING {
-            self.depth_exceeded = true;
             return None;
         }
         self.depth += 1;
@@ -180,8 +181,9 @@ impl Parser {
         }
         let mut position = start;
         loop {
-            if position > start && self.starts_with(position, "%%") {
-                return Some((text(&self.slice(start, position)), position + 2));
+            if self.starts_with(position, "%%") {
+                return (position > start)
+                    .then(|| (text(&self.slice(start, position)), position + 2));
             }
             let ch = self.at(position)?;
             if is_space_char(Some(ch)) {
@@ -396,8 +398,8 @@ impl Parser {
                     && !parser.at(position + 1).is_some_and(is_alphanumeric)
             };
             let closed = loop {
-                if position > at + 1 && closes(parser, position) {
-                    break Some(position + 1);
+                if closes(parser, position) {
+                    break (position > at + 1).then_some(position + 1);
                 }
                 match parser.nested_inline(position) {
                     Some((inline, next)) => {
