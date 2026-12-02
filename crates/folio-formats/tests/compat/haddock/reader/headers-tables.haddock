@@ -7,6 +7,7 @@ Text directly under the header.
 
 ====== Sixth level
 ======= Seven signs keep one
+Strictness of the folds:
 
 +------------+-----------+
 | Function   | Strictness|
@@ -22,3 +23,9 @@ Text directly under the header.
 +-----+-----+
 | no  | head|
 +-----+-----+
+
+= A table directly after a header
+
++---+
+| t |
++---+
