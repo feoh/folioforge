@@ -1,6 +1,7 @@
 //! CommonMark, `commonmark_x` and GFM input: profile extensions, block-tree
 //! conversion to the document model, metadata blocks and heading identifiers.
 use super::Profile;
+use super::attributes::{append_attributes, parse_attributes, parse_raw_attribute};
 use super::blocks::{
     AlertKind, BlockTree, CodeFence, Kind, ListKind, MAX_BLOCK_DEPTH, parse_blocks,
 };
@@ -55,11 +56,15 @@ const PROFILE_EXTENSIONS: &[&str] = &[
 /// `raw_html` is accepted but, as in Pandoc 3.14, raw HTML is always parsed.
 const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "alerts",
+    "attributes",
     "autolink_bare_uris",
+    "bracketed_spans",
     "emoji",
+    "fenced_divs",
     "footnotes",
     "gfm_auto_identifiers",
     "pipe_tables",
+    "raw_attribute",
     "raw_html",
     "smart",
     "strikeout",
@@ -74,11 +79,15 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Extensions {
     pub alerts: bool,
+    pub attributes: bool,
     pub autolink_bare_uris: bool,
+    pub bracketed_spans: bool,
     pub emoji: bool,
+    pub fenced_divs: bool,
     pub footnotes: bool,
     pub gfm_auto_identifiers: bool,
     pub pipe_tables: bool,
+    pub raw_attribute: bool,
     pub smart: bool,
     pub strikeout: bool,
     pub subscript: bool,
@@ -93,6 +102,10 @@ impl Extensions {
     fn set(&mut self, name: &str, enabled: bool) {
         let flag = match name {
             "alerts" => &mut self.alerts,
+            "attributes" => &mut self.attributes,
+            "bracketed_spans" => &mut self.bracketed_spans,
+            "fenced_divs" => &mut self.fenced_divs,
+            "raw_attribute" => &mut self.raw_attribute,
             "autolink_bare_uris" => &mut self.autolink_bare_uris,
             "emoji" => &mut self.emoji,
             "footnotes" => &mut self.footnotes,
@@ -332,6 +345,7 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
     let footnote_converter = Converter {
         tree: &tree,
         ctx: footnote_context,
+        attribute_ids: Default::default(),
     };
     for &child in &tree.nodes[BlockTree::ROOT].children {
         if let Kind::FootnoteDefinition(label) = &tree.nodes[child].kind
@@ -349,13 +363,16 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
             footnotes: &footnotes,
             depth_exceeded: std::cell::Cell::new(false),
         },
+        attribute_ids: Default::default(),
     };
     let mut blocks = converter.children(BlockTree::ROOT, false);
     if footnote_converter.ctx.depth_exceeded.get() || converter.ctx.depth_exceeded.get() {
         return Err(format!("inline nesting limit {MAX_INLINE_DEPTH} exceeded"));
     }
     if extensions.gfm_auto_identifiers {
-        assign_identifiers(&mut blocks, &mut HashMap::new());
+        let mut reserved = footnote_converter.attribute_ids.take();
+        reserved.extend(converter.attribute_ids.take());
+        assign_identifiers(&mut blocks, reserved);
     }
     Ok(blocks)
 }
@@ -363,6 +380,8 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
 struct Converter<'a> {
     tree: &'a BlockTree,
     ctx: InlineContext<'a>,
+    /// Identifiers given by attribute lines; automatic heading IDs avoid them.
+    attribute_ids: std::cell::RefCell<Vec<String>>,
 }
 
 impl Converter<'_> {
@@ -371,17 +390,38 @@ impl Converter<'_> {
     }
 
     fn children(&self, node: usize, tight: bool) -> Vec<Block> {
-        self.tree.nodes[node]
-            .children
-            .iter()
-            .filter_map(|child| self.block(*child, tight))
-            .collect()
+        let mut blocks = Vec::new();
+        let mut pending: Option<Attr> = None;
+        for &child in &self.tree.nodes[node].children {
+            if let Kind::AttributeBlock(attr) = &self.tree.nodes[child].kind {
+                pending = Some(attr.clone());
+                continue;
+            }
+            let Some(block) = self.block(child, tight) else {
+                continue;
+            };
+            blocks.push(match pending.take() {
+                Some(attr) => {
+                    if !attr.identifier.is_empty() {
+                        self.attribute_ids
+                            .borrow_mut()
+                            .push(attr.identifier.clone());
+                    }
+                    attach_block_attributes(&self.tree.nodes[child].kind, block, attr)
+                }
+                None => block,
+            });
+        }
+        blocks
     }
 
     fn block(&self, index: usize, tight: bool) -> Option<Block> {
         let node = &self.tree.nodes[index];
         Some(match &node.kind {
-            Kind::Document | Kind::Item(..) | Kind::FootnoteDefinition(_) => return None,
+            Kind::Document
+            | Kind::Item(..)
+            | Kind::FootnoteDefinition(_)
+            | Kind::AttributeBlock(_) => return None,
             Kind::Paragraph => {
                 let inlines = self.inlines(&node.content);
                 if tight {
@@ -390,26 +430,41 @@ impl Converter<'_> {
                     Block::Para(inlines)
                 }
             }
-            Kind::Heading(level) => Block::Header(
-                i64::from(*level),
-                Attr::empty(),
-                self.inlines(&node.content),
-            ),
+            Kind::Heading(level) => {
+                let (content, attr) = if self.ctx.ext.attributes {
+                    split_trailing_attributes(&node.content)
+                } else {
+                    (node.content.as_str(), Attr::empty())
+                };
+                Block::Header(i64::from(*level), attr, self.inlines(content))
+            }
             Kind::ThematicBreak => Block::HorizontalRule,
-            Kind::CodeBlock(CodeFence { info, .. }) => {
+            Kind::CodeBlock(CodeFence { fence, info }) => {
                 let text = node.content.strip_suffix('\n').unwrap_or(&node.content);
+                let info = info.trim();
+                if self.ctx.ext.raw_attribute
+                    && fence.is_some()
+                    && let Some((format, consumed)) = parse_raw_attribute(info)
+                    && consumed == info.len()
+                {
+                    return Some(Block::RawBlock(format, node.content.clone()));
+                }
+                let (info, mut attr) = if self.ctx.ext.attributes {
+                    split_code_attributes(info)
+                } else {
+                    (info, Attr::empty())
+                };
                 let language = unescape(info)
                     .split_whitespace()
                     .next()
                     .unwrap_or_default()
                     .to_owned();
-                if self.ctx.ext.tex_math_gfm && language == "math" {
+                if self.ctx.ext.tex_math_gfm && language == "math" && attr == Attr::empty() {
                     return Some(Block::Para(vec![Inline::Math(
                         MathType::DisplayMath,
                         text.trim_end().to_owned(),
                     )]));
                 }
-                let mut attr = Attr::empty();
                 if !language.is_empty() {
                     attr.classes.push(language);
                 }
@@ -417,6 +472,7 @@ impl Converter<'_> {
             }
             Kind::HtmlBlock(_) => Block::RawBlock("html".into(), node.content.clone()),
             Kind::BlockQuote => Block::BlockQuote(self.children(index, false)),
+            Kind::FencedDiv(_, _, attr) => Block::Div(attr.clone(), self.children(index, false)),
             Kind::Alert(kind) => {
                 let (class, title) = match kind {
                     AlertKind::Note => ("note", "Note"),
@@ -538,26 +594,106 @@ impl Converter<'_> {
     }
 }
 
+/// Apply a preceding attribute line: merged into headings, code, tables and divs,
+/// otherwise through a `wrapper` div.
+fn attach_block_attributes(kind: &Kind, block: Block, mut attr: Attr) -> Block {
+    let own = match (kind, block) {
+        (_, Block::Header(level, own, content)) => {
+            append_attributes(&mut attr, own);
+            return Block::Header(level, attr, content);
+        }
+        (Kind::CodeBlock(_), Block::CodeBlock(own, text)) => {
+            append_attributes(&mut attr, own);
+            return Block::CodeBlock(attr, text);
+        }
+        (Kind::FencedDiv(..) | Kind::Alert(_), Block::Div(own, content)) => {
+            append_attributes(&mut attr, own);
+            return Block::Div(attr, content);
+        }
+        (_, Block::Table(mut table)) => {
+            append_attributes(&mut attr, std::mem::replace(&mut table.attr, Attr::empty()));
+            table.attr = attr;
+            return Block::Table(table);
+        }
+        (_, other) => other,
+    };
+    attr.key_values.insert(0, ("wrapper".into(), "1".into()));
+    Block::Div(attr, vec![own])
+}
+
+/// Split a heading's trailing ` {attributes}` from its text.
+fn split_trailing_attributes(content: &str) -> (&str, Attr) {
+    let trimmed = content.trim_end();
+    for (start, _) in trimmed
+        .match_indices('{')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        if start == 0 || !trimmed[..start].ends_with([' ', '\t']) {
+            continue;
+        }
+        if let Some((attr, consumed)) = parse_attributes(&trimmed[start..])
+            && start + consumed == trimmed.len()
+        {
+            return (trimmed[..start].trim_end(), attr);
+        }
+    }
+    (content, Attr::empty())
+}
+
+/// A fenced code info string is either `{attributes}` or `language {attributes}`.
+fn split_code_attributes(info: &str) -> (&str, Attr) {
+    let attribute_start = if info.starts_with('{') {
+        0
+    } else {
+        let word = info.find(char::is_whitespace).unwrap_or(info.len());
+        word + (info[word..].len() - info[word..].trim_start().len())
+    };
+    match parse_attributes(&info[attribute_start..]) {
+        Some((attr, consumed)) if attribute_start + consumed == info.len() => {
+            (info[..attribute_start].trim_end(), attr)
+        }
+        _ => (info, Attr::empty()),
+    }
+}
+
 /// GitHub-style identifiers: lowercase, drop punctuation, spaces become `-`.
-fn assign_identifiers(blocks: &mut [Block], used: &mut HashMap<String, usize>) {
+/// Explicit heading and attribute-line identifiers are reserved first, so a later `{#h}` still pushes an
+/// earlier automatic `h` to `h-1`; suffixed candidates are not rechecked, as in Pandoc.
+fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>) {
+    let mut used: HashMap<String, usize> = HashMap::new();
+    let mut headers = Vec::new();
+    visit_headers(blocks, &mut |attr, _| headers.push(attr.identifier.clone()));
+    for identifier in headers.into_iter().chain(reserved) {
+        if !identifier.is_empty() {
+            *used.entry(identifier).or_insert(0) += 1;
+        }
+    }
+    visit_headers(blocks, &mut |attr, inlines| {
+        if attr.identifier.is_empty() {
+            let base = gfm_identifier(&plain_text(inlines));
+            let count = used.entry(base.clone()).or_insert(0);
+            attr.identifier = if *count == 0 {
+                base
+            } else {
+                format!("{base}-{count}")
+            };
+            *count += 1;
+        }
+    });
+}
+
+fn visit_headers(blocks: &mut [Block], visit: &mut impl FnMut(&mut Attr, &[Inline])) {
     for block in blocks {
         match block {
-            Block::Header(_, attr, inlines) if attr.identifier.is_empty() => {
-                let base = gfm_identifier(&plain_text(inlines));
-                let count = used.entry(base.clone()).or_insert(0);
-                attr.identifier = if *count == 0 {
-                    base
-                } else {
-                    format!("{base}-{count}")
-                };
-                *count += 1;
-            }
+            Block::Header(_, attr, inlines) => visit(attr, inlines),
             Block::BlockQuote(children) | Block::Div(_, children) => {
-                assign_identifiers(children, used);
+                visit_headers(children, visit);
             }
             Block::BulletList(items) | Block::OrderedList(_, items) => {
                 for item in items {
-                    assign_identifiers(item, used);
+                    visit_headers(item, visit);
                 }
             }
             _ => {}

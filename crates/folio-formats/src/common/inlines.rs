@@ -3,6 +3,7 @@
 //! Text is accumulated as raw strings and converted at the end the way Pandoc's
 //! builder does: whitespace runs become `Space`/`SoftBreak`, adjacent `Str`s merge.
 use super::Extensions;
+use super::attributes::{parse_attributes, parse_raw_attribute, prepend_attributes};
 use super::emoji::EMOJI;
 use super::scan::{
     LinkRefDefinition, autolink, decode_entity, inline_html, is_ascii_punctuation, is_punctuation,
@@ -41,6 +42,8 @@ enum Piece {
     Node(Inline),
     /// Emphasis, a link or an image built from pieces, with its wrapper nesting depth.
     Nested(Inline, usize),
+    /// `{…}` from the `attributes` extension; applies to the preceding inline.
+    Attributes(Attr),
 }
 
 struct Bracket {
@@ -112,6 +115,15 @@ impl InlineParser<'_, '_> {
                 '^' if self.ctx.ext.superscript => self.delimiter_run(ch),
                 '\'' | '"' if self.ctx.ext.smart => self.delimiter_run(ch),
                 '[' => self.open_bracket(),
+                '{' if self.ctx.ext.attributes => {
+                    if let Some((attr, consumed)) = parse_attributes(self.rest()) {
+                        self.pieces.push(Piece::Attributes(attr));
+                        self.pos += consumed;
+                    } else {
+                        self.push_text("{");
+                        self.pos += 1;
+                    }
+                }
                 '!' if self.rest().starts_with("![") => {
                     self.pieces.push(Piece::Bracket("!["));
                     self.brackets.push(Bracket {
@@ -228,9 +240,17 @@ impl InlineParser<'_, '_> {
                 } else {
                     content
                 };
-                self.pieces
-                    .push(Piece::Node(Inline::Code(Attr::empty(), content)));
                 self.pos = candidate + run;
+                if self.ctx.ext.raw_attribute
+                    && let Some((format, consumed)) = parse_raw_attribute(self.rest())
+                {
+                    self.pieces
+                        .push(Piece::Node(Inline::RawInline(format, content)));
+                    self.pos += consumed;
+                } else {
+                    self.pieces
+                        .push(Piece::Node(Inline::Code(Attr::empty(), content)));
+                }
                 return;
             }
             search = candidate + length;
@@ -313,7 +333,29 @@ impl InlineParser<'_, '_> {
             self.pos += 1;
             return;
         }
-        let Some((target, end)) = self.link_target(bracket.text_start) else {
+        let after = self.pos + 1;
+        let inline_target = self.inline_target(after);
+        // `[text]{attributes}` is a span unless an inline `(…)` target follows; it
+        // takes precedence over reference links. After `!` the `!` stays literal.
+        if inline_target.is_none()
+            && self.ctx.ext.bracketed_spans
+            && let Some((attr, consumed)) = parse_attributes(&self.src[after..])
+        {
+            let bracket = self.brackets.pop().expect("bracket checked above");
+            let content = self.pieces.split_off(bracket.piece + 1);
+            self.pieces.pop();
+            if bracket.image {
+                self.push_text("!");
+            }
+            let (inlines, depth) = resolve_pieces(content, self.ctx);
+            self.pieces
+                .push(self.nested(Inline::Span(attr, inlines), depth));
+            self.pos = after + consumed;
+            return;
+        }
+        let Some((target, end)) =
+            inline_target.or_else(|| self.reference_target(bracket.text_start))
+        else {
             self.brackets.pop();
             self.push_text("]");
             self.pos += 1;
@@ -323,14 +365,14 @@ impl InlineParser<'_, '_> {
         let content = self.pieces.split_off(bracket.piece + 1);
         self.pieces.pop();
         let (inlines, depth) = resolve_pieces(content, self.ctx);
-        self.pieces.push(if depth >= MAX_INLINE_DEPTH {
-            self.ctx.depth_exceeded.set(true);
-            Piece::Node(Inline::Str(String::new()))
-        } else if bracket.image {
-            Piece::Nested(Inline::Image(Attr::empty(), inlines, target), depth + 1)
-        } else {
-            Piece::Nested(Inline::Link(Attr::empty(), inlines, target), depth + 1)
-        });
+        self.pieces.push(self.nested(
+            if bracket.image {
+                Inline::Image(Attr::empty(), inlines, target)
+            } else {
+                Inline::Link(Attr::empty(), inlines, target)
+            },
+            depth,
+        ));
         if !bracket.image {
             for earlier in &mut self.brackets {
                 if !earlier.image {
@@ -341,12 +383,19 @@ impl InlineParser<'_, '_> {
         self.pos = end;
     }
 
-    /// Resolve an inline `(…)` target or a full/collapsed/shortcut reference after `]`.
-    fn link_target(&self, text_start: usize) -> Option<(Target, usize)> {
-        let after = self.pos + 1;
-        if let Some(found) = self.inline_target(after) {
-            return Some(found);
+    /// Wrap a container built from pieces nested `depth` deep, enforcing the limit.
+    fn nested(&self, inline: Inline, depth: usize) -> Piece {
+        if depth >= MAX_INLINE_DEPTH {
+            self.ctx.depth_exceeded.set(true);
+            Piece::Node(Inline::Str(String::new()))
+        } else {
+            Piece::Nested(inline, depth + 1)
         }
+    }
+
+    /// Resolve a full, collapsed or shortcut reference after `]`.
+    fn reference_target(&self, text_start: usize) -> Option<(Target, usize)> {
+        let after = self.pos + 1;
         let rest = &self.src[after..];
         let (label, end) = if let Some((label, consumed)) = parse_link_label(rest) {
             (label, after + consumed)
@@ -900,10 +949,77 @@ fn pieces_to_inlines(pieces: Vec<Piece>) -> (Vec<Inline>, usize) {
                 push_text_inlines(&mut out, &std::mem::take(&mut text));
                 push_inline(&mut out, inline);
             }
+            Piece::Attributes(attr) => {
+                let chunk = split_last_chunk(&mut text);
+                push_text_inlines(&mut out, &std::mem::take(&mut text));
+                let target = if chunk.is_empty() {
+                    out.pop()
+                } else {
+                    let mut inlines = Vec::new();
+                    push_text_inlines(&mut inlines, &chunk);
+                    (inlines.len() == 1).then(|| inlines.remove(0))
+                };
+                if let Some(target) = target {
+                    out.push(apply_attributes(target, attr));
+                }
+            }
         }
     }
     push_text_inlines(&mut out, &text);
     (out, depth)
+}
+
+/// Split off the text chunk an attribute applies to: a trailing word, a trailing
+/// whitespace run, or a single trailing symbol.
+fn split_last_chunk(text: &mut String) -> String {
+    let Some(last) = text.chars().next_back() else {
+        return String::new();
+    };
+    let start = if last.is_alphanumeric() || last.is_whitespace() {
+        let word = last.is_alphanumeric();
+        text.char_indices()
+            .rev()
+            .take_while(|(_, ch)| {
+                if word {
+                    ch.is_alphanumeric()
+                } else {
+                    ch.is_whitespace()
+                }
+            })
+            .last()
+            .map_or(text.len(), |(index, _)| index)
+    } else {
+        text.len() - last.len_utf8()
+    };
+    text.split_off(start)
+}
+
+/// Attach attributes to an inline: directly for code, links, images and spans,
+/// otherwise through a `wrapper` span.
+fn apply_attributes(inline: Inline, attr: Attr) -> Inline {
+    match inline {
+        Inline::Code(mut existing, text) => {
+            prepend_attributes(&mut existing, attr);
+            Inline::Code(existing, text)
+        }
+        Inline::Link(mut existing, content, target) => {
+            prepend_attributes(&mut existing, attr);
+            Inline::Link(existing, content, target)
+        }
+        Inline::Image(mut existing, content, target) => {
+            prepend_attributes(&mut existing, attr);
+            Inline::Image(existing, content, target)
+        }
+        Inline::Span(mut existing, content) => {
+            prepend_attributes(&mut existing, attr);
+            Inline::Span(existing, content)
+        }
+        other => {
+            let mut attr = attr;
+            attr.key_values.insert(0, ("wrapper".into(), "1".into()));
+            Inline::Span(attr, vec![other])
+        }
+    }
 }
 
 /// Pandoc's `Builder.text`: whitespace runs become `Space`, or `SoftBreak` with a newline.

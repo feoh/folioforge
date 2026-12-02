@@ -1,4 +1,5 @@
 //! CommonMark-family input and output adapters.
+mod attributes;
 mod blocks;
 mod emoji;
 mod entities;

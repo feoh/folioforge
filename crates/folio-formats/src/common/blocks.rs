@@ -4,8 +4,9 @@
 //! remaining text is appended to the innermost leaf. Inline content is kept as raw
 //! text here and parsed only after every link reference definition is known.
 use super::Extensions;
+use super::attributes::{append_attributes, parse_attributes};
 use super::scan::{LinkRefDefinition, normalize_label, parse_link_reference_definition};
-use folio_core::model::Alignment;
+use folio_core::model::{Alignment, Attr};
 use std::collections::HashMap;
 
 const TAB_STOP: usize = 4;
@@ -47,6 +48,10 @@ pub(super) enum Kind {
     /// A list item; `Some(checked)` marks a GFM task-list item.
     Item(ListData, Option<bool>),
     FootnoteDefinition(String),
+    /// An `attributes` line that applies to the next sibling block.
+    AttributeBlock(Attr),
+    /// A `fenced_divs` container: colon count, opener indentation and attributes.
+    FencedDiv(usize, usize, Attr),
     Paragraph,
     Heading(u8),
     ThematicBreak,
@@ -197,7 +202,8 @@ fn can_contain(parent: &Kind, child: &Kind) -> bool {
         | Kind::BlockQuote
         | Kind::Alert(_)
         | Kind::Item(..)
-        | Kind::FootnoteDefinition(_) => !matches!(child, Kind::Item(..)),
+        | Kind::FootnoteDefinition(_)
+        | Kind::FencedDiv(..) => !matches!(child, Kind::Item(..)),
         Kind::List(_) => matches!(child, Kind::Item(..)),
         _ => false,
     }
@@ -365,6 +371,26 @@ impl Parser<'_> {
                         false
                     }
                 }
+                Kind::FencedDiv(fence, indent, _) => {
+                    let (fence, indent) = (*fence, *indent);
+                    if self.indent < CODE_INDENT
+                        && let Some(close) = closing_div_fence(&self.line[self.first_nonspace..])
+                        && close >= fence
+                        && !self.has_open_div_at_most(container, close)
+                    {
+                        while self.tip != container {
+                            self.tip = self.finalize(self.tip);
+                        }
+                        self.tip = self.finalize(container);
+                        return None;
+                    }
+                    let mut remaining = indent;
+                    while remaining > 0 && self.peek(self.offset) == b' ' {
+                        self.advance_offset(1, true);
+                        remaining -= 1;
+                    }
+                    true
+                }
                 Kind::FootnoteDefinition(_) => {
                     if self.indent >= CODE_INDENT {
                         self.advance_offset(CODE_INDENT, true);
@@ -419,6 +445,18 @@ impl Parser<'_> {
                     false
                 }
                 Kind::List(_) => true,
+                Kind::AttributeBlock(_) => {
+                    // Consecutive attribute lines accumulate into one block.
+                    if self.indent < CODE_INDENT
+                        && let Some(added) = attribute_line(&self.line[self.first_nonspace..])
+                    {
+                        if let Kind::AttributeBlock(attr) = &mut self.nodes[container].kind {
+                            append_attributes(attr, added);
+                        }
+                        return None;
+                    }
+                    false
+                }
                 Kind::Document | Kind::Heading(_) | Kind::ThematicBreak => false,
             };
             if !matched {
@@ -515,6 +553,21 @@ impl Parser<'_> {
                 && thematic_break(&rest_from_nonspace)
             {
                 *container = self.add_child(*container, Kind::ThematicBreak);
+                self.advance_to_end();
+            } else if let Some(attr) = (!indented
+                && self.ext.attributes
+                && !matches!(self.nodes[*container].kind, Kind::Paragraph))
+            .then(|| attribute_line(&rest_from_nonspace))
+            .flatten()
+            {
+                *container = self.add_child(*container, Kind::AttributeBlock(attr));
+                self.advance_to_end();
+            } else if let Some((fence, attr)) = (!indented && self.ext.fenced_divs)
+                .then(|| div_opener(&rest_from_nonspace))
+                .flatten()
+            {
+                let indent = self.indent;
+                *container = self.add_child(*container, Kind::FencedDiv(fence, indent, attr));
                 self.advance_to_end();
             } else if let Some((label, consumed)) = (!indented && self.ext.footnotes)
                 .then(|| footnote_definition_start(&rest_from_nonspace))
@@ -626,6 +679,8 @@ impl Parser<'_> {
             node.kind,
             Kind::BlockQuote
                 | Kind::Alert(_)
+                | Kind::FencedDiv(..)
+                | Kind::AttributeBlock(_)
                 | Kind::Heading(_)
                 | Kind::ThematicBreak
                 | Kind::CodeBlock(CodeFence { fence: Some(_), .. })
@@ -733,6 +788,18 @@ impl Parser<'_> {
         parent
     }
 
+    /// Whether an open fenced div below `node` would claim a closing fence of `length`.
+    fn has_open_div_at_most(&self, node: usize, length: usize) -> bool {
+        let mut current = node;
+        while let Some(child) = self.last_open_child(current) {
+            if matches!(self.nodes[child].kind, Kind::FencedDiv(fence, ..) if fence <= length) {
+                return true;
+            }
+            current = child;
+        }
+        false
+    }
+
     fn list_is_tight(&self, list: usize) -> bool {
         let items = &self.nodes[list].children;
         for (position, item) in items.iter().enumerate() {
@@ -815,6 +882,46 @@ fn opening_fence(rest: &[u8]) -> Option<(u8, usize, String)> {
     }
     let info = String::from_utf8_lossy(info).trim().to_owned();
     Some((fence_char, fence_len, info))
+}
+
+/// A line holding only `{attributes}`.
+fn attribute_line(rest: &[u8]) -> Option<Attr> {
+    let text = std::str::from_utf8(rest)
+        .ok()?
+        .trim_end_matches([' ', '\t']);
+    let (attr, consumed) = parse_attributes(text)?;
+    (consumed == text.len()).then_some(attr)
+}
+
+/// `:::` (three or more colons) followed by attributes or one bare class word.
+fn div_opener(rest: &[u8]) -> Option<(usize, Attr)> {
+    let colons = rest.iter().take_while(|byte| **byte == b':').count();
+    if colons < 3 {
+        return None;
+    }
+    let text = std::str::from_utf8(&rest[colons..]).ok()?;
+    let text = text.trim_start_matches([' ', '\t']);
+    let (attr, consumed) = parse_attributes(text).or_else(|| {
+        let word = text.find(char::is_whitespace).unwrap_or(text.len());
+        (word > 0).then(|| {
+            let mut attr = Attr::empty();
+            attr.classes.push(text[..word].to_owned());
+            (attr, word)
+        })
+    })?;
+    text[consumed..]
+        .trim_matches([' ', '\t'])
+        .is_empty()
+        .then_some((colons, attr))
+}
+
+fn closing_div_fence(rest: &[u8]) -> Option<usize> {
+    let colons = rest.iter().take_while(|byte| **byte == b':').count();
+    (colons >= 3
+        && rest[colons..]
+            .iter()
+            .all(|byte| matches!(byte, b' ' | b'\t')))
+    .then_some(colons)
 }
 
 fn closing_fence(rest: &[u8], fence_char: u8, fence_len: usize) -> bool {
