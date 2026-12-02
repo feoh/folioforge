@@ -12,6 +12,7 @@ pub mod bbcode;
 pub mod bib;
 pub mod common;
 pub mod context;
+pub mod creole;
 pub mod csl;
 pub mod delim;
 pub mod djot;
