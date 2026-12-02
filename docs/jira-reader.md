@@ -39,10 +39,10 @@ All 14 `jira-reader-*` cases in `compat/3.14/conformance-cases.json` pass `cargo
 | `east_asian_line_breaks` default (off); on/off in Rust tests | `east-asian` | match |
 | image parameters and `data:` media | `embedded-image` | match (plus media digest test) |
 
-Beyond the pinned cases, development compared the reader with the reference on about 650 hand-written snippets, 30,000 randomly generated token soups and 4,000 randomly generated line-structured documents, with no remaining differences. Those corpora are not checked in.
+Beyond the pinned cases, development compared the reader with the reference on 488 hand-written snippets, 30,000 randomly generated token soups and 4,000 randomly generated line-structured documents, with no remaining differences. Those corpora are not checked in.
 
 ## Limitations
 
-- Nesting deeper than 256 constructs (lists, quotes, panels, styled text, links) is read differently from Pandoc so that hostile input stays within a 2 MiB stack and polynomial time; past that depth, inline parse results are reused across depths. The CLI's separate 512-level document quota also rejects very deep trees that Pandoc would accept.
+- Nesting 256 or more constructs deep (lists, quotes, panels, styled text, links) is read differently from Pandoc so that hostile input stays within a 2 MiB stack and polynomial time: past the limit the deeper construct is read as text, and inline parse results are reused across depths. For example, a list item with 255 markers matches Pandoc; one with 256 does not. Such input still converts without error.
 - Input that is not valid UTF-8 is an error. Pandoc's CLI instead falls back to Latin-1 with a warning; that fallback is a CLI-wide behavior not implemented for any Folioforge reader.
 - Pandoc's source positions and its handling of `\r` other than in `\r\n` were not probed; a lone `\r` is kept as text.
