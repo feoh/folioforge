@@ -4,7 +4,7 @@ use super::Profile;
 use super::blocks::{
     AlertKind, BlockTree, CodeFence, Kind, ListKind, MAX_BLOCK_DEPTH, parse_blocks,
 };
-use super::inlines::{InlineContext, parse_inlines};
+use super::inlines::{InlineContext, MAX_INLINE_DEPTH, parse_inlines};
 use super::scan::unescape;
 use super::yaml::{self, Yaml};
 use crate::markdown::MarkdownOptions;
@@ -323,6 +323,7 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
         ext: extensions,
         references: &tree.references,
         footnotes: &no_footnotes,
+        depth_exceeded: std::cell::Cell::new(false),
     };
     let footnote_converter = Converter {
         tree: &tree,
@@ -342,9 +343,13 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
             ext: extensions,
             references: &tree.references,
             footnotes: &footnotes,
+            depth_exceeded: std::cell::Cell::new(false),
         },
     };
     let mut blocks = converter.children(BlockTree::ROOT, false);
+    if footnote_converter.ctx.depth_exceeded.get() || converter.ctx.depth_exceeded.get() {
+        return Err(format!("inline nesting limit {MAX_INLINE_DEPTH} exceeded"));
+    }
     if extensions.gfm_auto_identifiers {
         assign_identifiers(&mut blocks, &mut HashMap::new());
     }

@@ -9,12 +9,15 @@ use super::scan::{
     parse_link_title,
 };
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
+use std::cell::Cell;
 use std::collections::HashMap;
 
 pub(super) struct InlineContext<'a> {
     pub ext: &'a Extensions,
     pub references: &'a HashMap<String, LinkRefDefinition>,
     pub footnotes: &'a HashMap<String, Vec<Block>>,
+    /// Set when inline wrappers nest deeper than [`MAX_INLINE_DEPTH`].
+    pub depth_exceeded: Cell<bool>,
 }
 
 #[derive(Debug)]
@@ -33,7 +36,10 @@ enum Piece {
     /// `[` or `![` kept separate so a matched link can remove it.
     Bracket(&'static str),
     Delimiter(Delimiter),
+    /// A leaf inline, or one whose children never nest further (code, notes, autolinks).
     Node(Inline),
+    /// Emphasis, a link or an image built from pieces, with its wrapper nesting depth.
+    Nested(Inline, usize),
 }
 
 struct Bracket {
@@ -50,6 +56,8 @@ struct InlineParser<'a, 'c> {
     pieces: Vec<Piece>,
     brackets: Vec<Bracket>,
     next_sequence: usize,
+    /// Terminators (`-->`, `?>`, `]]>`) known to be absent from the rest of the text.
+    missing_html_terminators: [bool; 3],
 }
 
 pub(super) fn parse_inlines(text: &str, ctx: &InlineContext<'_>) -> Vec<Inline> {
@@ -63,11 +71,10 @@ pub(super) fn parse_inlines(text: &str, ctx: &InlineContext<'_>) -> Vec<Inline> 
         pieces: Vec::new(),
         brackets: Vec::new(),
         next_sequence: 0,
+        missing_html_terminators: [false; 3],
     };
     parser.run();
-    let mut pieces = parser.pieces;
-    process_emphasis(&mut pieces, 0, ctx.ext);
-    pieces_to_inlines(pieces)
+    resolve_pieces(parser.pieces, ctx).0
 }
 
 impl InlineParser<'_, '_> {
@@ -306,15 +313,17 @@ impl InlineParser<'_, '_> {
             return;
         };
         let bracket = self.brackets.pop().expect("bracket checked above");
-        let mut content = self.pieces.split_off(bracket.piece + 1);
+        let content = self.pieces.split_off(bracket.piece + 1);
         self.pieces.pop();
-        process_emphasis(&mut content, 0, self.ctx.ext);
-        let inlines = pieces_to_inlines(content);
-        self.pieces.push(Piece::Node(if bracket.image {
-            Inline::Image(Attr::empty(), inlines, target)
+        let (inlines, depth) = resolve_pieces(content, self.ctx);
+        self.pieces.push(if depth >= MAX_INLINE_DEPTH {
+            self.ctx.depth_exceeded.set(true);
+            Piece::Node(Inline::Str(String::new()))
+        } else if bracket.image {
+            Piece::Nested(Inline::Image(Attr::empty(), inlines, target), depth + 1)
         } else {
-            Inline::Link(Attr::empty(), inlines, target)
-        }));
+            Piece::Nested(Inline::Link(Attr::empty(), inlines, target), depth + 1)
+        });
         if !bracket.image {
             for earlier in &mut self.brackets {
                 if !earlier.image {
@@ -398,7 +407,32 @@ impl InlineParser<'_, '_> {
             self.pos += consumed;
             return;
         }
-        if let Some(length) = inline_html(self.rest()) {
+        // Once a comment, processing instruction or CDATA section fails to find its
+        // terminator, later ones cannot find it either; skip the rescan.
+        let rest = self.rest();
+        let searched_construct = if rest.starts_with("<!--")
+            && !rest[4..].starts_with('>')
+            && !rest[4..].starts_with("->")
+        {
+            Some(0)
+        } else if rest.starts_with("<?") {
+            Some(1)
+        } else if rest.starts_with("<![CDATA[") {
+            Some(2)
+        } else {
+            None
+        };
+        let known_unterminated =
+            searched_construct.is_some_and(|kind| self.missing_html_terminators[kind]);
+        let html = (!known_unterminated)
+            .then(|| inline_html(self.rest()))
+            .flatten();
+        if html.is_none()
+            && let Some(kind) = searched_construct
+        {
+            self.missing_html_terminators[kind] = true;
+        }
+        if let Some(length) = html {
             let raw = self.rest()[..length].to_owned();
             self.pieces
                 .push(Piece::Node(Inline::RawInline("html".into(), raw)));
@@ -659,81 +693,164 @@ fn wrap(ch: char, length: usize, inlines: Vec<Inline>) -> Inline {
     }
 }
 
-/// The spec's `process emphasis` procedure over `pieces[bottom..]`.
-fn process_emphasis(pieces: &mut Vec<Piece>, bottom: usize, ext: &Extensions) {
+/// Wrappers nested deeper than this are rejected so no reader output can exhaust the stack.
+pub(super) const MAX_INLINE_DEPTH: usize = 512;
+const NIL: usize = usize::MAX;
+
+/// The spec's `process emphasis` procedure, run over a doubly linked list of pieces
+/// and a separate delimiter list so matching stays linear in the input size.
+fn resolve_pieces(pieces: Vec<Piece>, ctx: &InlineContext<'_>) -> (Vec<Inline>, usize) {
+    let count = pieces.len();
+    let mut slots: Vec<Option<Piece>> = pieces.into_iter().map(Some).collect();
+    let mut next: Vec<usize> = (1..=count)
+        .map(|index| if index == count { NIL } else { index })
+        .collect();
+    let mut prev: Vec<usize> = (0..count)
+        .map(|index| index.checked_sub(1).unwrap_or(NIL))
+        .collect();
+    let mut head = if count == 0 { NIL } else { 0 };
+    let delimiters: Vec<usize> = (0..count)
+        .filter(|index| matches!(slots[*index], Some(Piece::Delimiter(_))))
+        .collect();
+    let mut delimiter_next = vec![NIL; count];
+    let mut delimiter_prev = vec![NIL; count];
+    for pair in delimiters.windows(2) {
+        delimiter_next[pair[0]] = pair[1];
+        delimiter_prev[pair[1]] = pair[0];
+    }
+    let delimiter = |slots: &[Option<Piece>],
+                     index: usize|
+     -> Option<(char, usize, usize, bool, bool, usize)> {
+        match &slots[index] {
+            Some(Piece::Delimiter(delimiter)) => Some((
+                delimiter.ch,
+                delimiter.count,
+                delimiter.original,
+                delimiter.can_open,
+                delimiter.can_close,
+                delimiter.sequence,
+            )),
+            _ => None,
+        }
+    };
     let mut openers_bottom: HashMap<(char, bool, usize), usize> = HashMap::new();
-    let mut index = bottom;
-    while index < pieces.len() {
-        let Piece::Delimiter(closer) = &pieces[index] else {
-            index += 1;
-            continue;
-        };
-        if !closer.can_close {
-            index += 1;
+    let mut closer = delimiters.first().copied().unwrap_or(NIL);
+    while closer != NIL {
+        let (ch, closer_count, closer_original, closer_can_open, closer_can_close, closer_sequence) =
+            delimiter(&slots, closer).expect("delimiter list holds delimiters");
+        if !closer_can_close {
+            closer = delimiter_next[closer];
             continue;
         }
-        let key = (closer.ch, closer.can_open, closer.original % 3);
+        let key = (ch, closer_can_open, closer_original % 3);
         let floor = openers_bottom.get(&key).copied();
         let mut found = None;
-        let mut search = index;
-        while search > bottom {
-            search -= 1;
-            let Piece::Delimiter(opener) = &pieces[search] else {
-                continue;
-            };
-            if floor.is_some_and(|floor| opener.sequence < floor) {
+        let mut opener = delimiter_prev[closer];
+        while opener != NIL {
+            let (
+                opener_ch,
+                opener_count,
+                opener_original,
+                opener_can_open,
+                opener_can_close,
+                opener_sequence,
+            ) = delimiter(&slots, opener).expect("delimiter list holds delimiters");
+            if floor.is_some_and(|floor| opener_sequence < floor) {
                 break;
             }
-            if opener.ch != closer.ch || !opener.can_open {
-                continue;
-            }
-            let odd_match = (opener.can_close || closer.can_open)
-                && (opener.original + closer.original) % 3 == 0
-                && !(opener.original % 3 == 0 && closer.original % 3 == 0);
-            if odd_match {
-                continue;
-            }
-            if let Some(length) = match_length(ext, closer.ch, opener.count, closer.count) {
-                found = Some((search, length));
+            let odd_match = (opener_can_close || closer_can_open)
+                && (opener_original + closer_original) % 3 == 0
+                && !(opener_original % 3 == 0 && closer_original % 3 == 0);
+            if opener_ch == ch
+                && opener_can_open
+                && !odd_match
+                && let Some(length) = match_length(ctx.ext, ch, opener_count, closer_count)
+            {
+                found = Some((opener, length));
                 break;
             }
+            opener = delimiter_prev[opener];
         }
-        let Some((opener_index, length)) = found else {
-            let closer_sequence = closer.sequence;
-            let closer_can_open = closer.can_open;
+        let Some((opener, length)) = found else {
             openers_bottom.insert(key, closer_sequence);
-            if !closer_can_open && let Piece::Delimiter(closer) = &pieces[index] {
-                let literal = literal_delimiter(closer.ch, closer.count);
-                pieces[index] = Piece::Text(literal);
+            let following = delimiter_next[closer];
+            if !closer_can_open {
+                slots[closer] = Some(Piece::Text(literal_delimiter(ch, closer_count)));
+                unlink(&mut delimiter_next, &mut delimiter_prev, None, closer);
             }
-            index += 1;
+            closer = following;
             continue;
         };
-        let ch = closer.ch;
-        let inner: Vec<Piece> = pieces.drain(opener_index + 1..index).collect();
-        let node = wrap(ch, length, pieces_to_inlines(inner));
-        pieces.insert(opener_index + 1, Piece::Node(node));
-        let mut closer_index = opener_index + 2;
-        if let Piece::Delimiter(opener) = &mut pieces[opener_index] {
-            opener.count -= length;
-            if opener.count == 0 {
-                pieces.remove(opener_index);
-                closer_index -= 1;
+        // Delimiters between the opener and closer can no longer match anything.
+        delimiter_next[opener] = closer;
+        delimiter_prev[closer] = opener;
+        let mut inner = Vec::new();
+        let mut cursor = next[opener];
+        while cursor != closer {
+            inner.push(slots[cursor].take().expect("linked pieces are present"));
+            cursor = next[cursor];
+        }
+        let (inlines, depth) = pieces_to_inlines(inner);
+        let node = if depth >= MAX_INLINE_DEPTH {
+            ctx.depth_exceeded.set(true);
+            Piece::Node(Inline::Str(String::new()))
+        } else {
+            Piece::Nested(wrap(ch, length, inlines), depth + 1)
+        };
+        let node_index = slots.len();
+        slots.push(Some(node));
+        next.push(closer);
+        prev.push(opener);
+        delimiter_next.push(NIL);
+        delimiter_prev.push(NIL);
+        next[opener] = node_index;
+        prev[closer] = node_index;
+        for (index, removed) in [(opener, false), (closer, true)] {
+            let Some(Piece::Delimiter(delimiter)) = &mut slots[index] else {
+                unreachable!("matched pieces are delimiters");
+            };
+            delimiter.count -= length;
+            if delimiter.count == 0 {
+                if removed {
+                    closer = delimiter_next[index];
+                }
+                slots[index] = None;
+                unlink(&mut next, &mut prev, Some(&mut head), index);
+                unlink(&mut delimiter_next, &mut delimiter_prev, None, index);
             }
         }
-        if let Piece::Delimiter(closer) = &mut pieces[closer_index] {
-            closer.count -= length;
-            if closer.count == 0 {
-                pieces.remove(closer_index);
-            }
+    }
+    let mut ordered = Vec::new();
+    let mut cursor = head;
+    while cursor != NIL {
+        if let Some(piece) = slots[cursor].take() {
+            ordered.push(piece);
         }
-        index = closer_index;
+        cursor = next[cursor];
+    }
+    pieces_to_inlines(ordered)
+}
+
+/// Remove `index` from a linked list; `head` is updated when it was the first entry.
+fn unlink(next: &mut [usize], prev: &mut [usize], head: Option<&mut usize>, index: usize) {
+    let (before, after) = (prev[index], next[index]);
+    if before == NIL {
+        if let Some(head) = head {
+            *head = after;
+        }
+    } else {
+        next[before] = after;
+    }
+    if after != NIL {
+        prev[after] = before;
     }
 }
 
-fn pieces_to_inlines(pieces: Vec<Piece>) -> Vec<Inline> {
+/// Convert resolved pieces to inlines, also returning the deepest wrapper nesting.
+fn pieces_to_inlines(pieces: Vec<Piece>) -> (Vec<Inline>, usize) {
     let mut out = Vec::new();
     let mut text = String::new();
+    let mut depth = 0;
     for piece in pieces {
         match piece {
             Piece::Text(value) => text.push_str(&value),
@@ -745,10 +862,15 @@ fn pieces_to_inlines(pieces: Vec<Piece>) -> Vec<Inline> {
                 push_text_inlines(&mut out, &std::mem::take(&mut text));
                 push_inline(&mut out, inline);
             }
+            Piece::Nested(inline, nested) => {
+                depth = depth.max(nested);
+                push_text_inlines(&mut out, &std::mem::take(&mut text));
+                push_inline(&mut out, inline);
+            }
         }
     }
     push_text_inlines(&mut out, &text);
-    out
+    (out, depth)
 }
 
 /// Pandoc's `Builder.text`: whitespace runs become `Space`, or `SoftBreak` with a newline.
