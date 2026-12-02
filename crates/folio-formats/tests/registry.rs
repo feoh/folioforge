@@ -13,6 +13,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "commonmark_x",
             "creole",
             "csv",
+            "dokuwiki",
             "gfm",
             "json",
             "markdown",
@@ -122,6 +123,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("vimdoc").is_ok());
     assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());
+    assert!(registry.reader("dokuwiki").is_ok());
     assert!(registry.writer("jira").is_ok());
     assert!(registry.writer("mediawiki").is_ok());
     assert!(registry.reader("mediawiki").is_err());

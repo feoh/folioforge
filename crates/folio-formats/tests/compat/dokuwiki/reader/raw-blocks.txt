@@ -1,0 +1,5 @@
+<HTML>
+<p class="note">raw block</p>
+</HTML>
+
+Inline <html><em>raw</em></html> and <php>echo 1;</php> stay raw.

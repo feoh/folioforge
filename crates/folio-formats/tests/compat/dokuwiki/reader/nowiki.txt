@@ -1,0 +1,5 @@
+Inline <nowiki>**not bold** and [[not a link]]</nowiki> stays literal.
+Percent form %%//not italic//%% and %%a  b%% collapse like text.
+<nowiki>spans
+two lines</nowiki> then **bold** resumes.
+Empty <nowiki></nowiki> leaves nothing and %% x%% is not literal markup.

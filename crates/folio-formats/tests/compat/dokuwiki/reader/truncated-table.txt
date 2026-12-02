@@ -1,0 +1,5 @@
+Status table copied from a truncated export:
+
+^ Item ^ State ^
+| pump | ok |
+| valve

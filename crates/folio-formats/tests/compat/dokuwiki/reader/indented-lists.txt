@@ -1,0 +1,13 @@
+  * first bullet
+  * second bullet
+    * nested bullet
+      - deeply nested number
+    * nested again
+   * three-space indent stays at the outer level
+  - ordered after bullets
+    - nested ordered
+  - ordered with **bold** text
+
+  * a fresh list after a blank line
+     * five spaces nest one level
+      * six spaces cannot continue the list
