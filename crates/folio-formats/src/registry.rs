@@ -354,7 +354,7 @@ impl FormatRegistry {
                 "djot",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::djot::DjotReader)),
                 Some(Box::new(crate::djot::DjotWriter)),
             )
             .expect("built-in Djot writer name is unique");
