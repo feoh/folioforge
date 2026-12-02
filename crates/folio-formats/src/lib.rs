@@ -45,6 +45,7 @@ pub mod texinfo;
 pub mod textile;
 pub mod typst;
 pub mod vimdoc;
+pub mod vimwiki;
 pub mod writer;
 pub mod xwiki;
 pub mod zimwiki;

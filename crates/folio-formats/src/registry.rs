@@ -540,6 +540,15 @@ impl FormatRegistry {
             )
             .expect("built-in RIS reader name is unique");
         registry
+            .register(
+                "vimwiki",
+                &[],
+                crate::vimwiki::EXTENSIONS,
+                Some(Box::new(crate::vimwiki::VimwikiReader)),
+                None,
+            )
+            .expect("built-in vimwiki reader name is unique");
+        registry
     }
 
     /// Register exactly the directions implemented by an adapter. Aliases and
