@@ -1,0 +1,801 @@
+//! CommonMark inline parsing with the spec's delimiter-run and bracket algorithms.
+//!
+//! Text is accumulated as raw strings and converted at the end the way Pandoc's
+//! builder does: whitespace runs become `Space`/`SoftBreak`, adjacent `Str`s merge.
+use super::Extensions;
+use super::scan::{
+    LinkRefDefinition, autolink, decode_entity, inline_html, is_ascii_punctuation, is_punctuation,
+    is_unicode_whitespace, normalize_label, parse_link_destination, parse_link_label,
+    parse_link_title,
+};
+use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
+use std::collections::HashMap;
+
+pub(super) struct InlineContext<'a> {
+    pub ext: &'a Extensions,
+    pub references: &'a HashMap<String, LinkRefDefinition>,
+    pub footnotes: &'a HashMap<String, Vec<Block>>,
+}
+
+#[derive(Debug)]
+struct Delimiter {
+    ch: char,
+    count: usize,
+    original: usize,
+    can_open: bool,
+    can_close: bool,
+    sequence: usize,
+}
+
+#[derive(Debug)]
+enum Piece {
+    Text(String),
+    /// `[` or `![` kept separate so a matched link can remove it.
+    Bracket(&'static str),
+    Delimiter(Delimiter),
+    Node(Inline),
+}
+
+struct Bracket {
+    piece: usize,
+    image: bool,
+    active: bool,
+    text_start: usize,
+}
+
+struct InlineParser<'a, 'c> {
+    ctx: &'c InlineContext<'c>,
+    src: &'a str,
+    pos: usize,
+    pieces: Vec<Piece>,
+    brackets: Vec<Bracket>,
+    next_sequence: usize,
+}
+
+pub(super) fn parse_inlines(text: &str, ctx: &InlineContext<'_>) -> Vec<Inline> {
+    let text = text
+        .trim_start_matches([' ', '\t', '\n'])
+        .trim_end_matches([' ', '\t', '\n']);
+    let mut parser = InlineParser {
+        ctx,
+        src: text,
+        pos: 0,
+        pieces: Vec::new(),
+        brackets: Vec::new(),
+        next_sequence: 0,
+    };
+    parser.run();
+    let mut pieces = parser.pieces;
+    process_emphasis(&mut pieces, 0, ctx.ext);
+    pieces_to_inlines(pieces)
+}
+
+impl InlineParser<'_, '_> {
+    fn rest(&self) -> &str {
+        &self.src[self.pos..]
+    }
+
+    fn peek_char(&self) -> Option<char> {
+        self.rest().chars().next()
+    }
+
+    fn char_before(&self, pos: usize) -> Option<char> {
+        self.src[..pos].chars().next_back()
+    }
+
+    fn push_text(&mut self, text: &str) {
+        if let Some(Piece::Text(last)) = self.pieces.last_mut() {
+            last.push_str(text);
+        } else {
+            self.pieces.push(Piece::Text(text.to_owned()));
+        }
+    }
+
+    fn run(&mut self) {
+        while let Some(ch) = self.peek_char() {
+            match ch {
+                '\n' => self.newline(),
+                '\\' => self.backslash(),
+                '`' => self.code_span(),
+                '*' | '_' => self.delimiter_run(ch),
+                '~' if self.ctx.ext.strikeout || self.ctx.ext.subscript => {
+                    self.delimiter_run(ch);
+                }
+                '^' if self.ctx.ext.superscript => self.delimiter_run(ch),
+                '\'' | '"' if self.ctx.ext.smart => self.delimiter_run(ch),
+                '[' => self.open_bracket(),
+                '!' if self.rest().starts_with("![") => {
+                    self.pieces.push(Piece::Bracket("!["));
+                    self.brackets.push(Bracket {
+                        piece: self.pieces.len() - 1,
+                        image: true,
+                        active: true,
+                        text_start: self.pos + 2,
+                    });
+                    self.pos += 2;
+                }
+                ']' => self.close_bracket(),
+                '<' => self.angle(),
+                '&' => {
+                    if let Some((decoded, consumed)) = decode_entity(self.rest()) {
+                        self.push_text(&decoded);
+                        self.pos += consumed;
+                    } else {
+                        self.push_text("&");
+                        self.pos += 1;
+                    }
+                }
+                '$' if self.ctx.ext.tex_math_dollars => self.math(),
+                '-' if self.ctx.ext.smart => self.dashes(),
+                '.' if self.ctx.ext.smart && self.rest().starts_with("...") => {
+                    self.push_text("\u{2026}");
+                    self.pos += 3;
+                }
+                _ => {
+                    if self.ctx.ext.autolink_bare_uris
+                        && ch.is_alphanumeric()
+                        && let Some((label, url, consumed)) =
+                            bare_autolink(self.rest(), self.char_before(self.pos))
+                    {
+                        self.pieces.push(Piece::Node(Inline::Link(
+                            Attr::empty(),
+                            vec![Inline::Str(label)],
+                            Target {
+                                url,
+                                title: String::new(),
+                            },
+                        )));
+                        self.pos += consumed;
+                        continue;
+                    }
+                    let mut buffer = [0; 4];
+                    self.push_text(ch.encode_utf8(&mut buffer));
+                    self.pos += ch.len_utf8();
+                }
+            }
+        }
+    }
+
+    fn skip_line_start_spaces(&mut self) {
+        let rest = self.rest();
+        self.pos += rest.len() - rest.trim_start_matches([' ', '\t']).len();
+    }
+
+    fn newline(&mut self) {
+        let mut hard = false;
+        if let Some(Piece::Text(text)) = self.pieces.last_mut() {
+            let trimmed = text.trim_end_matches(' ').len();
+            hard = text.len() - trimmed >= 2;
+            text.truncate(trimmed);
+        }
+        self.pieces.push(Piece::Node(if hard {
+            Inline::LineBreak
+        } else {
+            Inline::SoftBreak
+        }));
+        self.pos += 1;
+        self.skip_line_start_spaces();
+    }
+
+    fn backslash(&mut self) {
+        match self.src[self.pos + 1..].chars().next() {
+            Some('\n') => {
+                self.pieces.push(Piece::Node(Inline::LineBreak));
+                self.pos += 2;
+                self.skip_line_start_spaces();
+            }
+            Some(next) if is_ascii_punctuation(next) => {
+                let mut buffer = [0; 4];
+                self.push_text(next.encode_utf8(&mut buffer));
+                self.pos += 2;
+            }
+            _ => {
+                self.push_text("\\");
+                self.pos += 1;
+            }
+        }
+    }
+
+    fn code_span(&mut self) {
+        let run = backtick_run(self.rest());
+        let start = self.pos + run;
+        let mut search = start;
+        while let Some(offset) = self.src[search..].find('`') {
+            let candidate = search + offset;
+            let length = backtick_run(&self.src[candidate..]);
+            if length == run {
+                let content = self.src[start..candidate].replace('\n', " ");
+                let content = if content.len() >= 2
+                    && content.starts_with(' ')
+                    && content.ends_with(' ')
+                    && !content.bytes().all(|byte| byte == b' ')
+                {
+                    content[1..content.len() - 1].to_owned()
+                } else {
+                    content
+                };
+                self.pieces
+                    .push(Piece::Node(Inline::Code(Attr::empty(), content)));
+                self.pos = candidate + run;
+                return;
+            }
+            search = candidate + length;
+        }
+        let ticks = "`".repeat(run);
+        self.push_text(&ticks);
+        self.pos += run;
+    }
+
+    fn delimiter_run(&mut self, ch: char) {
+        let count = self.rest().chars().take_while(|next| *next == ch).count();
+        let before = self.char_before(self.pos);
+        let after = self.src[self.pos + count..].chars().next();
+        let before_space = before.is_none_or(is_unicode_whitespace);
+        let after_space = after.is_none_or(is_unicode_whitespace);
+        let before_punct = before.is_some_and(is_punctuation);
+        let after_punct = after.is_some_and(is_punctuation);
+        let left = !after_space && (!after_punct || before_space || before_punct);
+        let right = !before_space && (!before_punct || after_space || after_punct);
+        let intraword = !matches!(ch, '_' | '\'' | '"');
+        let (can_open, can_close) = if intraword {
+            (left, right)
+        } else {
+            (
+                left && (!right || before_punct),
+                right && (!left || after_punct),
+            )
+        };
+        self.pos += count;
+        if !can_open && !can_close {
+            let literal = literal_delimiter(ch, count);
+            self.push_text(&literal);
+            return;
+        }
+        self.pieces.push(Piece::Delimiter(Delimiter {
+            ch,
+            count,
+            original: count,
+            can_open,
+            can_close,
+            sequence: self.next_sequence,
+        }));
+        self.next_sequence += 1;
+    }
+
+    fn open_bracket(&mut self) {
+        if self.ctx.ext.footnotes
+            && self.rest().starts_with("[^")
+            && let Some(close) = self.rest().find(']')
+        {
+            let label = &self.rest()[2..close];
+            if !label.is_empty()
+                && !label.contains(|ch: char| ch.is_whitespace() || ch == '[')
+                && let Some(blocks) = self.ctx.footnotes.get(&normalize_label(label))
+            {
+                self.pieces.push(Piece::Node(Inline::Note(blocks.clone())));
+                self.pos += close + 1;
+                return;
+            }
+        }
+        self.pieces.push(Piece::Bracket("["));
+        self.brackets.push(Bracket {
+            piece: self.pieces.len() - 1,
+            image: false,
+            active: true,
+            text_start: self.pos + 1,
+        });
+        self.pos += 1;
+    }
+
+    fn close_bracket(&mut self) {
+        let Some(bracket) = self.brackets.last() else {
+            self.push_text("]");
+            self.pos += 1;
+            return;
+        };
+        if !bracket.active {
+            self.brackets.pop();
+            self.push_text("]");
+            self.pos += 1;
+            return;
+        }
+        let Some((target, end)) = self.link_target(bracket.text_start) else {
+            self.brackets.pop();
+            self.push_text("]");
+            self.pos += 1;
+            return;
+        };
+        let bracket = self.brackets.pop().expect("bracket checked above");
+        let mut content = self.pieces.split_off(bracket.piece + 1);
+        self.pieces.pop();
+        process_emphasis(&mut content, 0, self.ctx.ext);
+        let inlines = pieces_to_inlines(content);
+        self.pieces.push(Piece::Node(if bracket.image {
+            Inline::Image(Attr::empty(), inlines, target)
+        } else {
+            Inline::Link(Attr::empty(), inlines, target)
+        }));
+        if !bracket.image {
+            for earlier in &mut self.brackets {
+                if !earlier.image {
+                    earlier.active = false;
+                }
+            }
+        }
+        self.pos = end;
+    }
+
+    /// Resolve an inline `(…)` target or a full/collapsed/shortcut reference after `]`.
+    fn link_target(&self, text_start: usize) -> Option<(Target, usize)> {
+        let after = self.pos + 1;
+        if let Some(found) = self.inline_target(after) {
+            return Some(found);
+        }
+        let rest = &self.src[after..];
+        let (label, end) = if let Some((label, consumed)) = parse_link_label(rest) {
+            (label, after + consumed)
+        } else {
+            let end = if rest.starts_with("[]") {
+                after + 2
+            } else {
+                after
+            };
+            let label = &self.src[text_start..self.pos];
+            if label.len() > 999 || label.trim().is_empty() {
+                return None;
+            }
+            (label, end)
+        };
+        let definition = self.ctx.references.get(&normalize_label(label))?;
+        Some((
+            Target {
+                url: definition.url.clone(),
+                title: definition.title.clone(),
+            },
+            end,
+        ))
+    }
+
+    fn inline_target(&self, after: usize) -> Option<(Target, usize)> {
+        if self.src.as_bytes().get(after) != Some(&b'(') {
+            return None;
+        }
+        let mut index = after + 1;
+        index += skip_whitespace(&self.src[index..]);
+        let mut url = String::new();
+        if self.src.as_bytes().get(index) != Some(&b')') {
+            let (destination, consumed) = parse_link_destination(&self.src[index..])?;
+            url = destination;
+            index += consumed;
+        }
+        let whitespace = skip_whitespace(&self.src[index..]);
+        let mut title = String::new();
+        if whitespace > 0
+            && let Some((parsed, consumed)) = parse_link_title(&self.src[index + whitespace..])
+        {
+            title = parsed;
+            index += whitespace + consumed;
+            index += skip_whitespace(&self.src[index..]);
+        } else {
+            index += whitespace;
+        }
+        if self.src.as_bytes().get(index) != Some(&b')') {
+            return None;
+        }
+        Some((Target { url, title }, index + 1))
+    }
+
+    fn angle(&mut self) {
+        if let Some((label, url, consumed)) = autolink(self.rest()) {
+            self.pieces.push(Piece::Node(Inline::Link(
+                Attr::empty(),
+                vec![Inline::Str(label)],
+                Target {
+                    url,
+                    title: String::new(),
+                },
+            )));
+            self.pos += consumed;
+            return;
+        }
+        if let Some(length) = inline_html(self.rest()) {
+            let raw = self.rest()[..length].to_owned();
+            self.pieces
+                .push(Piece::Node(Inline::RawInline("html".into(), raw)));
+            self.pos += length;
+            return;
+        }
+        self.push_text("<");
+        self.pos += 1;
+    }
+
+    fn math(&mut self) {
+        let rest = self.rest();
+        if let Some(body) = rest.strip_prefix("$$")
+            && let Some(end) = display_math_end(body)
+        {
+            let content = body[..end].to_owned();
+            self.pieces
+                .push(Piece::Node(Inline::Math(MathType::DisplayMath, content)));
+            self.pos += 2 + end + 2;
+            return;
+        }
+        if let Some(end) = inline_math_end(&rest[1..]) {
+            let mut content = rest[1..1 + end].to_owned();
+            if self.ctx.ext.tex_math_gfm {
+                content = strip_gfm_math_ticks(&content);
+            }
+            self.pieces
+                .push(Piece::Node(Inline::Math(MathType::InlineMath, content)));
+            self.pos += 1 + end + 1;
+            return;
+        }
+        self.push_text("$");
+        self.pos += 1;
+    }
+
+    fn dashes(&mut self) {
+        let count = self.rest().bytes().take_while(|byte| *byte == b'-').count();
+        self.pos += count;
+        if count == 1 {
+            self.push_text("-");
+            return;
+        }
+        let (em, en) = match count % 3 {
+            0 => (count / 3, 0),
+            1 => (count / 3 - 1, 2),
+            _ => (count / 3, 1),
+        };
+        let mut text = "\u{2014}".repeat(em);
+        text.push_str(&"\u{2013}".repeat(en));
+        self.push_text(&text);
+    }
+}
+
+fn skip_whitespace(text: &str) -> usize {
+    text.len() - text.trim_start_matches([' ', '\t', '\n']).len()
+}
+
+fn backtick_run(text: &str) -> usize {
+    text.bytes().take_while(|byte| *byte == b'`').count()
+}
+
+/// Pandoc's `tex_math_gfm` turns ``$`…`$`` into the math between the backticks.
+fn strip_gfm_math_ticks(content: &str) -> String {
+    let ticks = backtick_run(content);
+    if ticks == 0 {
+        return content.to_owned();
+    }
+    let (opening, rest) = content.split_at(ticks);
+    match rest.strip_suffix(opening) {
+        Some(middle) if !middle.is_empty() && !middle.ends_with('`') => middle.to_owned(),
+        _ => content.to_owned(),
+    }
+}
+
+fn inline_math_end(body: &str) -> Option<usize> {
+    if body.chars().next().is_none_or(char::is_whitespace) {
+        return None;
+    }
+    let bytes = body.as_bytes();
+    let mut depth = 0usize;
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => index += 1 + body[index + 1..].chars().next().map_or(0, char::len_utf8),
+            b'{' => {
+                depth += 1;
+                index += 1;
+            }
+            b'}' => {
+                depth = depth.checked_sub(1)?;
+                index += 1;
+            }
+            b'$' if depth == 0 => {
+                let before = body[..index].chars().next_back();
+                if index == 0 || before.is_some_and(char::is_whitespace) {
+                    return None;
+                }
+                if bytes.get(index + 1).is_some_and(u8::is_ascii_digit) {
+                    return None;
+                }
+                return Some(index);
+            }
+            _ => index += 1,
+        }
+    }
+    None
+}
+
+fn display_math_end(body: &str) -> Option<usize> {
+    let bytes = body.as_bytes();
+    let mut depth = 0usize;
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => index += 1 + body[index + 1..].chars().next().map_or(0, char::len_utf8),
+            b'{' => {
+                depth += 1;
+                index += 1;
+            }
+            b'}' => {
+                depth = depth.checked_sub(1)?;
+                index += 1;
+            }
+            b'$' if depth == 0 && bytes.get(index + 1) == Some(&b'$') => return Some(index),
+            _ => index += 1,
+        }
+    }
+    None
+}
+
+/// GFM extended autolinks: `www.`, `http(s)://`, `ftp://` and bare email addresses.
+/// URLs must follow a line start, whitespace or one of `*_~([`; emails a non-word char.
+fn bare_autolink(text: &str, before: Option<char>) -> Option<(String, String, usize)> {
+    if before.is_some_and(char::is_alphanumeric) {
+        return None;
+    }
+    let url_allowed =
+        before.is_none_or(|ch| ch.is_whitespace() || matches!(ch, '*' | '_' | '~' | '(' | '['));
+    let (prefix_len, url_prefix) = if !url_allowed {
+        return bare_email(text);
+    } else if text.starts_with("http://") {
+        (7, "")
+    } else if text.starts_with("https://") {
+        (8, "")
+    } else if text.starts_with("ftp://") {
+        (6, "")
+    } else if text.starts_with("www.") {
+        (0, "http://")
+    } else {
+        return bare_email(text);
+    };
+    let domain = domain_length(&text[prefix_len..])?;
+    let mut end = prefix_len + domain;
+    end += text[end..]
+        .find(|ch: char| ch.is_whitespace() || ch == '<')
+        .unwrap_or(text.len() - end);
+    let mut label = &text[..end];
+    loop {
+        if let Some(stripped) =
+            label.strip_suffix(['?', '!', '.', ',', ':', '*', '_', '~', '\'', '"'])
+        {
+            label = stripped;
+        } else if label.ends_with(')') && label.matches('(').count() < label.matches(')').count() {
+            label = &label[..label.len() - 1];
+        } else if let Some(stripped) = label.strip_suffix(';')
+            && let Some(amp) = stripped.rfind('&')
+            && stripped.len() > amp + 1
+            && stripped[amp + 1..]
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric())
+        {
+            label = &label[..amp];
+        } else {
+            break;
+        }
+    }
+    if label.len() <= prefix_len || domain_length(&label[prefix_len..]).is_none() {
+        return None;
+    }
+    Some((
+        label.to_owned(),
+        format!("{url_prefix}{label}"),
+        label.len(),
+    ))
+}
+
+/// Length of a domain with at least two dot-separated parts of word chars, `-` or `_`.
+fn domain_length(text: &str) -> Option<usize> {
+    let part = |text: &str| {
+        text.char_indices()
+            .find(|(_, ch)| !(ch.is_alphanumeric() || matches!(ch, '-' | '_')))
+            .map_or(text.len(), |(index, _)| index)
+    };
+    let mut end = part(text);
+    if end == 0 {
+        return None;
+    }
+    let mut parts = 1;
+    while text[end..].starts_with('.') {
+        let next = part(&text[end + 1..]);
+        if next == 0 {
+            break;
+        }
+        end += 1 + next;
+        parts += 1;
+    }
+    (parts >= 2).then_some(end)
+}
+
+fn bare_email(text: &str) -> Option<(String, String, usize)> {
+    let name = text
+        .char_indices()
+        .find(|(_, ch)| !(ch.is_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+')))
+        .map_or(text.len(), |(index, _)| index);
+    if name == 0 || !text[name..].starts_with('@') {
+        return None;
+    }
+    let domain = domain_length(&text[name + 1..])?;
+    let end = name + 1 + domain;
+    let label = &text[..end];
+    Some((label.to_owned(), format!("mailto:{label}"), end))
+}
+
+fn literal_delimiter(ch: char, count: usize) -> String {
+    let fallback = match ch {
+        '\'' => '\u{2019}',
+        '"' => '\u{201c}',
+        other => other,
+    };
+    std::iter::repeat_n(fallback, count).collect()
+}
+
+fn match_length(ext: &Extensions, ch: char, opener: usize, closer: usize) -> Option<usize> {
+    let (single, double) = match ch {
+        '*' | '_' => (true, true),
+        '~' => (ext.subscript, ext.strikeout),
+        '^' => (true, false),
+        _ => (true, false),
+    };
+    if double && opener >= 2 && closer >= 2 {
+        Some(2)
+    } else if single {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+fn wrap(ch: char, length: usize, inlines: Vec<Inline>) -> Inline {
+    match (ch, length) {
+        ('*' | '_', 1) => Inline::Emph(inlines),
+        ('*' | '_', _) => Inline::Strong(inlines),
+        ('~', 1) => Inline::Subscript(inlines),
+        ('~', _) => Inline::Strikeout(inlines),
+        ('^', _) => Inline::Superscript(inlines),
+        ('\'', _) => Inline::Quoted(QuoteType::SingleQuote, inlines),
+        _ => Inline::Quoted(QuoteType::DoubleQuote, inlines),
+    }
+}
+
+/// The spec's `process emphasis` procedure over `pieces[bottom..]`.
+fn process_emphasis(pieces: &mut Vec<Piece>, bottom: usize, ext: &Extensions) {
+    let mut openers_bottom: HashMap<(char, bool, usize), usize> = HashMap::new();
+    let mut index = bottom;
+    while index < pieces.len() {
+        let Piece::Delimiter(closer) = &pieces[index] else {
+            index += 1;
+            continue;
+        };
+        if !closer.can_close {
+            index += 1;
+            continue;
+        }
+        let key = (closer.ch, closer.can_open, closer.original % 3);
+        let floor = openers_bottom.get(&key).copied();
+        let mut found = None;
+        let mut search = index;
+        while search > bottom {
+            search -= 1;
+            let Piece::Delimiter(opener) = &pieces[search] else {
+                continue;
+            };
+            if floor.is_some_and(|floor| opener.sequence < floor) {
+                break;
+            }
+            if opener.ch != closer.ch || !opener.can_open {
+                continue;
+            }
+            let odd_match = (opener.can_close || closer.can_open)
+                && (opener.original + closer.original) % 3 == 0
+                && !(opener.original % 3 == 0 && closer.original % 3 == 0);
+            if odd_match {
+                continue;
+            }
+            if let Some(length) = match_length(ext, closer.ch, opener.count, closer.count) {
+                found = Some((search, length));
+                break;
+            }
+        }
+        let Some((opener_index, length)) = found else {
+            let closer_sequence = closer.sequence;
+            let closer_can_open = closer.can_open;
+            openers_bottom.insert(key, closer_sequence);
+            if !closer_can_open && let Piece::Delimiter(closer) = &pieces[index] {
+                let literal = literal_delimiter(closer.ch, closer.count);
+                pieces[index] = Piece::Text(literal);
+            }
+            index += 1;
+            continue;
+        };
+        let ch = closer.ch;
+        let inner: Vec<Piece> = pieces.drain(opener_index + 1..index).collect();
+        let node = wrap(ch, length, pieces_to_inlines(inner));
+        pieces.insert(opener_index + 1, Piece::Node(node));
+        let mut closer_index = opener_index + 2;
+        if let Piece::Delimiter(opener) = &mut pieces[opener_index] {
+            opener.count -= length;
+            if opener.count == 0 {
+                pieces.remove(opener_index);
+                closer_index -= 1;
+            }
+        }
+        if let Piece::Delimiter(closer) = &mut pieces[closer_index] {
+            closer.count -= length;
+            if closer.count == 0 {
+                pieces.remove(closer_index);
+            }
+        }
+        index = closer_index;
+    }
+}
+
+fn pieces_to_inlines(pieces: Vec<Piece>) -> Vec<Inline> {
+    let mut out = Vec::new();
+    let mut text = String::new();
+    for piece in pieces {
+        match piece {
+            Piece::Text(value) => text.push_str(&value),
+            Piece::Bracket(value) => text.push_str(value),
+            Piece::Delimiter(delimiter) => {
+                text.push_str(&literal_delimiter(delimiter.ch, delimiter.count));
+            }
+            Piece::Node(inline) => {
+                push_text_inlines(&mut out, &std::mem::take(&mut text));
+                push_inline(&mut out, inline);
+            }
+        }
+    }
+    push_text_inlines(&mut out, &text);
+    out
+}
+
+/// Pandoc's `Builder.text`: whitespace runs become `Space`, or `SoftBreak` with a newline.
+pub(super) fn push_text_inlines(out: &mut Vec<Inline>, text: &str) {
+    let is_space = |ch: char| matches!(ch, ' ' | '\t' | '\n' | '\r');
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let space = is_space(first);
+        let end = rest
+            .char_indices()
+            .find(|(_, ch)| is_space(*ch) != space)
+            .map_or(rest.len(), |(index, _)| index);
+        let run = &rest[..end];
+        let inline = if !space {
+            Inline::Str(run.to_owned())
+        } else if run.contains(['\n', '\r']) {
+            Inline::SoftBreak
+        } else {
+            Inline::Space
+        };
+        push_inline(out, inline);
+        rest = &rest[end..];
+    }
+}
+
+/// Append with the merging rules of Pandoc's `Inlines` monoid.
+pub(super) fn push_inline(out: &mut Vec<Inline>, inline: Inline) {
+    let Some(last) = out.last_mut() else {
+        out.push(inline);
+        return;
+    };
+    match (last, inline) {
+        (Inline::Space, Inline::Space)
+        | (Inline::SoftBreak, Inline::Space | Inline::SoftBreak)
+        | (Inline::LineBreak, Inline::Space | Inline::SoftBreak) => {}
+        (last @ Inline::Space, inline @ (Inline::SoftBreak | Inline::LineBreak))
+        | (last @ Inline::SoftBreak, inline @ Inline::LineBreak) => *last = inline,
+        (Inline::Str(left), Inline::Str(right)) => left.push_str(&right),
+        (Inline::Emph(left), Inline::Emph(right))
+        | (Inline::Strong(left), Inline::Strong(right))
+        | (Inline::Subscript(left), Inline::Subscript(right))
+        | (Inline::Superscript(left), Inline::Superscript(right))
+        | (Inline::Strikeout(left), Inline::Strikeout(right)) => {
+            for inline in right {
+                push_inline(left, inline);
+            }
+        }
+        (_, inline) => out.push(inline),
+    }
+}
