@@ -1,0 +1,56 @@
+.Sh "PUNCTUATION AND SPACING" ( mdoc )
+.Ss a ( b ) c
+Closing delimiters attach to the left:
+.Em word ,
+.Sy strong ;
+.Cm cmd :
+.Dv CONST .
+Opening delimiters attach to the right:
+.Ar ( arg )
+.Pa [ /tmp ]
+and middle bars are spaced:
+.Fl a | Fl b | Fl c .
+Enclosures keep outer punctuation outside:
+.Op ( x ) y
+.Op x )
+.Dq quoted ,
+.Sq single ;
+.Pq paren
+.Aq angle
+.Bq bracket
+.Brq brace
+.Qq straight .
+.No ( plain ) text
+.Ar a ( c
+.Em a ) ( b
+.Op Fl a ,
+.Op
+.Pq
+.Dq
+.Ar ,
+.Ar ( )
+.Fl ( )
+.Fl Ar x
+.Fl Fl long
+.Xr ls 1 , Xr cp 1 ;
+.Lk https://example.org/docs "the docs" .
+.Mt help@example.org )
+.Ox 7.5 ,
+.Bx 4.4 ,
+.Ql literal text ,
+.In stdio.h ,
+.Fn open "const char *path" "int flags" ;
+.Va count Ns ++
+.Ev HOME Ap s
+.Pf $ Ev PATH
+.Li \&. \&( \&|
+.Er ENOENT
+.Ic help
+.Sx DESCRIPTION
+.Ad 0x1000
+.An Ida Example Aq Mt ida@example.org
+.Ms alpha
+.Cd "device lamp0"
+.Tn ASCII
+.Ux
+.At v7 .

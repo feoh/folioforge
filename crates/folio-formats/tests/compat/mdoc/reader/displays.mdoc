@@ -1,0 +1,36 @@
+.Sh EXAMPLES
+A literal display keeps spacing, expands tabs and renders macros as text:
+.Bd -literal -offset indent
+$ lampctl  -m strict
+	level=3	# tab-separated
+
+.Fl v Ar file
+\fBbold\fP and a backslash \e
+.Ed
+An unfilled display keeps each line:
+.Bd -unfilled
+first  line
+.Em second
+
+fourth
+.Ed
+.Bd -ragged -offset indent
+Filled text
+is joined.
+.Pp
+New paragraph.
+.Ed
+.Dl $ lampctl \-q Fl x
+.D1 Fl a Ar b
+Escapes: \(em \(en \(lq \(rq \(oq \(cq \(aq \(bu \(co \(>= \(<= \(mu \[u00E9] \[em] \- \e \&. \~nbsp \(zz.
+Fonts \fBare\fR \fIdropped\fP and \s+2sizes\s0 too.
+A trailing comment \" is removed
+.\" A comment line
+stays in the paragraph.
+.br
+After a break.
+.Sh BUGS
+.Bl -bullet
+.It
+One.
+.El

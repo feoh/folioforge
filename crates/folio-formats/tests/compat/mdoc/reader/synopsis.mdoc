@@ -1,0 +1,46 @@
+.Sh NAME
+.Nm tarpit ,
+.Nm tarpitd
+.Nd slow down unwanted network clients
+.Sh SYNOPSIS
+.Nm tarpit
+.Op Fl 46dv
+.Op Fl b Ar address
+.Op Fl p Ar port Ns Op , Ns Ar port ...
+.Op Fl t Ar seconds | Fl T
+.Ar file ...
+.Nm tarpit
+.Fl h
+.Pp
+.Nm tarpitd
+.Op Fl f Ar config
+.Ar
+.Sh DESCRIPTION
+The
+.Nm
+daemon accepts connections and answers them very slowly.
+Options
+.Fl 4
+and
+.Fl 6
+select the address family; with
+.Fl b Ar address ,
+it binds a single address
+.Po see
+.Xr inet 4
+.Pc .
+Use
+.Fl p Ar port Ns , Ns Ar port
+to listen on more than one port, or
+.Pq Fl t Ar n
+to set a delay.
+.Ar ( list ) , ;
+.Fl ,
+.Fl - Ar arg
+.Cm ( none ) |
+.Em ( | quiet
+.Ar a Ap s
+and
+.Ar a Ns Sy b .
+.Sh FILES
+.Pa /etc/tarpit.conf

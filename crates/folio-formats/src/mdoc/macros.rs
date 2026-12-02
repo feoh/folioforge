@@ -171,8 +171,25 @@ fn part_enclosure(name: &str) -> Option<(bool, &'static str)> {
     })
 }
 
+/// `At` version arguments: `v1`..`v7`, `32v`, `III`, `V` and `V.1`..`V.4`.
+fn att_version(version: &str) -> Option<String> {
+    match version {
+        "32v" => Some("Version 7 AT&T UNIX/32V".to_owned()),
+        "III" | "V" => Some(format!("AT&T System {version} UNIX")),
+        _ => {
+            if let Some(release) = version.strip_prefix("V.")
+                && matches!(release, "1" | "2" | "3" | "4")
+            {
+                return Some(format!("AT&T System V Release {release} UNIX"));
+            }
+            let number = version.strip_prefix('v')?;
+            matches!(number, "1" | "2" | "3" | "4" | "5" | "6" | "7")
+                .then(|| format!("Version {number} AT&T UNIX"))
+        }
+    }
+}
+
 const OS_NAMES: &[(&str, &str)] = &[
-    ("At", "AT&T UNIX"),
     ("Bsx", "BSD/OS"),
     ("Dx", "DragonFly"),
     ("Fx", "FreeBSD"),
@@ -415,6 +432,17 @@ impl<'a> Seq<'a> {
                 self.closes();
             }
             "Fn" => self.function(),
+            "At" => {
+                let version = match self.peek() {
+                    Some(Tok::Lit(version)) => att_version(version),
+                    _ => None,
+                };
+                if version.is_some() {
+                    self.pos += 1;
+                }
+                let name = version.unwrap_or_else(|| "AT&T UNIX".to_owned());
+                self.b.word(super::inlines::text(&name));
+            }
             "Bx" => {
                 let lits = self.lits();
                 let mut text = String::new();
