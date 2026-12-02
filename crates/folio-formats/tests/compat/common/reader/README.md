@@ -1,7 +1,19 @@
 # CommonMark-family reader probes
 
-`independent-commonmark.md` is an independently authored synthetic documentation snippet. It covers bare URI autolinking, nested emphasis, GFM task-list markers, a pipe table with an escaped embedded pipe, raw inline HTML, and strikeout syntax. The adjacent `*.expected.json` snapshots are direct `-f <format> -t json` outputs from the official Pandoc 3.14 binary in the checksum-pinned archive at `compat/3.14/manifest.json` (archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`).
+Every `*.expected.json` file here is the direct `-f <format> -t json` output of the official Pandoc 3.14 binary from the checksum-pinned archive recorded in `compat/3.14/manifest.json` (archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). All Markdown inputs were written for Folioforge; none are copied from Pandoc, the CommonMark spec or GitHub.
 
-`truncated-link.md` and its three snapshots record Pandoc 3.14's non-fatal recovery from an unterminated inline link. Empty input is covered by `commonmark_reader.rs` for all profiles.
+| Input | Snapshots | What it pins |
+| --- | --- | --- |
+| `independent-commonmark.md` | `independent-{commonmark,commonmark_x,gfm}.expected.json` | Synthetic probe: bare URI autolink, nested emphasis, task-list markers, pipe table with an escaped embedded pipe, raw inline HTML and strikeout under each profile. GFM alone autolinks bare URIs; CommonMark leaves tables, task markers and `~~` as text. |
+| `harborlight-readme.md` | `harborlight-readme-{commonmark,commonmark_x,gfm}.expected.json` | Ordinary real-world document: an operator README for a fictional log-shipping daemon, authored for this repository in the style of typical open-source project READMEs. YAML front matter, fenced/indented code, aligned pipe table, footnote, loose ordered list with nested fences, nested bullets, reference link with title, task list, HTML comment and `<details>` blocks, backslash hard break and entities. CommonMark reads the front matter as a thematic break plus a setext heading. |
+| `extension-probe.md` | `extension-probe-{commonmark,commonmark_x,gfm}.expected.json` | Constructs that are only recognized with an extension: metadata, smart punctuation, bare URIs and emails, strikeout, sub/superscript, dollar and GFM math, task lists, pipe tables, alerts, footnotes, auto identifiers (with a duplicate heading), raw HTML and an embedded `data:` image. |
+| `extension-probe.md` | `extension-probe-<format>-flipped.expected.json` | The same input with every implemented extension inverted from the profile default (exact format strings are in `commonmark_reader.rs`), proving each switch is honored in both directions. These run in `cargo test`; the `xtask` reader route has no per-case reader extensions. |
+| `empty.md` | `empty.expected.json` | Empty input yields no blocks and no metadata for all three profiles. |
+| `truncated-link.md` | `truncated-link-{commonmark,commonmark_x,gfm}.expected.json` | Non-fatal recovery from an unterminated inline link. |
+| `malformed-yaml.md` | `malformed-yaml-commonmark.expected.json` | An unterminated YAML flow sequence. CommonMark treats it as text; `commonmark_x` and `gfm` fail (Pandoc exit 64, Folioforge exit 2) with `unterminated flow sequence`, recorded as error cases in `conformance-cases.json`. |
 
-Each profile is also covered by `commonmark_reader.rs` and the registered `xtask compat reader <format>` route. The fixture verifies that extension defaults remain profile-specific: GFM alone autolinks bare URIs; `commonmark_x` and GFM parse pipe tables, task list markers and strikeout; CommonMark leaves these constructs as ordinary text/list content. The escaped pipe remains a literal cell character in table-enabled profiles.
+Regenerate a snapshot only with the pinned binary, for example:
+
+```sh
+/path/to/pandoc-3.14/bin/pandoc -f gfm -t json harborlight-readme.md > harborlight-readme-gfm.expected.json
+```
