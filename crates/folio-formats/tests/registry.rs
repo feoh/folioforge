@@ -24,6 +24,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "ris",
             "tikiwiki",
             "tsv",
+            "vimwiki",
         ]
     );
     assert_eq!(

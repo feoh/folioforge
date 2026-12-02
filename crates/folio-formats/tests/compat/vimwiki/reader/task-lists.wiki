@@ -1,0 +1,11 @@
+* [ ] not started
+* [.] barely started
+* [o] about half done
+* [O] mostly done
+* [X] completed and crossed off
+* [-] rejected
+  - [X] nested crossed item
+  - [ ] nested open item
+* [x] lowercase x is plain text
+1. [X] ordered crossed
+2. [ ] ordered open

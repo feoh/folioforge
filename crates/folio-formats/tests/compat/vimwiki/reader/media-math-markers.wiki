@@ -1,0 +1,17 @@
+= Figures and formulas =
+Inline image {{images/chart.png}} and a captioned one {{local:img/plot.svg|Weekly *load* plot}}.
+Styled: {{https://example.org/logo.png|Logo|style="width:40px" class="logo wide" id="brand"}}
+{{$
+E = mc^2
+}}$
+{{$%align%
+a &= b + c \\
+d &= e
+}}$
+i) roman one
+ii) roman two
+a) letter one
+B) letter two
+  | centered | table |
+  |----------|-------|
+  | {{icon.png|i}} | $x^2$ |
