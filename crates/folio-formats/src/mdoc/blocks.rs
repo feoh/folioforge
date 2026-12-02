@@ -59,6 +59,7 @@ struct Pending {
     spacing_off: bool,
     previous_spacing_off: bool,
     previous_text_line: bool,
+    previous_glue: bool,
 }
 
 /// A SYNOPSIS line block, started by `Nm`, `In`, `Fd`, `Vt` or `Ft`.
@@ -96,10 +97,12 @@ impl Pending {
         let empty = line.inlines.is_empty();
         let attached = self.open_end
             || line.close_start
-            || (line.apostrophe_start && !self.previous_text_line)
+            || (line.apostrophe_start && !self.previous_text_line && self.synopsis.is_none())
+            || (self.previous_glue && !line.text_line)
             || (self.spacing_off && self.previous_spacing_off);
         self.previous_spacing_off = self.spacing_off;
         self.previous_text_line = line.text_line;
+        self.previous_glue = line.glue_end;
         let target = match self.synopsis.as_mut() {
             Some(synopsis) => synopsis.current(),
             None => self.para.get_or_insert_with(Inlines::new),

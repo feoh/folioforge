@@ -32,6 +32,9 @@ pub(super) struct LineInlines {
     /// The line begins with `Ap`, which attaches to a preceding macro line
     /// but not to a preceding text line.
     pub(super) apostrophe_start: bool,
+    /// The line ends with `Ns`, `Ap` or `Pf`, which glue it to a following
+    /// macro line (but not to a following text line).
+    pub(super) glue_end: bool,
     pub(super) text_line: bool,
 }
 
@@ -45,6 +48,7 @@ struct Builder {
     /// The line ends with the opening half of a multi-line enclosure.
     open_end: bool,
     apostrophe_start: bool,
+    glue: bool,
     fl_prefix: String,
     spacing_off: bool,
 }
@@ -61,6 +65,7 @@ impl Builder {
         self.started = true;
         self.nospace = false;
         self.open_end = false;
+        self.glue = false;
     }
 
     fn open(&mut self, text: &str) {
@@ -73,6 +78,7 @@ impl Builder {
         self.started = true;
         self.nospace = false;
         self.open_end = false;
+        self.glue = false;
     }
 
     fn open_part(&mut self, item: Inline) {
@@ -581,17 +587,22 @@ impl<'a> Seq<'a> {
                     self.pos += 1;
                 }
             }
-            "Ns" => self.b.nospace = true,
+            "Ns" => {
+                self.b.nospace = true;
+                self.b.glue = true;
+            }
             "Ap" => {
                 self.b.apostrophe_start |= !self.b.started;
                 self.b.close("'");
                 self.b.nospace = true;
+                self.b.glue = true;
             }
             "Pf" => {
                 if let Some(tok) = self.peek() {
                     self.pos += 1;
                     self.b.word(Inlines::str(tok.text()));
                     self.b.nospace = true;
+                    self.b.glue = true;
                 }
             }
             "Nm" => {
@@ -863,6 +874,7 @@ pub(super) fn macro_line(
         open_end: seq.b.open_end,
         close_start: seq.b.close_start,
         apostrophe_start: seq.b.apostrophe_start,
+        glue_end: seq.b.glue,
         text_line: false,
         inlines: seq.b.out,
     })
