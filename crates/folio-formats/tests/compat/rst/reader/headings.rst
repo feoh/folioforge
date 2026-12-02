@@ -29,7 +29,7 @@ Deep section
 `Ünïcödé ñame`_ refers to the last heading with that title.
 
 =====
-設定ガイド
+設定ガイド集
 =====
 
 An overline shorter than the title is not a heading either.
