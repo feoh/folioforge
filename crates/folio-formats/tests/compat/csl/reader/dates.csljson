@@ -1,0 +1,10 @@
+[
+  {"id": "date-parts", "issued": {"date-parts": [[2004, 7, 9]]}, "accessed": {"date-parts": [["2023", "11", ""]]}},
+  {"id": "range", "issued": {"date-parts": [[1998, 5], [1999, 12]]}, "event-date": {"date-parts": [[2020, 1, 5], []]}},
+  {"id": "circa-literal", "issued": {"date-parts": [[1850]], "circa": true}, "original-date": {"literal": "Spring term, 1902"}},
+  {"id": "ancient", "issued": {"date-parts": [[-44, 3, 15]]}, "original-date": {"date-parts": [[0]]}, "submitted": {"date-parts": [[12000]]}},
+  {"id": "raw-edtf", "issued": {"raw": "2019-04-02/2019-05"}, "accessed": "2022-10-03T14:30:00Z", "original-date": "0000", "event-date": "1990~", "submitted": "y-12000"},
+  {"id": "raw-legacy", "issued": "March 2015", "accessed": "4/7/2016", "original-date": "2001-3-9", "event-date": "Summer 1987 - Winter 1988", "submitted": "1965-1969"},
+  {"id": "raw-literal", "issued": "c. 1900", "accessed": "March 4, 2020", "original-date": {"raw": "", "date-parts": [[2000]]}},
+  {"id": "overrides", "issued": {"raw": "1999", "date-parts": [[2000]], "literal": "ignored"}, "accessed": {"literal": "", "date-parts": [[2001]]}, "event-date": {"date-parts": [[2002]], "circa": "true", "season": 1}}
+]

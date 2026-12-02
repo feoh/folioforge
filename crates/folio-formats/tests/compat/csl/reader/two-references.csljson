@@ -1,0 +1,25 @@
+[
+  {
+    "id": "moreau2017",
+    "type": "article-journal",
+    "title": "Cartographie des tourbières : Ørsted, Łódź et Ἀθῆναι",
+    "container-title": "Revue d’hydrologie appliquée",
+    "author": [
+      {"family": "Moreau", "given": "Élodie"},
+      {"family": "Nakamura", "given": "Ren"}
+    ],
+    "issued": {"date-parts": [[2017, 9, 1], [2018, 2, 28]]},
+    "volume": 12,
+    "page": "41-67"
+  },
+  {
+    "id": "coastal-trust",
+    "type": "report",
+    "title": "Annual Shoreline Monitoring Summary",
+    "author": [
+      {"literal": "Northern Coastal Preservation Trust"}
+    ],
+    "publisher": "Coastal Trust Press",
+    "issued": {"date-parts": [[2021]]}
+  }
+]

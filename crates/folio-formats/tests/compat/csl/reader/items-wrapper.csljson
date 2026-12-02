@@ -1,0 +1,6 @@
+{
+  "schema": "https://resource.citationstyles.org/schema/latest/input/json/csl-data.json",
+  "items": [
+    {"id": "wrapped", "type": "webpage", "title": "Items Under a Top-Level Object", "URL": "https://example.org/wrapped"}
+  ]
+}

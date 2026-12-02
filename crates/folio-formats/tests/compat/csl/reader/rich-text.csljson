@@ -1,0 +1,16 @@
+[
+  {
+    "id": "markup",
+    "type": "article-journal",
+    "title": "The <i>Velox</i> Gene and <b>Bold</b> <u>Claims</u>: H<sub>2</sub>O at 10<sup>3</sup> K",
+    "title-short": "<sc>Velox</sc> and <span style=\"font-variant:small-caps;\">Kin</span>",
+    "container-title": "Notes on <span class=\"nocase\">pH</span> and <span class=\"nodecor\">plain</span> text",
+    "abstract": "It's \"quoted 'inside' text\" with ‘curly’ and “curly” marks; dogs' toys",
+    "original-title": "<i>Unclosed italic and a stray < sign",
+    "collection-title": "Adjacent <i>em</i><i>phasis</i> merges, <sc>small</sc><sc>caps</sc> do not",
+    "event-title": "French « spacing » ; really ? yes !",
+    "genre": "Line one\nline two\t(tab)   spaces",
+    "keyword": "\"\" '' “ open quote never closes",
+    "medium": "<span style=\"font-style:normal;\">unsupported span</span> <I>uppercase tag</I>"
+  }
+]

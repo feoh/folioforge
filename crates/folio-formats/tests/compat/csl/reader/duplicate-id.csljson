@@ -1,0 +1,5 @@
+[
+  {"id": "shared-key", "type": "book", "title": "First Edition of the Field Guide"},
+  {"id": "shared-key", "type": "book", "title": "Second Edition of the Field Guide"},
+  {"id": "unique-key", "id": "ignored-repeat", "type": "chapter", "title": "Repeated JSON keys keep the first value"}
+]
