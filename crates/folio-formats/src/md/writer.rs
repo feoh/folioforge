@@ -541,6 +541,11 @@ impl Renderer {
                     self.inlines(label)?;
                     self.out.push_str("](");
                     self.out.push_str(&escape_destination(&target.url));
+                    if !target.title.is_empty() {
+                        self.out.push_str(" \"");
+                        self.out.push_str(&escape_title(&target.title));
+                        self.out.push('\"');
+                    }
                     self.out.push(')');
                 }
                 Inline::Strikeout(_) => {
@@ -621,16 +626,7 @@ fn escape_destination(url: &str) -> String {
 }
 
 fn escape_title(title: &str) -> String {
-    let mut escaped = String::with_capacity(title.len());
-    for ch in title.chars() {
-        match ch {
-            '\\' | '"' => {
-                escaped.push('\\');
-                escaped.push(ch);
-            }
-            '\n' | '\r' => escaped.push(' '),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
+    // Pandoc 3.14 writes reference titles verbatim, including delimiters and
+    // line breaks. Preserve that byte-level behavior rather than normalizing.
+    title.to_owned()
 }

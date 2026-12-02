@@ -78,7 +78,7 @@ fn all_five_profiles_render_the_shared_basic_subset() {
 }
 
 #[test]
-fn link_titles_escape_delimiters_and_flatten_line_breaks() {
+fn link_titles_match_pandoc_verbatim_title_output() {
     let mut document = Document::empty();
     document.blocks.push(Block::Para(vec![Inline::Link(
         Attr::empty(),
@@ -100,9 +100,46 @@ fn link_titles_escape_delimiters_and_flatten_line_breaks() {
         .unwrap();
     assert_eq!(
         output.main,
-        "[reference](https://example.test/path \"quoted \\\" and slash \\\\ and next\")\n"
-            .as_bytes()
+        "[reference](https://example.test/path \"quoted \" and slash \\ and\nnext\")\n".as_bytes()
     );
+}
+
+#[test]
+fn image_titles_match_pandoc_verbatim_title_output() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![Inline::Image(
+        Attr::empty(),
+        vec![Inline::Str("diagram".into())],
+        folio_core::model::Target {
+            url: "https://example.test/diagram.png".into(),
+            title: "quoted \" and slash \\ and\nnext".into(),
+        },
+    )]));
+
+    for format in [
+        "markdown",
+        "markdown_strict",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_github",
+    ] {
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap_or_else(|error| panic!("{format}: {error}"));
+        assert_eq!(
+            output.main,
+            "![diagram](https://example.test/diagram.png \"quoted \" and slash \\ and\nnext\")\n"
+                .as_bytes(),
+            "{format}"
+        );
+    }
 }
 
 #[test]
