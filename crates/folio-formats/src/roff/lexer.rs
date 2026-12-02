@@ -4,7 +4,8 @@
 //! `.if`/`.ie`/`.el` conditions) and inline escapes. It never opens files,
 //! runs programs, or evaluates arbitrary troff requests: everything else
 //! becomes a [`Token::Control`] for the man macro parser to interpret or skip.
-use super::{compose, glyphs};
+use super::{compose, glyphs, tbl};
+use folio_core::model::Alignment;
 use std::collections::HashMap;
 
 /// Upper bound on token parts produced by macro and string expansion, so
@@ -33,6 +34,20 @@ pub(super) enum Token {
     Text(Vec<Part>),
     Empty,
     Control { name: String, args: Vec<Arg> },
+    Table(Table),
+}
+
+/// A tbl table whose cells have been lexed as roff.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Table {
+    pub alignments: Vec<Option<Alignment>>,
+    pub rows: Vec<TableRow>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct TableRow {
+    pub hrule: bool,
+    pub cells: Vec<Vec<Token>>,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -61,18 +76,14 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
     let mut lexer = Lexer {
         chars,
         pos: 0,
-        definitions: HashMap::from([
-            ("Tm".to_owned(), single_text("\u{2122}")),
-            ("lq".to_owned(), single_text("\u{201C}")),
-            ("rq".to_owned(), single_text("\u{201D}")),
-            ("R".to_owned(), single_text("\u{00AE}")),
-        ]),
+        definitions: default_definitions(),
         font: Font::default(),
         prev_font: Font::default(),
         copy_mode: false,
         last_expression: None,
         after_conditional: false,
         group_depth: 0,
+        starts_mid_line: false,
         budget: EXPANSION_BUDGET,
     };
     let mut tokens = Vec::new();
@@ -80,6 +91,16 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
         lexer.token(&mut tokens)?;
     }
     Ok(tokens)
+}
+
+/// Strings predefined by the reference reader.
+fn default_definitions() -> HashMap<String, Vec<Token>> {
+    HashMap::from([
+        ("Tm".to_owned(), single_text("\u{2122}")),
+        ("lq".to_owned(), single_text("\u{201C}")),
+        ("rq".to_owned(), single_text("\u{201D}")),
+        ("R".to_owned(), single_text("\u{00AE}")),
+    ])
 }
 
 fn single_text(text: &str) -> Vec<Token> {
@@ -98,6 +119,8 @@ struct Lexer {
     after_conditional: bool,
     /// Open `\{` groups.
     group_depth: usize,
+    /// The text does not begin a source line (later table cells).
+    starts_mid_line: bool,
     budget: usize,
 }
 
@@ -126,7 +149,11 @@ impl Lexer {
     }
 
     fn at_line_start(&self) -> bool {
-        self.pos == 0 || self.chars[self.pos - 1] == '\n'
+        if self.pos == 0 {
+            !self.starts_mid_line
+        } else {
+            self.chars[self.pos - 1] == '\n'
+        }
     }
 
     fn error_at(&self, pos: usize, message: impl Into<String>) -> LexError {
@@ -266,10 +293,9 @@ impl Lexer {
         match name.as_str() {
             "" => {}
             "TS" => {
-                return Err(self.error_at(
-                    request_pos,
-                    "tbl tables (.TS) are not supported by the man reader",
-                ));
+                let token = self.table()?;
+                self.spend(token_size(&token))?;
+                out.push(token);
             }
             "de" | "de1" => self.macro_definition(&args, request_pos)?,
             "ds" | "ds1" => self.string_definition(args, request_pos)?,
@@ -287,6 +313,59 @@ impl Lexer {
             },
         }
         Ok(())
+    }
+
+    /// A tbl table starting at the line after `.TS`.
+    fn table(&mut self) -> Result<Token, LexError> {
+        let mut table_lexer = tbl::TblLexer::new(&self.chars, self.pos);
+        let raw = table_lexer.table();
+        let end = table_lexer.pos;
+        let raw = raw.map_err(|error| self.error_at(error.pos, error.message))?;
+        self.pos = end;
+        let mut rows = Vec::with_capacity(raw.rows.len());
+        for row in raw.rows {
+            let mut cells = Vec::with_capacity(row.cells.len());
+            for cell in row.cells {
+                cells.push(self.cell_tokens(&cell.text, cell.line_start)?);
+            }
+            rows.push(TableRow {
+                hrule: row.hrule,
+                cells,
+            });
+        }
+        Ok(Token::Table(Table {
+            alignments: raw.alignments,
+            rows,
+        }))
+    }
+
+    /// Lex a table cell's text in a fresh lexer state: the reference does
+    /// not apply strings or macros defined outside the cell.
+    fn cell_tokens(&mut self, text: &str, line_start: bool) -> Result<Vec<Token>, LexError> {
+        if text.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut chars: Vec<char> = text.chars().collect();
+        chars.push('\n');
+        let mut lexer = Lexer {
+            chars,
+            pos: 0,
+            definitions: default_definitions(),
+            font: Font::default(),
+            prev_font: Font::default(),
+            copy_mode: false,
+            last_expression: None,
+            after_conditional: false,
+            group_depth: 0,
+            starts_mid_line: !line_start,
+            budget: self.budget,
+        };
+        let mut tokens = Vec::new();
+        while !lexer.at_end() {
+            lexer.token(&mut tokens)?;
+        }
+        self.budget = lexer.budget;
+        Ok(tokens)
     }
 
     fn args(&mut self) -> Result<Vec<Arg>, LexError> {
@@ -365,7 +444,13 @@ impl Lexer {
             self.expression()
         };
         self.skip_spaces();
-        let saved = (self.definitions.clone(), self.font, self.prev_font);
+        // A skipped body leaves no trace, not even nested condition results.
+        let saved = (
+            self.definitions.clone(),
+            self.font,
+            self.prev_font,
+            self.last_expression,
+        );
         if self.starts_with("\\\n") {
             self.pos += 2;
         }
@@ -403,7 +488,12 @@ impl Lexer {
         if test == Some(true) {
             out.extend(body);
         } else {
-            (self.definitions, self.font, self.prev_font) = saved;
+            (
+                self.definitions,
+                self.font,
+                self.prev_font,
+                self.last_expression,
+            ) = saved;
         }
         Ok(())
     }
@@ -773,6 +863,15 @@ fn token_size(token: &Token) -> usize {
         Token::Text(parts) => parts.len().max(1),
         Token::Empty => 1,
         Token::Control { args, .. } => 1 + args.iter().map(Vec::len).sum::<usize>(),
+        Token::Table(table) => {
+            1 + table
+                .rows
+                .iter()
+                .flat_map(|row| &row.cells)
+                .flatten()
+                .map(token_size)
+                .sum::<usize>()
+        }
     }
 }
 

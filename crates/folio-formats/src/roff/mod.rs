@@ -9,6 +9,7 @@ mod glyphs;
 mod inlines;
 mod lexer;
 mod man;
+mod tbl;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Attr, Block, Document, Inline};

@@ -3,9 +3,10 @@
 //! Block and inline structure follows the observed behavior of Pandoc 3.14's
 //! man reader; see `docs/man-reader.md` for the supported macro set.
 use super::inlines::{concat, extract_spaces, join, line_parts_to_inlines, stringify, text, trim};
-use super::lexer::{Arg, Part, Token, parts_text};
+use super::lexer::{Arg, Part, Table, Token, parts_text};
 use folio_core::model::{
-    Attr, Block, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MetaValue, Target,
+    Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
+    ListNumberStyle, MetaValue, Row, TableBody, TableFoot, TableHead, Target,
 };
 use std::collections::BTreeMap;
 
@@ -148,6 +149,9 @@ impl<'a> Parser<'a> {
         if let Some(block) = self.block_quote() {
             return Some(vec![block]);
         }
+        if let Some(block) = self.table() {
+            return Some(vec![block]);
+        }
         if self.at_control(&["P", "PP", "LP"])
             || (allow_empty_line && matches!(self.peek(), Some(Token::Empty)))
         {
@@ -163,6 +167,121 @@ impl<'a> Parser<'a> {
             return Some(Vec::new());
         }
         None
+    }
+
+    fn table(&mut self) -> Option<Block> {
+        let Some(Token::Table(table)) = self.peek() else {
+            return None;
+        };
+        self.pos += 1;
+        Some(self.table_block(table))
+    }
+
+    /// A tbl table, or the reference's `TABLE` placeholder paragraph when a
+    /// column type (span or rule) cannot be represented.
+    fn table_block(&mut self, table: &Table) -> Block {
+        let placeholder = Block::Para(vec![Inline::Str("TABLE".into())]);
+        let Some(alignments) = table
+            .alignments
+            .iter()
+            .copied()
+            .collect::<Option<Vec<_>>>()
+            .filter(|alignments| !alignments.is_empty())
+        else {
+            return placeholder;
+        };
+        let (head, body) = match table.rows.as_slice() {
+            // A rule row only separates a header in multi-column tables.
+            [head, rule, body @ ..] if rule.hrule && alignments.len() > 1 => (Some(head), body),
+            rows => (None, rows),
+        };
+        let mut plain = true;
+        let mut cells_of = |row: &super::lexer::TableRow| -> Option<Row> {
+            let mut cells = Vec::with_capacity(alignments.len());
+            for tokens in row.cells.iter().take(alignments.len()) {
+                cells.push(empty_cell(self.cell_blocks(tokens, &mut plain)?));
+            }
+            while cells.len() < alignments.len() {
+                cells.push(empty_cell(Vec::new()));
+            }
+            Some(Row {
+                attr: Attr::empty(),
+                cells,
+            })
+        };
+        let head_rows: Option<Vec<Row>> = head.into_iter().map(&mut cells_of).collect();
+        let body_rows: Option<Vec<Row>> = body.iter().map(&mut cells_of).collect();
+        let (Some(head_rows), Some(body_rows)) = (head_rows, body_rows) else {
+            return placeholder;
+        };
+        let width = (!plain).then(|| 1.0 / alignments.len() as f64);
+        Block::Table(Box::new(folio_core::model::Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: Vec::new(),
+            },
+            columns: alignments
+                .iter()
+                .map(|alignment| ColumnSpec {
+                    alignment: *alignment,
+                    width,
+                })
+                .collect(),
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: head_rows,
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows,
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        }))
+    }
+
+    /// A cell is plain inlines when it holds one run of inline content;
+    /// otherwise its blocks, which make the whole table non-plain.
+    fn cell_blocks(&mut self, tokens: &[Token], plain: &mut bool) -> Option<Vec<Block>> {
+        if tokens.is_empty() {
+            return Some(Vec::new());
+        }
+        let mut cell = Parser {
+            tokens,
+            pos: 0,
+            metadata: BTreeMap::new(),
+            depth: self.depth,
+            too_deep: false,
+        };
+        cell.skip_empty_lines();
+        if let Some(inlines) = cell.inlines() {
+            if cell.pos == tokens.len() {
+                // Like Pandoc's `plain` builder, empty content is no block.
+                let inlines = trim(inlines);
+                return Some(if inlines.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Block::Plain(inlines)]
+                });
+            }
+        }
+        cell.pos = 0;
+        cell.skip_empty_lines();
+        let mut blocks = Vec::new();
+        while cell.pos < tokens.len() {
+            blocks.extend(cell.block(true)?);
+            if cell.too_deep {
+                self.too_deep = true;
+                return None;
+            }
+        }
+        *plain = false;
+        Some(blocks)
     }
 
     fn header(&mut self) -> Option<Block> {
@@ -228,7 +347,7 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 return Some(line_parts_to_inlines(parts));
             }
-            Token::Empty => return None,
+            Token::Empty | Token::Table(_) => return None,
             Token::Control { name, args } => (name.as_str(), args.as_slice()),
         };
         let result = match name {
@@ -360,6 +479,12 @@ impl<'a> Parser<'a> {
                     }
                     self.pos += 1;
                 }
+                // The reference renders a table inside no-fill text as a
+                // placeholder line.
+                Token::Table(_) => {
+                    lines.push("TABLE".to_owned());
+                    self.pos += 1;
+                }
                 Token::Control { name, .. } => {
                     if name == end {
                         self.pos += 1;
@@ -457,6 +582,8 @@ impl<'a> Parser<'a> {
                     None => return Err(ItemFailure),
                 }
             } else if let Some(block) = self.code_block() {
+                blocks.push(block);
+            } else if let Some(block) = self.table() {
                 blocks.push(block);
             } else if let Some(block) = self.para() {
                 blocks.push(block);
@@ -791,4 +918,14 @@ fn roman(chars: &[char], upper: bool) -> Option<(i64, usize)> {
     pair(&mut pos, 'I', 'V', 4, &mut total);
     many(&mut pos, 'I', 1, &mut total);
     (total > 0).then_some((total, pos))
+}
+
+fn empty_cell(blocks: Vec<Block>) -> Cell {
+    Cell {
+        attr: Attr::empty(),
+        alignment: folio_core::model::Alignment::Default,
+        row_span: 1,
+        column_span: 1,
+        blocks,
+    }
 }
