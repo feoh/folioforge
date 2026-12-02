@@ -2670,6 +2670,30 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "vimwiki-reader-identifier-extensions",
+      "reader": "vimwiki",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/vimwiki/reader/identifier-extensions.wiki",
+      "json_document": "crates/folio-formats/tests/compat/vimwiki/reader/identifier-extensions.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["vimwiki-reader", "heading-ids", "non-ascii-heading-ids", "empty-heading-auto-id"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "vimwiki-reader-media-math-markers",
+      "reader": "vimwiki",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/vimwiki/reader/media-math-markers.wiki",
+      "json_document": "crates/folio-formats/tests/compat/vimwiki/reader/media-math-markers.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["vimwiki-reader", "images", "image-attributes", "local-file-images", "display-math", "math-environments", "roman-and-letter-markers", "centered-table", "list-item-table"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }

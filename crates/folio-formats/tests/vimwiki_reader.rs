@@ -70,6 +70,8 @@ fn default_probes_match_pinned_reference_output() {
         "minimal",
         "empty",
         "malformed",
+        "identifier-extensions",
+        "media-math-markers",
     ] {
         assert_matches_reference(name, VimwikiOptions::default());
     }
@@ -129,6 +131,24 @@ fn registry_applies_ordered_extension_overrides() {
     }
     let error = read_through_registry(b"x\n", &[("smart", true)]).unwrap_err();
     assert!(error.contains("unknown extension"), "{error}");
+}
+
+#[test]
+fn identifier_style_extensions_are_accepted_without_changing_output() {
+    // Pandoc 3.14 produces byte-identical JSON for every combination of
+    // `ascii_identifiers` and `gfm_auto_identifiers` on this fixture: header
+    // identifiers are the stringified text, and only empty text is generated.
+    let source = fixture("identifier-extensions.wiki");
+    let reference = expected("identifier-extensions");
+    for extensions in [
+        &[][..],
+        &[("ascii_identifiers", true)][..],
+        &[("gfm_auto_identifiers", true)][..],
+        &[("gfm_auto_identifiers", true), ("ascii_identifiers", true)][..],
+    ] {
+        let document = read_through_registry(source.as_bytes(), extensions).unwrap();
+        assert_eq!(document, reference, "{extensions:?}");
+    }
 }
 
 #[test]
