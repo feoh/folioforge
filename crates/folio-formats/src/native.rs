@@ -282,7 +282,10 @@ fn format_standalone_string_metadata(document: &Document) -> Result<String, Form
 fn format_block(block: &Block) -> Result<String, FormatError> {
     let rendered = match block {
         Block::Plain(inlines) => format!("Plain {}", format_inlines(inlines)?),
-        Block::Para(inlines) => format!("Para {}", format_inlines(inlines)?),
+        Block::Para(inlines) => match inlines.as_slice() {
+            [Inline::Cite(citations, content)] => format_native_cite(citations, content)?,
+            _ => format!("Para {}", format_inlines(inlines)?),
+        },
         Block::Header(level, attr, inlines) => {
             let compact = format!(
                 "Header {level} {} {}",
@@ -774,6 +777,40 @@ fn format_block_list(blocks: &[Block]) -> Result<String, FormatError> {
         ));
     }
     Ok(rendered)
+}
+
+fn format_native_cite(
+    citations: &[folio_core::model::Citation],
+    inlines: &[Inline],
+) -> Result<String, FormatError> {
+    if citations.is_empty() {
+        return Err(unsupported(
+            "native citation output requires at least one citation",
+        ));
+    }
+    let citations = citations
+        .iter()
+        .map(|citation| {
+            let mode = match citation.mode {
+                folio_core::model::CitationMode::AuthorInText => "AuthorInText",
+                folio_core::model::CitationMode::SuppressAuthor => "SuppressAuthor",
+                folio_core::model::CitationMode::NormalCitation => "NormalCitation",
+            };
+            Ok(format!(
+                "Citation\n            {{ citationId = {}\n            , citationPrefix = {}\n            , citationSuffix = {}\n            , citationMode = {mode}\n            , citationNoteNum = {}\n            , citationHash = {}\n            }}",
+                quoted(&citation.id, false)?,
+                format_inlines(&citation.prefix)?,
+                format_inlines(&citation.suffix)?,
+                citation.note_number,
+                citation.hash,
+            ))
+        })
+        .collect::<Result<Vec<_>, FormatError>>()?;
+    Ok(format!(
+        "Para\n    [ Cite\n        [ {}\n        ]\n        {}\n    ]",
+        citations.join("\n        , "),
+        format_inlines(inlines)?
+    ))
 }
 
 fn format_inlines(inlines: &[Inline]) -> Result<String, FormatError> {

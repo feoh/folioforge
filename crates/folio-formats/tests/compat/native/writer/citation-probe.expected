@@ -1,0 +1,14 @@
+[ Para
+    [ Cite
+        [ Citation
+            { citationId = "doe2020"
+            , citationPrefix = [ Str "see" , Space ]
+            , citationSuffix = [ Str "42" ]
+            , citationMode = NormalCitation
+            , citationNoteNum = 0
+            , citationHash = 0
+            }
+        ]
+        [ Str "Doe" ]
+    ]
+]

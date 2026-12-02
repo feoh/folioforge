@@ -34,6 +34,10 @@ fn render(source: &[u8]) -> Result<String, String> {
 fn native_candidate_matches_pandoc_314_constructor_probes() {
     for (input, expected) in [
         (
+            include_bytes!("compat/native/writer/citation-probe.json").as_slice(),
+            include_bytes!("compat/native/writer/citation-probe.expected").as_slice(),
+        ),
+        (
             include_bytes!("compat/native/writer/empty-probe.json").as_slice(),
             include_bytes!("compat/native/writer/empty-probe.expected").as_slice(),
         ),
