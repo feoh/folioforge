@@ -1,0 +1,8 @@
+An [[unclosed link|label
+
+'''bold that never ends
+and {{a template that never closes
+
+<ref>a note without its end tag
+
+* item with [http://example.org a bracket

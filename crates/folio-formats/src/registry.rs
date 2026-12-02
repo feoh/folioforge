@@ -374,7 +374,7 @@ impl FormatRegistry {
                 "mediawiki",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::mediawiki::MediaWikiReader)),
                 Some(Box::new(crate::mediawiki::MediaWikiWriter)),
             )
             .expect("built-in format names are unique");

@@ -1,0 +1,7 @@
+See the [[Main Page|front page]] and the [[Field guide#Birds|''bird'' section]].
+Plural trails: [[river]]s and [[bridge]]'s railings; [[Help:Editing|]] hides the namespace.
+Literal markup next to a link: '''[[Owl]]''' and ''[[Heron|herons]]''s, x[[Swift]]y, <nowiki>[[not a link]]</nowiki>[[Kite]].
+A [[ Spaced  page  name ]] keeps one underscore per gap; [[a_b__c]] collapses runs.
+External: [https://example.org/guide?id=1&amp;lang=en the guide], [https://example.org/bare] and https://example.org/path_(x).
+[[File:Heron in reeds.jpg|thumb|left|240px|A grey ''heron'']] inline image.
+[[Category:Birds]]

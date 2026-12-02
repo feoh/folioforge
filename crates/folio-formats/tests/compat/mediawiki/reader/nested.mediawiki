@@ -1,0 +1,18 @@
+== Field day plan ==
+{{Notice|Bring water}}
+* Meet at the [[Visitor centre|visitor centre]]<ref>Open from 08:00.</ref>
+*# sign in with '''[[Ranger desk]]'''
+*#: badges are {{color|green|green}}
+* Survey grid:
+{| class="wikitable"
+! Square !! Lead
+|-
+| A1 || [[Ana Ruiz|Ana]]
+|-
+| A2 ||
+* tally sheet
+* pencil
+|}
+; Wrap-up
+: return kit to the [[Store room]]s
+:: log hours in the [[Volunteer log|log]]

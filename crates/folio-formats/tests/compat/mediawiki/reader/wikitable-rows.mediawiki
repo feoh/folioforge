@@ -1,0 +1,17 @@
+{| class="wikitable" width="60%"
+|+ Tide table
+! Day !! width="25%" | High !! Low
+|-
+| Monday || 06:10 || 12:25
+|- style="background:#eee"
+| Tuesday
+| 06:55
+| 13:10
+|-
+| colspan="2" align="center" | Wednesday (estimated) || 14:00
+|-
+! scope="row" | Thursday
+| rowspan="2" | 08:20 || 14:45
+|-
+| Friday || 15:30
+|}

@@ -1,0 +1,73 @@
+{{Short description|Community tool library in a small river town}}
+{{Infobox organization
+| name     = Millbrook Tool Library
+| founded  = 2019
+| location = [[Millbrook]], river district
+| website  = {{URL|https://tools.millbrook.example}}
+}}
+The '''Millbrook Tool Library''' is a volunteer-run lending library for hand tools,
+garden equipment and small appliances. Members borrow items for up to two weeks,
+much like books from a [[public library|public lending library]].<ref name="charter">Millbrook Tool Library charter, adopted at the first members' meeting.</ref>
+
+__TOC__
+
+== History ==
+The library began in a borrowed garage after a ''repair café'' evening showed how many
+neighbours owned a drill they used only once a year.<ref>Interview with a founding volunteer, spring newsletter.</ref>
+In its second year it moved into the old ferry office on [[Quay Street]].
+
+=== Expansion ===
+By 2022 the catalogue had grown to more than 600 items. Notable additions were:
+* a pressure washer donated by a local [[co-operative]]
+* a set of '''sewing machines'''
+** two mechanical models
+** one computerised model with an embroidery hoop
+* bicycle repair stands
+*# truing stand
+*# chain-wear gauge
+
+== Membership ==
+Membership is free for residents. Visitors pay a small deposit, which is returned
+when items come back clean.<ref name="charter" />
+
+; Standard member
+: Borrows up to five items at once.
+; Workshop member
+: Also books the shared bench on Saturdays.
+: Must complete a safety briefing first.
+
+=== Opening hours ===
+{| class="wikitable"
+|+ Regular opening hours
+! Day !! Hours !! Notes
+|-
+| Tuesday || 17:00–20:00 || Returns only
+|-
+| Thursday || 17:00–20:00 ||
+|-
+| Saturday
+| 10:00–14:00
+| Repair café on the first Saturday of each month
+|}
+
+== Governance ==
+The library is run by an elected committee of seven. Decisions follow the
+consensus process described in the [https://tools.millbrook.example/handbook members' handbook].
+Questions can be sent to [mailto:hello@millbrook.example the committee] or raised at the
+monthly meeting.
+
+# Members propose agenda items a week ahead.
+# The committee circulates the agenda.
+#: Late items may be added by the chair.
+# Decisions are recorded in the minutes.
+
+== See also ==
+* [[Repair café]]
+* [[Library of Things]]
+* [[Sharing economy|The sharing economy]]
+
+== References ==
+<references />
+
+[[Category:Tool libraries]]
+[[Category:Organisations established in 2019]]
