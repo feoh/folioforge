@@ -567,23 +567,22 @@ impl<'a> Entry<'a> {
                 (true, "title"),
             ],
         );
-        // With a main title (outside chapters) the title is the main title,
-        // and the entry's own subtitle and addon belong to the volume title.
-        let own_subtitle = periodical || !main_volume;
+        // With a main title (outside chapters) the entry's own subtitle and
+        // addon belong to the volume title, not the title.
         let subtitle = pick(
             self,
             &[
                 (periodical, "issuesubtitle"),
-                (!periodical && main_volume, "mainsubtitle"),
-                (own_subtitle, "subtitle"),
+                (main_volume, "mainsubtitle"),
+                (!main_volume, "subtitle"),
             ],
         )
         .unwrap_or_default();
         let title_addon = pick(
             self,
             &[
-                (!periodical && main_volume, "maintitleaddon"),
-                (own_subtitle, "titleaddon"),
+                (main_volume, "maintitleaddon"),
+                (!main_volume, "titleaddon"),
             ],
         )
         .unwrap_or_default();
