@@ -84,6 +84,7 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
         after_conditional: false,
         group_depth: 0,
         starts_mid_line: false,
+        simple_escape_end: None,
         budget: EXPANSION_BUDGET,
     };
     let mut tokens = Vec::new();
@@ -121,6 +122,8 @@ struct Lexer {
     group_depth: usize,
     /// The text does not begin a source line (later table cells).
     starts_mid_line: bool,
+    /// Where the last one-character escape ended.
+    simple_escape_end: Option<usize>,
     budget: usize,
 }
 
@@ -363,6 +366,7 @@ impl Lexer {
             after_conditional: false,
             group_depth: 0,
             starts_mid_line: !line_start,
+            simple_escape_end: None,
             budget: self.budget,
         };
         let mut tokens = Vec::new();
@@ -608,7 +612,30 @@ impl Lexer {
     }
 
     /// Parse one escape starting at a backslash.
+    ///
+    /// As observed in the reference, a string interpolated directly after a
+    /// one-character escape (`\&\*S`, `\-\*S`) loses its font changes.
     fn escape(&mut self) -> Result<Vec<Part>, LexError> {
+        let start = self.pos;
+        let after_simple = self.simple_escape_end == Some(start);
+        let parts = self.escape_inner()?;
+        let consumed: String = self.chars[start..self.pos].iter().collect();
+        let simple = consumed.chars().count() == 2
+            && !matches!(
+                consumed.chars().nth(1),
+                Some('f' | '*' | '$' | '"' | '#' | '\n')
+            );
+        self.simple_escape_end = simple.then_some(self.pos);
+        if after_simple && consumed.starts_with("\\*") {
+            return Ok(parts
+                .into_iter()
+                .filter(|part| !matches!(part, Part::Font(_)))
+                .collect());
+        }
+        Ok(parts)
+    }
+
+    fn escape_inner(&mut self) -> Result<Vec<Part>, LexError> {
         let start = self.pos;
         self.pos += 1;
         // In copy mode (macro bodies) `\\` stands for a single escape backslash.
