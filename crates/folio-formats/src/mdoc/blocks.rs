@@ -97,7 +97,7 @@ impl Pending {
         let empty = line.inlines.is_empty();
         let attached = self.open_end
             || line.close_start
-            || (line.apostrophe_start && !self.previous_text_line && self.synopsis.is_none())
+            || (line.apostrophe_start && !self.previous_text_line)
             || (self.previous_glue && !line.text_line)
             || (self.spacing_off && self.previous_spacing_off);
         self.previous_spacing_off = self.spacing_off;
@@ -544,6 +544,15 @@ impl Parser {
             out.extend(scope_out);
             if let Some(synopsis) = pending.synopsis.as_mut() {
                 synopsis.function_pending = kind == SynopsisKind::Function;
+            }
+            // After a bare `Nm name` line, a leading `Ap` is spaced as if
+            // it followed text.
+            if kind == SynopsisKind::Command
+                && !tokens(&line.args)
+                    .iter()
+                    .any(|tok| matches!(tok, Tok::Macro(_)))
+            {
+                pending.previous_text_line = true;
             }
             return Ok(true);
         }

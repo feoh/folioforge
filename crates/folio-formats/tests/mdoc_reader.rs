@@ -62,6 +62,7 @@ fn mdoc_fixtures_match_pinned_reference_json() {
         "displays",
         "recovery",
         "library",
+        "line-joins",
         "ordinary",
         "east-asian",
     ] {

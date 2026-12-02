@@ -1,0 +1,50 @@
+.Sh SYNOPSIS
+.Nm joiner
+.Oo
+.Fl x Ar level
+.Oc
+.Ap s
+.Sh DESCRIPTION
+Text lines are joined with a space, and
+.Ar macro
+lines too.
+.Ar key Ns
+.Li = Ns
+.Ar value
+glues the next macro line, but
+.Ar key Ns
+text after it is still spaced.
+.Pf $ Ev HOME
+expands;
+.Pf (
+.Ar optional
+ends here.
+.Nm Ap s
+output, a text line
+.Ap s
+and a macro line
+.Ar x
+.Ap s
+differ.
+.Oo
+.Ar a
+.Oc ,
+and
+.Op Ar b
+are optional.
+.Do
+Quoted across
+.Em lines
+.Dc .
+.Bf -literal
+literal
+font
+.Ef
+and
+.So single Sc .
+.Sm off
+.Ar a
+.Ar b
+c
+.Sm on
+.Ar d
