@@ -1,0 +1,17 @@
+====== Combined probe ======
+
+Intro with [[team:alpha:roadmap|roadmap]] and <nowiki>[[raw]] **text**</nowiki>.
+
+  * Item linking [[..:shared:glossary]] and **[[wp>Tide]]**
+    * Nested item with %%//literal//%% before [[.:notes|notes]]
+      - Ordered child with ((a footnote citing [[team:beta]]))
+  *  
+  * Last item
+
+^ Topic ^ Link ^
+| Glossary | [[:shared:glossary|glossary]] |
+| Raw | <nowiki>| pipes |</nowiki> stay |
+
+> Quoted line with [[team:gamma]]
+>> Nested quote with //emphasis//
+> Back at level one

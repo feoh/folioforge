@@ -1,0 +1,52 @@
+~~NOTOC~~
+====== Tool Shed Handbook ======
+
+Welcome to the **Riverside Community Garden** tool shed page. It's maintained by the
+volunteer crew -- see [[crew:roster|the roster]] for this season's contacts, or e-mail
+<coordinator@example.org>. Background on the plot layout lives at [[garden:layout]].
+
+{{ garden:shed-front.jpg?240|The shed after the 2024 repaint}}
+
+===== Opening the shed =====
+
+  - Collect the key from the lock box at the gate.
+  - Sign the //paper log// inside the door\\ (date, name and tools taken).
+  - Check the "out of service" hook before borrowing anything.
+
+Never leave the shed open overnight((The insurance policy only covers locked storage.)).
+
+===== Inventory =====
+
+^ Tool          ^ Count ^ Where            ^
+| Spades        | 6     | Left wall rack   |
+| Wheelbarrows  | 2     | Behind the shed  |
+| Hose reels    | 3     | [[garden:water|Water points]] |
+
+==== Sharpening schedule ====
+
+  * Pruners: monthly, using the whetstone in the drawer.
+  * Spades: at the start of each season.
+    * Use the flat file, not the grinder.
+  * Mower blades are handled by [[wp>Lawn_mower|a contractor]].
+
+==== Lock box code rotation ====
+
+The code changes every quarter. Volunteers update it with the helper script:
+
+<code bash>
+./rotate-code.sh --notify crew
+</code>
+
+The script reads its settings from this file:
+
+<file yaml lockbox.yml>
+notify: crew
+interval: quarterly
+</file>
+
+----
+
+> Please return tools clean -- mud dries hard on the tines.
+>> Quote from the 2023 work day.
+
+Questions? Post them on https://forum.example.org/garden or ask at the Saturday meetup.

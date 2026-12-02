@@ -1,0 +1,6 @@
+Absolute: [[projects:alpha]] and [[projects:alpha:design|Design notes]].
+Relative: [[.:sibling]], [[..:parent:page]] and [[.child]].
+Root: [[:start]] and an anchor [[projects:alpha#risks|Risks]] or [[#local]].
+Padded target: [[  projects:beta  ]] keeps the trimmed default label.
+Interwiki: [[wp>Lighthouse]], [[doku>syntax|syntax page]] and [[unknown>Thing]].
+External: [[https://example.org/a?x=1&y=2|query link]] and [[ftp://files.example.org/pub]].

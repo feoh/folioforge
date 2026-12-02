@@ -1,0 +1,8 @@
+^ Station   ^  Reading  ^ Notes ^
+| North     |  12.5 | calm **winds** |
+^ South     | 9.0   |  [[sites:south|site page]]  |
+| East || missing middle |
+| West |
+
+| body only | no header row |
+| short |

@@ -1,0 +1,4 @@
+Bold link **[[ns:page]]** and text**[[page]]**glued.
+Literal %%**%%[[ns:a|after percent]]**strong** right after.
+Unclosed **[[ns:b]] stays literal and [[ns:c|**label**]] keeps its stars.
+Italic //[[ns:d|inside]]// then [[ns:e]]//trailing slashes.
