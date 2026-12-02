@@ -26,6 +26,8 @@ x^2
 
 Inline <kbd>raw</kbd> HTML and a note.[^probe]
 
+![Embedded pixel](data:image/png;base64,aGVsbG8= "inline media")
+
 <p>raw block</p>
 
 [^probe]: Footnotes need the footnotes extension.

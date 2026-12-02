@@ -56,6 +56,7 @@ const PROFILE_EXTENSIONS: &[&str] = &[
 const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "alerts",
     "autolink_bare_uris",
+    "emoji",
     "footnotes",
     "gfm_auto_identifiers",
     "pipe_tables",
@@ -74,6 +75,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
 pub(super) struct Extensions {
     pub alerts: bool,
     pub autolink_bare_uris: bool,
+    pub emoji: bool,
     pub footnotes: bool,
     pub gfm_auto_identifiers: bool,
     pub pipe_tables: bool,
@@ -92,6 +94,7 @@ impl Extensions {
         let flag = match name {
             "alerts" => &mut self.alerts,
             "autolink_bare_uris" => &mut self.autolink_bare_uris,
+            "emoji" => &mut self.emoji,
             "footnotes" => &mut self.footnotes,
             "gfm_auto_identifiers" => &mut self.gfm_auto_identifiers,
             "pipe_tables" => &mut self.pipe_tables,
@@ -160,7 +163,7 @@ impl Reader for CommonMarkReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let name = profile_name(self.0);
         let source = std::str::from_utf8(source).map_err(|error| {
@@ -193,6 +196,7 @@ impl Reader for CommonMarkReader {
         }
         document.blocks = parse_document_blocks(body, &extensions)
             .map_err(|error| FormatError::new(name, error))?;
+        crate::md::media::resolve_embedded_images(&mut document, context, name)?;
         Ok(document)
     }
 }
@@ -584,6 +588,14 @@ fn plain_text(inlines: &[Inline]) -> String {
                 text.push_str(value);
             }
             Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
+            // Identifiers spell emoji by alias, as GitHub does.
+            Inline::Span(attr, _) if attr.classes.iter().any(|class| class == "emoji") => {
+                if let Some((_, alias)) =
+                    attr.key_values.iter().find(|(key, _)| key == "data-emoji")
+                {
+                    text.push_str(alias);
+                }
+            }
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)
