@@ -9,5 +9,5 @@ Observed behavior and limits:
 - CSL items are read from document metadata key `references`, represented as a list of typed metadata maps. A missing or malformed top-level value produces `[]` without a warning; non-map list entries are not claimed as compatible.
 - Metadata maps/lists, booleans, textual fields, name maps, and date-parts are preserved as JSON objects/arrays/scalars. Numeric date-parts are encoded as JSON numbers, including multiple date-part arrays for a range.
 - Duplicate identifiers are preserved; no deduplication or citation rendering occurs. The document body is ignored by this bibliography writer, matching the reference.
-- `--standalone` has no effect on the CSL JSON array output. No reader is registered; only JSON → csljson is implemented.
+- `--standalone` has no effect on the CSL JSON array output. The csljson reader is documented separately in `docs/csljson-reader.md`.
 - Complex metadata values such as `MetaBlocks` are flattened to text by this partial writer. Other CSL schema validation, normalization, and BibTeX/BibLaTeX conversions are not implemented.
