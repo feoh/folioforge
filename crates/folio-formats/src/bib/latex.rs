@@ -235,7 +235,7 @@ struct Parser<'a> {
 fn is_ordinary(c: char) -> bool {
     !matches!(
         c,
-        ' ' | '\t' | '\n' | '%' | '{' | '}' | '$' | '~' | '-' | '`' | '\'' | '\\'
+        ' ' | '\t' | '\n' | '%' | '{' | '}' | '$' | '~' | '-' | '`' | '\'' | '\\' | '#'
     )
 }
 
@@ -385,8 +385,12 @@ impl Parser<'_> {
                 }
             }
             '\\' => self.command(out),
+            // A macro parameter such as `#1` cannot appear in a field.
+            '#' if self.peek_at(1).is_some_and(|c| c.is_ascii_digit()) => self.fail(),
             _ => {
                 let start = self.pos;
+                // The first character may be a lone `#`.
+                self.pos += 1;
                 while self.peek().is_some_and(is_ordinary) {
                     self.pos += 1;
                 }
@@ -567,7 +571,7 @@ impl Parser<'_> {
         let name: String = self.chars[name_start..self.pos].iter().collect();
         self.skip_blanks();
         if let Some(mark) = accent_mark(&name) {
-            self.accent(mark, out);
+            self.accent(mark, mark, out);
             return;
         }
         if let Some(text) = letter(&name) {
@@ -697,10 +701,17 @@ impl Parser<'_> {
             if !literal.is_empty() {
                 out.push(Inline::Str(literal));
             }
+            if matches!(c, ' ' | '\n') {
+                self.skip_blanks();
+            }
             return;
         }
         if let Some(mark) = accent_mark(&c.to_string()) {
-            self.accent(mark, out);
+            let fallback = match c {
+                '\'' | '`' | '^' | '~' => c,
+                _ => mark,
+            };
+            self.accent(mark, fallback, out);
             return;
         }
         match c {
@@ -723,7 +734,9 @@ impl Parser<'_> {
         }
     }
 
-    fn accent(&mut self, mark: char, out: &mut Inlines) {
+    /// Apply an accent to the next token; with no token, `fallback` stands
+    /// alone.
+    fn accent(&mut self, mark: char, fallback: char, out: &mut Inlines) {
         let mut argument = self.token();
         match argument.first_mut() {
             Some(Inline::Str(text)) => {
@@ -737,7 +750,7 @@ impl Parser<'_> {
                 }
                 out.append(argument);
             }
-            None => out.push(Inline::Str(mark.to_string())),
+            None => out.push(Inline::Str(fallback.to_string())),
             Some(_) => out.append(argument),
         }
     }
