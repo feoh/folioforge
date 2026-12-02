@@ -1,0 +1,1 @@
+Run <tt>make check before committing.

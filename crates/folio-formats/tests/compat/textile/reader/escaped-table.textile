@@ -1,0 +1,8 @@
+table(data). Escaped *cell* text
+|_. Character|_. Escape|_. Notes|
+|Pipe|&#124;|entity keeps the cell intact|
+|Asterisk|==*literal*==|equals-escaped|
+|Underscore|<notextile>_x_</notextile>|notextile tag|
+|Ampersand|&amp; and &lt;b&gt;|named entities|
+|Backslash|C:\temp\|literal backslashes|
+|<. Left|=. @a|b@|>. right|

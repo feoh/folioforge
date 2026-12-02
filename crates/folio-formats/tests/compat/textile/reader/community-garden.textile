@@ -1,0 +1,49 @@
+h1. Riverside Community Garden -- Spring Newsletter
+
+p(intro). Welcome back, growers! After a long winter the beds are thawed, the
+rain barrels are full, and the tool shed has a "new lock":https://example.org/garden/shed.
+
+h2(#schedule). Work day schedule
+
+|_. Date|_. Task|_. Lead|
+|Sat 12 Apr|Turn compost and spread mulch|Priya|
+|Sun 27 Apr|Repair raised beds 4 & 5|Tomás|
+|Sat 10 May|Plant the three-sisters plot|_everyone_|
+
+Bring gloves, water and a sun hat. Children are welcome with an adult.
+
+h2. Plot assignments
+
+# Returning members keep their plots unless they release them by 1 April.
+# New members are assigned from the waiting list in order:
+## first, households within walking distance;
+## then everyone else.
+# Shared herb beds are open to all -- please harvest lightly.
+
+h2. What's growing
+
+* Early greens
+** Spinach, arugula and mâche
+** Peas on the north fence
+* Later this season
+** Tomatoes (we're trying 'Sungold' again)
+** Squash, beans and corn
+
+!images/beds-march.jpg(Raised beds in March)!:https://example.org/garden/photos
+
+bq. "A garden is a grand teacher." -- one of our founding members, quoting a
+favourite book.
+
+h3. Reminders
+
+- Water hours := Before 9am or after 6pm, to reduce evaporation.
+- Compost rules := Greens and browns only; *no* meat, dairy or oils.
+
+The steering committee meets on the first Tuesday of each month[1]. Minutes
+are posted on the board by the gate.
+
+fn1. Meetings move to the library in bad weather.
+
+bc. Garden gate code: ask a committee member
+
+Questions? Email "the coordinators":mailto:garden@example.org (c) 2025.

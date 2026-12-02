@@ -1,0 +1,25 @@
+* Fruits
+** Apples
+*** Granny Smith
+*** Honeycrisp
+** Pears
+* Vegetables
+## Root
+## Leaf
+* Grains
+
+#3 Third step
+# Fourth step
+## Sub-step with *emphasis*
+### Deeper sub-step
+# Fifth step
+continued on a new line
+
+- Term one := First definition
+- Term two := Second definition with "a link":http://example.org
+
+- Long term :=
+A multi-line definition.
+
+With two paragraphs.
+=:

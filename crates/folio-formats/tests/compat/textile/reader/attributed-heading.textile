@@ -1,0 +1,21 @@
+h1(#overview.lead). Project overview
+
+h2(note wide){color:#336;font-weight:bold}[en]. Status *update*
+
+h3=. Centered heading
+
+h3<>. Justified heading
+
+h2(#overview). Repeated explicit id
+
+h2. Project overview
+
+h2. Project overview
+
+h4((indented)). Odd parenthesised class
+
+h5[fr]. Résumé du projet
+
+h6{margin:0}. 2024 numbers first
+
+h2 . Not a heading

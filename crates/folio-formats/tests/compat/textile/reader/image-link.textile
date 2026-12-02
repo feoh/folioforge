@@ -1,0 +1,16 @@
+An image: !diagram.png!
+
+With alt text: !photos/harbor.jpg(Harbor at dawn)!
+
+Linked image: !logo.svg(Project logo)!:https://example.org/home
+
+Sized image: !{width:120px;height:80px;border:1px}thumb.png!
+
+Classes and ids: !(figure wide #hero)banner.webp(Hero banner)!
+
+Aligned: !>right.png! and !<left.png!
+
+Via reference: !badge.png!:status and "the docs":docs.
+
+[status]https://ci.example.org/status
+[docs]https://docs.example.org/
