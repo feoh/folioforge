@@ -1,0 +1,9 @@
+See ((HomePage)) for an overview, or ((Install Guide|the install guide)).
+Jump to ((Reference|#options|the option list)) directly.
+
+External: [https://example.org/docs|documentation] and bare [https://example.org/].
+A query target keeps its punctuation: [https://example.org/search?q=a&lang=en|search].
+
+Literal markup next to a link: __bold__[https://example.org/a|A] and ''emph''((PageB)).
+Formatted labels: [https://example.org/b|__bold label__] and ((PageC|''slanted'' page)).
+Not links: [[double bracket] and ~np~((NoLink))~/np~ and [https://example.org/c|].
