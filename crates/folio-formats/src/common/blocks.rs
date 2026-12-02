@@ -611,9 +611,11 @@ impl Parser<'_> {
                     self.advance_offset(1, true);
                 }
                 let mut spaces = self.column - saved.1;
-                if spaces > 4 {
+                if spaces > 4 || self.offset >= self.line.len() {
                     (self.offset, self.column, self.partially_consumed_tab) = saved;
-                    self.advance_offset(1, true);
+                    if spaces > 0 {
+                        self.advance_offset(1, true);
+                    }
                     spaces = 1;
                 }
                 if let Kind::Definition(padding, _) = &mut self.nodes[definition].kind {
@@ -676,6 +678,14 @@ impl Parser<'_> {
                     *container = self.add_child(*container, Kind::List(data.clone()));
                 }
                 *container = self.add_child(*container, Kind::Item(data, checked));
+                // Text after a task marker is always paragraph text, never a block start.
+                if checked.is_some() {
+                    self.find_first_nonspace();
+                    if !self.blank {
+                        self.advance_to_first_nonspace();
+                        *container = self.add_child(*container, Kind::Paragraph);
+                    }
+                }
             } else if indented && !maybe_lazy && !self.blank {
                 self.advance_offset(CODE_INDENT, true);
                 *container = self.add_child(
@@ -883,10 +893,23 @@ impl Parser<'_> {
                 self.nodes[term].open = false;
                 self.nodes[term].kind = Kind::DefinitionTerm;
                 self.nodes[parent].children.pop();
-                let previous = self.nodes[parent].children.last().copied();
+                // Footnote definitions are not part of the block flow, so a list
+                // continues across them.
+                let previous = self.nodes[parent]
+                    .children
+                    .iter()
+                    .rev()
+                    .find(|sibling| {
+                        !matches!(self.nodes[**sibling].kind, Kind::FootnoteDefinition(_))
+                    })
+                    .copied();
                 let list = match previous {
                     Some(previous) if matches!(self.nodes[previous].kind, Kind::DefinitionList) => {
+                        // Reopen it as the last child so following lines reach it.
                         self.nodes[previous].open = true;
+                        let siblings = &mut self.nodes[parent].children;
+                        siblings.retain(|sibling| *sibling != previous);
+                        siblings.push(previous);
                         previous
                     }
                     _ => {
@@ -1017,11 +1040,9 @@ fn opening_fence(rest: &[u8]) -> Option<(u8, usize, String)> {
     Some((fence_char, fence_len, info))
 }
 
-/// `:` or `~` followed by whitespace and content.
+/// `:` or `~` followed by whitespace or the end of the line.
 fn definition_marker(rest: &[u8]) -> bool {
-    matches!(rest.first(), Some(b':' | b'~'))
-        && matches!(rest.get(1), Some(b' ' | b'\t'))
-        && rest[2..].iter().any(|byte| !matches!(byte, b' ' | b'\t'))
+    matches!(rest.first(), Some(b':' | b'~')) && matches!(rest.get(1), None | Some(b' ' | b'\t'))
 }
 
 /// A line holding only `{attributes}`.

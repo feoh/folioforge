@@ -474,9 +474,15 @@ impl Converter<'_> {
                 continue;
             }
             let Some(block) = self.block(child, tight) else {
+                // A footnote definition swallows a preceding attribute line.
+                if matches!(self.tree.nodes[child].kind, Kind::FootnoteDefinition(_)) {
+                    pending = None;
+                }
                 continue;
             };
             blocks.push(match pending.take() {
+                // The term paragraph absorbed the attribute line when the list formed.
+                Some(_) if matches!(self.tree.nodes[child].kind, Kind::DefinitionList) => block,
                 Some(attr) => {
                     if !attr.identifier.is_empty() {
                         self.attribute_ids

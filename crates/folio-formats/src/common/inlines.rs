@@ -278,7 +278,11 @@ impl InlineParser<'_, '_> {
         let left = !after_space && (!after_punct || before_space || before_punct);
         let right = !before_space && (!before_punct || after_space || after_punct);
         let intraword = !matches!(ch, '_' | '\'' | '"');
-        let (can_open, can_close) = if intraword {
+        // Pandoc's `~` and `^` runs only look at adjacent whitespace, so `a^(b)^`
+        // and `[^n] [^n]` form superscripts.
+        let (can_open, can_close) = if matches!(ch, '~' | '^') {
+            (!after_space, !before_space)
+        } else if intraword {
             (left, right)
         } else {
             (
