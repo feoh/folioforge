@@ -90,7 +90,17 @@ fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
             .canonical_name(Direction::Input, "markdown_github")
             .is_some()
     );
-    assert!(registry.canonical_name(Direction::Input, "gfm").is_none());
+    assert!(
+        registry
+            .canonical_name(Direction::Input, "commonmark")
+            .is_some()
+    );
+    assert!(
+        registry
+            .canonical_name(Direction::Input, "commonmark_x")
+            .is_some()
+    );
+    assert!(registry.canonical_name(Direction::Input, "gfm").is_some());
     assert!(
         registry
             .validate_options(

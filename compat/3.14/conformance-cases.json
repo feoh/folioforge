@@ -100,6 +100,78 @@
       "expected_warnings": []
     },
     {
+      "id": "commonmark-reader-independent-probe",
+      "reader": "commonmark",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.md",
+      "json_document": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["commonmark-reader", "nested-emphasis", "escaped-table-pipe", "raw-html", "task-list-fallback"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "commonmark-x-reader-independent-probe",
+      "reader": "commonmark_x",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.md",
+      "json_document": "crates/folio-formats/tests/compat/common/reader/independent-commonmark_x.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["commonmark-x-reader", "nested-emphasis", "pipe-table", "escaped-table-pipe", "task-list", "strikeout"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "gfm-reader-independent-probe",
+      "reader": "gfm",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.md",
+      "json_document": "crates/folio-formats/tests/compat/common/reader/independent-gfm.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["gfm-reader", "bare-uri-autolink", "nested-emphasis", "pipe-table", "escaped-table-pipe", "task-list", "strikeout", "raw-html"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "commonmark-reader-truncated-link",
+      "reader": "commonmark",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/common/reader/truncated-link.md",
+      "json_document": "crates/folio-formats/tests/compat/common/reader/truncated-link-commonmark.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["commonmark-reader", "truncated-link-recovery"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "commonmark-x-reader-truncated-link",
+      "reader": "commonmark_x",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/common/reader/truncated-link.md",
+      "json_document": "crates/folio-formats/tests/compat/common/reader/truncated-link-commonmark_x.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["commonmark-x-reader", "truncated-link-recovery"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "gfm-reader-truncated-link",
+      "reader": "gfm",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/common/reader/truncated-link.md",
+      "json_document": "crates/folio-formats/tests/compat/common/reader/truncated-link-gfm.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["gfm-reader", "truncated-link-recovery"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "markdown-strict-reader-release-checklist",
       "reader": "markdown_strict",
       "writer": "markdown_strict",

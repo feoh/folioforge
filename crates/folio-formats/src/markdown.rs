@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 const DEFAULT_MAX_DEPTH: usize = 512;
 const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "all_symbols_escapable",
+    "autolink_bare_uris",
     "auto_identifiers",
     "backtick_code_blocks",
     "blank_before_blockquote",
@@ -25,6 +26,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "fenced_code_blocks",
     "fenced_divs",
     "footnotes",
+    "gfm_auto_identifiers",
     "four_space_rule",
     "grid_tables",
     "hard_line_breaks",
@@ -143,6 +145,9 @@ impl MarkdownOptions {
                 | "markdown_mmd"
                 | "markdown_phpextra"
                 | "markdown_github"
+                | "commonmark"
+                | "commonmark_x"
+                | "gfm"
         ) {
             return Err(MarkdownError {
                 line: 0,
@@ -2043,10 +2048,27 @@ fn table_cells(line: &str) -> Option<Vec<String>> {
     if !trimmed.contains('|') {
         return None;
     }
-    let trimmed = trimmed.trim_matches('|');
+
+    let trimmed = trimmed
+        .strip_prefix('|')
+        .unwrap_or(trimmed)
+        .strip_suffix('|')
+        .unwrap_or_else(|| trimmed.strip_prefix('|').unwrap_or(trimmed));
+    let mut cells = vec![String::new()];
+    let mut chars = trimmed.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' if chars.peek() == Some(&'|') => {
+                chars.next();
+                cells.last_mut().expect("at least one cell").push('|');
+            }
+            '|' => cells.push(String::new()),
+            _ => cells.last_mut().expect("at least one cell").push(ch),
+        }
+    }
     Some(
-        trimmed
-            .split('|')
+        cells
+            .into_iter()
             .map(|cell| cell.trim().to_owned())
             .collect(),
     )
@@ -2384,7 +2406,7 @@ fn is_block_start(
 
 #[cfg(test)]
 mod tests {
-    use super::{MarkdownError, MarkdownOptions, parse};
+    use super::{MarkdownError, MarkdownOptions, parse, table_cells};
     use folio_core::model::{
         Alignment, Block, Inline, ListNumberDelimiter, ListNumberStyle, MetaValue,
     };
@@ -2712,6 +2734,18 @@ mod tests {
             blocks("A   B\n--- ---\na   b\n--- ---\n").as_slice(),
             [Block::Table(_)]
         ));
+    }
+
+    #[test]
+    fn pipe_table_cells_preserve_escaped_pipes() {
+        assert_eq!(
+            table_cells("| left | a\\|b | c |").unwrap(),
+            ["left", "a|b", "c"]
+        );
+        assert_eq!(
+            table_cells("left | middle | right").unwrap(),
+            ["left", "middle", "right"]
+        );
     }
 
     #[test]

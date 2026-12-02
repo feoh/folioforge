@@ -21,11 +21,11 @@ fn render(name: &str, document: &Document, options: FormatOptions) -> String {
 }
 
 #[test]
-fn commonmark_family_registry_registers_only_output_directions() {
+fn commonmark_family_registry_registers_both_directions() {
     let registry = FormatRegistry::builtins();
     for name in ["commonmark", "commonmark_x", "gfm"] {
         assert!(registry.writer(name).is_ok());
-        assert!(registry.reader(name).is_err());
+        assert!(registry.reader(name).is_ok());
     }
 }
 
