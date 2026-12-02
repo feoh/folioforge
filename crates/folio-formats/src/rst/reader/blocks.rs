@@ -980,7 +980,11 @@ impl<'s> Parser<'s> {
             return false;
         }
         let save = self.pos;
-        let separator = if long { self.eat('=') || self.eat(' ') } else { self.eat(' ') };
+        let separator = if long {
+            self.eat('=') || self.eat(' ')
+        } else {
+            self.eat(' ')
+        };
         if separator && !self.option_argument() {
             self.pos = save;
         }
@@ -1083,7 +1087,11 @@ impl<'s> Parser<'s> {
 /// A list with any paragraph item is loose: every item's `Plain` becomes
 /// `Para`. Then Pandoc's `compactify`: a lone final `Para` becomes `Plain`.
 pub(super) fn compactify(mut items: Vec<Vec<Block>>) -> Vec<Vec<Block>> {
-    if items.iter().flatten().any(|block| matches!(block, Block::Para(_))) {
+    if items
+        .iter()
+        .flatten()
+        .any(|block| matches!(block, Block::Para(_)))
+    {
         for block in items.iter_mut().flatten() {
             if let Block::Plain(inlines) = block {
                 *block = Block::Para(std::mem::take(inlines));
