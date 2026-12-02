@@ -43,6 +43,7 @@ pub mod t2t;
 pub mod template;
 pub mod texinfo;
 pub mod textile;
+pub mod tiki;
 pub mod typst;
 pub mod vimdoc;
 pub mod writer;

@@ -540,6 +540,15 @@ impl FormatRegistry {
             )
             .expect("built-in RIS reader name is unique");
         registry
+            .register(
+                "tikiwiki",
+                &[],
+                crate::tiki::EXTENSIONS,
+                Some(Box::new(crate::tiki::TikiWikiReader)),
+                None,
+            )
+            .expect("built-in TikiWiki reader name is unique");
+        registry
     }
 
     /// Register exactly the directions implemented by an adapter. Aliases and
