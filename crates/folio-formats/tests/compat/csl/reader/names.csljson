@@ -1,0 +1,19 @@
+[
+  {
+    "id": "names",
+    "type": "book",
+    "author": [
+      {"family": "Gogh", "given": "Vincent", "non-dropping-particle": "van"},
+      {"family": "Fontaine", "given": "Jean", "dropping-particle": "de la", "suffix": "III", "comma-suffix": true},
+      {"family": "Mao", "given": "Zedong", "static-ordering": "true"},
+      {"family": "O'Neill", "given": "D'Arcy", "comma-suffix": 0, "static-ordering": false},
+      {"literal": "Lighthouse Keepers' Guild"},
+      {"family": "van der Berg", "given": "Anna Maria", "parse-names": false, "isInstitution": true},
+      {"family": "Ørsted", "given": null, "Given": "ignored"},
+      {}
+    ],
+    "editor": ["Plain String Name, Kept Whole"],
+    "translator": [],
+    "Container-Author": [{"family": "Case-Insensitive", "given": "Key"}]
+  }
+]

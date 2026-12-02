@@ -1,0 +1,31 @@
+[
+  {
+    "ID": "upper-id",
+    "id": "lower-id",
+    "type": "chapter",
+    "Title": "First Spelling Wins",
+    "title": "Second spelling is ignored",
+    "volume": 7,
+    "issue": "3",
+    "edition": 2e0,
+    "page": -12,
+    "number-of-pages": "  240 ",
+    "ISBN": "978-0-00-000000-0",
+    "doi": "10.0000/Lower-Case-Key",
+    "PMCID": 4242,
+    "journalAbbreviation": "Abbrev. J.",
+    "container-title-short": "Overwritten by the alias",
+    "shortTitle": "Short",
+    "custom-string": "Unknown <b>strings</b> are rich text",
+    "custom-number": 99,
+    "custom-object": {"dropped": true},
+    "custom-list": ["dropped"],
+    "custom-bool": false,
+    "custom-null": null
+  },
+  {
+    "id": 314,
+    "type": 42
+  },
+  {}
+]

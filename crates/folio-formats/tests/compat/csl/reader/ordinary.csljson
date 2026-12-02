@@ -1,0 +1,89 @@
+[
+  {
+    "id": "halvorsen2019",
+    "type": "article-journal",
+    "title": "Seasonal nitrogen flux in restored <i>Sphagnum</i> peatlands",
+    "container-title": "Journal of Wetland Restoration",
+    "container-title-short": "J. Wetl. Restor.",
+    "page": "211-229",
+    "volume": "34",
+    "issue": "2",
+    "source": "Fictional Index",
+    "abstract": "We measured dissolved nitrogen at 14 restored sites over three growing seasons. Flux peaked in late summer and fell after the first hard frost.",
+    "DOI": "10.5555/jwr.2019.034",
+    "ISSN": "0000-0000",
+    "language": "en",
+    "author": [
+      {"family": "Halvorsen", "given": "Kari"},
+      {"family": "Okafor", "given": "Chinedu A."},
+      {"family": "Berg", "given": "Lise", "non-dropping-particle": "van den"}
+    ],
+    "issued": {"date-parts": [["2019", 6, 14]]},
+    "accessed": {"date-parts": [[2024, 1, 8]]}
+  },
+  {
+    "id": "achterberg_field_2015",
+    "type": "book",
+    "title": "Field Methods for Small-Stream Ecology",
+    "edition": "2",
+    "publisher": "Riverbend Academic",
+    "publisher-place": "Duluth, MN",
+    "number-of-pages": "412",
+    "ISBN": "978-0-00-000001-7",
+    "author": [{"family": "Achterberg", "given": "Mieke"}],
+    "editor": [{"family": "Salgado", "given": "Rosa María"}],
+    "issued": {"date-parts": [[2015]]}
+  },
+  {
+    "id": "salgado2020chapter",
+    "type": "chapter",
+    "title": "Counting invertebrates: what the kick-net misses",
+    "container-title": "Field Methods for Small-Stream Ecology",
+    "page": "88-104",
+    "publisher": "Riverbend Academic",
+    "publisher-place": "Duluth, MN",
+    "author": [{"family": "Salgado", "given": "Rosa María"}],
+    "container-author": [{"family": "Achterberg", "given": "Mieke"}],
+    "issued": {"date-parts": [[2020, 3]]}
+  },
+  {
+    "id": "lakewatch2022",
+    "type": "report",
+    "title": "Lake Wąchock water-quality summary, 2021–2022",
+    "genre": "Technical report",
+    "number": "LW-22-07",
+    "publisher": "Lakewatch Volunteer Network",
+    "author": [{"literal": "Lakewatch Volunteer Network"}],
+    "issued": {"date-parts": [[2021, 4], [2022, 10]]},
+    "URL": "https://example.org/lakewatch/lw-22-07.pdf"
+  },
+  {
+    "id": "duarte_thesis",
+    "type": "thesis",
+    "title": "Beaver dams and the thermal regime of headwater streams",
+    "genre": "PhD thesis",
+    "publisher": "University of the Northern Plains",
+    "author": [{"family": "Duarte", "given": "Tomás"}],
+    "issued": "2018",
+    "note": "PMID: 00000000\nAvailable from the university repository."
+  },
+  {
+    "id": "streamkit",
+    "type": "software",
+    "title": "streamkit: tools for discharge and temperature series",
+    "version": "1.4.2",
+    "author": [{"family": "Okafor", "given": "Chinedu A."}, {"family": "Lindqvist", "given": "Ebba"}],
+    "issued": {"date-parts": [[2023, 11, 2]]},
+    "URL": "https://example.org/streamkit",
+    "accessed": "2024-01-08"
+  },
+  {
+    "id": "riverbend-blog",
+    "type": "post-weblog",
+    "title": "Why we stopped using \"pristine\" in our reports",
+    "container-title": "Riverbend Field Notes",
+    "author": [{"family": "Lindqvist", "given": "Ebba"}],
+    "issued": {"raw": "2022-08-30"},
+    "URL": "https://example.org/blog/pristine"
+  }
+]

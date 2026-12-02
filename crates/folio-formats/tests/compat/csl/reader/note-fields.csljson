@@ -1,0 +1,25 @@
+[
+  {
+    "id": "json-id",
+    "type": "article",
+    "author": [{"family": "Json", "given": "Author"}],
+    "DOI": "10.0000/json",
+    "title": "Title From JSON",
+    "URL": "https://example.org/json",
+    "note": "id: note-id\ntype: book\nauthor: Field || Ada\nauthor: Second || Bo\nDOI: 10.0000/note\nissued: March 2011\ntitle: Title From Note\nURL: https://example.org/note\npublisher-place: Lisbon\nPMID: 123456\n{:archive: Braced <i>Archive</i>}{:journalAbbreviation: J. Note}\nRemaining note text: kept verbatim with <i>markup</i>."
+  },
+  {
+    "id": "only-fields",
+    "note": "Type: thesis\ncustom-field: Custom value\nnote: Replacement note\n"
+  },
+  {
+    "id": "not-fields",
+    "type": "report",
+    "note": "Leading prose stops parsing.\nissued: 2001"
+  },
+  {
+    "id": "blank-line",
+    "type": "report",
+    "note": "publisher: Harbor Press\n\npublisher-place: Not parsed"
+  }
+]

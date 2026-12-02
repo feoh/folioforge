@@ -1,0 +1,6 @@
+﻿[
+  {"id": "whitespace",
+	"type": "book",
+	"title": "Raw	tab, and a lone CR removed",
+	"publisher": "Escaped\ttab stays"}
+]

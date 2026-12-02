@@ -222,7 +222,7 @@ impl FormatRegistry {
                 "csljson",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::csl::CslJsonReader)),
                 Some(Box::new(crate::csl::CslJsonWriter)),
             )
             .expect("built-in format names are unique");

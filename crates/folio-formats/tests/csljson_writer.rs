@@ -16,10 +16,9 @@ fn context() -> ConversionContext {
 }
 
 #[test]
-fn csljson_writer_matches_reference_fixtures_and_is_output_only() {
+fn csljson_writer_matches_reference_fixtures() {
     let registry = FormatRegistry::builtins();
     assert!(registry.names(Direction::Output).contains(&"csljson"));
-    assert!(registry.reader("csljson").is_err());
     assert_eq!(
         registry.writer("csljson").unwrap().output_kind(),
         OutputKind::Text

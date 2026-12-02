@@ -12,6 +12,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "commonmark",
             "commonmark_x",
             "creole",
+            "csljson",
             "csv",
             "dokuwiki",
             "gfm",
@@ -81,7 +82,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         assert!(registry.reader(name).is_err());
     }
     assert!(registry.writer("csljson").is_ok());
-    assert!(registry.reader("csljson").is_err());
+    assert!(registry.reader("csljson").is_ok());
     assert!(registry.writer("ipynb").is_ok());
     assert!(registry.reader("ipynb").is_err());
     assert!(registry.writer("rtf").is_ok());

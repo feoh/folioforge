@@ -1,8 +1,16 @@
-//! CSL JSON bibliography writer.
+//! CSL JSON bibliography reader and writer.
 //!
 //! Pandoc stores CSL items under the document's `references` metadata field.
-//! This adapter converts those typed metadata values directly to CSL JSON; it
-//! does not render citations or inspect the document body.
+//! The writer converts those typed metadata values directly to CSL JSON; it
+//! does not render citations or inspect the document body. The reader lives in
+//! [`reader`].
+
+mod date;
+mod json;
+mod markup;
+mod reader;
+
+pub use reader::{CslJsonReader, read};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, MetaValue};

@@ -5,3 +5,4 @@
 crates/folio-formats/tests/compat/delim/reader/*.csv -text whitespace=cr-at-eol
 crates/folio-formats/tests/compat/delim/reader/*.tsv -text whitespace=cr-at-eol,-trailing-space
 crates/folio-formats/tests/compat/ris/reader/*.ris -text whitespace=cr-at-eol
+crates/folio-formats/tests/compat/csl/reader/whitespace.csljson -text whitespace=cr-at-eol
