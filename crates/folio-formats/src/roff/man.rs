@@ -66,6 +66,11 @@ impl ItemKind {
 /// inside an item's continuation makes the whole item fail in the reference.
 struct ItemFailure;
 
+/// Macros that end a list item or definition instead of being skipped.
+const ENDS_ITEM: &[&str] = &[
+    "TP", "TQ", "IP", "SH", "SS", "PP", "LP", "P", "HP", "RE", "TH", "PD", "AT", "DT", "UC",
+];
+
 /// An inline wrapper constructor such as `Inline::Strong`.
 type Wrap = fn(Vec<Inline>) -> Inline;
 
@@ -451,6 +456,12 @@ impl<'a> Parser<'a> {
                 blocks.push(block);
             } else if let Some(block) = self.para() {
                 blocks.push(block);
+            } else if self
+                .control()
+                .is_some_and(|(name, _)| !ENDS_ITEM.contains(&name))
+            {
+                // Requests without a block meaning are skipped inside items.
+                self.pos += 1;
             } else {
                 self.pos = save;
                 return Ok((blocks, matched));
@@ -518,7 +529,9 @@ impl<'a> Parser<'a> {
             self.pos = start;
             return None;
         };
-        let mut blocks = vec![Block::Para(trim(inlines))];
+        // Unlike other paragraphs, an `.IP` item's first paragraph keeps
+        // edge spaces.
+        let mut blocks = vec![Block::Para(inlines)];
         blocks.extend(continuations);
         Some((kind, blocks))
     }
@@ -573,6 +586,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        self.skip_empty_lines();
         let first = self.block(false);
         if self.too_deep {
             return None;
@@ -679,7 +693,7 @@ fn ordered_marker(text: &str) -> Option<ListAttributes> {
 
 type NumberForm = fn(&[char]) -> Option<(i64, ListNumberStyle, usize)>;
 
-const NUMBER_FORMS: [NumberForm; 7] = [
+const NUMBER_FORMS: [NumberForm; 8] = [
     |chars| {
         let digits = chars.iter().take_while(|c| c.is_ascii_digit()).count();
         if digits == 0 {
@@ -689,6 +703,17 @@ const NUMBER_FORMS: [NumberForm; 7] = [
         Some((text.parse().unwrap_or(1), ListNumberStyle::Decimal, digits))
     },
     |chars| (chars.first() == Some(&'#')).then_some((1, ListNumberStyle::DefaultStyle, 1)),
+    // Example markers (`@label`) always start at 1: each tag is parsed alone.
+    |chars| {
+        if chars.first() != Some(&'@') {
+            return None;
+        }
+        let label = chars[1..]
+            .iter()
+            .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
+            .count();
+        Some((1, ListNumberStyle::Example, 1 + label))
+    },
     |chars| match chars.first() {
         Some('i') => Some((1, ListNumberStyle::LowerRoman, 1)),
         Some('I') => Some((1, ListNumberStyle::UpperRoman, 1)),

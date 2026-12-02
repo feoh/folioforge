@@ -225,10 +225,18 @@ impl Lexer {
             }
         }
         self.finish_line();
-        let first = parts
-            .iter()
-            .position(|part| !matches!(part, Part::Str(text) if text.is_empty()));
-        if let Some(first) = first {
+        // A line without any text (only font changes or zero-width escapes)
+        // produces no text line at all.
+        let has_text = parts.iter().any(|part| match part {
+            Part::Str(text) => !text.is_empty(),
+            Part::MacroArg(_) => true,
+            Part::Font(_) => false,
+        });
+        if has_text {
+            let first = parts
+                .iter()
+                .position(|part| !matches!(part, Part::Str(text) if text.is_empty()))
+                .unwrap_or(0);
             parts.drain(..first);
             out.push(Token::Text(parts));
         }
@@ -727,6 +735,14 @@ impl Lexer {
     }
 
     fn font_escape(&mut self) -> Option<Vec<Part>> {
+        // A string interpolated as the font name is expanded in place first.
+        if self.starts_with("\\*") {
+            let start = self.pos;
+            self.pos += 2;
+            let replacement: Vec<char> = parts_text(&self.string_reference()?).chars().collect();
+            self.chars.splice(start..self.pos, replacement);
+            self.pos = start;
+        }
         let name = match self.escape_arg() {
             Some(name) => name,
             None => {
