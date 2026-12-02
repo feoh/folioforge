@@ -244,7 +244,13 @@ impl Parser {
 
     fn block(&mut self) -> Option<Vec<Block>> {
         self.peek()?;
-        if self.eat('\n') {
+        let blank_line = self
+            .attempt(|parser| {
+                parser.many_space_chars();
+                parser.eat('\n').then_some(())
+            })
+            .is_some();
+        if blank_line {
             return Some(Vec::new());
         }
         if self.attempt(Self::comment).is_some() {
@@ -762,15 +768,14 @@ impl Parser {
         Some(blocks)
     }
 
+    /// Nested blocks followed by exactly one continuation text run; a line
+    /// that would end that run (a header, a definition marker, …) ends the item.
     fn blocks_then_inline(&mut self) -> Option<Vec<Block>> {
         let mut blocks = self.block_ml()?;
         while let Some(more) = self.block_ml() {
             blocks.extend(more);
         }
         blocks.extend(self.attempt(Self::plain_inline_ml)?);
-        while let Some(more) = self.attempt(Self::plain_inline_ml) {
-            blocks.extend(more);
-        }
         Some(blocks)
     }
 
@@ -902,8 +907,9 @@ impl Parser {
                     })
                 })
             })?;
+        // A term must have visible text: `{{img.png}}:: x` is not a term.
         let term = trim(term);
-        (!term.is_empty()).then_some(term)
+        (!stringify(&term).is_empty()).then_some(term)
     }
 
     fn def_marker_m(&mut self) -> Option<()> {

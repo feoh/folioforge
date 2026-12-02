@@ -533,9 +533,76 @@ pub(super) fn bare_uri(chars: &[char]) -> Option<(usize, String, String)> {
     if chars.get(at) == Some(&'/') {
         at += 1;
     }
-    let original: String = chars[..at].iter().collect();
+    let original = from_entities(&chars[..at].iter().collect::<String>());
     let escaped = escape_uri(&original);
     Some((at, original, escaped))
+}
+
+/// Named character references decoded in bare URIs and e-mail addresses.
+/// Pandoc consults the full HTML5 table; other names are kept literally
+/// (documented in `docs/vimwiki-reader.md`).
+const NAMED_ENTITIES: &[(&str, char)] = &[
+    ("AMP", '&'),
+    ("GT", '>'),
+    ("LT", '<'),
+    ("QUOT", '"'),
+    ("amp", '&'),
+    ("apos", '\''),
+    ("gt", '>'),
+    ("lt", '<'),
+    ("nbsp", '\u{a0}'),
+    ("quot", '"'),
+];
+
+fn lookup_entity(name: &str) -> Option<char> {
+    if let Some(number) = name.strip_prefix('#') {
+        let (digits, radix) = match number.strip_prefix(['x', 'X']) {
+            Some(hex) => (hex, 16),
+            None => (number, 10),
+        };
+        if digits.is_empty() || !digits.chars().all(|ch| ch.is_digit(radix)) {
+            return None;
+        }
+        let decoded = u32::from_str_radix(digits, radix)
+            .ok()
+            .filter(|value| *value != 0)
+            .and_then(char::from_u32)
+            .unwrap_or('\u{fffd}');
+        return Some(decoded);
+    }
+    NAMED_ENTITIES
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, ch)| *ch)
+}
+
+/// Pandoc's `fromEntities`: `&name` up to a space or `;` (which is dropped
+/// when present) is replaced when it names a character reference.
+fn from_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let entity = &rest[amp..];
+        let end = entity
+            .char_indices()
+            .skip(1)
+            .find(|(_, ch)| super::dialect::is_haskell_space(*ch) || *ch == ';')
+            .map_or(entity.len(), |(index, _)| index);
+        match lookup_entity(&entity[1..end]) {
+            Some(ch) => {
+                out.push(ch);
+                rest = &entity[end..];
+                rest = rest.strip_prefix(';').unwrap_or(rest);
+            }
+            None => {
+                out.push_str(&entity[..end]);
+                rest = &entity[end..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn is_email_punct(ch: char) -> bool {
@@ -584,7 +651,7 @@ pub(super) fn email_address(chars: &[char]) -> Option<(usize, String, String)> {
             None => break,
         }
     }
-    let original: String = chars[..at].iter().collect();
+    let original = from_entities(&chars[..at].iter().collect::<String>());
     let escaped = escape_uri(&format!("mailto:{original}"));
     Some((at, original, escaped))
 }
