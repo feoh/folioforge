@@ -10,6 +10,7 @@ mod escape;
 mod inlines;
 mod lex;
 mod macros;
+mod markers;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
@@ -74,7 +75,8 @@ fn read_text(text: &str) -> Result<Document, ParseError> {
     let lines = lex::lex(&source)?;
     let mut parser = blocks::Parser::new(lines);
     let metadata = parser.prologue()?;
-    let blocks = parser.document()?;
+    let mut blocks = parser.document()?;
+    markers::resolve_blocks(&mut blocks);
     Ok(Document {
         api_version: vec![1, 23, 1, 2],
         metadata,

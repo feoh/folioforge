@@ -9,6 +9,7 @@
 use super::ParseError;
 use super::inlines::{Inlines, stringify};
 use super::lex::Tok;
+use super::markers::{self, Marker};
 use folio_core::model::{Attr, Inline, QuoteType, Target};
 
 /// Document-wide state the inline macros read.
@@ -16,6 +17,8 @@ use folio_core::model::{Attr, Inline, QuoteType, Target};
 pub(super) struct Context {
     /// The utility name from the first `Nm` of the NAME section.
     pub(super) name: Option<String>,
+    /// `Sm off`: no spaces between macro arguments or joined lines.
+    pub(super) spacing_off: bool,
 }
 
 /// One control line's inlines, plus the delimiter state that decides how
@@ -35,6 +38,7 @@ struct Builder {
     nospace: bool,
     close_start: bool,
     fl_prefix: String,
+    spacing_off: bool,
 }
 
 impl Builder {
@@ -42,7 +46,7 @@ impl Builder {
         if item.is_empty() {
             return;
         }
-        if self.started && !self.nospace {
+        if self.started && !self.nospace && !self.spacing_off {
             self.out.push(Inline::Space);
         }
         self.out.append(item);
@@ -60,6 +64,20 @@ impl Builder {
             self.close_start = true;
         }
         self.out.push(Inline::Str(text.to_owned()));
+        self.started = true;
+        self.nospace = false;
+    }
+
+    fn open_marker(&mut self, marker: Marker) {
+        self.word(Inlines::one(markers::open(marker)));
+        self.nospace = true;
+    }
+
+    fn close_marker(&mut self, marker: Marker) {
+        if !self.started {
+            self.close_start = true;
+        }
+        self.out.push(markers::close(marker));
         self.started = true;
         self.nospace = false;
     }
@@ -189,6 +207,166 @@ fn att_version(version: &str) -> Option<String> {
     }
 }
 
+/// `St` standard names, as the reference renders them.
+const STANDARDS: &[(&str, &str)] = &[
+    ("-ansiC", "ANSI X3.159-1989 (\u{201c}ANSI C89\u{201d})"),
+    ("-ansiC-89", "ANSI X3.159-1989 (\u{201c}ANSI C89\u{201d})"),
+    (
+        "-ieee1275-94",
+        "IEEE Std 1275-1994 (\u{201c}Open Firmware\u{201d})",
+    ),
+    ("-ieee754", "IEEE Std 754-1985"),
+    ("-iso8601", "ISO 8601"),
+    ("-iso8802-3", "ISO 8802-3: 1989"),
+    (
+        "-iso9945-1-90",
+        "ISO/IEC 9945-1:1990 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-iso9945-1-96",
+        "ISO/IEC 9945-1:1996 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-iso9945-2-93",
+        "ISO/IEC 9945-2:1993 (\u{201c}POSIX.2\u{201d})",
+    ),
+    ("-isoC", "ISO/IEC 9899:1990 (\u{201c}ISO C90\u{201d})"),
+    ("-isoC-2011", "ISO/IEC 9899:2011 (\u{201c}ISO C11\u{201d})"),
+    ("-isoC-2023", "ISO/IEC 9899:2024 (\u{201c}ISO C23\u{201d})"),
+    ("-isoC-90", "ISO/IEC 9899:1990 (\u{201c}ISO C90\u{201d})"),
+    ("-isoC-99", "ISO/IEC 9899:1999 (\u{201c}ISO C99\u{201d})"),
+    (
+        "-isoC-amd1",
+        "ISO/IEC 9899/AMD1:1995 (\u{201c}ISO C90, Amendment 1\u{201d})",
+    ),
+    (
+        "-isoC-tcor1",
+        "ISO/IEC 9899/TCOR1:1994 (\u{201c}ISO C90, Technical Corrigendum 1\u{201d})",
+    ),
+    (
+        "-isoC-tcor2",
+        "ISO/IEC 9899/TCOR2:1995 (\u{201c}ISO C90, Technical Corrigendum 2\u{201d})",
+    ),
+    ("-p1003.1", "IEEE Std 1003.1 (\u{201c}POSIX.1\u{201d})"),
+    (
+        "-p1003.1-2001",
+        "IEEE Std 1003.1-2001 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-p1003.1-2004",
+        "IEEE Std 1003.1-2004 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-p1003.1-2008",
+        "IEEE Std 1003.1-2008 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-p1003.1-2024",
+        "IEEE Std 1003.1-2024 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-p1003.1-88",
+        "IEEE Std 1003.1-1988 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-p1003.1-90",
+        "IEEE Std 1003.1-1990 (\u{201c}POSIX.1\u{201d})",
+    ),
+    (
+        "-p1003.1-96",
+        "ISO/IEC 9945-1:1996 (\u{201c}POSIX.1\u{201d})",
+    ),
+    ("-p1003.1b", "IEEE Std 1003.1b (\u{201c}POSIX.1b\u{201d})"),
+    (
+        "-p1003.1b-93",
+        "IEEE Std 1003.1b-1993 (\u{201c}POSIX.1b\u{201d})",
+    ),
+    (
+        "-p1003.1c-95",
+        "IEEE Std 1003.1c-1995 (\u{201c}POSIX.1c\u{201d})",
+    ),
+    (
+        "-p1003.1g-2000",
+        "IEEE Std 1003.1g-2000 (\u{201c}POSIX.1g\u{201d})",
+    ),
+    (
+        "-p1003.1i-95",
+        "IEEE Std 1003.1i-1995 (\u{201c}POSIX.1i\u{201d})",
+    ),
+    ("-p1003.2", "IEEE Std 1003.2 (\u{201c}POSIX.2\u{201d})"),
+    (
+        "-p1003.2-92",
+        "IEEE Std 1003.2-1992 (\u{201c}POSIX.2\u{201d})",
+    ),
+    (
+        "-p1003.2a-92",
+        "IEEE Std 1003.2a-1992 (\u{201c}POSIX.2\u{201d})",
+    ),
+    (
+        "-susv1",
+        "Version 1 of the Single UNIX Specification (\u{201c}SUSv1\u{201d})",
+    ),
+    (
+        "-susv2",
+        "Version 2 of the Single UNIX Specification (\u{201c}SUSv2\u{201d})",
+    ),
+    (
+        "-susv3",
+        "Version 3 of the Single UNIX Specification (\u{201c}SUSv3\u{201d})",
+    ),
+    (
+        "-susv4",
+        "Version 4 of the Single UNIX Specification (\u{201c}SUSv4\u{201d})",
+    ),
+    (
+        "-svid4",
+        "System V Interface Definition, Fourth Edition (\u{201c}SVID4\u{201d})",
+    ),
+    (
+        "-xbd5",
+        "X/Open Base Definitions Issue 5 (\u{201c}XBD5\u{201d})",
+    ),
+    (
+        "-xcu5",
+        "X/Open Commands and Utilities Issue 5 (\u{201c}XCU5\u{201d})",
+    ),
+    (
+        "-xcurses4.2",
+        "X/Open Curses Issue 4, Version 2 (\u{201c}XCURSES4.2\u{201d})",
+    ),
+    (
+        "-xns5",
+        "X/Open Networking Services Issue 5 (\u{201c}XNS5\u{201d})",
+    ),
+    (
+        "-xns5.2",
+        "X/Open Networking Services Issue 5.2 (\u{201c}XNS5.2\u{201d})",
+    ),
+    (
+        "-xpg3",
+        "X/Open Portability Guide Issue 3 (\u{201c}XPG3\u{201d})",
+    ),
+    (
+        "-xpg4",
+        "X/Open Portability Guide Issue 4 (\u{201c}XPG4\u{201d})",
+    ),
+    (
+        "-xpg4.2",
+        "X/Open Portability Guide Issue 4, Version 2 (\u{201c}XPG4.2\u{201d})",
+    ),
+    (
+        "-xsh5",
+        "X/Open System Interfaces and Headers Issue 5 (\u{201c}XSH5\u{201d})",
+    ),
+];
+
+fn standard(name: &str) -> Option<&'static str> {
+    STANDARDS
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|(_, text)| *text)
+}
+
 const OS_NAMES: &[(&str, &str)] = &[
     ("Bsx", "BSD/OS"),
     ("Dx", "DragonFly"),
@@ -218,7 +396,10 @@ impl<'a> Seq<'a> {
             toks,
             pos: 0,
             tail,
-            b: Builder::default(),
+            b: Builder {
+                spacing_off: context.spacing_off,
+                ..Builder::default()
+            },
             context,
             line,
             enclosed: false,
@@ -346,6 +527,36 @@ impl<'a> Seq<'a> {
                 self.finish_enclosure(item, tail);
             }
             "No" | "Tn" | "Xo" | "Xc" | "Ta" => {}
+            "Do" => self.b.open_marker(Marker::DoubleQuote),
+            "Dc" => self.b.close_marker(Marker::DoubleQuote),
+            "So" => self.b.open_marker(Marker::SingleQuote),
+            "Sc" => self.b.close_marker(Marker::SingleQuote),
+            "Eo" => {
+                if let Some(tok) = self.peek() {
+                    self.pos += 1;
+                    self.b.open(tok.text());
+                }
+            }
+            "Ec" => {
+                if let Some(tok) = self.peek() {
+                    self.pos += 1;
+                    self.b.close(tok.text());
+                }
+            }
+            "St" => {
+                let Some(tok) = self.peek() else {
+                    return Err(self.error("unexpected end of St: expecting a standard"));
+                };
+                self.pos += 1;
+                if let Some(name) = standard(tok.text()) {
+                    self.b.word(super::inlines::text(name));
+                }
+                // Delimiters after a standard are spaced like words.
+                while let Some(Tok::Close(text) | Tok::Middle(text)) = self.peek() {
+                    self.b.word(Inlines::str(text.clone()));
+                    self.pos += 1;
+                }
+            }
             "Ns" => self.b.nospace = true,
             "Ap" => {
                 self.b.close("'");

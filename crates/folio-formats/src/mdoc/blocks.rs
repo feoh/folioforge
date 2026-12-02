@@ -6,6 +6,7 @@ use super::escape::unescape;
 use super::inlines::{Inlines, stringify, text};
 use super::lex::{Line, MacroLine, Tok, tokens};
 use super::macros::{self, Context, LineInlines};
+use super::markers::{self, Marker};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
@@ -52,6 +53,11 @@ struct Pending {
     para: Option<Inlines>,
     open_end: bool,
     synopsis: Option<Synopsis>,
+    /// Unclosed `Do`, `So` and `Bf` regions; only inline lines may follow.
+    regions: usize,
+    /// `Sm off` for the line being added and for the previous line.
+    spacing_off: bool,
+    previous_spacing_off: bool,
 }
 
 /// A SYNOPSIS line block, started by `Nm`, `In`, `Fd`, `Vt` or `Ft`.
@@ -87,7 +93,9 @@ fn synopsis_kind(name: &str) -> Option<SynopsisKind> {
 impl Pending {
     fn add(&mut self, line: LineInlines) {
         let empty = line.inlines.is_empty();
-        let attached = self.open_end || line.close_start;
+        let attached =
+            self.open_end || line.close_start || (self.spacing_off && self.previous_spacing_off);
+        self.previous_spacing_off = self.spacing_off;
         let target = match self.synopsis.as_mut() {
             Some(synopsis) => synopsis.current(),
             None => self.para.get_or_insert_with(Inlines::new),
@@ -274,7 +282,11 @@ impl Parser {
                 }
                 break;
             };
+            pending.spacing_off = self.context.spacing_off;
             match line {
+                Line::Blank if pending.regions > 0 => {
+                    return Err(self.unexpected("expecting text lines or inline macros"));
+                }
                 Line::Blank => {
                     pending.flush(&mut out);
                     self.pos += 1;
@@ -299,10 +311,19 @@ impl Parser {
                         (Scope::Item, "It" | "El") | (Scope::Display, "Ed") => break,
                         _ => {}
                     }
+                    if pending.regions > 0
+                        && !is_inline_macro(&line.name)
+                        && !matches!(line.name.as_str(), "Bf" | "Ef")
+                    {
+                        return Err(self.unexpected("expecting text lines or inline macros"));
+                    }
                     self.pos += 1;
                     self.macro_block(&line, scope, &mut pending, &mut out)?;
                 }
             }
+        }
+        if pending.regions > 0 {
+            return Err(self.unexpected("expecting text lines or inline macros"));
         }
         pending.flush(&mut out);
         Ok(out)
@@ -412,7 +433,42 @@ impl Parser {
                     ..LineInlines::default()
                 });
             }
-            "Bk" | "Ek" | "Sm" => {}
+            "Bk" | "Ek" => {}
+            "Sm" => {
+                self.context.spacing_off = match line.args.first().map(String::as_str) {
+                    Some("off") => true,
+                    Some("on") => false,
+                    _ => !self.context.spacing_off,
+                };
+            }
+            "Bf" => {
+                let marker = match line.args.first().map(String::as_str) {
+                    Some("Em" | "-emphasis") => Marker::Emphasis,
+                    Some("Sy" | "-symbolic") => Marker::Symbolic,
+                    Some("Li" | "-literal") => Marker::Literal,
+                    _ => {
+                        return Err(ParseError::new(
+                            line.number,
+                            "unexpected Bf argument: expecting a font",
+                        ));
+                    }
+                };
+                pending.add(LineInlines {
+                    inlines: Inlines::one(markers::open(marker)),
+                    open_end: true,
+                    close_start: false,
+                });
+                pending.regions += 1;
+            }
+            "Ef" | "Dc" | "Sc" if pending.regions == 0 => pending.flush(out),
+            "Ef" => {
+                pending.add(LineInlines {
+                    inlines: Inlines::one(markers::close(Marker::Emphasis)),
+                    open_end: false,
+                    close_start: true,
+                });
+                pending.regions -= 1;
+            }
             "Fo" => {
                 let (function, rest) = self.function_block(line)?;
                 pending.add(LineInlines {
@@ -429,6 +485,15 @@ impl Parser {
                 all.extend(toks);
                 let inlines = macros::macro_line(&all, &self.context, line.number)?;
                 pending.add(inlines);
+                for tok in &all {
+                    match tok.text() {
+                        "Do" | "So" if !tok.is_lit() => pending.regions += 1,
+                        "Dc" | "Sc" if !tok.is_lit() => {
+                            pending.regions = pending.regions.saturating_sub(1)
+                        }
+                        _ => {}
+                    }
+                }
             }
             // Unknown and presentation-only requests end the paragraph and
             // produce nothing.
