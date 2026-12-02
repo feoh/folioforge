@@ -138,7 +138,7 @@ impl Parser {
     fn emoji(&mut self) -> Option<JiraInline> {
         let (text, unicode) = EMOJI.iter().find(|(text, _)| self.starts_with(text))?;
         self.pos += text.chars().count();
-        if self.peek().is_some_and(char::is_alphabetic) {
+        if self.peek().is_some_and(char::is_alphanumeric) {
             return None;
         }
         Some(JiraInline::Emoji(unicode))
@@ -167,7 +167,12 @@ impl Parser {
             }
         }
         let rest = self.pos;
-        while self.peek().is_some_and(is_autolink_char) {
+        let accept = if mailto {
+            is_address_char
+        } else {
+            is_autolink_char
+        };
+        while self.peek().is_some_and(accept) {
             self.pos += 1;
         }
         if mailto && self.pos == rest {
@@ -212,15 +217,21 @@ impl Parser {
         self.with_flags(
             |flags| flags.in_link = true,
             |parser| {
-                let label = parser.attempt(|parser| {
-                    let mut label = Vec::new();
-                    while let Some(inline) = parser.inline() {
-                        label.push(inline);
-                    }
-                    parser.eat_char('|').then_some(label)
-                });
-                let (kind, target) = match &label {
-                    Some(_) => {
+                let after_bracket = parser.pos;
+                let mut label = Vec::new();
+                while let Some(inline) = parser.inline() {
+                    label.push(inline);
+                }
+                let separator = parser.peek();
+                if separator == Some('|') || separator == Some('^') {
+                    parser.pos += 1;
+                } else {
+                    parser.pos = after_bracket;
+                    label.clear();
+                }
+                let (kind, target) = match separator {
+                    Some('^') => parser.attachment_target()?,
+                    Some('|') => {
                         let (kind, target) = parser
                             .attempt(Self::email_target)
                             .or_else(|| parser.attempt(Self::user_target))
@@ -235,16 +246,15 @@ impl Parser {
                         };
                         (kind, target)
                     }
-                    None => parser
+                    _ => parser
                         .attempt(Self::email_target)
-                        .or_else(|| parser.attempt(Self::attachment_target))
                         .or_else(|| parser.attempt(Self::user_target))
                         .or_else(|| parser.attempt(Self::anchor_target))
                         .or_else(|| parser.attempt(Self::url_target))?,
                 };
-                parser.eat_char(']').then(|| JiraInline::Link {
+                parser.eat_char(']').then_some(JiraInline::Link {
                     kind,
-                    label: label.unwrap_or_default(),
+                    label,
                     target,
                 })
             },
@@ -263,15 +273,11 @@ impl Parser {
         if !self.eat("mailto:") {
             return None;
         }
-        let address =
-            self.target_text(|c| !c.is_whitespace() && !c.is_control() && !matches!(c, '|' | ']'))?;
+        let address = self.target_text(is_address_char)?;
         Some((LinkKind::Email, address))
     }
 
     fn attachment_target(&mut self) -> Option<(LinkKind, String)> {
-        if !self.eat_char('^') {
-            return None;
-        }
         let name = self.target_text(|c| !c.is_control() && !matches!(c, '|' | ']'))?;
         Some((LinkKind::Attachment, name))
     }
@@ -402,14 +408,15 @@ impl Parser {
     }
 
     /// Delimited inlines: the opening may not follow an alphanumeric or precede
-    /// whitespace or the closing delimiter, and the closing may not follow a
-    /// space or precede an alphanumeric.
+    /// whitespace; a closing delimiter is one that does not follow whitespace or
+    /// precede an alphanumeric. Content ends at the first closing delimiter and
+    /// must not be empty.
     fn enclosed(&mut self, delimiter: &str, single_line: bool) -> Option<Vec<JiraInline>> {
         let closing = if delimiter == "{{" { "}}" } else { delimiter };
         if self.previous_is_alphanumeric() || !self.eat(delimiter) {
             return None;
         }
-        if matches!(self.peek(), None | Some(' ' | '\t' | '\n')) || self.starts_with(closing) {
+        if matches!(self.peek(), None | Some(' ' | '\t' | '\n')) {
             return None;
         }
         let closing_len = closing.chars().count();
@@ -418,13 +425,15 @@ impl Parser {
             |parser| {
                 let mut content: Vec<JiraInline> = Vec::new();
                 loop {
-                    if !content.is_empty()
-                        && content.last() != Some(&JiraInline::Space)
-                        && parser.starts_with(closing)
+                    if parser.starts_with(closing)
+                        && !matches!(parser.chars.get(parser.pos - 1), Some(' ' | '\t' | '\n'))
                         && !parser
                             .peek_at(closing_len)
                             .is_some_and(char::is_alphanumeric)
                     {
+                        if content.is_empty() {
+                            return None;
+                        }
                         parser.pos += closing_len;
                         return Some(content);
                     }
@@ -491,13 +500,17 @@ impl Parser {
             return Some(JiraInline::SpecialChar(escaped));
         }
         let excluded = (c == '|' && (self.flags.in_table || self.flags.in_link))
-            || (c == ']' && self.flags.in_link);
+            || (matches!(c, ']' | '^') && self.flags.in_link);
         if !SYMBOL_CHARS.contains(c) || excluded {
             return None;
         }
         self.pos += 1;
         Some(JiraInline::SpecialChar(c))
     }
+}
+
+fn is_address_char(c: char) -> bool {
+    !c.is_whitespace() && !c.is_control() && !matches!(c, '|' | ']')
 }
 
 fn is_autolink_char(c: char) -> bool {

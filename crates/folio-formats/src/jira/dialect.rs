@@ -159,9 +159,8 @@ pub(super) struct Parser {
 /// Parse a Jira document. Unparsable trailing content is dropped, as in the
 /// reference reader.
 pub(super) fn parse_document(source: &str) -> Vec<JiraBlock> {
-    let normalized = source.replace("\r\n", "\n");
     let mut parser = Parser {
-        chars: normalized.chars().collect(),
+        chars: expand_tabs(&source.replace("\r\n", "\n")),
         pos: 0,
         flags: Flags::default(),
         depth: 0,
@@ -180,6 +179,30 @@ pub(super) fn parse_document(source: &str) -> Vec<JiraBlock> {
         }
     }
     blocks
+}
+
+/// Pandoc expands tabs to the next multiple of four columns before reading.
+fn expand_tabs(source: &str) -> Vec<char> {
+    let mut chars = Vec::with_capacity(source.len());
+    let mut column = 0;
+    for c in source.chars() {
+        match c {
+            '\t' => {
+                let width = 4 - column % 4;
+                chars.extend(std::iter::repeat_n(' ', width));
+                column += width;
+            }
+            '\n' => {
+                chars.push(c);
+                column = 0;
+            }
+            _ => {
+                chars.push(c);
+                column += 1;
+            }
+        }
+    }
+    chars
 }
 
 const BLOCK_NAMES: [&str; 5] = ["code", "color", "noformat", "panel", "quote"];
@@ -378,7 +401,8 @@ impl Parser {
     fn list_content_block(&mut self) -> Option<JiraBlock> {
         self.nested(|parser| {
             parser
-                .attempt(Self::header)
+                .attempt(Self::horizontal_rule)
+                .or_else(|| parser.attempt(Self::header))
                 .or_else(|| parser.attempt(Self::table))
                 .or_else(|| parser.attempt(Self::block_quote))
                 .or_else(|| parser.attempt(Self::code))
@@ -393,8 +417,10 @@ impl Parser {
     fn cell_block(&mut self) -> Option<JiraBlock> {
         self.nested(|parser| {
             parser
-                .attempt(|parser| parser.list(0))
-                .or_else(|| parser.attempt(Self::quote_macro))
+                .attempt(Self::horizontal_rule)
+                .or_else(|| parser.attempt(Self::header))
+                .or_else(|| parser.attempt(|parser| parser.list(0)))
+                .or_else(|| parser.attempt(Self::block_quote))
                 .or_else(|| parser.attempt(Self::code))
                 .or_else(|| parser.attempt(Self::no_format))
                 .or_else(|| parser.attempt(Self::panel))
@@ -467,8 +493,16 @@ impl Parser {
         let style = ListStyle::from_marker(*markers.get(depth)?)?;
         let mut items = Vec::new();
         if markers.len() > depth + 1 {
-            let nested = self.nested(|parser| parser.list(depth + 1))?;
-            items.push(vec![nested]);
+            // A first line marked deeper than `depth` becomes an item whose
+            // content starts with the deeper list.
+            let item = self.with_flags(
+                |flags| flags.in_list = true,
+                |parser| {
+                    let nested = parser.nested(|parser| parser.list(depth + 1))?;
+                    Some(parser.list_item_rest(depth, vec![nested]))
+                },
+            )?;
+            items.push(item);
         }
         loop {
             let start = self.pos;
@@ -496,31 +530,42 @@ impl Parser {
         self.with_flags(
             |flags| flags.in_list = true,
             |parser| {
-                let mut blocks = vec![parser.list_content_block()?];
-                loop {
-                    let start = parser.pos;
-                    parser.skip_one_newline();
-                    if let Some((_, markers)) = parser.list_marker_at(parser.pos) {
-                        if markers.len() > depth + 1
-                            && let Some(nested) = parser.nested(|parser| parser.list(depth + 1))
-                        {
-                            blocks.push(nested);
-                            continue;
-                        }
-                        parser.pos = start;
-                        break;
-                    }
-                    match parser.list_content_block() {
-                        Some(block) => blocks.push(block),
-                        None => {
-                            parser.pos = start;
-                            break;
-                        }
-                    }
-                }
-                Some(blocks)
+                let first = parser.list_content_block()?;
+                Some(parser.list_item_rest(depth, vec![first]))
             },
         )
+    }
+
+    /// Continue an item after its first block: further blocks, each on the
+    /// next line, and deeper lists, until a blank line, rule or sibling item.
+    fn list_item_rest(&mut self, depth: usize, mut blocks: Vec<JiraBlock>) -> Vec<JiraBlock> {
+        loop {
+            let start = self.pos;
+            self.skip_one_newline();
+            if let Some((_, markers)) = self.list_marker_at(self.pos) {
+                if markers.len() > depth + 1
+                    && let Some(nested) = self.nested(|parser| parser.list(depth + 1))
+                {
+                    blocks.push(nested);
+                    continue;
+                }
+                self.pos = start;
+                break;
+            }
+            // A rule ends the list; it can only be an item's first block.
+            if self.attempt(Self::horizontal_rule).is_some() {
+                self.pos = start;
+                break;
+            }
+            match self.list_content_block() {
+                Some(block) => blocks.push(block),
+                None => {
+                    self.pos = start;
+                    break;
+                }
+            }
+        }
+        blocks
     }
 
     fn table(&mut self) -> Option<JiraBlock> {
@@ -544,12 +589,16 @@ impl Parser {
             if self.row_end() {
                 break;
             }
-            let header = self.eat("||");
-            if !header && !self.eat_char('|') {
+            // One pipe opens a body cell, a longer run a header cell.
+            let marker_start = self.pos;
+            while self.eat_char('|') {}
+            let header = match self.pos - marker_start {
                 // A cell interrupted mid-line (by a closing macro tag) ends the
                 // row and the table; the remainder is parsed as following blocks.
-                break;
-            }
+                0 => break,
+                1 => false,
+                _ => true,
+            };
             let blocks = self.with_flags(
                 |flags| flags.in_table = true,
                 |parser| {
@@ -593,10 +642,9 @@ impl Parser {
             return None;
         }
         self.skip_spaces();
+        // Unlike paragraphs, the reference keeps trailing spaces here.
         let inlines = self.inlines_until_line_end()?;
-        Some(JiraBlock::BlockQuote(vec![JiraBlock::Para(normalize(
-            inlines,
-        ))]))
+        Some(JiraBlock::BlockQuote(vec![JiraBlock::Para(inlines)]))
     }
 
     fn quote_macro(&mut self) -> Option<JiraBlock> {
@@ -633,11 +681,19 @@ impl Parser {
         if !self.eat_char('}') || !self.blank_line() {
             return None;
         }
-        let text = self.raw_until("{code}")?;
-        self.skip_whitespace();
-        if !self.at_end() && !self.eat_char('\n') {
-            return None;
+        // Only a closing tag at the end of a line ends the block; earlier
+        // `{code}` tags are content.
+        let start = self.pos;
+        while !(self.starts_with("{code}") && self.blank_rest_of_line_at(self.pos + 6)) {
+            if self.at_end() {
+                return None;
+            }
+            self.pos += 1;
         }
+        let text = self.chars[start..self.pos].iter().collect();
+        self.pos += 6;
+        self.skip_whitespace();
+        self.eat_char('\n');
         Some(JiraBlock::Code {
             language,
             parameters,
@@ -681,6 +737,10 @@ impl Parser {
             return None;
         }
         let blocks = self.blocks_until("{panel}")?;
+        self.skip_whitespace();
+        if !self.at_end() && !self.eat_char('\n') {
+            return None;
+        }
         Some(JiraBlock::Panel { parameters, blocks })
     }
 
@@ -693,6 +753,10 @@ impl Parser {
             return None;
         }
         let blocks = self.blocks_until("{color}")?;
+        self.skip_whitespace();
+        if !self.at_end() && !self.eat_char('\n') {
+            return None;
+        }
         Some(JiraBlock::Color { name, blocks })
     }
 
