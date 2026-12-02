@@ -6,22 +6,22 @@ use folio_core::model::Inline;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) struct IdentifierOptions {
-    pub(super) auto: bool,
-    pub(super) gfm: bool,
-    pub(super) ascii: bool,
+pub(crate) struct IdentifierOptions {
+    pub(crate) auto: bool,
+    pub(crate) gfm: bool,
+    pub(crate) ascii: bool,
 }
 
 /// Identifiers already used in the document, with Pandoc's `-N` suffixing.
 #[derive(Debug, Default)]
-pub(super) struct IdentifierRegistry {
+pub(crate) struct IdentifierRegistry {
     used: HashSet<String>,
 }
 
 impl IdentifierRegistry {
     /// Returns the identifier for a heading without an explicit one, or an
     /// empty string when automatic identifiers are disabled.
-    pub(super) fn register(&mut self, options: IdentifierOptions, inlines: &[Inline]) -> String {
+    pub(crate) fn register(&mut self, options: IdentifierOptions, inlines: &[Inline]) -> String {
         if !options.auto {
             return String::new();
         }
@@ -147,7 +147,7 @@ fn stringify(inlines: &[Inline], out: &mut String) {
 }
 
 /// Haskell's `Data.Char.isSpace`.
-pub(super) fn haskell_is_space(ch: char) -> bool {
+pub(crate) fn haskell_is_space(ch: char) -> bool {
     matches!(
         ch,
         ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{a0}' | '\u{1680}' | '\u{2000}'
