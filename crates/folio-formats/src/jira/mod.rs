@@ -1,7 +1,13 @@
-//! Native writer for Jira wiki markup.
+//! Native reader and writer for Jira wiki markup.
+mod dialect;
+mod entities;
+mod inline;
+mod reader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, QuoteType, Table};
 use folio_core::resource::ConversionContext;
+pub use reader::{JiraReader, read};
 
 pub struct JiraWriter;
 impl Writer for JiraWriter {
@@ -400,16 +406,16 @@ mod tests {
     #[test]
     fn oracle_fixture_empty() {
         let doc = json::decode(include_bytes!(
-            "../tests/compat/jira/writer/field-notes.json"
+            "../../tests/compat/jira/writer/field-notes.json"
         ))
         .unwrap();
         assert_eq!(
             render(&doc).unwrap(),
-            include_str!("../tests/compat/jira/writer/field-notes.jira")
+            include_str!("../../tests/compat/jira/writer/field-notes.jira")
         );
         assert_eq!(render(&Document::empty()).unwrap(), "\n");
         assert!(
-            json::decode(include_bytes!("../tests/compat/jira/writer/empty.json"))
+            json::decode(include_bytes!("../../tests/compat/jira/writer/empty.json"))
                 .unwrap()
                 .blocks
                 .is_empty()

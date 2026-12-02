@@ -1,0 +1,531 @@
+//! Jira wiki markup inline rules.
+use super::dialect::{Flags, JiraInline, LinkKind, Parameter, Parser, Style};
+
+/// Characters that end a plain string run.
+const SPECIAL_CHARS: &str = " \t\n_+-*^~|[]{}(?!&\\:;";
+/// Characters that are kept as literal one-character strings when no markup matches.
+const SYMBOL_CHARS: &str = "_+-*^~|[]{}(?!&\\:;";
+/// Closing macro tags that end any inline run, even mid-line.
+const BLOCK_CLOSERS: [&str; 4] = ["{code}", "{noformat}", "{panel}", "{quote}"];
+const AUTOLINK_SCHEMES: [&str; 6] = ["http", "https", "ftp", "irc", "news", "nntp"];
+const LINK_SCHEMES: [&str; 7] = ["http", "https", "ftp", "irc", "news", "nntp", "file"];
+
+/// Jira's textual icons and the Unicode text Pandoc substitutes for them.
+const EMOJI: [(&str, &str); 23] = [
+    (":)", "\u{1F642}"),
+    (":(", "\u{1F641}"),
+    (":P", "\u{1F61B}"),
+    (":D", "\u{1F603}"),
+    (";)", "\u{1F609}"),
+    ("(y)", "\u{1F44D}"),
+    ("(n)", "\u{1F44E}"),
+    ("(i)", "\u{2139}"),
+    ("(/)", "\u{2714}"),
+    ("(x)", "\u{274C}"),
+    ("(!)", "\u{2757}"),
+    ("(+)", "\u{2795}"),
+    ("(-)", "\u{2796}"),
+    ("(?)", "\u{2753}"),
+    ("(on)", "\u{1F4A1}"),
+    ("(off)", "\u{1F319}"),
+    ("(*)", "\u{2B50}"),
+    ("(*r)", "\u{2B50}"),
+    ("(*g)", "\u{2B50}"),
+    ("(*b)", "\u{2B50}"),
+    ("(*y)", "\u{2B50}"),
+    ("(flag)", "\u{2691}"),
+    ("(flagoff)", "\u{2690}"),
+];
+
+#[derive(Clone, Copy)]
+enum Construct {
+    Styled = 1,
+    ForcedStyled,
+    Monospaced,
+    Citation,
+    Link,
+    ColorInline,
+}
+
+impl Parser {
+    /// One inline element, or `None` where the current inline run ends.
+    pub(super) fn inline(&mut self) -> Option<JiraInline> {
+        if BLOCK_CLOSERS.iter().any(|closer| self.starts_with(closer)) {
+            return None;
+        }
+        let c = self.peek()?;
+        if c == ' ' || c == '\t' {
+            while matches!(self.peek(), Some(' ' | '\t')) {
+                self.pos += 1;
+            }
+            return Some(JiraInline::Space);
+        }
+        if let Some(emoji) = self.attempt(Self::emoji) {
+            return Some(emoji);
+        }
+        if let Some(dash) = self.attempt(Self::dash) {
+            return Some(dash);
+        }
+        if !self.flags.in_link
+            && let Some(url) = self.attempt(Self::autolink)
+        {
+            return Some(JiraInline::AutoLink(url));
+        }
+        if !SPECIAL_CHARS.contains(c) {
+            let start = self.pos;
+            while self.peek().is_some_and(|c| !SPECIAL_CHARS.contains(c)) {
+                self.pos += 1;
+            }
+            return Some(JiraInline::Str(
+                self.chars[start..self.pos].iter().collect(),
+            ));
+        }
+        if let Some(linebreak) = self.attempt(Self::linebreak) {
+            return Some(linebreak);
+        }
+        let constructs: [fn(&mut Self) -> Option<JiraInline>; 8] = [
+            |p| p.memoized(Construct::Link, Self::link),
+            Self::image,
+            |p| p.memoized(Construct::Styled, Self::styled),
+            |p| p.memoized(Construct::ForcedStyled, Self::forced_styled),
+            |p| p.memoized(Construct::Citation, Self::citation),
+            |p| p.memoized(Construct::Monospaced, Self::monospaced),
+            Self::anchor,
+            Self::entity,
+        ];
+        for construct in constructs {
+            if let Some(inline) = self.attempt(construct) {
+                return Some(inline);
+            }
+        }
+        if let Some(color) = self.memoized(Construct::ColorInline, Self::color_inline) {
+            return Some(color);
+        }
+        self.special_char()
+    }
+
+    /// Cache recursive inline attempts so failed delimiters cannot cause
+    /// exponential backtracking.
+    fn memoized(
+        &mut self,
+        construct: Construct,
+        parse: fn(&mut Self) -> Option<JiraInline>,
+    ) -> Option<JiraInline> {
+        let key = (self.pos, construct as u8, self.flags);
+        if let Some(cached) = self.memo.get(&key) {
+            return cached.clone().map(|(end, inline)| {
+                self.pos = end;
+                inline
+            });
+        }
+        let outer_limited = std::mem::replace(&mut self.depth_limited, false);
+        let result = self.nested(parse);
+        if result.is_some() || !self.depth_limited {
+            self.memo
+                .insert(key, result.clone().map(|inline| (self.pos, inline)));
+        }
+        self.depth_limited |= outer_limited;
+        result
+    }
+
+    fn previous_is_alphanumeric(&self) -> bool {
+        self.pos
+            .checked_sub(1)
+            .and_then(|index| self.chars.get(index))
+            .is_some_and(|c| c.is_alphanumeric())
+    }
+
+    fn emoji(&mut self) -> Option<JiraInline> {
+        let (text, unicode) = EMOJI.iter().find(|(text, _)| self.starts_with(text))?;
+        self.pos += text.chars().count();
+        if self.peek().is_some_and(char::is_alphabetic) {
+            return None;
+        }
+        Some(JiraInline::Emoji(unicode))
+    }
+
+    fn dash(&mut self) -> Option<JiraInline> {
+        if self.previous_is_alphanumeric() {
+            return None;
+        }
+        for (text, dash) in [("---", "\u{2014}"), ("--", "\u{2013}")] {
+            if self.starts_with(text) && matches!(self.peek_at(text.len()), Some(' ' | '\t')) {
+                self.pos += text.len();
+                return Some(JiraInline::Str(dash.into()));
+            }
+        }
+        None
+    }
+
+    fn autolink(&mut self) -> Option<String> {
+        let start = self.pos;
+        let mailto = self.eat("mailto:");
+        if !mailto {
+            let scheme = self.scheme()?;
+            if !AUTOLINK_SCHEMES.contains(&scheme.as_str()) || !self.eat("://") {
+                return None;
+            }
+        }
+        let rest = self.pos;
+        while self.peek().is_some_and(is_autolink_char) {
+            self.pos += 1;
+        }
+        if mailto && self.pos == rest {
+            return None;
+        }
+        Some(self.chars[start..self.pos].iter().collect())
+    }
+
+    fn scheme(&mut self) -> Option<String> {
+        let start = self.pos;
+        if !self.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+            return None;
+        }
+        while self
+            .peek()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        {
+            self.pos += 1;
+        }
+        Some(self.chars[start..self.pos].iter().collect())
+    }
+
+    fn linebreak(&mut self) -> Option<JiraInline> {
+        if self.flags.no_newlines {
+            return None;
+        }
+        if self.starts_with("\\\\") && self.peek_at(2) != Some('\\') {
+            self.pos += 2;
+            return Some(JiraInline::Linebreak);
+        }
+        if self.peek() == Some('\n') && !self.ends_paragraph_at(self.pos + 1) {
+            self.pos += 1;
+            return Some(JiraInline::Linebreak);
+        }
+        None
+    }
+
+    fn link(&mut self) -> Option<JiraInline> {
+        if self.flags.in_link || !self.eat_char('[') {
+            return None;
+        }
+        self.with_flags(
+            |flags| flags.in_link = true,
+            |parser| {
+                let label = parser.attempt(|parser| {
+                    let mut label = Vec::new();
+                    while let Some(inline) = parser.inline() {
+                        label.push(inline);
+                    }
+                    parser.eat_char('|').then_some(label)
+                });
+                let (kind, target) = match &label {
+                    Some(_) => {
+                        let (kind, target) = parser
+                            .attempt(Self::email_target)
+                            .or_else(|| parser.attempt(Self::user_target))
+                            .or_else(|| parser.attempt(Self::anchor_target))
+                            .or_else(|| parser.attempt(Self::url_target))?;
+                        let kind = if kind == LinkKind::External && parser.eat("|smart-link") {
+                            LinkKind::SmartLink
+                        } else if kind == LinkKind::External && parser.eat("|smart-card") {
+                            LinkKind::SmartCard
+                        } else {
+                            kind
+                        };
+                        (kind, target)
+                    }
+                    None => parser
+                        .attempt(Self::email_target)
+                        .or_else(|| parser.attempt(Self::attachment_target))
+                        .or_else(|| parser.attempt(Self::user_target))
+                        .or_else(|| parser.attempt(Self::anchor_target))
+                        .or_else(|| parser.attempt(Self::url_target))?,
+                };
+                parser.eat_char(']').then(|| JiraInline::Link {
+                    kind,
+                    label: label.unwrap_or_default(),
+                    target,
+                })
+            },
+        )
+    }
+
+    fn target_text(&mut self, accept: impl Fn(char) -> bool) -> Option<String> {
+        let start = self.pos;
+        while self.peek().is_some_and(&accept) {
+            self.pos += 1;
+        }
+        (self.pos > start).then(|| self.chars[start..self.pos].iter().collect())
+    }
+
+    fn email_target(&mut self) -> Option<(LinkKind, String)> {
+        if !self.eat("mailto:") {
+            return None;
+        }
+        let address =
+            self.target_text(|c| !c.is_whitespace() && !c.is_control() && !matches!(c, '|' | ']'))?;
+        Some((LinkKind::Email, address))
+    }
+
+    fn attachment_target(&mut self) -> Option<(LinkKind, String)> {
+        if !self.eat_char('^') {
+            return None;
+        }
+        let name = self.target_text(|c| !c.is_control() && !matches!(c, '|' | ']'))?;
+        Some((LinkKind::Attachment, name))
+    }
+
+    fn user_target(&mut self) -> Option<(LinkKind, String)> {
+        if !self.eat_char('~') {
+            return None;
+        }
+        let user = self.target_text(|c| !c.is_control() && !matches!(c, '|' | ']'))?;
+        Some((LinkKind::User, user))
+    }
+
+    fn anchor_target(&mut self) -> Option<(LinkKind, String)> {
+        if self.peek() != Some('#') {
+            return None;
+        }
+        let anchor =
+            self.target_text(|c| !c.is_whitespace() && !c.is_control() && !matches!(c, '|' | ']'))?;
+        (anchor.chars().count() > 1).then_some((LinkKind::External, anchor))
+    }
+
+    fn url_target(&mut self) -> Option<(LinkKind, String)> {
+        let start = self.pos;
+        let scheme = self.scheme()?;
+        if !LINK_SCHEMES.contains(&scheme.as_str()) || !self.eat("://") {
+            return None;
+        }
+        while self
+            .peek()
+            .is_some_and(|c| (' '..='~').contains(&c) && !matches!(c, '|' | ']'))
+        {
+            self.pos += 1;
+        }
+        Some((
+            LinkKind::External,
+            self.chars[start..self.pos].iter().collect(),
+        ))
+    }
+
+    fn image(&mut self) -> Option<JiraInline> {
+        if !self.eat_char('!') || matches!(self.peek(), Some(' ' | '\t' | '\n')) {
+            return None;
+        }
+        let start = self.pos;
+        while self
+            .peek()
+            .is_some_and(|c| !matches!(c, '\r' | '\t' | '\n' | '|' | ']' | '!'))
+        {
+            self.pos += 1;
+        }
+        if self.pos == start {
+            return None;
+        }
+        let source = self.chars[start..self.pos].iter().collect();
+        let mut parameters = Vec::new();
+        if self.eat_char('|') {
+            if self.eat("thumbnail") {
+                parameters.push(Parameter {
+                    key: "thumbnail".into(),
+                    value: String::new(),
+                });
+            } else {
+                while let Some(parameter) = self.attempt(Self::image_parameter) {
+                    parameters.push(parameter);
+                    let separator = self.pos;
+                    if !self.eat_char(',') {
+                        break;
+                    }
+                    while self.eat_char(' ') {}
+                    if !self.peek().is_some_and(is_image_key_char) {
+                        self.pos = separator;
+                        break;
+                    }
+                }
+            }
+        }
+        self.eat_char('!')
+            .then_some(JiraInline::Image { parameters, source })
+    }
+
+    fn image_parameter(&mut self) -> Option<Parameter> {
+        let key = self.target_text(is_image_key_char)?;
+        if !self.eat_char('=') {
+            return None;
+        }
+        let value = self.target_text(|c| {
+            !matches!(
+                c,
+                ',' | '"' | '\'' | '\n' | '\r' | '|' | '{' | '}' | '=' | '!'
+            )
+        })?;
+        Some(Parameter { key, value })
+    }
+
+    fn styled(&mut self) -> Option<JiraInline> {
+        let delimiter = self.peek()?;
+        let style = Style::from_delimiter(delimiter)?;
+        let content = self.enclosed(&delimiter.to_string(), true)?;
+        Some(JiraInline::Styled(style, content))
+    }
+
+    fn forced_styled(&mut self) -> Option<JiraInline> {
+        if self.peek() != Some('{') || self.peek_at(2) != Some('}') {
+            return None;
+        }
+        let delimiter = self.peek_at(1)?;
+        let style = Style::from_delimiter(delimiter)?;
+        self.pos += 3;
+        let closing = format!("{{{delimiter}}}");
+        self.with_flags(
+            |flags| flags.no_newlines = true,
+            |parser| {
+                let mut content = Vec::new();
+                while !parser.eat(&closing) {
+                    content.push(parser.inline()?);
+                }
+                Some(JiraInline::Styled(style, content))
+            },
+        )
+    }
+
+    fn monospaced(&mut self) -> Option<JiraInline> {
+        self.enclosed("{{", false).map(JiraInline::Monospaced)
+    }
+
+    fn citation(&mut self) -> Option<JiraInline> {
+        self.enclosed("??", false).map(JiraInline::Citation)
+    }
+
+    /// Delimited inlines: the opening may not follow an alphanumeric or precede
+    /// whitespace or the closing delimiter, and the closing may not follow a
+    /// space or precede an alphanumeric.
+    fn enclosed(&mut self, delimiter: &str, single_line: bool) -> Option<Vec<JiraInline>> {
+        let closing = if delimiter == "{{" { "}}" } else { delimiter };
+        if self.previous_is_alphanumeric() || !self.eat(delimiter) {
+            return None;
+        }
+        if matches!(self.peek(), None | Some(' ' | '\t' | '\n')) || self.starts_with(closing) {
+            return None;
+        }
+        let closing_len = closing.chars().count();
+        self.with_flags(
+            |flags: &mut Flags| flags.no_newlines |= single_line,
+            |parser| {
+                let mut content: Vec<JiraInline> = Vec::new();
+                loop {
+                    if !content.is_empty()
+                        && content.last() != Some(&JiraInline::Space)
+                        && parser.starts_with(closing)
+                        && !parser
+                            .peek_at(closing_len)
+                            .is_some_and(char::is_alphanumeric)
+                    {
+                        parser.pos += closing_len;
+                        return Some(content);
+                    }
+                    content.push(parser.inline()?);
+                }
+            },
+        )
+    }
+
+    fn anchor(&mut self) -> Option<JiraInline> {
+        if !self.eat("{anchor:") {
+            return None;
+        }
+        let start = self.pos;
+        while self.peek() != Some('}') {
+            if matches!(self.peek(), None | Some('\n')) {
+                return None;
+            }
+            self.pos += 1;
+        }
+        let name = self.chars[start..self.pos]
+            .iter()
+            .filter(|c| **c != ' ')
+            .collect();
+        self.pos += 1;
+        Some(JiraInline::Anchor(name))
+    }
+
+    fn entity(&mut self) -> Option<JiraInline> {
+        if !self.eat_char('&') {
+            return None;
+        }
+        let start = self.pos;
+        if self.eat_char('#') {
+            self.target_text(|c| c.is_ascii_digit())?;
+        } else {
+            self.target_text(char::is_alphabetic)?;
+        }
+        let name = self.chars[start..self.pos].iter().collect();
+        self.eat_char(';').then_some(JiraInline::Entity(name))
+    }
+
+    fn color_inline(&mut self) -> Option<JiraInline> {
+        if !self.eat("{color:") {
+            return None;
+        }
+        let name = self.color_name()?;
+        if !self.eat_char('}') {
+            return None;
+        }
+        let mut content = Vec::new();
+        while !self.eat("{color}") {
+            content.push(self.inline()?);
+        }
+        Some(JiraInline::ColorInline(name, content))
+    }
+
+    fn special_char(&mut self) -> Option<JiraInline> {
+        let c = self.peek()?;
+        if c == '\\'
+            && let Some(escaped) = self.peek_at(1).filter(|c| is_punctuation(*c))
+        {
+            self.pos += 2;
+            return Some(JiraInline::SpecialChar(escaped));
+        }
+        let excluded = (c == '|' && (self.flags.in_table || self.flags.in_link))
+            || (c == ']' && self.flags.in_link);
+        if !SYMBOL_CHARS.contains(c) || excluded {
+            return None;
+        }
+        self.pos += 1;
+        Some(JiraInline::SpecialChar(c))
+    }
+}
+
+fn is_autolink_char(c: char) -> bool {
+    c.is_ascii_graphic() && !matches!(c, '"' | '<' | '>' | '[' | ']' | '^' | '`' | '{' | '|' | '}')
+}
+
+fn is_image_key_char(c: char) -> bool {
+    !matches!(
+        c,
+        ',' | '"' | '\'' | '\t' | '\n' | '\r' | ' ' | '|' | '{' | '}' | '=' | '!'
+    )
+}
+
+/// Unicode punctuation (general category P*), limited to ASCII, Latin-1 and
+/// the General Punctuation block.
+fn is_punctuation(c: char) -> bool {
+    if c.is_ascii() {
+        return c.is_ascii_punctuation() && !"$+<=>^`|~".contains(c);
+    }
+    matches!(
+        c,
+        '\u{A1}' | '\u{A7}' | '\u{AB}' | '\u{B6}' | '\u{B7}' | '\u{BB}' | '\u{BF}'
+            | '\u{2010}'..='\u{2027}'
+            | '\u{2030}'..='\u{2043}'
+            | '\u{2045}'..='\u{2051}'
+            | '\u{2053}'..='\u{205E}'
+            | '\u{3001}'..='\u{3003}'
+            | '\u{3008}'..='\u{3011}'
+            | '\u{3014}'..='\u{301F}'
+    )
+}

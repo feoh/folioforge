@@ -383,7 +383,7 @@ impl FormatRegistry {
                 "jira",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::jira::JiraReader)),
                 Some(Box::new(crate::jira::JiraWriter)),
             )
             .expect("built-in format names are unique");
