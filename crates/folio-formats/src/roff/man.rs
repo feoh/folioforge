@@ -2,7 +2,7 @@
 //!
 //! Block and inline structure follows the observed behavior of Pandoc 3.14's
 //! man reader; see `docs/man-reader.md` for the supported macro set.
-use super::inlines::{concat, extract_spaces, join, line_parts_to_inlines, stringify, trim};
+use super::inlines::{concat, extract_spaces, join, line_parts_to_inlines, stringify, text, trim};
 use super::lexer::{Arg, Part, Token, parts_text};
 use folio_core::model::{
     Attr, Block, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MetaValue, Target,
@@ -616,12 +616,12 @@ fn option_synopsis(args: &[Arg]) -> Vec<Inline> {
 }
 
 fn classify_marker(marker: &[Part]) -> ItemKind {
-    let text = parts_text(marker);
-    let delimited = text.contains('.') || text.contains(')');
+    let marker = parts_text(marker);
+    let delimited = marker.contains('.') || marker.contains(')');
     let candidate = if delimited {
-        text.clone()
+        marker.clone()
     } else {
-        format!("{text}.")
+        format!("{marker}.")
     };
     if let Some(mut attributes) = ordered_marker(&candidate) {
         if !delimited {
@@ -629,10 +629,11 @@ fn classify_marker(marker: &[Part]) -> ItemKind {
         }
         return ItemKind::Ordered(attributes);
     }
-    if matches!(text.as_str(), "\u{00B7}" | "*" | "-" | "+") {
+    if matches!(marker.as_str(), "\u{00B7}" | "*" | "-" | "+") {
         return ItemKind::Bullet;
     }
-    ItemKind::Definition(line_parts_to_inlines(marker))
+    // Font changes in an `.IP` tag are dropped by the reference.
+    ItemKind::Definition(text(&marker))
 }
 
 /// Pandoc's ordered list marker grammar: a number form (decimal, `#`, `i`,

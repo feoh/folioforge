@@ -72,6 +72,7 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
         copy_mode: false,
         last_expression: None,
         after_conditional: false,
+        group_depth: 0,
         budget: EXPANSION_BUDGET,
     };
     let mut tokens = Vec::new();
@@ -95,6 +96,8 @@ struct Lexer {
     copy_mode: bool,
     last_expression: Option<bool>,
     after_conditional: bool,
+    /// Open `\{` groups.
+    group_depth: usize,
     budget: usize,
 }
 
@@ -175,6 +178,17 @@ impl Lexer {
     }
 
     fn token(&mut self, out: &mut Vec<Token>) -> Result<(), LexError> {
+        if self.starts_with("\\}") {
+            // A group close with no open group: the reference rejects it in
+            // a macro body and otherwise stops reading the document there.
+            if self.copy_mode {
+                return Err(self.error_at(self.pos + 1, "unexpected '}'"));
+            }
+            if self.group_depth == 0 {
+                self.pos = self.chars.len();
+            }
+            return Ok(());
+        }
         if self.starts_with(".\\\"") {
             while !matches!(self.peek(), None | Some('\n')) {
                 self.pos += 1;
@@ -358,16 +372,21 @@ impl Lexer {
             if self.starts_with("\\\n") {
                 self.pos += 2;
             }
-            loop {
+            self.group_depth += 1;
+            let result = loop {
                 if self.starts_with("\\}") {
                     self.pos += 2;
-                    break;
+                    break Ok(());
                 }
                 if self.at_end() {
-                    return Err(self.end_of_input());
+                    break Err(self.end_of_input());
                 }
-                self.token(&mut body)?;
-            }
+                if let Err(error) = self.token(&mut body) {
+                    break Err(error);
+                }
+            };
+            self.group_depth -= 1;
+            result?;
         } else {
             self.after_conditional = true;
             let result = if self.at_end() {
@@ -390,7 +409,9 @@ impl Lexer {
     /// condition is unknown and its body is skipped.
     fn expression(&mut self) -> Option<bool> {
         let start = self.pos;
+        let mut raw = None;
         if self.peek() == Some('(') {
+            // Balanced parentheses on one line; the outer pair is dropped.
             let mut depth = 0usize;
             while let Some(character) = self.peek() {
                 if character == '\n' {
@@ -402,22 +423,27 @@ impl Lexer {
                 } else if character == ')' {
                     depth -= 1;
                     if depth == 0 {
+                        raw = Some(self.chars[start + 1..self.pos - 1].iter().collect());
                         break;
                     }
                 }
             }
-        } else {
+            if raw.is_none() {
+                self.pos = start;
+            }
+        }
+        let raw: String = raw.unwrap_or_else(|| {
             while self
                 .peek()
                 .is_some_and(|character| !character.is_whitespace())
             {
                 self.pos += 1;
             }
-        }
-        let raw: String = self.chars[start..self.pos].iter().collect();
+            self.chars[start..self.pos].iter().collect()
+        });
         let value = match raw.as_str() {
-            "1" | "n" | "!t" => Some(true),
-            "t" | "!n" => Some(false),
+            "1" | "n" => Some(true),
+            "t" => Some(false),
             _ => None,
         };
         self.last_expression = value;
@@ -559,7 +585,7 @@ impl Lexer {
                 let _ = self.quote_arg();
                 Ok(Vec::new())
             }
-            'M' | 'Y' | 'g' | 'k' | 'm' | 'n' => {
+            'F' | 'M' | 'Y' | 'g' | 'k' | 'm' | 'n' => {
                 if self.escape_arg().is_none() && !self.at_line_end() {
                     self.pos += 1;
                 }

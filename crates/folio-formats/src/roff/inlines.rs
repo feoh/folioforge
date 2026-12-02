@@ -101,42 +101,102 @@ pub(super) fn trim(mut inlines: Vec<Inline>) -> Vec<Inline> {
     inlines
 }
 
-/// Inlines for one line: each text run takes the font in effect, starting
-/// from the regular font at the start of every line.
+/// Inlines for one line, starting from the regular font.
+///
+/// Font changes are grouped the way the reference reader groups them: at
+/// each font change, every newly requested attribute (italic, bold,
+/// monospace) extends until the first later font change that lacks it; the
+/// longest such span is wrapped first (italic, then bold, then monospace on
+/// ties) and its contents are processed with that attribute applied.
 pub(super) fn line_parts_to_inlines(parts: &[Part]) -> Vec<Inline> {
-    let mut pieces = Vec::new();
-    let mut font = Font::default();
-    let mut run = String::new();
-    for part in parts {
-        match part {
-            Part::Str(value) => run.push_str(value),
-            Part::Font(next) => {
-                pieces.push(styled(&std::mem::take(&mut run), font));
-                font = *next;
-            }
-            Part::MacroArg(_) => pieces.push(styled(&std::mem::take(&mut run), font)),
-        }
-    }
-    pieces.push(styled(&run, font));
-    concat(pieces)
+    styled_span(Font::default(), Font::default(), parts)
 }
 
-fn styled(run: &str, font: Font) -> Vec<Inline> {
-    if run.is_empty() {
-        return Vec::new();
+#[derive(Clone, Copy)]
+enum Attribute {
+    Italic,
+    Bold,
+    Mono,
+}
+
+impl Attribute {
+    fn get(self, font: Font) -> bool {
+        match self {
+            Self::Italic => font.italic,
+            Self::Bold => font.bold,
+            Self::Mono => font.mono,
+        }
     }
-    let mut inlines = if font.mono {
-        vec![Inline::Code(Attr::empty(), run.to_owned())]
-    } else {
-        text(run)
-    };
-    if font.bold {
-        inlines = extract_spaces(inlines, Inline::Strong);
+
+    fn set(self, mut font: Font, value: bool) -> Font {
+        match self {
+            Self::Italic => font.italic = value,
+            Self::Bold => font.bold = value,
+            Self::Mono => font.mono = value,
+        }
+        font
     }
-    if font.italic {
-        inlines = extract_spaces(inlines, Inline::Emph);
+}
+
+/// `font` is in effect at the start of `parts`; `applied` holds the
+/// attributes already supplied by enclosing wrappers.
+fn styled_span(applied: Font, mut font: Font, mut parts: &[Part]) -> Vec<Inline> {
+    let mut pieces = Vec::new();
+    while !parts.is_empty() {
+        let mut chosen: Option<(Attribute, usize)> = None;
+        for attribute in [Attribute::Italic, Attribute::Bold, Attribute::Mono] {
+            if !attribute.get(font) || attribute.get(applied) {
+                continue;
+            }
+            let end = parts
+                .iter()
+                .position(|part| matches!(part, Part::Font(next) if !attribute.get(*next)))
+                .unwrap_or(parts.len());
+            if chosen.is_none_or(|(_, longest)| end > longest) {
+                chosen = Some((attribute, end));
+            }
+        }
+        match chosen {
+            Some((attribute, 0)) => font = attribute.set(font, false),
+            Some((attribute, end)) => {
+                let inner = styled_span(attribute.set(applied, true), font, &parts[..end]);
+                pieces.push(match attribute {
+                    Attribute::Italic => extract_spaces(inner, Inline::Emph),
+                    Attribute::Bold => extract_spaces(inner, Inline::Strong),
+                    Attribute::Mono => inner,
+                });
+                font = attribute.set(font, false);
+                parts = &parts[end..];
+            }
+            None => {
+                let end = parts
+                    .iter()
+                    .position(|part| matches!(part, Part::Font(_)))
+                    .unwrap_or(parts.len());
+                let run: String = parts[..end]
+                    .iter()
+                    .filter_map(|part| match part {
+                        Part::Str(value) => Some(value.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                if !run.is_empty() {
+                    pieces.push(if applied.mono {
+                        vec![Inline::Code(Attr::empty(), run)]
+                    } else {
+                        text(&run)
+                    });
+                }
+                if let Some(Part::Font(next)) = parts.get(end) {
+                    font = *next;
+                    parts = &parts[end + 1..];
+                } else {
+                    parts = &parts[end..];
+                }
+            }
+        }
     }
-    inlines
+    concat(pieces)
 }
 
 /// Wrap trimmed contents, keeping a leading/trailing space outside the
