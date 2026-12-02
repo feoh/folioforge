@@ -1,0 +1,7 @@
+Links: [[http://example.test/]], [[http://example.test/docs][the *docs*]],
+[[URL:http://example.test/a b][spaced]], [[#anchor][internal]].
+
+Images: [[fern.png]], [[photo.jpg 40 r][A fern]], [[map.jpeg l]],
+[[wide.gif 30 f]], [[thumb.png f]], [[plain.PNG]] is a link.
+
+An image inside a link: [[http://example.test/][[[icon.png]]]].

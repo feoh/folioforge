@@ -28,6 +28,9 @@ pub(super) const MAX_DEPTH: usize = 20_000;
 pub(super) enum Abort {
     TooDeep,
     TooComplex,
+    /// A repetition matched without consuming input or changing state, so
+    /// it would repeat forever; the reference does not terminate here.
+    NoProgress,
     Internal,
 }
 
@@ -669,9 +672,13 @@ impl Parser {
                 Err(Fail::Empty) => self.restore(snapshot),
                 Err(fail) => return Err(self.lift(mark, fail)),
             }
+            let before = (self.mark(), self.last_str, self.last_space);
             match item(self) {
                 Ok(value) => items.push(value),
                 Err(fail) => return Err(self.lift(mark, fail)),
+            }
+            if before == (self.mark(), self.last_str, self.last_space) {
+                return Err(Fail::Abort(Abort::NoProgress));
             }
         }
     }

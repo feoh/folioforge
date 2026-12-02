@@ -115,6 +115,12 @@ fn read_text(text: &str, options: MuseOptions) -> Result<Document, FormatError> 
                 Some(Abort::TooComplex) => {
                     "unexpected input: the Muse source needs too much backtracking".to_owned()
                 }
+                Some(Abort::NoProgress) => format!(
+                    "unexpected end of input near line {}, column {}: an unterminated element \
+                     (such as <verse>) repeats without consuming input; Pandoc 3.14 does not \
+                     terminate on this source",
+                    failure.line, failure.column
+                ),
                 Some(Abort::Internal) => "internal error in the Muse parser".to_owned(),
             };
             FormatError::new("muse", message)

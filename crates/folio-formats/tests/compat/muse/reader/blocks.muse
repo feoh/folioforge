@@ -1,0 +1,61 @@
+Before the rule.
+
+----
+
+; a comment line is dropped
+
+{{{
+  indented code
+    keeps relative indentation
+}}}
+
+<example>
+  example *markup* is literal
+</example>
+
+<literal style="html">
+<b>raw html</b>
+</literal>
+
+<verse>
+A line of verse
+  with leading spaces
+
+after a blank line
+</verse>
+
+> A line block
+>   indented continuation
+>
+> after an empty line
+
+<quote>
+Quoted paragraph.
+
+ - a list inside the quote
+</quote>
+
+<center>
+Centered text becomes a plain paragraph.
+</center>
+
+<div id="box" class="note wide" data-x="1">
+Inside a div.
+</div>
+
+<biblio>
+A bibliography entry.
+</biblio>
+
+<play>
+A play script.
+</play>
+
+  Two leading spaces make a block quote.
+
+      * * * * *
+
+<comment>
+This comment block is dropped.
+</comment>
+After the comment.

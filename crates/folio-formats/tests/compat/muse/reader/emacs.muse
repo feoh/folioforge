@@ -1,0 +1,18 @@
+#title Emacs Muse dialect
+#author Cy Reed
+
+* A heading
+stays on one line in Emacs Muse.
+
+_Underlined_ text and *emphasis*.
+
+term :: a definition without leading space
+
+Note reference[1] here.
+
+[1] Emacs notes run until the next note marker.
+More note text.
+
+<biblio>
+Not a block in Emacs Muse.
+</biblio>
