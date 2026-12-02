@@ -431,7 +431,7 @@ impl<'a> Seq<'a> {
                 }
                 self.closes();
             }
-            "Fn" => self.function(),
+            "Fn" => self.function()?,
             "At" => {
                 let version = match self.peek() {
                     Some(Tok::Lit(version)) => att_version(version),
@@ -532,11 +532,11 @@ impl<'a> Seq<'a> {
 
     /// `Fn name args...`: the function name, then its arguments in
     /// parentheses separated by commas.
-    fn function(&mut self) {
+    fn function(&mut self) -> Result<(), ParseError> {
         self.opens();
         let lits = self.lits();
         let Some((name, args)) = lits.split_first() else {
-            return;
+            return Err(self.error("unexpected end of Fn: expecting a function name"));
         };
         let mut item = Inlines::one(code("Fn", name.clone()));
         item.push(Inline::Str("(".to_owned()));
@@ -550,6 +550,7 @@ impl<'a> Seq<'a> {
         item.push(Inline::Str(")".to_owned()));
         self.b.word(item);
         self.closes();
+        Ok(())
     }
 
     /// Parse the rest of the line as the content of an enclosure. Returns

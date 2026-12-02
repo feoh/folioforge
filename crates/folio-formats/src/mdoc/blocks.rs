@@ -7,7 +7,8 @@ use super::inlines::{Inlines, stringify, text};
 use super::lex::{Line, MacroLine, Tok, tokens};
 use super::macros::{self, Context, LineInlines};
 use folio_core::model::{
-    Attr, Block, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MetaValue,
+    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
+    ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
 };
 use std::collections::BTreeMap;
 
@@ -27,6 +28,7 @@ enum ListKind {
     Tag,
     Bullet,
     Enum,
+    Column,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,7 +51,37 @@ pub(super) struct Parser {
 struct Pending {
     para: Option<Inlines>,
     open_end: bool,
-    synopsis: Option<Vec<Inlines>>,
+    synopsis: Option<Synopsis>,
+}
+
+/// A SYNOPSIS line block, started by `Nm`, `In`, `Fd`, `Vt` or `Ft`.
+struct Synopsis {
+    kind: SynopsisKind,
+    lines: Vec<Inlines>,
+    /// An `Ft` line not yet continued: a following `Fn`/`Fo` joins it.
+    function_pending: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SynopsisKind {
+    /// `Nm` lines, continued by text and inline macros.
+    Command,
+    /// Consecutive `In`, `Fd` or `Vt` lines.
+    Repeated(&'static str),
+    /// `Ft`, continued by text and inline macros or by one function.
+    Function,
+}
+
+/// Macros that start a SYNOPSIS line block.
+fn synopsis_kind(name: &str) -> Option<SynopsisKind> {
+    Some(match name {
+        "Nm" => SynopsisKind::Command,
+        "In" => SynopsisKind::Repeated("In"),
+        "Fd" => SynopsisKind::Repeated("Fd"),
+        "Vt" => SynopsisKind::Repeated("Vt"),
+        "Ft" => SynopsisKind::Function,
+        _ => return None,
+    })
 }
 
 impl Pending {
@@ -57,7 +89,7 @@ impl Pending {
         let empty = line.inlines.is_empty();
         let attached = self.open_end || line.close_start;
         let target = match self.synopsis.as_mut() {
-            Some(lines) => lines.last_mut().expect("synopsis blocks start with a line"),
+            Some(synopsis) => synopsis.current(),
             None => self.para.get_or_insert_with(Inlines::new),
         };
         join(target, line.inlines, attached);
@@ -68,7 +100,7 @@ impl Pending {
 
     fn line_break(&mut self) {
         let target = match self.synopsis.as_mut() {
-            Some(lines) => lines.last_mut().expect("synopsis blocks start with a line"),
+            Some(synopsis) => synopsis.current(),
             None => self.para.get_or_insert_with(Inlines::new),
         };
         target.push(Inline::LineBreak);
@@ -79,12 +111,41 @@ impl Pending {
         if let Some(para) = self.para.take() {
             out.push(Block::Para(para.into_vec()));
         }
-        if let Some(lines) = self.synopsis.take() {
+        if let Some(synopsis) = self.synopsis.take() {
             out.push(Block::LineBlock(
-                lines.into_iter().map(Inlines::into_vec).collect(),
+                synopsis.lines.into_iter().map(Inlines::into_vec).collect(),
             ));
         }
         self.open_end = false;
+    }
+
+    /// Start a new line in the current SYNOPSIS block, or a new block.
+    fn synopsis_line(&mut self, kind: SynopsisKind, out: &mut Vec<Block>) {
+        let continues = kind != SynopsisKind::Function
+            && self
+                .synopsis
+                .as_ref()
+                .is_some_and(|synopsis| synopsis.kind == kind);
+        if !continues {
+            self.flush(out);
+        }
+        let synopsis = self.synopsis.get_or_insert_with(|| Synopsis {
+            kind,
+            lines: Vec::new(),
+            function_pending: false,
+        });
+        synopsis.lines.push(Inlines::new());
+        synopsis.function_pending = kind == SynopsisKind::Function;
+        self.open_end = false;
+    }
+}
+
+impl Synopsis {
+    fn current(&mut self) -> &mut Inlines {
+        self.function_pending = false;
+        self.lines
+            .last_mut()
+            .expect("synopsis blocks start with a line")
     }
 }
 
@@ -221,6 +282,13 @@ impl Parser {
                 Line::Empty => self.pos += 1,
                 Line::Text(raw) => {
                     self.pos += 1;
+                    if pending
+                        .synopsis
+                        .as_ref()
+                        .is_some_and(|synopsis| matches!(synopsis.kind, SynopsisKind::Repeated(_)))
+                    {
+                        pending.flush(&mut out);
+                    }
                     pending.add(LineInlines {
                         inlines: text(&unescape(&raw)),
                         ..LineInlines::default()
@@ -247,6 +315,13 @@ impl Parser {
         pending: &mut Pending,
         out: &mut Vec<Block>,
     ) -> Result<(), ParseError> {
+        if scope == Scope::Top
+            && self.section == "SYNOPSIS"
+            && pending.para.is_none()
+            && self.synopsis_macro(line, pending, out)?
+        {
+            return Ok(());
+        }
         let toks = tokens(&line.args);
         match line.name.as_str() {
             "Sh" | "Ss" => {
@@ -338,16 +413,16 @@ impl Parser {
                 });
             }
             "Bk" | "Ek" | "Sm" => {}
-            "Nm" if scope == Scope::Top && self.section == "SYNOPSIS" && pending.para.is_none() => {
-                let mut all = vec![Tok::Macro("Nm".to_owned())];
-                all.extend(toks);
-                let inlines = macros::macro_line(&all, &self.context, line.number)?;
-                pending
-                    .synopsis
-                    .get_or_insert_with(Vec::new)
-                    .push(Inlines::new());
-                pending.open_end = false;
-                pending.add(inlines);
+            "Fo" => {
+                let (function, rest) = self.function_block(line)?;
+                pending.add(LineInlines {
+                    inlines: function,
+                    ..LineInlines::default()
+                });
+                pending.add(LineInlines {
+                    inlines: rest,
+                    ..LineInlines::default()
+                });
             }
             name if is_inline_macro(name) => {
                 let mut all = vec![Tok::Macro(name.to_owned())];
@@ -360,6 +435,118 @@ impl Parser {
             _ => pending.flush(out),
         }
         Ok(())
+    }
+
+    /// SYNOPSIS line blocks. Returns whether the line was consumed.
+    fn synopsis_macro(
+        &mut self,
+        line: &MacroLine,
+        pending: &mut Pending,
+        out: &mut Vec<Block>,
+    ) -> Result<bool, ParseError> {
+        let name = line.name.as_str();
+        if let Some(kind) = synopsis_kind(name) {
+            pending.synopsis_line(kind, out);
+            let mut scope_out = Vec::new();
+            self.macro_block_inline(line, pending, &mut scope_out)?;
+            out.extend(scope_out);
+            if let Some(synopsis) = pending.synopsis.as_mut() {
+                synopsis.function_pending = kind == SynopsisKind::Function;
+            }
+            return Ok(true);
+        }
+        let current = pending.synopsis.as_ref().map(|synopsis| synopsis.kind);
+        let function_pending = pending
+            .synopsis
+            .as_ref()
+            .is_some_and(|synopsis| synopsis.function_pending);
+        if matches!(name, "Fn" | "Fo") && function_pending {
+            let (mut function, rest) = if name == "Fo" {
+                self.function_block(line)?
+            } else {
+                let mut all = vec![Tok::Macro("Fn".to_owned())];
+                all.extend(tokens(&line.args));
+                let inlines = macros::macro_line(&all, &self.context, line.number)?.inlines;
+                (inlines, Inlines::new())
+            };
+            function.push(Inline::Str(";".to_owned()));
+            let synopsis = pending
+                .synopsis
+                .as_mut()
+                .expect("function_pending implies a block");
+            synopsis.lines.push(function);
+            pending.flush(out);
+            if !rest.is_empty() {
+                pending.add(LineInlines {
+                    inlines: rest,
+                    ..LineInlines::default()
+                });
+            }
+            return Ok(true);
+        }
+        let ends_block = match current {
+            Some(SynopsisKind::Repeated(_)) => true,
+            Some(_) => matches!(name, "Fn" | "Fo"),
+            None => false,
+        };
+        if ends_block && (is_inline_macro(name) || name == "Fo") {
+            pending.flush(out);
+        }
+        Ok(false)
+    }
+
+    /// The inline part of a SYNOPSIS starter line (`Nm`, `In`, `Fd`, `Vt`,
+    /// `Ft`), appended to the line just opened.
+    fn macro_block_inline(
+        &mut self,
+        line: &MacroLine,
+        pending: &mut Pending,
+        out: &mut Vec<Block>,
+    ) -> Result<(), ParseError> {
+        self.macro_block(line, Scope::Item, pending, out)
+    }
+
+    /// `Fo name`, `Fa` lines and `Fc`: a function with one argument per
+    /// `Fa` line. Returns the function and the inlines after `Fc`.
+    fn function_block(&mut self, fo: &MacroLine) -> Result<(Inlines, Inlines), ParseError> {
+        let name = fo.args.first().map(|arg| unescape(arg)).unwrap_or_default();
+        let mut function = Inlines::one(code_class("Fn", &name));
+        function.push(Inline::Str("(".to_owned()));
+        let mut first = true;
+        loop {
+            let Some(next) = self.peek().cloned() else {
+                return Err(self.unexpected("expecting Fa or Fc"));
+            };
+            self.pos += 1;
+            match next {
+                Line::Empty => {}
+                Line::Macro(line) if line.name == "Fa" => {
+                    let toks = tokens(&line.args);
+                    if let Some(other) = toks.iter().find(|tok| !tok.is_lit()) {
+                        return Err(ParseError::new(
+                            line.number,
+                            format!("unexpected {:?} in Fa", other.text()),
+                        ));
+                    }
+                    if !first {
+                        function.push(Inline::Str(",".to_owned()));
+                        function.push(Inline::Space);
+                    }
+                    first = false;
+                    let text: Vec<&str> = toks.iter().map(Tok::text).collect();
+                    function.push(code_class("variable", &text.join(" ")));
+                }
+                Line::Macro(line) if line.name == "Fc" => {
+                    function.push(Inline::Str(")".to_owned()));
+                    let rest = macros::plain(&tokens(&line.args), &self.context, line.number)?;
+                    return Ok((function, rest));
+                }
+                _ => {
+                    self.pos -= 1;
+                    return Err(self.unexpected("expecting Fa or Fc"));
+                }
+            }
+        }
     }
 
     fn nested(
@@ -447,6 +634,11 @@ impl Parser {
                 "-tag" | "-diag" | "-hang" | "-ohang" | "-inset" => kind = Some(ListKind::Tag),
                 "-bullet" | "-dash" | "-hyphen" | "-item" => kind = Some(ListKind::Bullet),
                 "-enum" => kind = Some(ListKind::Enum),
+                "-column" => {
+                    kind = Some(ListKind::Column);
+                    // The remaining arguments are column widths.
+                    args.by_ref().for_each(drop);
+                }
                 "-width" | "-offset" => {
                     args.next();
                 }
@@ -465,6 +657,9 @@ impl Parser {
                 "unexpected Bl without a list type",
             ));
         };
+        if kind == ListKind::Column {
+            return self.column_table();
+        }
         let mut heads = Vec::new();
         let mut bodies = Vec::new();
         loop {
@@ -518,7 +713,116 @@ impl Parser {
                 },
                 bodies,
             ),
+            ListKind::Column => unreachable!("column lists return early"),
         })
+    }
+
+    /// `Bl -column`: each `It` is a row whose cells are separated by `Ta`;
+    /// text and inline macro lines continue the last cell. The table has as
+    /// many columns as its widest row.
+    fn column_table(&mut self) -> Result<Block, ParseError> {
+        let mut rows: Vec<Vec<Inlines>> = Vec::new();
+        loop {
+            match self.peek().cloned() {
+                None => return Err(self.unexpected("expecting It or El")),
+                Some(Line::Empty) => self.pos += 1,
+                Some(Line::Macro(line)) if line.name == "El" => {
+                    self.pos += 1;
+                    break;
+                }
+                Some(Line::Macro(line)) if line.name == "It" => {
+                    self.pos += 1;
+                    let toks = tokens(&line.args);
+                    if toks.is_empty() {
+                        return Err(ParseError::new(
+                            line.number,
+                            "unexpected end of It: expecting a table row",
+                        ));
+                    }
+                    let mut cells = Vec::new();
+                    for cell in toks.split(|tok| matches!(tok, Tok::Macro(name) if name == "Ta")) {
+                        cells.push(macros::plain(cell, &self.context, line.number)?);
+                    }
+                    rows.push(cells);
+                }
+                Some(Line::Macro(line)) if line.name == "Pp" || line.name == "Lp" => self.pos += 1,
+                Some(Line::Macro(line)) if is_inline_macro(&line.name) && !rows.is_empty() => {
+                    self.pos += 1;
+                    let mut all = vec![Tok::Macro(line.name.clone())];
+                    all.extend(tokens(&line.args));
+                    let inlines = macros::plain(&all, &self.context, line.number)?;
+                    let cell = rows.last_mut().and_then(|row| row.last_mut());
+                    join(cell.expect("rows have at least one cell"), inlines, false);
+                }
+                Some(Line::Text(raw)) if !rows.is_empty() => {
+                    self.pos += 1;
+                    let cell = rows.last_mut().and_then(|row| row.last_mut());
+                    join(
+                        cell.expect("rows have at least one cell"),
+                        text(&unescape(&raw)),
+                        false,
+                    );
+                }
+                Some(_) => return Err(self.unexpected("expecting It or El")),
+            }
+        }
+        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let cell = |blocks| Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks,
+        };
+        let body_rows = rows
+            .into_iter()
+            .map(|cells| {
+                let count = cells.len();
+                let mut row: Vec<Cell> = cells
+                    .into_iter()
+                    .map(|inlines| {
+                        if inlines.is_empty() {
+                            cell(Vec::new())
+                        } else {
+                            cell(vec![Block::Plain(inlines.into_vec())])
+                        }
+                    })
+                    .collect();
+                row.extend((count..width).map(|_| cell(Vec::new())));
+                Row {
+                    attr: Attr::empty(),
+                    cells: row,
+                }
+            })
+            .collect();
+        Ok(Block::Table(Box::new(Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: Vec::new(),
+            },
+            columns: vec![
+                ColumnSpec {
+                    alignment: Alignment::Default,
+                    width: None,
+                };
+                width
+            ],
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows,
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        })))
     }
 
     /// A tag list head; `Xo` continues it over the following lines up to
