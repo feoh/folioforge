@@ -5,7 +5,7 @@
 //! does not render citations or inspect the document body. The reader lives in
 //! [`reader`].
 
-mod date;
+pub(crate) mod date;
 mod json;
 mod markup;
 mod reader;

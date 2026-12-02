@@ -9,6 +9,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert_eq!(
         registry.names(Direction::Input),
         [
+            "biblatex",
+            "bibtex",
             "commonmark",
             "commonmark_x",
             "creole",
@@ -88,11 +90,11 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("rtf").is_ok());
     assert!(registry.reader("rtf").is_err());
     assert!(registry.writer("bibtex").is_ok());
-    assert!(registry.reader("bibtex").is_err());
+    assert!(registry.reader("bibtex").is_ok());
     assert!(registry.writer("textile").is_ok());
     assert!(registry.reader("textile").is_ok());
     assert!(registry.writer("biblatex").is_ok());
-    assert!(registry.reader("biblatex").is_err());
+    assert!(registry.reader("biblatex").is_ok());
     assert!(registry.writer("man").is_ok());
     assert!(registry.writer("haddock").is_ok());
     assert!(registry.reader("haddock").is_err());

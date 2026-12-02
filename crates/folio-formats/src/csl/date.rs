@@ -9,15 +9,15 @@
 use super::json::Json;
 
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct CslDate {
-    parts: Vec<Vec<i64>>,
-    circa: bool,
-    literal: Option<String>,
+pub(crate) struct CslDate {
+    pub(crate) parts: Vec<Vec<i64>>,
+    pub(crate) circa: bool,
+    pub(crate) literal: Option<String>,
 }
 
 impl CslDate {
     /// The metadata string Pandoc writes for this date.
-    pub(super) fn render(&self) -> String {
+    pub(crate) fn render(&self) -> String {
         let mut rendered = match &self.literal {
             Some(literal) => literal.clone(),
             None => self
@@ -168,7 +168,8 @@ pub(super) fn parse_raw(raw: &str) -> CslDate {
 /// EDTF subset: `/`-separated dates, each `YYYY[-MM[-DD]]` (or `y`-prefixed
 /// long years) with an optional time, uncertainty markers, or empty (open).
 /// Years are shifted so EDTF year 0 is 1 BC, CSL year -1.
-fn edtf(raw: &str) -> Option<CslDate> {
+/// The BibTeX reader uses this parser directly, without the fallbacks.
+pub(crate) fn edtf(raw: &str) -> Option<CslDate> {
     let mut parts = Vec::new();
     let mut circa = false;
     for piece in raw.split('/') {

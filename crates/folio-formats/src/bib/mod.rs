@@ -1,7 +1,18 @@
-//! Partial BibTeX and BibLaTeX bibliography writers.
+//! Partial BibTeX and BibLaTeX bibliography writers, and the readers in
+//! [`reader`].
 //!
 //! Both writers read CSL items from the document's typed `references`
-//! metadata. They never parse bibliography source syntax or render citations.
+//! metadata. Neither direction renders citations.
+
+mod compose;
+mod latex;
+mod names;
+mod parse;
+mod reader;
+mod reference;
+mod sentence_case;
+
+pub use reader::{BiblatexReader, BibtexReader};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Inline, MetaValue};

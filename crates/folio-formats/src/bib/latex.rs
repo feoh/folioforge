@@ -1,0 +1,745 @@
+//! The LaTeX subset found in bibliography fields, read into inlines the way
+//! the reference reads a field (its LaTeX reader with `raw_tex` and `smart`).
+//!
+//! Supported: words, spaces, soft breaks and blank-line paragraphs, `%`
+//! comments, brace groups (a non-empty group becomes an unattributed `Span`,
+//! which later marks case protection), `~`, `--`/`---`, ``` `` ''``` and
+//! `` ` '`` quotes, apostrophes, `$…$`/`$$…$$`/`\(…\)`/`\[…\]` math, escaped
+//! specials, `\,`, `\ `, `\\`, `\newline`, `\par`, accent commands (composed
+//! with [`compose`](super::compose)), the special letters (`\ss`, `\o`, `\i`,
+//! …), common font commands and declarations, `\url` and `\href`. Any other
+//! command, with its bracket and brace arguments, becomes a `latex`
+//! `RawInline`.
+
+use super::compose::compose;
+use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
+
+const NBSP: &str = "\u{a0}";
+
+/// Read a field into paragraphs of inlines. Paragraphs are trimmed, empty
+/// ones are dropped, and soft breaks become spaces.
+pub(super) fn paragraphs(text: &str) -> Vec<Vec<Inline>> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut parser = Parser {
+        chars: &chars,
+        pos: 0,
+    };
+    let mut paragraphs = Vec::new();
+    let mut current = Inlines::default();
+    loop {
+        let stop = parser.inlines(&mut current, Context::Top);
+        let mut inlines = current.0;
+        current = Inlines::default();
+        soft_breaks_to_spaces(&mut inlines);
+        let inlines = trim(inlines);
+        if !inlines.is_empty() {
+            paragraphs.push(inlines);
+        }
+        if stop == Stop::End {
+            return paragraphs;
+        }
+    }
+}
+
+/// Plain text of inlines, as the reference's `stringify` computes it.
+pub(super) fn stringify(inlines: &[Inline]) -> String {
+    let mut text = String::new();
+    for inline in inlines {
+        push_text(inline, &mut text);
+    }
+    text
+}
+
+fn push_text(inline: &Inline, text: &mut String) {
+    match inline {
+        Inline::Str(value) | Inline::Code(_, value) | Inline::Math(_, value) => {
+            text.push_str(value)
+        }
+        Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
+        Inline::Quoted(kind, children) => {
+            let (open, close) = match kind {
+                QuoteType::SingleQuote => ('‘', '’'),
+                QuoteType::DoubleQuote => ('“', '”'),
+            };
+            text.push(open);
+            children.iter().for_each(|child| push_text(child, text));
+            text.push(close);
+        }
+        Inline::Emph(children)
+        | Inline::Underline(children)
+        | Inline::Strong(children)
+        | Inline::Strikeout(children)
+        | Inline::Superscript(children)
+        | Inline::Subscript(children)
+        | Inline::SmallCaps(children)
+        | Inline::Cite(_, children)
+        | Inline::Link(_, children, _)
+        | Inline::Image(_, children, _)
+        | Inline::Span(_, children) => children.iter().for_each(|child| push_text(child, text)),
+        Inline::RawInline(..) | Inline::Note(_) => {}
+    }
+}
+
+/// Inlines joined with the reference builder's rules: adjacent strings and
+/// like emphasis merge, and runs of spaces and breaks collapse.
+#[derive(Default)]
+pub(super) struct Inlines(pub Vec<Inline>);
+
+impl Inlines {
+    pub(super) fn push(&mut self, inline: Inline) {
+        let Some(last) = self.0.pop() else {
+            self.0.push(inline);
+            return;
+        };
+        match (last, inline) {
+            (Inline::Space, Inline::Space) => self.0.push(Inline::Space),
+            (Inline::Space | Inline::SoftBreak, Inline::SoftBreak)
+            | (Inline::SoftBreak, Inline::Space) => self.0.push(Inline::SoftBreak),
+            (Inline::Space | Inline::SoftBreak | Inline::LineBreak, Inline::LineBreak)
+            | (Inline::LineBreak, Inline::Space | Inline::SoftBreak) => {
+                self.0.push(Inline::LineBreak)
+            }
+            (Inline::Str(mut left), Inline::Str(right)) => {
+                left.push_str(&right);
+                self.0.push(Inline::Str(left));
+            }
+            (Inline::Emph(left), Inline::Emph(right)) => {
+                self.0.push(Inline::Emph(meld(left, right)))
+            }
+            (Inline::Strong(left), Inline::Strong(right)) => {
+                self.0.push(Inline::Strong(meld(left, right)))
+            }
+            (Inline::Subscript(left), Inline::Subscript(right)) => {
+                self.0.push(Inline::Subscript(meld(left, right)))
+            }
+            (Inline::Superscript(left), Inline::Superscript(right)) => {
+                self.0.push(Inline::Superscript(meld(left, right)))
+            }
+            (Inline::Strikeout(left), Inline::Strikeout(right)) => {
+                self.0.push(Inline::Strikeout(meld(left, right)))
+            }
+            (last, inline) => {
+                self.0.push(last);
+                self.0.push(inline);
+            }
+        }
+    }
+
+    /// Append a sequence, merging only at the junction.
+    pub(super) fn append(&mut self, inlines: Vec<Inline>) {
+        let mut inlines = inlines.into_iter();
+        if let Some(first) = inlines.next() {
+            self.push(first);
+            self.0.extend(inlines);
+        }
+    }
+}
+
+fn meld(left: Vec<Inline>, right: Vec<Inline>) -> Vec<Inline> {
+    let mut joined = Inlines(left);
+    joined.append(right);
+    joined.0
+}
+
+fn trim(mut inlines: Vec<Inline>) -> Vec<Inline> {
+    let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+    while inlines.last().is_some_and(is_space) {
+        inlines.pop();
+    }
+    let leading = inlines.iter().take_while(|inline| is_space(inline)).count();
+    inlines.drain(..leading);
+    inlines
+}
+
+fn soft_breaks_to_spaces(inlines: &mut [Inline]) {
+    for inline in inlines {
+        match inline {
+            Inline::SoftBreak => *inline = Inline::Space,
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => soft_breaks_to_spaces(children),
+            _ => {}
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Context {
+    /// The whole field; blank lines and `\par` end a paragraph.
+    Top,
+    /// Inside braces; stops before the closing brace.
+    Group,
+    /// Inside ``` `` ```; stops before `''`.
+    DoubleQuote,
+    /// Inside `` ` ``; stops before a `'` not followed by a letter.
+    SingleQuote,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stop {
+    End,
+    Paragraph,
+    Brace,
+    Quote,
+}
+
+struct Parser<'a> {
+    chars: &'a [char],
+    pos: usize,
+}
+
+fn is_ordinary(c: char) -> bool {
+    !matches!(
+        c,
+        ' ' | '\t' | '\n' | '%' | '{' | '}' | '$' | '~' | '-' | '`' | '\'' | '\\'
+    )
+}
+
+impl Parser<'_> {
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn peek_at(&self, offset: usize) -> Option<char> {
+        self.chars.get(self.pos + offset).copied()
+    }
+
+    fn starts_with(&self, text: &str) -> bool {
+        text.chars()
+            .enumerate()
+            .all(|(index, c)| self.peek_at(index) == Some(c))
+    }
+
+    /// A newline, optional blanks, and another newline.
+    fn at_blank_line(&self) -> bool {
+        if self.peek() != Some('\n') {
+            return false;
+        }
+        let mut offset = 1;
+        while matches!(self.peek_at(offset), Some(' ' | '\t')) {
+            offset += 1;
+        }
+        self.peek_at(offset) == Some('\n')
+    }
+
+    /// Parse inlines into `out` until the context's terminator, which is
+    /// consumed except for a closing quote.
+    fn inlines(&mut self, out: &mut Inlines, context: Context) -> Stop {
+        loop {
+            let Some(c) = self.peek() else {
+                return Stop::End;
+            };
+            match context {
+                Context::Top if self.at_blank_line() => {
+                    while matches!(self.peek(), Some(' ' | '\t' | '\n')) {
+                        self.pos += 1;
+                    }
+                    return Stop::Paragraph;
+                }
+                Context::Group if c == '}' => {
+                    self.pos += 1;
+                    return Stop::Brace;
+                }
+                Context::DoubleQuote if self.starts_with("''") => return Stop::Quote,
+                Context::SingleQuote
+                    if c == '\'' && !self.peek_at(1).is_some_and(char::is_alphabetic) =>
+                {
+                    return Stop::Quote;
+                }
+                _ => {}
+            }
+            if context == Context::Top
+                && self.starts_with("\\par")
+                && !self.peek_at(4).is_some_and(|c| c.is_ascii_alphabetic())
+            {
+                self.pos += 4;
+                self.skip_blanks();
+                return Stop::Paragraph;
+            }
+            self.inline(out);
+        }
+    }
+
+    fn skip_blanks(&mut self) -> String {
+        let start = self.pos;
+        while matches!(self.peek(), Some(' ' | '\t')) {
+            self.pos += 1;
+        }
+        self.chars[start..self.pos].iter().collect()
+    }
+
+    fn inline(&mut self, out: &mut Inlines) {
+        let Some(c) = self.peek() else {
+            return;
+        };
+        match c {
+            ' ' | '\t' => {
+                self.skip_blanks();
+                out.push(Inline::Space);
+            }
+            '\n' => {
+                self.pos += 1;
+                out.push(Inline::SoftBreak);
+            }
+            '%' => {
+                while self.peek().is_some_and(|c| c != '\n') {
+                    self.pos += 1;
+                }
+            }
+            '{' => {
+                self.pos += 1;
+                let mut group = Inlines::default();
+                self.inlines(&mut group, Context::Group);
+                if !group.0.is_empty() {
+                    out.push(Inline::Span(Attr::empty(), group.0));
+                }
+            }
+            '}' => {
+                self.pos += 1;
+                out.push(Inline::Str("}".into()));
+            }
+            '$' => self.dollar_math(out),
+            '~' => {
+                self.pos += 1;
+                out.push(Inline::Str(NBSP.into()));
+            }
+            '-' => {
+                let dash = if self.starts_with("---") {
+                    self.pos += 3;
+                    "—"
+                } else if self.starts_with("--") {
+                    self.pos += 2;
+                    "–"
+                } else {
+                    self.pos += 1;
+                    "-"
+                };
+                out.push(Inline::Str(dash.into()));
+            }
+            '`' => self.quoted(out),
+            '\'' => {
+                if self.starts_with("''") {
+                    self.pos += 2;
+                    out.push(Inline::Str("”".into()));
+                } else {
+                    self.pos += 1;
+                    out.push(Inline::Str("’".into()));
+                }
+            }
+            '\\' => self.command(out),
+            _ => {
+                let start = self.pos;
+                while self.peek().is_some_and(is_ordinary) {
+                    self.pos += 1;
+                }
+                out.push(Inline::Str(self.chars[start..self.pos].iter().collect()));
+            }
+        }
+    }
+
+    fn quoted(&mut self, out: &mut Inlines) {
+        let (context, open, kind, width) = if self.starts_with("``") {
+            ("``", "“", QuoteType::DoubleQuote, 2)
+        } else {
+            ("`", "‘", QuoteType::SingleQuote, 1)
+        };
+        let context = if context == "``" {
+            Context::DoubleQuote
+        } else {
+            Context::SingleQuote
+        };
+        self.pos += width;
+        let mut inner = Inlines::default();
+        if self.inlines(&mut inner, context) == Stop::Quote {
+            self.pos += width;
+            out.push(Inline::Quoted(kind, trim(inner.0)));
+        } else {
+            out.push(Inline::Str(open.into()));
+            out.append(inner.0);
+        }
+    }
+
+    /// Raw text up to `close`, which is consumed; `None` leaves the position.
+    fn raw_until(&mut self, close: &str) -> Option<String> {
+        let start = self.pos;
+        let mut text = String::new();
+        while self.pos < self.chars.len() {
+            if self.starts_with(close) {
+                self.pos += close.chars().count();
+                return Some(text);
+            }
+            let c = self.chars[self.pos];
+            text.push(c);
+            self.pos += 1;
+            if c == '\\' {
+                if let Some(next) = self.peek() {
+                    text.push(next);
+                    self.pos += 1;
+                }
+            }
+        }
+        self.pos = start;
+        None
+    }
+
+    fn dollar_math(&mut self, out: &mut Inlines) {
+        let start = self.pos;
+        let (delimiter, kind) = if self.starts_with("$$") {
+            ("$$", MathType::DisplayMath)
+        } else {
+            ("$", MathType::InlineMath)
+        };
+        self.pos += delimiter.len();
+        match self.raw_until(delimiter) {
+            Some(math) => out.push(Inline::Math(kind, math.trim().to_owned())),
+            None => {
+                self.pos = start + 1;
+                out.push(Inline::Str("$".into()));
+            }
+        }
+    }
+
+    /// One command argument: a group's contents, one command, one word, or
+    /// one other inline.
+    fn token(&mut self) -> Vec<Inline> {
+        let mut out = Inlines::default();
+        match self.peek() {
+            None | Some(' ' | '\t' | '\n') => {}
+            Some('{') => {
+                self.pos += 1;
+                self.inlines(&mut out, Context::Group);
+            }
+            Some('\\') => self.command(&mut out),
+            Some(c) if c.is_alphanumeric() => {
+                let start = self.pos;
+                while self.peek().is_some_and(char::is_alphanumeric) {
+                    self.pos += 1;
+                }
+                out.push(Inline::Str(self.chars[start..self.pos].iter().collect()));
+            }
+            Some(_) => self.inline(&mut out),
+        }
+        out.0
+    }
+
+    /// Raw brace group text including the braces.
+    fn raw_group(&mut self, open: char, close: char) -> Option<String> {
+        if self.peek() != Some(open) {
+            return None;
+        }
+        let start = self.pos;
+        let mut depth = 0usize;
+        while let Some(c) = self.peek() {
+            self.pos += 1;
+            if c == '\\' {
+                self.pos += 1;
+            } else if c == open {
+                depth += 1;
+            } else if c == close {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(
+                        self.chars[start..self.pos.min(self.chars.len())]
+                            .iter()
+                            .collect(),
+                    );
+                }
+            }
+        }
+        self.pos = start;
+        None
+    }
+
+    fn braced_text(&mut self) -> String {
+        match self.raw_group('{', '}') {
+            Some(group) => {
+                let inner: Vec<char> = group.chars().collect();
+                inner[1..inner.len() - 1].iter().collect()
+            }
+            None => String::new(),
+        }
+    }
+
+    fn command(&mut self, out: &mut Inlines) {
+        let start = self.pos;
+        self.pos += 1;
+        let Some(c) = self.peek() else {
+            out.push(Inline::Str("\\".into()));
+            return;
+        };
+        if !c.is_ascii_alphabetic() {
+            self.pos += 1;
+            self.control_symbol(c, start, out);
+            return;
+        }
+        let name_start = self.pos;
+        while self.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+            self.pos += 1;
+        }
+        let name: String = self.chars[name_start..self.pos].iter().collect();
+        self.skip_blanks();
+        if let Some(mark) = accent_mark(&name) {
+            self.accent(mark, out);
+            return;
+        }
+        if let Some(text) = letter(&name) {
+            out.push(Inline::Str(text.into()));
+            return;
+        }
+        let wrap: Option<fn(Vec<Inline>) -> Inline> = match name.as_str() {
+            "emph" | "textit" => Some(Inline::Emph),
+            "textbf" => Some(Inline::Strong),
+            "textsc" => Some(Inline::SmallCaps),
+            "textsuperscript" => Some(Inline::Superscript),
+            "textsubscript" => Some(Inline::Subscript),
+            "underline" => Some(Inline::Underline),
+            "sout" => Some(Inline::Strikeout),
+            "textsf" => Some(|inlines| Inline::Span(class("sans-serif"), inlines)),
+            "textrm" => Some(|inlines| Inline::Span(class("roman"), inlines)),
+            _ => None,
+        };
+        if let Some(wrap) = wrap {
+            let argument = self.token();
+            out.push(wrap(argument));
+            return;
+        }
+        match name.as_str() {
+            "texttt" => {
+                let argument = self.token();
+                out.push(Inline::Code(Attr::empty(), stringify(&argument)));
+            }
+            "em" | "it" | "bf" => {
+                // A declaration applies to the rest of the enclosing group,
+                // whose closing brace is left for the caller.
+                let mut rest = Inlines::default();
+                if self.inlines(&mut rest, Context::Group) == Stop::Brace {
+                    self.pos -= 1;
+                }
+                let rest = rest.0;
+                out.push(if name == "bf" {
+                    Inline::Strong(rest)
+                } else {
+                    Inline::Emph(rest)
+                });
+            }
+            "url" => {
+                let url = self.braced_text();
+                out.push(Inline::Link(
+                    class("uri"),
+                    vec![Inline::Str(url.clone())],
+                    Target {
+                        url,
+                        title: String::new(),
+                    },
+                ));
+            }
+            "href" => {
+                let url = self.braced_text();
+                let text = self.token();
+                out.push(Inline::Link(
+                    Attr::empty(),
+                    text,
+                    Target {
+                        url,
+                        title: String::new(),
+                    },
+                ));
+            }
+            "newline" => out.push(Inline::LineBreak),
+            _ => {
+                while self.raw_group('[', ']').is_some() {}
+                while self.raw_group('{', '}').is_some() {}
+                let raw = self.chars[start..self.pos].iter().collect();
+                out.push(Inline::RawInline("latex".into(), raw));
+            }
+        }
+    }
+
+    fn control_symbol(&mut self, c: char, start: usize, out: &mut Inlines) {
+        let literal = match c {
+            '&' | '%' | '$' | '#' | '_' | '{' | '}' => Some(c.to_string()),
+            ',' => Some("\u{2006}".into()),
+            ' ' | '\n' => Some(NBSP.into()),
+            '/' | '-' | '@' => Some(String::new()),
+            _ => None,
+        };
+        if let Some(literal) = literal {
+            if !literal.is_empty() {
+                out.push(Inline::Str(literal));
+            }
+            return;
+        }
+        if let Some(mark) = accent_mark(&c.to_string()) {
+            self.accent(mark, out);
+            return;
+        }
+        match c {
+            '\\' => out.push(Inline::LineBreak),
+            '(' | '[' => {
+                let (close, kind) = if c == '(' {
+                    ("\\)", MathType::InlineMath)
+                } else {
+                    ("\\]", MathType::DisplayMath)
+                };
+                match self.raw_until(close) {
+                    Some(math) => out.push(Inline::Math(kind, math.trim().to_owned())),
+                    None => out.push(Inline::RawInline(
+                        "latex".into(),
+                        self.chars[start..self.pos].iter().collect(),
+                    )),
+                }
+            }
+            _ => out.push(Inline::RawInline(
+                "latex".into(),
+                self.chars[start..self.pos].iter().collect(),
+            )),
+        }
+    }
+
+    fn accent(&mut self, mark: char, out: &mut Inlines) {
+        let mut argument = self.token();
+        match argument.first_mut() {
+            Some(Inline::Str(text)) => {
+                let mut chars = text.chars();
+                if let Some(base) = chars.next() {
+                    let rest: String = chars.collect();
+                    *text = match compose(base, mark) {
+                        Some(composed) => format!("{composed}{rest}"),
+                        None => format!("{base}{mark}{rest}"),
+                    };
+                }
+                out.append(argument);
+            }
+            None => out.push(Inline::Str(mark.to_string())),
+            Some(_) => out.append(argument),
+        }
+    }
+}
+
+fn class(name: &str) -> Attr {
+    Attr {
+        identifier: String::new(),
+        classes: vec![name.into()],
+        key_values: Vec::new(),
+    }
+}
+
+fn accent_mark(name: &str) -> Option<char> {
+    Some(match name {
+        "`" => '\u{300}',
+        "'" => '\u{301}',
+        "^" => '\u{302}',
+        "~" => '\u{303}',
+        "=" => '\u{304}',
+        "u" => '\u{306}',
+        "." => '\u{307}',
+        "\"" => '\u{308}',
+        "r" => '\u{30a}',
+        "H" => '\u{30b}',
+        "v" => '\u{30c}',
+        "d" => '\u{323}',
+        "c" => '\u{327}',
+        "k" => '\u{328}',
+        "b" => '\u{331}',
+        "t" => '\u{361}',
+        _ => return None,
+    })
+}
+
+fn letter(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "ss" => "ß",
+        "o" => "ø",
+        "O" => "Ø",
+        "aa" => "å",
+        "AA" => "Å",
+        "ae" => "æ",
+        "AE" => "Æ",
+        "oe" => "œ",
+        "OE" => "Œ",
+        "l" => "ł",
+        "L" => "Ł",
+        "i" => "ı",
+        "j" => "ȷ",
+        "LaTeX" => "LaTeX",
+        "TeX" => "TeX",
+        "ldots" | "dots" => "…",
+        "textquotedblleft" => "“",
+        "textquotedblright" => "”",
+        "textquoteleft" => "‘",
+        "textquoteright" => "’",
+        "guillemotleft" => "«",
+        "guillemotright" => "»",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Vec<Inline> {
+        paragraphs(text).concat()
+    }
+
+    fn s(text: &str) -> Inline {
+        Inline::Str(text.into())
+    }
+
+    #[test]
+    fn accents_compose_and_merge_with_neighbors() {
+        assert_eq!(
+            read("G\\\"odel \\v Cech \\'{E}cole"),
+            [
+                s("Gödel"),
+                Inline::Space,
+                s("Čech"),
+                Inline::Space,
+                s("École")
+            ]
+        );
+        assert_eq!(read("\\'{\\i}"), [s("ı\u{301}")]);
+    }
+
+    #[test]
+    fn groups_become_spans_and_empty_groups_vanish() {
+        assert_eq!(
+            read("{}x {B}y"),
+            [
+                s("x"),
+                Inline::Space,
+                Inline::Span(Attr::empty(), vec![s("B")]),
+                s("y")
+            ]
+        );
+    }
+
+    #[test]
+    fn paragraphs_split_on_blank_lines_and_par() {
+        assert_eq!(paragraphs("a\n\nb \\par c").len(), 3);
+    }
+
+    #[test]
+    fn unknown_commands_stay_raw_with_their_arguments() {
+        assert_eq!(
+            read("\\relax x \\mbox{box} y"),
+            [
+                Inline::RawInline("latex".into(), "\\relax ".into()),
+                s("x"),
+                Inline::Space,
+                Inline::RawInline("latex".into(), "\\mbox{box}".into()),
+                Inline::Space,
+                s("y")
+            ]
+        );
+    }
+}

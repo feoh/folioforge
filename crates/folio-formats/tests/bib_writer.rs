@@ -20,7 +20,7 @@ fn bibtex_and_biblatex_writers_match_their_pinned_profiles() {
     let registry = FormatRegistry::builtins();
     for name in ["bibtex", "biblatex"] {
         assert!(registry.names(Direction::Output).contains(&name));
-        assert!(registry.reader(name).is_err());
+        assert!(registry.reader(name).is_ok());
         assert_eq!(
             registry.writer(name).unwrap().output_kind(),
             OutputKind::Text
