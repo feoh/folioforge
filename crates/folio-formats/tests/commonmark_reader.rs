@@ -174,3 +174,189 @@ fn commonmark_family_readers_handle_empty_and_truncated_input_without_panicking(
         let _ = read(name, "[unfinished](<https://example.test/\n");
     }
 }
+
+const PROFILES: [&str; 3] = ["commonmark", "commonmark_x", "gfm"];
+
+/// Split a Pandoc-style `name+ext-ext` format into its name and ordered overrides.
+fn format_with_overrides(spec: &str) -> (&str, FormatOptions) {
+    let name_end = spec.find(['+', '-']).unwrap_or(spec.len());
+    let mut extensions = Vec::new();
+    let mut rest = &spec[name_end..];
+    while let Some(sign) = rest.chars().next() {
+        let end = rest[1..]
+            .find(['+', '-'])
+            .map_or(rest.len(), |index| index + 1);
+        extensions.push(folio_formats::registry::ExtensionOverride {
+            name: rest[1..end].to_owned(),
+            enabled: sign == '+',
+        });
+        rest = &rest[end..];
+    }
+    (
+        &spec[..name_end],
+        FormatOptions {
+            extensions,
+            ..FormatOptions::default()
+        },
+    )
+}
+
+fn assert_matches_snapshot(spec: &str, source: &str, expected: &str) {
+    let (name, options) = format_with_overrides(spec);
+    let actual = read_with_options(name, source, options).unwrap();
+    let expected: Value = serde_json::from_str(expected).unwrap();
+    assert_eq!(actual, expected, "{spec} differs from Pandoc 3.14");
+}
+
+#[test]
+fn commonmark_family_matches_pandoc_314_on_real_world_readme() {
+    let source = include_str!("compat/common/reader/harborlight-readme.md");
+    for (name, expected) in [
+        (
+            "commonmark",
+            include_str!("compat/common/reader/harborlight-readme-commonmark.expected.json"),
+        ),
+        (
+            "commonmark_x",
+            include_str!("compat/common/reader/harborlight-readme-commonmark_x.expected.json"),
+        ),
+        (
+            "gfm",
+            include_str!("compat/common/reader/harborlight-readme-gfm.expected.json"),
+        ),
+    ] {
+        assert_matches_snapshot(name, source, expected);
+    }
+}
+
+#[test]
+fn commonmark_family_extension_defaults_and_overrides_match_pandoc_314() {
+    let source = include_str!("compat/common/reader/extension-probe.md");
+    for (spec, expected) in [
+        (
+            "commonmark",
+            include_str!("compat/common/reader/extension-probe-commonmark.expected.json"),
+        ),
+        (
+            "commonmark_x",
+            include_str!("compat/common/reader/extension-probe-commonmark_x.expected.json"),
+        ),
+        (
+            "gfm",
+            include_str!("compat/common/reader/extension-probe-gfm.expected.json"),
+        ),
+        (
+            "commonmark+pipe_tables+task_lists+strikeout+autolink_bare_uris+footnotes+tex_math_dollars+tex_math_gfm+smart+subscript+superscript+alerts+gfm_auto_identifiers+yaml_metadata_block-raw_html+attributes+bracketed_spans+definition_lists+emoji+fancy_lists+fenced_divs+implicit_header_references+raw_attribute",
+            include_str!("compat/common/reader/extension-probe-commonmark-flipped.expected.json"),
+        ),
+        (
+            "commonmark_x-pipe_tables-task_lists-strikeout+autolink_bare_uris-footnotes-tex_math_dollars+tex_math_gfm-smart-subscript-superscript-alerts-gfm_auto_identifiers-yaml_metadata_block-raw_html-attributes-bracketed_spans-definition_lists-emoji-fancy_lists-fenced_divs-implicit_header_references-raw_attribute",
+            include_str!("compat/common/reader/extension-probe-commonmark_x-flipped.expected.json"),
+        ),
+        (
+            "gfm-pipe_tables-task_lists-strikeout-autolink_bare_uris-footnotes-tex_math_dollars-tex_math_gfm+smart+subscript+superscript-alerts-gfm_auto_identifiers-yaml_metadata_block-raw_html+attributes+bracketed_spans+definition_lists-emoji+fancy_lists+fenced_divs+implicit_header_references+raw_attribute",
+            include_str!("compat/common/reader/extension-probe-gfm-flipped.expected.json"),
+        ),
+    ] {
+        assert_matches_snapshot(spec, source, expected);
+    }
+}
+
+#[test]
+fn commonmark_family_empty_input_matches_pandoc_314() {
+    for name in PROFILES {
+        assert_matches_snapshot(
+            name,
+            include_str!("compat/common/reader/empty.md"),
+            include_str!("compat/common/reader/empty.expected.json"),
+        );
+    }
+}
+
+#[test]
+fn malformed_front_matter_is_text_for_commonmark_and_an_error_elsewhere() {
+    let source = include_str!("compat/common/reader/malformed-yaml.md");
+    assert_matches_snapshot(
+        "commonmark",
+        source,
+        include_str!("compat/common/reader/malformed-yaml-commonmark.expected.json"),
+    );
+    for name in ["commonmark_x", "gfm"] {
+        let error = read(name, source).unwrap_err();
+        assert!(
+            error.contains("unterminated flow sequence"),
+            "{name}: {error}"
+        );
+    }
+}
+
+#[test]
+fn embedded_data_images_are_stored_once_in_the_media_store() {
+    let registry = FormatRegistry::builtins();
+    let source = include_str!("compat/common/reader/extension-probe.md");
+    for name in PROFILES {
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let document = registry
+            .reader(name)
+            .unwrap()
+            .read(source.as_bytes(), &FormatOptions::default(), &mut context)
+            .unwrap();
+        assert_eq!(document.media_references.len(), 1, "{name}");
+        assert_eq!(document.media.total_bytes(), 5, "{name}");
+    }
+}
+
+#[test]
+fn excessive_nesting_is_a_bounded_error_not_a_crash() {
+    let quotes = format!("{} deep\n", ">".repeat(5_000));
+    let lists = format!("{}deep\n", "- ".repeat(5_000));
+    let emphasis = format!("{}x{}\n", "*a ".repeat(5_000), " b*".repeat(5_000));
+    let images = format!("{}x{}\n", "![a".repeat(5_000), "](u)".repeat(5_000));
+    for name in PROFILES {
+        for source in [&quotes, &lists, &emphasis, &images] {
+            let error = read(name, source).unwrap_err();
+            assert!(error.contains("nesting limit"), "{name}: {error}");
+        }
+    }
+}
+
+#[test]
+fn unterminated_raw_html_and_unmatched_closers_stay_fast() {
+    let comments = "x <!-- ".repeat(50_000);
+    let closers = "a* ".repeat(50_000);
+    for name in PROFILES {
+        let started = std::time::Instant::now();
+        read(name, &comments).unwrap();
+        read(name, &closers).unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "{name} took {:?}",
+            started.elapsed()
+        );
+    }
+}
+
+#[test]
+fn unknown_or_unimplemented_extensions_are_rejected() {
+    let (name, options) = format_with_overrides("gfm+no_such_extension");
+    assert!(
+        read_with_options(name, "x\n", options)
+            .unwrap_err()
+            .contains("unknown extension")
+    );
+    let (name, options) = format_with_overrides("gfm+sourcepos");
+    assert!(
+        read_with_options(name, "x\n", options)
+            .unwrap_err()
+            .contains("not implemented")
+    );
+    let (name, options) = format_with_overrides("gfm-sourcepos");
+    assert!(read_with_options(name, "x\n", options).is_ok());
+}

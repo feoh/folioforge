@@ -2,7 +2,7 @@ use crate::registry::FormatError;
 use folio_core::model::{Block, Caption, Document, Inline, MediaAsset, MediaReference, MetaValue};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 
-pub(super) fn resolve_embedded_images(
+pub(crate) fn resolve_embedded_images(
     document: &mut Document,
     context: &mut ConversionContext,
     format: &str,

@@ -1,4 +1,16 @@
-//! CommonMark-family output adapters.
+//! CommonMark-family input and output adapters.
+mod attributes;
+mod blocks;
+mod emoji;
+mod entities;
+mod inlines;
+mod reader;
+mod scan;
+mod yaml;
+
+pub use reader::CommonMarkReader;
+use reader::Extensions;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Attr, Block, Document, Inline, ListNumberDelimiter, MathType, Table};
 use folio_core::resource::ConversionContext;
