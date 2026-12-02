@@ -1,0 +1,23 @@
+Plain **bold**, //italic//, __underline__, --strike-- and ``code``.
+
+Nested: **bold with //italic// and __underline__ inside**.
+
+Literal content: ``**not bold** in code`` and ""**raw** //text//"" and ''<span>tagged</span>''.
+
+Extra fence characters stay literal: ***three*** ****four**** and ``` ```x``` ```.
+
+Lone runs: ****** and ***** and **** and ** alone.
+
+Spacing rules: ** a** and **a ** and x**y**z and __a__b__ and //a/b//.
+
+Unclosed: **bold that never closes and //italic too.
+
+Across lines: **starts here
+** and ends on the next line.
+
+Comments in marks: **%not a comment** and the mark below ends with a newline.
+Then **%comment
+** closes.
+
+Macros: %%infile, %%outfile, %%DATE, %%Infile(%Y) and %%unknown.
+Percent signs: 100% and %% two.
