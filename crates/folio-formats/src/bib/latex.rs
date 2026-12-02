@@ -490,7 +490,7 @@ impl Parser<'_> {
     fn token_within(&mut self) -> Vec<Inline> {
         let mut out = Inlines::default();
         match self.peek() {
-            None | Some(' ' | '\t' | '\n' | '}') => {}
+            None | Some(' ' | '\t' | '\n' | '}' | '~') => {}
             Some('{') => {
                 self.pos += 1;
                 if self.inlines(&mut out, Context::Group) != Stop::Brace {
@@ -505,7 +505,12 @@ impl Parser<'_> {
                 }
                 out.push(Inline::Str(self.chars[start..self.pos].iter().collect()));
             }
-            Some(_) => self.inline(&mut out),
+            // Any other single character is taken literally, without
+            // smart punctuation.
+            Some(c) => {
+                self.pos += 1;
+                out.push(Inline::Str(c.to_string()));
+            }
         }
         out.0
     }
