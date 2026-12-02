@@ -1,0 +1,9 @@
+/Emphasis/, __strong__, @monospace@ and /__nested strong__/ text.
+Monospace with markup: @'foldr' /lazily/ applied@.
+Anchors: #anchor-name# and an inline #second# anchor.
+Math: \(e^{i\pi} + 1 = 0\) and display \[\sum_{k=1}^{n} k\].
+Pictures: <<diagram.svg>> and <<chart.png A labelled chart>> and
+![an /image/ with 'alt'](photo.jpg).
+Line join:
+second line
+  indented third line

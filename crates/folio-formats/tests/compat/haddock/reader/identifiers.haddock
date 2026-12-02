@@ -1,0 +1,8 @@
+Qualified: 'Data.Map.Strict.insertWith' and 'Prelude.foldr' and `Control.Monad.when`.
+Unqualified: 'lookup', 'Maybe', 'x'' (with a prime) and 'go'step'.
+Namespaced: v'Just' is a value, t'Either' is a type.
+Operators: '(<>)', '(Data.Function.&)', '(,)', '()' and '`div`'.
+Magic hash: 'Int#' and 'GHC.Exts.plusWord#'.
+
+Not identifiers: 'two words', don't, 'unclosed, 'Data.' and ''.
+Code, not a link: @Data.Map.insert@ versus 'Data.Map.insert'.

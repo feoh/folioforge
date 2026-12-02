@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"東京の"},{"t":"Str","c":"天気は晴れ。"},{"t":"SoftBreak"},{"t":"Str","c":"Then"},{"t":"Space"},{"t":"Str","c":"ASCII"},{"t":"SoftBreak"},{"t":"Str","c":"続く。"}]},{"t":"BulletList","c":[[{"t":"Para","c":[{"t":"Str","c":"一"},{"t":"Str","c":"二"}]}]]}]}

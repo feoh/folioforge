@@ -1,0 +1,77 @@
+A bounded, mutable ring buffer for streaming statistics.
+
+This module is intended to be imported qualified, to avoid name
+clashes with "Prelude" and "Data.Foldable":
+
+> import qualified Data.RingBuffer as Ring
+
+A 'RingBuffer' holds at most 'capacity' elements. Pushing onto a full
+buffer silently overwrites the oldest element, so memory use stays
+constant no matter how long the stream runs. See
+<https://en.wikipedia.org/wiki/Circular_buffer circular buffers> for
+background.
+
+= Complexity
+
+Unless noted otherwise, operations are /O(1)/ amortised:
+
++-------------------+-------------+
+| Operation         | Cost        |
++===================+=============+
+| 'push', 'pop'     | /O(1)/      |
++-------------------+-------------+
+| 'toList'          | /O(n)/      |
++-------------------+-------------+
+| 'resize'          | /O(n)/      |
++-------------------+-------------+
+
+= Usage
+
+== Creating a buffer
+
+Use 'new' with a positive capacity; 'new' throws
+'Control.Exception.ErrorCall' when the capacity is zero or negative.
+
+>>> buf <- Ring.new 3 :: IO (RingBuffer IO Int)
+>>> mapM_ (Ring.push buf) [1 .. 5]
+>>> Ring.toList buf
+[3,4,5]
+
+== Thread safety
+
+__Not__ thread safe. Wrap the buffer in an @MVar@ or use
+"Control.Concurrent.STM" when several threads share one:
+
+@
+withLock :: 'MVar' () -> IO a -> IO a
+withLock lock = 'Control.Exception.bracket_' ('takeMVar' lock) ('putMVar' lock ())
+@
+
+== Configuration
+
+The 'Config' record controls overflow behaviour:
+
+[@overwrite@] Replace the oldest element (the default).
+[@reject@] Leave the buffer unchanged and return 'False'.
+[@grow@] Double the capacity, up to 'maxCapacity'.
+
+Known limitations:
+
+* Elements are stored boxed; for unboxed data use
+  "Data.RingBuffer.Unboxed" instead.
+* 'resize' copies every element.
+
+    Shrinking keeps the newest elements.
+
+1. Allocate once, at start-up.
+2. Push from a single producer thread.
+3. Read snapshots with 'toList' or 'foldBuffer'.
+
+#laws#
+
+prop> \n -> n > 0 ==> length (toList (fromList n xs)) <= n
+
+The buffer satisfies the usual laws for t'Foldable' instances; see
+[the Foldable documentation]("Data.Foldable#laws").
+
+@since 2.1.0
