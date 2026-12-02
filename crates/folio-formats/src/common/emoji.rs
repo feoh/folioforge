@@ -1,7 +1,8 @@
 //! Emoji aliases recognized by the `emoji` extension.
 //!
 //! Alias names and code points come from GitHub's gemoji database (MIT license),
-//! restricted to the aliases the pinned Pandoc 3.14 reference recognizes.
+//! restricted to the aliases the pinned Pandoc 3.14 reference recognizes; see
+//! `LICENSES.md`.
 
 /// Sorted by alias bytes so lookups can binary-search.
 pub(super) static EMOJI: &[(&str, &str)] = &[

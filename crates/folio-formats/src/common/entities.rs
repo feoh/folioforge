@@ -1,5 +1,6 @@
 //! HTML5 named character references recognized by CommonMark entity syntax.
-//! Generated from the WHATWG named character reference list (names with `;`).
+//! Generated from the WHATWG named character reference list (names with `;`);
+//! the HTML Living Standard is CC BY 4.0, see `LICENSES.md`.
 
 /// Sorted by name so lookups can binary-search.
 pub(super) static NAMED_ENTITIES: &[(&str, &str)] = &[
