@@ -281,6 +281,10 @@ impl<'a> Parser<'a> {
             }
         }
         *plain = false;
+        // A lone paragraph is still shown as plain inlines.
+        if let [Block::Para(inlines)] = blocks.as_mut_slice() {
+            return Some(vec![Block::Plain(std::mem::take(inlines))]);
+        }
         Some(blocks)
     }
 
@@ -493,7 +497,8 @@ impl<'a> Parser<'a> {
                     if name == "SH" || name == "SS" {
                         break;
                     }
-                    if name == "PP" || name == "LP" {
+                    // Only `.PP` (not `.LP` or `.P`) leaves a blank line.
+                    if name == "PP" {
                         lines.push(String::new());
                         self.pos += 1;
                     } else if let Some(inlines) = self.inline() {

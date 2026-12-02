@@ -10,6 +10,7 @@ mod inlines;
 mod lexer;
 mod man;
 mod tbl;
+mod unicode;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Attr, Block, Document, Inline};
@@ -118,14 +119,16 @@ fn identifier_base(inlines: &[Inline]) -> String {
     let lowered = inlines::stringify(inlines).to_lowercase();
     let filtered: String = lowered
         .chars()
-        .filter(|c| haskell_is_space(*c) || c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        .filter(|c| {
+            haskell_is_space(*c) || unicode::is_alpha_num(*c) || matches!(c, '_' | '-' | '.')
+        })
         .collect();
     let joined = filtered
         .split(haskell_is_space)
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    let identifier = joined.trim_start_matches(|c: char| !c.is_alphabetic());
+    let identifier = joined.trim_start_matches(|c: char| !unicode::is_alpha(c));
     if identifier.is_empty() {
         "section".to_owned()
     } else {
