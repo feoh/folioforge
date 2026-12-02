@@ -1433,15 +1433,36 @@ impl Parser {
         })
     }
 
+    /// Whether the rest of the current line contains white space followed
+    /// by `bars` bars. The reference only reads a row whose first line has
+    /// such a separator, even when a cell's markup continues on later lines
+    /// (an emphasis spanning a line break cannot hide the first separator).
+    fn line_has_separator(&self, bars: usize) -> bool {
+        let chars = &self.source.chars[self.pos..];
+        let line = &chars[..chars
+            .iter()
+            .position(|ch| *ch == '\n')
+            .unwrap_or(chars.len())];
+        (1..line.len()).any(|index| {
+            is_space_char(line[index - 1])
+                && line.len() >= index + bars
+                && line[index..index + bars].iter().all(|ch| *ch == '|')
+        })
+    }
+
+    fn table_row(&mut self, env: Env, bars: usize) -> PResult<Vec<Vec<Block>>> {
+        if !self.line_has_separator(bars) {
+            return Err(Fail::Empty);
+        }
+        self.attempt(|p| p.table_cells(env, bars))
+    }
+
     fn table_element(&mut self, env: Env) -> PResult<TableElement> {
         choice!(
             self,
-            self.attempt(|p| p.table_cells(env, 2))
-                .map(TableElement::Header),
-            self.attempt(|p| p.table_cells(env, 1))
-                .map(TableElement::Body),
-            self.attempt(|p| p.table_cells(env, 3))
-                .map(TableElement::Footer),
+            self.table_row(env, 2).map(TableElement::Header),
+            self.table_row(env, 1).map(TableElement::Body),
+            self.table_row(env, 3).map(TableElement::Footer),
             self.table_caption(env).map(TableElement::Caption),
         )
     }
