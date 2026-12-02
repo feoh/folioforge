@@ -1,0 +1,3 @@
+A paragraph with an inline code tag that never closes: <code>x = 1
+
+More text after a blank line.
