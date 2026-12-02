@@ -37,6 +37,7 @@ pub mod plain;
 pub mod pod;
 pub mod registry;
 pub mod ris;
+pub mod roff;
 pub mod rst;
 pub mod rtf;
 pub mod t2t;

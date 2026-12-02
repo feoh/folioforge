@@ -14,6 +14,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "csv",
             "gfm",
             "json",
+            "man",
             "markdown",
             "markdown_github",
             "markdown_mmd",
