@@ -65,7 +65,7 @@ fn parse_digits(text: &str, radix: u32) -> Option<u64> {
 
 /// Pandoc's `fromEntities`: replace every decodable `&name` up to the next
 /// `;` or white space; the terminating `;` is optional and consumed.
-pub(super) fn from_entities(text: &str) -> String {
+pub(crate) fn from_entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(amp) = rest.find('&') {

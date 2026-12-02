@@ -31,7 +31,7 @@ fn render(source: &[u8], standalone: bool) -> Vec<u8> {
 fn t2t_writer_matches_pinned_probe_and_header_behavior() {
     let registry = FormatRegistry::builtins();
     assert!(registry.names(Direction::Output).contains(&"t2t"));
-    assert!(!registry.names(Direction::Input).contains(&"t2t"));
+    assert!(registry.names(Direction::Input).contains(&"t2t"));
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/compat/t2t/writer");
     assert_eq!(
         render(&std::fs::read(dir.join("probe.json")).unwrap(), false),

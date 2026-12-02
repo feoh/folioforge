@@ -301,7 +301,13 @@ impl FormatRegistry {
             )
             .expect("built-in format names are unique");
         registry
-            .register("t2t", &[], &[], None, Some(Box::new(crate::t2t::T2tWriter)))
+            .register(
+                "t2t",
+                &[],
+                &[],
+                Some(Box::new(crate::t2t::T2tReader)),
+                Some(Box::new(crate::t2t::T2tWriter)),
+            )
             .expect("built-in format names are unique");
         registry
             .register(
