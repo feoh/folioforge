@@ -233,7 +233,7 @@ impl FormatRegistry {
                 "bibtex",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::bib::BibtexReader)),
                 Some(Box::new(crate::bib::BibtexWriter)),
             )
             .expect("built-in format names are unique");
@@ -242,7 +242,7 @@ impl FormatRegistry {
                 "biblatex",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::bib::BiblatexReader)),
                 Some(Box::new(crate::bib::BiblatexWriter)),
             )
             .expect("built-in format names are unique");
