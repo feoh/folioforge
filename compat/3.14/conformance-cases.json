@@ -2618,7 +2618,7 @@
       "input": "crates/folio-formats/tests/compat/common/reader/extension-probe.md",
       "json_document": "crates/folio-formats/tests/compat/common/reader/extension-probe-commonmark.expected.json",
       "compare_as": "json",
-      "feature_ids": ["commonmark-reader", "extension-defaults-off", "raw-html"],
+      "feature_ids": ["commonmark-reader", "extension-defaults-off", "raw-html", "embedded-media"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
@@ -2630,7 +2630,7 @@
       "input": "crates/folio-formats/tests/compat/common/reader/extension-probe.md",
       "json_document": "crates/folio-formats/tests/compat/common/reader/extension-probe-commonmark_x.expected.json",
       "compare_as": "json",
-      "feature_ids": ["commonmark-x-reader", "yaml-metadata", "smart-punctuation", "strikeout", "subscript", "superscript", "tex-math-dollars", "task-list", "pipe-table", "alerts", "footnote", "gfm-auto-identifiers", "raw-html"],
+      "feature_ids": ["commonmark-x-reader", "yaml-metadata", "smart-punctuation", "strikeout", "subscript", "superscript", "tex-math-dollars", "task-list", "pipe-table", "alerts", "footnote", "gfm-auto-identifiers", "raw-html", "embedded-media", "emoji", "attributes", "bracketed-spans", "fenced-divs", "raw-attribute", "definition-lists", "fancy-lists", "implicit-header-references"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
@@ -2642,7 +2642,7 @@
       "input": "crates/folio-formats/tests/compat/common/reader/extension-probe.md",
       "json_document": "crates/folio-formats/tests/compat/common/reader/extension-probe-gfm.expected.json",
       "compare_as": "json",
-      "feature_ids": ["gfm-reader", "yaml-metadata", "bare-uri-autolink", "strikeout", "tex-math-dollars", "tex-math-gfm", "task-list", "pipe-table", "alerts", "footnote", "gfm-auto-identifiers", "raw-html"],
+      "feature_ids": ["gfm-reader", "yaml-metadata", "bare-uri-autolink", "strikeout", "tex-math-dollars", "tex-math-gfm", "task-list", "pipe-table", "alerts", "footnote", "gfm-auto-identifiers", "raw-html", "embedded-media", "emoji"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []

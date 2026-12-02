@@ -33,3 +33,32 @@ Inline <kbd>raw</kbd> HTML and a note.[^probe]
 [^probe]: Footnotes need the footnotes extension.
 
 # Profile switches: "quotes" & dashes
+
+## Extended syntax {#extended .appendix}
+
+Ship it :rocket: and see [Extended syntax] or [the appendix][Extended syntax].
+A [highlighted phrase]{.mark} and `x<y`{.haskell} plus `<br>`{=html} here.
+
+::: {.callout #release-note}
+Fenced divs need the fenced_divs extension.
+:::
+
+{.lead}
+An attribute line wraps this paragraph.
+
+``` {.yaml #config}
+key: value
+```
+
+```{=latex}
+\newpage
+```
+
+Term
+: Definition lists need definition_lists.
+
+ii. fancy lists
+iii. use roman numerals
+
+(a) and letters
+(b) in parentheses

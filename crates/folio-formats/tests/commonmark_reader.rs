@@ -246,15 +246,15 @@ fn commonmark_family_extension_defaults_and_overrides_match_pandoc_314() {
             include_str!("compat/common/reader/extension-probe-gfm.expected.json"),
         ),
         (
-            "commonmark+pipe_tables+task_lists+strikeout+autolink_bare_uris+footnotes+tex_math_dollars+tex_math_gfm+smart+subscript+superscript+alerts+gfm_auto_identifiers+yaml_metadata_block-raw_html",
+            "commonmark+pipe_tables+task_lists+strikeout+autolink_bare_uris+footnotes+tex_math_dollars+tex_math_gfm+smart+subscript+superscript+alerts+gfm_auto_identifiers+yaml_metadata_block-raw_html+attributes+bracketed_spans+definition_lists+emoji+fancy_lists+fenced_divs+implicit_header_references+raw_attribute",
             include_str!("compat/common/reader/extension-probe-commonmark-flipped.expected.json"),
         ),
         (
-            "commonmark_x-pipe_tables-task_lists-strikeout+autolink_bare_uris-footnotes-tex_math_dollars+tex_math_gfm-smart-subscript-superscript-alerts-gfm_auto_identifiers-yaml_metadata_block-raw_html",
+            "commonmark_x-pipe_tables-task_lists-strikeout+autolink_bare_uris-footnotes-tex_math_dollars+tex_math_gfm-smart-subscript-superscript-alerts-gfm_auto_identifiers-yaml_metadata_block-raw_html-attributes-bracketed_spans-definition_lists-emoji-fancy_lists-fenced_divs-implicit_header_references-raw_attribute",
             include_str!("compat/common/reader/extension-probe-commonmark_x-flipped.expected.json"),
         ),
         (
-            "gfm-pipe_tables-task_lists-strikeout-autolink_bare_uris-footnotes-tex_math_dollars-tex_math_gfm+smart+subscript+superscript-alerts-gfm_auto_identifiers-yaml_metadata_block-raw_html",
+            "gfm-pipe_tables-task_lists-strikeout-autolink_bare_uris-footnotes-tex_math_dollars-tex_math_gfm+smart+subscript+superscript-alerts-gfm_auto_identifiers-yaml_metadata_block-raw_html+attributes+bracketed_spans+definition_lists-emoji+fancy_lists+fenced_divs+implicit_header_references+raw_attribute",
             include_str!("compat/common/reader/extension-probe-gfm-flipped.expected.json"),
         ),
     ] {
