@@ -434,6 +434,25 @@ impl Parser {
                 });
             }
             "Bk" | "Ek" => {}
+            // In SEE ALSO a reference is a paragraph of its own.
+            "Rs" if self.section == "SEE ALSO" => {
+                if scope != Scope::Top {
+                    return Err(ParseError::new(
+                        line.number,
+                        "unexpected Rs inside a SEE ALSO block",
+                    ));
+                }
+                pending.flush(out);
+                let reference = self.reference(line)?;
+                out.push(Block::Para(reference.into_vec()));
+            }
+            "Rs" => {
+                let reference = self.reference(line)?;
+                pending.add(LineInlines {
+                    inlines: reference,
+                    ..LineInlines::default()
+                });
+            }
             "Sm" => {
                 self.context.spacing_off = match line.args.first().map(String::as_str) {
                     Some("off") => true,
@@ -569,6 +588,87 @@ impl Parser {
         out: &mut Vec<Block>,
     ) -> Result<(), ParseError> {
         self.macro_block(line, Scope::Item, pending, out)
+    }
+
+    /// `Rs` ... `Re`: bibliographic fields (`%A`, `%T`, ...) rendered as
+    /// one comma-separated sentence in the reference's fixed field order;
+    /// repeated fields appear in reverse source order.
+    fn reference(&mut self, rs: &MacroLine) -> Result<Inlines, ParseError> {
+        const ORDER: &[&str] = &[
+            "%A", "%T", "%B", "%I", "%J", "%R", "%N", "%V", "%U", "%P", "%Q", "%C", "%D", "%O",
+        ];
+        if !rs.args.is_empty() {
+            return Err(ParseError::new(rs.number, "unexpected Rs argument"));
+        }
+        let mut fields: Vec<(usize, Inlines)> = Vec::new();
+        loop {
+            let Some(next) = self.peek().cloned() else {
+                return Err(self.unexpected("expecting a reference field or Re"));
+            };
+            match next {
+                Line::Empty => self.pos += 1,
+                Line::Macro(line) if line.name == "Re" && !fields.is_empty() => {
+                    self.pos += 1;
+                    if !line.args.is_empty() {
+                        return Err(ParseError::new(line.number, "unexpected Re argument"));
+                    }
+                    break;
+                }
+                Line::Macro(line) if ORDER.contains(&line.name.as_str()) => {
+                    self.pos += 1;
+                    let toks = tokens(&line.args);
+                    if toks.is_empty() {
+                        return Err(ParseError::new(
+                            line.number,
+                            format!("unexpected end of {}", line.name),
+                        ));
+                    }
+                    // Words, then only closing delimiters.
+                    let mut field = Inlines::new();
+                    let mut closed = false;
+                    for tok in &toks {
+                        match tok {
+                            Tok::Close(text) => {
+                                closed = true;
+                                field.push(Inline::Str(text.clone()));
+                            }
+                            Tok::Lit(word) | Tok::Macro(word) if !closed => {
+                                if !field.is_empty() {
+                                    field.push(Inline::Space);
+                                }
+                                field.append(text(word));
+                            }
+                            other => {
+                                return Err(ParseError::new(
+                                    line.number,
+                                    format!("unexpected {:?} in {}", other.text(), line.name),
+                                ));
+                            }
+                        }
+                    }
+                    let rank = ORDER
+                        .iter()
+                        .position(|name| *name == line.name)
+                        .expect("checked above");
+                    fields.push((rank, field));
+                }
+                _ => return Err(self.unexpected("expecting a reference field or Re")),
+            }
+        }
+        // Stable by rank, with repeated fields reversed.
+        fields.reverse();
+        fields.sort_by_key(|(rank, _)| *rank);
+        let count = fields.len();
+        let mut out = Inlines::new();
+        for (index, (_, field)) in fields.into_iter().enumerate() {
+            if index > 0 {
+                out.push(Inline::Space);
+            }
+            out.append(field);
+            let separator = if index + 1 == count { "." } else { "," };
+            out.push(Inline::Str(separator.to_owned()));
+        }
+        Ok(out)
     }
 
     /// `Fo name`, `Fa` lines and `Fc`: a function with one argument per

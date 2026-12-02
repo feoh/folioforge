@@ -1,0 +1,89 @@
+.\" A fictional section 3 library page exercising function synopses,
+.\" column tables, references and multi-line enclosures.
+.Dd May 2, 2026
+.Dt RINGBUF_PUSH 3
+.Os
+.Sh NAME
+.Nm ringbuf_push ,
+.Nm ringbuf_pop
+.Nd fixed-size byte queue
+.Sh LIBRARY
+.Lb libringbuf
+.Sh SYNOPSIS
+.In stddef.h
+.In ringbuf.h
+.Ft int
+.Fn ringbuf_push "struct ringbuf *rb" "const void *data" "size_t len"
+.Ft ssize_t
+.Fo ringbuf_pop
+.Fa "struct ringbuf *rb"
+.Fa "void *out"
+.Fa "size_t cap"
+.Fc
+.Vt extern size_t ringbuf_default_size ;
+.Fd #define RINGBUF_MAX 65536
+.Sh DESCRIPTION
+The
+.Fn ringbuf_push
+function appends
+.Fa len
+bytes; see
+.Fo ringbuf_pop
+.Fa rb
+.Fc ,
+which removes them.
+.Do
+Full
+.Dc
+and
+.So empty Sc
+queues are reported through
+.Va errno .
+.Bf -symbolic
+Never share a buffer between threads
+.Ef
+without a lock.
+.Pp
+.Sm off
+The size is
+.Ar n Ns
+.Li * Ar width
+bytes.
+.Sm on
+.Eo \(la
+.Ar rb
+.Ec \(ra
+is never
+.Dv NULL .
+.Bl -column "ERANGE" "description" -offset indent
+.It Sy Error Ta Sy Meaning
+.It Er EAGAIN Ta the queue is full
+.It Er EINVAL Ta
+.Fa len
+is zero
+.It Er ENOMEM
+.El
+.Sh RETURN VALUES
+.Rv -std ringbuf_push
+.Sh STANDARDS
+The interface follows
+.St -p1003.1-2008
+conventions and
+.St -isoC-99 .
+.Sh SEE ALSO
+.Xr queue 3
+.Rs
+.%A Bea Writer
+.%A Cal Reader
+.%T "Circular Buffers in Practice"
+.%J Journal of Small Programs
+.%V 12
+.%D 2019
+.Re
+.Sh HISTORY
+First appeared in
+.Ox 7.6
+and
+.At v7 ;
+also
+.Bx 4.4 Lite .
