@@ -1,0 +1,13 @@
+[ Header 2 ( "" , [] , [] ) [ Str "No" , Space , Str "metadata" ]
+, Para [ Str "A" , Space , Str "bare" , Space , Str "block" , Space , Str "list." ]
+, HorizontalRule
+, CodeBlock ( "" , [ "sh" ] , [] ) "make check"
+, RawBlock (Format "html") "<hr/>"
+, LineBlock [ [ Str "line" , Space , Str "one" ] , [] , [ Str "line" , Space , Str "three" ] ]
+, OrderedList
+    ( 3 , LowerAlpha , TwoParens )
+    [ [ Plain [ Str "first" ] ] , [ Para [ Str "second" ] , Para [] ] ]
+, DefinitionList
+    [ ( [ Str "term" ] , [ [ Plain [ Str "definition" ] ] , [] ] ) ]
+, BlockQuote [ Plain [ Quoted SingleQuote [ Str "quoted" ] ] ]
+]

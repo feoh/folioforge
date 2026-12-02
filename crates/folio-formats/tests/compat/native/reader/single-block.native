@@ -1,0 +1,2 @@
+Div ( "note" , [ "aside" ] , [ ( "data-kind" , "tip" ) ] )
+  [ Para [ Str "Only" , Space , Str "one" , Space , Str "block." ] ]

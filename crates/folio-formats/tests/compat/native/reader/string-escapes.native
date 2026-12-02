@@ -1,0 +1,16 @@
+[ Para
+    [ Str "caf\233 \8212 na\239ve \128512 \1234\&5"
+    , Space
+    , Str "\SOH\SO\&H\SOHx \^A\^[\^_ \NUL\DEL\ESC\SP\US"
+    , Space
+    , Str "\a\b\f\n\r\t\v \\ \" \' ' \o101\O102\x43\X044"
+    , Space
+    , Str "gap:\     \joined\
+         \ and \&\&empty"
+    , Space
+    , Str [ 'c' , 'h' , '\233' , '\'' , ('s') ]
+    , Str []
+    , Str "raw é 日本 😀"
+    , Str "surrogate \55296 max \1114111"
+    ]
+]

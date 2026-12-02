@@ -1,0 +1,14 @@
+[ Para
+    [ Cite
+        [ Citation
+            { citationPrefix = []
+            , citationId = "swapped"
+            , citationSuffix = []
+            , citationMode = NormalCitation
+            , citationNoteNum = 1
+            , citationHash = 0
+            }
+        ]
+        []
+    ]
+]

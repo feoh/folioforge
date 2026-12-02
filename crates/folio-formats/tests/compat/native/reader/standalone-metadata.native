@@ -1,0 +1,34 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "author"
+            , MetaList
+                [ MetaInlines [ Str "Ada" , Space , Str "Okafor" ]
+                , MetaString "R. Lindqvist"
+                ]
+            )
+          , ( "draft" , MetaBool True )
+          , ( "abstract"
+            , MetaBlocks
+                [ Para [ Str "Short" , Space , Emph [ Str "summary" ] ]
+                , BulletList [ [ Plain [ Str "one" ] ] , [ Plain [ Str "two" ] ] ]
+                ]
+            )
+          , ( "build"
+            , MetaMap
+                (fromList
+                   [ ( "target" , MetaString "html" )
+                   , ( "flags" , MetaList [ MetaBool False , MetaString "" ] )
+                   ])
+            )
+          , ( "title" , MetaString "Superseded title" )
+          , ( "title"
+            , MetaInlines
+                [ Str "Quarterly" , SoftBreak , Strong [ Str "report" ] ]
+            )
+          ]
+    }
+  [ Header 1 ( "summary" , [] , [] ) [ Str "Summary" ]
+  , Para [ Str "Body" , Space , Str "text." ]
+  ]
