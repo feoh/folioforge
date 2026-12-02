@@ -1,0 +1,24 @@
+This preamble text is not an entry and is skipped.
+% A percent comment hides this entry: @misc{hidden, title = {Hidden}}
+@comment{ Exported by hand; @misc{alsohidden, title = {Not Read}} }
+@preamble{ "\newcommand{\noopsort}[1]{}" }
+@STRING{ jgeo = "Journal of Glacial Geomorphology" }
+@string{ pubname = {Moraine Books} }
+
+@ARTICLE{Quoted01,
+  TITLE = "Braided {Rivers} and " # {Outwash Plains},
+  Journal = jgeo # ", " # "Series B",
+  volume = 12,
+  number = "3",
+  year = 2004,
+  note = undefinedmacro # " stays " # {raw} % trailing comment
+  ,
+  pages = "7--19",
+}
+@book{dup02 , title={First Title}, title={Second Title}, publisher = pubname, }
+@misc{ spaced03 ,
+   howpublished = {Leaflet},
+   note = {Two  spaces,
+     a newline and a % comment
+     ending}
+}

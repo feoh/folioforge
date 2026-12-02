@@ -23,6 +23,8 @@ pub(super) fn paragraphs(text: &str) -> Vec<Vec<Inline>> {
     let mut parser = Parser {
         chars: &chars,
         pos: 0,
+        depth: 0,
+        missing_close: Vec::new(),
     };
     let mut paragraphs = Vec::new();
     let mut current = Inlines::default();
@@ -192,9 +194,17 @@ enum Stop {
     Quote,
 }
 
+/// Groups, quotes and command arguments nested deeper than this are not
+/// parsed; the rest of the field is kept as literal text instead.
+const MAX_NESTING: usize = 256;
+
 struct Parser<'a> {
     chars: &'a [char],
     pos: usize,
+    depth: usize,
+    /// Closing delimiters already known to be missing from a position on,
+    /// so that repeated unclosed math does not rescan the field.
+    missing_close: Vec<(&'static str, usize)>,
 }
 
 fn is_ordinary(c: char) -> bool {
@@ -234,6 +244,18 @@ impl Parser<'_> {
     /// Parse inlines into `out` until the context's terminator, which is
     /// consumed except for a closing quote.
     fn inlines(&mut self, out: &mut Inlines, context: Context) -> Stop {
+        if self.depth >= MAX_NESTING {
+            out.push(Inline::Str(self.chars[self.pos..].iter().collect()));
+            self.pos = self.chars.len();
+            return Stop::End;
+        }
+        self.depth += 1;
+        let stop = self.inlines_within(out, context);
+        self.depth -= 1;
+        stop
+    }
+
+    fn inlines_within(&mut self, out: &mut Inlines, context: Context) -> Stop {
         loop {
             let Some(c) = self.peek() else {
                 return Stop::End;
@@ -369,8 +391,15 @@ impl Parser<'_> {
     }
 
     /// Raw text up to `close`, which is consumed; `None` leaves the position.
-    fn raw_until(&mut self, close: &str) -> Option<String> {
+    fn raw_until(&mut self, close: &'static str) -> Option<String> {
         let start = self.pos;
+        if self
+            .missing_close
+            .iter()
+            .any(|&(missing, from)| missing == close && start >= from)
+        {
+            return None;
+        }
         let mut text = String::new();
         while self.pos < self.chars.len() {
             if self.starts_with(close) {
@@ -388,6 +417,7 @@ impl Parser<'_> {
             }
         }
         self.pos = start;
+        self.missing_close.push((close, start));
         None
     }
 
@@ -411,6 +441,16 @@ impl Parser<'_> {
     /// One command argument: a group's contents, one command, one word, or
     /// one other inline.
     fn token(&mut self) -> Vec<Inline> {
+        if self.depth >= MAX_NESTING {
+            return Vec::new();
+        }
+        self.depth += 1;
+        let token = self.token_within();
+        self.depth -= 1;
+        token
+    }
+
+    fn token_within(&mut self) -> Vec<Inline> {
         let mut out = Inlines::default();
         match self.peek() {
             None | Some(' ' | '\t' | '\n') => {}
