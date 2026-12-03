@@ -1,10 +1,10 @@
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Cell, ColumnSpec, Document, Inline, ListAttributes,
-    ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
-    Target,
+    ListNumberDelimiter, ListNumberStyle, MediaReference, MetaValue, Row, Table, TableBody,
+    TableFoot, TableHead, Target,
 };
-use folio_core::resource::ConversionContext;
+use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::{BTreeMap, HashMap};
 
 const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
@@ -92,7 +92,7 @@ impl Reader for OrgReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         if source.len() > MAX_INPUT_BYTES {
             return Err(FormatError::new("org", "input exceeds 8 MiB limit"));
@@ -105,7 +105,9 @@ impl Reader for OrgReader {
             return Err(FormatError::new("org", "input exceeds 100000 line limit"));
         }
         let extensions = Extensions::from_options(options)?;
-        Parser::new(&lines, extensions).parse()
+        let mut document = Parser::new(&lines, extensions).parse()?;
+        resolve_org_images(&mut document, context)?;
+        Ok(document)
     }
 }
 
@@ -834,11 +836,16 @@ fn parse_link(rest: &str) -> Option<(usize, Inline)> {
     let (target, label) = raw
         .split_once("][")
         .map_or((raw, None), |(target, label)| (target, Some(label)));
-    let (is_image, url) = target
-        .strip_prefix("file:")
-        .map_or((false, target), |url| (true, url));
+    let url = target.strip_prefix("file:").unwrap_or(target);
+    let is_image = label.is_none() && is_image_target(url);
     let inlines = label.map_or_else(
-        || vec![Inline::Str(url.to_owned())],
+        || {
+            if is_image {
+                Vec::new()
+            } else {
+                vec![Inline::Str(target.to_owned())]
+            }
+        },
         |label| parse_inlines(label, Extensions::default()),
     );
     let inline = if is_image {
@@ -861,6 +868,19 @@ fn parse_link(rest: &str) -> Option<(usize, Inline)> {
         )
     };
     Some((2 + end + 2, inline))
+}
+
+fn is_image_target(url: &str) -> bool {
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
+    [
+        ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".tif", ".tiff",
+    ]
+    .iter()
+    .any(|extension| path.ends_with(extension))
 }
 
 fn flush_text(buffer: &mut String, out: &mut Vec<Inline>, extensions: Extensions) {
@@ -896,4 +916,161 @@ fn special_strings(value: &str) -> String {
         .replace("--", "–")
         .replace("...", "…")
         .replace("\\-", "\u{00ad}")
+}
+
+fn resolve_org_images(
+    document: &mut Document,
+    context: &mut ConversionContext,
+) -> Result<(), FormatError> {
+    let mut assets = Vec::new();
+    resolve_org_blocks(&mut document.blocks, context, &mut assets)?;
+    for value in document.metadata.values_mut() {
+        resolve_org_metadata(value, context, &mut assets)?;
+    }
+    for (asset, logical_path) in assets {
+        let digest = asset.digest;
+        document
+            .media
+            .insert(asset)
+            .map_err(|error| FormatError::new("org", error.to_string()))?;
+        document.media_references.push(MediaReference {
+            logical_path,
+            digest,
+        });
+    }
+    Ok(())
+}
+
+fn resolve_org_metadata(
+    value: &mut MetaValue,
+    context: &mut ConversionContext,
+    assets: &mut Vec<(folio_core::model::MediaAsset, String)>,
+) -> Result<(), FormatError> {
+    match value {
+        MetaValue::Map(values) => {
+            for child in values.values_mut() {
+                resolve_org_metadata(child, context, assets)?;
+            }
+        }
+        MetaValue::List(values) => {
+            for child in values {
+                resolve_org_metadata(child, context, assets)?;
+            }
+        }
+        MetaValue::Inlines(inlines) => resolve_org_inlines(inlines, context, assets)?,
+        MetaValue::Blocks(blocks) => resolve_org_blocks(blocks, context, assets)?,
+        MetaValue::Bool(_) | MetaValue::String(_) => {}
+    }
+    Ok(())
+}
+
+fn resolve_org_blocks(
+    blocks: &mut [Block],
+    context: &mut ConversionContext,
+    assets: &mut Vec<(folio_core::model::MediaAsset, String)>,
+) -> Result<(), FormatError> {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                resolve_org_inlines(inlines, context, assets)?;
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    resolve_org_inlines(line, context, assets)?;
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                resolve_org_blocks(children, context, assets)?;
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    resolve_org_blocks(item, context, assets)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    resolve_org_inlines(term, context, assets)?;
+                    for definition in definitions {
+                        resolve_org_blocks(definition, context, assets)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        resolve_org_blocks(&mut cell.blocks, context, assets)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, children) => {
+                if let Some(short) = &mut caption.short {
+                    resolve_org_inlines(short, context, assets)?;
+                }
+                resolve_org_blocks(&mut caption.long, context, assets)?;
+                resolve_org_blocks(children, context, assets)?;
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+    Ok(())
+}
+
+fn resolve_org_inlines(
+    inlines: &mut [Inline],
+    context: &mut ConversionContext,
+    assets: &mut Vec<(folio_core::model::MediaAsset, String)>,
+) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _) => resolve_org_inlines(children, context, assets)?,
+            Inline::Image(_, children, target) => {
+                resolve_org_inlines(children, context, assets)?;
+                // Resource access is capability-gated. If the caller has not
+                // granted this local path, keep the image reference in the AST
+                // and leave the media side table empty rather than widening
+                // filesystem access or rejecting otherwise readable Org text.
+                if let Ok(ResolvedResource::Embedded { asset, .. }) = context.resolve(&target.url) {
+                    let logical_path = asset.logical_paths.first().cloned().ok_or_else(|| {
+                        FormatError::new("org", "resolved image has no logical media path")
+                    })?;
+                    assets.push((asset, logical_path));
+                }
+            }
+            Inline::Cite(citations, children) => {
+                resolve_org_inlines(children, context, assets)?;
+                for citation in citations {
+                    resolve_org_inlines(&mut citation.prefix, context, assets)?;
+                    resolve_org_inlines(&mut citation.suffix, context, assets)?;
+                }
+            }
+            Inline::Note(blocks) => resolve_org_blocks(blocks, context, assets)?,
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
+    Ok(())
 }

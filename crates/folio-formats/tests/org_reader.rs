@@ -4,8 +4,8 @@ use folio_formats::registry::{ExtensionOverride, FormatOptions, FormatRegistry, 
 
 fn context() -> ConversionContext {
     ConversionContext::new(ResourceOptions {
-        input_base: std::env::current_dir().expect("current directory"),
-        allowed_roots: Vec::new(),
+        input_base: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        allowed_roots: vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))],
         search_paths: Vec::new(),
         quotas: ResourceQuotas::default(),
         source: None,
@@ -16,6 +16,29 @@ fn context() -> ConversionContext {
 #[test]
 fn org_is_registered_as_an_input_adapter() {
     assert!(FormatRegistry::builtins().reader("org").is_ok());
+}
+
+#[test]
+fn reader_resolves_local_images_through_the_conversion_context() {
+    let source = b"See [[file:tests/compat/org/reader/equipment.gif]].";
+    let document = OrgReader
+        .read(source, &FormatOptions::default(), &mut context())
+        .expect("fixture image resolves under the conversion base");
+    assert_eq!(document.media_references.len(), 1);
+    let reference = &document.media_references[0];
+    assert_eq!(
+        reference.logical_path,
+        "tests/compat/org/reader/equipment.gif"
+    );
+    let asset = document
+        .media
+        .get(&reference.digest)
+        .expect("media is stored");
+    assert_eq!(asset.media_type.as_deref(), Some("image/gif"));
+    assert_eq!(
+        asset.bytes.as_ref(),
+        include_bytes!("compat/org/reader/equipment.gif")
+    );
 }
 
 #[test]

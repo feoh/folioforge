@@ -9,7 +9,7 @@
 :OWNER: field-team
 :END:
 
-Check [[https://example.org/sensor][the online sensor dashboard]] before work.
+Check [[https://example.org/sensor][the online sensor dashboard]] before work. See [[file:equipment.gif]] for wiring.
 
 ** DONE Calibration
 

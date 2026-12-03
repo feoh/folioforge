@@ -4,7 +4,7 @@ These sources are independently authored probes, not generated from the expected
 
 | Fixture | Coverage and observed Pandoc 3.14 behavior | Folioforge status |
 | --- | --- | --- |
-| `field-guide.org` | Metadata keywords; TODO/DONE headlines; tags; `CUSTOM_ID` and other properties; links; source block parameters; table separator and escaped pipe; named footnote. | Passes `org-reader-field-guide` against the pinned AST. |
+| `field-guide.org` | Metadata keywords; TODO/DONE headlines; tags; `CUSTOM_ID` and other properties; links and a file image; source block parameters; table separator and escaped pipe; named footnote. | Passes `org-reader-field-guide` against the pinned AST; the local GIF asset is also resolved through `ConversionContext` into the SHA-256 media store. |
 | `extensions.org` | Org special strings, checkbox task lists, and default straight-quote behavior. | Passes the default extension case. |
 | `extensions.org` with `+smart_quotes` | Straight quotes become Pandoc `Quoted` nodes. | Passes `org-reader-smart-quotes-enabled`. |
 | `minimal.org` | A single plain paragraph. | Passes. |
