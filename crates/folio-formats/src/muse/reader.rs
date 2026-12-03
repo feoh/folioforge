@@ -24,7 +24,7 @@ pub const READER_EXTENSIONS: &[&str] = &[
 ];
 
 /// The grammar recurses once per block; parsing runs on a thread whose
-/// stack fits [`MAX_DEPTH`] nested rules.
+/// stack fits [`MAX_DEPTH`] nested rules. Only touched pages are committed.
 const PARSER_STACK_BYTES: usize = 1 << 30;
 
 pub struct MuseReader;
