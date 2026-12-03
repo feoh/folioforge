@@ -4774,6 +4774,90 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "djot-reader-empty",
+      "reader": "djot",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/djot/reader/empty.djot",
+      "json_document": "crates/folio-formats/tests/compat/djot/reader/empty.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["djot-reader", "empty-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-reader-minimal",
+      "reader": "djot",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/djot/reader/minimal.djot",
+      "json_document": "crates/folio-formats/tests/compat/djot/reader/minimal.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["djot-reader", "minimal-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-reader-syntax-probes",
+      "reader": "djot",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/djot/reader/syntax-probes.djot",
+      "json_document": "crates/folio-formats/tests/compat/djot/reader/syntax-probes.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["djot-reader", "adjacent-attributed-spans", "nested-reference-link", "soft-hard-breaks", "literal-brace-escaping"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-reader-east-asian-default",
+      "reader": "djot",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/djot/reader/east-asian.djot",
+      "json_document": "crates/folio-formats/tests/compat/djot/reader/east-asian.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["djot-reader", "east-asian-line-breaks-off"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-reader-east-asian-enabled",
+      "reader": "djot+east_asian_line_breaks",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/djot/reader/east-asian.djot",
+      "json_document": "crates/folio-formats/tests/compat/djot/reader/east-asian-on.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["djot-reader", "east-asian-line-breaks-on"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-reader-truncated",
+      "reader": "djot",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/djot/reader/truncated.djot",
+      "json_document": "crates/folio-formats/tests/compat/djot/reader/truncated.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["djot-reader", "truncated-input-recovery"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "djot-reader-independent-field-guide",
+      "reader": "djot",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/djot/reader/field-guide.djot",
+      "json_document": "crates/folio-formats/tests/compat/djot/reader/field-guide.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["djot-reader", "ordinary-independent-document", "headings", "lists", "links"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }
