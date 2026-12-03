@@ -134,12 +134,14 @@ impl Reader for RstReader {
                 .values_mut()
                 .for_each(crate::vimwiki::east_asian_meta);
         }
-        Ok(Document {
+        let mut document = Document {
             api_version: vec![1, 23, 1, 2],
             metadata,
             blocks,
             ..Document::empty()
-        })
+        };
+        crate::md::media::resolve_embedded_images(&mut document, context, "rst")?;
+        Ok(document)
     }
 }
 
