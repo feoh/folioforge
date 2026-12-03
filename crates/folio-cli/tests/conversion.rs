@@ -61,6 +61,51 @@ fn temp_path(label: &str) -> PathBuf {
 }
 
 #[test]
+fn stdin_and_stdout_default_to_markdown_and_html() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for source in [b"A paragraph.\n".as_slice(), b"# A heading\n".as_slice()] {
+        let implicit = run_with_stdin(&[], source, &home);
+        let explicit = run_with_stdin(&["-f", "markdown", "-t", "html"], source, &home);
+        assert!(
+            implicit.status.success(),
+            "{}",
+            String::from_utf8_lossy(&implicit.stderr)
+        );
+        assert!(explicit.status.success());
+        assert_eq!(implicit.stdout, explicit.stdout);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn format_extension_overrides_reach_the_reader() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let source = b"\"quoted text\" -- dash\n";
+    let enabled = run_with_stdin(&["-f", "markdown+smart", "-t", "json"], source, &home);
+    let disabled = run_with_stdin(&["-f", "markdown-smart", "-t", "json"], source, &home);
+    assert!(
+        enabled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&enabled.stderr)
+    );
+    assert!(
+        disabled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&disabled.stderr)
+    );
+
+    let enabled: Value = serde_json::from_slice(&enabled.stdout).unwrap();
+    let disabled: Value = serde_json::from_slice(&disabled.stdout).unwrap();
+    assert_ne!(enabled, disabled);
+    assert!(enabled.to_string().contains("Quoted"));
+    assert!(!disabled.to_string().contains("Quoted"));
+    assert!(disabled.to_string().contains("--"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
     let mut child = Command::new(binary())
         .args(["-f", "json", "-t", "json"])

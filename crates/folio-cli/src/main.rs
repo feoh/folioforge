@@ -459,17 +459,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut from = match from_spec {
         Some(format) => format,
         None => {
-            let path = cli
-                .input
-                .as_deref()
-                .filter(|path| path.as_os_str() != "-")
-                .ok_or_else(|| "input format is required for stdin; use -f FORMAT".to_owned())?;
-            let inferred = suffix_format(path, Direction::Input, &registry).ok_or_else(|| {
-                format!(
-                    "cannot infer input format from {}; use -f FORMAT",
-                    path.display()
-                )
-            })?;
+            let inferred = match cli.input.as_deref().filter(|path| path.as_os_str() != "-") {
+                Some(path) => {
+                    suffix_format(path, Direction::Input, &registry).ok_or_else(|| {
+                        format!(
+                            "cannot infer input format from {}; use -f FORMAT",
+                            path.display()
+                        )
+                    })?
+                }
+                None => "markdown".to_owned(),
+            };
             (inferred, FormatOptions::default())
         }
     };
@@ -481,17 +481,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut to = match to_spec {
         Some(format) => format,
         None => {
-            let path = cli
+            let inferred = cli
                 .output
                 .as_deref()
                 .filter(|path| path.as_os_str() != "-")
-                .ok_or_else(|| "output format is required for stdout; use -t FORMAT".to_owned())?;
-            let inferred = suffix_format(path, Direction::Output, &registry).ok_or_else(|| {
-                format!(
-                    "cannot infer output format from {}; use -t FORMAT",
-                    path.display()
-                )
-            })?;
+                .and_then(|path| suffix_format(path, Direction::Output, &registry))
+                .unwrap_or_else(|| "html".to_owned());
             (inferred, FormatOptions::default())
         }
     };
