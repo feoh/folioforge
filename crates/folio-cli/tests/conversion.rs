@@ -106,6 +106,121 @@ fn format_extension_overrides_reach_the_reader() {
 }
 
 #[test]
+fn cli_wrap_and_columns_change_text_output() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let source = b"alpha beta gamma delta epsilon\n";
+    let automatic = run_with_stdin(
+        &["-f", "markdown", "-t", "plain", "--columns=12"],
+        source,
+        &home,
+    );
+    let unwrapped = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--wrap=none",
+            "--columns=12",
+        ],
+        source,
+        &home,
+    );
+    assert!(
+        automatic.status.success(),
+        "{}",
+        String::from_utf8_lossy(&automatic.stderr)
+    );
+    assert!(
+        unwrapped.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unwrapped.stderr)
+    );
+    assert_ne!(automatic.stdout, unwrapped.stdout);
+    assert!(String::from_utf8_lossy(&automatic.stdout).lines().count() > 1);
+    assert_eq!(
+        String::from_utf8_lossy(&unwrapped.stdout).trim(),
+        "alpha beta gamma delta epsilon"
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn unsupported_conversion_options_fail_explicitly() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for option in [
+        "--defaults=/tmp/defaults.yaml",
+        "--reference-doc=reference.docx",
+        "--track-changes=accept",
+        "--tab-stop=8",
+        "--resource-path=/tmp",
+        "--extract-media=/tmp",
+        "--embed-resources",
+        "--self-contained",
+        "--citeproc",
+        "--bibliography=refs.bib",
+        "--csl=style.csl",
+        "--mathml",
+        "--webtex=url",
+        "--katex=url",
+        "--mathjax=url",
+        "--ipynb-output=all",
+        "--pdf-engine-opt=-shell-escape",
+    ] {
+        let output = run_with_stdin(&["-f", "markdown", "-t", "html", option], b"text\n", &home);
+        assert!(!output.status.success(), "{option} unexpectedly succeeded");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("unknown option"),
+            "{option} did not fail explicitly: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stdout.is_empty(), "{option} wrote partial output");
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn help_and_version_are_process_level_commands() {
+    let help = Command::new(binary()).arg("--help").output().unwrap();
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("Usage: folioforge"));
+
+    let version = Command::new(binary()).arg("--version").output().unwrap();
+    assert!(version.status.success());
+    assert!(String::from_utf8_lossy(&version.stdout).starts_with("folioforge "));
+}
+
+#[test]
+fn conversion_option_ledger_records_owner_behavior_and_check() {
+    let manifest: Value =
+        serde_json::from_str(include_str!("../../../compat/3.14/manifest.json")).unwrap();
+    let options = manifest["conversion_options"].as_array().unwrap();
+    assert!(!options.is_empty());
+    for option in options {
+        for field in ["option", "default", "owner", "status", "check"] {
+            assert!(
+                option[field]
+                    .as_str()
+                    .is_some_and(|value| !value.is_empty()),
+                "conversion option is missing {field}: {option}"
+            );
+        }
+    }
+    for feature in manifest["non_conversion_cli_features"].as_array().unwrap() {
+        for field in ["option", "owner", "behavior", "check"] {
+            assert!(
+                feature[field]
+                    .as_str()
+                    .is_some_and(|value| !value.is_empty()),
+                "non-conversion CLI feature is missing {field}: {feature}"
+            );
+        }
+    }
+}
+
+#[test]
 fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
     let mut child = Command::new(binary())
         .args(["-f", "json", "-t", "json"])

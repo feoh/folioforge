@@ -265,19 +265,27 @@
     {"intermediate":"typst","default_engine":"typst","alternates":[]}
   ],
   "conversion_options": [
-    {"option":"-f/--from","default":"infer from input filename; stdin defaults to markdown","owner":"folio-cli::format_resolution + folio-formats::registry"},
-    {"option":"-t/--to","default":"infer from output filename; stdout or unknown extension defaults to html","owner":"folio-cli::format_resolution + folio-formats::registry"},
-    {"option":"+EXTENSION/-EXTENSION","default":"per-format signed defaults are the raw --list-extensions output","owner":"folio-formats::reader/writer::<format>"},
-    {"option":"-s/--standalone","default":"false (fragment output unless enabled)","owner":"folio-formats::writer::<format> + template context"},
-    {"option":"--template","default":"format-specific bundled template when standalone output requires one","owner":"folio-formats::template::<format>"},
-    {"option":"--resource-path/--extract-media/--embed-resources","default":"resource-path defaults to working directory; extract-media is unset; embed-resources is false","owner":"folio-formats::resource::<reader/writer>"},
-    {"option":"--self-contained","default":"deprecated synonym for --embed-resources --standalone","owner":"folio-formats::resource + folio-formats::writer::<html-format>"},
-    {"option":"--citeproc/--bibliography/--csl","default":"citation processing is opt-in; bibliography rendering requires reference metadata","owner":"folio-formats::citations"},
-    {"option":"--mathml/--webtex/--katex/--mathjax","default":"math rendering is target- and option-dependent","owner":"folio-formats::math::<writer>"},
-    {"option":"--wrap/--columns","default":"wrap=auto; columns=72","owner":"folio-formats::writer::<text-format>"},
-    {"option":"--ipynb-output","default":"best","owner":"folio-formats::writer::ipynb"},
-    {"option":"--pdf-engine","default":"route-specific defaults in pdf_engine_routes; explicit engine options are passed through","owner":"folio-formats::writer::ms + folio-formats::writer::pdf"},
-    {"option":"--pdf-engine-opt","default":"explicit engine arguments are passed through","owner":"folio-formats::writer::pdf"}
+    {"option":"-f/--from","default":"infer from input filename; stdin defaults to markdown","owner":"folio-cli::format_resolution + folio-formats::registry","status":"implemented","check":"stdin_and_stdout_default_to_markdown_and_html; explicit_formats_override_unrecognized_filename_suffixes"},
+    {"option":"-t/--to","default":"infer from output filename; stdout or unknown extension defaults to html","owner":"folio-cli::format_resolution + folio-formats::registry","status":"implemented","check":"stdin_and_stdout_default_to_markdown_and_html; explicit_formats_override_unrecognized_filename_suffixes"},
+    {"option":"+EXTENSION/-EXTENSION","default":"per-format signed defaults are the raw --list-extensions output","owner":"folio-formats::reader/writer::<format>","status":"implemented per registered adapter","check":"format_extension_overrides_reach_the_reader; per-format reader/writer compatibility suites"},
+    {"option":"-s/--standalone","default":"false (fragment output unless enabled)","owner":"folio-formats::writer::<format> + template context","status":"implemented per registered writer","check":"standalone_html_accepts_its_native_shell_and_title_metadata; standalone writer tests"},
+    {"option":"--template","default":"format-specific bundled template when standalone output requires one","owner":"folio-formats::template::<format>","status":"implemented for template-capable writers","check":"custom_template_uses_data_directory_metadata_and_body_includes; template tests"},
+    {"option":"--defaults","default":"no defaults file","owner":"folio-cli::defaults (not implemented)","status":"unsupported flag rejected","check":"unsupported_conversion_options_fail_explicitly"},
+    {"option":"-M/--metadata/-V/--variable/--lang/--data-dir/-B/-A","default":"metadata, variables, language and body includes are unset unless explicitly supplied","owner":"folio-formats::template::<format>","status":"implemented for template-capable writers","check":"standalone_plain_uses_bundled_template_and_metadata_overrides; custom_template_uses_data_directory_metadata_and_body_includes"},
+    {"option":"--reference-doc/--track-changes/--tab-stop","default":"reference document and track changes unset; tab stop is format default","owner":"folio-formats::writer::<document-format>","status":"unsupported flags rejected","check":"unsupported_conversion_options_fail_explicitly"},
+    {"option":"--resource-path/--extract-media/--embed-resources","default":"resource-path defaults to working directory; extract-media is unset; embed-resources is false","owner":"folio-formats::resource::<reader/writer>","status":"unsupported flags rejected","check":"unsupported_conversion_options_fail_explicitly; resource API tests cover configured resource resolution"},
+    {"option":"--self-contained","default":"deprecated synonym for --embed-resources --standalone","owner":"folio-formats::resource + folio-formats::writer::<html-format>","status":"unsupported flag rejected","check":"unsupported_conversion_options_fail_explicitly"},
+    {"option":"--citeproc/--bibliography/--csl","default":"citation processing is opt-in; bibliography rendering requires reference metadata","owner":"folio-formats::citations","status":"unsupported flags rejected","check":"unsupported_conversion_options_fail_explicitly"},
+    {"option":"--mathml/--webtex/--katex/--mathjax","default":"math rendering is target- and option-dependent","owner":"folio-formats::math::<writer>","status":"unsupported flags rejected","check":"unsupported_conversion_options_fail_explicitly"},
+    {"option":"--wrap/--columns","default":"wrap=auto; columns=72","owner":"folio-formats::writer::<text-format>","status":"implemented","check":"cli_wrap_and_columns_change_text_output; wrap_modes_distinguish_disabled_preserved_and_automatic_breaks"},
+    {"option":"--ipynb-output","default":"best","owner":"folio-formats::writer::ipynb","status":"unsupported flag rejected","check":"unsupported_conversion_options_fail_explicitly"},
+    {"option":"--pdf-engine","default":"route-specific defaults in pdf_engine_routes; explicit engine options are passed through","owner":"folio-formats::writer::ms + folio-formats::writer::pdf","status":"implemented for ms; other routes unsupported","check":"ms_cli_supports_standalone_and_pdf_engine_link_options; unsupported_conversion_options_fail_explicitly"},
+    {"option":"--pdf-engine-opt","default":"explicit engine arguments are passed through","owner":"folio-formats::writer::pdf","status":"unsupported flag rejected","check":"unsupported_conversion_options_fail_explicitly"}
+  ],
+  "non_conversion_cli_features": [
+    {"option":"-h/--help","owner":"folio-cli::usage","behavior":"print usage and exit without reading input","check":"help_and_version_are_process_level_commands"},
+    {"option":"-v/--version","owner":"folio-cli::version","behavior":"print package version without invoking a converter","check":"version_does_not_require_external_engines"},
+    {"option":"--list-input-formats/--list-output-formats","owner":"folio-cli + folio-formats::registry","behavior":"list registered directional adapters without converting a document","check":"list_commands_advertise_only_live_directional_adapters"}
   ],
   "regeneration": "cargo run --locked --offline -p folio-pandoc-inventory -- --pandoc PATH --archive PATH --write",
   "verification": "cargo run --locked --offline -p folio-pandoc-inventory -- --pandoc PATH --archive PATH --check"

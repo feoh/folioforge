@@ -566,6 +566,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     to.1.template.after_body = cli.include_after_body;
     to.1.template.language = cli.language;
 
+    // Project the CLI's shared format syntax onto direction-specific adapter
+    // settings, while keeping template context in its own pass-owned type.
+    let reader_options = from.1.reader_options();
+    let writer_options = to.1.writer_options();
+    let pass_options = to.1.pass_options();
+    let reader_adapter_options = FormatOptions::from(reader_options);
+    let mut writer_adapter_options = FormatOptions::from(writer_options);
+    writer_adapter_options.template = pass_options.template;
+
     let input_bytes = read_input(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
         input_base: input_base(cli.input.as_deref())?,
@@ -581,7 +590,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let document = registry
         .reader(&from.0)
         .map_err(|error| error.to_string())?
-        .read(&input_bytes, &from.1, &mut context)
+        .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
     let diagnostics = context.validate_document(&document);
     if !diagnostics.is_empty() {
@@ -595,7 +604,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     registry
         .writer(&to.0)
         .map_err(|error| error.to_string())?
-        .write(&document, &to.1, &mut context, &mut output)
+        .write(
+            &document,
+            &writer_adapter_options,
+            &mut context,
+            &mut output,
+        )
         .map_err(|error| error.to_string())?;
     if !output.named.is_empty() {
         return Err("this CLI build does not yet install named artifact bundles".into());

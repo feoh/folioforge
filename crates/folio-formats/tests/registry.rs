@@ -1,5 +1,6 @@
 use folio_formats::registry::{
-    ArtifactSink, BufferedOutput, Direction, FormatError, FormatOptions, FormatRegistry, Writer,
+    AdapterOptions, ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError,
+    FormatOptions, FormatRegistry, PassOptions, ReaderOptions, Writer, WriterOptions,
 };
 use std::io;
 
@@ -212,6 +213,58 @@ fn registrations_resolve_aliases_and_extensions_by_direction() {
             .register("other", &["t"], &[], None, Some(Box::new(TestWriter)))
             .is_err()
     );
+}
+
+#[test]
+fn shared_options_project_to_direction_and_pass_owned_types() {
+    let shared = FormatOptions {
+        extensions: vec![ExtensionOverride {
+            name: "smart".into(),
+            enabled: false,
+        }],
+        standalone: true,
+        wrap: folio_formats::writer::WrapMode::Preserve,
+        columns: 48,
+        pdf_engine: Some("groff".into()),
+        template: folio_formats::template::TemplateOptions {
+            language: Some("en-GB".into()),
+            variables: vec![("title".into(), "A test".into())],
+            ..Default::default()
+        },
+    };
+
+    let reader = shared.reader_options();
+    assert_eq!(reader.adapter.extensions, shared.extensions);
+    assert!(reader.standalone);
+    let reader_adapter = FormatOptions::from(reader);
+    assert_eq!(reader_adapter.extensions, shared.extensions);
+    assert!(reader_adapter.standalone);
+    assert_eq!(reader_adapter.wrap, folio_formats::writer::WrapMode::Auto);
+    assert_eq!(reader_adapter.columns, 72);
+
+    let writer = shared.writer_options();
+    assert_eq!(writer.adapter.extensions, shared.extensions);
+    assert!(writer.standalone);
+    assert_eq!(writer.wrap, folio_formats::writer::WrapMode::Preserve);
+    assert_eq!(writer.columns, 48);
+    assert_eq!(writer.pdf_engine.as_deref(), Some("groff"));
+    let writer_adapter = FormatOptions::from(writer);
+    assert_eq!(writer_adapter.wrap, shared.wrap);
+    assert_eq!(writer_adapter.columns, shared.columns);
+    assert_eq!(writer_adapter.pdf_engine, shared.pdf_engine);
+
+    let passes: PassOptions = shared.pass_options();
+    assert_eq!(passes.template, shared.template);
+    let default_reader = ReaderOptions {
+        adapter: AdapterOptions {
+            extensions: Vec::new(),
+        },
+        standalone: false,
+    };
+    let default_writer: WriterOptions = FormatOptions::default().writer_options();
+    assert_eq!(default_writer.columns, 72);
+    assert_eq!(default_writer.wrap, folio_formats::writer::WrapMode::Auto);
+    assert!(!FormatOptions::from(default_reader).standalone);
 }
 
 #[test]

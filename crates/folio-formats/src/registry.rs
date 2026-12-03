@@ -36,6 +36,45 @@ pub struct ExtensionOverride {
     pub enabled: bool,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdapterOptions {
+    /// Adapter-owned extension overrides, in command-line order.
+    pub extensions: Vec<ExtensionOverride>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReaderOptions {
+    /// Reader-specific flags, distinct from syntax-independent settings.
+    pub adapter: AdapterOptions,
+    /// Reader modes that depend on a standalone input document, such as a txt2tags header.
+    pub standalone: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WriterOptions {
+    /// Writer-specific flags, distinct from syntax-independent settings.
+    pub adapter: AdapterOptions,
+    /// Request a complete output document where supported.
+    pub standalone: bool,
+    /// Text wrapping policy.
+    pub wrap: crate::writer::WrapMode,
+    /// Output text width.
+    pub columns: usize,
+    /// Engine-specific output behavior for adapters that support it.
+    pub pdf_engine: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PassOptions {
+    /// Template context applied after reading and before writing.
+    pub template: crate::template::TemplateOptions,
+}
+
+/// Compatibility envelope used by the current adapter traits.
+///
+/// The CLI keeps effective settings separated as [`ReaderOptions`],
+/// [`WriterOptions`] and [`PassOptions`] and projects them into this envelope
+/// only at the existing adapter boundary.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormatOptions {
     /// Overrides are retained in the order supplied by the user.
@@ -51,6 +90,61 @@ pub struct FormatOptions {
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
+impl FormatOptions {
+    /// Project the shared adapter settings to the reader-owned option surface.
+    pub fn reader_options(&self) -> ReaderOptions {
+        ReaderOptions {
+            adapter: AdapterOptions {
+                extensions: self.extensions.clone(),
+            },
+            standalone: self.standalone,
+        }
+    }
+
+    /// Project the shared adapter settings to the writer-owned option surface.
+    pub fn writer_options(&self) -> WriterOptions {
+        WriterOptions {
+            adapter: AdapterOptions {
+                extensions: self.extensions.clone(),
+            },
+            standalone: self.standalone,
+            wrap: self.wrap,
+            columns: self.columns,
+            pdf_engine: self.pdf_engine.clone(),
+        }
+    }
+
+    /// Project template context to the pass-owned option surface.
+    pub fn pass_options(&self) -> PassOptions {
+        PassOptions {
+            template: self.template.clone(),
+        }
+    }
+}
+
+impl From<ReaderOptions> for FormatOptions {
+    fn from(options: ReaderOptions) -> Self {
+        Self {
+            extensions: options.adapter.extensions,
+            standalone: options.standalone,
+            ..Self::default()
+        }
+    }
+}
+
+impl From<WriterOptions> for FormatOptions {
+    fn from(options: WriterOptions) -> Self {
+        Self {
+            extensions: options.adapter.extensions,
+            standalone: options.standalone,
+            wrap: options.wrap,
+            columns: options.columns,
+            pdf_engine: options.pdf_engine,
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for FormatOptions {
     fn default() -> Self {
         Self {
