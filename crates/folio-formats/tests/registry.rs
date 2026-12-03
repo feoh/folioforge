@@ -37,6 +37,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "mediawiki",
             "muse",
             "native",
+            "org",
             "pod",
             "ris",
             "rst",
@@ -104,6 +105,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         ]
     );
     assert!(registry.reader("json").is_ok());
+    assert!(registry.reader("org").is_ok());
+    assert!(registry.writer("org").is_ok());
     assert!(registry.writer("json").is_ok());
     assert!(registry.reader("latex").is_ok());
     assert!(registry.writer("latex").is_ok());
@@ -153,7 +156,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("muse").is_ok());
     assert!(registry.reader("muse").is_ok());
     assert!(registry.writer("org").is_ok());
-    assert!(registry.reader("org").is_err());
+    assert!(registry.reader("org").is_ok());
     assert!(registry.writer("texinfo").is_ok());
     assert!(registry.reader("texinfo").is_err());
     assert!(registry.writer("typst").is_ok());
