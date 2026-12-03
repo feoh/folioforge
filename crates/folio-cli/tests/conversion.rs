@@ -707,7 +707,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(input.status.success());
     assert_eq!(
         input.stdout,
-        b"asciidoc\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmdoc\nmediawiki\nmuse\nnative\norg\npod\nris\nrst\nt2t\ntextile\ntikiwiki\ntsv\ntwiki\nvimwiki\n
+        b"asciidoc\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmdoc\nmediawiki\nmuse\nnative\norg\npod\nris\nrst\nrtf\nt2t\ntextile\ntikiwiki\ntsv\ntwiki\nvimwiki\n
     );
 
     let output = Command::new(binary())

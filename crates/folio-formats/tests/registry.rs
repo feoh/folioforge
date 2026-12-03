@@ -41,6 +41,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "pod",
             "ris",
             "rst",
+            "rtf",
             "t2t",
             "textile",
             "tikiwiki",
@@ -126,7 +127,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("ipynb").is_ok());
     assert!(registry.reader("ipynb").is_ok());
     assert!(registry.writer("rtf").is_ok());
-    assert!(registry.reader("rtf").is_err());
+    assert!(registry.reader("rtf").is_ok());
     assert!(registry.writer("bibtex").is_ok());
     assert!(registry.reader("bibtex").is_ok());
     assert!(registry.writer("textile").is_ok());
