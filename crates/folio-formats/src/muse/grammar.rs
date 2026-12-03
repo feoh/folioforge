@@ -17,12 +17,21 @@ use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, MathType, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 /// Nested parser calls allowed before reading stops with an error. The
-/// grammar recurses once per block of a section, so this also bounds the
-/// number of blocks between two headings.
-pub(super) const MAX_DEPTH: usize = 20_000;
+/// grammar recurses once or twice per block of a section, so this also
+/// bounds the blocks between two headings (50,000 paragraphs or 100,000 list
+/// items). Measured debug builds need under 5 KiB of stack per level.
+pub(super) const MAX_DEPTH: usize = 100_000;
+
+/// Parser steps allowed before reading stops with an error: ordinary text
+/// takes one or two steps per character and delimiter-heavy text about ten.
+/// Runs of unclosed markup make the reference grammar quadratic or worse;
+/// the budget turns such input into an error instead of a stall.
+const STEP_BUDGET_BASE: u64 = 5_000_000;
+const STEP_BUDGET_PER_CHAR: u64 = 500;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Abort {
@@ -124,38 +133,50 @@ impl Env {
 
 type DefinitionItem = (Inlines, Vec<Vec<Block>>);
 
+/// Block and item sequences grow at the front: each rule prepends its own
+/// output to everything its terminator parsed, so prepending must be cheap.
+type Blocks = VecDeque<Block>;
+type Items = VecDeque<Vec<Block>>;
+
+fn prepend<T>(prefix: Vec<T>, mut rest: VecDeque<T>) -> VecDeque<T> {
+    for item in prefix.into_iter().rev() {
+        rest.push_front(item);
+    }
+    rest
+}
+
 /// The value an "until" terminator produces; its shape depends on the rule
 /// that installed the terminator.
 enum Rest {
-    Blocks(Vec<Block>),
-    Pair(Vec<Block>, Box<Rest>),
-    Items(Vec<Vec<Block>>, Box<Rest>),
-    Definitions(Vec<DefinitionItem>, Box<Rest>),
+    Blocks(Blocks),
+    Pair(Blocks, Box<Rest>),
+    Items(Items, Box<Rest>),
+    Definitions(VecDeque<DefinitionItem>, Box<Rest>),
 }
 
 impl Rest {
-    fn into_blocks(self) -> PResult<Vec<Block>> {
+    fn into_blocks(self) -> PResult<Blocks> {
         match self {
             Self::Blocks(blocks) => Ok(blocks),
             _ => Err(Fail::Abort(Abort::Internal)),
         }
     }
 
-    fn into_pair(self) -> PResult<(Vec<Block>, Rest)> {
+    fn into_pair(self) -> PResult<(Blocks, Rest)> {
         match self {
             Self::Pair(blocks, rest) => Ok((blocks, *rest)),
             _ => Err(Fail::Abort(Abort::Internal)),
         }
     }
 
-    fn into_items(self) -> PResult<(Vec<Vec<Block>>, Rest)> {
+    fn into_items(self) -> PResult<(Items, Rest)> {
         match self {
             Self::Items(items, rest) => Ok((items, *rest)),
             _ => Err(Fail::Abort(Abort::Internal)),
         }
     }
 
-    fn into_definitions(self) -> PResult<(Vec<DefinitionItem>, Rest)> {
+    fn into_definitions(self) -> PResult<(VecDeque<DefinitionItem>, Rest)> {
         match self {
             Self::Definitions(items, rest) => Ok((items, *rest)),
             _ => Err(Fail::Abort(Abort::Internal)),
@@ -370,7 +391,7 @@ impl Parser {
             amuse,
             depth: 0,
             steps: 0,
-            max_steps: 50_000_000 + length.saturating_mul(20_000),
+            max_steps: STEP_BUDGET_BASE + length.saturating_mul(STEP_BUDGET_PER_CHAR),
             furthest: 0,
         }
     }
@@ -741,7 +762,7 @@ impl Parser {
                 Err(fail) => return Err(fail),
             }
         }
-        let mut blocks = self.parse_blocks(Env::DEFAULT)?;
+        let mut blocks = Vec::from(self.parse_blocks(Env::DEFAULT)?);
         loop {
             let snapshot = self.snapshot();
             match self.parse_section() {
@@ -816,37 +837,33 @@ impl Parser {
 
     // ----- sections and block sequences -----
 
-    fn parse_section(&mut self) -> PResult<Vec<Block>> {
+    fn parse_section(&mut self) -> PResult<Blocks> {
         choice!(
             self,
             {
                 let mark = self.mark();
-                self.emacs_heading(Env::DEFAULT).and_then(|mut heading| {
+                self.emacs_heading(Env::DEFAULT).and_then(|heading| {
                     let rest = self
                         .parse_blocks(Env::DEFAULT)
                         .map_err(|fail| self.lift(mark, fail))?;
-                    heading.extend(rest);
-                    Ok(heading)
+                    Ok(prepend(heading, rest))
                 })
             },
             self.amuse_heading_until(Env::DEFAULT, &|p, env| p
                 .parse_blocks(env)
                 .map(Rest::Blocks))
-                .and_then(|(mut heading, rest)| {
-                    heading.extend(rest.into_blocks()?);
-                    Ok(heading)
-                }),
+                .and_then(|(heading, rest)| Ok(prepend(heading, rest.into_blocks()?))),
         )
     }
 
     /// Section content up to the end of input or the next heading.
-    fn parse_blocks(&mut self, env: Env) -> PResult<Vec<Block>> {
+    fn parse_blocks(&mut self, env: Env) -> PResult<Blocks> {
         self.enter()?;
         let result = self.attempt(|p| {
             choice!(
                 p,
-                p.eof().map(|()| Vec::new()),
-                p.look_ahead(|p| p.heading_start()).map(|_| Vec::new()),
+                p.eof().map(|()| Blocks::new()),
+                p.look_ahead(|p| p.heading_start()).map(|_| Blocks::new()),
                 p.parse_blocks_list_start(env),
                 p.parse_blocks_block_start(env),
                 p.parse_blocks_para_start(env),
@@ -856,77 +873,68 @@ impl Parser {
         result
     }
 
-    fn parse_blocks_list_start(&mut self, env: Env) -> PResult<Vec<Block>> {
+    fn parse_blocks_list_start(&mut self, env: Env) -> PResult<Blocks> {
         let end: End = &|p, env| p.parse_blocks(env).map(Rest::Blocks);
         let env = env.allow_para();
-        let (mut blocks, rest) = choice!(
+        let (blocks, rest) = choice!(
             self,
             self.any_list_until(env, end),
             self.amuse_note_block_until(env, end),
         )?;
-        blocks.extend(rest.into_blocks()?);
-        Ok(blocks)
+        Ok(prepend(blocks, rest.into_blocks()?))
     }
 
-    fn parse_blocks_block_start(&mut self, env: Env) -> PResult<Vec<Block>> {
+    fn parse_blocks_block_start(&mut self, env: Env) -> PResult<Blocks> {
         let mark = self.mark();
-        let mut blocks = choice!(self, self.block_elements(env), self.emacs_note_block(env))?;
+        let blocks = choice!(self, self.block_elements(env), self.emacs_note_block(env))?;
         let rest = self
             .parse_blocks(env.allow_para())
             .map_err(|fail| self.lift(mark, fail))?;
-        blocks.extend(rest);
-        Ok(blocks)
+        Ok(prepend(blocks, rest))
     }
 
-    fn parse_blocks_para_start(&mut self, env: Env) -> PResult<Vec<Block>> {
+    fn parse_blocks_para_start(&mut self, env: Env) -> PResult<Blocks> {
         let mark = self.mark();
         let indent = self.skip_spaces();
         let end: End = &|p, env| p.parse_blocks(env).map(Rest::Blocks);
         let (para, rest) = self
             .para_until(env, end)
             .map_err(|fail| self.lift(mark, fail))?;
-        let mut blocks = if (2..6).contains(&indent) {
+        let blocks = if (2..6).contains(&indent) {
             vec![Block::BlockQuote(para)]
         } else {
             para
         };
-        blocks.extend(rest.into_blocks()?);
-        Ok(blocks)
+        Ok(prepend(blocks, rest.into_blocks()?))
     }
 
     /// Block content of an HTML-like element, up to `stop`.
-    fn parse_blocks_till(&mut self, env: Env, stop: Stop) -> PResult<Vec<Block>> {
+    fn parse_blocks_till(&mut self, env: Env, stop: Stop) -> PResult<Blocks> {
         self.enter()?;
         let result = self.attempt(|p| {
             let tail: End = &|p, env| {
                 choice!(
                     p,
-                    stop(p, env).map(|()| Rest::Blocks(Vec::new())),
+                    stop(p, env).map(|()| Rest::Blocks(Blocks::new())),
                     p.parse_blocks_till(env, stop).map(Rest::Blocks),
                 )
             };
             choice!(
                 p,
-                stop(p, env).map(|()| Vec::new()),
+                stop(p, env).map(|()| Blocks::new()),
                 p.any_list_until(env.allow_para(), tail)
-                    .and_then(|(mut blocks, rest)| {
-                        blocks.extend(rest.into_blocks()?);
-                        Ok(blocks)
-                    }),
+                    .and_then(|(blocks, rest)| Ok(prepend(blocks, rest.into_blocks()?))),
                 {
                     let mark = p.mark();
-                    p.block_elements(env).and_then(|mut blocks| {
+                    p.block_elements(env).and_then(|blocks| {
                         let rest = p
                             .parse_blocks_till(env.allow_para(), stop)
                             .map_err(|fail| p.lift(mark, fail))?;
-                        blocks.extend(rest);
-                        Ok(blocks)
+                        Ok(prepend(blocks, rest))
                     })
                 },
-                p.para_until(env, tail).and_then(|(mut blocks, rest)| {
-                    blocks.extend(rest.into_blocks()?);
-                    Ok(blocks)
-                }),
+                p.para_until(env, tail)
+                    .and_then(|(blocks, rest)| Ok(prepend(blocks, rest.into_blocks()?))),
             )
         });
         self.leave();
@@ -1176,7 +1184,7 @@ impl Parser {
                     p.close_tag(tag)
                 })
             };
-            let blocks = p.parse_blocks_till(env.allow_para(), stop)?;
+            let blocks = Vec::from(p.parse_blocks_till(env.allow_para(), stop)?);
             p.spaces_till_eol()?;
             Ok((html_attr(attributes), blocks))
         })
@@ -1361,7 +1369,7 @@ impl Parser {
         if result.is_ok() {
             self.last_str = last_str;
         }
-        result
+        result.map(Vec::from)
     }
 
     fn grid_table(&mut self, env: Env) -> PResult<Vec<Block>> {
@@ -1531,7 +1539,7 @@ impl Parser {
         column: usize,
         pre: End,
         end: End,
-    ) -> PResult<(Vec<Block>, Rest)> {
+    ) -> PResult<(Blocks, Rest)> {
         self.enter()?;
         let result = self.list_item_contents(env, column, pre, end);
         self.leave();
@@ -1544,11 +1552,11 @@ impl Parser {
         column: usize,
         pre: End,
         end: End,
-    ) -> PResult<(Vec<Block>, Rest)> {
+    ) -> PResult<(Blocks, Rest)> {
         let tail: End = &|p, env| {
             choice!(
                 p,
-                pre(p, env).map(|rest| Rest::Pair(Vec::new(), Box::new(rest))),
+                pre(p, env).map(|rest| Rest::Pair(Blocks::new(), Box::new(rest))),
                 p.attempt(|p| {
                     let blank = p.blankline().is_ok();
                     p.skip_blanklines();
@@ -1560,13 +1568,12 @@ impl Parser {
                     let (blocks, rest) = p.list_item_contents_until(env, column, pre, end)?;
                     Ok(Rest::Pair(blocks, Box::new(rest)))
                 }),
-                end(p, env).map(|rest| Rest::Pair(Vec::new(), Box::new(rest))),
+                end(p, env).map(|rest| Rest::Pair(Blocks::new(), Box::new(rest))),
             )
         };
-        let joined = |(mut blocks, pair): (Vec<Block>, Rest)| -> PResult<(Vec<Block>, Rest)> {
+        let joined = |(blocks, pair): (Vec<Block>, Rest)| -> PResult<(Blocks, Rest)> {
             let (more, rest) = pair.into_pair()?;
-            blocks.extend(more);
-            Ok((blocks, rest))
+            Ok((prepend(blocks, more), rest))
         };
         choice!(
             self,
@@ -1591,7 +1598,7 @@ impl Parser {
                 return Err(Fail::Empty);
             }
             let (items, rest) = p.bullet_list_items_until(env, indent, end)?;
-            Ok((vec![Block::BulletList(items)], rest))
+            Ok((vec![Block::BulletList(Vec::from(items))], rest))
         })
     }
 
@@ -1600,7 +1607,7 @@ impl Parser {
         env: Env,
         indent: usize,
         end: End,
-    ) -> PResult<(Vec<Vec<Block>>, Rest)> {
+    ) -> PResult<(Items, Rest)> {
         self.attempt(|p| {
             p.char_('-')?;
             p.list_marker_or_eol()?;
@@ -1613,11 +1620,11 @@ impl Parser {
                 })
             };
             let after: End =
-                &|p, env| end(p, env).map(|rest| Rest::Items(Vec::new(), Box::new(rest)));
+                &|p, env| end(p, env).map(|rest| Rest::Items(Items::new(), Box::new(rest)));
             let (item, rest) =
                 p.list_item_contents_until(env.allow_para(), indent + 2, pre, after)?;
             let (mut items, rest) = rest.into_items()?;
-            items.insert(0, item);
+            items.push_front(Vec::from(item));
             Ok((items, rest))
         })
     }
@@ -1637,7 +1644,7 @@ impl Parser {
                         style,
                         delimiter: ListNumberDelimiter::Period,
                     },
-                    items,
+                    Vec::from(items),
                 )],
                 rest,
             ))
@@ -1760,7 +1767,7 @@ impl Parser {
         indent: usize,
         style: ListNumberStyle,
         end: End,
-    ) -> PResult<(Vec<Vec<Block>>, Rest)> {
+    ) -> PResult<(Items, Rest)> {
         self.attempt(|p| {
             let column = p.column();
             p.list_marker_or_eol()?;
@@ -1774,10 +1781,10 @@ impl Parser {
                 })
             };
             let after: End =
-                &|p, env| end(p, env).map(|rest| Rest::Items(Vec::new(), Box::new(rest)));
+                &|p, env| end(p, env).map(|rest| Rest::Items(Items::new(), Box::new(rest)));
             let (item, rest) = p.list_item_contents_until(env.allow_para(), column, pre, after)?;
             let (mut items, rest) = rest.into_items()?;
-            items.insert(0, item);
+            items.push_front(Vec::from(item));
             Ok((items, rest))
         })
     }
@@ -1789,7 +1796,7 @@ impl Parser {
                 return Err(Fail::Empty);
             }
             let (items, rest) = p.definition_items_until(env, indent, end)?;
-            Ok((vec![Block::DefinitionList(items)], rest))
+            Ok((vec![Block::DefinitionList(Vec::from(items))], rest))
         })
     }
 
@@ -1798,7 +1805,7 @@ impl Parser {
         env: Env,
         indent: usize,
         end: End,
-    ) -> PResult<(Vec<DefinitionItem>, Rest)> {
+    ) -> PResult<(VecDeque<DefinitionItem>, Rest)> {
         self.attempt(|p| {
             let column = p.column();
             let pieces = p.many_till(|p| p.inline_(env), |p| p.try_string("::"))?;
@@ -1812,22 +1819,17 @@ impl Parser {
                         let (items, rest) = p.definition_items_until(env, indent, end)?;
                         Ok(Rest::Definitions(items, Box::new(rest)))
                     }),
-                    end(p, env).map(|rest| Rest::Definitions(Vec::new(), Box::new(rest))),
+                    end(p, env).map(|rest| Rest::Definitions(VecDeque::new(), Box::new(rest))),
                 )
             };
             let (definitions, rest) = p.descriptions_until(env, column, after)?;
             let (mut items, rest) = rest.into_definitions()?;
-            items.insert(0, (term, definitions));
+            items.push_front((term, Vec::from(definitions)));
             Ok((items, rest))
         })
     }
 
-    fn descriptions_until(
-        &mut self,
-        env: Env,
-        column: usize,
-        end: End,
-    ) -> PResult<(Vec<Vec<Block>>, Rest)> {
+    fn descriptions_until(&mut self, env: Env, column: usize, end: End) -> PResult<(Items, Rest)> {
         let mark = self.mark();
         self.list_marker_or_eol()?;
         let pre: End = &|p, env| {
@@ -1839,12 +1841,13 @@ impl Parser {
                 Ok(Rest::Items(items, Box::new(rest)))
             })
         };
-        let after: End = &|p, env| end(p, env).map(|rest| Rest::Items(Vec::new(), Box::new(rest)));
+        let after: End =
+            &|p, env| end(p, env).map(|rest| Rest::Items(Items::new(), Box::new(rest)));
         let (item, rest) = self
             .list_item_contents_until(env.allow_para(), column, pre, after)
             .map_err(|fail| self.lift(mark, fail))?;
         let (mut items, rest) = rest.into_items()?;
-        items.insert(0, item);
+        items.push_front(Vec::from(item));
         Ok((items, rest))
     }
 
@@ -1876,7 +1879,7 @@ impl Parser {
             let never: End = &|_, _| Err(Fail::Empty);
             let (content, rest) =
                 p.list_item_contents_until(env.allow_para(), column, never, end)?;
-            p.notes.push((marker, content));
+            p.notes.push((marker, Vec::from(content)));
             Ok((Vec::new(), rest))
         })
     }
@@ -1907,7 +1910,7 @@ impl Parser {
                     p.look_ahead(|p| p.block_elements(env)).map(|_| ()),
                 )
             })
-            .map(|()| Rest::Blocks(Vec::new()))
+            .map(|()| Rest::Blocks(Blocks::new()))
         };
         choice!(
             self,
