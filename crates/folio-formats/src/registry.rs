@@ -362,15 +362,17 @@ impl FormatRegistry {
             .register("rtf", &[], &[], None, Some(Box::new(crate::rtf::RtfWriter)))
             .expect("built-in format names are unique");
         for name in ["html", "html4", "html5"] {
+            let reader: Option<Box<dyn Reader>> =
+                (name == "html").then(|| Box::new(crate::html::HtmlReader) as Box<dyn Reader>);
             registry
                 .register(
                     name,
                     &[],
                     &[],
-                    None,
+                    reader,
                     Some(Box::new(crate::html::HtmlWriter::new(name))),
                 )
-                .expect("built-in HTML writer names are unique");
+                .expect("built-in HTML adapter names are unique");
         }
         registry
             .register(

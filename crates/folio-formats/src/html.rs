@@ -1,9 +1,12 @@
-//! Native HTML 4/5 writers. The serializer builds an element tree before emitting markup.
+//! HTML 4/5 writers and the HTML5-tree-based reader.
+
+mod reader;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, MathType, MetaValue, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
+pub use reader::HtmlReader;
 
 #[derive(Clone, Debug)]
 enum Node {

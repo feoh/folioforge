@@ -29,12 +29,14 @@ fn render(format: &str, doc: &Document, standalone: bool) -> String {
     String::from_utf8(output.main).unwrap()
 }
 #[test]
-fn html_writers_are_output_only_and_standalone_doctypes_are_distinct() {
+fn html_reader_and_writers_register_directionally_and_doctypes_are_distinct() {
     let registry = FormatRegistry::builtins();
     for f in ["html", "html4", "html5"] {
         assert!(registry.names(Direction::Output).contains(&f));
-        assert!(registry.canonical_name(Direction::Input, f).is_none());
     }
+    assert!(registry.canonical_name(Direction::Input, "html").is_some());
+    assert!(registry.canonical_name(Direction::Input, "html4").is_none());
+    assert!(registry.canonical_name(Direction::Input, "html5").is_none());
     let doc = Document::empty();
     assert!(render("html5", &doc, true).starts_with("<!DOCTYPE html>"));
     assert!(

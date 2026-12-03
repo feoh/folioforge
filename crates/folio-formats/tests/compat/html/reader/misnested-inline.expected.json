@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Plain","c":[{"t":"Str","c":"Before"}]},{"t":"Plain","c":[{"t":"Str","c":"emphasis"},{"t":"Space"},{"t":"Strong","c":[{"t":"Str","c":"and"},{"t":"Space"},{"t":"Str","c":"strong"},{"t":"Space"},{"t":"Str","c":"continue"},{"t":"Space"},{"t":"Str","c":"strong"}]},{"t":"Space"},{"t":"Str","c":"after."}]}]}
