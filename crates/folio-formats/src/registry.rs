@@ -345,7 +345,7 @@ impl FormatRegistry {
                 "ipynb",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::ipynb::IpynbReader)),
                 Some(Box::new(crate::ipynb::IpynbWriter)),
             )
             .expect("built-in format names are unique");
