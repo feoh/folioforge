@@ -239,7 +239,7 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
 }
 
 #[test]
-fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
+fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
     let mut nested = Inline::Str("bounded".to_owned());
     for _ in 0..600 {
         nested = Inline::Emph(vec![nested]);
@@ -577,5 +577,6 @@ fn native_candidate_rejects_unverified_shapes_and_stays_unregistered() {
     );
 
     let registry = FormatRegistry::builtins();
-    assert!(registry.writer("native").is_err());
+    assert!(registry.writer("native").is_ok());
+    assert!(registry.reader("native").is_ok());
 }

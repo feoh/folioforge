@@ -72,6 +72,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "mediawiki",
             "ms",
             "muse",
+            "native",
             "org",
             "plain",
             "rst",
@@ -142,6 +143,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("xwiki").is_ok());
     assert!(registry.writer("zimwiki").is_ok());
     assert!(registry.reader("zimwiki").is_err());
+    assert!(registry.writer("native").is_ok());
     assert!(registry.writer("plain").is_ok());
     assert!(registry.writer("ansi").is_ok());
     assert!(registry.reader("markdown").is_ok());

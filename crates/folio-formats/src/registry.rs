@@ -438,9 +438,9 @@ impl FormatRegistry {
             .register(
                 "native",
                 &[],
-                &[],
+                &["east_asian_line_breaks"],
                 Some(Box::new(crate::native::NativeReader)),
-                None,
+                Some(Box::new(crate::native::NativeWriter)),
             )
             .expect("built-in format names are unique");
         for name in [

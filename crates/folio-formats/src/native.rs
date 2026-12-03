@@ -1,10 +1,9 @@
-//! Unregistered, deliberately narrow candidate for Pandoc's `native` writer.
+//! Bounded writer for Pandoc's `native` format.
 //!
-//! This implements only constructor forms checked byte-for-byte against the
-//! pinned Pandoc 3.14 oracle. Root block-list wrapping is supported when every
-//! item fits on one line; other pretty-printer layouts fail explicitly.
-//!
-//! The registered `native` reader lives in [`reader`].
+//! Supported constructor forms are checked byte-for-byte against the pinned
+//! Pandoc 3.14 oracle. Root block-list wrapping is supported when every item
+//! fits on one line; other pretty-printer layouts fail explicitly instead of
+//! silently losing document content. The native reader lives in [`reader`].
 mod east_asian;
 mod haskell;
 pub mod reader;

@@ -1,6 +1,6 @@
 # Native reader
 
-`native` is registered for input only. The writer in `crates/folio-formats/src/native.rs` is still an unregistered candidate (see `docs/native-writer.md`). The reader lives in `crates/folio-formats/src/native/` and does not invoke Pandoc, GHC or any other process. It treats input as data. Nothing is evaluated.
+`native` is registered for input and for a bounded output subset. The writer in `crates/folio-formats/src/native.rs` rejects unverified output shapes explicitly; see `docs/native-writer.md` for its tested coverage and limitations. The reader lives in `crates/folio-formats/src/native/` and does not invoke Pandoc, GHC or any other process. It treats input as data. Nothing is evaluated.
 
 Pandoc 3.14 reads native input with Haskell's derived `Read` instances of the pandoc-types 1.23.1.2 types. Folioforge follows the same steps:
 
