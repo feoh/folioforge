@@ -148,6 +148,7 @@ impl MarkdownOptions {
                 | "commonmark"
                 | "commonmark_x"
                 | "gfm"
+                | "ipynb"
         ) {
             return Err(MarkdownError {
                 line: 0,

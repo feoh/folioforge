@@ -19,6 +19,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "dokuwiki",
             "gfm",
             "haddock",
+            "ipynb",
             "jira",
             "json",
             "man",
@@ -93,7 +94,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("csljson").is_ok());
     assert!(registry.reader("csljson").is_ok());
     assert!(registry.writer("ipynb").is_ok());
-    assert!(registry.reader("ipynb").is_err());
+    assert!(registry.reader("ipynb").is_ok());
     assert!(registry.writer("rtf").is_ok());
     assert!(registry.reader("rtf").is_err());
     assert!(registry.writer("bibtex").is_ok());

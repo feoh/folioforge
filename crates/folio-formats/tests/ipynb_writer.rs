@@ -66,7 +66,8 @@ fn write(source: &[u8]) -> (Value, folio_core::model::Document) {
 fn ipynb_writer_emits_empty_and_minimal_notebooks() {
     let registry = FormatRegistry::builtins();
     assert!(registry.names(Direction::Output).contains(&"ipynb"));
-    assert!(!registry.names(Direction::Input).contains(&"ipynb"));
+    assert!(registry.names(Direction::Input).contains(&"ipynb"));
+    assert!(registry.reader("ipynb").is_ok());
 
     let (empty, _) = write(include_bytes!("compat/man/writer/empty.json"));
     assert_eq!(empty["cells"], serde_json::json!([]));
