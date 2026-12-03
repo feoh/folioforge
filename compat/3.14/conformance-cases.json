@@ -5782,6 +5782,18 @@
       "expected_warnings": []
     },
     {
+      "id": "rst-reader-embedded-image",
+      "reader": "rst",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/rst/reader/embedded-image.rst",
+      "json_document": "crates/folio-formats/tests/compat/rst/reader/embedded-image.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["rst-reader", "embedded-media-reference"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "native-writer-empty",
       "reader": "json",
       "writer": "native",
