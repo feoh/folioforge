@@ -31,7 +31,7 @@ impl Reader for DjotReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let mut east_asian_line_breaks = false;
         for extension in &options.extensions {
@@ -51,11 +51,13 @@ impl Reader for DjotReader {
         if east_asian_line_breaks {
             crate::vimwiki::east_asian_blocks(&mut blocks);
         }
-        Ok(Document {
+        let mut document = Document {
             api_version: vec![1, 23, 1, 2],
             blocks,
             ..Document::empty()
-        })
+        };
+        crate::md::media::resolve_embedded_images(&mut document, context, "djot")?;
+        Ok(document)
     }
 }
 

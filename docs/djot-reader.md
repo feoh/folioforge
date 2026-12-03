@@ -1,0 +1,24 @@
+# Djot reader compatibility boundary
+
+The `djot` reader is a native, dependency-free parser and converter targeting
+Pandoc 3.14's Pandoc-types 1.23.1.2 document model. It normalizes UTF-8 source
+as Pandoc does (BOM and carriage-return removal, four-column tab expansion,
+and a final newline) and rejects invalid UTF-8. Relative references remain
+references; embedded `data:` images are registered in the conversion context's
+media store. The reader supports `east_asian_line_breaks`; `sourcepos` is
+listed by Pandoc but rejected because it is not implemented.
+
+The parser covers headings and sections, block quotes, nested and task lists,
+definition lists, tables, captions, code and raw blocks, block/inline
+attributes, reference definitions, footnotes, links/images, spans, symbols,
+verbatim and raw inline sections, and soft/hard breaks. Its fixture corpus tests
+adjacent attributed spans, reference links in nested lists, literal brace
+escaping, malformed input recovery, and an independently authored field guide
+against the checksum-pinned Pandoc 3.14 oracle. See
+`crates/folio-formats/tests/compat/djot/reader/README.md` for fixture
+provenance and per-feature coverage.
+
+This is a compatibility adapter, not a promise of complete parity for
+every Djot extension or metadata convention. Pandoc's `sourcepos` extension
+remains unsupported; options are rejected rather than silently ignored. No
+reader path invokes Pandoc.
