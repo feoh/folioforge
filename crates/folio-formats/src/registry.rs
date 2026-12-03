@@ -340,7 +340,7 @@ impl FormatRegistry {
                 "org",
                 &[],
                 &["org"],
-                None,
+                Some(Box::new(crate::org::OrgReader)),
                 Some(Box::new(crate::org::OrgWriter)),
             )
             .expect("built-in format names are unique");

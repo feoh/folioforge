@@ -497,7 +497,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(input.status.success());
     assert_eq!(
         input.stdout,
-        b"biblatex\nbibtex\ncommonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndokuwiki\ngfm\nhaddock\njira\njson\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmdoc\nmediawiki\nnative\npod\nris\nt2t\ntextile\ntikiwiki\ntsv\ntwiki\nvimwiki\n"
+        b"biblatex\nbibtex\ncommonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndokuwiki\ngfm\nhaddock\njira\njson\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmdoc\nmediawiki\nnative\norg\npod\nris\nt2t\ntextile\ntikiwiki\ntsv\ntwiki\nvimwiki\n"
     );
 
     let output = Command::new(binary())
@@ -516,6 +516,7 @@ fn unknown_formats_and_invalid_extensions_exit_nonzero() {
     for args in [
         vec!["-f", "unknown", "-t", "json"],
         vec!["-f", "json", "-t", "markdown"],
+        vec!["-f", "org+citations", "-t", "json"],
         vec!["-f", "json+not-real", "-t", "json"],
     ] {
         let result = Command::new(binary()).args(args).output().unwrap();

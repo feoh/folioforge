@@ -30,6 +30,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "mdoc",
             "mediawiki",
             "native",
+            "org",
             "pod",
             "ris",
             "t2t",
@@ -85,6 +86,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         ]
     );
     assert!(registry.reader("json").is_ok());
+    assert!(registry.reader("org").is_ok());
+    assert!(registry.writer("org").is_ok());
     assert!(registry.writer("json").is_ok());
     for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
         assert!(registry.writer(name).is_err());
@@ -125,7 +128,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("muse").is_ok());
     assert!(registry.reader("muse").is_err());
     assert!(registry.writer("org").is_ok());
-    assert!(registry.reader("org").is_err());
+    assert!(registry.reader("org").is_ok());
     assert!(registry.writer("texinfo").is_ok());
     assert!(registry.reader("texinfo").is_err());
     assert!(registry.writer("typst").is_ok());

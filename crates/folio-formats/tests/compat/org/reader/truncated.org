@@ -1,0 +1,4 @@
+* TODO Incomplete source block
+
+#+begin_src python :results output
+print(42)
