@@ -5,7 +5,7 @@ const LEGACY: &str = include_str!("compat/asciidoc/writer/asciidoc_legacy.expect
 const ALIAS: &str = include_str!("compat/asciidoc/writer/asciidoctor.expected");
 
 #[test]
-fn asciidoc_probe_records_pandoc_314_dialect_difference_and_keeps_writers_unregistered() {
+fn asciidoc_probe_records_pandoc_314_dialect_difference_for_registered_writers() {
     assert_eq!(MODERN, ALIAS);
     assert_ne!(MODERN, LEGACY);
     assert!(MODERN.contains("code++[++with++]++brackets"));
@@ -13,6 +13,7 @@ fn asciidoc_probe_records_pandoc_314_dialect_difference_and_keeps_writers_unregi
 
     let registry = FormatRegistry::builtins();
     for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
-        assert!(registry.writer(name).is_err());
+        assert!(registry.writer(name).is_ok());
+        assert!(registry.reader(name).is_err());
     }
 }

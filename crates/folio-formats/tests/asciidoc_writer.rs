@@ -260,6 +260,13 @@ const RAW_BLOCK_LEGACY: &str =
     include_str!("compat/asciidoc/writer/raw-block-asciidoc_legacy.expected");
 const RAW_BLOCK_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/raw-block-asciidoctor.expected");
+const RAW_INCLUDE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/raw-include-probe.json");
+const RAW_INCLUDE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/raw-include-asciidoc.expected");
+const RAW_INCLUDE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/raw-include-asciidoc_legacy.expected");
+const RAW_INCLUDE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/raw-include-asciidoctor.expected");
 const FIGURE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/figure-probe.json");
 const FIGURE_MODERN: &str = include_str!("compat/asciidoc/writer/figure-asciidoc.expected");
 const FIGURE_LEGACY: &str = include_str!("compat/asciidoc/writer/figure-asciidoc_legacy.expected");
@@ -620,6 +627,23 @@ fn typed_writers_match_pandoc_raw_block_passthrough_and_lossy_fallback() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         RAW_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_preserve_raw_include_directives_without_resolving_them() {
+    let document = json::decode(RAW_INCLUDE_PROBE).expect("valid raw-include fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        RAW_INCLUDE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        RAW_INCLUDE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        RAW_INCLUDE_ASCIIDOCTOR
     );
 }
 

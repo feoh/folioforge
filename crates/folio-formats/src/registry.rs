@@ -361,6 +361,38 @@ impl FormatRegistry {
         registry
             .register("rtf", &[], &[], None, Some(Box::new(crate::rtf::RtfWriter)))
             .expect("built-in format names are unique");
+        registry
+            .register(
+                "asciidoc",
+                &[],
+                &[
+                    "ascii_identifiers",
+                    "auto_identifiers",
+                    "east_asian_line_breaks",
+                    "gfm_auto_identifiers",
+                ],
+                None,
+                Some(Box::new(crate::asciidoc::AsciiDocWriter)),
+            )
+            .expect("built-in AsciiDoc writer name is unique");
+        registry
+            .register(
+                "asciidoc_legacy",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::asciidoc::AsciiDocLegacyWriter)),
+            )
+            .expect("built-in legacy AsciiDoc writer name is unique");
+        registry
+            .register(
+                "asciidoctor",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::asciidoc::AsciidoctorWriter)),
+            )
+            .expect("built-in Asciidoctor writer name is unique");
         for name in ["html", "html4", "html5"] {
             let reader: Option<Box<dyn Reader>> =
                 (name == "html").then(|| Box::new(crate::html::HtmlReader) as Box<dyn Reader>);

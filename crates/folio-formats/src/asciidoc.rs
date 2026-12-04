@@ -1,7 +1,7 @@
-//! Deliberately narrow AsciiDoc writers for independently verified safe syntax.
+//! AsciiDoc writers for independently verified safe syntax.
 //!
-//! These adapters are not registered: they reject document constructs and text
-//! outside the checked subset rather than silently emitting lossy output.
+//! The writers implement an explicitly bounded, fail-closed projection: unsafe
+//! or unsupported AST shapes return format errors rather than guessed output.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Block, Document, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType, Table,

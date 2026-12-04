@@ -548,7 +548,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if template_requested
         && !matches!(
             to.0.as_str(),
-            "plain" | "ansi" | "man" | "texinfo" | "rst" | "haddock"
+            "plain"
+                | "ansi"
+                | "man"
+                | "texinfo"
+                | "rst"
+                | "haddock"
+                | "asciidoc"
+                | "asciidoc_legacy"
+                | "asciidoctor"
         )
         && !xwiki_standalone
         && !html_standalone
