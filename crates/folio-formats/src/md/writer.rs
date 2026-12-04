@@ -65,6 +65,7 @@ impl Writer for MarkdownWriter {
                 "citations"
                     | "fenced_divs"
                     | "header_attributes"
+                    | "inline_code_attributes"
                     | "pipe_tables"
                     | "raw_html"
                     | "simple_tables"
@@ -373,18 +374,18 @@ impl Renderer {
                 let fence = ":".repeat(fence_len);
                 self.out.push_str(&fence);
                 if !attr_is_empty(attr) {
-                    if !attr.identifier.is_empty() || !attr.key_values.is_empty() {
-                        return Err(error(
-                            self.profile,
-                            "Markdown fenced-Div identifiers and key/value attributes are not implemented",
-                        ));
-                    }
-                    for class in &attr.classes {
-                        if class.is_empty() || class.chars().any(char::is_whitespace) {
-                            return Err(error(self.profile, "invalid fenced-Div class"));
+                    if attr.identifier.is_empty() && attr.key_values.is_empty() {
+                        for class in &attr.classes {
+                            if !valid_header_identifier(class) {
+                                return Err(error(self.profile, "invalid fenced-Div class"));
+                            }
+                            self.out.push(' ');
+                            self.out.push_str(class);
                         }
+                    } else {
                         self.out.push(' ');
-                        self.out.push_str(class);
+                        self.out
+                            .push_str(&markdown_inline_attributes(attr, self.profile)?);
                     }
                 }
                 self.out.push('\n');
@@ -582,7 +583,6 @@ impl Renderer {
         if !attr_is_empty(&table.attr)
             || table.caption.short.is_some()
             || !table.caption.long.is_empty()
-            || table.head.rows.len() != 1
             || !attr_is_empty(&table.head.attr)
             || !table.foot.rows.is_empty()
             || !attr_is_empty(&table.foot.attr)
@@ -591,21 +591,28 @@ impl Renderer {
             return Err(error(self.profile, "unsupported table structure"));
         }
         let body = &table.bodies[0];
-        if !attr_is_empty(&body.attr)
-            || body.row_head_columns != 0
-            || !body.intermediate_head.is_empty()
-        {
+        if !attr_is_empty(&body.attr) || body.row_head_columns != 0 {
             return Err(error(self.profile, "unsupported table body structure"));
         }
+        let (header, body_rows) = match (
+            table.head.rows.as_slice(),
+            body.intermediate_head.as_slice(),
+            body.body_rows.as_slice(),
+        ) {
+            ([header], [], rows) => (header, rows),
+            ([], [header], rows) => (header, rows),
+            ([], [], [header, rows @ ..]) => (header, rows),
+            _ => return Err(error(self.profile, "unsupported table header structure")),
+        };
         let columns = table.columns.len();
-        if columns == 0 || table.head.rows[0].cells.len() != columns {
+        if columns == 0 || header.cells.len() != columns || !attr_is_empty(&header.attr) {
             return Err(error(
                 self.profile,
                 "table header does not match its columns",
             ));
         }
-        let mut rows = vec![self.table_row(&table.head.rows[0].cells, columns, mode)?];
-        for row in &body.body_rows {
+        let mut rows = vec![self.table_row(&header.cells, columns, mode)?];
+        for row in body_rows {
             if !attr_is_empty(&row.attr) || row.cells.len() != columns {
                 return Err(error(self.profile, "table row does not match its columns"));
             }
@@ -748,12 +755,12 @@ impl Renderer {
                     self.wrapped("~~", xs)?
                 }
                 Inline::Code(attr, text) => {
-                    if !attr_is_empty(attr) {
-                        return Err(error(
-                            self.profile,
-                            "inline-code attributes are not implemented",
-                        ));
-                    }
+                    let attributes = if self.extensions.extension_enabled("inline_code_attributes")
+                    {
+                        markdown_inline_attributes(attr, self.profile)?
+                    } else {
+                        String::new()
+                    };
                     let ticks = "`".repeat(1.max(longest_run(text, '`') + 1));
                     self.out.push_str(&ticks);
                     if text.starts_with('`') || text.ends_with(' ') {
@@ -764,6 +771,7 @@ impl Renderer {
                         self.out.push(' ');
                     }
                     self.out.push_str(&ticks);
+                    self.out.push_str(&attributes);
                 }
                 Inline::Link(attr, label, target) => {
                     if !attr_is_empty(attr) {
@@ -853,6 +861,40 @@ impl Renderer {
 
 fn attr_is_empty(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
+}
+
+fn markdown_inline_attributes(attr: &Attr, profile: Profile) -> Result<String, FormatError> {
+    let mut values = Vec::new();
+    if !attr.identifier.is_empty() {
+        if !valid_header_identifier(&attr.identifier) {
+            return Err(error(profile, "unsafe inline-code ID"));
+        }
+        values.push(format!("#{}", attr.identifier));
+    }
+    for class in &attr.classes {
+        if !valid_header_identifier(class) {
+            return Err(error(profile, "unsafe inline-code class"));
+        }
+        values.push(format!(".{class}"));
+    }
+    for (key, value) in &attr.key_values {
+        if key.is_empty()
+            || !key.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':')
+            })
+            || !value.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':' | b'/')
+            })
+        {
+            return Err(error(profile, "unsafe inline-code key/value attribute"));
+        }
+        values.push(format!("{key}=\"{value}\""));
+    }
+    Ok(if values.is_empty() {
+        String::new()
+    } else {
+        format!("{{{}}}", values.join(" "))
+    })
 }
 fn valid_header_identifier(identifier: &str) -> bool {
     !identifier.is_empty()

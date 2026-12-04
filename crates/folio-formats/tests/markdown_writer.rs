@@ -18,6 +18,67 @@ fn context() -> ConversionContext {
 }
 
 #[test]
+fn attributed_inline_code_matches_each_pinned_writer_profile() {
+    let document = folio_formats::json::decode(include_bytes!(
+        "compat/md/writer/inline-code-attributes-probe.json"
+    ))
+    .expect("the attributed inline-code probe is valid");
+    for format in [
+        "markdown",
+        "markdown_strict",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_github",
+    ] {
+        let expected = include_str!(concat!(
+            "compat/md/writer/inline-code-attributes-",
+            "markdown.md"
+        ));
+        let expected = match format {
+            "markdown" => expected,
+            "markdown_strict" => {
+                include_str!("compat/md/writer/inline-code-attributes-markdown_strict.md")
+            }
+            "markdown_mmd" => {
+                include_str!("compat/md/writer/inline-code-attributes-markdown_mmd.md")
+            }
+            "markdown_phpextra" => {
+                include_str!("compat/md/writer/inline-code-attributes-markdown_phpextra.md")
+            }
+            "markdown_github" => {
+                include_str!("compat/md/writer/inline-code-attributes-markdown_github.md")
+            }
+            _ => unreachable!(),
+        };
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap_or_else(|error| panic!("{format}: {error}"));
+        assert_eq!(String::from_utf8_lossy(&output.main), expected, "{format}");
+    }
+
+    let options = FormatOptions {
+        extensions: vec![ExtensionOverride {
+            name: "inline_code_attributes".into(),
+            enabled: false,
+        }],
+        ..FormatOptions::default()
+    };
+    let mut output = BufferedOutput::default();
+    MarkdownWriter::new("markdown")
+        .unwrap()
+        .write(&document, &options, &mut context(), &mut output)
+        .unwrap();
+    assert_eq!(output.main, b"`Open edX Release Notes`\n");
+}
+
+#[test]
 fn independent_profile_probe_matches_each_pinned_fragment_snapshot() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/md/writer/profile-probe.json"))
@@ -239,6 +300,33 @@ fn markdown_writer_rejects_unimplemented_shapes_instead_of_dropping_them() {
 }
 
 #[test]
+fn fenced_div_serializes_identifier_and_key_values() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Div(
+        Attr {
+            identifier: "nav".into(),
+            classes: vec!["toctree".into()],
+            key_values: vec![("maxdepth".into(), "2".into())],
+        },
+        vec![Block::Para(vec![Inline::Str("Some child.".into())])],
+    ));
+    let mut output = BufferedOutput::default();
+    MarkdownWriter::new("markdown")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(
+        output.main,
+        b"::: {#nav .toctree maxdepth=\"2\"}\nSome child.\n:::\n"
+    );
+}
+
+#[test]
 fn fenced_divs_and_html_div_profiles_follow_the_pinned_probe() {
     let inner = Block::Div(
         folio_core::model::Attr {
@@ -441,6 +529,70 @@ fn pipe_tables_preserve_cells_and_column_alignment_for_supported_profiles() {
             "{format}"
         );
     }
+}
+
+#[test]
+fn markdown_writer_uses_first_body_row_as_header_when_table_has_no_head() {
+    let cell = |text: &str| Cell {
+        attr: Attr::empty(),
+        alignment: Alignment::Default,
+        row_span: 1,
+        column_span: 1,
+        blocks: vec![Block::Plain(vec![Inline::Str(text.into())])],
+    };
+    let row = |cells| Row {
+        attr: Attr::empty(),
+        cells,
+    };
+    let mut document = Document::empty();
+    document.blocks.push(Block::Table(Box::new(Table {
+        attr: Attr::empty(),
+        caption: Caption {
+            short: None,
+            long: Vec::new(),
+        },
+        columns: vec![
+            ColumnSpec {
+                alignment: Alignment::Default,
+                width: None,
+            },
+            ColumnSpec {
+                alignment: Alignment::Default,
+                width: None,
+            },
+        ],
+        head: TableHead {
+            attr: Attr::empty(),
+            rows: Vec::new(),
+        },
+        bodies: vec![TableBody {
+            attr: Attr::empty(),
+            row_head_columns: 0,
+            intermediate_head: Vec::new(),
+            body_rows: vec![
+                row(vec![cell("Review Date"), cell("Release")]),
+                row(vec![cell("2025-07-30"), cell("Verawood")]),
+            ],
+        }],
+        foot: TableFoot {
+            attr: Attr::empty(),
+            rows: Vec::new(),
+        },
+    })));
+    let mut output = BufferedOutput::default();
+    MarkdownWriter::new("markdown")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(
+        output.main,
+        b"Review Date    Release\n------------- ----------\n2025-07-30     Verawood\n"
+    );
 }
 
 #[test]

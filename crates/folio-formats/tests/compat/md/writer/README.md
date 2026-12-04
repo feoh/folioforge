@@ -1,6 +1,6 @@
 # Pandoc Markdown writer profile probe
 
-`profile-probe.md` is an independently authored deployment checklist, not copied from an external publication. `field-guide.md` is an independently authored ordinary operations guide, likewise written for this compatibility suite rather than copied from a publication. Each companion JSON file is the direct Pandoc JSON AST; the `field-guide-*.md` and `profile-probe-*.md` files are direct outputs from Pandoc 3.14 for their named writers with `--wrap=none`.
+`inline-code-attributes-probe.json` isolates a reStructuredText interpreted-text role represented as attributed Pandoc `Code`; its five expected files are direct Pandoc 3.14 outputs and verify that only the standard `markdown` profile emits inline-code attributes by default. It is shaped by the `:ref:` role used in the user-supplied Verawood release-note document, without copying the document. `profile-probe.md` is an independently authored deployment checklist, not copied from an external publication. `field-guide.md` is an independently authored ordinary operations guide, likewise written for this compatibility suite rather than copied from a publication. Each companion JSON file is the direct Pandoc JSON AST; the `field-guide-*.md` and `profile-probe-*.md` files are direct outputs from Pandoc 3.14 for their named writers with `--wrap=none`.
 
 Reference executable: official Linux amd64 Pandoc 3.14, archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`. Commands used:
 
