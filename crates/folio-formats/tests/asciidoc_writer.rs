@@ -808,7 +808,7 @@ fn typed_writers_match_sidebar_and_multiblock_div_projections() {
 }
 
 #[test]
-fn typed_writers_match_generic_div_fallback_and_reject_unsupported_contents() {
+fn typed_writers_match_generic_div_fallback_and_render_supported_child_blocks() {
     let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
     let Block::Div(attr, _) = &mut document.blocks[0] else {
         panic!("fixture contains a div")
@@ -842,7 +842,10 @@ fn typed_writers_match_generic_div_fallback_and_reject_unsupported_contents() {
         panic!("fixture contains a div")
     };
     *blocks = vec![Block::HorizontalRule];
-    assert!(render(&AsciiDocWriter, &document).is_err());
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        "[NOTE]\n====\n'''''\n====\n"
+    );
 }
 
 #[test]
@@ -1765,9 +1768,14 @@ fn typed_writers_reject_unrepresentable_table_column_widths() {
         table.columns[0].width = Some(0.255);
         table.columns[1].width = Some(0.745);
     }
-    assert!(render(&AsciiDocWriter, &document).is_err());
-    assert!(render(&AsciiDocLegacyWriter, &document).is_err());
-    assert!(render(&AsciidoctorWriter, &document).is_err());
+    for writer in [
+        &AsciiDocWriter as &dyn Writer,
+        &AsciiDocLegacyWriter,
+        &AsciidoctorWriter,
+    ] {
+        let output = render(writer, &document).unwrap();
+        assert!(output.contains("cols=\"26%,75%\""));
+    }
 }
 
 #[test]

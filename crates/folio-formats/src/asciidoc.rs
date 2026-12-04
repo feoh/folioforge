@@ -67,6 +67,18 @@ fn write_document(
     sink: &mut dyn ArtifactSink,
 ) -> Result<(), FormatError> {
     let auto_identifiers = validate_writer_extensions(format, dialect, options)?;
+    let mut normalized_document = document.clone();
+    let mut replacements = Vec::new();
+    let mut identifiers = Vec::new();
+    collect_safe_heading_ids(&normalized_document.blocks, &mut identifiers);
+    normalize_heading_ids(
+        &mut normalized_document.blocks,
+        &mut replacements,
+        &mut identifiers,
+        format,
+    )?;
+    rewrite_anchor_links(&mut normalized_document.blocks, &replacements);
+    let document = &normalized_document;
     let mut output = String::new();
     let mut has_block = false;
     let mut previous_was_raw = false;
@@ -231,7 +243,7 @@ fn write_figure(
     let image = match content {
         [Block::Plain(inlines)] | [Block::Para(inlines)] => match inlines.as_slice() {
             [Inline::Image(image_attr, _alt, target)]
-                if attr_is_empty(image_attr)
+                if (attr_is_empty(image_attr) || image_alignment_is_ignored(image_attr))
                     && target.title.is_empty()
                     && safe_image_target(&target.url) =>
             {
@@ -396,6 +408,228 @@ fn validate_writer_extensions(
     Ok(auto_identifiers)
 }
 
+fn collect_safe_heading_ids(blocks: &[Block], identifiers: &mut Vec<String>) {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, _) if safe_identifier(&attr.identifier) => {
+                identifiers.push(attr.identifier.clone());
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                collect_safe_heading_ids(children, identifiers);
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    collect_safe_heading_ids(item, identifiers);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        collect_safe_heading_ids(definition, identifiers);
+                    }
+                }
+            }
+            Block::Table(table) => {
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(table.bodies.iter().flat_map(|body| {
+                        body.intermediate_head.iter().chain(body.body_rows.iter())
+                    }))
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        collect_safe_heading_ids(&cell.blocks, identifiers);
+                    }
+                }
+            }
+            Block::Figure(_, caption, children) => {
+                collect_safe_heading_ids(&caption.long, identifiers);
+                collect_safe_heading_ids(children, identifiers);
+            }
+            Block::Plain(_)
+            | Block::Para(_)
+            | Block::LineBlock(_)
+            | Block::CodeBlock(_, _)
+            | Block::RawBlock(_, _)
+            | Block::HorizontalRule
+            | Block::Header(_, _, _) => {}
+        }
+    }
+}
+
+fn normalize_heading_ids(
+    blocks: &mut [Block],
+    replacements: &mut Vec<(String, String)>,
+    identifiers: &mut Vec<String>,
+    format: &str,
+) -> Result<(), FormatError> {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, _) => {
+                if !attr.identifier.is_empty() && !safe_identifier(&attr.identifier) {
+                    let original = attr.identifier.clone();
+                    let base = slug_identifier(&original);
+                    if base.is_empty() {
+                        return Err(unsupported(
+                            format,
+                            "header ID cannot be mapped to a safe AsciiDoc ID",
+                        ));
+                    }
+                    let mut candidate = base.clone();
+                    let mut suffix = 2;
+                    while identifiers.iter().any(|used| used == &candidate) {
+                        candidate = format!("{base}-{suffix}");
+                        suffix += 1;
+                    }
+                    identifiers.push(candidate.clone());
+                    replacements.push((original, candidate.clone()));
+                    attr.identifier = candidate;
+                } else if !attr.identifier.is_empty() {
+                    identifiers.push(attr.identifier.clone());
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                normalize_heading_ids(children, replacements, identifiers, format)?;
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    normalize_heading_ids(item, replacements, identifiers, format)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        normalize_heading_ids(definition, replacements, identifiers, format)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        normalize_heading_ids(&mut cell.blocks, replacements, identifiers, format)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, children) => {
+                normalize_heading_ids(&mut caption.long, replacements, identifiers, format)?;
+                normalize_heading_ids(children, replacements, identifiers, format)?;
+            }
+            Block::Plain(_)
+            | Block::Para(_)
+            | Block::LineBlock(_)
+            | Block::CodeBlock(_, _)
+            | Block::RawBlock(_, _)
+            | Block::HorizontalRule => {}
+        }
+    }
+    Ok(())
+}
+
+fn slug_identifier(value: &str) -> String {
+    let mut slug = String::new();
+    for ch in value.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    while slug.ends_with('-') {
+        slug.pop();
+    }
+    slug
+}
+
+fn rewrite_anchor_links(blocks: &mut [Block], replacements: &[(String, String)]) {
+    fn inline(inlines: &mut [Inline], replacements: &[(String, String)]) {
+        for item in inlines {
+            match item {
+                Inline::Link(_, children, target) => {
+                    if let Some(id) = target.url.strip_prefix('#')
+                        && let Some((_, replacement)) =
+                            replacements.iter().find(|(old, _)| old == id)
+                    {
+                        target.url = format!("#{replacement}");
+                    }
+                    inline(children, replacements);
+                }
+                Inline::Emph(children)
+                | Inline::Underline(children)
+                | Inline::Strong(children)
+                | Inline::Strikeout(children)
+                | Inline::Superscript(children)
+                | Inline::Subscript(children)
+                | Inline::SmallCaps(children)
+                | Inline::Quoted(_, children)
+                | Inline::Cite(_, children)
+                | Inline::Image(_, children, _)
+                | Inline::Span(_, children) => inline(children, replacements),
+                Inline::Note(children) => rewrite_anchor_links(children, replacements),
+                _ => {}
+            }
+        }
+    }
+    for block in blocks {
+        match block {
+            Block::Plain(xs) | Block::Para(xs) | Block::Header(_, _, xs) => {
+                inline(xs, replacements)
+            }
+            Block::LineBlock(lines) => lines.iter_mut().for_each(|line| inline(line, replacements)),
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                rewrite_anchor_links(children, replacements)
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                items
+                    .iter_mut()
+                    .for_each(|item| rewrite_anchor_links(item, replacements));
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    inline(term, replacements);
+                    definitions
+                        .iter_mut()
+                        .for_each(|definition| rewrite_anchor_links(definition, replacements));
+                }
+            }
+            Block::Table(table) => {
+                rewrite_anchor_links(&mut table.caption.long, replacements);
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        rewrite_anchor_links(&mut cell.blocks, replacements);
+                    }
+                }
+            }
+            Block::Figure(_, caption, children) => {
+                rewrite_anchor_links(&mut caption.long, replacements);
+                rewrite_anchor_links(children, replacements);
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+}
+
 fn generated_heading_identifier(inlines: &[Inline]) -> Option<String> {
     let [Inline::Str(text)] = inlines else {
         return None;
@@ -447,6 +681,29 @@ fn write_block_quote(
     Ok(())
 }
 
+fn render_fragment(
+    format: &str,
+    dialect: Dialect,
+    blocks: &[Block],
+    wrap: crate::writer::WrapMode,
+    columns: usize,
+) -> Result<String, FormatError> {
+    let document = Document {
+        blocks: blocks.to_vec(),
+        ..Document::empty()
+    };
+    let options = FormatOptions {
+        wrap,
+        columns,
+        ..FormatOptions::default()
+    };
+    let mut output = crate::registry::BufferedOutput::default();
+    write_document(format, dialect, &document, &options, &mut output)?;
+    String::from_utf8(output.main).map_err(|error| {
+        FormatError::new(format, format!("writer produced invalid UTF-8: {error}"))
+    })
+}
+
 fn write_admonition_div(
     format: &str,
     dialect: Dialect,
@@ -468,16 +725,8 @@ fn write_admonition_div(
         [class] if class == "sidebar" => Some(("SIDEBAR", "****")),
         _ => None,
     };
-    let paragraphs = blocks
-        .iter()
-        .map(|block| match block {
-            Block::Plain(inlines) | Block::Para(inlines) => Ok(inlines.as_slice()),
-            _ => Err(unsupported(
-                format,
-                "div contents must be plain paragraphs in the supported projection",
-            )),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let body = render_fragment(format, dialect, blocks, wrap, columns)?;
+    let body = body.trim_end_matches('\n');
     if !attr.identifier.is_empty() {
         output.push_str("[[");
         output.push_str(&attr.identifier);
@@ -490,12 +739,7 @@ fn write_admonition_div(
         output.push_str(delimiter);
         output.push('\n');
     }
-    for (index, inlines) in paragraphs.iter().enumerate() {
-        if index > 0 {
-            output.push_str("\n\n");
-        }
-        write_paragraph_inlines(format, dialect, inlines, wrap, columns, 0, output)?;
-    }
+    output.push_str(body);
     if let Some((_, delimiter)) = role {
         output.push('\n');
         output.push_str(delimiter);
@@ -614,10 +858,9 @@ fn write_list(
         output.push_str(&marker);
         output.push(' ');
         let (Block::Plain(inlines) | Block::Para(inlines)) = first else {
-            return Err(unsupported(
-                format,
-                "list items must start with one plain paragraph",
-            ));
+            output.push_str("+\n");
+            output.push_str(render_fragment(format, dialect, item, wrap, 0)?.trim_end());
+            continue;
         };
         write_paragraph_inlines(
             format,
@@ -681,11 +924,13 @@ fn write_list(
                         output,
                     )?;
                 }
-                _ => {
-                    return Err(unsupported(
-                        format,
-                        "list items may contain only plain paragraphs, code blocks, and nested lists",
-                    ));
+                block => {
+                    output.push_str("\n+\n");
+                    output.push_str(
+                        render_fragment(format, dialect, std::slice::from_ref(block), wrap, 0)?
+                            .trim_end(),
+                    );
+                    previous_block_was_paragraph = false;
                 }
             }
         }
@@ -699,10 +944,19 @@ fn write_table(
     table: &Table,
     output: &mut String,
 ) -> Result<(), FormatError> {
+    let inferred_header = table.head.rows.is_empty();
+    let inferred_header_row = inferred_header
+        .then(|| table.bodies.first().and_then(|body| body.body_rows.first()))
+        .flatten();
+    let header_rows = if table.head.rows.is_empty() {
+        inferred_header_row.map_or(&[][..], std::slice::from_ref)
+    } else {
+        &table.head.rows
+    };
     let supported = !table.columns.is_empty()
         && supported_column_widths(&table.columns)
         && (table.caption.long.is_empty() || simple_table_caption(&table.caption.long).is_some())
-        && !table.head.rows.is_empty()
+        && !header_rows.is_empty()
         && !table.bodies.is_empty();
     if !supported {
         return Err(unsupported(
@@ -710,10 +964,20 @@ fn write_table(
             "tables require whole-percent relative widths totaling at most 100%, a simple single-paragraph caption, header rows, and simple bodies",
         ));
     }
-    if !simple_table_rows(table.head.rows.iter(), table.columns.len())
-        || !table.bodies.iter().all(|body| {
+    if !simple_table_rows(header_rows.iter(), table.columns.len())
+        || !table.bodies.iter().enumerate().all(|(body_index, body)| {
             simple_table_rows(
-                body.intermediate_head.iter().chain(&body.body_rows),
+                body.intermediate_head
+                    .iter()
+                    .chain(
+                        body.body_rows
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(row_index, row)| {
+                                (!(inferred_header && body_index == 0 && row_index == 0))
+                                    .then_some(row)
+                            }),
+                    ),
                 table.columns.len(),
             )
         })
@@ -763,16 +1027,19 @@ fn write_table(
         output.push_str(",footer");
     }
     output.push_str("\",]\n|===\n");
-    for row in &table.head.rows {
+    for row in header_rows {
         write_table_row(format, dialect, &row.cells, output)?;
         output.push('\n');
     }
-    for body in &table.bodies {
+    for (body_index, body) in table.bodies.iter().enumerate() {
         for row in &body.intermediate_head {
             write_table_row(format, dialect, &row.cells, output)?;
             output.push('\n');
         }
-        for row in &body.body_rows {
+        for (row_index, row) in body.body_rows.iter().enumerate() {
+            if inferred_header && body_index == 0 && row_index == 0 {
+                continue;
+            }
             write_table_row(format, dialect, &row.cells, output)?;
             output.push('\n');
         }
@@ -803,22 +1070,28 @@ fn simple_table_caption(blocks: &[Block]) -> Option<&[Inline]> {
 fn supported_column_widths(columns: &[folio_core::model::ColumnSpec]) -> bool {
     let has_widths = columns.iter().any(|column| column.width.is_some());
     let total_width: f64 = columns.iter().filter_map(|column| column.width).sum();
-    !has_widths
-        || (total_width.is_finite()
-            && total_width > 0.0
-            && total_width <= 1.0
-            && is_whole_percent(total_width * 100.0)
-            && columns.iter().all(|column| {
-                column.width.is_none_or(|width| {
-                    width.is_finite()
-                        && width > 0.0
-                        && is_whole_percent(width / total_width * 100.0)
-                })
-            }))
-}
-
-fn is_whole_percent(value: f64) -> bool {
-    value.is_finite() && (value - value.round()).abs() < 1e-9
+    if !has_widths {
+        return true;
+    }
+    if !total_width.is_finite() || total_width <= 0.0 || total_width > 1.0 {
+        return false;
+    }
+    let percentages = columns
+        .iter()
+        .filter_map(|column| column.width)
+        .map(|width| {
+            if !width.is_finite() || width <= 0.0 {
+                return None;
+            }
+            let percentage = (width / total_width * 100.0).round();
+            (percentage >= 1.0).then_some(percentage as usize)
+        })
+        .collect::<Option<Vec<_>>>();
+    let Some(percentages) = percentages else {
+        return false;
+    };
+    columns.iter().any(|column| column.width.is_none())
+        || (99..=101).contains(&percentages.iter().sum::<usize>())
 }
 
 fn format_percent(value: f64) -> String {
@@ -1225,7 +1498,7 @@ fn write_inlines_with_table_context(
                 }
             }
             Inline::Image(attr, alt, target)
-                if attr_is_empty(attr)
+                if (attr_is_empty(attr) || image_alignment_is_ignored(attr))
                     && target.title.is_empty()
                     && safe_image_target(&target.url)
                     && !alt.is_empty() =>
@@ -1253,9 +1526,10 @@ fn write_inlines_with_table_context(
                 output.push(']');
             }
             Inline::Code(_, text) if code_is_safe(text) => {
-                output.push('`');
+                let delimiter = "`".repeat(longest_backtick_run(text) + 1);
+                output.push_str(&delimiter);
                 for ch in text.chars() {
-                    if matches!(ch, '[' | ']') {
+                    if matches!(ch, '[' | ']' | '<' | '>') {
                         if matches!(dialect, Dialect::Modern) {
                             output.push_str("++");
                         }
@@ -1267,7 +1541,7 @@ fn write_inlines_with_table_context(
                         output.push(ch);
                     }
                 }
-                output.push('`');
+                output.push_str(&delimiter);
             }
             _ => {
                 return Err(unsupported(
@@ -1324,7 +1598,7 @@ fn write_safe_text_with_table_context(
 fn write_literal_character(character: char, output: &mut String) {
     if matches!(
         character,
-        '[' | ']' | '*' | '_' | '\\' | '#' | '{' | '<' | '>' | '|'
+        '[' | ']' | '*' | '_' | '\\' | '#' | '{' | '<' | '>' | '|' | '`'
     ) {
         output.push_str("++");
         output.push(character);
@@ -1364,6 +1638,7 @@ fn safe_text_character(ch: char) -> bool {
                 | '%'
                 | '"'
                 | '\''
+                | '`'
                 | '('
                 | ')'
                 | '{'
@@ -1380,15 +1655,17 @@ fn safe_link_target(url: &str) -> bool {
 }
 
 fn safe_image_target(url: &str) -> bool {
-    safe_https_url(url)
-        || (!url.is_empty()
-            && !url.starts_with('/')
-            && url
+    safe_https_url(url) || {
+        let path = url.strip_prefix('/').unwrap_or(url);
+        !path.is_empty()
+            && !url.starts_with("//")
+            && path
                 .split('/')
                 .all(|part| !part.is_empty() && part != "." && part != "..")
             && url
                 .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '.' | '-' | '_' | '~')))
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '.' | '-' | '_' | '~'))
+    }
 }
 
 fn safe_https_url(url: &str) -> bool {
@@ -1494,13 +1771,31 @@ fn safe_identifier(value: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
 }
 
+fn image_alignment_is_ignored(attr: &folio_core::model::Attr) -> bool {
+    attr.identifier.is_empty()
+        && attr.key_values.is_empty()
+        && attr.classes.as_slice() == ["align-center"]
+}
+
+fn longest_backtick_run(text: &str) -> usize {
+    let mut longest = 0;
+    let mut current = 0;
+    for character in text.chars() {
+        if character == '`' {
+            current += 1;
+            longest = longest.max(current);
+        } else {
+            current = 0;
+        }
+    }
+    longest
+}
+
 fn code_is_safe(text: &str) -> bool {
     !text.is_empty()
-        && !text.contains('`')
-        && !text.contains('\n')
         && text
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '.' | ',' | '[' | ']'))
+            .all(|character| matches!(character, '\n' | '`') || safe_text_character(character))
 }
 
 fn unsupported(format: &str, reason: &str) -> FormatError {

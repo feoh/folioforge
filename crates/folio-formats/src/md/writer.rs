@@ -348,6 +348,38 @@ impl Renderer {
                 Block::BulletList(items) => self.list(items, None, depth)?,
                 Block::OrderedList(attrs, items) => self.list(items, Some(*attrs), depth)?,
                 Block::Table(table) => self.pipe_table(table, depth)?,
+                Block::Figure(attr, caption, content) => {
+                    if !attr_is_empty(attr) {
+                        return Err(error(self.profile, "figure attributes are not implemented"));
+                    }
+                    let mut nested = Renderer {
+                        profile: self.profile,
+                        extensions: self.extensions.clone(),
+                        out: String::new(),
+                        notes: Rc::clone(&self.notes),
+                    };
+                    nested.blocks(content, depth + 1)?;
+                    let rendered_content = nested.out.trim_end();
+                    self.out.push_str(rendered_content);
+                    if !caption.long.is_empty() {
+                        let mut caption_renderer = Renderer {
+                            profile: self.profile,
+                            extensions: self.extensions.clone(),
+                            out: String::new(),
+                            notes: Rc::clone(&self.notes),
+                        };
+                        caption_renderer.blocks(&caption.long, depth + 1)?;
+                        if !rendered_content.is_empty() && !caption_renderer.out.is_empty() {
+                            self.out.push_str("\n\n");
+                        }
+                        self.out.push_str(caption_renderer.out.trim_end());
+                    } else if let Some(short) = &caption.short {
+                        if !rendered_content.is_empty() && !short.is_empty() {
+                            self.out.push_str("\n\n");
+                        }
+                        self.inlines(short)?;
+                    }
+                }
                 _ => {
                     return Err(error(
                         self.profile,
@@ -751,6 +783,10 @@ impl Renderer {
                 Inline::LineBreak => self.out.push_str("  \n"),
                 Inline::Emph(xs) => self.wrapped("*", xs)?,
                 Inline::Strong(xs) => self.wrapped("**", xs)?,
+                Inline::Span(attr, children) if attr_is_empty(attr) => self.inlines(children)?,
+                Inline::Span(_, _) => {
+                    return Err(error(self.profile, "span attributes are not implemented"));
+                }
                 Inline::Strikeout(xs) if self.extensions.extension_enabled("strikeout") => {
                     self.wrapped("~~", xs)?
                 }
@@ -820,7 +856,10 @@ impl Renderer {
                     }
                 }
                 Inline::Image(attr, label, target) => {
-                    if !attr_is_empty(attr) {
+                    let pandoc_ignored_alignment = attr.identifier.is_empty()
+                        && attr.key_values.is_empty()
+                        && attr.classes.as_slice() == ["align-center"];
+                    if !attr_is_empty(attr) && !pandoc_ignored_alignment {
                         return Err(error(self.profile, "image attributes are not implemented"));
                     }
                     self.out.push_str("![");

@@ -29,6 +29,10 @@ const MARKDOWN_HTML_SOURCE_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/markdown-html-roundtrip.md"
 );
+const RST_EXPANSION_SOURCE_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../folio-formats/tests/compat/rst/reader/expansion/index.rst"
+);
 
 fn binary() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_folioforge"))
@@ -74,6 +78,30 @@ fn stdin_and_stdout_default_to_markdown_and_html() {
         );
         assert!(explicit.status.success());
         assert_eq!(implicit.stdout, explicit.stdout);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn cli_grants_the_input_directory_for_bounded_rst_expansion() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (target, expected) in [
+        ("markdown", "# Nested Chapter"),
+        ("asciidoc", "== Nested Chapter"),
+    ] {
+        let output = isolated_command(&home)
+            .args(["-f", "rst", "-t", target, RST_EXPANSION_SOURCE_PATH])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let output = String::from_utf8(output.stdout).unwrap();
+        assert!(output.contains(expected), "{output}");
+        assert!(output.contains("Content from the included source file."));
     }
     fs::remove_dir_all(home).unwrap();
 }

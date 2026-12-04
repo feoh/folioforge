@@ -29,4 +29,6 @@ Variants: `NAME.standalone.expected.json` adds `--standalone`; `east-asian-on.ex
 | `targets.rst` (standalone) | `--standalone` with one top-level section | the title is promoted to metadata and the remaining sections move up a level |
 | `ordinary.rst` (standalone) | a realistic README: title and subtitle, docinfo fields (`Author` with two names), `contents`, notes, a literal block, code blocks, a simple table, an enumerated list containing a code block, an option list, a nested section, a substitution, footnote, anonymous and section references, a bare email | complete AST match: title/subtitle/author list/version/date/license metadata, option lists as definition lists with `Code` terms |
 
+The independently authored `expansion/` fixture is not a Pandoc AST snapshot: it exercises bounded local includes, nested toctrees, and native Markdown/AsciiDoc conversion, including the intentional toctree expansion difference documented in `docs/rst-reader.md`.
+
 Known gaps beyond these probes are listed in `docs/rst-reader.md`.

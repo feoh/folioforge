@@ -18,6 +18,45 @@ fn context() -> ConversionContext {
 }
 
 #[test]
+fn simple_figures_render_image_content_and_caption_as_markdown_blocks() {
+    let document = Document {
+        blocks: vec![Block::Figure(
+            Attr::empty(),
+            Caption {
+                short: None,
+                long: vec![Block::Plain(vec![Inline::Str("A caption".into())])],
+            },
+            vec![Block::Plain(vec![Inline::Image(
+                Attr {
+                    classes: vec!["align-center".into()],
+                    ..Attr::empty()
+                },
+                vec![Inline::Str("Alt text".into())],
+                folio_core::model::Target {
+                    url: "images/example.png".into(),
+                    title: String::new(),
+                },
+            )])],
+        )],
+        ..Document::empty()
+    };
+    let mut output = BufferedOutput::default();
+    MarkdownWriter::new("markdown")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(
+        output.main,
+        b"![Alt text](images/example.png)\n\nA caption\n"
+    );
+}
+
+#[test]
 fn attributed_inline_code_matches_each_pinned_writer_profile() {
     let document = folio_formats::json::decode(include_bytes!(
         "compat/md/writer/inline-code-attributes-probe.json"

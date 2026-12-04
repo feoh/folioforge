@@ -158,6 +158,37 @@ fn explicit_roots_deny_absolute_paths_and_symlink_escapes() {
 }
 
 #[test]
+fn source_files_resolve_only_under_granted_roots_and_share_byte_quotas() {
+    let allowed = TempTree::new();
+    let outside = TempTree::new();
+    fs::write(allowed.path().join("included.rst"), b"included text").unwrap();
+    fs::write(outside.path().join("secret.rst"), b"secret").unwrap();
+    let mut ctx = context(allowed.path(), quotas());
+    let (path, bytes) = ctx
+        .read_source_file(allowed.path(), Path::new("included.rst"))
+        .unwrap();
+    assert_eq!(path, allowed.path().join("included.rst"));
+    assert_eq!(bytes, b"included text");
+    assert_eq!(
+        ctx.read_source_file(allowed.path(), &outside.path().join("secret.rst"))
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceDenied
+    );
+
+    let mut limits = quotas();
+    limits.max_total_bytes = 10;
+    let mut limited = context(allowed.path(), limits);
+    assert_eq!(
+        limited
+            .read_source_file(allowed.path(), Path::new("included.rst"))
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
+}
+
+#[test]
 fn context_limits_are_applied_to_document_node_and_depth_validation() {
     let tree = TempTree::new();
     let document = Document {

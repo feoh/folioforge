@@ -11,6 +11,7 @@
 //! `docs/rst-reader.md`.
 mod blocks;
 mod directives;
+mod expand;
 mod inlines;
 mod resolve;
 mod tables;
@@ -48,7 +49,7 @@ impl Reader for RstReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let mut identifiers = IdentifierOptions {
             auto: true,
@@ -84,6 +85,7 @@ impl Reader for RstReader {
             FormatError::new("rst", format!("input is not valid UTF-8: {error}"))
         })?;
         let text = normalize(text);
+        let text = expand::expand(&text, context)?;
         let mut state = State::new(identifiers);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);

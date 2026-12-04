@@ -593,9 +593,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     writer_adapter_options.template = pass_options.template;
 
     let input_bytes = read_input(cli.input.as_deref())?;
+    let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
-        input_base: input_base(cli.input.as_deref())?,
-        allowed_roots: Vec::new(),
+        input_base: input_base.clone(),
+        // The source's directory is the default capability root for local
+        // resources and bounded source expansion.
+        allowed_roots: vec![input_base],
         search_paths: Vec::new(),
         quotas: Default::default(),
         source: cli

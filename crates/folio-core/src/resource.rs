@@ -81,6 +81,8 @@ pub struct ConversionContext {
     validation_limits: ValidationLimits,
     started: Instant,
     total_bytes: u64,
+    source_bytes: u64,
+    source_files: usize,
     cache: HashMap<PathBuf, MediaAsset>,
     assets: HashMap<ContentDigest, MediaAsset>,
 }
@@ -110,6 +112,8 @@ impl ConversionContext {
             },
             started: Instant::now(),
             total_bytes: 0,
+            source_bytes: 0,
+            source_files: 0,
             cache: HashMap::new(),
             assets: HashMap::new(),
         })
@@ -118,6 +122,20 @@ impl ConversionContext {
     /// Identity of the converted input (commonly its path as given), if any.
     pub fn source(&self) -> Option<&str> {
         self.source.as_deref()
+    }
+    /// Directory used as the base for relative resources in the input.
+    pub fn input_base(&self) -> &Path {
+        &self.input_base
+    }
+    /// Canonical input file, when `source` names an existing local file.
+    pub fn source_path(&self) -> Option<PathBuf> {
+        let source = Path::new(self.source.as_deref()?);
+        let candidate = if source.is_absolute() {
+            source.to_owned()
+        } else {
+            std::env::current_dir().ok()?.join(source)
+        };
+        std::fs::canonicalize(candidate).ok()
     }
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
@@ -130,6 +148,122 @@ impl ConversionContext {
     }
     pub fn validate_document(&self, document: &Document) -> Vec<Diagnostic> {
         document.validate(&self.validation_limits)
+    }
+
+    /// Read a source file beneath an explicitly granted root without adding it
+    /// to the document's media bundle. `base` is the directory of the source
+    /// that named `requested`; relative paths are resolved there first.
+    pub fn read_source_file(
+        &mut self,
+        base: &Path,
+        requested: &Path,
+    ) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
+        self.check_time()?;
+        let mut candidates = Vec::new();
+        if requested.is_absolute() {
+            candidates.push(requested.to_owned());
+        } else {
+            candidates.push(base.join(requested));
+            candidates.extend(self.search_paths.iter().map(|root| root.join(requested)));
+        }
+        let mut last_error = None;
+        let mut denied = false;
+        for candidate in candidates {
+            let canonical = match std::fs::canonicalize(&candidate) {
+                Ok(path) => path,
+                Err(error) if is_symlink_cycle(&error) => {
+                    return Err(diag(
+                        DiagnosticCode::ResourceCycle,
+                        "source path contains a symlink cycle",
+                        self.source.as_deref(),
+                        Some(error.to_string()),
+                    ));
+                }
+                Err(error) => {
+                    last_error = Some(error.to_string());
+                    continue;
+                }
+            };
+            if !self
+                .allowed_roots
+                .iter()
+                .any(|root| canonical.starts_with(root))
+            {
+                denied = true;
+                continue;
+            }
+            if !canonical.is_file() {
+                last_error = Some("source target is not a regular file".to_owned());
+                continue;
+            }
+            let limit = self.quotas.max_resource_bytes;
+            let file = File::open(&canonical).map_err(|error| {
+                diag(
+                    DiagnosticCode::ResourceDenied,
+                    "source file could not be opened",
+                    self.source.as_deref(),
+                    Some(error.to_string()),
+                )
+            })?;
+            let mut bytes = Vec::new();
+            file.take(limit.saturating_add(1))
+                .read_to_end(&mut bytes)
+                .map_err(|error| {
+                    diag(
+                        DiagnosticCode::ResourceDenied,
+                        "source file read failed",
+                        self.source.as_deref(),
+                        Some(error.to_string()),
+                    )
+                })?;
+            if bytes.len() as u64 > limit {
+                return Err(diag(
+                    DiagnosticCode::ResourceLimitExceeded,
+                    "source file byte limit exceeded",
+                    self.source.as_deref(),
+                    None,
+                ));
+            }
+            let next = self
+                .source_bytes
+                .checked_add(bytes.len() as u64)
+                .ok_or_else(|| {
+                    diag(
+                        DiagnosticCode::ResourceLimitExceeded,
+                        "total source byte size overflow",
+                        self.source.as_deref(),
+                        None,
+                    )
+                })?;
+            if next > self.quotas.max_total_bytes || self.source_files >= self.quotas.max_resources
+            {
+                return Err(diag(
+                    DiagnosticCode::ResourceLimitExceeded,
+                    "source expansion quota exceeded",
+                    self.source.as_deref(),
+                    None,
+                ));
+            }
+            self.check_time()?;
+            self.source_bytes = next;
+            self.source_files += 1;
+            return Ok((canonical, bytes));
+        }
+        if denied {
+            Err(diag(
+                DiagnosticCode::ResourceDenied,
+                "source resolves outside explicitly allowed roots",
+                self.source.as_deref(),
+                last_error,
+            ))
+        } else {
+            Err(diag(
+                DiagnosticCode::ResourceNotFound,
+                "source file was not found",
+                self.source.as_deref(),
+                last_error,
+            ))
+        }
     }
 
     /// Register bytes extracted from an archive/package through the same quotas,

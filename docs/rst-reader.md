@@ -10,8 +10,17 @@
 - `reader/directives.rs`: directive argument/option/body parsing, the supported directives and substitution definitions.
 - `reader/tables.rs`: grid tables (row and column spans via corner scanning) and simple tables.
 - `reader/resolve.rs`: placeholder resolution.
+- `reader/expand.rs`: bounded native expansion of RST `include` and Sphinx `toctree` source files before parsing.
 
 Like the reference, the reader resolves references after the whole document has been read. Hyperlink references, substitution references and footnote references are first read as placeholder links (`##REF##name`, `##SUBST##|name|`, `##NOTE##label`). Targets, substitution definitions and footnotes may be defined anywhere, including inside indented bodies. References and substitutions are then resolved bottom-up over the document and the citation list. Footnote placeholders are replaced last, so placeholders inside footnote bodies stay visible, as they do in Pandoc 3.14. Images stay references; nothing is fetched, so documents carry no embedded media.
+
+## Source includes and Sphinx toctrees
+
+Before parsing, the reader expands local `.. include::` and `.. toctree::` directives. Paths are resolved relative to the containing source file, canonicalized, and read through the conversion's `ConversionContext`; the default CLI grant is the input file's directory. Symlink escapes and paths outside explicitly allowed roots fail. Expansion has cycle detection, a depth limit of 32, a 64 MiB expanded-source ceiling, and the shared per-resource, aggregate-byte, resource-count, and elapsed-time quotas.
+
+Includes support UTF-8, `:start-line:`, `:end-line:`, `:start-after:`, `:end-before:`, `:tab-width:`, `:literal:`, and `:code:` with a checked language name. Unknown options, malformed selectors, missing files, invalid UTF-8, unsupported encodings, denied paths, cycles, and quota violations fail with diagnostics; they are never silently omitted. Toctrees support explicit local targets, optional visible titles, `.rst` suffix inference, and directory `index.rst` targets. Nested toctrees are expanded recursively in listed order. Navigation-only options such as `:caption:`, `:hidden:`, `:titlesonly:`, `:numbered:`, and `:maxdepth:` do not create navigation nodes or limit page expansion. `:glob:`, `self`, external targets, and empty/malformed trees are rejected explicitly.
+
+This is source expansion, not Sphinx execution: no configuration, extensions, autodoc, roles from Sphinx, builders, inventory resolution, or generated navigation is run. It deliberately makes file reads explicit and sandboxed, enforces resource quotas, expands nested toctrees as a document sequence, and errors on unsupported toctree features. A direct Pandoc 3.14 RST conversion of the portable fixture emits only the root page, while Folioforge expands its nested pages; this is an intentional acceptance-driven difference, not a claim of general Sphinx or Pandoc parity. Pandoc 3.14 remains the external compatibility oracle for supported formats and documented probes. The real Open edX Verawood source tree has been converted end to end to Markdown and AsciiDoc; a smaller independent portable fixture covers nested trees and includes in `tests/compat/rst/reader/expansion/`.
 
 ## Extensions
 
@@ -43,7 +52,7 @@ The extension cases run with `compat reader rst+east_asian_line_breaks`, `rst-au
 ## Known limitations
 
 - Only the probes above are claimed as parity. Unprobed corners of the grammar follow the port but may differ, for example interpreted text followed by `_word`, unusual enumerator/marker combinations and edge cases of the bare-URI scheme list.
-- Not implemented: the `include` directive (no file access), `table`, `csv-table` and `list-table`, `date`, `role` and `default-role` (custom roles), `highlight`, `title`, `meta`, `sectnum`/`contents` semantics, and doctest blocks. Unknown directives become a classed `Div` as in the reference, so directives the reference interprets but Folioforge does not will differ.
+- Not implemented: `table`, `csv-table` and `list-table`, `date`, `role` and `default-role` (custom roles), `highlight`, `title`, `meta`, `sectnum`/`contents` semantics, and doctest blocks. Unknown directives become a classed `Div` as in the reference, so directives the reference interprets but Folioforge does not will differ.
 - Pandoc's warnings (unresolved references, skipped content) are not reported.
 - Embedded-URI links register their label as a target only when that name is not already defined. The reference's ordering for a name defined both ways, inside a footnote, differs in a case observed during development.
 - Block and inline nesting is limited to 64 levels so the native stack stays bounded. Deeper input fails with a clear error, while the reference has no fixed limit.
