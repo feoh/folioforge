@@ -3,7 +3,7 @@ use folio_core::model::{
     Row, Table, TableBody, TableFoot, TableHead,
 };
 use folio_formats::md::writer::MarkdownWriter;
-use folio_formats::registry::{BufferedOutput, FormatOptions, Writer};
+use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, Writer};
 use folio_formats::{ConversionContext, ResourceOptions};
 
 fn context() -> ConversionContext {
@@ -23,7 +23,13 @@ fn independent_profile_probe_matches_each_pinned_fragment_snapshot() {
         folio_formats::json::decode(include_bytes!("compat/md/writer/profile-probe.json"))
             .expect("the independently authored Pandoc JSON probe is valid");
 
-    for format in ["markdown_mmd", "markdown_phpextra", "markdown_github"] {
+    for format in [
+        "markdown",
+        "markdown_strict",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_github",
+    ] {
         let expected = std::fs::read(format!(
             "{}/tests/compat/md/writer/profile-probe-{format}.md",
             env!("CARGO_MANIFEST_DIR")
@@ -39,7 +45,11 @@ fn independent_profile_probe_matches_each_pinned_fragment_snapshot() {
                 &mut output,
             )
             .unwrap_or_else(|error| panic!("{format}: {error}"));
-        assert_eq!(output.main, expected, "writer profile {format}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.main),
+            String::from_utf8_lossy(&expected),
+            "writer profile {format}"
+        );
     }
 }
 
@@ -500,28 +510,133 @@ fn footnotes_use_profile_specific_references_and_definitions() {
 }
 
 #[test]
-fn standalone_output_is_rejected_until_profile_templates_are_implemented() {
+fn supported_writer_extension_overrides_are_applied() {
     let mut document = Document::empty();
-    document.metadata.insert(
-        "title".into(),
-        folio_core::model::MetaValue::String("A title".into()),
-    );
+    document
+        .blocks
+        .push(Block::Para(vec![Inline::Strikeout(vec![Inline::Str(
+            "obsolete".into(),
+        )])]));
     let mut output = BufferedOutput::default();
-    let error = MarkdownWriter::new("markdown_mmd")
+    MarkdownWriter::new("markdown")
         .unwrap()
         .write(
             &document,
             &FormatOptions {
-                standalone: true,
+                extensions: vec![ExtensionOverride {
+                    name: "strikeout".into(),
+                    enabled: false,
+                }],
                 ..Default::default()
             },
             &mut context(),
             &mut output,
         )
         .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("standalone document output is not implemented")
+
+    let mut output = BufferedOutput::default();
+    MarkdownWriter::new("markdown_strict")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions {
+                extensions: vec![ExtensionOverride {
+                    name: "strikeout".into(),
+                    enabled: true,
+                }],
+                ..Default::default()
+            },
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(output.main, b"~~obsolete~~\n");
+
+    document.blocks = vec![Block::Para(vec![Inline::RawInline(
+        "html".into(),
+        "<em>raw</em>".into(),
+    )])];
+    let mut output = BufferedOutput::default();
+    let error = MarkdownWriter::new("markdown")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions {
+                extensions: vec![ExtensionOverride {
+                    name: "raw_html".into(),
+                    enabled: false,
+                }],
+                ..Default::default()
+            },
+            &mut context(),
+            &mut output,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("unsupported inline constructor"));
+}
+
+#[test]
+fn standalone_probe_matches_pinned_markdown_metadata_snapshots() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/md/writer/profile-probe.json"))
+            .expect("the independently authored Pandoc JSON probe is valid");
+    for format in ["markdown", "markdown_mmd"] {
+        let expected = std::fs::read(format!(
+            "{}/tests/compat/md/writer/profile-probe-{format}-standalone.md",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("the standalone Pandoc snapshot exists");
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions {
+                    standalone: true,
+                    ..Default::default()
+                },
+                &mut context(),
+                &mut output,
+            )
+            .unwrap_or_else(|error| panic!("{format}: {error}"));
+        assert_eq!(output.main, expected, "standalone writer profile {format}");
+    }
+}
+
+#[test]
+fn standalone_metadata_matches_markdown_and_multimarkdown_profiles() {
+    let mut document = Document::empty();
+    document.metadata.insert(
+        "title".into(),
+        folio_core::model::MetaValue::String("A title".into()),
     );
+    document.metadata.insert(
+        "author".into(),
+        folio_core::model::MetaValue::String("Folioforge".into()),
+    );
+    for (format, expected) in [
+        (
+            "markdown",
+            "---\nauthor: Folioforge\ntitle: A title\n---\n\n\n",
+        ),
+        ("markdown_mmd", "author: Folioforge\ntitle: A title\n\n\n"),
+        ("markdown_strict", "\n"),
+        ("markdown_phpextra", "\n"),
+        ("markdown_github", "\n"),
+    ] {
+        let mut output = BufferedOutput::default();
+        MarkdownWriter::new(format)
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions {
+                    standalone: true,
+                    ..Default::default()
+                },
+                &mut context(),
+                &mut output,
+            )
+            .unwrap_or_else(|error| panic!("{format}: {error}"));
+        assert_eq!(output.main, expected.as_bytes(), "{format}");
+    }
 }

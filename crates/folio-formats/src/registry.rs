@@ -624,7 +624,10 @@ impl FormatRegistry {
                     &[],
                     &[],
                     Some(Box::new(crate::md::MarkdownReader::new(name))),
-                    None,
+                    Some(Box::new(
+                        crate::md::writer::MarkdownWriter::new(name)
+                            .expect("built-in Markdown writer profile exists"),
+                    )),
                 )
                 .expect("built-in Markdown reader names are unique");
         }

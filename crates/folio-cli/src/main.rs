@@ -537,6 +537,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let t2t_standalone = to.0 == "t2t" && cli.standalone && no_custom_template_inputs;
     let json_standalone = to.0 == "json" && cli.standalone && no_custom_template_inputs;
     let native_standalone = to.0 == "native" && cli.standalone && no_custom_template_inputs;
+    let markdown_standalone = matches!(to.0.as_str(), "markdown" | "markdown_mmd")
+        && cli.standalone
+        && cli.template.is_none()
+        && cli.data_dir.is_none()
+        && cli.variables.is_empty()
+        && cli.include_before_body.is_empty()
+        && cli.include_after_body.is_empty()
+        && cli.language.is_none();
     if template_requested
         && !matches!(
             to.0.as_str(),
@@ -552,6 +560,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !t2t_standalone
         && !json_standalone
         && !native_standalone
+        && !markdown_standalone
     {
         return Err(format!(
             "template options are not supported by output format {:?}",

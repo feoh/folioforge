@@ -205,6 +205,73 @@ impl MarkdownOptions {
         })
     }
 
+    /// Construct the signed extension defaults for a Pandoc Markdown writer profile.
+    pub fn for_writer_format(format: &str) -> Result<Self, MarkdownError> {
+        if !matches!(
+            format,
+            "markdown"
+                | "markdown_strict"
+                | "markdown_mmd"
+                | "markdown_phpextra"
+                | "markdown_github"
+        ) {
+            return Err(MarkdownError {
+                line: 0,
+                message: format!("unknown Markdown writer profile {format:?}"),
+            });
+        }
+        let writers = pinned_format_inventory()
+            .get("writers")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| MarkdownError {
+                line: 0,
+                message: "pinned format inventory has no writer list".into(),
+            })?;
+        let writer = writers
+            .iter()
+            .find(|writer| writer.get("name").and_then(serde_json::Value::as_str) == Some(format))
+            .ok_or_else(|| MarkdownError {
+                line: 0,
+                message: format!("unknown Markdown writer profile {format:?}"),
+            })?;
+        let profile = writer
+            .get("extensions")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| MarkdownError {
+                line: 0,
+                message: format!("pinned writer profile {format:?} has no extension list"),
+            })?;
+        let extensions = profile
+            .iter()
+            .map(|extension| {
+                let name = extension
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| MarkdownError {
+                        line: 0,
+                        message: format!(
+                            "pinned writer profile {format:?} has an invalid extension"
+                        ),
+                    })?;
+                let enabled = extension
+                    .get("enabled")
+                    .and_then(serde_json::Value::as_bool)
+                    .ok_or_else(|| MarkdownError {
+                        line: 0,
+                        message: format!(
+                            "pinned writer profile {format:?} has an invalid extension state"
+                        ),
+                    })?;
+                Ok((name.to_owned(), enabled))
+            })
+            .collect::<Result<HashMap<_, _>, MarkdownError>>()?;
+        Ok(Self {
+            extensions,
+            max_depth: DEFAULT_MAX_DEPTH,
+            columns: 72,
+        })
+    }
+
     pub fn supports_extension(&self, name: &str) -> bool {
         self.extensions.contains_key(name) && IMPLEMENTED_EXTENSIONS.contains(&name)
     }

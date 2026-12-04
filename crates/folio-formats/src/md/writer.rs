@@ -1,9 +1,10 @@
 //! Bounded Markdown-family writer core. Each profile is explicit; unimplemented
 //! Pandoc constructors and profile-specific extensions fail instead of vanishing.
+use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    Table,
+    MetaValue, Table,
 };
 use folio_core::resource::ConversionContext;
 use std::cell::RefCell;
@@ -53,16 +54,40 @@ impl Writer for MarkdownWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        if !options.extensions.is_empty() {
-            return Err(error(
-                self.0,
-                "Markdown writer extension overrides are not implemented",
-            ));
+        let mut extensions = MarkdownOptions::for_writer_format(self.0.name())
+            .map_err(|e| error(self.0, e.to_string()))?;
+        extensions = extensions
+            .apply_overrides(&options.extensions)
+            .map_err(|e| error(self.0, e.to_string()))?;
+        for override_ in &options.extensions {
+            if !matches!(
+                override_.name.as_str(),
+                "citations"
+                    | "fenced_divs"
+                    | "header_attributes"
+                    | "pipe_tables"
+                    | "raw_html"
+                    | "simple_tables"
+                    | "strikeout"
+                    | "yaml_metadata_block"
+            ) {
+                return Err(error(
+                    self.0,
+                    format!("writer extension {:?} is not implemented", override_.name),
+                ));
+            }
         }
-        if options.standalone {
+        if options.standalone
+            && (options.template.template.is_some()
+                || options.template.data_dir.is_some()
+                || !options.template.variables.is_empty()
+                || !options.template.before_body.is_empty()
+                || !options.template.after_body.is_empty()
+                || options.template.language.is_some())
+        {
             return Err(error(
                 self.0,
-                "standalone document output is not implemented",
+                "custom Markdown templates, variables, includes, and language are not implemented",
             ));
         }
         if !document.media_references.is_empty() {
@@ -71,6 +96,7 @@ impl Writer for MarkdownWriter {
         let notes = Rc::new(RefCell::new(Vec::new()));
         let mut renderer = Renderer {
             profile: self.0,
+            extensions,
             out: String::new(),
             notes: Rc::clone(&notes),
         };
@@ -86,6 +112,7 @@ impl Writer for MarkdownWriter {
             }
             let mut body = Renderer {
                 profile: self.0,
+                extensions: renderer.extensions.clone(),
                 out: String::new(),
                 notes: Rc::clone(&notes),
             };
@@ -97,8 +124,123 @@ impl Writer for MarkdownWriter {
             renderer.out.pop();
         }
         renderer.out.push('\n');
-        sink.write_main(renderer.out.as_bytes())
+        let metadata = if options.standalone {
+            standalone_metadata(
+                self.0,
+                document,
+                &options.template.metadata,
+                &renderer.extensions,
+            )?
+        } else {
+            String::new()
+        };
+        let output = format!("{metadata}{}", renderer.out);
+        sink.write_main(output.as_bytes())
             .map_err(|e| error(self.0, format!("failed writing output: {e}")))
+    }
+}
+
+fn standalone_metadata(
+    profile: Profile,
+    document: &Document,
+    overrides: &[(String, MetaValue)],
+    extensions: &MarkdownOptions,
+) -> Result<String, FormatError> {
+    if !matches!(profile, Profile::Markdown | Profile::MultiMarkdown) {
+        return Ok(String::new());
+    }
+    if profile == Profile::Markdown && !extensions.extension_enabled("yaml_metadata_block") {
+        return Ok(String::new());
+    }
+    let mut metadata = document.metadata.clone();
+    for (key, value) in overrides {
+        metadata.insert(key.clone(), value.clone());
+    }
+    if metadata.is_empty() {
+        return Ok(String::new());
+    }
+    let mut lines = Vec::new();
+    for (key, value) in metadata {
+        if key.is_empty()
+            || !key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err(error(
+                profile,
+                format!("unsafe Markdown metadata key {key:?}"),
+            ));
+        }
+        match value {
+            MetaValue::String(value) => {
+                lines.push(format!("{key}: {}", yaml_scalar(&value, profile)?))
+            }
+            MetaValue::Inlines(value) => {
+                let text = metadata_inline_text(&value, profile)?;
+                lines.push(format!("{key}: {}", yaml_scalar(&text, profile)?));
+            }
+            MetaValue::Bool(value) => lines.push(format!("{key}: {value}")),
+            MetaValue::List(values) => {
+                lines.push(format!("{key}:"));
+                for value in values {
+                    let value = match value {
+                        MetaValue::String(value) => value,
+                        MetaValue::Inlines(value) => metadata_inline_text(&value, profile)?,
+                        MetaValue::Bool(value) => value.to_string(),
+                        _ => return Err(error(profile, "complex metadata lists are unsupported")),
+                    };
+                    lines.push(format!("- {}", yaml_scalar(&value, profile)?));
+                }
+            }
+            _ => {
+                return Err(error(
+                    profile,
+                    format!("unsupported metadata value for {key:?}"),
+                ));
+            }
+        }
+    }
+    let body = lines.join("\n");
+    Ok(match profile {
+        Profile::Markdown => format!("---\n{body}\n---\n\n"),
+        Profile::MultiMarkdown => format!("{body}\n\n"),
+        _ => String::new(),
+    })
+}
+
+fn metadata_inline_text(inlines: &[Inline], profile: Profile) -> Result<String, FormatError> {
+    let mut text = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Str(value) => text.push_str(value),
+            Inline::Space | Inline::SoftBreak => text.push(' '),
+            _ => return Err(error(profile, "metadata inlines must be plain text")),
+        }
+    }
+    Ok(text)
+}
+
+fn yaml_scalar(value: &str, profile: Profile) -> Result<String, FormatError> {
+    if value.chars().any(char::is_control) {
+        return Err(error(
+            profile,
+            "control characters in metadata strings are unsupported",
+        ));
+    }
+    let plain = !value.is_empty()
+        && value.trim() == value
+        && value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'-' | b'_' | b'.' | b'/' | b':')
+        })
+        && !matches!(
+            value.to_ascii_lowercase().as_str(),
+            "null" | "true" | "false" | "yes" | "no"
+        )
+        && !value.chars().all(|ch| ch.is_ascii_digit());
+    if plain {
+        Ok(value.to_owned())
+    } else {
+        Ok(format!("'{}'", value.replace('\'', "''")))
     }
 }
 
@@ -106,8 +248,15 @@ fn error(profile: Profile, message: impl Into<String>) -> FormatError {
     FormatError::new(profile.name(), message)
 }
 
+#[derive(Clone, Copy)]
+enum TableCellMode {
+    Markdown { escape_pipes: bool },
+    HtmlText,
+}
+
 struct Renderer {
     profile: Profile,
+    extensions: MarkdownOptions,
     out: String,
     notes: Rc<RefCell<Vec<Vec<Block>>>>,
 }
@@ -146,14 +295,20 @@ impl Renderer {
                     self.out.push_str(&"#".repeat(*level as usize));
                     self.out.push(' ');
                     self.inlines(xs)?;
-                    if self.profile == Profile::PhpExtra && !attr.identifier.is_empty() {
+                    if self.profile == Profile::PhpExtra
+                        && self.extensions.extension_enabled("header_attributes")
+                        && !attr.identifier.is_empty()
+                    {
                         self.out.push_str(" {#");
                         self.out.push_str(&attr.identifier);
                         self.out.push('}');
                     }
                 }
                 Block::HorizontalRule => self.out.push_str("---"),
-                Block::RawBlock(format, text) if format.eq_ignore_ascii_case("html") => {
+                Block::RawBlock(format, text)
+                    if format.eq_ignore_ascii_case("html")
+                        && self.extensions.extension_enabled("raw_html") =>
+                {
                     self.out.push_str(text);
                 }
                 Block::CodeBlock(attr, text) => {
@@ -175,6 +330,7 @@ impl Renderer {
                 Block::BlockQuote(children) => {
                     let mut nested = Renderer {
                         profile: self.profile,
+                        extensions: self.extensions.clone(),
                         out: String::new(),
                         notes: Rc::clone(&self.notes),
                     };
@@ -190,7 +346,7 @@ impl Renderer {
                 Block::Div(attr, children) => self.div(attr, children, depth)?,
                 Block::BulletList(items) => self.list(items, None, depth)?,
                 Block::OrderedList(attrs, items) => self.list(items, Some(*attrs), depth)?,
-                Block::Table(table) => self.pipe_table(table)?,
+                Block::Table(table) => self.pipe_table(table, depth)?,
                 _ => {
                     return Err(error(
                         self.profile,
@@ -205,13 +361,14 @@ impl Renderer {
     fn div(&mut self, attr: &Attr, children: &[Block], depth: usize) -> Result<(), FormatError> {
         let mut nested = Renderer {
             profile: self.profile,
+            extensions: self.extensions.clone(),
             out: String::new(),
             notes: Rc::clone(&self.notes),
         };
         nested.blocks(children, depth + 1)?;
         let contents = nested.out.trim_end();
         match self.profile {
-            Profile::Markdown => {
+            Profile::Markdown if self.extensions.extension_enabled("fenced_divs") => {
                 let fence_len = 3.max(longest_line_run(contents, ':') + 1);
                 let fence = ":".repeat(fence_len);
                 self.out.push_str(&fence);
@@ -237,6 +394,7 @@ impl Renderer {
                 }
                 self.out.push_str(&fence);
             }
+            Profile::Markdown => self.out.push_str(contents),
             Profile::MultiMarkdown | Profile::PhpExtra => {
                 self.out.push_str("<div");
                 self.write_html_attr(attr)?;
@@ -281,45 +439,18 @@ impl Renderer {
         Ok(())
     }
 
-    fn pipe_table(&mut self, table: &Table) -> Result<(), FormatError> {
-        if matches!(self.profile, Profile::Markdown | Profile::Strict) {
-            return Err(error(
-                self.profile,
-                "this Markdown profile's table representation is not implemented",
-            ));
+    fn pipe_table(&mut self, table: &Table, depth: usize) -> Result<(), FormatError> {
+        if self.profile == Profile::Strict {
+            return self.html_table(table);
         }
-        if !attr_is_empty(&table.attr)
-            || table.caption.short.is_some()
-            || !table.caption.long.is_empty()
-            || table.head.rows.len() != 1
-            || !attr_is_empty(&table.head.attr)
-            || !table.foot.rows.is_empty()
-            || !attr_is_empty(&table.foot.attr)
-            || table.bodies.len() != 1
-        {
-            return Err(error(self.profile, "unsupported table structure"));
+        if self.profile == Profile::Markdown && self.extensions.extension_enabled("simple_tables") {
+            return self.simple_table(table, depth);
         }
-        let body = &table.bodies[0];
-        if !attr_is_empty(&body.attr)
-            || body.row_head_columns != 0
-            || !body.intermediate_head.is_empty()
-        {
-            return Err(error(self.profile, "unsupported table body structure"));
+        if !self.extensions.extension_enabled("pipe_tables") {
+            return Err(error(self.profile, "pipe-table extension is disabled"));
         }
+        let rows = self.basic_table_rows(table, TableCellMode::Markdown { escape_pipes: true })?;
         let columns = table.columns.len();
-        if columns == 0 || table.head.rows[0].cells.len() != columns {
-            return Err(error(
-                self.profile,
-                "table header does not match its columns",
-            ));
-        }
-        let mut rows = vec![self.table_row(&table.head.rows[0].cells, columns)?];
-        for row in &body.body_rows {
-            if !attr_is_empty(&row.attr) || row.cells.len() != columns {
-                return Err(error(self.profile, "table row does not match its columns"));
-            }
-            rows.push(self.table_row(&row.cells, columns)?);
-        }
         let widths = (0..columns)
             .map(|column| {
                 rows.iter()
@@ -369,10 +500,125 @@ impl Renderer {
         Ok(())
     }
 
+    fn simple_table(&mut self, table: &Table, depth: usize) -> Result<(), FormatError> {
+        let rows = self.basic_table_rows(
+            table,
+            TableCellMode::Markdown {
+                escape_pipes: false,
+            },
+        )?;
+        let columns = table.columns.len();
+        let widths = (0..columns)
+            .map(|column| {
+                rows.iter()
+                    .map(|row| row[column].chars().count())
+                    .max()
+                    .unwrap_or(0)
+                    + 2
+            })
+            .collect::<Vec<_>>();
+        for (row_index, row) in rows.iter().enumerate() {
+            if depth > 0 {
+                self.out.push_str("  ");
+            }
+            for (column, cell) in row.iter().enumerate() {
+                if column > 0 {
+                    self.out.push_str("  ");
+                }
+                self.out.push_str(cell);
+                if column + 1 < columns {
+                    self.out
+                        .push_str(&" ".repeat(widths[column].saturating_sub(cell.chars().count())));
+                }
+            }
+            self.out.push('\n');
+            if row_index == 0 {
+                if depth > 0 {
+                    self.out.push_str("  ");
+                }
+                for (column, width) in widths.iter().enumerate() {
+                    if column > 0 {
+                        self.out.push(' ');
+                    }
+                    self.out.push_str(&"-".repeat(*width));
+                }
+                self.out.push('\n');
+            }
+        }
+        Ok(())
+    }
+
+    fn html_table(&mut self, table: &Table) -> Result<(), FormatError> {
+        let rows = self.basic_table_rows(table, TableCellMode::HtmlText)?;
+        self.out.push_str("<table>\n<thead>\n<tr>\n");
+        for (column, cell) in rows[0].iter().enumerate() {
+            let align = html_alignment(table.columns[column].alignment);
+            self.out.push_str(&format!(
+                "<th style=\"text-align: {align};\">{}</th>\n",
+                escape_html(cell)
+            ));
+        }
+        self.out.push_str("</tr>\n</thead>\n<tbody>\n");
+        for row in rows.iter().skip(1) {
+            self.out.push_str("<tr>\n");
+            for (column, cell) in row.iter().enumerate() {
+                let align = html_alignment(table.columns[column].alignment);
+                self.out.push_str(&format!(
+                    "<td style=\"text-align: {align};\">{}</td>\n",
+                    escape_html(cell)
+                ));
+            }
+            self.out.push_str("</tr>\n");
+        }
+        self.out.push_str("</tbody>\n</table>");
+        Ok(())
+    }
+
+    fn basic_table_rows(
+        &mut self,
+        table: &Table,
+        mode: TableCellMode,
+    ) -> Result<Vec<Vec<String>>, FormatError> {
+        if !attr_is_empty(&table.attr)
+            || table.caption.short.is_some()
+            || !table.caption.long.is_empty()
+            || table.head.rows.len() != 1
+            || !attr_is_empty(&table.head.attr)
+            || !table.foot.rows.is_empty()
+            || !attr_is_empty(&table.foot.attr)
+            || table.bodies.len() != 1
+        {
+            return Err(error(self.profile, "unsupported table structure"));
+        }
+        let body = &table.bodies[0];
+        if !attr_is_empty(&body.attr)
+            || body.row_head_columns != 0
+            || !body.intermediate_head.is_empty()
+        {
+            return Err(error(self.profile, "unsupported table body structure"));
+        }
+        let columns = table.columns.len();
+        if columns == 0 || table.head.rows[0].cells.len() != columns {
+            return Err(error(
+                self.profile,
+                "table header does not match its columns",
+            ));
+        }
+        let mut rows = vec![self.table_row(&table.head.rows[0].cells, columns, mode)?];
+        for row in &body.body_rows {
+            if !attr_is_empty(&row.attr) || row.cells.len() != columns {
+                return Err(error(self.profile, "table row does not match its columns"));
+            }
+            rows.push(self.table_row(&row.cells, columns, mode)?);
+        }
+        Ok(rows)
+    }
+
     fn table_row(
         &mut self,
         cells: &[folio_core::model::Cell],
         columns: usize,
+        mode: TableCellMode,
     ) -> Result<Vec<String>, FormatError> {
         let mut rendered = Vec::with_capacity(columns);
         for cell in cells {
@@ -388,13 +634,39 @@ impl Renderer {
                 Block::Plain(inline) | Block::Para(inline) => inline,
                 _ => return Err(error(self.profile, "table cells must contain inline text")),
             };
-            let mut renderer = Renderer {
-                profile: self.profile,
-                out: String::new(),
-                notes: Rc::clone(&self.notes),
+            let text = match mode {
+                TableCellMode::Markdown { escape_pipes } => {
+                    let mut renderer = Renderer {
+                        profile: self.profile,
+                        extensions: self.extensions.clone(),
+                        out: String::new(),
+                        notes: Rc::clone(&self.notes),
+                    };
+                    renderer.inlines(inline)?;
+                    if escape_pipes {
+                        renderer.out.replace('|', "\\|")
+                    } else {
+                        renderer.out
+                    }
+                }
+                TableCellMode::HtmlText => {
+                    let mut text = String::new();
+                    for inline in inline {
+                        match inline {
+                            Inline::Str(value) => text.push_str(value),
+                            Inline::Space => text.push(' '),
+                            _ => {
+                                return Err(error(
+                                    self.profile,
+                                    "HTML table cells require plain text",
+                                ));
+                            }
+                        }
+                    }
+                    text
+                }
             };
-            renderer.inlines(inline)?;
-            rendered.push(renderer.out.replace('|', "\\|"));
+            rendered.push(text);
         }
         if rendered.len() != columns {
             return Err(error(self.profile, "table row does not match its columns"));
@@ -436,6 +708,7 @@ impl Renderer {
             };
             let mut nested = Renderer {
                 profile: self.profile,
+                extensions: self.extensions.clone(),
                 out: String::new(),
                 notes: Rc::clone(&self.notes),
             };
@@ -471,7 +744,7 @@ impl Renderer {
                 Inline::LineBreak => self.out.push_str("  \n"),
                 Inline::Emph(xs) => self.wrapped("*", xs)?,
                 Inline::Strong(xs) => self.wrapped("**", xs)?,
-                Inline::Strikeout(xs) if self.profile != Profile::Strict => {
+                Inline::Strikeout(xs) if self.extensions.extension_enabled("strikeout") => {
                     self.wrapped("~~", xs)?
                 }
                 Inline::Code(attr, text) => {
@@ -507,17 +780,22 @@ impl Renderer {
                     }
                     self.out.push(')');
                 }
-                Inline::RawInline(format, text) if format.eq_ignore_ascii_case("html") => {
+                Inline::RawInline(format, text)
+                    if format.eq_ignore_ascii_case("html")
+                        && self.extensions.extension_enabled("raw_html") =>
+                {
                     self.out.push_str(text);
                 }
-                Inline::Cite(_, rendered) => {
+                Inline::Cite(citations, rendered) => {
                     let mut citation = Renderer {
                         profile: self.profile,
+                        extensions: self.extensions.clone(),
                         out: String::new(),
                         notes: Rc::clone(&self.notes),
                     };
                     citation.inlines(rendered)?;
-                    if self.profile == Profile::Markdown {
+                    if self.extensions.extension_enabled("citations") {
+                        restore_citation_nbsp(&mut citation.out, citations);
                         self.out
                             .push_str(&citation.out.replace("\\[", "[").replace("\\]", "]"));
                     } else {
@@ -599,6 +877,38 @@ fn longest_line_run(text: &str, needle: char) -> usize {
         .map(|line| line.chars().take_while(|ch| *ch == needle).count())
         .max()
         .unwrap_or(0)
+}
+fn restore_citation_nbsp(output: &mut String, citations: &[folio_core::model::Citation]) {
+    for citation in citations {
+        for inline in &citation.suffix {
+            let Inline::Str(text) = inline else {
+                continue;
+            };
+            let Some((_, following)) = text.split_once('\u{a0}') else {
+                continue;
+            };
+            let Some(word) = following.split_whitespace().next() else {
+                continue;
+            };
+            let spaced = format!(" {word}");
+            if let Some(index) = output.find(&spaced) {
+                output.replace_range(index..index + spaced.len(), &format!("\u{a0}{word}"));
+            }
+        }
+    }
+}
+
+fn html_alignment(alignment: Alignment) -> &'static str {
+    match alignment {
+        Alignment::Default | Alignment::Left => "left",
+        Alignment::Center => "center",
+        Alignment::Right => "right",
+    }
+}
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 fn escape_html_attr(text: &str) -> String {
     text.replace('&', "&amp;")

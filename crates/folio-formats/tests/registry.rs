@@ -70,6 +70,11 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "jira",
             "json",
             "man",
+            "markdown",
+            "markdown_github",
+            "markdown_mmd",
+            "markdown_phpextra",
+            "markdown_strict",
             "markua",
             "mediawiki",
             "ms",
@@ -150,6 +155,15 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("ansi").is_ok());
     assert!(registry.reader("markdown").is_ok());
     assert!(registry.reader("markdown_github").is_ok());
+    for name in [
+        "markdown",
+        "markdown_strict",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_github",
+    ] {
+        assert!(registry.writer(name).is_ok());
+    }
     for name in ["commonmark", "commonmark_x", "gfm"] {
         assert!(registry.reader(name).is_ok());
     }
