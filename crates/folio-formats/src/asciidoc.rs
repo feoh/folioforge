@@ -5,7 +5,7 @@
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    MathType, Table,
+    MathType, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -74,8 +74,13 @@ fn write_document(
         ));
     }
     let mut output = String::new();
-    for (index, block) in document.blocks.iter().enumerate() {
-        if index > 0 {
+    let mut has_block = false;
+    let mut previous_was_raw = false;
+    for block in &document.blocks {
+        if matches!(block, Block::RawBlock(raw_format, _) if raw_format != "asciidoc") {
+            continue;
+        }
+        if has_block && !previous_was_raw {
             output.push_str("\n\n");
         }
         match block {
@@ -87,9 +92,16 @@ fn write_document(
                 _ => write_paragraph_inlines(format, dialect, inlines, &mut output)?,
             },
             Block::LineBlock(lines) => write_line_block(format, dialect, lines, &mut output)?,
+            Block::RawBlock(raw_format, content) if raw_format == "asciidoc" => {
+                output.push_str(content)
+            }
+            Block::RawBlock(_, _) => unreachable!("non-Asciidoc raw blocks were skipped above"),
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::HorizontalRule => output.push_str("'''''"),
             Block::Table(table) => write_table(format, table, &mut output)?,
+            Block::Figure(attr, caption, content) => {
+                write_figure(format, dialect, attr, caption, content, &mut output)?
+            }
             Block::BlockQuote(children) => {
                 write_block_quote(format, dialect, children, &mut output)?
             }
@@ -130,10 +142,75 @@ fn write_document(
                 ));
             }
         }
+        previous_was_raw =
+            matches!(block, Block::RawBlock(raw_format, _) if raw_format == "asciidoc");
+        has_block = true;
     }
     output.push('\n');
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_figure(
+    format: &str,
+    dialect: Dialect,
+    attr: &folio_core::model::Attr,
+    caption: &folio_core::model::Caption,
+    content: &[Block],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if !attr_is_empty(attr) || caption.short.is_some() {
+        return Err(unsupported(
+            format,
+            "figure attributes and short captions are unsupported",
+        ));
+    }
+    let image = match content {
+        [Block::Plain(inlines)] | [Block::Para(inlines)] => match inlines.as_slice() {
+            [Inline::Image(image_attr, _alt, target)]
+                if attr_is_empty(image_attr)
+                    && target.title.is_empty()
+                    && safe_image_target(&target.url) =>
+            {
+                target
+            }
+            _ => return Err(unsupported(format, "figures must contain one safe image")),
+        },
+        _ => return Err(unsupported(format, "figures must contain one safe image")),
+    };
+    let caption_blocks = match caption.long.as_slice() {
+        [] => Vec::new(),
+        [Block::Plain(inlines)] | [Block::Para(inlines)] => {
+            let mut rendered = String::new();
+            write_inlines(format, dialect, inlines, &mut rendered)?;
+            if rendered.is_empty() || rendered.contains('\n') || rendered.contains(']') {
+                return Err(unsupported(
+                    format,
+                    "figure captions must be nonempty single-line text",
+                ));
+            }
+            vec![rendered]
+        }
+        _ => {
+            return Err(unsupported(
+                format,
+                "figure captions must be one plain paragraph",
+            ));
+        }
+    };
+    if let Some(caption) = caption_blocks.first() {
+        output.push('.');
+        output.push_str(caption);
+        output.push('\n');
+    }
+    output.push_str("image::");
+    output.push_str(&image.url);
+    output.push('[');
+    if let Some(caption) = caption_blocks.first() {
+        output.push_str(caption);
+    }
+    output.push(']');
+    Ok(())
 }
 
 fn write_line_block(
@@ -720,6 +797,10 @@ fn write_inlines(
     for inline in inlines {
         match inline {
             Inline::Str(text) => write_safe_text(format, text, output)?,
+            Inline::RawInline(raw_format, content) if raw_format == "asciidoc" => {
+                output.push_str(content)
+            }
+            Inline::RawInline(_, _) => {}
             Inline::Math(MathType::InlineMath, math) => {
                 write_inline_math(format, dialect, math, output)?
             }
@@ -751,6 +832,44 @@ fn write_inlines(
                 output.push(marker);
                 write_inlines(format, dialect, children, output)?;
                 output.push(marker);
+            }
+            Inline::Quoted(quote_type, children) if matches!(children.as_slice(), [Inline::Str(text)] if !text.is_empty() && !text.contains('`') && !text.contains(if *quote_type == QuoteType::SingleQuote { '\'' } else { '"' })) =>
+            {
+                let (open, close) = match (dialect, quote_type) {
+                    (Dialect::Legacy, QuoteType::SingleQuote) => ("`", "'"),
+                    (Dialect::Legacy, QuoteType::DoubleQuote) => ("``", "''"),
+                    (_, QuoteType::SingleQuote) => ("'`", "`'"),
+                    (_, QuoteType::DoubleQuote) => ("\"`", "`\""),
+                };
+                output.push_str(open);
+                let [Inline::Str(text)] = children.as_slice() else {
+                    unreachable!("guard restricts quoted text to one string")
+                };
+                write_safe_text(format, text, output)?;
+                output.push_str(close);
+            }
+            Inline::Superscript(children) | Inline::Subscript(children) if matches!(children.as_slice(), [Inline::Str(text)] if !text.is_empty() && !text.contains(if matches!(inline, Inline::Superscript(_)) { '^' } else { '~' })) =>
+            {
+                let marker = if matches!(inline, Inline::Superscript(_)) {
+                    '^'
+                } else {
+                    '~'
+                };
+                output.push(marker);
+                let [Inline::Str(text)] = children.as_slice() else {
+                    unreachable!("guard restricts script to one string")
+                };
+                write_safe_text(format, text, output)?;
+                output.push(marker);
+            }
+            Inline::SmallCaps(children) if matches!(children.as_slice(), [Inline::Str(text)] if !text.is_empty() && !text.contains('#')) =>
+            {
+                output.push_str("[smallcaps]#");
+                let [Inline::Str(text)] = children.as_slice() else {
+                    unreachable!("guard restricts small caps to one string")
+                };
+                write_safe_text(format, text, output)?;
+                output.push('#');
             }
             Inline::Strikeout(children) | Inline::Underline(children) => {
                 if children.is_empty() {
@@ -905,6 +1024,14 @@ fn safe_link_target(url: &str) -> bool {
 
 fn safe_image_target(url: &str) -> bool {
     safe_https_url(url)
+        || (!url.is_empty()
+            && !url.starts_with('/')
+            && url
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
+            && url
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '.' | '-' | '_' | '~')))
 }
 
 fn safe_https_url(url: &str) -> bool {

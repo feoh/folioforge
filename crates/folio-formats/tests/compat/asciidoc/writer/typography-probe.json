@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Superscript","c":[{"t":"Str","c":"up"}]},{"t":"Space"},{"t":"Subscript","c":[{"t":"Str","c":"down"}]},{"t":"Space"},{"t":"SmallCaps","c":[{"t":"Str","c":"small"}]}]}]}

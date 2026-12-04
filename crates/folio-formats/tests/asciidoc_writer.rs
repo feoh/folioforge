@@ -97,6 +97,32 @@ const ADMONITION_DIV_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/admonition-div-probe.json");
 const ADMONITION_DIV_EXPECTED: &str =
     include_str!("compat/asciidoc/writer/admonition-div-asciidoc.expected");
+const RAW_INLINE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/raw-inline-probe.json");
+const RAW_INLINE_MODERN: &str = include_str!("compat/asciidoc/writer/raw-inline-asciidoc.expected");
+const RAW_INLINE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/raw-inline-asciidoc_legacy.expected");
+const RAW_INLINE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/raw-inline-asciidoctor.expected");
+const QUOTED_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/quoted-probe.json");
+const QUOTED_MODERN: &str = include_str!("compat/asciidoc/writer/quoted-asciidoc.expected");
+const QUOTED_LEGACY: &str = include_str!("compat/asciidoc/writer/quoted-asciidoc_legacy.expected");
+const QUOTED_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/quoted-asciidoctor.expected");
+const TYPOGRAPHY_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/typography-probe.json");
+const TYPOGRAPHY_MODERN: &str = include_str!("compat/asciidoc/writer/typography-asciidoc.expected");
+const TYPOGRAPHY_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/typography-asciidoc_legacy.expected");
+const TYPOGRAPHY_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/typography-asciidoctor.expected");
+const RAW_BLOCK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/raw-block-probe.json");
+const RAW_BLOCK_MODERN: &str = include_str!("compat/asciidoc/writer/raw-block-asciidoc.expected");
+const RAW_BLOCK_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/raw-block-asciidoc_legacy.expected");
+const RAW_BLOCK_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/raw-block-asciidoctor.expected");
+const FIGURE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/figure-probe.json");
+const FIGURE_MODERN: &str = include_str!("compat/asciidoc/writer/figure-asciidoc.expected");
+const FIGURE_LEGACY: &str = include_str!("compat/asciidoc/writer/figure-asciidoc_legacy.expected");
+const FIGURE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/figure-asciidoctor.expected");
 const LINE_BLOCK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/line-block-probe.json");
 const LINE_BLOCK_MODERN: &str = include_str!("compat/asciidoc/writer/line-block-asciidoc.expected");
 const LINE_BLOCK_LEGACY: &str =
@@ -297,6 +323,103 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
     );
+}
+
+#[test]
+fn typed_writers_match_raw_inline_passthrough_and_omission() {
+    let document = json::decode(RAW_INLINE_PROBE).expect("valid raw-inline fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        RAW_INLINE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        RAW_INLINE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        RAW_INLINE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pandoc_quoted_text_in_all_dialects() {
+    let document = json::decode(QUOTED_PROBE).expect("valid quote fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), QUOTED_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        QUOTED_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        QUOTED_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pandoc_script_and_small_caps_styles() {
+    let document = json::decode(TYPOGRAPHY_PROBE).expect("valid typography fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        TYPOGRAPHY_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        TYPOGRAPHY_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        TYPOGRAPHY_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pandoc_raw_block_passthrough_and_lossy_fallback() {
+    let document = json::decode(RAW_BLOCK_PROBE).expect("valid raw-block fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        RAW_BLOCK_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        RAW_BLOCK_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        RAW_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_simple_figure_output_for_each_dialect() {
+    let document = json::decode(FIGURE_PROBE).expect("valid figure fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), FIGURE_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        FIGURE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        FIGURE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_reject_unsafe_figure_targets() {
+    let mut document = json::decode(FIGURE_PROBE).expect("valid figure fixture");
+    let Block::Figure(_, _, content) = &mut document.blocks[0] else {
+        panic!("fixture begins with a figure");
+    };
+    let [Block::Plain(inlines)] = content.as_mut_slice() else {
+        panic!("figure contains one plain block");
+    };
+    let [Inline::Image(_, _, target)] = inlines.as_mut_slice() else {
+        panic!("figure contains one image");
+    };
+    target.url = "../secret.png".to_owned();
+    assert!(render(&AsciiDocWriter, &document).is_err());
+    assert!(render(&AsciiDocLegacyWriter, &document).is_err());
+    assert!(render(&AsciidoctorWriter, &document).is_err());
 }
 
 #[test]
@@ -872,20 +995,23 @@ fn typed_writers_reject_unrepresentable_table_column_widths() {
 }
 
 #[test]
-fn typed_writers_reject_constructs_outside_the_verified_subset() {
+fn typed_writers_match_raw_block_passthrough_and_omission() {
     let mut document = folio_core::model::Document::empty();
     document
         .blocks
         .push(Block::RawBlock("html".to_owned(), "unsupported".to_owned()));
-    let error = render(&AsciiDocWriter, &document).unwrap_err();
-    assert_eq!(error.format, "asciidoc");
-    assert!(error.message.contains("only plain paragraphs"));
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), "\n");
+    assert_eq!(render(&AsciiDocLegacyWriter, &document).unwrap(), "\n");
+    assert_eq!(render(&AsciidoctorWriter, &document).unwrap(), "\n");
 
     document.blocks = vec![Block::RawBlock(
         "asciidoc".to_owned(),
         "include::/etc/passwd[]".to_owned(),
     )];
-    assert!(render(&AsciiDocWriter, &document).is_err());
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        "include::/etc/passwd[]\n"
+    );
 
     document.blocks = vec![Block::Para(vec![folio_core::model::Inline::Str(
         "literal *markup*".to_owned(),
