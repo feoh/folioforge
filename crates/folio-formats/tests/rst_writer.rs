@@ -43,6 +43,14 @@ fn rst_writer_handles_targets_directives_substitutions_notes_and_unicode_width()
 }
 
 #[test]
+fn rst_writer_matches_the_independent_field_guide_fixture() {
+    assert_eq!(
+        write(include_bytes!("compat/rst/writer/field-guide.json")),
+        include_str!("compat/rst/writer/field-guide.rst")
+    );
+}
+
+#[test]
 fn rst_writer_renders_simple_tables() {
     let output = write(include_bytes!(
         "fixtures/pandoc-3.14-markdown-simple-table.json"
@@ -134,6 +142,15 @@ fn rst_writer_rejects_column_spans_when_the_table_is_not_a_grid() {
 }
 
 #[test]
+fn rst_writer_renders_code_blocks_inside_grid_table_cells() {
+    let output = write(include_bytes!("compat/rst/writer/code-block-cell.json"));
+    assert_eq!(
+        output,
+        ".. table:: Example\n\n   +-----------------------------------+-----------------------------------+\n   | Input                             | Output                            |\n   +===================================+===================================+\n   | prompt                            | ::                                |\n   |                                   |                                   |\n   |                                   |    print(1)                       |\n   +-----------------------------------+-----------------------------------+\n"
+    );
+}
+
+#[test]
 fn rst_writer_rejects_row_spans_and_unsupported_cells() {
     let input = include_bytes!("compat/rst/writer/span-and-block-cells.json");
     let error = write_result(input).unwrap_err();
@@ -187,9 +204,10 @@ fn rst_writer_rejects_targets_that_can_inject_restructuredtext_markup() {
 
 #[test]
 fn rst_writer_handles_empty_document_and_is_registered_output_only() {
+    assert_eq!(write(include_bytes!("compat/rst/writer/empty.json")), "\n");
     assert_eq!(
-        write(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[]}"#),
-        "\n"
+        write(include_bytes!("compat/rst/writer/minimal.json")),
+        "Hello, reStructuredText.\n"
     );
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("rst").is_ok());

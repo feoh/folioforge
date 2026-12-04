@@ -216,15 +216,17 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                                             }
                                             _ => true,
                                         })))
-                                || cell
-                                    .blocks
-                                    .iter()
-                                    .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_)))
+                                || cell.blocks.iter().any(|block| {
+                                    !matches!(
+                                        block,
+                                        Block::Plain(_) | Block::Para(_) | Block::CodeBlock(_, _)
+                                    )
+                                })
                         })
                     {
                         return Err(FormatError::new(
                             "rst",
-                            "table row widths, row spans, non-grid column spans, multiline spanned cells, and non-paragraph cell blocks are unsupported",
+                            "table row widths, row spans, non-grid column spans, multiline spanned cells, and unsupported table cell blocks are unsupported",
                         ));
                     }
                     for cell in &row.cells {
@@ -233,7 +235,10 @@ fn validate_table_shapes(blocks: &[Block]) -> Result<(), FormatError> {
                                 Block::Plain(inlines) | Block::Para(inlines) => {
                                     validate_table_inlines(inlines)?
                                 }
-                                _ => unreachable!("non-paragraph table cells were rejected above"),
+                                Block::CodeBlock(_, _) => {}
+                                _ => unreachable!(
+                                    "unsupported table cell blocks were rejected above"
+                                ),
                             }
                         }
                     }
@@ -422,15 +427,24 @@ fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut 
                 out.push_str(&marker.to_string().repeat(title.width().max(1)));
             }
             Block::CodeBlock(attr, code) => {
-                let language = attr.classes.first().map(String::as_str).unwrap_or("code");
-                out.push_str(&format!("{}.. code-block:: {}\n", pad, language));
-                for line in code.lines() {
-                    out.push_str(&format!("{}   {}\n", pad, line));
+                if let Some(language) = attr.classes.first() {
+                    out.push_str(&format!("{}.. code-block:: {}\n", pad, language));
+                    for line in code.lines() {
+                        out.push_str(&format!("{}   {}\n", pad, line));
+                    }
+                    if code.is_empty() {
+                        out.push_str(&format!("{}   \n", pad));
+                    }
+                    out.pop();
+                } else {
+                    out.push_str(&format!("{}::", pad));
+                    for line in code.lines() {
+                        out.push_str(&format!("\n\n{}   {}", pad, line));
+                    }
+                    if code.is_empty() {
+                        out.push_str(&format!("\n\n{}   ", pad));
+                    }
                 }
-                if code.is_empty() {
-                    out.push_str(&format!("{}   \n", pad));
-                }
-                out.pop();
             }
             Block::BulletList(items) => render_list(items, false, out, indent, state),
             Block::OrderedList(attrs, items) => render_ordered(attrs, items, out, indent, state),
@@ -697,6 +711,18 @@ fn cell_lines(cell: &folio_core::model::Cell) -> Vec<String> {
                     }
                 }
             }
+            Block::CodeBlock(_, code) => {
+                if lines.last().is_some_and(|line| !line.is_empty()) {
+                    lines.push("::".to_owned());
+                } else {
+                    *lines.last_mut().unwrap() = "::".to_owned();
+                }
+                lines.push(String::new());
+                lines.extend(code.lines().map(|line| format!("   {line}")));
+                if code.is_empty() {
+                    lines.push("   ".to_owned());
+                }
+            }
             other => {
                 let text = block_text(other);
                 lines.last_mut().unwrap().push_str(&text);
@@ -713,7 +739,10 @@ fn render_list(
     indent: usize,
     state: &mut State,
 ) {
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
         out.push_str(&" ".repeat(indent));
         out.push_str("- ");
         if let Some((first, rest)) = item.split_first() {
@@ -799,6 +828,7 @@ fn roman(mut value: i64) -> String {
 }
 
 fn render_inlines(inlines: &[Inline], out: &mut String, state: &mut State) {
+    let mut last_significant_was_link = false;
     for inline in inlines {
         match inline {
             Inline::Str(s) => out.push_str(&escape(s)),
@@ -838,7 +868,7 @@ fn render_inlines(inlines: &[Inline], out: &mut String, state: &mut State) {
             }
             Inline::RawInline(_, _) => (),
             Inline::Link(_attr, xs, target) => {
-                if out.ends_with(' ') {
+                if last_significant_was_link && out.ends_with(' ') {
                     out.pop();
                     out.push('\n');
                 }
@@ -866,6 +896,9 @@ fn render_inlines(inlines: &[Inline], out: &mut String, state: &mut State) {
                 out.push_str(&format!(" [{}]_", index));
             }
             Inline::Cite(_, xs) => render_inlines(xs, out, state),
+        }
+        if !matches!(inline, Inline::Space | Inline::SoftBreak) {
+            last_significant_was_link = matches!(inline, Inline::Link(_, _, _));
         }
     }
 }

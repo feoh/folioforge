@@ -796,6 +796,42 @@
       "expected_warnings": []
     },
     {
+      "id": "rst-writer-field-guide",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/field-guide.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/field-guide.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "ordinary-real-world-fixture", "headings", "links", "list", "literal-block"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "rst-writer-empty",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "empty-document"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "rst-writer-minimal",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "minimal-paragraph"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "rst-writer-simple-table",
       "reader": "json",
       "writer": "rst",
@@ -911,6 +947,18 @@
       "json_document": "crates/folio-formats/tests/compat/rst/writer/column-span-widths.json",
       "compare_as": "text",
       "feature_ids": ["rst-writer", "grid-table", "column-spans", "span-aware-column-widths"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "rst-writer-code-block-cell",
+      "reader": "json",
+      "writer": "rst",
+      "input": "crates/folio-formats/tests/compat/rst/writer/code-block-cell.json",
+      "json_document": "crates/folio-formats/tests/compat/rst/writer/code-block-cell.json",
+      "compare_as": "text",
+      "feature_ids": ["rst-writer", "grid-table", "code-block-cell", "literal-block"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
