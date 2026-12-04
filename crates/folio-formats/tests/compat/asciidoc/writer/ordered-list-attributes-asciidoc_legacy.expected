@@ -1,0 +1,20 @@
+[arabic, start=3]
+. third decimal
+. fourth decimal
+
+[lowerroman]
+. lower roman
+
+[upperroman]
+. upper roman
+
+[loweralpha]
+. lower alpha
+
+[upperalpha]
+. upper alpha
+
+[start=4]
+. default style
+
+. example marker

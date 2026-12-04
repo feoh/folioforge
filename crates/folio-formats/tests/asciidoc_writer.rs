@@ -40,6 +40,14 @@ const TABLE_PIPE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoctor.expected");
 const COLSPAN_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/colspan-probe.json");
 const COLSPAN_EXPECTED: &str = include_str!("compat/asciidoc/writer/colspan-asciidoc.expected");
+const MULTIPLE_TABLE_BODIES_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multiple-table-bodies-probe.json");
+const MULTIPLE_TABLE_BODIES_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multiple-table-bodies-asciidoc.expected");
+const MULTIPLE_TABLE_BODIES_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multiple-table-bodies-asciidoc_legacy.expected");
+const MULTIPLE_TABLE_BODIES_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multiple-table-bodies-asciidoctor.expected");
 const TABLE_FOOTER_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/table-footer-probe.json");
 const TABLE_FOOTER_EXPECTED: &str =
     include_str!("compat/asciidoc/writer/table-footer-asciidoc.expected");
@@ -58,6 +66,14 @@ const LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-probe.json
 const LIST_MODERN: &str = include_str!("compat/asciidoc/writer/list-asciidoc.expected");
 const LIST_LEGACY: &str = include_str!("compat/asciidoc/writer/list-asciidoc_legacy.expected");
 const LIST_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/list-asciidoctor.expected");
+const ORDERED_LIST_ATTRIBUTES_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/ordered-list-attributes-probe.json");
+const ORDERED_LIST_ATTRIBUTES_MODERN: &str =
+    include_str!("compat/asciidoc/writer/ordered-list-attributes-asciidoc.expected");
+const ORDERED_LIST_ATTRIBUTES_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/ordered-list-attributes-asciidoc_legacy.expected");
+const ORDERED_LIST_ATTRIBUTES_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/ordered-list-attributes-asciidoctor.expected");
 const LIST_WRAP_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-wrap-probe.json");
 const LIST_WRAP_MODERN: &str = include_str!("compat/asciidoc/writer/list-wrap-asciidoc.expected");
 const LIST_WRAP_LEGACY: &str =
@@ -658,6 +674,23 @@ fn typed_writers_match_pinned_strikeout_and_underline_roles() {
 }
 
 #[test]
+fn typed_writers_match_ordered_list_styles_and_start_values() {
+    let document = json::decode(ORDERED_LIST_ATTRIBUTES_PROBE).expect("valid list fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        ORDERED_LIST_ATTRIBUTES_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        ORDERED_LIST_ATTRIBUTES_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        ORDERED_LIST_ATTRIBUTES_ASCIIDOCTOR
+    );
+}
+
+#[test]
 fn typed_writers_match_supported_simple_list_output() {
     let document = json::decode(LIST_PROBE).expect("valid list fixture");
     assert_eq!(render(&AsciiDocWriter, &document).unwrap(), LIST_MODERN);
@@ -846,6 +879,23 @@ fn typed_writers_match_pandocs_short_caption_omission_for_tables() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CAPTIONED_TABLE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_flatten_multiple_simple_table_bodies_like_pandoc() {
+    let document = json::decode(MULTIPLE_TABLE_BODIES_PROBE).expect("valid table fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTIPLE_TABLE_BODIES_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTIPLE_TABLE_BODIES_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTIPLE_TABLE_BODIES_ASCIIDOCTOR
     );
 }
 

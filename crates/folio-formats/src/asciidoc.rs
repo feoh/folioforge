@@ -4,8 +4,7 @@
 //! outside the checked subset rather than silently emitting lossy output.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    MathType, QuoteType, Table,
+    Alignment, Block, Document, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -567,16 +566,31 @@ fn write_list(
         return Err(unsupported(format, "nested list depth exceeds 16 levels"));
     }
     if let Some(attributes) = ordered {
-        if attributes.start != 1
-            || attributes.style != ListNumberStyle::Decimal
-            || attributes.delimiter != ListNumberDelimiter::Period
-        {
-            return Err(unsupported(
-                format,
-                "only default decimal ordered lists are supported",
-            ));
+        let style = match attributes.style {
+            ListNumberStyle::DefaultStyle | ListNumberStyle::Example => None,
+            ListNumberStyle::Decimal => Some("arabic"),
+            ListNumberStyle::LowerRoman => Some("lowerroman"),
+            ListNumberStyle::UpperRoman => Some("upperroman"),
+            ListNumberStyle::LowerAlpha => Some("loweralpha"),
+            ListNumberStyle::UpperAlpha => Some("upperalpha"),
+        };
+        if attributes.start < 1 {
+            return Err(unsupported(format, "ordered-list start must be positive"));
         }
-        output.push_str("[arabic]\n");
+        if style.is_some() || attributes.start != 1 {
+            output.push('[');
+            if let Some(style) = style {
+                output.push_str(style);
+            }
+            if attributes.start != 1 {
+                if style.is_some() {
+                    output.push_str(", ");
+                }
+                output.push_str("start=");
+                output.push_str(&attributes.start.to_string());
+            }
+            output.push_str("]\n");
+        }
     }
     for (index, item) in items.iter().enumerate() {
         if index > 0 {
@@ -653,23 +667,29 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
         && (table.caption.long.is_empty() || simple_table_caption(&table.caption.long).is_some())
         && attr_is_empty(&table.head.attr)
         && table.head.rows.len() == 1
-        && table.bodies.len() == 1
-        && attr_is_empty(&table.bodies[0].attr)
-        && table.bodies[0].row_head_columns == 0
-        && table.bodies[0].intermediate_head.is_empty()
+        && !table.bodies.is_empty()
+        && table.bodies.iter().all(|body| {
+            attr_is_empty(&body.attr)
+                && body.row_head_columns == 0
+                && body.intermediate_head.is_empty()
+        })
         && attr_is_empty(&table.foot.attr);
     if !supported {
         return Err(unsupported(
             format,
-            "tables require whole-percent relative widths totaling at most 100%, a simple single-paragraph caption, one header row, and a single simple body",
+            "tables require whole-percent relative widths totaling at most 100%, a simple single-paragraph caption, one header row, and simple table bodies without row headers or intermediate heads",
         ));
     }
     let header = &table.head.rows[0];
     if !attr_is_empty(&header.attr)
         || !simple_table_row(&header.cells, table.columns.len())
-        || !table.bodies[0].body_rows.iter().all(|row| {
-            attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
-        })
+        || !table
+            .bodies
+            .iter()
+            .flat_map(|body| &body.body_rows)
+            .all(|row| {
+                attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
+            })
         || !table.foot.rows.iter().all(|row| {
             attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
         })
@@ -720,9 +740,11 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
     output.push_str("\",]\n|===\n");
     write_table_row(format, &header.cells, output)?;
     output.push('\n');
-    for row in &table.bodies[0].body_rows {
-        write_table_row(format, &row.cells, output)?;
-        output.push('\n');
+    for body in &table.bodies {
+        for row in &body.body_rows {
+            write_table_row(format, &row.cells, output)?;
+            output.push('\n');
+        }
     }
     for row in &table.foot.rows {
         write_table_row(format, &row.cells, output)?;
