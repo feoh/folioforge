@@ -583,6 +583,15 @@ fn validate_note_inlines(items: &[Inline]) -> Result<(), FormatError> {
                     ));
                 }
             }
+            Inline::Cite(citations, children) => {
+                if !citations.is_empty() {
+                    return Err(FormatError::new(
+                        "latex",
+                        "citation rendering is unsupported",
+                    ));
+                }
+                validate_note_inlines(children)?;
+            }
             Inline::Emph(children)
             | Inline::Strong(children)
             | Inline::Underline(children)
@@ -592,7 +601,6 @@ fn validate_note_inlines(items: &[Inline]) -> Result<(), FormatError> {
             | Inline::Subscript(children)
             | Inline::Quoted(_, children)
             | Inline::Span(_, children)
-            | Inline::Cite(_, children)
             | Inline::Link(_, children, _)
             | Inline::Image(_, children, _) => validate_note_inlines(children)?,
             _ => {}
@@ -783,7 +791,7 @@ fn escape(text: &str, out: &mut String) {
 mod tests {
     use super::*;
     use crate::registry::{BufferedOutput, FormatOptions};
-    use folio_core::model::{Attr, MetaValue};
+    use folio_core::model::{Attr, Citation, CitationMode, MetaValue};
     use folio_core::resource::ResourceOptions;
 
     fn write(document: &Document, options: &FormatOptions) -> String {
@@ -809,6 +817,27 @@ mod tests {
         assert_eq!(
             write(&document, &FormatOptions::default()),
             "\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}\n"
+        );
+    }
+
+    #[test]
+    fn rejects_citations_instead_of_rendering_only_their_text() {
+        let citation = Inline::Cite(
+            vec![Citation {
+                id: "example2025".into(),
+                mode: CitationMode::NormalCitation,
+                prefix: Vec::new(),
+                suffix: Vec::new(),
+                note_number: 0,
+                hash: 0,
+            }],
+            vec![Inline::Str("Author 2025".into())],
+        );
+        let error = validate_note_inlines(&[citation]).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("citation rendering is unsupported")
         );
     }
 
