@@ -1,1 +1,1 @@
-{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Figure","c":[["fig:example",[],[]],[null,[{"t":"Plain","c":[{"t":"Str","c":"A"},{"t":"Space"},{"t":"Str","c":"caption"}]}]],[{"t":"Plain","c":[{"t":"Str","c":"Figure"},{"t":"Space"},{"t":"Str","c":"body"}]}]]}]}
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Figure","c":[["fig:example",[],[]],[[{"t":"Str","c":"Short"}],[{"t":"Plain","c":[{"t":"Str","c":"A"},{"t":"Space"},{"t":"Str","c":"caption"}]}]],[{"t":"Plain","c":[{"t":"Str","c":"Figure"},{"t":"Space"},{"t":"Str","c":"body"}]}]]}]}
