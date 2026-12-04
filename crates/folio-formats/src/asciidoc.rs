@@ -1126,7 +1126,6 @@ fn write_inlines(
                 if attr.identifier.is_empty()
                     && attr.classes.is_empty()
                     && attr.key_values.is_empty()
-                    && target.title.is_empty()
                     && safe_link_target(&target.url)
                     && !label.is_empty()
                     && !label.iter().any(|item| matches!(item, Inline::Link(..))) =>
@@ -1237,7 +1236,7 @@ fn safe_text_character(ch: char) -> bool {
 }
 
 fn safe_link_target(url: &str) -> bool {
-    safe_internal_target(url) || safe_https_url(url)
+    safe_internal_target(url) || safe_https_url(url) || safe_mailto_url(url)
 }
 
 fn safe_image_target(url: &str) -> bool {
@@ -1253,11 +1252,95 @@ fn safe_image_target(url: &str) -> bool {
 }
 
 fn safe_https_url(url: &str) -> bool {
-    url.starts_with("https://")
-        && url.len() > "https://".len()
-        && url
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '/' | '.' | '-' | '_' | '~'))
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let (host, port) = authority
+        .split_once(':')
+        .map_or((authority, None), |(host, port)| (host, Some(port)));
+    valid_host(host)
+        && port.is_none_or(|port| {
+            !port.is_empty()
+                && port.bytes().all(|byte| byte.is_ascii_digit())
+                && port.parse::<u16>().is_ok()
+        })
+        && url.chars().all(|ch| {
+            ch.is_ascii_alphanumeric()
+                || matches!(
+                    ch,
+                    ':' | '/' | '.' | '-' | '_' | '~' | '?' | '&' | '=' | '%' | '#' | '+'
+                )
+        })
+        && valid_percent_escapes(url)
+}
+
+fn safe_mailto_url(url: &str) -> bool {
+    let Some(address) = url.strip_prefix("mailto:") else {
+        return false;
+    };
+    let mailbox = address.split('?').next().unwrap_or_default();
+    let Some((local, domain)) = mailbox.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && local.len() <= 64
+        && !local.starts_with('.')
+        && !local.ends_with('.')
+        && !local.contains("..")
+        && safe_mailto_local_part(local)
+        && valid_host(domain)
+        && !domain.contains('@')
+        && safe_mailto_characters(address)
+        && valid_percent_escapes(address)
+}
+
+fn safe_mailto_local_part(local: &str) -> bool {
+    local.chars().all(|character| {
+        character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-' | '+')
+    })
+}
+
+fn valid_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        })
+}
+
+fn safe_mailto_characters(value: &str) -> bool {
+    value.chars().all(|ch| {
+        ch.is_ascii_alphanumeric()
+            || matches!(
+                ch,
+                '@' | '.' | '_' | '-' | '+' | '%' | '?' | '=' | '&' | ';' | ','
+            )
+    })
+}
+
+fn valid_percent_escapes(value: &str) -> bool {
+    let mut bytes = value.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let Some(high) = bytes.next() else {
+                return false;
+            };
+            let Some(low) = bytes.next() else {
+                return false;
+            };
+            if !high.is_ascii_hexdigit() || !low.is_ascii_hexdigit() {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn safe_internal_target(url: &str) -> bool {

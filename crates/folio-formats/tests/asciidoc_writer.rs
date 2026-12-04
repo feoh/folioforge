@@ -19,6 +19,14 @@ const INLINE_LINK_LEGACY: &str =
     include_str!("compat/asciidoc/writer/inline-link-asciidoc_legacy.expected");
 const INLINE_LINK_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/inline-link-asciidoctor.expected");
+const LINKED_TARGETS_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/linked-targets-probe.json");
+const LINKED_TARGETS_MODERN: &str =
+    include_str!("compat/asciidoc/writer/linked-targets-asciidoc.expected");
+const LINKED_TARGETS_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/linked-targets-asciidoc_legacy.expected");
+const LINKED_TARGETS_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/linked-targets-asciidoctor.expected");
 const CODE_BLOCK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/code-block-probe.json");
 const CODE_BLOCK_MODERN: &str = include_str!("compat/asciidoc/writer/code-block-asciidoc.expected");
 const CODE_BLOCK_LEGACY: &str =
@@ -376,6 +384,23 @@ fn typed_writers_match_pinned_emphasis_strong_and_link_output_for_each_dialect()
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         INLINE_LINK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_query_mailto_and_percent_encoded_links() {
+    let document = json::decode(LINKED_TARGETS_PROBE).expect("valid linked-targets fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        LINKED_TARGETS_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        LINKED_TARGETS_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        LINKED_TARGETS_ASCIIDOCTOR
     );
 }
 
@@ -1050,31 +1075,43 @@ fn typed_writers_match_restricted_https_image_output() {
 }
 
 #[test]
-fn inline_link_writer_rejects_nonempty_titles_and_unsafe_targets() {
-    let mut document =
-        json::decode(INLINE_LINK_PROBE).expect("valid independent Pandoc JSON fixture");
-    {
+fn inline_link_writer_rejects_unsafe_targets() {
+    let mut urls = vec![
+        "javascript:alert(1)".to_owned(),
+        "https://:443/".to_owned(),
+        "https://example.com:abc/".to_owned(),
+        "https://example.com:+443/".to_owned(),
+        "https://example.com:65536/".to_owned(),
+        "mailto:@".to_owned(),
+        "mailto:.docs@example.com".to_owned(),
+        "mailto:docs..team@example.com".to_owned(),
+        "mailto:docs,team@example.com".to_owned(),
+        "mailto:docs;team@example.com".to_owned(),
+        "mailto:docs%2Cteam@example.com".to_owned(),
+        "https://example.org/path%2".to_owned(),
+    ];
+    urls.push(format!("mailto:{}@example.com", "a".repeat(65)));
+    urls.push(format!("https://{}.example/", "a".repeat(64)));
+    urls.push(format!(
+        "https://{}.{}/",
+        "a".repeat(63),
+        ["b".repeat(63), "c".repeat(63), "d".repeat(62)].join(".")
+    ));
+    for url in urls {
+        let mut document =
+            json::decode(INLINE_LINK_PROBE).expect("valid independent Pandoc JSON fixture");
         let Block::Para(inlines) = &mut document.blocks[0] else {
             panic!("fixture paragraph")
         };
         let Some(folio_core::model::Inline::Link(_, _, target)) = inlines.last_mut() else {
             panic!("fixture link")
         };
-        target.url = "javascript:alert(1)".to_owned();
+        target.url = url.clone();
+        assert!(
+            render(&AsciiDocWriter, &document).is_err(),
+            "accepted {url:?}"
+        );
     }
-    assert!(render(&AsciiDocWriter, &document).is_err());
-
-    {
-        let Block::Para(inlines) = &mut document.blocks[0] else {
-            panic!("fixture paragraph")
-        };
-        let Some(folio_core::model::Inline::Link(_, _, target)) = inlines.last_mut() else {
-            panic!("fixture link")
-        };
-        target.url = "https://example.org/path".to_owned();
-        target.title = "unsafe title".to_owned();
-    }
-    assert!(render(&AsciiDocWriter, &document).is_err());
 }
 
 #[test]
