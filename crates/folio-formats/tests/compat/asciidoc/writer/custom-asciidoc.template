@@ -1,0 +1,4 @@
+$include-before$$if(title)$= $title$
+$endif$$if(series)$$series$
+$endif$$body$
+$include-after$

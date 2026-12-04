@@ -5,7 +5,7 @@
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    MathType, MetaValue, QuoteType, Table,
+    MathType, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -68,19 +68,7 @@ fn write_document(
     sink: &mut dyn ArtifactSink,
 ) -> Result<(), FormatError> {
     let auto_identifiers = validate_writer_extensions(format, dialect, options)?;
-    if options.template != crate::template::TemplateOptions::default() {
-        return Err(unsupported(
-            format,
-            "custom templates, template variables, and includes are unsupported",
-        ));
-    }
     let mut output = String::new();
-    if options.standalone {
-        write_standalone_metadata(format, dialect, document, &mut output)?;
-        if !output.is_empty() {
-            output.push_str("\n\n");
-        }
-    }
     let mut has_block = false;
     let mut previous_was_raw = false;
     for block in &document.blocks {
@@ -97,6 +85,7 @@ fn write_document(
                 inlines,
                 options.wrap,
                 options.columns,
+                0,
                 &mut output,
             )?,
             Block::Para(inlines) => match inlines.as_slice() {
@@ -109,6 +98,7 @@ fn write_document(
                     inlines,
                     options.wrap,
                     options.columns,
+                    0,
                     &mut output,
                 )?,
             },
@@ -143,16 +133,40 @@ fn write_document(
             Block::DefinitionList(items) => {
                 write_definition_list(format, dialect, items, &mut output)?
             }
-            Block::BulletList(items) => {
-                write_list(format, dialect, items, None, 1, 1, &mut output)?
-            }
-            Block::OrderedList(attributes, items) => {
-                write_list(format, dialect, items, Some(*attributes), 1, 1, &mut output)?
-            }
+            Block::BulletList(items) => write_list(
+                format,
+                dialect,
+                items,
+                None,
+                ListOptions {
+                    level: 1,
+                    depth: 1,
+                    wrap: if options.wrap == crate::writer::WrapMode::Preserve {
+                        crate::writer::WrapMode::Preserve
+                    } else {
+                        crate::writer::WrapMode::None
+                    },
+                },
+                &mut output,
+            )?,
+            Block::OrderedList(attributes, items) => write_list(
+                format,
+                dialect,
+                items,
+                Some(*attributes),
+                ListOptions {
+                    level: 1,
+                    depth: 1,
+                    wrap: if options.wrap == crate::writer::WrapMode::Preserve {
+                        crate::writer::WrapMode::Preserve
+                    } else {
+                        crate::writer::WrapMode::None
+                    },
+                },
+                &mut output,
+            )?,
             Block::Header(level, attr, inlines)
                 if (1..=6).contains(level)
-                    && attr.classes.is_empty()
-                    && attr.key_values.is_empty()
                     && (attr.identifier.is_empty() || safe_identifier(&attr.identifier)) =>
             {
                 if !attr.identifier.is_empty()
@@ -182,6 +196,21 @@ fn write_document(
     if !options.standalone || has_block {
         output.push('\n');
     }
+    let output =
+        if options.standalone || options.template != crate::template::TemplateOptions::default() {
+            options
+                .template
+                .render(
+                    document,
+                    &output,
+                    format,
+                    options.standalone,
+                    escape_template_text,
+                )
+                .map_err(|error| FormatError::new(format, error.to_string()))?
+        } else {
+            output
+        };
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
 }
@@ -271,9 +300,11 @@ fn write_paragraph_inlines(
     inlines: &[Inline],
     wrap: crate::writer::WrapMode,
     columns: usize,
+    prefix_width: usize,
     output: &mut String,
 ) -> Result<(), FormatError> {
-    let mut line_width = 0usize;
+    let mut line_width = prefix_width;
+    let mut has_token = false;
     let mut token_start = 0usize;
     for separator in 0..=inlines.len() {
         if separator < inlines.len()
@@ -290,7 +321,7 @@ fn write_paragraph_inlines(
                 &mut token,
             )?;
             let token_width = token.chars().count();
-            if line_width > 0 {
+            if has_token {
                 let preserve_break = wrap == crate::writer::WrapMode::Preserve
                     && token_start > 0
                     && matches!(inlines[token_start - 1], Inline::SoftBreak);
@@ -307,62 +338,29 @@ fn write_paragraph_inlines(
             }
             output.push_str(&token);
             line_width += token_width;
+            has_token = true;
         }
         token_start = separator.saturating_add(1);
     }
     Ok(())
 }
 
-fn write_standalone_metadata(
-    format: &str,
-    dialect: Dialect,
-    document: &Document,
-    output: &mut String,
-) -> Result<(), FormatError> {
-    let mut lines = Vec::new();
-    if let Some(title) = document.metadata.get("title") {
-        let mut rendered = String::from("= ");
-        write_metadata_value(format, dialect, title, &mut rendered)?;
-        lines.push(rendered);
-    }
-    if let Some(author) = document.metadata.get("author") {
-        let authors = match author {
-            MetaValue::List(values) => values.as_slice(),
-            value => std::slice::from_ref(value),
-        };
-        let mut rendered_authors = Vec::new();
-        for author in authors {
-            let mut rendered = String::new();
-            write_metadata_value(format, dialect, author, &mut rendered)?;
-            rendered_authors.push(rendered);
-        }
-        if !rendered_authors.is_empty() {
-            lines.push(rendered_authors.join("; "));
+fn escape_template_text(text: &str) -> String {
+    let mut escaped = String::new();
+    for character in text.chars() {
+        if character == '\n' || character == '\r' {
+            escaped.push(' ');
+        } else if character == '|' {
+            escaped.push_str("{vbar}");
+        } else if safe_text_character(character) {
+            write_literal_character(character, &mut escaped);
+        } else {
+            escaped.push_str("++");
+            escaped.push(character);
+            escaped.push_str("++");
         }
     }
-    if let Some(date) = document.metadata.get("date") {
-        let mut rendered = String::new();
-        write_metadata_value(format, dialect, date, &mut rendered)?;
-        lines.push(rendered);
-    }
-    output.push_str(&lines.join("\n"));
-    Ok(())
-}
-
-fn write_metadata_value(
-    format: &str,
-    dialect: Dialect,
-    value: &MetaValue,
-    output: &mut String,
-) -> Result<(), FormatError> {
-    match value {
-        MetaValue::String(text) => write_safe_text(format, text, output),
-        MetaValue::Inlines(inlines) => write_inlines(format, dialect, inlines, output),
-        _ => Err(unsupported(
-            format,
-            "standalone title, author, and date metadata must be strings or inline content",
-        )),
-    }
+    escaped
 }
 
 fn validate_writer_extensions(
@@ -444,7 +442,7 @@ fn write_block_quote(
         let (Block::Plain(inlines) | Block::Para(inlines)) = block else {
             unreachable!("block quote paragraph shape checked above")
         };
-        write_paragraph_inlines(format, dialect, inlines, wrap, columns, output)?;
+        write_paragraph_inlines(format, dialect, inlines, wrap, columns, 0, output)?;
     }
     output.push_str("\n____");
     Ok(())
@@ -459,42 +457,50 @@ fn write_admonition_div(
     columns: usize,
     output: &mut String,
 ) -> Result<(), FormatError> {
-    let admonition = match attr.classes.as_slice() {
-        [class] if class == "note" => "NOTE",
-        [class] if class == "tip" => "TIP",
-        [class] if class == "important" => "IMPORTANT",
-        [class] if class == "warning" => "WARNING",
-        [class] if class == "caution" => "CAUTION",
-        _ => {
-            return Err(unsupported(
+    if !attr.identifier.is_empty() && !safe_identifier(&attr.identifier) {
+        return Err(unsupported(format, "unsafe div ID"));
+    }
+    let role = match attr.classes.as_slice() {
+        [class] if class == "note" => Some(("NOTE", "====")),
+        [class] if class == "tip" => Some(("TIP", "====")),
+        [class] if class == "important" => Some(("IMPORTANT", "====")),
+        [class] if class == "warning" => Some(("WARNING", "====")),
+        [class] if class == "caution" => Some(("CAUTION", "====")),
+        [class] if class == "sidebar" => Some(("SIDEBAR", "****")),
+        _ => None,
+    };
+    let paragraphs = blocks
+        .iter()
+        .map(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => Ok(inlines.as_slice()),
+            _ => Err(unsupported(
                 format,
-                "only note, tip, important, warning, or caution divs without an ID or key/value attributes are supported",
-            ));
+                "div contents must be plain paragraphs in the supported projection",
+            )),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if !attr.identifier.is_empty() {
+        output.push_str("[[");
+        output.push_str(&attr.identifier);
+        output.push_str("]]\n");
+    }
+    if let Some((label, delimiter)) = role {
+        output.push('[');
+        output.push_str(label);
+        output.push_str("]\n");
+        output.push_str(delimiter);
+        output.push('\n');
+    }
+    for (index, inlines) in paragraphs.iter().enumerate() {
+        if index > 0 {
+            output.push_str("\n\n");
         }
-    };
-    if !attr.identifier.is_empty() || !attr.key_values.is_empty() {
-        return Err(unsupported(
-            format,
-            "admonition divs cannot have an ID or key/value attributes",
-        ));
+        write_paragraph_inlines(format, dialect, inlines, wrap, columns, 0, output)?;
     }
-    let [Block::Plain(inlines) | Block::Para(inlines)] = blocks else {
-        return Err(unsupported(
-            format,
-            "admonition divs must contain one plain paragraph",
-        ));
-    };
-    if inlines.is_empty() {
-        return Err(unsupported(
-            format,
-            "admonition div paragraphs must be nonempty",
-        ));
+    if let Some((_, delimiter)) = role {
+        output.push('\n');
+        output.push_str(delimiter);
     }
-    output.push('[');
-    output.push_str(admonition);
-    output.push_str("]\n====\n");
-    write_paragraph_inlines(format, dialect, inlines, wrap, columns, output)?;
-    output.push_str("\n====");
     Ok(())
 }
 
@@ -538,15 +544,22 @@ fn write_definition_list(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+struct ListOptions {
+    level: usize,
+    depth: usize,
+    wrap: crate::writer::WrapMode,
+}
+
 fn write_list(
     format: &str,
     dialect: Dialect,
     items: &[Vec<Block>],
     ordered: Option<ListAttributes>,
-    level: usize,
-    depth: usize,
+    options: ListOptions,
     output: &mut String,
 ) -> Result<(), FormatError> {
+    let ListOptions { level, depth, wrap } = options;
     if items.is_empty() {
         return Err(unsupported(format, "empty lists are unsupported"));
     }
@@ -572,11 +585,12 @@ fn write_list(
         let Some((first, nested_blocks)) = item.split_first() else {
             return Err(unsupported(format, "empty list items are unsupported"));
         };
-        output.push_str(&if ordered.is_some() {
+        let marker = if ordered.is_some() {
             ".".repeat(level)
         } else {
             "*".repeat(level)
-        });
+        };
+        output.push_str(&marker);
         output.push(' ');
         let (Block::Plain(inlines) | Block::Para(inlines)) = first else {
             return Err(unsupported(
@@ -584,7 +598,15 @@ fn write_list(
                 "list items must start with one plain paragraph",
             ));
         };
-        write_inlines(format, dialect, inlines, output)?;
+        write_paragraph_inlines(
+            format,
+            dialect,
+            inlines,
+            wrap,
+            0,
+            marker.chars().count() + 1,
+            output,
+        )?;
         for nested in nested_blocks {
             output.push('\n');
             match nested {
@@ -593,8 +615,11 @@ fn write_list(
                     dialect,
                     children,
                     None,
-                    if ordered.is_none() { level + 1 } else { 1 },
-                    depth + 1,
+                    ListOptions {
+                        level: if ordered.is_none() { level + 1 } else { 1 },
+                        depth: depth + 1,
+                        wrap,
+                    },
                     output,
                 )?,
                 Block::OrderedList(attributes, children) => write_list(
@@ -602,8 +627,11 @@ fn write_list(
                     dialect,
                     children,
                     Some(*attributes),
-                    if ordered.is_some() { level + 1 } else { 1 },
-                    depth + 1,
+                    ListOptions {
+                        level: if ordered.is_some() { level + 1 } else { 1 },
+                        depth: depth + 1,
+                        wrap,
+                    },
                     output,
                 )?,
                 _ => {
@@ -824,28 +852,38 @@ fn write_code_block(
     code: &str,
     output: &mut String,
 ) -> Result<(), FormatError> {
-    // Pandoc's AsciiDoc writers ignore code-block key/value attributes, so
-    // this projection drops them rather than forwarding unverified options.
-    if !attr.identifier.is_empty() || attr.classes.len() > 1 {
-        return Err(unsupported(
-            format,
-            "attributed code blocks are unsupported",
-        ));
-    }
-    let language = attr.classes.first().map(String::as_str);
-    if language.is_some_and(|value| !safe_language(value)) {
+    // Pandoc ignores code-block IDs and key/value attributes. The `numberLines`
+    // class selects the source block's line-number option.
+    let classes = attr
+        .classes
+        .iter()
+        .filter(|class| class.as_str() != "numberLines");
+    if attr.classes.iter().any(|class| !safe_language(class)) {
         return Err(unsupported(format, "unsafe source language attribute"));
     }
-    let delimiter = if language.is_some() { "----" } else { "...." };
+    let classes = classes.map(String::as_str).collect::<Vec<_>>();
+    let language = classes.first().copied();
+    let numbered = attr.classes.iter().any(|class| class == "numberLines");
+    let delimiter = if language.is_some() || numbered {
+        "----"
+    } else {
+        "...."
+    };
     if code.lines().any(|line| line == delimiter) {
         return Err(unsupported(
             format,
             "code block contains its AsciiDoc delimiter",
         ));
     }
-    if let Some(language) = language {
-        output.push_str("[source,");
-        output.push_str(language);
+    if language.is_some() || numbered {
+        output.push_str("[source");
+        if numbered {
+            output.push_str("%linesnum");
+        }
+        for class in classes {
+            output.push(',');
+            output.push_str(class);
+        }
         output.push_str("]\n----\n");
     } else {
         output.push_str("....\n");
@@ -921,6 +959,39 @@ fn safe_math_text(math: &str, multiline: bool) -> bool {
     })
 }
 
+fn write_span(
+    format: &str,
+    dialect: Dialect,
+    attr: &folio_core::model::Attr,
+    children: &[Inline],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    if attr.identifier.is_empty() && attr.classes.is_empty() {
+        return write_inlines(format, dialect, children, output);
+    }
+    if (!attr.identifier.is_empty() && !safe_identifier(&attr.identifier))
+        || attr.classes.iter().any(|class| !safe_language(class))
+    {
+        return Err(unsupported(format, "unsafe span ID or class"));
+    }
+    output.push('[');
+    if !attr.identifier.is_empty() {
+        output.push('#');
+        output.push_str(&attr.identifier);
+    }
+    for (index, class) in attr.classes.iter().enumerate() {
+        if !attr.identifier.is_empty() || index > 0 {
+            output.push(' ');
+        }
+        output.push('.');
+        output.push_str(class);
+    }
+    output.push_str("]#");
+    write_inlines(format, dialect, children, output)?;
+    output.push('#');
+    Ok(())
+}
+
 fn write_inlines(
     format: &str,
     dialect: Dialect,
@@ -934,24 +1005,14 @@ fn write_inlines(
                 output.push_str(content)
             }
             Inline::RawInline(_, _) => {}
+            Inline::Cite(_, visible) => write_inlines(format, dialect, visible, output)?,
             Inline::Math(MathType::InlineMath, math) => {
                 write_inline_math(format, dialect, math, output)?
             }
             Inline::Space | Inline::SoftBreak => output.push(' '),
             Inline::LineBreak => output.push_str(" +\n"),
-            Inline::Span(attr, children)
-                if attr.identifier.is_empty()
-                    && attr.classes.len() == 1
-                    && attr.classes[0] == "todo"
-                    && attr.key_values.is_empty()
-                    && matches!(children.as_slice(), [Inline::Str(_)]) =>
-            {
-                let [Inline::Str(text)] = children.as_slice() else {
-                    unreachable!("the match guard restricts TODO spans to one string")
-                };
-                output.push_str("[.todo]#");
-                write_safe_text(format, text, output)?;
-                output.push('#');
+            Inline::Span(attr, children) => {
+                write_span(format, dialect, attr, children, output)?;
             }
             Inline::Emph(children) | Inline::Strong(children) => {
                 let marker = if matches!(inline, Inline::Emph(_)) {
@@ -1130,7 +1191,8 @@ fn write_literal_character(character: char, output: &mut String) {
 }
 
 fn safe_text_character(ch: char) -> bool {
-    ch.is_ascii_alphanumeric()
+    ch.is_alphanumeric()
+        || (!ch.is_ascii() && !ch.is_control())
         || matches!(
             ch,
             ' ' | '.'

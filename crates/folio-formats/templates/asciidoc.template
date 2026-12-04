@@ -1,0 +1,5 @@
+$include-before$$if(is-standalone)$$if(title)$= $title$
+$endif$$if(author)$$for(author)$$author$$sep$; $endfor$
+$endif$$if(date)$$date$
+$endif$$if(titleblock)$
+$endif$$endif$$body$$include-after$

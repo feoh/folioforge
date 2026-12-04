@@ -58,6 +58,12 @@ const LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-probe.json
 const LIST_MODERN: &str = include_str!("compat/asciidoc/writer/list-asciidoc.expected");
 const LIST_LEGACY: &str = include_str!("compat/asciidoc/writer/list-asciidoc_legacy.expected");
 const LIST_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/list-asciidoctor.expected");
+const LIST_WRAP_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-wrap-probe.json");
+const LIST_WRAP_MODERN: &str = include_str!("compat/asciidoc/writer/list-wrap-asciidoc.expected");
+const LIST_WRAP_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/list-wrap-asciidoc_legacy.expected");
+const LIST_WRAP_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/list-wrap-asciidoctor.expected");
 const NESTED_LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/nested-list-probe.json");
 const NESTED_LIST_MODERN: &str =
     include_str!("compat/asciidoc/writer/nested-list-asciidoc.expected");
@@ -211,6 +217,43 @@ const WRAP_NONE: &str = include_str!("compat/asciidoc/writer/wrap-asciidoc-none.
 const WRAP_PRESERVE: &str = include_str!("compat/asciidoc/writer/wrap-asciidoc-preserve.expected");
 const WRAP_COLUMNS_8: &str =
     include_str!("compat/asciidoc/writer/wrap-asciidoc-columns-8.expected");
+const ATTRIBUTES_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/attributes-probe.json");
+const ATTRIBUTES_MODERN: &str = include_str!("compat/asciidoc/writer/attributes-asciidoc.expected");
+const ATTRIBUTES_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/attributes-asciidoc_legacy.expected");
+const ATTRIBUTES_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/attributes-asciidoctor.expected");
+const CITATION_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/citation-probe.json");
+const CITATION_MODERN: &str = include_str!("compat/asciidoc/writer/citation-asciidoc.expected");
+const CITATION_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/citation-asciidoc_legacy.expected");
+const CITATION_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/citation-asciidoctor.expected");
+const FIELD_GUIDE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/ordinary-field-guide.json");
+const FIELD_GUIDE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/ordinary-field-guide-asciidoc.expected");
+const FIELD_GUIDE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/ordinary-field-guide-asciidoc_legacy.expected");
+const FIELD_GUIDE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/ordinary-field-guide-asciidoctor.expected");
+const UNICODE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/unicode-probe.json");
+const UNICODE_MODERN: &str = include_str!("compat/asciidoc/writer/unicode-asciidoc.expected");
+const UNICODE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/unicode-asciidoc_legacy.expected");
+const UNICODE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/unicode-asciidoctor.expected");
+const CUSTOM_TEMPLATE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/custom-template-probe.json");
+const CUSTOM_TEMPLATE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/custom-template-asciidoc.expected");
+const CUSTOM_TEMPLATE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/custom-template-asciidoc_legacy.expected");
+const CUSTOM_TEMPLATE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/custom-template-asciidoctor.expected");
+const DIVS_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/divs-probe.json");
+const DIVS_MODERN: &str = include_str!("compat/asciidoc/writer/divs-asciidoc.expected");
+const DIVS_LEGACY: &str = include_str!("compat/asciidoc/writer/divs-asciidoc_legacy.expected");
+const DIVS_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/divs-asciidoctor.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -551,19 +594,45 @@ fn typed_writers_match_pinned_admonition_div_roles() {
 }
 
 #[test]
-fn typed_writers_reject_unsupported_admonition_div_attributes_and_contents() {
+fn typed_writers_match_sidebar_and_multiblock_div_projections() {
+    let document = json::decode(DIVS_PROBE).expect("valid divs probe");
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, DIVS_MODERN),
+        (&AsciiDocLegacyWriter, DIVS_LEGACY),
+        (&AsciidoctorWriter, DIVS_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+}
+
+#[test]
+fn typed_writers_match_generic_div_fallback_and_reject_unsupported_contents() {
     let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
     let Block::Div(attr, _) = &mut document.blocks[0] else {
         panic!("fixture contains a div")
     };
-    attr.classes = vec!["unknown-admonition".to_owned()];
-    assert!(render(&AsciiDocWriter, &document).is_err());
+    attr.classes = vec!["example".to_owned()];
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        "Operational note.\n"
+    );
 
     let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
     let Block::Div(attr, _) = &mut document.blocks[0] else {
         panic!("fixture contains a div")
     };
     attr.identifier = "note-id".to_owned();
+    attr.key_values = vec![("role".to_owned(), "ignored".to_owned())];
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        "[[note-id]]\n[NOTE]\n====\nOperational note.\n====\n"
+    );
+
+    let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
+    let Block::Div(attr, _) = &mut document.blocks[0] else {
+        panic!("fixture contains a div")
+    };
+    attr.identifier = "unsafe id".to_owned();
     assert!(render(&AsciiDocWriter, &document).is_err());
 
     let mut document = json::decode(ADMONITION_DIV_PROBE).expect("valid admonition div fixture");
@@ -877,7 +946,7 @@ fn typed_writers_match_pinned_custom_anchor_and_internal_link_output() {
 }
 
 #[test]
-fn code_block_writer_rejects_injected_delimiters_and_attributes() {
+fn code_block_writer_rejects_delimiter_and_unsafe_class_injection() {
     let mut document = json::decode(CODE_BLOCK_PROBE).expect("valid code-block fixture");
     {
         let Block::CodeBlock(_, code) = &mut document.blocks[0] else {
@@ -888,12 +957,22 @@ fn code_block_writer_rejects_injected_delimiters_and_attributes() {
     assert!(render(&AsciiDocWriter, &document).is_err());
 
     {
-        let Block::CodeBlock(attr, code) = &mut document.blocks[0] else {
+        let Block::CodeBlock(_, code) = &mut document.blocks[0] else {
             panic!("fixture code block")
         };
         *code = "safe code\n".to_owned();
-        attr.identifier = "injected-id".to_owned();
     }
+    let without_id = render(&AsciiDocWriter, &document).unwrap();
+    let Block::CodeBlock(attr, _) = &mut document.blocks[0] else {
+        panic!("fixture code block")
+    };
+    attr.identifier = "ignored-id".to_owned();
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), without_id);
+
+    let Block::CodeBlock(attr, _) = &mut document.blocks[0] else {
+        panic!("fixture code block")
+    };
+    attr.classes.push("unsafe],class".to_owned());
     assert!(render(&AsciiDocWriter, &document).is_err());
 }
 
@@ -1030,6 +1109,102 @@ fn typed_writers_reject_unsupported_extensions_and_match_supported_overrides() {
                 assert_eq!(output, INDEPENDENT_MODERN);
             }
         }
+    }
+}
+
+#[test]
+fn typed_writers_apply_custom_templates_variables_and_includes() {
+    let document = json::decode(CUSTOM_TEMPLATE_PROBE).expect("valid custom-template probe");
+    let fixture_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compat/asciidoc/writer");
+    let template = folio_formats::template::TemplateOptions {
+        template: Some(fixture_dir.join("custom-asciidoc.template")),
+        variables: vec![("series".to_owned(), "Field Guide".to_owned())],
+        before_body: vec![fixture_dir.join("custom-before.asciidoc")],
+        after_body: vec![fixture_dir.join("custom-after.asciidoc")],
+        ..Default::default()
+    };
+    let options = FormatOptions {
+        standalone: true,
+        template,
+        ..FormatOptions::default()
+    };
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, CUSTOM_TEMPLATE_MODERN),
+        (&AsciiDocLegacyWriter, CUSTOM_TEMPLATE_LEGACY),
+        (&AsciidoctorWriter, CUSTOM_TEMPLATE_ASCIIDOCTOR),
+    ] {
+        assert_eq!(
+            render_with_options(writer, &document, &options).unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn typed_writers_preserve_unicode_text_in_all_dialects() {
+    let document = json::decode(UNICODE_PROBE).expect("valid Unicode probe");
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, UNICODE_MODERN),
+        (&AsciiDocLegacyWriter, UNICODE_LEGACY),
+        (&AsciidoctorWriter, UNICODE_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+}
+
+#[test]
+fn typed_writers_render_an_independently_authored_ordinary_field_guide() {
+    let document = json::decode(FIELD_GUIDE_PROBE).expect("valid ordinary field-guide fixture");
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, FIELD_GUIDE_MODERN),
+        (&AsciiDocLegacyWriter, FIELD_GUIDE_LEGACY),
+        (&AsciidoctorWriter, FIELD_GUIDE_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+}
+
+#[test]
+fn typed_writers_match_pandoc_citation_visible_text() {
+    let document = json::decode(CITATION_PROBE).expect("valid citation probe");
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, CITATION_MODERN),
+        (&AsciiDocLegacyWriter, CITATION_LEGACY),
+        (&AsciidoctorWriter, CITATION_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+}
+
+#[test]
+fn typed_writers_match_pandoc_attribute_projection() {
+    let document = json::decode(ATTRIBUTES_PROBE).expect("valid attributes probe");
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, ATTRIBUTES_MODERN),
+        (&AsciiDocLegacyWriter, ATTRIBUTES_LEGACY),
+        (&AsciidoctorWriter, ATTRIBUTES_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+}
+
+#[test]
+fn typed_writers_match_pandocs_no_auto_wrap_for_lists() {
+    let document = json::decode(LIST_WRAP_PROBE).expect("valid list wrap probe");
+    let options = FormatOptions {
+        columns: 28,
+        ..FormatOptions::default()
+    };
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, LIST_WRAP_MODERN),
+        (&AsciiDocLegacyWriter, LIST_WRAP_LEGACY),
+        (&AsciidoctorWriter, LIST_WRAP_ASCIIDOCTOR),
+    ] {
+        assert_eq!(
+            render_with_options(writer, &document, &options).unwrap(),
+            expected
+        );
     }
 }
 

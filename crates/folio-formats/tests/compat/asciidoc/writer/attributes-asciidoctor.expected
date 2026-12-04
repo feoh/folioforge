@@ -1,0 +1,9 @@
+[[section-id]]
+=== Styled Heading
+
+[#span-id .highlight]#annotated text#
+
+[source%linesnum,rust]
+----
+fn main() {}
+----

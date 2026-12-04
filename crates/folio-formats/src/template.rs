@@ -243,6 +243,27 @@ fn metadata_titleblock(
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
+fn escape_metadata_value(value: &MetaValue, escape: &impl Fn(&str) -> String) -> MetaValue {
+    match value {
+        MetaValue::Map(values) => MetaValue::Map(
+            values
+                .iter()
+                .map(|(key, value)| (key.clone(), escape_metadata_value(value, escape)))
+                .collect(),
+        ),
+        MetaValue::List(values) => MetaValue::List(
+            values
+                .iter()
+                .map(|value| escape_metadata_value(value, escape))
+                .collect(),
+        ),
+        MetaValue::Bool(value) => MetaValue::Bool(*value),
+        MetaValue::String(value) => MetaValue::String(escape(value)),
+        MetaValue::Inlines(inlines) => MetaValue::String(escape(&inlines_text(inlines))),
+        MetaValue::Blocks(blocks) => MetaValue::String(escape(&blocks_text(blocks))),
+    }
+}
+
 fn metadata_value(value: &MetaValue) -> TemplateValue {
     match value {
         MetaValue::Map(values) => TemplateValue::Map(
@@ -882,8 +903,16 @@ impl TemplateOptions {
         if !template_mode {
             return Ok(body.to_owned());
         }
-        let before = read_includes(&self.before_body)?;
-        let after = read_includes(&self.after_body)?;
+        let mut before = read_includes(&self.before_body)?;
+        let mut after = read_includes(&self.after_body)?;
+        if matches!(format, "asciidoc" | "asciidoc_legacy" | "asciidoctor") {
+            let trim_line_endings = |text: &mut String| {
+                let trimmed = text.trim_end_matches(['\r', '\n']).len();
+                text.truncate(trimmed);
+            };
+            trim_line_endings(&mut before);
+            trim_line_endings(&mut after);
+        }
         let mut resolver = TemplateResolver::new();
         if let Some(data_dir) = &self.data_dir {
             resolver = resolver.user_data_dir(data_dir);
@@ -899,6 +928,9 @@ impl TemplateOptions {
             "texinfo" => include_str!("../templates/texinfo.template"),
             "context" => include_str!("../templates/context.template"),
             "haddock" => include_str!("../templates/haddock.template"),
+            "asciidoc" | "asciidoc_legacy" | "asciidoctor" => {
+                include_str!("../templates/asciidoc.template")
+            }
             _ if self.template.is_some() => "$body$",
             _ => {
                 return Err(TemplateError::new(format!(
@@ -918,8 +950,14 @@ impl TemplateOptions {
         } else {
             body.to_owned()
         };
+        let mut context_document = document.clone();
+        if matches!(format, "asciidoc" | "asciidoc_legacy" | "asciidoctor") {
+            for value in context_document.metadata.values_mut() {
+                *value = escape_metadata_value(value, &escape);
+            }
+        }
         let mut context = TemplateContext::from_document(
-            document,
+            &context_document,
             &template_body,
             &before,
             &after,
@@ -927,6 +965,7 @@ impl TemplateOptions {
             &self.variables,
             self.language.as_deref(),
         );
+        context.insert("is-standalone", TemplateValue::Bool(standalone));
         if context.value("titleblock").is_none()
             && let Some(titleblock) = metadata_titleblock(document, &self.metadata, &escape)
         {

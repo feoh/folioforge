@@ -1,0 +1,17 @@
+[[quiet-harbor]]
+== Quiet harbor field guide
+
+At first light, the harbor wakes. Record the tide before choosing a route.
+
+=== Morning check
+
+* Read the waterline from the east pier.
+* Confirm the north channel marker is visible.
+
+Use the https://harbor.example/route[route chart] when the fog lifts.
+
+[source,text]
+----
+tide: falling
+wind: light
+----
