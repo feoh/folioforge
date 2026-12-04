@@ -1,0 +1,11 @@
+{
+  "pandoc-api-version": [1,23,1,2],
+  "meta": {},
+  "blocks": [
+    {"t":"BlockQuote","c":[{"t":"Para","c":[{"t":"Str","c":"Quoted paragraph"}]}]},
+    {"t":"LineBlock","c":[[{"t":"Str","c":"First line"}],[{"t":"Str","c":"Second line"}]]},
+    {"t":"DefinitionList","c":[[[{"t":"Str","c":"Term"}],[[{"t":"Plain","c":[{"t":"Str","c":"Definition"}]}]]]]},
+    {"t":"DefinitionList","c":[[[{"t":"Str","c":"Main term"}],[[{"t":"Plain","c":[{"t":"Str","c":"First definition"}]}],[{"t":"Para","c":[{"t":"Str","c":"Second definition"}]}]]],[[{"t":"Str","c":"Alias"}],[[{"t":"Plain","c":[{"t":"Str","c":"Alias definition"}]}]]]]},
+    {"t":"HorizontalRule"}
+  ]
+}

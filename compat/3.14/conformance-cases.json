@@ -2825,6 +2825,42 @@
       "expected_warnings": []
     },
     {
+      "id": "typst-writer-ordinary-probe",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/ordinary-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/ordinary-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "heading", "bullet-list", "safe-link", "code-block"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "typst-writer-block-layouts",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/block-layouts.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/block-layouts.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "block-quote", "line-block", "definition-list", "horizontal-rule"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "typst-writer-ordered-list-attributes",
+      "reader": "json",
+      "writer": "typst",
+      "input": "crates/folio-formats/tests/compat/typst/writer/list-attributes.json",
+      "json_document": "crates/folio-formats/tests/compat/typst/writer/list-attributes.json",
+      "compare_as": "text",
+      "feature_ids": ["typst-writer", "ordered-list-numbering"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "commonmark-writer-ordinary-release-note",
       "reader": "json",
       "writer": "commonmark",

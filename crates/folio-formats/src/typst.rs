@@ -1,6 +1,9 @@
 //! Native, non-evaluating Typst writer for the modeled Pandoc document tree.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Caption, Document, Inline, MathType, Table};
+use folio_core::model::{
+    Block, Caption, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    MathType, Table,
+};
 use folio_core::resource::ConversionContext;
 
 pub struct TypstWriter;
@@ -77,19 +80,19 @@ fn blocks(items: &[Block], out: &mut String) {
             // Raw source is not forwarded: it could introduce file or network reads
             // when the resulting document is later compiled.
             Block::RawBlock(_, _) => {}
-            Block::HorizontalRule => out.push_str("#line(length: 100%)"),
+            Block::HorizontalRule => out.push_str("#divider()"),
             Block::BlockQuote(children) => {
                 out.push_str("#quote(block: true)[\n");
                 blocks(children, out);
                 out.push_str("\n]");
             }
             Block::Div(_, children) => blocks(children, out),
-            Block::BulletList(items) => list(items, false, out),
-            Block::OrderedList(_, items) => list(items, true, out),
+            Block::BulletList(items) => list(items, None, out),
+            Block::OrderedList(attributes, items) => list(items, Some(*attributes), out),
             Block::LineBlock(lines) => {
                 for (index, line) in lines.iter().enumerate() {
                     if index > 0 {
-                        out.push_str(" \\\\ ");
+                        out.push_str(" \\ ");
                     }
                     inlines_write(line, out);
                 }
@@ -99,11 +102,22 @@ fn blocks(items: &[Block], out: &mut String) {
                     if index > 0 {
                         out.push_str("\n\n");
                     }
-                    out.push_str("* ");
+                    out.push_str("/ ");
                     inlines_write(term, out);
-                    for definition in definitions {
-                        out.push_str("\n  ");
+                    out.push_str(": ");
+                    if let [definition] = definitions.as_slice()
+                        && matches!(definition.as_slice(), [Block::Plain(_) | Block::Para(_)])
+                    {
                         blocks(definition, out);
+                    } else {
+                        out.push_str("#block[\n");
+                        for (definition_index, definition) in definitions.iter().enumerate() {
+                            if definition_index > 0 {
+                                out.push_str("\n\n");
+                            }
+                            blocks(definition, out);
+                        }
+                        out.push_str("\n]");
                     }
                 }
             }
@@ -138,8 +152,58 @@ fn code_fence(text: &str, minimum: usize) -> String {
     "`".repeat(minimum.max(longest_run + 1))
 }
 
-fn list(items: &[Vec<Block>], ordered: bool, out: &mut String) {
-    out.push_str(if ordered { "#enum(\n" } else { "#list(\n" });
+fn list(items: &[Vec<Block>], ordered: Option<ListAttributes>, out: &mut String) {
+    let simple_items = items
+        .iter()
+        .map(|item| match item.as_slice() {
+            [Block::Plain(inlines)] | [Block::Para(inlines)] => Some(inlines.as_slice()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>();
+    if let Some(simple_items) = simple_items.filter(|_| !items.is_empty()) {
+        if let Some(attributes) = ordered {
+            let numbering = list_numbering(attributes);
+            let default_numbering = attributes.start == 1
+                && attributes.style != ListNumberStyle::Example
+                && numbering == "1.";
+            if !default_numbering {
+                out.push_str("#block[\n#set enum(numbering: \"");
+                string_escape(&numbering, out);
+                out.push_str("\", start: ");
+                out.push_str(&attributes.start.to_string());
+                out.push_str(")\n");
+            }
+            for (index, inlines) in simple_items.iter().enumerate() {
+                if index > 0 {
+                    out.push('\n');
+                }
+                out.push_str("+ ");
+                inlines_write(inlines, out);
+            }
+            if !default_numbering {
+                out.push_str("\n]");
+            }
+        } else {
+            for (index, inlines) in simple_items.iter().enumerate() {
+                if index > 0 {
+                    out.push('\n');
+                }
+                out.push_str("- ");
+                inlines_write(inlines, out);
+            }
+        }
+        return;
+    }
+
+    if let Some(attributes) = ordered {
+        out.push_str("#enum(start: ");
+        out.push_str(&attributes.start.to_string());
+        out.push_str(", numbering: \"");
+        string_escape(&list_numbering(attributes), out);
+        out.push_str("\",\n");
+    } else {
+        out.push_str("#list(\n");
+    }
     for (index, item) in items.iter().enumerate() {
         if index > 0 {
             out.push_str(",\n");
@@ -149,6 +213,21 @@ fn list(items: &[Vec<Block>], ordered: bool, out: &mut String) {
         out.push(']');
     }
     out.push_str("\n)");
+}
+
+fn list_numbering(attributes: ListAttributes) -> String {
+    let marker = match attributes.style {
+        ListNumberStyle::DefaultStyle | ListNumberStyle::Example | ListNumberStyle::Decimal => "1",
+        ListNumberStyle::LowerRoman => "i",
+        ListNumberStyle::UpperRoman => "I",
+        ListNumberStyle::LowerAlpha => "a",
+        ListNumberStyle::UpperAlpha => "A",
+    };
+    match attributes.delimiter {
+        ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period => format!("{marker}."),
+        ListNumberDelimiter::OneParen => format!("{marker})"),
+        ListNumberDelimiter::TwoParens => format!("({marker})"),
+    }
 }
 
 fn caption(value: &Caption, out: &mut String) {

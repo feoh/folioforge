@@ -49,12 +49,10 @@ fn typst_writer_emits_ordinary_document_constructs() {
         folio_formats::json::decode(include_bytes!("compat/typst/writer/ordinary-probe.json"))
             .unwrap();
     let output = render(&document);
-    assert!(
-        output.starts_with("= Ordinary heading\n#list("),
-        "{output:?}"
+    assert_eq!(
+        output,
+        include_str!("compat/typst/writer/ordinary-probe.expected.typ")
     );
-    assert!(output.contains("#link(\"https://example.test/a?x=1&y=2\")[linked]"));
-    assert!(output.ends_with("```\nprint(\"hello\")\n```\n"));
 }
 
 #[test]
@@ -95,6 +93,51 @@ fn typst_writer_matches_pinned_required_constructor_probe() {
         render(&document),
         include_str!("compat/typst/writer/independent-probe.expected.typ")
     );
+}
+
+#[test]
+fn typst_writer_matches_pinned_ordered_list_styles_and_delimiters() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/list-attributes.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/list-attributes.expected.typ")
+    );
+}
+
+#[test]
+fn typst_writer_emits_block_rich_list_items_without_dropping_blocks() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/block-rich-lists.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/block-rich-lists.folioforge.expected.typ")
+    );
+}
+
+#[test]
+fn typst_writer_matches_pinned_blockquote_line_block_definition_list_and_rule() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/typst/writer/block-layouts.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document),
+        include_str!("compat/typst/writer/block-layouts.expected.typ")
+    );
+}
+
+#[test]
+fn typst_writer_preserves_ordering_attributes_for_block_rich_items() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[4,{"t":"LowerAlpha"},{"t":"OneParen"}],[[{"t":"Para","c":[{"t":"Str","c":"First paragraph"}]},{"t":"CodeBlock","c":[["",[],[]],"code"]}]]]}]}"#,
+    )
+    .unwrap();
+    let output = render(&document);
+    assert!(output.contains("#enum(start: 4, numbering: \"a)\",\n"));
+    assert!(output.contains("First paragraph"));
+    assert!(output.contains("code"));
 }
 
 #[test]
