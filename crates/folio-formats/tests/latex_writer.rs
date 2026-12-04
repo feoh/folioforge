@@ -225,6 +225,7 @@ fn latex_writer_minimal_and_standalone_are_well_formed_fragments() {
         },
     );
     assert!(output.starts_with("\\documentclass{article}\n"));
+    assert!(output.contains("\\usepackage[normalem]{ulem}\n"));
     assert!(output.contains("\\begin{document}\nhello\n"), "{output:?}");
     assert!(output.ends_with("\\end{document}\n"));
 }

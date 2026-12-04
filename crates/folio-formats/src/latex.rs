@@ -16,13 +16,14 @@ impl Writer for LatexWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        validate_standalone(document, options)?;
         validate_table_spans(&document.blocks)?;
         validate_notes(&document.blocks)?;
         validate_header_labels(&document.blocks)?;
         validate_list_nesting(&document.blocks, 0)?;
         let mut out = String::new();
         if options.standalone {
-            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\begin{document}\n");
+            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\usepackage[normalem]{ulem}\n\\begin{document}\n");
         }
         let mut notes = Vec::new();
         blocks(&document.blocks, &mut out, &mut notes, options, 0);
@@ -38,6 +39,19 @@ impl Writer for LatexWriter {
         sink.write_main(out.as_bytes())
             .map_err(|error| FormatError::new("latex", format!("failed writing output: {error}")))
     }
+}
+
+fn validate_standalone(document: &Document, options: &FormatOptions) -> Result<(), FormatError> {
+    if options.standalone
+        && (!document.metadata.is_empty()
+            || options.template != crate::template::TemplateOptions::default())
+    {
+        return Err(FormatError::new(
+            "latex",
+            "standalone output with metadata or template options is unsupported",
+        ));
+    }
+    Ok(())
 }
 
 fn blocks(
@@ -769,7 +783,7 @@ fn escape(text: &str, out: &mut String) {
 mod tests {
     use super::*;
     use crate::registry::{BufferedOutput, FormatOptions};
-    use folio_core::model::Attr;
+    use folio_core::model::{Attr, MetaValue};
     use folio_core::resource::ResourceOptions;
 
     fn write(document: &Document, options: &FormatOptions) -> String {
@@ -796,6 +810,31 @@ mod tests {
             write(&document, &FormatOptions::default()),
             "\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}\n"
         );
+    }
+
+    #[test]
+    fn standalone_rejects_metadata_and_custom_template_options() {
+        let mut document = Document::empty();
+        document.metadata.insert(
+            "title".into(),
+            MetaValue::String("An unrendered title".into()),
+        );
+        let options = FormatOptions {
+            standalone: true,
+            ..FormatOptions::default()
+        };
+        assert!(validate_standalone(&document, &options).is_err());
+
+        document.metadata.clear();
+        let options = FormatOptions {
+            standalone: true,
+            template: crate::template::TemplateOptions {
+                template: Some("custom.tex".into()),
+                ..Default::default()
+            },
+            ..FormatOptions::default()
+        };
+        assert!(validate_standalone(&document, &options).is_err());
     }
 
     #[test]
