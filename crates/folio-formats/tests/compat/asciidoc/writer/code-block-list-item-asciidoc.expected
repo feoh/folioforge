@@ -1,0 +1,11 @@
+* first
++
+[source,rust]
+----
+let x = 1;
+----
+* second
+
+[arabic]
+. one
+. two

@@ -1,0 +1,9 @@
+* outer
++
+details
+
+** child
+[arabic]
+. numbered
++
+after child

@@ -1,0 +1,178 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Table",
+      "c": [
+        [
+          "table-id",
+          [
+            "wide"
+          ],
+          [
+            [
+              "role",
+              "x"
+            ]
+          ]
+        ],
+        [
+          null,
+          []
+        ],
+        [
+          [
+            {
+              "t": "AlignDefault"
+            },
+            {
+              "t": "ColWidthDefault"
+            }
+          ]
+        ],
+        [
+          [
+            "head-id",
+            [
+              "thead"
+            ],
+            [
+              [
+                "scope",
+                "x"
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                "row-id",
+                [
+                  "r"
+                ],
+                [
+                  [
+                    "role",
+                    "x"
+                  ]
+                ]
+              ],
+              [
+                [
+                  [
+                    "cell-id",
+                    [
+                      "c"
+                    ],
+                    [
+                      [
+                        "role",
+                        "x"
+                      ]
+                    ]
+                  ],
+                  {
+                    "t": "AlignDefault"
+                  },
+                  1,
+                  1,
+                  [
+                    {
+                      "t": "Plain",
+                      "c": [
+                        {
+                          "t": "Str",
+                          "c": "Name|Code"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              "body-id",
+              [
+                "tbody"
+              ],
+              [
+                [
+                  "role",
+                  "x"
+                ]
+              ]
+            ],
+            1,
+            [],
+            [
+              [
+                [
+                  "body-row-id",
+                  [
+                    "tr"
+                  ],
+                  [
+                    [
+                      "role",
+                      "x"
+                    ]
+                  ]
+                ],
+                [
+                  [
+                    [
+                      "body-cell-id",
+                      [
+                        "td"
+                      ],
+                      [
+                        [
+                          "role",
+                          "x"
+                        ]
+                      ]
+                    ],
+                    {
+                      "t": "AlignDefault"
+                    },
+                    1,
+                    1,
+                    [
+                      {
+                        "t": "Para",
+                        "c": [
+                          {
+                            "t": "Str",
+                            "c": "alpha|beta"
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          [
+            "",
+            [],
+            []
+          ],
+          []
+        ]
+      ]
+    }
+  ]
+}

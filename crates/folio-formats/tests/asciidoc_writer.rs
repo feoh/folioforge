@@ -33,6 +33,14 @@ const CODE_BLOCK_LEGACY: &str =
     include_str!("compat/asciidoc/writer/code-block-asciidoc_legacy.expected");
 const CODE_BLOCK_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/code-block-asciidoctor.expected");
+const INLINE_CODE_ATTRIBUTES_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/inline-code-attributes-probe.json");
+const INLINE_CODE_ATTRIBUTES_MODERN: &str =
+    include_str!("compat/asciidoc/writer/inline-code-attributes-asciidoc.expected");
+const INLINE_CODE_ATTRIBUTES_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/inline-code-attributes-asciidoc_legacy.expected");
+const INLINE_CODE_ATTRIBUTES_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/inline-code-attributes-asciidoctor.expected");
 const ANCHOR_LINK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/anchor-link-probe.json");
 const ANCHOR_LINK_MODERN: &str =
     include_str!("compat/asciidoc/writer/anchor-link-asciidoc.expected");
@@ -46,6 +54,30 @@ const TABLE_PIPE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoc_legacy.expected");
 const TABLE_PIPE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoctor.expected");
+const TABLE_ATTRIBUTES_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/table-attributes-probe.json");
+const TABLE_ATTRIBUTES_MODERN: &str =
+    include_str!("compat/asciidoc/writer/table-attributes-asciidoc.expected");
+const TABLE_ATTRIBUTES_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/table-attributes-asciidoc_legacy.expected");
+const TABLE_ATTRIBUTES_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/table-attributes-asciidoctor.expected");
+const MULTIPLE_TABLE_HEADER_ROWS_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multiple-table-header-rows-probe.json");
+const MULTIPLE_TABLE_HEADER_ROWS_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multiple-table-header-rows-asciidoc.expected");
+const MULTIPLE_TABLE_HEADER_ROWS_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multiple-table-header-rows-asciidoc_legacy.expected");
+const MULTIPLE_TABLE_HEADER_ROWS_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multiple-table-header-rows-asciidoctor.expected");
+const INTERMEDIATE_TABLE_HEAD_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/intermediate-table-head-probe.json");
+const INTERMEDIATE_TABLE_HEAD_MODERN: &str =
+    include_str!("compat/asciidoc/writer/intermediate-table-head-asciidoc.expected");
+const INTERMEDIATE_TABLE_HEAD_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/intermediate-table-head-asciidoc_legacy.expected");
+const INTERMEDIATE_TABLE_HEAD_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/intermediate-table-head-asciidoctor.expected");
 const RICH_TABLE_CELL_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/rich-inline-table-cell-probe.json");
 const RICH_TABLE_CELL_MODERN: &str =
@@ -54,6 +86,14 @@ const RICH_TABLE_CELL_LEGACY: &str =
     include_str!("compat/asciidoc/writer/rich-inline-table-cell-asciidoc_legacy.expected");
 const RICH_TABLE_CELL_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/rich-inline-table-cell-asciidoctor.expected");
+const CODE_BLOCK_TABLE_CELL_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/code-block-table-cell-probe.json");
+const CODE_BLOCK_TABLE_CELL_MODERN: &str =
+    include_str!("compat/asciidoc/writer/code-block-table-cell-asciidoc.expected");
+const CODE_BLOCK_TABLE_CELL_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/code-block-table-cell-asciidoc_legacy.expected");
+const CODE_BLOCK_TABLE_CELL_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/code-block-table-cell-asciidoctor.expected");
 const MULTI_PARAGRAPH_TABLE_CELL_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/multi-paragraph-table-cell-probe.json");
 const MULTI_PARAGRAPH_TABLE_CELL_MODERN: &str =
@@ -63,6 +103,20 @@ const MULTI_PARAGRAPH_TABLE_CELL_LEGACY: &str =
 const MULTI_PARAGRAPH_TABLE_CELL_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/multi-paragraph-table-cell-asciidoctor.expected");
 const COLSPAN_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/colspan-probe.json");
+const ROWSPAN_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/rowspan-probe.json");
+const ROWSPAN_MODERN: &str = include_str!("compat/asciidoc/writer/rowspan-asciidoc.expected");
+const ROWSPAN_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/rowspan-asciidoc_legacy.expected");
+const ROWSPAN_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/rowspan-asciidoctor.expected");
+const COMBINED_TABLE_SPANS_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/combined-table-spans-probe.json");
+const COMBINED_TABLE_SPANS_MODERN: &str =
+    include_str!("compat/asciidoc/writer/combined-table-spans-asciidoc.expected");
+const COMBINED_TABLE_SPANS_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/combined-table-spans-asciidoc_legacy.expected");
+const COMBINED_TABLE_SPANS_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/combined-table-spans-asciidoctor.expected");
 const COLSPAN_EXPECTED: &str = include_str!("compat/asciidoc/writer/colspan-asciidoc.expected");
 const MULTIPLE_TABLE_BODIES_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/multiple-table-bodies-probe.json");
@@ -82,6 +136,14 @@ const NOTE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/note-probe.json
 const NOTE_MODERN: &str = include_str!("compat/asciidoc/writer/note-asciidoc.expected");
 const NOTE_LEGACY: &str = include_str!("compat/asciidoc/writer/note-asciidoc_legacy.expected");
 const NOTE_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/note-asciidoctor.expected");
+const MULTIBLOCK_FOOTNOTE_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multiblock-footnote-probe.json");
+const MULTIBLOCK_FOOTNOTE_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multiblock-footnote-asciidoc.expected");
+const MULTIBLOCK_FOOTNOTE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multiblock-footnote-asciidoc_legacy.expected");
+const MULTIBLOCK_FOOTNOTE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multiblock-footnote-asciidoctor.expected");
 const TODO_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/todo-probe.json");
 const TODO_MODERN: &str = include_str!("compat/asciidoc/writer/todo-asciidoc.expected");
 const TODO_LEGACY: &str = include_str!("compat/asciidoc/writer/todo-asciidoc_legacy.expected");
@@ -90,6 +152,31 @@ const LIST_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/list-probe.json
 const LIST_MODERN: &str = include_str!("compat/asciidoc/writer/list-asciidoc.expected");
 const LIST_LEGACY: &str = include_str!("compat/asciidoc/writer/list-asciidoc_legacy.expected");
 const LIST_ASCIIDOCTOR: &str = include_str!("compat/asciidoc/writer/list-asciidoctor.expected");
+const MULTI_PARAGRAPH_LIST_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multi-paragraph-list-item-probe.json");
+const MULTI_PARAGRAPH_LIST_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-list-item-asciidoc.expected");
+const MULTI_PARAGRAPH_LIST_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-list-item-asciidoc_legacy.expected");
+const MULTI_PARAGRAPH_LIST_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-list-item-asciidoctor.expected");
+const CODE_BLOCK_LIST_ITEM_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/code-block-list-item-probe.json");
+const CODE_BLOCK_LIST_ITEM_MODERN: &str =
+    include_str!("compat/asciidoc/writer/code-block-list-item-asciidoc.expected");
+const CODE_BLOCK_LIST_ITEM_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/code-block-list-item-asciidoc_legacy.expected");
+const CODE_BLOCK_LIST_ITEM_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/code-block-list-item-asciidoctor.expected");
+const MULTI_PARAGRAPH_NESTED_LIST_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multi-paragraph-nested-list-item-probe.json");
+const MULTI_PARAGRAPH_NESTED_LIST_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-nested-list-item-asciidoc.expected");
+const MULTI_PARAGRAPH_NESTED_LIST_LEGACY: &str = include_str!(
+    "compat/asciidoc/writer/multi-paragraph-nested-list-item-asciidoc_legacy.expected"
+);
+const MULTI_PARAGRAPH_NESTED_LIST_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-nested-list-item-asciidoctor.expected");
 const ORDERED_LIST_ATTRIBUTES_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/ordered-list-attributes-probe.json");
 const ORDERED_LIST_ATTRIBUTES_MODERN: &str =
@@ -119,6 +206,14 @@ const DEFINITION_LIST_LEGACY: &str =
     include_str!("compat/asciidoc/writer/definition-list-asciidoc_legacy.expected");
 const DEFINITION_LIST_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/definition-list-asciidoctor.expected");
+const MULTI_PARAGRAPH_DEFINITION_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multi-paragraph-definition-probe.json");
+const MULTI_PARAGRAPH_DEFINITION_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-definition-asciidoc.expected");
+const MULTI_PARAGRAPH_DEFINITION_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-definition-asciidoc_legacy.expected");
+const MULTI_PARAGRAPH_DEFINITION_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-definition-asciidoctor.expected");
 const MATH_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/math-probe.json");
 const MATH_MODERN: &str = include_str!("compat/asciidoc/writer/math-asciidoc.expected");
 const MATH_LEGACY: &str = include_str!("compat/asciidoc/writer/math-asciidoc_legacy.expected");
@@ -446,6 +541,24 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
 }
 
 #[test]
+fn typed_writers_match_pandocs_ignored_inline_code_attributes() {
+    let document =
+        json::decode(INLINE_CODE_ATTRIBUTES_PROBE).expect("valid inline-code attribute probe");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        INLINE_CODE_ATTRIBUTES_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        INLINE_CODE_ATTRIBUTES_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        INLINE_CODE_ATTRIBUTES_ASCIIDOCTOR
+    );
+}
+
+#[test]
 fn typed_writers_match_raw_inline_passthrough_and_omission() {
     let document = json::decode(RAW_INLINE_PROBE).expect("valid raw-inline fixture");
     assert_eq!(
@@ -754,6 +867,58 @@ fn typed_writers_match_supported_simple_list_output() {
 }
 
 #[test]
+fn typed_writers_match_multi_paragraph_list_items() {
+    let document = json::decode(MULTI_PARAGRAPH_LIST_PROBE).expect("valid list fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_LIST_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_LIST_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_LIST_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_source_blocks_in_list_items() {
+    let document = json::decode(CODE_BLOCK_LIST_ITEM_PROBE).expect("valid code-list fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        CODE_BLOCK_LIST_ITEM_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        CODE_BLOCK_LIST_ITEM_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        CODE_BLOCK_LIST_ITEM_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_paragraphs_before_and_after_nested_list_blocks() {
+    let document = json::decode(MULTI_PARAGRAPH_NESTED_LIST_PROBE)
+        .expect("valid paragraph and nested-list fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_NESTED_LIST_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_NESTED_LIST_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_NESTED_LIST_ASCIIDOCTOR
+    );
+}
+
+#[test]
 fn typed_writers_match_pinned_inline_and_display_math_dialects() {
     let document = json::decode(MATH_PROBE).expect("valid math fixture");
     assert_eq!(render(&AsciiDocWriter, &document).unwrap(), MATH_MODERN);
@@ -800,6 +965,24 @@ fn typed_writers_match_plain_definition_lists() {
 }
 
 #[test]
+fn typed_writers_match_multi_paragraph_definitions() {
+    let document = json::decode(MULTI_PARAGRAPH_DEFINITION_PROBE)
+        .expect("valid multi-paragraph definition fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_DEFINITION_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_DEFINITION_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTI_PARAGRAPH_DEFINITION_ASCIIDOCTOR
+    );
+}
+
+#[test]
 fn typed_writers_match_simple_nested_bullet_and_ordered_lists() {
     let document = json::decode(NESTED_LIST_PROBE).expect("valid nested list fixture");
     assert_eq!(
@@ -813,6 +996,23 @@ fn typed_writers_match_simple_nested_bullet_and_ordered_lists() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         NESTED_LIST_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pandocs_multiblock_footnote_fallback() {
+    let document = json::decode(MULTIBLOCK_FOOTNOTE_PROBE).expect("valid multiblock footnote");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTIBLOCK_FOOTNOTE_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTIBLOCK_FOOTNOTE_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTIBLOCK_FOOTNOTE_ASCIIDOCTOR
     );
 }
 
@@ -990,7 +1190,39 @@ fn typed_writers_match_table_footer_projection() {
 }
 
 #[test]
-fn typed_writers_reject_row_spans_and_unfilled_table_rows() {
+fn typed_writers_match_vertical_table_cell_spans() {
+    let document = json::decode(ROWSPAN_PROBE).expect("valid row-span table fixture");
+    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), ROWSPAN_MODERN);
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        ROWSPAN_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        ROWSPAN_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_combined_horizontal_and_vertical_table_spans() {
+    let document =
+        json::decode(COMBINED_TABLE_SPANS_PROBE).expect("valid combined table-span fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        COMBINED_TABLE_SPANS_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        COMBINED_TABLE_SPANS_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        COMBINED_TABLE_SPANS_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_reject_overflowing_row_spans_and_unfilled_table_rows() {
     let mut document = json::decode(COLSPAN_PROBE).expect("valid column-span table fixture");
     {
         let Block::Table(table) = &mut document.blocks[0] else {
@@ -1024,6 +1256,77 @@ fn typed_writers_escape_table_delimiters_in_the_supported_single_column_shape() 
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         TABLE_PIPE_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_source_blocks_in_table_cells() {
+    let document =
+        json::decode(CODE_BLOCK_TABLE_CELL_PROBE).expect("valid source-block table cell fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        CODE_BLOCK_TABLE_CELL_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        CODE_BLOCK_TABLE_CELL_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        CODE_BLOCK_TABLE_CELL_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pandocs_ignored_table_attributes() {
+    let document = json::decode(TABLE_ATTRIBUTES_PROBE).expect("valid table-attributes probe");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        TABLE_ATTRIBUTES_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        TABLE_ATTRIBUTES_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        TABLE_ATTRIBUTES_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_multiple_simple_table_header_rows() {
+    let document = json::decode(MULTIPLE_TABLE_HEADER_ROWS_PROBE)
+        .expect("valid multiple table-header rows probe");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        MULTIPLE_TABLE_HEADER_ROWS_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        MULTIPLE_TABLE_HEADER_ROWS_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        MULTIPLE_TABLE_HEADER_ROWS_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_intermediate_table_head_rows() {
+    let document =
+        json::decode(INTERMEDIATE_TABLE_HEAD_PROBE).expect("valid intermediate table-head probe");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        INTERMEDIATE_TABLE_HEAD_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        INTERMEDIATE_TABLE_HEAD_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        INTERMEDIATE_TABLE_HEAD_ASCIIDOCTOR
     );
 }
 
@@ -1477,10 +1780,8 @@ fn typed_writers_match_raw_block_passthrough_and_omission() {
     document.blocks = vec![Block::Para(vec![folio_core::model::Inline::Note(vec![
         Block::HorizontalRule,
     ])])];
-    assert!(
-        render(&AsciiDocWriter, &document)
-            .unwrap_err()
-            .message
-            .contains("only one plain paragraph")
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        "[multiblock footnote omitted]\n"
     );
 }

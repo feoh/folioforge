@@ -1,0 +1,88 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "BulletList",
+      "c": [
+        [
+          {
+            "t": "Plain",
+            "c": [
+              {
+                "t": "Str",
+                "c": "outer"
+              }
+            ]
+          },
+          {
+            "t": "Para",
+            "c": [
+              {
+                "t": "Str",
+                "c": "details"
+              }
+            ]
+          },
+          {
+            "t": "BulletList",
+            "c": [
+              [
+                {
+                  "t": "Plain",
+                  "c": [
+                    {
+                      "t": "Str",
+                      "c": "child"
+                    }
+                  ]
+                },
+                {
+                  "t": "OrderedList",
+                  "c": [
+                    [
+                      1,
+                      {
+                        "t": "Decimal"
+                      },
+                      {
+                        "t": "Period"
+                      }
+                    ],
+                    [
+                      [
+                        {
+                          "t": "Plain",
+                          "c": [
+                            {
+                              "t": "Str",
+                              "c": "numbered"
+                            }
+                          ]
+                        }
+                      ]
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "t": "Para",
+            "c": [
+              {
+                "t": "Str",
+                "c": "after child"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

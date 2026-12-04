@@ -527,17 +527,24 @@ fn write_definition_list(
         }
         write_inlines(format, dialect, term, output)?;
         output.push_str("::\n  ");
-        for (index, definition) in definitions.iter().enumerate() {
-            let [Block::Plain(inlines) | Block::Para(inlines)] = definition.as_slice() else {
-                return Err(unsupported(
-                    format,
-                    "definitions must contain exactly one plain paragraph",
-                ));
-            };
-            if index > 0 {
-                output.push_str("\n  +\n  ");
+        let mut first_paragraph = true;
+        for definition in definitions {
+            if definition.is_empty() {
+                return Err(unsupported(format, "definitions must not be empty"));
             }
-            write_inlines(format, dialect, inlines, output)?;
+            for block in definition {
+                let (Block::Plain(inlines) | Block::Para(inlines)) = block else {
+                    return Err(unsupported(
+                        format,
+                        "definitions must contain only plain paragraphs",
+                    ));
+                };
+                if !first_paragraph {
+                    output.push_str("\n  +\n  ");
+                }
+                write_inlines(format, dialect, inlines, output)?;
+                first_paragraph = false;
+            }
         }
     }
     Ok(())
@@ -621,37 +628,63 @@ fn write_list(
             marker.chars().count() + 1,
             output,
         )?;
+        let mut previous_block_was_paragraph = false;
         for nested in nested_blocks {
-            output.push('\n');
             match nested {
-                Block::BulletList(children) => write_list(
-                    format,
-                    dialect,
-                    children,
-                    None,
-                    ListOptions {
-                        level: if ordered.is_none() { level + 1 } else { 1 },
-                        depth: depth + 1,
-                        wrap,
-                    },
-                    output,
-                )?,
-                Block::OrderedList(attributes, children) => write_list(
-                    format,
-                    dialect,
-                    children,
-                    Some(*attributes),
-                    ListOptions {
-                        level: if ordered.is_some() { level + 1 } else { 1 },
-                        depth: depth + 1,
-                        wrap,
-                    },
-                    output,
-                )?,
+                Block::Plain(inlines) | Block::Para(inlines) => {
+                    output.push_str("\n+\n");
+                    write_paragraph_inlines(format, dialect, inlines, wrap, 0, 0, output)?;
+                    previous_block_was_paragraph = true;
+                }
+                Block::CodeBlock(attr, code) => {
+                    output.push_str("\n+\n");
+                    write_code_block(format, attr, code, output)?;
+                    previous_block_was_paragraph = false;
+                }
+                Block::BulletList(children) => {
+                    output.push_str(if previous_block_was_paragraph {
+                        "\n\n"
+                    } else {
+                        "\n"
+                    });
+                    previous_block_was_paragraph = false;
+                    write_list(
+                        format,
+                        dialect,
+                        children,
+                        None,
+                        ListOptions {
+                            level: if ordered.is_none() { level + 1 } else { 1 },
+                            depth: depth + 1,
+                            wrap,
+                        },
+                        output,
+                    )?;
+                }
+                Block::OrderedList(attributes, children) => {
+                    output.push_str(if previous_block_was_paragraph {
+                        "\n\n"
+                    } else {
+                        "\n"
+                    });
+                    previous_block_was_paragraph = false;
+                    write_list(
+                        format,
+                        dialect,
+                        children,
+                        Some(*attributes),
+                        ListOptions {
+                            level: if ordered.is_some() { level + 1 } else { 1 },
+                            depth: depth + 1,
+                            wrap,
+                        },
+                        output,
+                    )?;
+                }
                 _ => {
                     return Err(unsupported(
                         format,
-                        "list items may contain only a plain paragraph and nested lists",
+                        "list items may contain only plain paragraphs, code blocks, and nested lists",
                     ));
                 }
             }
@@ -668,40 +701,27 @@ fn write_table(
 ) -> Result<(), FormatError> {
     let supported = !table.columns.is_empty()
         && supported_column_widths(&table.columns)
-        && attr_is_empty(&table.attr)
         && (table.caption.long.is_empty() || simple_table_caption(&table.caption.long).is_some())
-        && attr_is_empty(&table.head.attr)
-        && table.head.rows.len() == 1
-        && !table.bodies.is_empty()
-        && table.bodies.iter().all(|body| {
-            attr_is_empty(&body.attr)
-                && body.row_head_columns == 0
-                && body.intermediate_head.is_empty()
-        })
-        && attr_is_empty(&table.foot.attr);
+        && !table.head.rows.is_empty()
+        && !table.bodies.is_empty();
     if !supported {
         return Err(unsupported(
             format,
-            "tables require whole-percent relative widths totaling at most 100%, a simple single-paragraph caption, one header row, and simple table bodies without row headers or intermediate heads",
+            "tables require whole-percent relative widths totaling at most 100%, a simple single-paragraph caption, header rows, and simple bodies",
         ));
     }
-    let header = &table.head.rows[0];
-    if !attr_is_empty(&header.attr)
-        || !simple_table_row(&header.cells, table.columns.len())
-        || !table
-            .bodies
-            .iter()
-            .flat_map(|body| &body.body_rows)
-            .all(|row| {
-                attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
-            })
-        || !table.foot.rows.iter().all(|row| {
-            attr_is_empty(&row.attr) && simple_table_row(&row.cells, table.columns.len())
+    if !simple_table_rows(table.head.rows.iter(), table.columns.len())
+        || !table.bodies.iter().all(|body| {
+            simple_table_rows(
+                body.intermediate_head.iter().chain(&body.body_rows),
+                table.columns.len(),
+            )
         })
+        || !simple_table_rows(table.foot.rows.iter(), table.columns.len())
     {
         return Err(unsupported(
             format,
-            "unsupported table row or cell attributes",
+            "table rows must fill the declared columns and cell spans must fit their row groups",
         ));
     }
     if let Some(caption) = simple_table_caption(&table.caption.long) {
@@ -743,9 +763,15 @@ fn write_table(
         output.push_str(",footer");
     }
     output.push_str("\",]\n|===\n");
-    write_table_row(format, dialect, &header.cells, output)?;
-    output.push('\n');
+    for row in &table.head.rows {
+        write_table_row(format, dialect, &row.cells, output)?;
+        output.push('\n');
+    }
     for body in &table.bodies {
+        for row in &body.intermediate_head {
+            write_table_row(format, dialect, &row.cells, output)?;
+            output.push('\n');
+        }
         for row in &body.body_rows {
             write_table_row(format, dialect, &row.cells, output)?;
             output.push('\n');
@@ -799,15 +825,55 @@ fn format_percent(value: f64) -> String {
     value.round().to_string()
 }
 
-fn simple_table_row(cells: &[folio_core::model::Cell], columns: usize) -> bool {
-    let mut occupied_columns = 0usize;
-    for cell in cells {
-        if cell.row_span != 1 || cell.column_span < 1 || !attr_is_empty(&cell.attr) {
+fn simple_table_rows<'a>(
+    rows: impl IntoIterator<Item = &'a folio_core::model::Row>,
+    columns: usize,
+) -> bool {
+    let mut pending_row_spans = vec![0usize; columns];
+    for row in rows {
+        let mut occupied = pending_row_spans
+            .iter()
+            .map(|span| *span > 0)
+            .collect::<Vec<_>>();
+        let mut next_row_spans = pending_row_spans
+            .iter()
+            .map(|span| span.saturating_sub(1))
+            .collect::<Vec<_>>();
+        let mut cursor = 0usize;
+        for cell in &row.cells {
+            let (Ok(row_span), Ok(column_span)) = (
+                usize::try_from(cell.row_span),
+                usize::try_from(cell.column_span),
+            ) else {
+                return false;
+            };
+            if row_span == 0 || column_span == 0 {
+                return false;
+            }
+            while cursor + column_span <= columns
+                && occupied[cursor..cursor + column_span]
+                    .iter()
+                    .any(|used| *used)
+            {
+                cursor += 1;
+            }
+            if cursor + column_span > columns {
+                return false;
+            }
+            for column in cursor..cursor + column_span {
+                occupied[column] = true;
+                if row_span > 1 {
+                    next_row_spans[column] = row_span - 1;
+                }
+            }
+            cursor += column_span;
+        }
+        if occupied.iter().any(|used| !used) {
             return false;
         }
-        occupied_columns = occupied_columns.saturating_add(cell.column_span as usize);
+        pending_row_spans = next_row_spans;
     }
-    occupied_columns == columns
+    pending_row_spans.iter().all(|span| *span == 0)
 }
 
 fn write_table_row(
@@ -816,13 +882,16 @@ fn write_table_row(
     cells: &[folio_core::model::Cell],
     output: &mut String,
 ) -> Result<(), FormatError> {
-    let mut previous_cell_has_multiple_paragraphs = false;
+    let mut previous_cell_has_complex_blocks = false;
     for (index, cell) in cells.iter().enumerate() {
-        if index > 0 && !previous_cell_has_multiple_paragraphs {
+        if index > 0 && !previous_cell_has_complex_blocks {
             output.push(' ');
         }
-        if cell.column_span > 1 {
-            output.push_str(&format!("{}+", cell.column_span));
+        match (cell.column_span > 1, cell.row_span > 1) {
+            (true, true) => output.push_str(&format!("{}.{}+", cell.column_span, cell.row_span)),
+            (true, false) => output.push_str(&format!("{}+", cell.column_span)),
+            (false, true) => output.push_str(&format!(".{}+", cell.row_span)),
+            (false, false) => {}
         }
         output.push_str(match cell.alignment {
             Alignment::Default => "",
@@ -830,7 +899,8 @@ fn write_table_row(
             Alignment::Right => ">",
             Alignment::Center => "^",
         });
-        previous_cell_has_multiple_paragraphs = cell.blocks.len() > 1;
+        previous_cell_has_complex_blocks =
+            cell.blocks.len() > 1 || matches!(cell.blocks.as_slice(), [Block::CodeBlock(..)]);
         write_table_cell(
             format,
             dialect,
@@ -854,6 +924,11 @@ fn write_table_cell(
         [Block::Plain(inlines) | Block::Para(inlines)] => {
             output.push('|');
             write_inlines_with_table_context(format, dialect, inlines, true, output)?;
+        }
+        [Block::CodeBlock(attr, code)] => {
+            output.push_str("a|\n");
+            write_code_block(format, attr, code, output)?;
+            output.push_str(if is_last_cell { "\n" } else { "\n\n" });
         }
         blocks
             if blocks.len() > 1
@@ -1141,15 +1216,13 @@ fn write_inlines_with_table_context(
                 output.push('#');
             }
             Inline::Note(blocks) => {
-                let note = simple_note_inlines(blocks).ok_or_else(|| {
-                    unsupported(
-                        format,
-                        "only one plain paragraph is supported in a footnote",
-                    )
-                })?;
-                output.push_str("footnote:[");
-                write_inlines_with_table_context(format, dialect, note, table_cell, output)?;
-                output.push(']');
+                if let Some(note) = simple_note_inlines(blocks) {
+                    output.push_str("footnote:[");
+                    write_inlines_with_table_context(format, dialect, note, table_cell, output)?;
+                    output.push(']');
+                } else {
+                    output.push_str("[multiblock footnote omitted]");
+                }
             }
             Inline::Image(attr, alt, target)
                 if attr_is_empty(attr)
@@ -1179,12 +1252,7 @@ fn write_inlines_with_table_context(
                 write_inlines_with_table_context(format, dialect, label, table_cell, output)?;
                 output.push(']');
             }
-            Inline::Code(attr, text)
-                if attr.identifier.is_empty()
-                    && attr.classes.is_empty()
-                    && attr.key_values.is_empty()
-                    && code_is_safe(text) =>
-            {
+            Inline::Code(_, text) if code_is_safe(text) => {
                 output.push('`');
                 for ch in text.chars() {
                     if matches!(ch, '[' | ']') {

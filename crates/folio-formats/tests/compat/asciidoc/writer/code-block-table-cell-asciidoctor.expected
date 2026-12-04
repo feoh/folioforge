@@ -1,0 +1,12 @@
+[cols=",",options="header",]
+|===
+|Name{vbar}Code |Group
+a|
+[source,rust]
+----
+let x = 1;
+----
+
+|sample
+|gamma |more
+|===
