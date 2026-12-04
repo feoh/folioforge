@@ -419,13 +419,13 @@ fn inlines(
                 if *kind == MathType::DisplayMath {
                     out.push_str("\\[");
                 } else {
-                    out.push('$');
+                    out.push_str("\\(");
                 }
                 out.push_str(text);
                 if *kind == MathType::DisplayMath {
                     out.push_str("\\]");
                 } else {
-                    out.push('$');
+                    out.push_str("\\)");
                 }
             }
             Inline::RawInline(format, text) => {

@@ -43,6 +43,18 @@ fn latex_writer_renders_the_independent_ordinary_document_probe() {
 }
 
 #[test]
+fn latex_writer_matches_the_nested_raw_math_and_div_probe() {
+    let output = render(
+        include_bytes!("compat/latex/writer/probes.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/probes.expected.tex")
+    );
+}
+
+#[test]
 fn latex_writer_matches_the_captioned_tabular_probe() {
     let output = render(
         include_bytes!("compat/latex/writer/captioned-tabular.json"),
