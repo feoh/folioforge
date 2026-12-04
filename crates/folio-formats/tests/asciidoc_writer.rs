@@ -199,6 +199,18 @@ const LINE_BREAK_LEGACY: &str =
     include_str!("compat/asciidoc/writer/line-break-asciidoc_legacy.expected");
 const LINE_BREAK_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/line-break-asciidoctor.expected");
+const STANDALONE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/standalone-probe.json");
+const STANDALONE_MODERN: &str = include_str!("compat/asciidoc/writer/standalone-asciidoc.expected");
+const STANDALONE_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/standalone-asciidoc_legacy.expected");
+const STANDALONE_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/standalone-asciidoctor.expected");
+const WRAP_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/wrap-probe.json");
+const WRAP_AUTO: &str = include_str!("compat/asciidoc/writer/wrap-asciidoc-auto.expected");
+const WRAP_NONE: &str = include_str!("compat/asciidoc/writer/wrap-asciidoc-none.expected");
+const WRAP_PRESERVE: &str = include_str!("compat/asciidoc/writer/wrap-asciidoc-preserve.expected");
+const WRAP_COLUMNS_8: &str =
+    include_str!("compat/asciidoc/writer/wrap-asciidoc-columns-8.expected");
 
 fn render(
     writer: &dyn Writer,
@@ -937,36 +949,135 @@ fn inline_link_writer_rejects_nonempty_titles_and_unsafe_targets() {
 }
 
 #[test]
-fn typed_writers_reject_standalone_and_extension_options() {
-    let document = folio_core::model::Document::empty();
-    for writer in [
-        &AsciiDocWriter as &dyn Writer,
-        &AsciiDocLegacyWriter,
-        &AsciidoctorWriter,
-    ] {
-        let standalone = FormatOptions {
-            standalone: true,
-            ..FormatOptions::default()
-        };
-        assert!(render_with_options(writer, &document, &standalone).is_err());
-
-        let extensions = FormatOptions {
+fn typed_writers_reject_unsupported_extensions_and_match_supported_overrides() {
+    let document = json::decode(INDEPENDENT_PROBE).expect("valid independent fixture");
+    let writers: [(&dyn Writer, &str, &str, bool); 3] = [
+        (&AsciiDocWriter, INDEPENDENT_MODERN, STANDALONE_MODERN, true),
+        (
+            &AsciiDocLegacyWriter,
+            INDEPENDENT_LEGACY,
+            STANDALONE_LEGACY,
+            false,
+        ),
+        (
+            &AsciidoctorWriter,
+            INDEPENDENT_ASCIIDOCTOR,
+            STANDALONE_ASCIIDOCTOR,
+            false,
+        ),
+    ];
+    let standalone_document = json::decode(STANDALONE_PROBE).expect("valid standalone probe");
+    let standalone = FormatOptions {
+        standalone: true,
+        ..FormatOptions::default()
+    };
+    for (writer, expected, standalone_expected, modern) in writers {
+        assert_eq!(
+            render_with_options(writer, &standalone_document, &standalone).unwrap(),
+            standalone_expected
+        );
+        let invalid = FormatOptions {
             extensions: vec![ExtensionOverride {
                 name: "raw_tex".to_owned(),
                 enabled: true,
             }],
             ..FormatOptions::default()
         };
-        assert!(render_with_options(writer, &document, &extensions).is_err());
+        assert!(render_with_options(writer, &document, &invalid).is_err());
+        if !modern {
+            let unsupported = FormatOptions {
+                extensions: vec![ExtensionOverride {
+                    name: "auto_identifiers".to_owned(),
+                    enabled: false,
+                }],
+                ..FormatOptions::default()
+            };
+            assert!(render_with_options(writer, &document, &unsupported).is_err());
+            for enabled in [false, true] {
+                let east_asian = FormatOptions {
+                    extensions: vec![ExtensionOverride {
+                        name: "east_asian_line_breaks".to_owned(),
+                        enabled,
+                    }],
+                    ..FormatOptions::default()
+                };
+                assert_eq!(
+                    render_with_options(writer, &document, &east_asian).unwrap(),
+                    expected
+                );
+            }
+        }
+    }
+
+    for extension in [
+        "ascii_identifiers",
+        "auto_identifiers",
+        "east_asian_line_breaks",
+        "gfm_auto_identifiers",
+    ] {
+        for enabled in [false, true] {
+            let options = FormatOptions {
+                extensions: vec![ExtensionOverride {
+                    name: extension.to_owned(),
+                    enabled,
+                }],
+                ..FormatOptions::default()
+            };
+            let output = render_with_options(&AsciiDocWriter, &document, &options).unwrap();
+            if extension == "auto_identifiers" && !enabled {
+                assert!(output.contains("[[section]]\n== Section"));
+            } else {
+                assert_eq!(output, INDEPENDENT_MODERN);
+            }
+        }
     }
 }
 
 #[test]
-fn typed_writers_match_the_pinned_empty_document_termination() {
+fn typed_writers_match_pinned_wrap_modes_and_column_widths() {
+    let document = json::decode(WRAP_PROBE).expect("valid wrap probe");
+    for writer in [
+        &AsciiDocWriter as &dyn Writer,
+        &AsciiDocLegacyWriter,
+        &AsciidoctorWriter,
+    ] {
+        for (wrap, columns, expected) in [
+            (folio_formats::writer::WrapMode::Auto, 72, WRAP_AUTO),
+            (folio_formats::writer::WrapMode::None, 8, WRAP_NONE),
+            (folio_formats::writer::WrapMode::Preserve, 72, WRAP_PRESERVE),
+            (folio_formats::writer::WrapMode::Auto, 8, WRAP_COLUMNS_8),
+        ] {
+            let options = FormatOptions {
+                wrap,
+                columns,
+                ..FormatOptions::default()
+            };
+            assert_eq!(
+                render_with_options(writer, &document, &options).unwrap(),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn typed_writers_match_fragment_and_standalone_empty_document_termination() {
     let document = folio_core::model::Document::empty();
-    assert_eq!(render(&AsciiDocWriter, &document).unwrap(), "\n");
-    assert_eq!(render(&AsciiDocLegacyWriter, &document).unwrap(), "\n");
-    assert_eq!(render(&AsciidoctorWriter, &document).unwrap(), "\n");
+    let standalone = FormatOptions {
+        standalone: true,
+        ..FormatOptions::default()
+    };
+    for writer in [
+        &AsciiDocWriter as &dyn Writer,
+        &AsciiDocLegacyWriter,
+        &AsciidoctorWriter,
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), "\n");
+        assert_eq!(
+            render_with_options(writer, &document, &standalone).unwrap(),
+            ""
+        );
+    }
 }
 
 #[test]

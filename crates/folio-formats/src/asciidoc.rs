@@ -5,7 +5,7 @@
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    MathType, QuoteType, Table,
+    MathType, MetaValue, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -67,13 +67,20 @@ fn write_document(
     options: &FormatOptions,
     sink: &mut dyn ArtifactSink,
 ) -> Result<(), FormatError> {
-    if options.standalone || !options.extensions.is_empty() {
+    let auto_identifiers = validate_writer_extensions(format, dialect, options)?;
+    if options.template != crate::template::TemplateOptions::default() {
         return Err(unsupported(
             format,
-            "standalone output and extension overrides are unsupported",
+            "custom templates, template variables, and includes are unsupported",
         ));
     }
     let mut output = String::new();
+    if options.standalone {
+        write_standalone_metadata(format, dialect, document, &mut output)?;
+        if !output.is_empty() {
+            output.push_str("\n\n");
+        }
+    }
     let mut has_block = false;
     let mut previous_was_raw = false;
     for block in &document.blocks {
@@ -84,12 +91,26 @@ fn write_document(
             output.push_str("\n\n");
         }
         match block {
-            Block::Plain(inlines) => write_inlines(format, dialect, inlines, &mut output)?,
+            Block::Plain(inlines) => write_paragraph_inlines(
+                format,
+                dialect,
+                inlines,
+                options.wrap,
+                options.columns,
+                &mut output,
+            )?,
             Block::Para(inlines) => match inlines.as_slice() {
                 [Inline::Math(MathType::DisplayMath, math)] => {
                     write_display_math(format, dialect, math, &mut output)?
                 }
-                _ => write_paragraph_inlines(format, dialect, inlines, &mut output)?,
+                _ => write_paragraph_inlines(
+                    format,
+                    dialect,
+                    inlines,
+                    options.wrap,
+                    options.columns,
+                    &mut output,
+                )?,
             },
             Block::LineBlock(lines) => write_line_block(format, dialect, lines, &mut output)?,
             Block::RawBlock(raw_format, content) if raw_format == "asciidoc" => {
@@ -102,12 +123,23 @@ fn write_document(
             Block::Figure(attr, caption, content) => {
                 write_figure(format, dialect, attr, caption, content, &mut output)?
             }
-            Block::BlockQuote(children) => {
-                write_block_quote(format, dialect, children, &mut output)?
-            }
-            Block::Div(attr, children) => {
-                write_admonition_div(format, dialect, attr, children, &mut output)?
-            }
+            Block::BlockQuote(children) => write_block_quote(
+                format,
+                dialect,
+                children,
+                options.wrap,
+                options.columns,
+                &mut output,
+            )?,
+            Block::Div(attr, children) => write_admonition_div(
+                format,
+                dialect,
+                attr,
+                children,
+                options.wrap,
+                options.columns,
+                &mut output,
+            )?,
             Block::DefinitionList(items) => {
                 write_definition_list(format, dialect, items, &mut output)?
             }
@@ -124,8 +156,9 @@ fn write_document(
                     && (attr.identifier.is_empty() || safe_identifier(&attr.identifier)) =>
             {
                 if !attr.identifier.is_empty()
-                    && generated_heading_identifier(inlines).as_deref()
-                        != Some(attr.identifier.as_str())
+                    && (!auto_identifiers
+                        || generated_heading_identifier(inlines).as_deref()
+                            != Some(attr.identifier.as_str()))
                 {
                     output.push_str("[[");
                     output.push_str(&attr.identifier);
@@ -146,7 +179,9 @@ fn write_document(
             matches!(block, Block::RawBlock(raw_format, _) if raw_format == "asciidoc");
         has_block = true;
     }
-    output.push('\n');
+    if !options.standalone || has_block {
+        output.push('\n');
+    }
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
 }
@@ -234,6 +269,8 @@ fn write_paragraph_inlines(
     format: &str,
     dialect: Dialect,
     inlines: &[Inline],
+    wrap: crate::writer::WrapMode,
+    columns: usize,
     output: &mut String,
 ) -> Result<(), FormatError> {
     let mut line_width = 0usize;
@@ -254,7 +291,13 @@ fn write_paragraph_inlines(
             )?;
             let token_width = token.chars().count();
             if line_width > 0 {
-                if line_width + 1 + token_width > 72 {
+                let preserve_break = wrap == crate::writer::WrapMode::Preserve
+                    && token_start > 0
+                    && matches!(inlines[token_start - 1], Inline::SoftBreak);
+                let auto_break = wrap == crate::writer::WrapMode::Auto
+                    && columns > 0
+                    && line_width + 1 + token_width > columns;
+                if preserve_break || auto_break {
                     output.push('\n');
                     line_width = 0;
                 } else {
@@ -268,6 +311,92 @@ fn write_paragraph_inlines(
         token_start = separator.saturating_add(1);
     }
     Ok(())
+}
+
+fn write_standalone_metadata(
+    format: &str,
+    dialect: Dialect,
+    document: &Document,
+    output: &mut String,
+) -> Result<(), FormatError> {
+    let mut lines = Vec::new();
+    if let Some(title) = document.metadata.get("title") {
+        let mut rendered = String::from("= ");
+        write_metadata_value(format, dialect, title, &mut rendered)?;
+        lines.push(rendered);
+    }
+    if let Some(author) = document.metadata.get("author") {
+        let authors = match author {
+            MetaValue::List(values) => values.as_slice(),
+            value => std::slice::from_ref(value),
+        };
+        let mut rendered_authors = Vec::new();
+        for author in authors {
+            let mut rendered = String::new();
+            write_metadata_value(format, dialect, author, &mut rendered)?;
+            rendered_authors.push(rendered);
+        }
+        if !rendered_authors.is_empty() {
+            lines.push(rendered_authors.join("; "));
+        }
+    }
+    if let Some(date) = document.metadata.get("date") {
+        let mut rendered = String::new();
+        write_metadata_value(format, dialect, date, &mut rendered)?;
+        lines.push(rendered);
+    }
+    output.push_str(&lines.join("\n"));
+    Ok(())
+}
+
+fn write_metadata_value(
+    format: &str,
+    dialect: Dialect,
+    value: &MetaValue,
+    output: &mut String,
+) -> Result<(), FormatError> {
+    match value {
+        MetaValue::String(text) => write_safe_text(format, text, output),
+        MetaValue::Inlines(inlines) => write_inlines(format, dialect, inlines, output),
+        _ => Err(unsupported(
+            format,
+            "standalone title, author, and date metadata must be strings or inline content",
+        )),
+    }
+}
+
+fn validate_writer_extensions(
+    format: &str,
+    dialect: Dialect,
+    options: &FormatOptions,
+) -> Result<bool, FormatError> {
+    let supported: &[&str] = match format {
+        "asciidoc" => &[
+            "ascii_identifiers",
+            "auto_identifiers",
+            "east_asian_line_breaks",
+            "gfm_auto_identifiers",
+        ],
+        "asciidoc_legacy" | "asciidoctor" => &["east_asian_line_breaks"],
+        _ => unreachable!("AsciiDoc writer uses a fixed format name"),
+    };
+    for extension in &options.extensions {
+        if !supported.contains(&extension.name.as_str()) {
+            return Err(unsupported(
+                format,
+                &format!("extension {:?} is not supported", extension.name),
+            ));
+        }
+    }
+    let auto_identifiers = match dialect {
+        Dialect::Modern => options
+            .extensions
+            .iter()
+            .find(|extension| extension.name == "auto_identifiers")
+            .is_none_or(|extension| extension.enabled),
+        Dialect::Legacy => true,
+    };
+    Ok(auto_identifiers)
 }
 
 fn generated_heading_identifier(inlines: &[Inline]) -> Option<String> {
@@ -293,6 +422,8 @@ fn write_block_quote(
     format: &str,
     dialect: Dialect,
     blocks: &[Block],
+    wrap: crate::writer::WrapMode,
+    columns: usize,
     output: &mut String,
 ) -> Result<(), FormatError> {
     if blocks.is_empty()
@@ -313,7 +444,7 @@ fn write_block_quote(
         let (Block::Plain(inlines) | Block::Para(inlines)) = block else {
             unreachable!("block quote paragraph shape checked above")
         };
-        write_paragraph_inlines(format, dialect, inlines, output)?;
+        write_paragraph_inlines(format, dialect, inlines, wrap, columns, output)?;
     }
     output.push_str("\n____");
     Ok(())
@@ -324,6 +455,8 @@ fn write_admonition_div(
     dialect: Dialect,
     attr: &folio_core::model::Attr,
     blocks: &[Block],
+    wrap: crate::writer::WrapMode,
+    columns: usize,
     output: &mut String,
 ) -> Result<(), FormatError> {
     let admonition = match attr.classes.as_slice() {
@@ -360,7 +493,7 @@ fn write_admonition_div(
     output.push('[');
     output.push_str(admonition);
     output.push_str("]\n====\n");
-    write_paragraph_inlines(format, dialect, inlines, output)?;
+    write_paragraph_inlines(format, dialect, inlines, wrap, columns, output)?;
     output.push_str("\n====");
     Ok(())
 }
@@ -1002,6 +1135,7 @@ fn safe_text_character(ch: char) -> bool {
             ch,
             ' ' | '.'
                 | ','
+                | '-'
                 | ':'
                 | '['
                 | ']'
