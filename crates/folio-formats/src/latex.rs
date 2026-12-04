@@ -19,7 +19,7 @@ impl Writer for LatexWriter {
         validate_standalone(document, options)?;
         validate_table_spans(&document.blocks)?;
         validate_notes(&document.blocks)?;
-        validate_header_labels(&document.blocks)?;
+        validate_labels(&document.blocks)?;
         validate_list_nesting(&document.blocks, 0)?;
         let mut out = String::new();
         if options.standalone {
@@ -130,17 +130,27 @@ fn blocks(
                 out.push_str("\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}")
             }
             Block::Table(table) => table_out(table, out, notes, options, list_depth),
-            Block::Figure(_, caption, content) => {
+            Block::Figure(attr, caption, content) => {
+                out.push_str("\\begin{figure}\n\\centering\n");
                 blocks(content, out, notes, options, list_depth);
+                out.push('\n');
                 if !caption.long.is_empty() || caption.short.is_some() {
-                    out.push_str("\\begin{center}\\textbf{");
+                    out.push_str("\\caption");
                     if let Some(short) = &caption.short {
+                        out.push('[');
                         inlines(short, out, notes, options);
-                    } else {
-                        blocks(&caption.long, out, notes, options, list_depth);
+                        out.push(']');
                     }
-                    out.push_str("}\\end{center}");
+                    out.push('{');
+                    blocks(&caption.long, out, notes, options, list_depth);
+                    out.push('}');
                 }
+                if !attr.identifier.is_empty() {
+                    out.push_str("\\label{");
+                    out.push_str(&attr.identifier);
+                    out.push('}');
+                }
+                out.push_str("\n\\end{figure}");
             }
         }
         previous |= out.len() > before;
@@ -448,7 +458,7 @@ fn validate_list_nesting(items: &[Block], list_depth: usize) -> Result<(), Forma
     Ok(())
 }
 
-fn validate_header_labels(items: &[Block]) -> Result<(), FormatError> {
+fn validate_labels(items: &[Block]) -> Result<(), FormatError> {
     for block in items {
         match block {
             Block::Header(_, attr, _) if !attr.identifier.is_empty() => {
@@ -459,23 +469,21 @@ fn validate_header_labels(items: &[Block]) -> Result<(), FormatError> {
                     ));
                 }
             }
-            Block::BlockQuote(children) | Block::Div(_, children) => {
-                validate_header_labels(children)?
-            }
+            Block::BlockQuote(children) | Block::Div(_, children) => validate_labels(children)?,
             Block::BulletList(items) | Block::OrderedList(_, items) => {
                 for item in items {
-                    validate_header_labels(item)?;
+                    validate_labels(item)?;
                 }
             }
             Block::DefinitionList(items) => {
                 for (_, definitions) in items {
                     for definition in definitions {
-                        validate_header_labels(definition)?;
+                        validate_labels(definition)?;
                     }
                 }
             }
             Block::Table(table) => {
-                validate_header_labels(&table.caption.long)?;
+                validate_labels(&table.caption.long)?;
                 for row in table
                     .head
                     .rows
@@ -489,13 +497,19 @@ fn validate_header_labels(items: &[Block]) -> Result<(), FormatError> {
                     .chain(table.foot.rows.iter())
                 {
                     for cell in &row.cells {
-                        validate_header_labels(&cell.blocks)?;
+                        validate_labels(&cell.blocks)?;
                     }
                 }
             }
-            Block::Figure(_, caption, content) => {
-                validate_header_labels(&caption.long)?;
-                validate_header_labels(content)?;
+            Block::Figure(attr, caption, content) => {
+                if !attr.identifier.is_empty() && !is_safe_label(&attr.identifier) {
+                    return Err(FormatError::new(
+                        "latex",
+                        "figure identifiers may contain only ASCII letters, digits, colon, period, underscore, or hyphen",
+                    ));
+                }
+                validate_labels(&caption.long)?;
+                validate_labels(content)?;
             }
             _ => {}
         }
@@ -904,7 +918,7 @@ mod tests {
             },
             vec![Inline::Str("Heading".into())],
         ));
-        assert!(validate_header_labels(&document.blocks).is_err());
+        assert!(validate_labels(&document.blocks).is_err());
     }
 
     #[test]

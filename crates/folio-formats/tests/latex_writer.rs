@@ -43,6 +43,18 @@ fn latex_writer_renders_the_independent_ordinary_document_probe() {
 }
 
 #[test]
+fn latex_writer_preserves_figure_caption_and_label() {
+    let output = render(
+        include_bytes!("compat/latex/writer/figure-caption-label.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/figure-caption-label.expected.tex")
+    );
+}
+
+#[test]
 fn latex_writer_preserves_ordered_list_numbering() {
     let output = render(
         include_bytes!("compat/latex/writer/ordered-list-attributes.json"),
