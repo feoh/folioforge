@@ -54,6 +54,14 @@ const RICH_TABLE_CELL_LEGACY: &str =
     include_str!("compat/asciidoc/writer/rich-inline-table-cell-asciidoc_legacy.expected");
 const RICH_TABLE_CELL_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/rich-inline-table-cell-asciidoctor.expected");
+const MULTI_PARAGRAPH_TABLE_CELL_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/multi-paragraph-table-cell-probe.json");
+const MULTI_PARAGRAPH_TABLE_CELL_MODERN: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-table-cell-asciidoc.expected");
+const MULTI_PARAGRAPH_TABLE_CELL_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-table-cell-asciidoc_legacy.expected");
+const MULTI_PARAGRAPH_TABLE_CELL_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/multi-paragraph-table-cell-asciidoctor.expected");
 const COLSPAN_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/colspan-probe.json");
 const COLSPAN_EXPECTED: &str = include_str!("compat/asciidoc/writer/colspan-asciidoc.expected");
 const MULTIPLE_TABLE_BODIES_PROBE: &[u8] =
@@ -1029,6 +1037,33 @@ fn typed_writers_match_inline_markup_and_pipe_escaping_in_table_cells() {
     ] {
         assert_eq!(render(writer, &document).unwrap(), expected);
     }
+}
+
+#[test]
+fn typed_writers_match_multiblock_table_cells_in_all_dialects() {
+    let document =
+        json::decode(MULTI_PARAGRAPH_TABLE_CELL_PROBE).expect("valid multi-paragraph cell probe");
+    for (writer, expected) in [
+        (
+            &AsciiDocWriter as &dyn Writer,
+            MULTI_PARAGRAPH_TABLE_CELL_MODERN,
+        ),
+        (&AsciiDocLegacyWriter, MULTI_PARAGRAPH_TABLE_CELL_LEGACY),
+        (&AsciidoctorWriter, MULTI_PARAGRAPH_TABLE_CELL_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+
+    let mut unsafe_document =
+        json::decode(MULTI_PARAGRAPH_TABLE_CELL_PROBE).expect("valid multi-paragraph cell probe");
+    let Block::Table(table) = &mut unsafe_document.blocks[0] else {
+        panic!("probe table")
+    };
+    let Block::Para(inlines) = &mut table.bodies[0].body_rows[0].cells[0].blocks[0] else {
+        panic!("paragraph in table cell")
+    };
+    inlines[0] = Inline::RawInline("asciidoc".into(), "|injected".into());
+    assert!(render(&AsciiDocWriter, &unsafe_document).is_err());
 }
 
 #[test]

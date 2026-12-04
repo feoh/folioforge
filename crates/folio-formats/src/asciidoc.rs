@@ -816,8 +816,9 @@ fn write_table_row(
     cells: &[folio_core::model::Cell],
     output: &mut String,
 ) -> Result<(), FormatError> {
+    let mut previous_cell_has_multiple_paragraphs = false;
     for (index, cell) in cells.iter().enumerate() {
-        if index > 0 {
+        if index > 0 && !previous_cell_has_multiple_paragraphs {
             output.push(' ');
         }
         if cell.column_span > 1 {
@@ -829,8 +830,14 @@ fn write_table_row(
             Alignment::Right => ">",
             Alignment::Center => "^",
         });
-        output.push('|');
-        write_table_cell(format, dialect, &cell.blocks, output)?;
+        previous_cell_has_multiple_paragraphs = cell.blocks.len() > 1;
+        write_table_cell(
+            format,
+            dialect,
+            &cell.blocks,
+            index + 1 == cells.len(),
+            output,
+        )?;
     }
     Ok(())
 }
@@ -839,18 +846,42 @@ fn write_table_cell(
     format: &str,
     dialect: Dialect,
     blocks: &[Block],
+    is_last_cell: bool,
     output: &mut String,
 ) -> Result<(), FormatError> {
     match blocks {
-        [] => Ok(()),
+        [] => output.push('|'),
         [Block::Plain(inlines) | Block::Para(inlines)] => {
-            write_inlines_with_table_context(format, dialect, inlines, true, output)
+            output.push('|');
+            write_inlines_with_table_context(format, dialect, inlines, true, output)?;
         }
-        _ => Err(unsupported(
-            format,
-            "table cells must contain at most one plain paragraph",
-        )),
+        blocks
+            if blocks.len() > 1
+                && blocks.iter().all(|block| {
+                    matches!(block, Block::Plain(inlines) | Block::Para(inlines) if !inlines.is_empty())
+                }) =>
+        {
+            output.push_str("a|\n");
+            for (index, block) in blocks.iter().enumerate() {
+                let (Block::Plain(inlines) | Block::Para(inlines)) = block else {
+                    unreachable!("guard requires paragraph blocks")
+                };
+                write_inlines_with_table_context(format, dialect, inlines, true, output)?;
+                if index + 1 < blocks.len() || !is_last_cell {
+                    output.push_str("\n\n");
+                } else {
+                    output.push('\n');
+                }
+            }
+        }
+        _ => {
+            return Err(unsupported(
+                format,
+                "table cells must contain plain paragraphs",
+            ));
+        }
     }
+    Ok(())
 }
 
 fn attr_is_empty(attr: &folio_core::model::Attr) -> bool {
