@@ -1,6 +1,9 @@
 //! Native LaTeX writer for the modeled document tree.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Document, Inline, MathType, QuoteType, Table};
+use folio_core::model::{
+    Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
+    QuoteType, Table,
+};
 use folio_core::resource::ConversionContext;
 
 pub struct LatexWriter;
@@ -16,12 +19,13 @@ impl Writer for LatexWriter {
         validate_table_spans(&document.blocks)?;
         validate_notes(&document.blocks)?;
         validate_header_labels(&document.blocks)?;
+        validate_list_nesting(&document.blocks, 0)?;
         let mut out = String::new();
         if options.standalone {
             out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\begin{document}\n");
         }
         let mut notes = Vec::new();
-        blocks(&document.blocks, &mut out, &mut notes, options);
+        blocks(&document.blocks, &mut out, &mut notes, options, 0);
         if options.standalone {
             if !out.ends_with('\n') {
                 out.push('\n');
@@ -36,7 +40,13 @@ impl Writer for LatexWriter {
     }
 }
 
-fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, options: &FormatOptions) {
+fn blocks(
+    items: &[Block],
+    out: &mut String,
+    notes: &mut Vec<Vec<Block>>,
+    options: &FormatOptions,
+    list_depth: usize,
+) {
     let mut previous = false;
     for block in items {
         if previous && !out.ends_with("\n\n") {
@@ -73,12 +83,14 @@ fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, option
             }
             Block::BlockQuote(children) => {
                 out.push_str("\\begin{quote}\n");
-                blocks(children, out, notes, options);
+                blocks(children, out, notes, options, list_depth);
                 out.push_str("\n\\end{quote}");
             }
-            Block::Div(_, children) => blocks(children, out, notes, options),
-            Block::BulletList(items) => list(items, false, out, notes, options),
-            Block::OrderedList(_, items) => list(items, true, out, notes, options),
+            Block::Div(_, children) => blocks(children, out, notes, options, list_depth),
+            Block::BulletList(items) => list(items, None, list_depth, out, notes, options),
+            Block::OrderedList(attributes, items) => {
+                list(items, Some(*attributes), list_depth, out, notes, options)
+            }
             Block::LineBlock(lines) => {
                 for (i, line) in lines.iter().enumerate() {
                     if i > 0 {
@@ -96,22 +108,22 @@ fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, option
                         if i > 0 {
                             out.push_str("\\par ");
                         }
-                        blocks(d, out, notes, options);
+                        blocks(d, out, notes, options, list_depth);
                     }
                 }
             }
             Block::HorizontalRule => {
                 out.push_str("\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}")
             }
-            Block::Table(table) => table_out(table, out, notes, options),
+            Block::Table(table) => table_out(table, out, notes, options, list_depth),
             Block::Figure(_, caption, content) => {
-                blocks(content, out, notes, options);
+                blocks(content, out, notes, options, list_depth);
                 if !caption.long.is_empty() || caption.short.is_some() {
                     out.push_str("\\begin{center}\\textbf{");
                     if let Some(short) = &caption.short {
                         inlines(short, out, notes, options);
                     } else {
-                        blocks(&caption.long, out, notes, options);
+                        blocks(&caption.long, out, notes, options, list_depth);
                     }
                     out.push_str("}\\end{center}");
                 }
@@ -123,15 +135,39 @@ fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, option
 
 fn list(
     items: &[Vec<Block>],
-    ordered: bool,
+    numbering: Option<ListAttributes>,
+    list_depth: usize,
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
 ) {
+    let ordered = numbering.is_some();
     let env = if ordered { "enumerate" } else { "itemize" };
+    let list_start = out.len();
     out.push_str("\\begin{");
     out.push_str(env);
     out.push_str("}\n");
+    if let Some(attributes) = numbering {
+        let counter = ["enumi", "enumii", "enumiii", "enumiv"][list_depth];
+        let (command, prefix, suffix) = numbering_format(attributes);
+        out.push_str("\\def\\label");
+        out.push_str(counter);
+        out.push('{');
+        out.push_str(prefix);
+        out.push('\\');
+        out.push_str(command);
+        out.push('{');
+        out.push_str(counter);
+        out.push('}');
+        out.push_str(suffix);
+        out.push_str("}\n");
+        if attributes.start != 1 {
+            out.push_str(&format!(
+                "\\setcounter{{{counter}}}{{{}}}\n",
+                attributes.start - 1
+            ));
+        }
+    }
     if items
         .iter()
         .all(|item| item.iter().all(|block| !matches!(block, Block::Para(_))))
@@ -140,12 +176,43 @@ fn list(
     }
     for item in items {
         out.push_str("\\item\n  ");
-        blocks(item, out, notes, options);
+        blocks(item, out, notes, options, list_depth + 1);
         out.push('\n');
     }
     out.push_str("\\end{");
     out.push_str(env);
     out.push('}');
+    if list_depth > 0 {
+        let rendered = out.split_off(list_start);
+        let indent = "  ".repeat(list_depth);
+        for (index, line) in rendered.split('\n').enumerate() {
+            if index > 0 {
+                out.push('\n');
+            }
+            if !line.is_empty() {
+                out.push_str(&indent);
+                out.push_str(line);
+            }
+        }
+    }
+}
+
+fn numbering_format(attributes: ListAttributes) -> (&'static str, &'static str, &'static str) {
+    let command = match attributes.style {
+        ListNumberStyle::LowerRoman => "roman",
+        ListNumberStyle::UpperRoman => "Roman",
+        ListNumberStyle::LowerAlpha => "alph",
+        ListNumberStyle::UpperAlpha => "Alph",
+        ListNumberStyle::DefaultStyle | ListNumberStyle::Example | ListNumberStyle::Decimal => {
+            "arabic"
+        }
+    };
+    let (prefix, suffix) = match attributes.delimiter {
+        ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period => ("", "."),
+        ListNumberDelimiter::OneParen => ("", ")"),
+        ListNumberDelimiter::TwoParens => ("(", ")"),
+    };
+    (command, prefix, suffix)
 }
 
 fn table_out(
@@ -153,6 +220,7 @@ fn table_out(
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
+    list_depth: usize,
 ) {
     let cols = table
         .columns
@@ -173,25 +241,25 @@ fn table_out(
         out.push_str("}\\tabularnewline\n");
     } else if !table.caption.long.is_empty() {
         out.push_str("\\caption{");
-        blocks(&table.caption.long, out, notes, options);
+        blocks(&table.caption.long, out, notes, options, list_depth);
         out.push_str("}\\tabularnewline\n");
     }
 
     table_rule("\\toprule", out);
-    rows_out(&table.head.rows, out, notes, options);
+    rows_out(&table.head.rows, out, notes, options, list_depth);
     table_rule("\\midrule", out);
     out.push_str("\\endfirsthead\n");
     table_rule("\\toprule", out);
-    rows_out(&table.head.rows, out, notes, options);
+    rows_out(&table.head.rows, out, notes, options, list_depth);
     table_rule("\\midrule", out);
     out.push_str("\\endhead\n");
     table_rule("\\bottomrule", out);
     out.push_str("\\endlastfoot\n");
     for body in &table.bodies {
-        rows_out(&body.intermediate_head, out, notes, options);
-        rows_out(&body.body_rows, out, notes, options);
+        rows_out(&body.intermediate_head, out, notes, options, list_depth);
+        rows_out(&body.body_rows, out, notes, options, list_depth);
     }
-    rows_out(&table.foot.rows, out, notes, options);
+    rows_out(&table.foot.rows, out, notes, options, list_depth);
     out.push_str("\\end{longtable}");
 }
 
@@ -205,13 +273,14 @@ fn rows_out(
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
+    list_depth: usize,
 ) {
     for row in rows {
         for (i, cell) in row.cells.iter().enumerate() {
             if i > 0 {
                 out.push_str(" & ");
             }
-            blocks(&cell.blocks, out, notes, options);
+            blocks(&cell.blocks, out, notes, options, list_depth);
         }
         out.push_str(" \\\\\n");
     }
@@ -287,6 +356,82 @@ fn is_safe_label(identifier: &str) -> bool {
         && identifier
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ":._-".contains(ch))
+}
+
+fn validate_list_nesting(items: &[Block], list_depth: usize) -> Result<(), FormatError> {
+    for block in items {
+        match block {
+            Block::BulletList(items) => {
+                if list_depth >= 4 {
+                    return Err(FormatError::new(
+                        "latex",
+                        "lists nested deeper than four levels are unsupported",
+                    ));
+                }
+                for item in items {
+                    validate_list_nesting(item, list_depth + 1)?;
+                }
+            }
+            Block::OrderedList(attributes, items) => {
+                if list_depth >= 4 {
+                    return Err(FormatError::new(
+                        "latex",
+                        "lists nested deeper than four levels are unsupported",
+                    ));
+                }
+                if attributes.start != 1
+                    && attributes
+                        .start
+                        .checked_sub(1)
+                        .and_then(|start| i32::try_from(start).ok())
+                        .is_none()
+                {
+                    return Err(FormatError::new(
+                        "latex",
+                        "ordered-list start values outside the LaTeX counter range are unsupported",
+                    ));
+                }
+                for item in items {
+                    validate_list_nesting(item, list_depth + 1)?;
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                validate_list_nesting(children, list_depth)?
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        validate_list_nesting(definition, list_depth)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                validate_list_nesting(&table.caption.long, list_depth)?;
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        validate_list_nesting(&cell.blocks, list_depth)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                validate_list_nesting(&caption.long, list_depth)?;
+                validate_list_nesting(content, list_depth)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn validate_header_labels(items: &[Block]) -> Result<(), FormatError> {
@@ -651,6 +796,32 @@ mod tests {
             write(&document, &FormatOptions::default()),
             "\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}\n"
         );
+    }
+
+    #[test]
+    fn rejects_lists_beyond_tex_counter_depth_and_range() {
+        let mut blocks = vec![Block::Plain(vec![Inline::Str("item".into())])];
+        for _ in 0..5 {
+            blocks = vec![Block::OrderedList(
+                ListAttributes {
+                    start: 1,
+                    style: ListNumberStyle::Decimal,
+                    delimiter: ListNumberDelimiter::Period,
+                },
+                vec![blocks],
+            )];
+        }
+        assert!(validate_list_nesting(&blocks, 0).is_err());
+
+        let out_of_range = vec![Block::OrderedList(
+            ListAttributes {
+                start: i64::MAX,
+                style: ListNumberStyle::Decimal,
+                delimiter: ListNumberDelimiter::Period,
+            },
+            vec![],
+        )];
+        assert!(validate_list_nesting(&out_of_range, 0).is_err());
     }
 
     #[test]

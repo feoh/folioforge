@@ -1,0 +1,12 @@
+{
+  "pandoc-api-version": [1,23,1,2],
+  "meta": {},
+  "blocks": [
+    {"t":"OrderedList","c":[[1,{"t":"Decimal"},{"t":"Period"}], [[{"t":"Plain","c":[{"t":"Str","c":"Default numbered item"}]}]]]},
+    {"t":"OrderedList","c":[[4,{"t":"Decimal"},{"t":"Period"}], [[{"t":"Plain","c":[{"t":"Str","c":"Starting at four"}]}]]]},
+    {"t":"OrderedList","c":[[3,{"t":"LowerAlpha"},{"t":"OneParen"}], [[{"t":"Plain","c":[{"t":"Str","c":"Lower alpha item"}]}]]]},
+    {"t":"OrderedList","c":[[2,{"t":"UpperRoman"},{"t":"TwoParens"}], [[{"t":"Plain","c":[{"t":"Str","c":"Upper roman item"}]}]]]},
+    {"t":"OrderedList","c":[[1,{"t":"Example"},{"t":"Period"}], [[{"t":"Plain","c":[{"t":"Str","c":"Example item"}]}]]]},
+    {"t":"OrderedList","c":[[1,{"t":"DefaultStyle"},{"t":"OneParen"}], [[{"t":"Plain","c":[{"t":"Str","c":"Paren delimiter item"}]}]]]}
+  ]
+}
