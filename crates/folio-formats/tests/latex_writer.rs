@@ -1,5 +1,5 @@
 use folio_core::resource::ResourceOptions;
-use folio_formats::registry::{BufferedOutput, FormatOptions, Writer};
+use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, Writer};
 use folio_formats::{ConversionContext, latex::LatexWriter};
 use std::path::PathBuf;
 
@@ -52,6 +52,22 @@ fn latex_writer_matches_the_nested_raw_math_and_div_probe() {
         output,
         include_str!("compat/latex/writer/probes.expected.tex")
     );
+}
+
+#[test]
+fn latex_writer_raw_tex_output_is_unchanged_by_writer_extension_overrides() {
+    let document = include_bytes!("compat/latex/writer/probes.json");
+    let expected = include_str!("compat/latex/writer/probes.expected.tex");
+    for enabled in [false, true] {
+        let options = FormatOptions {
+            extensions: vec![ExtensionOverride {
+                name: "raw_tex".into(),
+                enabled,
+            }],
+            ..FormatOptions::default()
+        };
+        assert_eq!(render(document, &options), expected);
+    }
 }
 
 #[test]
