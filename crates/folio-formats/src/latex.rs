@@ -15,6 +15,7 @@ impl Writer for LatexWriter {
     ) -> Result<(), FormatError> {
         validate_table_spans(&document.blocks)?;
         validate_notes(&document.blocks)?;
+        validate_header_labels(&document.blocks)?;
         let mut out = String::new();
         if options.standalone {
             out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\begin{document}\n");
@@ -44,7 +45,7 @@ fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, option
         let before = out.len();
         match block {
             Block::Plain(xs) | Block::Para(xs) => inlines(xs, out, notes, options),
-            Block::Header(level, _, xs) => {
+            Block::Header(level, attr, xs) => {
                 let command = match level.clamp(&1, &6) {
                     1 => "section",
                     2 => "subsection",
@@ -58,6 +59,11 @@ fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, option
                 out.push('{');
                 inlines(xs, out, notes, options);
                 out.push('}');
+                if !attr.identifier.is_empty() {
+                    out.push_str("\\label{");
+                    out.push_str(&attr.identifier);
+                    out.push('}');
+                }
             }
             Block::CodeBlock(_, text) => code_block(text, out),
             Block::RawBlock(format, text) => {
@@ -276,6 +282,68 @@ fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
     Ok(())
 }
 
+fn is_safe_label(identifier: &str) -> bool {
+    !identifier.is_empty()
+        && identifier
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ":._-".contains(ch))
+}
+
+fn validate_header_labels(items: &[Block]) -> Result<(), FormatError> {
+    for block in items {
+        match block {
+            Block::Header(_, attr, _) if !attr.identifier.is_empty() => {
+                if !is_safe_label(&attr.identifier) {
+                    return Err(FormatError::new(
+                        "latex",
+                        "header identifiers may contain only ASCII letters, digits, colon, period, underscore, or hyphen",
+                    ));
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                validate_header_labels(children)?
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    validate_header_labels(item)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        validate_header_labels(definition)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                validate_header_labels(&table.caption.long)?;
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        validate_header_labels(&cell.blocks)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                validate_header_labels(&caption.long)?;
+                validate_header_labels(content)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn validate_notes(items: &[Block]) -> Result<(), FormatError> {
     for block in items {
         match block {
@@ -434,9 +502,19 @@ fn inlines(
                 }
             }
             Inline::Link(_, label, target) => {
-                out.push_str("\\href{");
-                escape_url(&target.url, out);
-                out.push_str("}{");
+                if let Some(identifier) = target
+                    .url
+                    .strip_prefix('#')
+                    .filter(|identifier| is_safe_label(identifier))
+                {
+                    out.push_str("\\hyperref[");
+                    out.push_str(identifier);
+                    out.push_str("]{");
+                } else {
+                    out.push_str("\\href{");
+                    escape_url(&target.url, out);
+                    out.push_str("}{");
+                }
                 inlines(label, out, notes, options);
                 out.push('}');
             }
@@ -546,6 +624,7 @@ fn escape(text: &str, out: &mut String) {
 mod tests {
     use super::*;
     use crate::registry::{BufferedOutput, FormatOptions};
+    use folio_core::model::Attr;
     use folio_core::resource::ResourceOptions;
 
     fn write(document: &Document, options: &FormatOptions) -> String {
@@ -572,6 +651,21 @@ mod tests {
             write(&document, &FormatOptions::default()),
             "\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}\n"
         );
+    }
+
+    #[test]
+    fn rejects_tex_metacharacters_in_header_labels() {
+        let mut document = Document::empty();
+        document.blocks.push(Block::Header(
+            1,
+            Attr {
+                identifier: "bad}\\input{secret".into(),
+                classes: Vec::new(),
+                key_values: Vec::new(),
+            },
+            vec![Inline::Str("Heading".into())],
+        ));
+        assert!(validate_header_labels(&document.blocks).is_err());
     }
 
     #[test]
