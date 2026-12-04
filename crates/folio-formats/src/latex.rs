@@ -16,14 +16,16 @@ impl Writer for LatexWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        validate_options(options)?;
         validate_standalone(document, options)?;
+        validate_images(&document.blocks)?;
         validate_table_spans(&document.blocks)?;
         validate_notes(&document.blocks)?;
         validate_labels(&document.blocks)?;
         validate_list_nesting(&document.blocks, 0)?;
         let mut out = String::new();
         if options.standalone {
-            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\usepackage[normalem]{ulem}\n\\begin{document}\n");
+            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\usepackage[normalem]{ulem}\n\\providecommand{\\tightlist}{\\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\begin{document}\n");
         }
         let mut notes = Vec::new();
         blocks(&document.blocks, &mut out, &mut notes, options, 0);
@@ -39,6 +41,157 @@ impl Writer for LatexWriter {
         sink.write_main(out.as_bytes())
             .map_err(|error| FormatError::new("latex", format!("failed writing output: {error}")))
     }
+}
+
+fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
+    if options.wrap != crate::writer::WrapMode::Auto
+        || options.columns != 72
+        || options.pdf_engine.is_some()
+    {
+        return Err(FormatError::new(
+            "latex",
+            "custom wrapping, columns, and PDF engine options are unsupported",
+        ));
+    }
+    if options.template != crate::template::TemplateOptions::default() {
+        return Err(FormatError::new(
+            "latex",
+            "template options are unsupported",
+        ));
+    }
+    if options
+        .extensions
+        .iter()
+        .any(|extension| extension.name != "raw_tex")
+    {
+        return Err(FormatError::new(
+            "latex",
+            "only the raw_tex extension override is supported",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_images(items: &[Block]) -> Result<(), FormatError> {
+    for block in items {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                validate_image_inlines(inlines)?;
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    validate_image_inlines(line)?;
+                }
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+            Block::BlockQuote(children) | Block::Div(_, children) => validate_images(children)?,
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    validate_images(item)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    validate_image_inlines(term)?;
+                    for definition in definitions {
+                        validate_images(definition)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                validate_images(&table.caption.long)?;
+                if let Some(short) = &table.caption.short {
+                    validate_image_inlines(short)?;
+                }
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        validate_images(&cell.blocks)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                validate_images(&caption.long)?;
+                if let Some(short) = &caption.short {
+                    validate_image_inlines(short)?;
+                }
+                validate_images(content)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_image_inlines(items: &[Inline]) -> Result<(), FormatError> {
+    for inline in items {
+        match inline {
+            Inline::Image(attr, alt, target) => {
+                if !alt.is_empty() {
+                    return Err(FormatError::new(
+                        "latex",
+                        "images with alternative text are unsupported",
+                    ));
+                }
+                if !attr.identifier.is_empty()
+                    || !attr.classes.is_empty()
+                    || !attr.key_values.is_empty()
+                    || !target.title.is_empty()
+                {
+                    return Err(FormatError::new(
+                        "latex",
+                        "image attributes and titles are unsupported",
+                    ));
+                }
+                if !safe_image_target(&target.url) {
+                    return Err(FormatError::new(
+                        "latex",
+                        "image targets must be relative local paths containing only ASCII letters, digits, dot, underscore, hyphen, and slash",
+                    ));
+                }
+            }
+            Inline::Note(blocks) => validate_images(blocks)?,
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children) => validate_image_inlines(children)?,
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
+    Ok(())
+}
+
+fn safe_image_target(target: &str) -> bool {
+    !target.is_empty()
+        && !target.starts_with('/')
+        && !target
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+        && target
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || "/._-".contains(ch))
 }
 
 fn validate_standalone(document: &Document, options: &FormatOptions) -> Result<(), FormatError> {
@@ -259,13 +412,25 @@ fn table_out(
     out.push_str("\\begin{longtable}[]{@{}");
     out.push_str(&cols);
     out.push_str("@{}}\n");
-    if let Some(caption) = table.caption.short.as_ref() {
-        out.push_str("\\caption{");
-        inlines(caption, out, notes, options);
-        out.push_str("}\\tabularnewline\n");
-    } else if !table.caption.long.is_empty() {
-        out.push_str("\\caption{");
+    if !table.caption.long.is_empty() || table.caption.short.is_some() {
+        out.push_str("\\caption");
+        if let Some(short) = &table.caption.short {
+            out.push('[');
+            inlines(short, out, notes, options);
+            out.push(']');
+        }
+        out.push('{');
         blocks(&table.caption.long, out, notes, options, list_depth);
+        out.push('}');
+        if !table.attr.identifier.is_empty() {
+            out.push_str("\\label{");
+            out.push_str(&table.attr.identifier);
+            out.push('}');
+        }
+        out.push_str("\\tabularnewline\n");
+    } else if !table.attr.identifier.is_empty() {
+        out.push_str("\\label{");
+        out.push_str(&table.attr.identifier);
         out.push_str("}\\tabularnewline\n");
     }
 
@@ -320,6 +485,12 @@ fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
                         "tables without declared columns are unsupported",
                     ));
                 }
+                if table.columns.iter().any(|column| column.width.is_some()) {
+                    return Err(FormatError::new(
+                        "latex",
+                        "explicit table column widths are unsupported",
+                    ));
+                }
                 let rows = table
                     .head
                     .rows
@@ -331,6 +502,14 @@ fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
                             .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
                     )
                     .chain(table.foot.rows.iter());
+                for body in &table.bodies {
+                    if body.row_head_columns != 0 {
+                        return Err(FormatError::new(
+                            "latex",
+                            "table row-header columns are unsupported",
+                        ));
+                    }
+                }
                 for row in rows {
                     if row.cells.len() != table.columns.len() {
                         return Err(FormatError::new(
@@ -339,6 +518,12 @@ fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
                         ));
                     }
                     for cell in &row.cells {
+                        if cell.alignment != folio_core::model::Alignment::Default {
+                            return Err(FormatError::new(
+                                "latex",
+                                "per-cell table alignment is unsupported",
+                            ));
+                        }
                         if cell.row_span != 1 || cell.column_span != 1 {
                             return Err(FormatError::new(
                                 "latex",
@@ -483,6 +668,12 @@ fn validate_labels(items: &[Block]) -> Result<(), FormatError> {
                 }
             }
             Block::Table(table) => {
+                if !table.attr.identifier.is_empty() && !is_safe_label(&table.attr.identifier) {
+                    return Err(FormatError::new(
+                        "latex",
+                        "table identifiers may contain only ASCII letters, digits, colon, period, underscore, or hyphen",
+                    ));
+                }
                 validate_labels(&table.caption.long)?;
                 for row in table
                     .head
@@ -699,15 +890,10 @@ fn inlines(
                 inlines(label, out, notes, options);
                 out.push('}');
             }
-            Inline::Image(_, label, target) => {
+            Inline::Image(_, _, target) => {
                 out.push_str("\\includegraphics{");
-                escape(&target.url, out);
+                out.push_str(&target.url);
                 out.push('}');
-                if !label.is_empty() {
-                    out.push_str("\\,(");
-                    inlines(label, out, notes, options);
-                    out.push(')');
-                }
             }
             Inline::Note(content) => {
                 out.push_str("\\footnote{");
@@ -856,6 +1042,30 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unsupported_writer_options_instead_of_ignoring_them() {
+        let wrap = FormatOptions {
+            wrap: crate::writer::WrapMode::None,
+            ..FormatOptions::default()
+        };
+        assert!(validate_options(&wrap).is_err());
+
+        let columns = FormatOptions {
+            columns: 40,
+            ..FormatOptions::default()
+        };
+        assert!(validate_options(&columns).is_err());
+
+        let template = FormatOptions {
+            template: crate::template::TemplateOptions {
+                template: Some("custom.tex".into()),
+                ..Default::default()
+            },
+            ..FormatOptions::default()
+        };
+        assert!(validate_options(&template).is_err());
+    }
+
+    #[test]
     fn standalone_rejects_metadata_and_custom_template_options() {
         let mut document = Document::empty();
         document.metadata.insert(
@@ -907,6 +1117,39 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unsupported_table_widths_row_headers_and_cell_alignment() {
+        let mut document = crate::json::decode(include_bytes!(
+            "../tests/compat/latex/writer/captioned-tabular.json"
+        ))
+        .unwrap();
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture must contain a table");
+        };
+        table.columns[0].width = Some(0.5);
+        assert!(validate_table_spans(&document.blocks).is_err());
+
+        let mut document = crate::json::decode(include_bytes!(
+            "../tests/compat/latex/writer/captioned-tabular.json"
+        ))
+        .unwrap();
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture must contain a table");
+        };
+        table.bodies[0].row_head_columns = 1;
+        assert!(validate_table_spans(&document.blocks).is_err());
+
+        let mut document = crate::json::decode(include_bytes!(
+            "../tests/compat/latex/writer/captioned-tabular.json"
+        ))
+        .unwrap();
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture must contain a table");
+        };
+        table.bodies[0].body_rows[0].cells[0].alignment = folio_core::model::Alignment::Center;
+        assert!(validate_table_spans(&document.blocks).is_err());
+    }
+
+    #[test]
     fn rejects_tex_metacharacters_in_header_labels() {
         let mut document = Document::empty();
         document.blocks.push(Block::Header(
@@ -918,6 +1161,19 @@ mod tests {
             },
             vec![Inline::Str("Heading".into())],
         ));
+        assert!(validate_labels(&document.blocks).is_err());
+    }
+
+    #[test]
+    fn rejects_tex_metacharacters_in_table_labels() {
+        let mut document = crate::json::decode(include_bytes!(
+            "../tests/compat/latex/writer/captioned-tabular.json"
+        ))
+        .unwrap();
+        let Block::Table(table) = &mut document.blocks[0] else {
+            panic!("fixture must contain a table");
+        };
+        table.attr.identifier = "bad}\\input{secret".into();
         assert!(validate_labels(&document.blocks).is_err());
     }
 
@@ -963,6 +1219,47 @@ mod tests {
         let output = write(&document, &FormatOptions::default());
         assert!(output.contains("\\footnote{note text}"));
         assert!(!output.contains("\\footnotetext"));
+    }
+
+    #[test]
+    fn image_projection_accepts_only_unadorned_relative_paths() {
+        let image = Inline::Image(
+            Attr::empty(),
+            Vec::new(),
+            folio_core::model::Target {
+                url: "images/chart_1.png".into(),
+                title: String::new(),
+            },
+        );
+        validate_image_inlines(std::slice::from_ref(&image)).unwrap();
+        let mut output = String::new();
+        inlines(
+            &[image],
+            &mut output,
+            &mut Vec::new(),
+            &FormatOptions::default(),
+        );
+        assert_eq!(output, "\\includegraphics{images/chart_1.png}");
+
+        let with_alt = Inline::Image(
+            Attr::empty(),
+            vec![Inline::Str("Chart".into())],
+            folio_core::model::Target {
+                url: "images/chart.png".into(),
+                title: String::new(),
+            },
+        );
+        assert!(validate_image_inlines(&[with_alt]).is_err());
+
+        let with_traversal = Inline::Image(
+            Attr::empty(),
+            Vec::new(),
+            folio_core::model::Target {
+                url: "../secret.png".into(),
+                title: String::new(),
+            },
+        );
+        assert!(validate_image_inlines(&[with_traversal]).is_err());
     }
 
     #[test]

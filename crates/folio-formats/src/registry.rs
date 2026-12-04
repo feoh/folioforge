@@ -492,6 +492,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "latex",
+                &[],
+                &["raw_tex"],
+                None,
+                Some(Box::new(crate::latex::LatexWriter)),
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
                 "rst",
                 &[],
                 &[],

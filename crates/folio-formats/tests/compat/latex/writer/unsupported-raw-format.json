@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<b>this is omitted for LaTeX</b>"]},{"t":"Para","c":[{"t":"Str","c":"Visible text remains."}]}]}

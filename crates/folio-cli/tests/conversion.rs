@@ -425,6 +425,28 @@ fn standalone_plain_uses_bundled_template_and_metadata_overrides() {
 }
 
 #[test]
+fn standalone_latex_accepts_its_minimal_native_shell() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let output = run_with_stdin(
+        &["-f", "json", "-t", "latex", "--standalone"],
+        include_bytes!("../../folio-formats/tests/compat/latex/writer/ordinary-report.json"),
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(output.starts_with("\\documentclass{article}\n"));
+    assert!(output.contains("\\providecommand{\\tightlist}"));
+    assert!(output.contains("\\begin{document}\n\\section{Release summary}"));
+    assert!(output.ends_with("\\end{document}\n"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn standalone_html_accepts_its_native_shell_and_title_metadata() {
     let mut child = Command::new(binary())
         .args(["-f", "json", "-t", "html5", "--standalone"])
@@ -695,7 +717,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nipynb\njira\njson\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\norg\nplain\nrst\nrtf\nt2t\ntexinfo\ntextile\ntypst\nvimdoc\nxwiki\nzimwiki\n"
+        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\norg\nplain\nrst\nrtf\nt2t\ntexinfo\ntextile\ntypst\nvimdoc\nxwiki\nzimwiki\n"
     );
 }
 

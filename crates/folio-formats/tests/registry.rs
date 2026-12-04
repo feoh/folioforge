@@ -72,6 +72,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "ipynb",
             "jira",
             "json",
+            "latex",
             "man",
             "markdown",
             "markdown_github",
@@ -192,6 +193,43 @@ impl Writer for TestWriter {
             message: error.to_string(),
         })
     }
+}
+
+#[test]
+fn latex_writer_is_registered_with_only_its_tested_extension() {
+    let registry = FormatRegistry::builtins();
+    assert!(registry.writer("latex").is_ok());
+    assert!(registry.reader("latex").is_err());
+    assert!(
+        registry
+            .validate_options(
+                Direction::Output,
+                "latex",
+                &FormatOptions {
+                    extensions: vec![ExtensionOverride {
+                        name: "raw_tex".into(),
+                        enabled: true,
+                    }],
+                    ..Default::default()
+                },
+            )
+            .is_ok()
+    );
+    assert!(
+        registry
+            .validate_options(
+                Direction::Output,
+                "latex",
+                &FormatOptions {
+                    extensions: vec![ExtensionOverride {
+                        name: "unknown".into(),
+                        enabled: true,
+                    }],
+                    ..Default::default()
+                },
+            )
+            .is_err()
+    );
 }
 
 #[test]

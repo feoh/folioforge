@@ -43,6 +43,66 @@ fn latex_writer_renders_the_independent_ordinary_document_probe() {
 }
 
 #[test]
+fn latex_writer_matches_the_independent_ordinary_report_fixture() {
+    let output = render(
+        include_bytes!("compat/latex/writer/ordinary-report.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/ordinary-report.expected.tex")
+    );
+}
+
+#[test]
+fn latex_writer_matches_empty_input() {
+    let output = render(
+        include_bytes!("compat/latex/writer/empty.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/empty.expected.tex")
+    );
+}
+
+#[test]
+fn latex_writer_preserves_opaque_tex_input_without_resolving_it() {
+    let output = render(
+        include_bytes!("compat/latex/writer/raw-tex-input.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/raw-tex-input.expected.tex")
+    );
+}
+
+#[test]
+fn latex_writer_omits_unsupported_raw_formats_as_pandoc_does() {
+    let output = render(
+        include_bytes!("compat/latex/writer/unsupported-raw-format.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/unsupported-raw-format.expected.tex")
+    );
+}
+
+#[test]
+fn latex_writer_forwards_nested_raw_environment_blocks() {
+    let output = render(
+        include_bytes!("compat/latex/writer/nested-environments.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/nested-environments.expected.tex")
+    );
+}
+
+#[test]
 fn latex_writer_preserves_figure_caption_and_label() {
     let output = render(
         include_bytes!("compat/latex/writer/figure-caption-label.json"),
@@ -239,5 +299,6 @@ fn latex_writer_minimal_and_standalone_are_well_formed_fragments() {
     assert!(output.starts_with("\\documentclass{article}\n"));
     assert!(output.contains("\\usepackage[normalem]{ulem}\n"));
     assert!(output.contains("\\begin{document}\nhello\n"), "{output:?}");
+    assert!(output.contains("\\providecommand{\\tightlist}"));
     assert!(output.ends_with("\\end{document}\n"));
 }

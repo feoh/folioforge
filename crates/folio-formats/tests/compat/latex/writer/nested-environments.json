@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["latex","\\begin{center}\n\\begin{minipage}{.8\\linewidth}\nNested environment.\n\\end{minipage}\n\\end{center}"]}]}
