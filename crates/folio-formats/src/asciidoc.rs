@@ -86,6 +86,7 @@ fn write_document(
                 }
                 _ => write_paragraph_inlines(format, dialect, inlines, &mut output)?,
             },
+            Block::LineBlock(lines) => write_line_block(format, dialect, lines, &mut output)?,
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::HorizontalRule => output.push_str("'''''"),
             Block::Table(table) => write_table(format, table, &mut output)?,
@@ -133,6 +134,23 @@ fn write_document(
     output.push('\n');
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
+}
+
+fn write_line_block(
+    format: &str,
+    dialect: Dialect,
+    lines: &[Vec<Inline>],
+    output: &mut String,
+) -> Result<(), FormatError> {
+    output.push_str("[verse]\n--\n");
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 {
+            output.push('\n');
+        }
+        write_inlines(format, dialect, line, output)?;
+    }
+    output.push_str("\n--");
+    Ok(())
 }
 
 fn write_paragraph_inlines(

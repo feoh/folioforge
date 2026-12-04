@@ -97,6 +97,12 @@ const ADMONITION_DIV_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/admonition-div-probe.json");
 const ADMONITION_DIV_EXPECTED: &str =
     include_str!("compat/asciidoc/writer/admonition-div-asciidoc.expected");
+const LINE_BLOCK_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/line-block-probe.json");
+const LINE_BLOCK_MODERN: &str = include_str!("compat/asciidoc/writer/line-block-asciidoc.expected");
+const LINE_BLOCK_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/line-block-asciidoc_legacy.expected");
+const LINE_BLOCK_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/line-block-asciidoctor.expected");
 const HORIZONTAL_RULE_PROBE: &[u8] =
     include_bytes!("compat/asciidoc/writer/horizontal-rule-probe.json");
 const HORIZONTAL_RULE_MODERN: &str =
@@ -290,6 +296,23 @@ fn typed_writers_match_pinned_source_and_literal_code_blocks() {
     assert_eq!(
         render(&AsciidoctorWriter, &document).unwrap(),
         CODE_BLOCK_ASCIIDOCTOR
+    );
+}
+
+#[test]
+fn typed_writers_match_pinned_line_block_output_for_each_dialect() {
+    let document = json::decode(LINE_BLOCK_PROBE).expect("valid line-block fixture");
+    assert_eq!(
+        render(&AsciiDocWriter, &document).unwrap(),
+        LINE_BLOCK_MODERN
+    );
+    assert_eq!(
+        render(&AsciiDocLegacyWriter, &document).unwrap(),
+        LINE_BLOCK_LEGACY
+    );
+    assert_eq!(
+        render(&AsciidoctorWriter, &document).unwrap(),
+        LINE_BLOCK_ASCIIDOCTOR
     );
 }
 
