@@ -46,6 +46,14 @@ const TABLE_PIPE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoc_legacy.expected");
 const TABLE_PIPE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/table-pipe-asciidoctor.expected");
+const RICH_TABLE_CELL_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/rich-inline-table-cell-probe.json");
+const RICH_TABLE_CELL_MODERN: &str =
+    include_str!("compat/asciidoc/writer/rich-inline-table-cell-asciidoc.expected");
+const RICH_TABLE_CELL_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/rich-inline-table-cell-asciidoc_legacy.expected");
+const RICH_TABLE_CELL_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/rich-inline-table-cell-asciidoctor.expected");
 const COLSPAN_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/colspan-probe.json");
 const COLSPAN_EXPECTED: &str = include_str!("compat/asciidoc/writer/colspan-asciidoc.expected");
 const MULTIPLE_TABLE_BODIES_PROBE: &[u8] =
@@ -260,6 +268,14 @@ const FIELD_GUIDE_LEGACY: &str =
     include_str!("compat/asciidoc/writer/ordinary-field-guide-asciidoc_legacy.expected");
 const FIELD_GUIDE_ASCIIDOCTOR: &str =
     include_str!("compat/asciidoc/writer/ordinary-field-guide-asciidoctor.expected");
+const ORDINARY_PUNCTUATION_PROBE: &[u8] =
+    include_bytes!("compat/asciidoc/writer/ordinary-punctuation-probe.json");
+const ORDINARY_PUNCTUATION_MODERN: &str =
+    include_str!("compat/asciidoc/writer/ordinary-punctuation-asciidoc.expected");
+const ORDINARY_PUNCTUATION_LEGACY: &str =
+    include_str!("compat/asciidoc/writer/ordinary-punctuation-asciidoc_legacy.expected");
+const ORDINARY_PUNCTUATION_ASCIIDOCTOR: &str =
+    include_str!("compat/asciidoc/writer/ordinary-punctuation-asciidoctor.expected");
 const UNICODE_PROBE: &[u8] = include_bytes!("compat/asciidoc/writer/unicode-probe.json");
 const UNICODE_MODERN: &str = include_str!("compat/asciidoc/writer/unicode-asciidoc.expected");
 const UNICODE_LEGACY: &str =
@@ -1004,6 +1020,18 @@ fn typed_writers_escape_table_delimiters_in_the_supported_single_column_shape() 
 }
 
 #[test]
+fn typed_writers_match_inline_markup_and_pipe_escaping_in_table_cells() {
+    let document = json::decode(RICH_TABLE_CELL_PROBE).expect("valid rich table-cell probe");
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, RICH_TABLE_CELL_MODERN),
+        (&AsciiDocLegacyWriter, RICH_TABLE_CELL_LEGACY),
+        (&AsciidoctorWriter, RICH_TABLE_CELL_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+}
+
+#[test]
 fn typed_writers_match_pinned_custom_anchor_and_internal_link_output() {
     let document = json::decode(ANCHOR_LINK_PROBE).expect("valid anchor/link fixture");
     assert_eq!(
@@ -1235,6 +1263,19 @@ fn typed_writers_preserve_unicode_text_in_all_dialects() {
         (&AsciiDocWriter as &dyn Writer, UNICODE_MODERN),
         (&AsciiDocLegacyWriter, UNICODE_LEGACY),
         (&AsciidoctorWriter, UNICODE_ASCIIDOCTOR),
+    ] {
+        assert_eq!(render(writer, &document).unwrap(), expected);
+    }
+}
+
+#[test]
+fn typed_writers_escape_ordinary_punctuation_like_pandoc() {
+    let document =
+        json::decode(ORDINARY_PUNCTUATION_PROBE).expect("valid ordinary punctuation probe");
+    for (writer, expected) in [
+        (&AsciiDocWriter as &dyn Writer, ORDINARY_PUNCTUATION_MODERN),
+        (&AsciiDocLegacyWriter, ORDINARY_PUNCTUATION_LEGACY),
+        (&AsciidoctorWriter, ORDINARY_PUNCTUATION_ASCIIDOCTOR),
     ] {
         assert_eq!(render(writer, &document).unwrap(), expected);
     }

@@ -108,7 +108,7 @@ fn write_document(
             Block::RawBlock(_, _) => unreachable!("non-Asciidoc raw blocks were skipped above"),
             Block::CodeBlock(attr, code) => write_code_block(format, attr, code, &mut output)?,
             Block::HorizontalRule => output.push_str("'''''"),
-            Block::Table(table) => write_table(format, table, &mut output)?,
+            Block::Table(table) => write_table(format, dialect, table, &mut output)?,
             Block::Figure(attr, caption, content) => {
                 write_figure(format, dialect, attr, caption, content, &mut output)?
             }
@@ -660,7 +660,12 @@ fn write_list(
     Ok(())
 }
 
-fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), FormatError> {
+fn write_table(
+    format: &str,
+    dialect: Dialect,
+    table: &Table,
+    output: &mut String,
+) -> Result<(), FormatError> {
     let supported = !table.columns.is_empty()
         && supported_column_widths(&table.columns)
         && attr_is_empty(&table.attr)
@@ -738,16 +743,16 @@ fn write_table(format: &str, table: &Table, output: &mut String) -> Result<(), F
         output.push_str(",footer");
     }
     output.push_str("\",]\n|===\n");
-    write_table_row(format, &header.cells, output)?;
+    write_table_row(format, dialect, &header.cells, output)?;
     output.push('\n');
     for body in &table.bodies {
         for row in &body.body_rows {
-            write_table_row(format, &row.cells, output)?;
+            write_table_row(format, dialect, &row.cells, output)?;
             output.push('\n');
         }
     }
     for row in &table.foot.rows {
-        write_table_row(format, &row.cells, output)?;
+        write_table_row(format, dialect, &row.cells, output)?;
         output.push('\n');
     }
     output.push_str("|===");
@@ -807,6 +812,7 @@ fn simple_table_row(cells: &[folio_core::model::Cell], columns: usize) -> bool {
 
 fn write_table_row(
     format: &str,
+    dialect: Dialect,
     cells: &[folio_core::model::Cell],
     output: &mut String,
 ) -> Result<(), FormatError> {
@@ -824,38 +830,21 @@ fn write_table_row(
             Alignment::Center => "^",
         });
         output.push('|');
-        write_table_cell(format, &cell.blocks, output)?;
+        write_table_cell(format, dialect, &cell.blocks, output)?;
     }
     Ok(())
 }
 
 fn write_table_cell(
     format: &str,
+    dialect: Dialect,
     blocks: &[Block],
     output: &mut String,
 ) -> Result<(), FormatError> {
     match blocks {
         [] => Ok(()),
         [Block::Plain(inlines) | Block::Para(inlines)] => {
-            for inline in inlines {
-                match inline {
-                    Inline::Str(text) => {
-                        if !text.chars().all(|ch| safe_text_character(ch) || ch == '|') {
-                            return Err(unsupported(format, "unsafe literal table cell text"));
-                        }
-                        for character in text.chars() {
-                            if character == '|' {
-                                output.push_str("{vbar}");
-                            } else {
-                                write_literal_character(character, output);
-                            }
-                        }
-                    }
-                    Inline::Space | Inline::SoftBreak => output.push(' '),
-                    _ => return Err(unsupported(format, "unsupported inline in table cell")),
-                }
-            }
-            Ok(())
+            write_inlines_with_table_context(format, dialect, inlines, true, output)
         }
         _ => Err(unsupported(
             format,
@@ -986,10 +975,11 @@ fn write_span(
     dialect: Dialect,
     attr: &folio_core::model::Attr,
     children: &[Inline],
+    table_cell: bool,
     output: &mut String,
 ) -> Result<(), FormatError> {
     if attr.identifier.is_empty() && attr.classes.is_empty() {
-        return write_inlines(format, dialect, children, output);
+        return write_inlines_with_table_context(format, dialect, children, table_cell, output);
     }
     if (!attr.identifier.is_empty() && !safe_identifier(&attr.identifier))
         || attr.classes.iter().any(|class| !safe_language(class))
@@ -1009,7 +999,7 @@ fn write_span(
         output.push_str(class);
     }
     output.push_str("]#");
-    write_inlines(format, dialect, children, output)?;
+    write_inlines_with_table_context(format, dialect, children, table_cell, output)?;
     output.push('#');
     Ok(())
 }
@@ -1020,21 +1010,41 @@ fn write_inlines(
     inlines: &[Inline],
     output: &mut String,
 ) -> Result<(), FormatError> {
+    write_inlines_with_table_context(format, dialect, inlines, false, output)
+}
+
+fn write_inlines_with_table_context(
+    format: &str,
+    dialect: Dialect,
+    inlines: &[Inline],
+    table_cell: bool,
+    output: &mut String,
+) -> Result<(), FormatError> {
     for inline in inlines {
         match inline {
-            Inline::Str(text) => write_safe_text(format, text, output)?,
+            Inline::Str(text) => {
+                write_safe_text_with_table_context(format, text, table_cell, output)?
+            }
+            Inline::RawInline(raw_format, _) if table_cell && raw_format == "asciidoc" => {
+                return Err(unsupported(
+                    format,
+                    "raw AsciiDoc is unsupported in table cells",
+                ));
+            }
             Inline::RawInline(raw_format, content) if raw_format == "asciidoc" => {
                 output.push_str(content)
             }
             Inline::RawInline(_, _) => {}
-            Inline::Cite(_, visible) => write_inlines(format, dialect, visible, output)?,
+            Inline::Cite(_, visible) => {
+                write_inlines_with_table_context(format, dialect, visible, table_cell, output)?
+            }
             Inline::Math(MathType::InlineMath, math) => {
                 write_inline_math(format, dialect, math, output)?
             }
             Inline::Space | Inline::SoftBreak => output.push(' '),
             Inline::LineBreak => output.push_str(" +\n"),
             Inline::Span(attr, children) => {
-                write_span(format, dialect, attr, children, output)?;
+                write_span(format, dialect, attr, children, table_cell, output)?;
             }
             Inline::Emph(children) | Inline::Strong(children) => {
                 let marker = if matches!(inline, Inline::Emph(_)) {
@@ -1046,7 +1056,7 @@ fn write_inlines(
                     return Err(unsupported(format, "empty emphasis is unsupported"));
                 }
                 output.push(marker);
-                write_inlines(format, dialect, children, output)?;
+                write_inlines_with_table_context(format, dialect, children, table_cell, output)?;
                 output.push(marker);
             }
             Inline::Quoted(quote_type, children) if matches!(children.as_slice(), [Inline::Str(text)] if !text.is_empty() && !text.contains('`') && !text.contains(if *quote_type == QuoteType::SingleQuote { '\'' } else { '"' })) =>
@@ -1061,7 +1071,7 @@ fn write_inlines(
                 let [Inline::Str(text)] = children.as_slice() else {
                     unreachable!("guard restricts quoted text to one string")
                 };
-                write_safe_text(format, text, output)?;
+                write_safe_text_with_table_context(format, text, table_cell, output)?;
                 output.push_str(close);
             }
             Inline::Superscript(children) | Inline::Subscript(children) if matches!(children.as_slice(), [Inline::Str(text)] if !text.is_empty() && !text.contains(if matches!(inline, Inline::Superscript(_)) { '^' } else { '~' })) =>
@@ -1075,7 +1085,7 @@ fn write_inlines(
                 let [Inline::Str(text)] = children.as_slice() else {
                     unreachable!("guard restricts script to one string")
                 };
-                write_safe_text(format, text, output)?;
+                write_safe_text_with_table_context(format, text, table_cell, output)?;
                 output.push(marker);
             }
             Inline::SmallCaps(children) if matches!(children.as_slice(), [Inline::Str(text)] if !text.is_empty() && !text.contains('#')) =>
@@ -1084,7 +1094,7 @@ fn write_inlines(
                 let [Inline::Str(text)] = children.as_slice() else {
                     unreachable!("guard restricts small caps to one string")
                 };
-                write_safe_text(format, text, output)?;
+                write_safe_text_with_table_context(format, text, table_cell, output)?;
                 output.push('#');
             }
             Inline::Strikeout(children) | Inline::Underline(children) => {
@@ -1096,7 +1106,7 @@ fn write_inlines(
                 } else {
                     "[.underline]#"
                 });
-                write_inlines(format, dialect, children, output)?;
+                write_inlines_with_table_context(format, dialect, children, table_cell, output)?;
                 output.push('#');
             }
             Inline::Note(blocks) => {
@@ -1107,7 +1117,7 @@ fn write_inlines(
                     )
                 })?;
                 output.push_str("footnote:[");
-                write_inlines(format, dialect, note, output)?;
+                write_inlines_with_table_context(format, dialect, note, table_cell, output)?;
                 output.push(']');
             }
             Inline::Image(attr, alt, target)
@@ -1119,7 +1129,7 @@ fn write_inlines(
                 output.push_str("image:");
                 output.push_str(&target.url);
                 output.push('[');
-                write_inlines(format, dialect, alt, output)?;
+                write_inlines_with_table_context(format, dialect, alt, table_cell, output)?;
                 output.push(']');
             }
             Inline::Link(attr, label, target)
@@ -1135,7 +1145,7 @@ fn write_inlines(
                 }
                 output.push_str(&target.url);
                 output.push('[');
-                write_inlines(format, dialect, label, output)?;
+                write_inlines_with_table_context(format, dialect, label, table_cell, output)?;
                 output.push(']');
             }
             Inline::Code(attr, text)
@@ -1187,6 +1197,15 @@ fn simple_note_inlines(blocks: &[Block]) -> Option<&[Inline]> {
 }
 
 fn write_safe_text(format: &str, text: &str, output: &mut String) -> Result<(), FormatError> {
+    write_safe_text_with_table_context(format, text, false, output)
+}
+
+fn write_safe_text_with_table_context(
+    format: &str,
+    text: &str,
+    table_cell: bool,
+    output: &mut String,
+) -> Result<(), FormatError> {
     if !text.chars().all(safe_text_character) {
         return Err(unsupported(
             format,
@@ -1194,13 +1213,20 @@ fn write_safe_text(format: &str, text: &str, output: &mut String) -> Result<(), 
         ));
     }
     for character in text.chars() {
-        write_literal_character(character, output);
+        if table_cell && character == '|' {
+            output.push_str("{vbar}");
+        } else {
+            write_literal_character(character, output);
+        }
     }
     Ok(())
 }
 
 fn write_literal_character(character: char, output: &mut String) {
-    if matches!(character, '[' | ']' | '*' | '_' | '\\' | '#') {
+    if matches!(
+        character,
+        '[' | ']' | '*' | '_' | '\\' | '#' | '{' | '<' | '>' | '|'
+    ) {
         output.push_str("++");
         output.push(character);
         output.push_str("++");
@@ -1232,6 +1258,21 @@ fn safe_text_character(ch: char) -> bool {
                 | '~'
                 | '^'
                 | '/'
+                | '!'
+                | '?'
+                | '@'
+                | '$'
+                | '%'
+                | '"'
+                | '\''
+                | '('
+                | ')'
+                | '{'
+                | '}'
+                | '<'
+                | '>'
+                | '='
+                | '|'
         )
 }
 
