@@ -94,7 +94,9 @@ fn blocks(items: &[Block], out: &mut String, notes: &mut Vec<Vec<Block>>, option
                     }
                 }
             }
-            Block::HorizontalRule => out.push_str("\\noindent\\rule{\\linewidth}{0.4pt}"),
+            Block::HorizontalRule => {
+                out.push_str("\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}")
+            }
             Block::Table(table) => table_out(table, out, notes, options),
             Block::Figure(_, caption, content) => {
                 blocks(content, out, notes, options);
@@ -560,6 +562,16 @@ mod tests {
             .write(document, options, &mut ctx, &mut output)
             .unwrap();
         String::from_utf8(output.main).unwrap()
+    }
+
+    #[test]
+    fn horizontal_rule_matches_pandoc_314_output() {
+        let mut document = Document::empty();
+        document.blocks.push(Block::HorizontalRule);
+        assert_eq!(
+            write(&document, &FormatOptions::default()),
+            "\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}\n"
+        );
     }
 
     #[test]
