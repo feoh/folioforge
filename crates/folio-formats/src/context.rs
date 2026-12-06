@@ -77,7 +77,7 @@ fn write_blocks(blocks: &[Block], out: &mut String) {
                     _ => "subsubsubsubsubsection",
                 };
                 out.push_str(&format!(
-                    "\\start{section}[title={{{}}}{}]\n\n",
+                    "\\start{section}[title={{{}}},number=no{}]\n\n",
                     title,
                     attr_ref(attr)
                 ));

@@ -292,6 +292,15 @@ fn render_intermediate(
             )
             .into_bytes();
     }
+    if route.intermediate == Intermediate::Typst {
+        let source = String::from_utf8(output.main).map_err(|error| {
+            FormatError::new(
+                "pdf",
+                format!("Typst writer returned invalid UTF-8: {error}"),
+            )
+        })?;
+        output.main = format!("#set page(paper: \"us-letter\")\n{source}").into_bytes();
+    }
     if !output.named.is_empty() {
         return Err(FormatError::new(
             "pdf",

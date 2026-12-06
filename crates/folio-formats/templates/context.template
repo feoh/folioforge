@@ -1,3 +1,7 @@
+\setupinteraction[state=start]
+\setuppagenumbering[location={footer,middle}]
+\defineitemgroup[enumerate]
+\setupenumerate[each][fit][itemalign=left,distance=.5em]
 \starttext
 $if(title)$\title{$title$}\stop
 $endif$$body$

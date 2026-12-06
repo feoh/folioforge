@@ -8,6 +8,86 @@ permissions:
   contents: read
 
 jobs:
+  pdf-engine-validation:
+    name: PDF engine routes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install real PDF engines and inspection tools
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install \
+            --no-install-recommends --yes context groff lmodern poppler-utils \
+            texlive-fonts-recommended texlive-latex-extra \
+            texlive-latex-recommended texlive-plain-generic \
+            wkhtmltopdf
+          sudo mtxrun --generate
+      - name: Download pinned Typst
+        run: >-
+          curl --fail --location --retry 3
+          https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz
+          --output "$RUNNER_TEMP/typst.tar.xz"
+      - name: Verify and install Typst
+        run: |
+          archive="$RUNNER_TEMP/typst.tar.xz"
+          checksum=a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
+          printf '%s  %s\n' "$checksum" "$archive" |
+            sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/typst"
+          tar -xJf "$archive" --strip-components=1 -C "$RUNNER_TEMP/typst"
+          echo "$RUNNER_TEMP/typst" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/typst/typst" --version
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Fetch Rust dependencies
+        run: cargo fetch --locked
+      - name: Build Folioforge and the compatibility runner
+        run: cargo build --locked --offline -p folio-cli -p xtask
+      - name: Download pinned Pandoc 3.14
+        run: >-
+          curl --fail --location --retry 3
+          https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-amd64.tar.gz
+          --output "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+      - name: Verify and extract Pandoc 3.14
+        run: |
+          archive="$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          checksum=c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8
+          printf '%s  %s\n' "$checksum" "$archive" |
+            sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/pandoc"
+          tar -xzf "$archive" --strip-components=1 -C "$RUNNER_TEMP/pandoc"
+      - name: Differential PDF route with pdflatex
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/pdflatex --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with ConTeXt
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/context --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with wkhtmltopdf
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/wkhtmltopdf --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with groff
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/groff --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with Typst
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine "$RUNNER_TEMP/typst/typst" --pdf-tools-dir /usr/bin
+
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -28,7 +108,9 @@ jobs:
       - name: Build (offline)
         run: cargo build --workspace --release --locked --offline
       - name: Clippy (offline)
-        run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+        run: >-
+          cargo clippy --workspace --all-targets --locked
+          --offline -- -D warnings
       - name: Test (offline)
         run: cargo test --workspace --locked --offline
       - name: Verify CLI version

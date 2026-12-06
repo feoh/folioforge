@@ -30,11 +30,9 @@ fn write(bytes: &[u8], standalone: bool) -> String {
 #[test]
 fn context_writer_renders_structures_and_drops_unknown_raw_content() {
     let output = write(include_bytes!("compat/context/writer/probe.json"), false);
-    assert!(
-        output.contains(
-            "\\startsectionlevel[title={Heading \\# 50\\letterpercent{}},reference={sec}]"
-        )
-    );
+    assert!(output.contains(
+        "\\startsectionlevel[title={Heading \\# 50\\letterpercent{}},number=no,reference={sec}]"
+    ));
     assert!(output.contains("\\goto{reserved URL}[url(https://example.test/a&b?x=1\\#part)]"));
     assert!(output.contains("\\stopsectionlevel"));
     assert!(output.contains("\\startenumerate"));
@@ -55,6 +53,6 @@ fn context_writer_supports_empty_minimal_and_standalone_template() {
     );
     assert!(
         write(include_bytes!("compat/context/writer/minimal.json"), true)
-            .starts_with("\\starttext\n")
+            .starts_with("\\setupinteraction[state=start]\n\\setuppagenumbering[location={footer,middle}]\n\\defineitemgroup[enumerate]\n")
     );
 }
