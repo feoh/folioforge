@@ -1,0 +1,418 @@
+#![cfg(unix)]
+
+use super::{PdfWriter, run_engine_with_timeout};
+use crate::ConversionContext;
+use crate::json;
+use crate::registry::{BufferedOutput, FormatOptions, Writer};
+use folio_core::model::{Block, Document, Inline, MathType};
+use folio_core::resource::ResourceOptions;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+struct Scratch(PathBuf);
+impl Scratch {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "folioforge-pdf-test-{}-{}",
+            std::process::id(),
+            SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn shell_quote(path: &Path) -> String {
+    format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
+}
+
+fn fake_engine(scratch: &Scratch, engine: &str, mode: &str) -> PathBuf {
+    let executable = scratch.0.join(engine);
+    let args_log = shell_quote(&scratch.0.join("args.log"));
+    let input_log = shell_quote(&scratch.0.join("input.log"));
+    let cwd_log = shell_quote(&scratch.0.join("cwd.log"));
+    let script = match mode {
+        "success" => format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > {args_log}\npwd > {cwd_log}\nfor arg in \"$@\"; do case \"$arg\" in *.tex|*.html|*.ms|*.typ) printf '%s\\n' \"$arg\" > {input_log}.name; cp \"$arg\" {input_log} ;; esac; done\nprintf '%%PDF-test\\n' > document.pdf\n"
+        ),
+        "timeout" => format!("#!/bin/sh\npwd > {cwd_log}\nwhile :; do :; done\n"),
+        "failure" => format!("#!/bin/sh\npwd > {cwd_log}\necho engine-failed >&2\nexit 3\n"),
+        "empty_pdf" => format!("#!/bin/sh\npwd > {cwd_log}\n: > document.pdf\n"),
+        _ => unreachable!(),
+    };
+    fs::write(&executable, script).unwrap();
+    let mut permissions = fs::metadata(&executable).unwrap().permissions();
+    permissions.set_mode(0o700);
+    fs::set_permissions(&executable, permissions).unwrap();
+    executable
+}
+
+fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)> {
+    vec![
+        (
+            "pdflatex",
+            vec![
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-no-shell-escape",
+                "-output-directory=.",
+                "document.tex",
+            ],
+            "tex",
+            "\\documentclass",
+        ),
+        (
+            "xelatex",
+            vec![
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-no-shell-escape",
+                "-output-directory=.",
+                "document.tex",
+            ],
+            "tex",
+            "\\documentclass",
+        ),
+        (
+            "lualatex",
+            vec![
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-no-shell-escape",
+                "-output-directory=.",
+                "document.tex",
+            ],
+            "tex",
+            "\\documentclass",
+        ),
+        (
+            "latexmk",
+            vec![
+                "-pdf",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "document.tex",
+            ],
+            "tex",
+            "\\documentclass",
+        ),
+        (
+            "tectonic",
+            vec!["--untrusted", "--outdir", ".", "document.tex"],
+            "tex",
+            "\\documentclass",
+        ),
+        (
+            "context",
+            vec!["--batchmode", "--nonstopmode", "document.tex"],
+            "tex",
+            "\\starttext",
+        ),
+        (
+            "weasyprint",
+            vec!["document.html", "document.pdf"],
+            "html",
+            "<!DOCTYPE html>",
+        ),
+        (
+            "prince",
+            vec!["document.html", "-o", "document.pdf"],
+            "html",
+            "<!DOCTYPE html>",
+        ),
+        (
+            "wkhtmltopdf",
+            vec!["--quiet", "document.html", "document.pdf"],
+            "html",
+            "<!DOCTYPE html>",
+        ),
+        (
+            "pagedjs-cli",
+            vec!["document.html", "-o", "document.pdf"],
+            "html",
+            "<!DOCTYPE html>",
+        ),
+        (
+            "groff",
+            vec!["-e", "-Tpdf", "-ms", "document.ms"],
+            "ms",
+            ".pdfhref",
+        ),
+        ("pdfroff", vec!["-ms", "document.ms"], "ms", ".pdfhref"),
+        (
+            "typst",
+            vec!["compile", "document.typ", "document.pdf"],
+            "typ",
+            "= Release summary",
+        ),
+    ]
+}
+
+#[test]
+fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
+    for (engine, expected_args, extension, expected_content) in routes() {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, engine, "success");
+        let document = json::decode(include_bytes!("ordinary-report.json")).unwrap();
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let options = FormatOptions {
+            pdf_engine: Some(executable.to_string_lossy().into_owned()),
+            ..FormatOptions::default()
+        };
+        let mut output = BufferedOutput::default();
+        PdfWriter
+            .write(&document, &options, &mut context, &mut output)
+            .unwrap_or_else(|error| panic!("{engine}: {error}"));
+
+        assert!(output.main.starts_with(b"%PDF-test"), "{engine}");
+        assert_eq!(
+            fs::read_to_string(scratch.0.join("args.log"))
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            expected_args,
+            "argv for {engine}"
+        );
+        let intermediate = fs::read_to_string(scratch.0.join("input.log")).unwrap();
+        assert!(
+            intermediate.contains(expected_content),
+            "intermediate for {engine}: {intermediate}"
+        );
+        assert!(
+            intermediate.contains("Release summary"),
+            "document body for {engine}"
+        );
+        assert_eq!(
+            fs::read_to_string(scratch.0.join("input.log.name"))
+                .unwrap()
+                .trim(),
+            format!("document.{extension}"),
+            "intermediate extension for {engine}"
+        );
+        let cwd = fs::read_to_string(scratch.0.join("cwd.log")).unwrap();
+        assert!(
+            cwd.trim()
+                .starts_with(std::env::temp_dir().to_string_lossy().as_ref())
+        );
+        assert!(
+            !Path::new(cwd.trim()).exists(),
+            "successful cwd was not cleaned"
+        );
+    }
+}
+
+#[test]
+fn empty_input_is_rendered_as_a_standalone_intermediate() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    let document = json::decode(include_bytes!("empty.json")).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let options = FormatOptions {
+        pdf_engine: Some(executable.to_string_lossy().into_owned()),
+        ..FormatOptions::default()
+    };
+    let mut output = BufferedOutput::default();
+    PdfWriter
+        .write(&document, &options, &mut context, &mut output)
+        .unwrap();
+    let intermediate = fs::read_to_string(scratch.0.join("input.log")).unwrap();
+    assert!(intermediate.contains("\\documentclass"));
+    assert!(intermediate.contains("\\begin{document}"));
+    assert!(!intermediate.contains("Release summary"));
+    assert!(output.main.starts_with(b"%PDF-test"));
+}
+
+#[test]
+fn every_engine_route_reports_missing_engine_diagnostics() {
+    let scratch = Scratch::new();
+    for (engine, _, _, _) in routes() {
+        let missing = scratch.0.join(format!("missing-{engine}"));
+        let error = run_engine_with_timeout(
+            &missing.to_string_lossy(),
+            engine,
+            "document.tex",
+            &scratch.0,
+            Duration::from_millis(20),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("unavailable or could not start"),
+            "{engine}: {error}"
+        );
+    }
+}
+
+#[test]
+fn every_engine_route_obeys_the_time_limit() {
+    for (engine, _, _, _) in routes() {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, engine, "timeout");
+        let error = run_engine_with_timeout(
+            &executable.to_string_lossy(),
+            engine,
+            "document.tex",
+            &scratch.0,
+            Duration::from_millis(20),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("time limit"), "{engine}: {error}");
+        assert!(scratch.0.join("cwd.log").is_file(), "{engine} stub ran");
+    }
+}
+
+#[test]
+fn raw_tex_is_rejected_before_it_can_execute_inside_an_engine() {
+    let document = json::decode(include_bytes!("../../latex/writer/raw-tex-input.json")).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    let error = PdfWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("raw markup is unsupported"));
+    assert!(output.main.is_empty());
+}
+
+#[test]
+fn tex_math_is_rejected_until_external_engine_input_is_sandboxed() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![Inline::Math(
+        MathType::InlineMath,
+        r"\input{private-file}".into(),
+    )]));
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    let error = PdfWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("math is unsupported"));
+    assert!(output.main.is_empty());
+}
+
+#[test]
+fn image_documents_fail_before_an_engine_can_silently_drop_the_asset() {
+    let document = json::decode(include_bytes!("../../asciidoc/writer/figure-probe.json")).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    let error = PdfWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("images are not supported"));
+    assert!(output.main.is_empty());
+}
+
+#[test]
+fn engine_failure_reports_diagnostics_and_cleans_up_its_working_directory() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "failure");
+    let document = json::decode(include_bytes!("ordinary-report.json")).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let options = FormatOptions {
+        pdf_engine: Some(executable.to_string_lossy().into_owned()),
+        ..FormatOptions::default()
+    };
+    let mut output = BufferedOutput::default();
+    let error = PdfWriter
+        .write(&document, &options, &mut context, &mut output)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("engine-failed"), "{error}");
+    let cwd = fs::read_to_string(scratch.0.join("cwd.log")).unwrap();
+    assert!(
+        !Path::new(cwd.trim()).exists(),
+        "failed cwd was not cleaned"
+    );
+}
+
+#[test]
+fn empty_engine_output_is_rejected() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "empty_pdf");
+    let document = json::decode(include_bytes!("ordinary-report.json")).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let options = FormatOptions {
+        pdf_engine: Some(executable.to_string_lossy().into_owned()),
+        ..FormatOptions::default()
+    };
+    let mut output = BufferedOutput::default();
+    let error = PdfWriter
+        .write(&document, &options, &mut context, &mut output)
+        .unwrap_err();
+    assert!(error.to_string().contains("empty or oversized PDF"));
+    assert!(output.main.is_empty());
+}

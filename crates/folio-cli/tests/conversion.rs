@@ -717,8 +717,51 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\norg\nplain\nrst\nrtf\nt2t\ntexinfo\ntextile\ntypst\nvimdoc\nxwiki\nzimwiki\n"
+        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\norg\npdf\nplain\nrst\nrtf\nt2t\ntexinfo\ntextile\ntypst\nvimdoc\nxwiki\nzimwiki\n"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn pdf_suffix_inference_runs_the_selected_engine_and_writes_binary_output() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let home = temp_path("home");
+    let engine_dir = temp_path("engine");
+    let output_path = temp_path("result.pdf");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&engine_dir).unwrap();
+    let engine = engine_dir.join("pdflatex");
+    fs::write(
+        &engine,
+        "#!/bin/sh\nprintf '%%PDF-stub\\n' > document.pdf\n",
+    )
+    .unwrap();
+    let mut permissions = fs::metadata(&engine).unwrap().permissions();
+    permissions.set_mode(0o700);
+    fs::set_permissions(&engine, permissions).unwrap();
+
+    let result = run_with_stdin(
+        &[
+            "-f",
+            "json",
+            "-o",
+            output_path.to_str().unwrap(),
+            "--pdf-engine",
+            engine.to_str().unwrap(),
+        ],
+        include_bytes!("../../folio-formats/tests/compat/pdf/writer/ordinary-report.json"),
+        &home,
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(fs::read(&output_path).unwrap().starts_with(b"%PDF-stub"));
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(engine_dir).unwrap();
+    fs::remove_file(output_path).unwrap();
 }
 
 #[test]

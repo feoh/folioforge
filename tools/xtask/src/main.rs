@@ -720,30 +720,55 @@ fn pdf_facts(
         .arg(&path)
         .output()
         .map_err(|error| format!("cannot run pinned pdfinfo: {error}"))?;
-    if !text.status.success() || !info.status.success() {
+    let links = Command::new(tools_dir.join("pdfinfo"))
+        .arg("-url")
+        .arg(&path)
+        .output()
+        .map_err(|error| format!("cannot inspect PDF links: {error}"))?;
+    if !text.status.success() || !info.status.success() || !links.status.success() {
         return Err(format!(
             "PDF inspection failed: {}",
             String::from_utf8_lossy(&info.stderr)
         ));
     }
-    let mut facts = Map::new();
-    facts.insert(
-        "text".into(),
-        Value::String(String::from_utf8_lossy(&text.stdout).into_owned()),
-    );
-    let pages = String::from_utf8_lossy(&info.stdout)
+    let info_text = String::from_utf8_lossy(&info.stdout);
+    let pages = info_text
         .lines()
         .find_map(|line| {
             line.strip_prefix("Pages:")
                 .map(str::trim)
-                .map(str::to_owned)
+                .and_then(|value| value.parse::<usize>().ok())
         })
         .ok_or_else(|| "pdfinfo did not report page count".to_owned())?;
-    facts.insert("pages".into(), Value::String(pages));
-    for line in String::from_utf8_lossy(&info.stdout).lines() {
+    let extracted_text = String::from_utf8_lossy(&text.stdout)
+        .split('\u{c}')
+        .enumerate()
+        .map(|(index, page)| {
+            let mut words = page.split_whitespace().collect::<Vec<_>>();
+            if words
+                .last()
+                .is_some_and(|word| word.parse::<usize>() == Ok(index + 1))
+            {
+                words.pop();
+            }
+            words.join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut facts = Map::new();
+    facts.insert("text".into(), Value::String(extracted_text));
+    let urls = String::from_utf8_lossy(&links.stdout)
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split_whitespace().last())
+        .map(|url| Value::String(url.to_owned()))
+        .collect();
+    facts.insert("links".into(), Value::Array(urls));
+    facts.insert("pages".into(), Value::String(pages.to_string()));
+    for line in info_text.lines() {
         if let Some((key, value)) = line.split_once(':') {
             let key = key.trim();
-            if !["Creator", "Producer", "CreationDate", "ModDate"].contains(&key) {
+            if key == "Page size" {
                 facts.insert(key.to_owned(), Value::String(value.trim().to_owned()));
             }
         }

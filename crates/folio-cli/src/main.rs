@@ -33,7 +33,7 @@ struct Cli {
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select roff PDF link macros for ms output (groff or pdfroff)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -494,11 +494,40 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     from.1.standalone = cli.standalone;
     to.1.standalone = cli.standalone;
     if let Some(engine) = cli.pdf_engine {
-        if to.0 != "ms" {
-            return Err("--pdf-engine is currently supported only with -t ms".into());
-        }
-        if !matches!(engine.as_str(), "groff" | "pdfroff") {
-            return Err("--pdf-engine for ms output must be groff or pdfroff".into());
+        let engine_name = std::path::Path::new(&engine)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_ascii_lowercase);
+        let engine_name = engine_name
+            .as_deref()
+            .map(|name| name.strip_suffix(".exe").unwrap_or(name));
+        let valid = match to.0.as_str() {
+            "pdf" => engine_name.is_some_and(|name| {
+                matches!(
+                    name,
+                    "pdflatex"
+                        | "xelatex"
+                        | "lualatex"
+                        | "latexmk"
+                        | "tectonic"
+                        | "context"
+                        | "weasyprint"
+                        | "prince"
+                        | "wkhtmltopdf"
+                        | "pagedjs-cli"
+                        | "groff"
+                        | "pdfroff"
+                        | "typst"
+                )
+            }),
+            "ms" => engine_name.is_some_and(|name| matches!(name, "groff" | "pdfroff")),
+            _ => false,
+        };
+        if !valid {
+            return Err(format!(
+                "unsupported --pdf-engine {engine:?} for -t {}",
+                to.0
+            ));
         }
         to.1.pdf_engine = Some(engine);
     }

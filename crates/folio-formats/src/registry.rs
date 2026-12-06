@@ -407,6 +407,9 @@ impl FormatRegistry {
                 .expect("built-in HTML adapter names are unique");
         }
         registry
+            .register("pdf", &[], &[], None, Some(Box::new(crate::pdf::PdfWriter)))
+            .expect("built-in PDF writer name is unique");
+        registry
             .register(
                 "haddock",
                 &[],

@@ -85,6 +85,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "muse",
             "native",
             "org",
+            "pdf",
             "plain",
             "rst",
             "rtf",
@@ -99,6 +100,10 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     );
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
+    assert_eq!(
+        registry.output_kind("pdf").unwrap(),
+        folio_formats::registry::OutputKind::Binary
+    );
     for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
         assert!(registry.writer(name).is_ok());
         assert!(registry.reader(name).is_err());
@@ -176,7 +181,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         assert!(registry.writer(name).is_err());
     }
     assert!(registry.reader("gfm").is_ok());
-    assert!(registry.writer("pdf").is_err());
+    assert!(registry.writer("pdf").is_ok());
 }
 
 struct TestWriter;
