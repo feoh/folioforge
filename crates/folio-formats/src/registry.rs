@@ -497,8 +497,8 @@ impl FormatRegistry {
             .register(
                 "latex",
                 &[],
-                &["raw_tex"],
-                None,
+                &["latex_macros", "raw_tex"],
+                Some(Box::new(crate::latex::reader::LatexReader)),
                 Some(Box::new(crate::latex::LatexWriter)),
             )
             .expect("built-in format names are unique");

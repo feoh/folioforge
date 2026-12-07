@@ -26,6 +26,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "ipynb",
             "jira",
             "json",
+            "latex",
             "man",
             "markdown",
             "markdown_github",
@@ -103,6 +104,8 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     );
     assert!(registry.reader("json").is_ok());
     assert!(registry.writer("json").is_ok());
+    assert!(registry.reader("latex").is_ok());
+    assert!(registry.writer("latex").is_ok());
     assert_eq!(
         registry.output_kind("pdf").unwrap(),
         folio_formats::registry::OutputKind::Binary
@@ -207,10 +210,10 @@ impl Writer for TestWriter {
 }
 
 #[test]
-fn latex_writer_is_registered_with_only_its_tested_extension() {
+fn latex_writer_and_reader_are_registered_directionally() {
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("latex").is_ok());
-    assert!(registry.reader("latex").is_err());
+    assert!(registry.reader("latex").is_ok());
     assert!(
         registry
             .validate_options(
