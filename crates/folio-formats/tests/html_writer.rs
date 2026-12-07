@@ -203,6 +203,9 @@ fn html_reader_recovers_basic_mathml_without_a_tex_annotation() {
         unsupported.blocks,
         vec![Block::Para(vec![Inline::Str("xy".into())])]
     );
+}
+
+#[test]
 fn html_code_blocks_highlight_number_and_preserve_plain_fallbacks() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/highlighting/rust-numbered.json"))
