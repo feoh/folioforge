@@ -3,7 +3,8 @@
 mod reader;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Document, Inline, MathType, MetaValue, QuoteType, Table,
+    Alignment, Attr, Block, Caption, DiagnosticCode, Document, Inline, MathType, MetaValue,
+    QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 pub use reader::HtmlReader;
@@ -154,18 +155,24 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
                 c
             }
             Inline::Code(a, s) => vec![Node::element("code", attrs(a), vec![Node::text(s)])],
-            Inline::Math(k, s) => vec![Node::element(
-                "span",
-                vec![(
-                    "class".into(),
-                    if *k == MathType::DisplayMath {
-                        "math display".into()
-                    } else {
-                        "math".into()
-                    },
-                )],
-                vec![Node::text(s)],
-            )],
+            Inline::Math(kind, source) => {
+                match crate::math::tex_to_mathml(source, *kind) {
+                    Ok(mathml) => vec![Node::Raw(mathml)],
+                    // Keep unsupported TeX visible rather than silently dropping an equation.
+                    Err(_) => {
+                        let (class, delimiters) = if *kind == MathType::DisplayMath {
+                            ("math display", "$$")
+                        } else {
+                            ("math inline", "$")
+                        };
+                        vec![Node::element(
+                            "span",
+                            vec![("class".into(), class.into())],
+                            vec![Node::text(format!("{delimiters}{source}{delimiters}"))],
+                        )]
+                    }
+                }
+            }
             Inline::RawInline(fmt, s) => {
                 if fmt.eq_ignore_ascii_case("html")
                     || fmt.eq_ignore_ascii_case("html4")
@@ -499,12 +506,19 @@ impl Writer for HtmlWriter {
         &self,
         doc: &Document,
         options: &FormatOptions,
-        _: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let html5 = self.format != "html4";
         let mut notes = Vec::new();
         let nodes = blocks(&doc.blocks, &mut notes, html5);
+        for (source, error) in crate::math::conversion_warnings(doc) {
+            context.warn(
+                DiagnosticCode::MathConversionFallback,
+                format!("Could not convert TeX math {source:?}; rendering as TeX"),
+                Some(error),
+            );
+        }
         let mut root = String::new();
         for node in &nodes {
             node.serialize(&mut root, html5);

@@ -85,6 +85,7 @@ pub struct ConversionContext {
     source_files: usize,
     cache: HashMap<PathBuf, MediaAsset>,
     assets: HashMap<ContentDigest, MediaAsset>,
+    warnings: Vec<Diagnostic>,
 }
 
 impl ConversionContext {
@@ -116,6 +117,7 @@ impl ConversionContext {
             source_files: 0,
             cache: HashMap::new(),
             assets: HashMap::new(),
+            warnings: Vec::new(),
         })
     }
 
@@ -145,6 +147,22 @@ impl ConversionContext {
     }
     pub fn validation_limits(&self) -> ValidationLimits {
         self.validation_limits
+    }
+    /// Record a non-fatal conversion warning for the CLI or embedding caller.
+    pub fn warn(
+        &mut self,
+        code: DiagnosticCode,
+        message: impl Into<String>,
+        cause: Option<String>,
+    ) {
+        let mut warning = Diagnostic::new(code, message);
+        warning.source = self.source.clone();
+        warning.cause = cause;
+        self.warnings.push(warning);
+    }
+    /// Drain warnings emitted during this conversion.
+    pub fn take_warnings(&mut self) -> Vec<Diagnostic> {
+        std::mem::take(&mut self.warnings)
     }
     pub fn validate_document(&self, document: &Document) -> Vec<Diagnostic> {
         document.validate(&self.validation_limits)

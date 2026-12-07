@@ -2,8 +2,8 @@ use crate::registry::{FormatError, FormatOptions, Reader};
 use ego_tree::NodeRef;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
-    ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
-    Target,
+    ListNumberDelimiter, ListNumberStyle, MathType, MetaValue, Row, Table, TableBody, TableFoot,
+    TableHead, Target,
 };
 use folio_core::resource::ConversionContext;
 use scraper::{Html, Node};
@@ -261,6 +261,17 @@ impl HtmlTreeReader<'_> {
             let name = element.name();
             let children = node.children().collect::<Vec<_>>();
             let nested = match name {
+                "math" => {
+                    let kind = if element.attr("display") == Some("block") {
+                        MathType::DisplayMath
+                    } else {
+                        MathType::InlineMath
+                    };
+                    match math_annotation(*node).or_else(|| mathml_to_tex(*node)) {
+                        Some(source) => vec![Inline::Math(kind, source)],
+                        None => text_inlines(&text_content(&children)),
+                    }
+                }
                 "br" => vec![Inline::LineBreak],
                 "img" => {
                     let alt = element.attr("alt").unwrap_or_default();
@@ -656,6 +667,134 @@ fn html_attr(element: &scraper::node::Element) -> Attr {
         }
     }
     attr
+}
+
+fn mathml_to_tex(node: NodeRef<'_, Node>) -> Option<String> {
+    let element = node.value().as_element()?;
+    let children = node.children().collect::<Vec<_>>();
+    let child_tex = || mathml_children_to_tex(&children).map(|parts| parts.concat());
+    match element.name() {
+        "math" | "mrow" | "semantics" | "mstyle" => child_tex(),
+        "mi" | "mn" | "mo" => Some(text_content(&children)),
+        "mtext" => Some(format!(
+            "\\text{{{}}}",
+            tex_escape_text(&text_content(&children))
+        )),
+        "mfrac" => {
+            let parts = mathml_children_to_tex(&children)?;
+            Some(format!("\\frac{{{}}}{{{}}}", parts.first()?, parts.get(1)?))
+        }
+        "msup" | "msub" => {
+            let parts = mathml_children_to_tex(&children)?;
+            let (base, script) = (parts.first()?, parts.get(1)?);
+            let operator = if element.name() == "msup" { '^' } else { '_' };
+            Some(format!("{{{base}}}{operator}{{{script}}}"))
+        }
+        "msubsup" => {
+            let parts = mathml_children_to_tex(&children)?;
+            Some(format!(
+                "{{{}}}_{{{}}}^{{{}}}",
+                parts.first()?,
+                parts.get(1)?,
+                parts.get(2)?
+            ))
+        }
+        "msqrt" => Some(format!("\\sqrt{{{}}}", child_tex()?)),
+        "mroot" => {
+            let parts = mathml_children_to_tex(&children)?;
+            Some(format!("\\sqrt[{}]{{{}}}", parts.first()?, parts.get(1)?))
+        }
+        "mtable" => {
+            let mut rows = Vec::new();
+            for row in &children {
+                let Some(row_element) = row.value().as_element() else {
+                    if row
+                        .value()
+                        .as_text()
+                        .is_some_and(|text| text.trim().is_empty())
+                    {
+                        continue;
+                    }
+                    return None;
+                };
+                if row_element.name() != "mtr" {
+                    return None;
+                }
+                let mut cells = Vec::new();
+                for cell in row.children() {
+                    let Some(cell_element) = cell.value().as_element() else {
+                        if cell
+                            .value()
+                            .as_text()
+                            .is_some_and(|text| text.trim().is_empty())
+                        {
+                            continue;
+                        }
+                        return None;
+                    };
+                    if cell_element.name() != "mtd" {
+                        return None;
+                    }
+                    let cell_children = cell.children().collect::<Vec<_>>();
+                    cells.push(mathml_children_to_tex(&cell_children)?.concat());
+                }
+                rows.push(cells.join("&"));
+            }
+            Some(format!(
+                "\\begin{{matrix}}{}\\end{{matrix}}",
+                rows.join(r"\\")
+            ))
+        }
+        "mfenced" => {
+            let open = element.attr("open").unwrap_or("(");
+            let close = element.attr("close").unwrap_or(")");
+            Some(format!("\\left{open}{}\\right{close}", child_tex()?))
+        }
+        "annotation" => Some(String::new()),
+        _ => None,
+    }
+}
+
+fn mathml_children_to_tex(children: &[NodeRef<'_, Node>]) -> Option<Vec<String>> {
+    children
+        .iter()
+        .filter_map(|child| {
+            if let Some(text) = child.value().as_text() {
+                (!text.trim().is_empty()).then_some(None)
+            } else if child.value().as_element().is_some() {
+                Some(mathml_to_tex(*child))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn tex_escape_text(text: &str) -> String {
+    let mut escaped = String::new();
+    for character in text.chars() {
+        if matches!(character, '\\' | '{' | '}' | '_' | '%' | '#' | '$' | '&') {
+            escaped.push('\\');
+        }
+        escaped.push(character);
+    }
+    escaped
+}
+
+fn math_annotation(node: NodeRef<'_, Node>) -> Option<String> {
+    for child in node.children() {
+        if let Some(element) = child.value().as_element() {
+            if element.name() == "annotation"
+                && element.attr("encoding") == Some("application/x-tex")
+            {
+                return Some(text_content(&child.children().collect::<Vec<_>>()));
+            }
+        }
+        if let Some(source) = math_annotation(child) {
+            return Some(source);
+        }
+    }
+    None
 }
 
 fn text_content(nodes: &[NodeRef<'_, Node>]) -> String {

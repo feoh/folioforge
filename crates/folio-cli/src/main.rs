@@ -662,6 +662,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             &mut output,
         )
         .map_err(|error| error.to_string())?;
+    for warning in context.take_warnings() {
+        eprintln!("folioforge: warning: {warning}");
+    }
     if !output.named.is_empty() {
         return Err("this CLI build does not yet install named artifact bundles".into());
     }

@@ -437,6 +437,7 @@ pub enum DiagnosticCode {
     ResourceNotFound,
     ResourceLimitExceeded,
     ResourceTimeout,
+    MathConversionFallback,
     InvalidMediaPath,
     DataUriInvalid,
     ResourceCycle,

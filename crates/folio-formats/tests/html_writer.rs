@@ -29,6 +29,174 @@ fn render(format: &str, doc: &Document, standalone: bool) -> String {
     String::from_utf8(output.main).unwrap()
 }
 #[test]
+fn html_math_uses_mathml_and_preserves_unsupported_tex() {
+    let mut doc = Document::empty();
+    doc.blocks.push(Block::Para(vec![Inline::Math(
+        folio_core::model::MathType::InlineMath,
+        r"\frac{a}{b} + \alpha".into(),
+    )]));
+    doc.blocks.push(Block::Para(vec![Inline::Math(
+        folio_core::model::MathType::DisplayMath,
+        r"x^2".into(),
+    )]));
+    doc.blocks.push(Block::Para(vec![Inline::Math(
+        folio_core::model::MathType::InlineMath,
+        r"\unsupportedcommand{x}".into(),
+    )]));
+
+    let html = render("html5", &doc, false);
+    assert!(
+        html.contains("<math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\">")
+    );
+    assert!(html.contains("<mfrac>"));
+    assert!(html.contains("<mi>α</mi>"));
+    assert!(html.contains("display=\"block\""));
+    assert!(html.contains("class=\"math inline\">$\\unsupportedcommand{x}$</span>"));
+}
+
+#[test]
+fn html_math_matches_pinned_pandoc_314_mathml_probes() {
+    let mut document = Document::empty();
+    for source in [
+        r"\frac{a}{b}",
+        r"x^2",
+        r"\alpha",
+        r"\begin{matrix}a&b\\c&d\end{matrix}",
+    ] {
+        document.blocks.push(Block::Para(vec![Inline::Math(
+            folio_core::model::MathType::InlineMath,
+            source.into(),
+        )]));
+    }
+    let expected = concat!(
+        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mfrac><mi>a</mi><mi>b</mi></mfrac><annotation encoding=\"application/x-tex\">\\frac{a}{b}</annotation></semantics></math></p>",
+        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><msup><mi>x</mi><mn>2</mn></msup><annotation encoding=\"application/x-tex\">x^2</annotation></semantics></math></p>",
+        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mi>α</mi><annotation encoding=\"application/x-tex\">\\alpha</annotation></semantics></math></p>",
+        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mtable><mtr><mtd columnalign=\"center\" style=\"text-align: center\"><mi>a</mi></mtd><mtd columnalign=\"center\" style=\"text-align: center\"><mi>b</mi></mtd></mtr><mtr><mtd columnalign=\"center\" style=\"text-align: center\"><mi>c</mi></mtd><mtd columnalign=\"center\" style=\"text-align: center\"><mi>d</mi></mtd></mtr></mtable><annotation encoding=\"application/x-tex\">\\begin{matrix}a&amp;b\\\\c&amp;d\\end{matrix}</annotation></semantics></math></p>\n"
+    );
+    assert_eq!(render("html5", &document, false), expected);
+}
+
+#[test]
+fn html_math_fallback_emits_a_conversion_warning() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![Inline::Math(
+        folio_core::model::MathType::InlineMath,
+        r"\unknowncommand{x}".into(),
+    )]));
+    let registry = FormatRegistry::builtins();
+    let mut output = BufferedOutput::default();
+    let cwd = std::env::current_dir().unwrap();
+    let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+        input_base: cwd,
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    registry
+        .writer("html5")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let warnings = context.take_warnings();
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(
+        warnings[0].code,
+        folio_core::model::DiagnosticCode::MathConversionFallback
+    );
+    assert!(warnings[0].message.contains("rendering as TeX"));
+    assert!(
+        warnings[0]
+            .cause
+            .as_deref()
+            .unwrap()
+            .contains("unsupported")
+    );
+}
+
+#[test]
+fn html_math_round_trips_through_its_tex_annotation() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![Inline::Math(
+        folio_core::model::MathType::InlineMath,
+        r"\frac{a}{b} + \alpha".into(),
+    )]));
+    document.blocks.push(Block::Para(vec![Inline::Math(
+        folio_core::model::MathType::DisplayMath,
+        "x^2".into(),
+    )]));
+    let html = render("html5", &document, false);
+
+    let registry = FormatRegistry::builtins();
+    let cwd = std::env::current_dir().unwrap();
+    let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+        input_base: cwd,
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let reparsed = registry
+        .reader("html")
+        .unwrap()
+        .read(html.as_bytes(), &FormatOptions::default(), &mut context)
+        .unwrap();
+    assert_eq!(reparsed.blocks, document.blocks);
+}
+
+#[test]
+fn html_reader_recovers_basic_mathml_without_a_tex_annotation() {
+    let registry = FormatRegistry::builtins();
+    let cwd = std::env::current_dir().unwrap();
+    let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+        input_base: cwd,
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let document = registry
+        .reader("html")
+        .unwrap()
+        .read(
+            b"<p><math display=\"block\"><mrow><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>+</mo><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mi>&#x3B1;</mi><mo>+</mo><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable></mrow></math></p>",
+            &FormatOptions::default(),
+            &mut context,
+        )
+        .unwrap();
+    assert_eq!(
+        document.blocks,
+        vec![Block::Para(vec![Inline::Math(
+            folio_core::model::MathType::DisplayMath,
+            r"\frac{a}{b}+{x}^{2}+α+\begin{matrix}a&b\\c&d\end{matrix}".into(),
+        )])]
+    );
+
+    let unsupported = registry
+        .reader("html")
+        .unwrap()
+        .read(
+            b"<p><math><mrow><mi>x</mi><menclose><mi>y</mi></menclose></mrow></math></p>",
+            &FormatOptions::default(),
+            &mut context,
+        )
+        .unwrap();
+    assert_eq!(
+        unsupported.blocks,
+        vec![Block::Para(vec![Inline::Str("xy".into())])]
+    );
+}
+
+#[test]
 fn html_reader_and_writers_register_directionally_and_doctypes_are_distinct() {
     let registry = FormatRegistry::builtins();
     for f in ["html", "html4", "html5"] {
