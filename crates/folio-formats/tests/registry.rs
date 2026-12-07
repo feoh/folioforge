@@ -10,6 +10,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert_eq!(
         registry.names(Direction::Input),
         [
+            "asciidoc",
             "biblatex",
             "bibtex",
             "commonmark",
@@ -106,6 +107,9 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     );
     for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
         assert!(registry.writer(name).is_ok());
+    }
+    assert!(registry.reader("asciidoc").is_ok());
+    for name in ["asciidoc_legacy", "asciidoctor"] {
         assert!(registry.reader(name).is_err());
     }
     assert!(registry.writer("csljson").is_ok());

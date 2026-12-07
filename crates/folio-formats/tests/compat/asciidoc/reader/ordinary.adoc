@@ -1,0 +1,22 @@
+= Release Summary
+Ada Lovelace
+:release: Field Notes
+
+== Overview [[overview-anchor]]
+
+The *release* improved _latency_ and kept `code` literal. A \{release} reference stays literal.
+
+[source,rust]
+----
+fn main() { println!("hello"); }
+----
+
+== Details [[details-anchor]]
+
+See <<overview-anchor>> and xref:details-anchor[the details].
+
+|===
+|Metric |Value
+
+|Latency |12%
+|===

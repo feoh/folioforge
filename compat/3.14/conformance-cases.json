@@ -7086,6 +7086,66 @@
       "expected_warnings": []
     },
     {
+      "id": "asciidoc-reader-ordinary-release-summary",
+      "reader": "asciidoc",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/asciidoc/reader/ordinary.adoc",
+      "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/ordinary.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["asciidoc-reader-metadata", "asciidoc-reader-escaped-attribute", "asciidoc-reader-code", "asciidoc-reader-cross-references", "asciidoc-reader-table"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "asciidoc-reader-block-styles",
+      "reader": "asciidoc",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/asciidoc/reader/blocks.adoc",
+      "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/blocks.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["asciidoc-reader-styled-blocks", "asciidoc-reader-source-blocks"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "asciidoc-reader-include",
+      "reader": "asciidoc",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/asciidoc/reader/include.adoc",
+      "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/include.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["asciidoc-reader-bounded-includes"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "asciidoc-reader-minimal",
+      "reader": "asciidoc",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/asciidoc/reader/minimal.adoc",
+      "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/minimal.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["asciidoc-reader-minimal"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "asciidoc-reader-empty",
+      "reader": "asciidoc",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/asciidoc/reader/empty.adoc",
+      "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/empty.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["asciidoc-reader-empty"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "pdf-writer-ordinary-release-summary",
       "reader": "json",
       "writer": "pdf",
