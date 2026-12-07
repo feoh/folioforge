@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod parity;
+
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
 const STRUCTURAL_NORMALIZER: &str = r#"
@@ -370,7 +372,7 @@ fn verify_config(config: &Config, home: &Path) -> Result<(), String> {
     let data_dir = home.join("pandoc-data");
     fs::create_dir_all(&data_dir)
         .map_err(|error| format!("cannot create isolated Pandoc data directory: {error}"))?;
-    println!("PANDOC_DATA_DIR {} (isolated, empty)", data_dir.display());
+    eprintln!("PANDOC_DATA_DIR {} (isolated, empty)", data_dir.display());
     if !config.folioforge.is_file() {
         return Err(format!(
             "Folioforge executable not found: {} (build with cargo build -p folio-cli)",
@@ -904,12 +906,12 @@ fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&
 fn run_compat(args: &[OsString]) -> Result<(), String> {
     let (config, positionals) = parse_config(args)?;
     if positionals.is_empty() {
-        return Err("usage: compat {reader NAME|writer NAME|pair FROM TO|matrix} [--pandoc PATH --archive TAR --folioforge BIN]".into());
+        return Err("usage: compat {reader NAME|writer NAME|pair FROM TO|matrix|ledger} [--pandoc PATH --archive TAR --folioforge BIN]".into());
     }
     let command = positionals[0].as_str();
     let names = &positionals[1..];
     match (command, names.len()) {
-        ("reader" | "writer", 1) | ("pair", 2) | ("matrix", 0) => {}
+        ("reader" | "writer", 1) | ("pair", 2) | ("matrix" | "ledger", 0) => {}
         _ => return Err(format!("invalid compat command arguments: {positionals:?}")),
     }
     let cases = parse_cases()?;
@@ -917,6 +919,9 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         Scratch::new().map_err(|error| format!("cannot create scratch directory: {error}"))?;
     let home = scratch.0.join("home");
     verify_config(&config, &home)?;
+    if command == "ledger" {
+        return parity::run(&config, &home, &cases);
+    }
 
     let selected = if command == "matrix" {
         let extra_paths = config.execution_paths();
@@ -960,7 +965,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         Some("compat") => run_compat(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix}} --pandoc PATH --archive TAR [--folioforge BIN]\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. It never writes or updates expected files."
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN]\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. It never writes or updates expected files."
             );
             Ok(())
         }

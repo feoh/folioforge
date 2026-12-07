@@ -57,6 +57,20 @@ jobs:
             sha256sum --check --status
           mkdir -p "$RUNNER_TEMP/pandoc"
           tar -xzf "$archive" --strip-components=1 -C "$RUNNER_TEMP/pandoc"
+      - name: Emit partial Pandoc feature-parity ledger
+        run: >-
+          target/debug/xtask compat ledger
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --folioforge target/debug/folioforge
+          > "$RUNNER_TEMP/parity-report.json"
+      - name: Upload partial Pandoc feature-parity ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pandoc-3.14-parity-report
+          path: ${{ runner.temp }}/parity-report.json
+          if-no-files-found: warn
       - name: Differential PDF route with pdflatex
         run: >-
           target/debug/xtask compat writer pdf
