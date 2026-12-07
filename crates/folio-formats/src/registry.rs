@@ -495,7 +495,7 @@ impl FormatRegistry {
                 "typst",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::typst::TypstReader)),
                 Some(Box::new(crate::typst::TypstWriter)),
             )
             .expect("built-in format names are unique");
