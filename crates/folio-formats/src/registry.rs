@@ -62,6 +62,8 @@ pub struct WriterOptions {
     pub columns: usize,
     /// Engine-specific output behavior for adapters that support it.
     pub pdf_engine: Option<String>,
+    /// Syntax-highlighting policy shared by code-rendering writers.
+    pub syntax_highlighting: SyntaxHighlighting,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +72,19 @@ pub struct PassOptions {
     pub template: crate::template::TemplateOptions,
 }
 
+/// Shared syntax-highlighting mode requested for code blocks.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum SyntaxHighlighting {
+    /// Use the native token highlighter and the target's native code renderer.
+    #[default]
+    Default,
+    /// Emit code without syntax highlighting or line-number decoration.
+    None,
+    /// Request a format's idiomatic highlighter where one is implemented.
+    Idiomatic,
+    /// Select one supported built-in color style.
+    Style(String),
+}
 /// Compatibility envelope used by the current adapter traits.
 ///
 /// The CLI keeps effective settings separated as [`ReaderOptions`],
@@ -87,6 +102,8 @@ pub struct FormatOptions {
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Syntax-highlighting policy shared by code-rendering writers.
+    pub syntax_highlighting: SyntaxHighlighting,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -111,6 +128,7 @@ impl FormatOptions {
             wrap: self.wrap,
             columns: self.columns,
             pdf_engine: self.pdf_engine.clone(),
+            syntax_highlighting: self.syntax_highlighting.clone(),
         }
     }
 
@@ -140,6 +158,7 @@ impl From<WriterOptions> for FormatOptions {
             wrap: options.wrap,
             columns: options.columns,
             pdf_engine: options.pdf_engine,
+            syntax_highlighting: options.syntax_highlighting,
             ..Self::default()
         }
     }
@@ -153,6 +172,7 @@ impl Default for FormatOptions {
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            syntax_highlighting: SyntaxHighlighting::default(),
             template: crate::template::TemplateOptions::default(),
         }
     }

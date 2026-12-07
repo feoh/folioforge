@@ -2445,6 +2445,43 @@
       "expected_warnings": []
     },
     {
+      "id": "html-writer-rust-highlight-numbered",
+      "reader": "json",
+      "writer": "html",
+      "input": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "json_document": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "compare_as": "html",
+      "feature_ids": ["syntax-highlighting", "html-code-line-numbers"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "html-writer-rust-no-highlight",
+      "reader": "json",
+      "writer": "html",
+      "input": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "json_document": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "writer_options": ["--no-highlight"],
+      "compare_as": "html",
+      "feature_ids": ["syntax-highlighting", "html-no-highlight"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "html-writer-unknown-language-fallback",
+      "reader": "json",
+      "writer": "html",
+      "input": "crates/folio-formats/tests/compat/highlighting/unknown-language.json",
+      "json_document": "crates/folio-formats/tests/compat/highlighting/unknown-language.json",
+      "compare_as": "html",
+      "feature_ids": ["syntax-highlighting", "unknown-language-fallback"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "html-writer-line-break",
       "reader": "json",
       "writer": "html",
@@ -7216,6 +7253,31 @@
       "json_document": "crates/folio-formats/tests/compat/latex/writer/empty.json",
       "compare_as": "text",
       "feature_ids": ["latex-writer", "empty-input"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "latex-writer-rust-highlight-numbered",
+      "reader": "json",
+      "writer": "latex",
+      "input": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "json_document": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "compare_as": "text",
+      "feature_ids": ["syntax-highlighting", "latex-code-line-numbers"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "latex-writer-rust-listings",
+      "reader": "json",
+      "writer": "latex",
+      "input": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "json_document": "crates/folio-formats/tests/compat/highlighting/rust-numbered.json",
+      "writer_options": ["--listings"],
+      "compare_as": "text",
+      "feature_ids": ["syntax-highlighting", "latex-listings"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []

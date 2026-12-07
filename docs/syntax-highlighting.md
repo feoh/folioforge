@@ -1,0 +1,40 @@
+# Syntax highlighting
+
+Folioforge tokenizes code blocks in-process with the pinned `two-face`/Syntect
+syntax bundle. It does not launch Pandoc or an external highlighter. The first
+code-block class is treated as the language, after excluding Folioforge's line
+number and no-highlight flags. Unknown languages are emitted as plain code.
+
+The pinned grammar provider is `two-face` 0.5.3 (MIT OR Apache-2.0), with
+Syntect 5.3.0 (MIT); `two-face` ships generated grammar acknowledgements.
+Their unpacked Cargo registry source directories are approximately 4.1 MiB
+and 1.5 MiB respectively (5.6 MiB combined; source footprint, not measured
+binary growth).
+The native HTML (`html`, `html4`, `html5`) and LaTeX writers render highlighted
+blocks using target-specific classes/macros. HTML line-number blocks honor the
+`numberLines` class and `startFrom` attribute. LaTeX also supports Pandoc-style
+`Shaded`/`Highlighting` output and an `idiomatic`/`--listings` mode for a
+bounded set of languages; unknown listings languages fall back to plain code.
+Standalone output supplies the required local styles/macros. Terminal/plain output
+and slide-specific writers do not currently implement syntax highlighting; the
+CLI rejects explicit highlighting switches for those targets rather than
+silently accepting an option it cannot honor. Their existing code rendering is
+left unchanged.
+
+CLI controls:
+
+- `--no-highlight` or `--syntax-highlighting=none` preserves code without token
+  spans/macros.
+- `--syntax-highlighting=default` enables native highlighting (the default).
+- `--syntax-highlighting=pygments|tango|espresso|zenburn|kate|monochrome|breezedark|haddock`
+  selects one of the bundled styles.
+- `--listings` or `--syntax-highlighting=idiomatic` selects LaTeX's
+  `listings` renderer for recognized languages.
+
+Each code block is limited to 2 MiB, each source line to 64 KiB, and the
+resulting token stream to 200,000 tokens. `startFrom` must be an integer from
+1 through 1,000,000. A limit or parser error fails the conversion instead of
+silently truncating code. The
+current syntax-scope mapping is intentionally bounded and is not a claim of
+complete Pandoc/Skylighting compatibility; the pinned differential fixture
+covers Rust token classes, line numbering, plain fallback, and LaTeX listings.

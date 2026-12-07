@@ -3,14 +3,23 @@ use folio_core::model::{
     Target,
 };
 use folio_core::resource::ConversionContext;
-use folio_formats::registry::{BufferedOutput, Direction, FormatOptions, FormatRegistry};
+use folio_formats::registry::{
+    BufferedOutput, Direction, FormatOptions, FormatRegistry, SyntaxHighlighting,
+};
 
 fn render(format: &str, doc: &Document, standalone: bool) -> String {
+    render_with_options(
+        format,
+        doc,
+        FormatOptions {
+            standalone,
+            ..FormatOptions::default()
+        },
+    )
+}
+
+fn render_with_options(format: &str, doc: &Document, options: FormatOptions) -> String {
     let registry = FormatRegistry::builtins();
-    let options = FormatOptions {
-        standalone,
-        ..FormatOptions::default()
-    };
     let mut output = BufferedOutput::default();
     let cwd = std::env::current_dir().unwrap();
     let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
@@ -194,6 +203,54 @@ fn html_reader_recovers_basic_mathml_without_a_tex_annotation() {
         unsupported.blocks,
         vec![Block::Para(vec![Inline::Str("xy".into())])]
     );
+fn html_code_blocks_highlight_number_and_preserve_plain_fallbacks() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/highlighting/rust-numbered.json"))
+            .unwrap();
+    let html = render("html5", &document, false);
+    let oracle = include_str!("compat/highlighting/rust-numbered.html");
+    for expected in [
+        "data-startFrom=\"12\"",
+        "counter-reset: source-line 11;",
+        "aria-label=\"12\"",
+        "<span class=\"kw\">fn</span>",
+        "<span class=\"dv\">42</span>",
+        "<span class=\"pp\">println!</span>",
+    ] {
+        assert!(html.contains(expected), "missing {expected:?} in {html}");
+        assert!(oracle.contains(expected), "oracle missing {expected:?}");
+    }
+
+    let unknown =
+        folio_formats::json::decode(include_bytes!("compat/highlighting/unknown-language.json"))
+            .unwrap();
+    let unknown_html = render("html5", &unknown, false);
+    assert!(unknown_html.contains("sourceCode numberSource unobtainium numberLines"));
+    assert!(unknown_html.contains(">print('hello')</span>"));
+    assert!(!unknown_html.contains("class=\"st\""));
+
+    let plain = render_with_options(
+        "html5",
+        &document,
+        FormatOptions {
+            syntax_highlighting: SyntaxHighlighting::None,
+            ..FormatOptions::default()
+        },
+    );
+    assert!(plain.contains("<pre class=\"rust numberLines\" data-startFrom=\"12\">"));
+    assert!(plain.contains("let answer = 42; // show token classes"));
+    assert!(!plain.contains("class=\"kw\""));
+
+    let standalone = render_with_options(
+        "html5",
+        &document,
+        FormatOptions {
+            standalone: true,
+            syntax_highlighting: SyntaxHighlighting::Style("monochrome".into()),
+            ..FormatOptions::default()
+        },
+    );
+    assert!(standalone.contains(".sourceCode span{color:inherit}"));
 }
 
 #[test]

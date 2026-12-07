@@ -17,6 +17,7 @@ serde_json = "1.0.154"
 sha1 = "0.10.6"
 unicode-width = "0.2.2"
 typst-syntax = "=0.13.1"
+two-face = { version = "=0.5.3", default-features = false, features = ["syntect-default-fancy"] }
 
 [dev-dependencies]
 sha2 = "0.10.9"

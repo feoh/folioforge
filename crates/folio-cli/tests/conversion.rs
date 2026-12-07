@@ -175,6 +175,21 @@ fn cli_wrap_and_columns_change_text_output() {
 }
 
 #[test]
+fn syntax_highlighting_options_reject_writers_without_native_renderers() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let output = run_with_stdin(
+        &["-f", "markdown", "-t", "plain", "--no-highlight"],
+        b"text\n",
+        &home,
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("supported only for HTML and LaTeX"));
+    assert!(output.stdout.is_empty());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

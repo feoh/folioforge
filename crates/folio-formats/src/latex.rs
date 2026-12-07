@@ -1,8 +1,8 @@
 //! Native LaTeX adapters for the modeled document tree.
 pub mod reader;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
 use folio_core::model::{
-    Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
+    Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
     QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
@@ -26,10 +26,37 @@ impl Writer for LatexWriter {
         validate_list_nesting(&document.blocks, 0)?;
         let mut out = String::new();
         if options.standalone {
-            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\usepackage[normalem]{ulem}\n\\providecommand{\\tightlist}{\\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n\\begin{document}\n");
+            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\usepackage[normalem]{ulem}\n\\providecommand{\\tightlist}{\\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n");
+            if !matches!(options.syntax_highlighting, SyntaxHighlighting::None)
+                && has_code_blocks(&document.blocks)
+            {
+                match &options.syntax_highlighting {
+                    SyntaxHighlighting::Idiomatic => out.push_str("\\usepackage{listings}\n"),
+                    SyntaxHighlighting::Default | SyntaxHighlighting::Style(_) => {
+                        let style = match &options.syntax_highlighting {
+                            SyntaxHighlighting::Style(style) => style.as_str(),
+                            _ => "pygments",
+                        };
+                        out.push_str(&crate::highlight::latex_preamble(style));
+                    }
+                    SyntaxHighlighting::None => {}
+                }
+            }
+            out.push_str("\\begin{document}\n");
         }
         let mut notes = Vec::new();
-        blocks(&document.blocks, &mut out, &mut notes, options, 0);
+        let mut highlight_error = None;
+        blocks(
+            &document.blocks,
+            &mut out,
+            &mut notes,
+            options,
+            0,
+            &mut highlight_error,
+        );
+        if let Some(error) = highlight_error {
+            return Err(error);
+        }
         if options.standalone {
             if !out.ends_with('\n') {
                 out.push('\n');
@@ -45,6 +72,14 @@ impl Writer for LatexWriter {
 }
 
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
+    if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting {
+        if !crate::highlight::is_supported_style(style) {
+            return Err(FormatError::new(
+                "latex",
+                format!("unsupported syntax-highlighting style {style:?}"),
+            ));
+        }
+    }
     if options.wrap != crate::writer::WrapMode::Auto
         || options.columns != 72
         || options.pdf_engine.is_some()
@@ -214,6 +249,7 @@ fn blocks(
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
     list_depth: usize,
+    highlight_error: &mut Option<FormatError>,
 ) {
     let mut previous = false;
     for block in items {
@@ -243,7 +279,11 @@ fn blocks(
                     out.push('}');
                 }
             }
-            Block::CodeBlock(_, text) => code_block(text, out),
+            Block::CodeBlock(attr, text) => {
+                if let Err(error) = code_block_with_options(attr, text, out, options) {
+                    *highlight_error = Some(error);
+                }
+            }
             Block::RawBlock(format, text) => {
                 if format.eq_ignore_ascii_case("latex") {
                     out.push_str(text);
@@ -251,14 +291,30 @@ fn blocks(
             }
             Block::BlockQuote(children) => {
                 out.push_str("\\begin{quote}\n");
-                blocks(children, out, notes, options, list_depth);
+                blocks(children, out, notes, options, list_depth, highlight_error);
                 out.push_str("\n\\end{quote}");
             }
-            Block::Div(_, children) => blocks(children, out, notes, options, list_depth),
-            Block::BulletList(items) => list(items, None, list_depth, out, notes, options),
-            Block::OrderedList(attributes, items) => {
-                list(items, Some(*attributes), list_depth, out, notes, options)
+            Block::Div(_, children) => {
+                blocks(children, out, notes, options, list_depth, highlight_error)
             }
+            Block::BulletList(items) => list(
+                items,
+                None,
+                list_depth,
+                out,
+                notes,
+                options,
+                highlight_error,
+            ),
+            Block::OrderedList(attributes, items) => list(
+                items,
+                Some(*attributes),
+                list_depth,
+                out,
+                notes,
+                options,
+                highlight_error,
+            ),
             Block::LineBlock(lines) => {
                 for (i, line) in lines.iter().enumerate() {
                     if i > 0 {
@@ -276,17 +332,19 @@ fn blocks(
                         if i > 0 {
                             out.push_str("\\par ");
                         }
-                        blocks(d, out, notes, options, list_depth);
+                        blocks(d, out, notes, options, list_depth, highlight_error);
                     }
                 }
             }
             Block::HorizontalRule => {
                 out.push_str("\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}")
             }
-            Block::Table(table) => table_out(table, out, notes, options, list_depth),
+            Block::Table(table) => {
+                table_out(table, out, notes, options, list_depth, highlight_error)
+            }
             Block::Figure(attr, caption, content) => {
                 out.push_str("\\begin{figure}\n\\centering\n");
-                blocks(content, out, notes, options, list_depth);
+                blocks(content, out, notes, options, list_depth, highlight_error);
                 out.push('\n');
                 if !caption.long.is_empty() || caption.short.is_some() {
                     out.push_str("\\caption");
@@ -296,7 +354,14 @@ fn blocks(
                         out.push(']');
                     }
                     out.push('{');
-                    blocks(&caption.long, out, notes, options, list_depth);
+                    blocks(
+                        &caption.long,
+                        out,
+                        notes,
+                        options,
+                        list_depth,
+                        highlight_error,
+                    );
                     out.push('}');
                 }
                 if !attr.identifier.is_empty() {
@@ -318,6 +383,7 @@ fn list(
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
+    highlight_error: &mut Option<FormatError>,
 ) {
     let ordered = numbering.is_some();
     let env = if ordered { "enumerate" } else { "itemize" };
@@ -354,7 +420,7 @@ fn list(
     }
     for item in items {
         out.push_str("\\item\n  ");
-        blocks(item, out, notes, options, list_depth + 1);
+        blocks(item, out, notes, options, list_depth + 1, highlight_error);
         out.push('\n');
     }
     out.push_str("\\end{");
@@ -399,6 +465,7 @@ fn table_out(
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
     list_depth: usize,
+    highlight_error: &mut Option<FormatError>,
 ) {
     let cols = table
         .columns
@@ -421,7 +488,14 @@ fn table_out(
             out.push(']');
         }
         out.push('{');
-        blocks(&table.caption.long, out, notes, options, list_depth);
+        blocks(
+            &table.caption.long,
+            out,
+            notes,
+            options,
+            list_depth,
+            highlight_error,
+        );
         out.push('}');
         if !table.attr.identifier.is_empty() {
             out.push_str("\\label{");
@@ -436,20 +510,55 @@ fn table_out(
     }
 
     table_rule("\\toprule", out);
-    rows_out(&table.head.rows, out, notes, options, list_depth);
+    rows_out(
+        &table.head.rows,
+        out,
+        notes,
+        options,
+        list_depth,
+        highlight_error,
+    );
     table_rule("\\midrule", out);
     out.push_str("\\endfirsthead\n");
     table_rule("\\toprule", out);
-    rows_out(&table.head.rows, out, notes, options, list_depth);
+    rows_out(
+        &table.head.rows,
+        out,
+        notes,
+        options,
+        list_depth,
+        highlight_error,
+    );
     table_rule("\\midrule", out);
     out.push_str("\\endhead\n");
     table_rule("\\bottomrule", out);
     out.push_str("\\endlastfoot\n");
     for body in &table.bodies {
-        rows_out(&body.intermediate_head, out, notes, options, list_depth);
-        rows_out(&body.body_rows, out, notes, options, list_depth);
+        rows_out(
+            &body.intermediate_head,
+            out,
+            notes,
+            options,
+            list_depth,
+            highlight_error,
+        );
+        rows_out(
+            &body.body_rows,
+            out,
+            notes,
+            options,
+            list_depth,
+            highlight_error,
+        );
     }
-    rows_out(&table.foot.rows, out, notes, options, list_depth);
+    rows_out(
+        &table.foot.rows,
+        out,
+        notes,
+        options,
+        list_depth,
+        highlight_error,
+    );
     out.push_str("\\end{longtable}");
 }
 
@@ -464,16 +573,63 @@ fn rows_out(
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
     list_depth: usize,
+    highlight_error: &mut Option<FormatError>,
 ) {
     for row in rows {
         for (i, cell) in row.cells.iter().enumerate() {
             if i > 0 {
                 out.push_str(" & ");
             }
-            blocks(&cell.blocks, out, notes, options, list_depth);
+            blocks(
+                &cell.blocks,
+                out,
+                notes,
+                options,
+                list_depth,
+                highlight_error,
+            );
         }
         out.push_str(" \\\\\n");
     }
+}
+
+fn has_code_blocks(blocks: &[Block]) -> bool {
+    blocks.iter().any(|block| match block {
+        Block::CodeBlock(_, _) => true,
+        Block::BlockQuote(children) | Block::Div(_, children) => has_code_blocks(children),
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().any(|item| has_code_blocks(item))
+        }
+        Block::DefinitionList(items) => items
+            .iter()
+            .flat_map(|(_, definitions)| definitions)
+            .any(|definition| has_code_blocks(definition)),
+        Block::Table(table) => {
+            has_code_blocks(&table.caption.long)
+                || table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter())
+                    .flat_map(|row| row.cells.iter())
+                    .any(|cell| has_code_blocks(&cell.blocks))
+        }
+        Block::Figure(_, caption, content) => {
+            has_code_blocks(&caption.long) || has_code_blocks(content)
+        }
+        Block::Plain(_)
+        | Block::Para(_)
+        | Block::Header(_, _, _)
+        | Block::LineBlock(_)
+        | Block::RawBlock(_, _)
+        | Block::HorizontalRule => false,
+    })
 }
 
 fn validate_table_spans(blocks: &[Block]) -> Result<(), FormatError> {
@@ -908,6 +1064,145 @@ fn inlines(
         }
     }
 }
+fn code_block_with_options(
+    attr: &Attr,
+    text: &str,
+    out: &mut String,
+    options: &FormatOptions,
+) -> Result<(), FormatError> {
+    let mode = &options.syntax_highlighting;
+    let special = |class: &str| {
+        matches!(
+            class,
+            "numberLines"
+                | "number-lines"
+                | "lineAnchors"
+                | "line-anchors"
+                | "nohighlight"
+                | "no-highlight"
+        )
+    };
+    let language = attr.classes.iter().find(|class| !special(class));
+    let disabled = matches!(mode, SyntaxHighlighting::None)
+        || attr
+            .classes
+            .iter()
+            .any(|class| matches!(class.as_str(), "nohighlight" | "no-highlight"));
+    if disabled {
+        code_block(text, out);
+        return Ok(());
+    }
+    let Some(language) = language else {
+        code_block(text, out);
+        return Ok(());
+    };
+    if matches!(mode, SyntaxHighlighting::Idiomatic) {
+        let listings_language = match language.to_ascii_lowercase().as_str() {
+            "rust" => Some("Rust"),
+            "python" | "py" => Some("Python"),
+            "c" => Some("C"),
+            "c++" | "cpp" => Some("C++"),
+            "java" => Some("Java"),
+            "javascript" | "js" => Some("JavaScript"),
+            "bash" | "sh" => Some("bash"),
+            "html" => Some("HTML"),
+            "sql" => Some("SQL"),
+            _ => None,
+        };
+        if listings_language.is_some() {
+            if text.contains("\\end{lstlisting}") {
+                return Err(FormatError::new(
+                    "latex",
+                    "code block contains the listings environment terminator",
+                ));
+            }
+            out.push_str("\\begin{lstlisting}");
+            if has_number_lines(attr) {
+                out.push_str(&format!(
+                    "[numbers=left, firstnumber={}]",
+                    crate::highlight::start_line(attr)
+                        .map_err(|message| FormatError::new("latex", message))?
+                ));
+            }
+            out.push('\n');
+            out.push_str(text);
+            if !text.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str("\\end{lstlisting}");
+            return Ok(());
+        }
+        code_block(text, out);
+        return Ok(());
+    }
+
+    let Some(mut tokens) = crate::highlight::tokenize(language, text)
+        .map_err(|message| FormatError::new("latex", message))?
+    else {
+        code_block(text, out);
+        return Ok(());
+    };
+    if let Some(last) = tokens.last_mut() {
+        if last.text.ends_with('\n') {
+            last.text.pop();
+        }
+    }
+    out.push_str("\\begin{Shaded}\n\\begin{Highlighting}[");
+    if has_number_lines(attr) {
+        out.push_str(&format!(
+            "numbers=left,,firstnumber={},",
+            crate::highlight::start_line(attr)
+                .map_err(|message| FormatError::new("latex", message))?
+        ));
+    }
+    out.push_str("]\n");
+    let mut line_start = true;
+    for token in tokens {
+        for part in token.text.split_inclusive('\n') {
+            let (content, has_newline) = part
+                .strip_suffix('\n')
+                .map_or((part, false), |content| (content, true));
+            if !content.is_empty() {
+                if token.kind == crate::highlight::TokenKind::Normal
+                    && content.chars().all(char::is_whitespace)
+                {
+                    out.push_str(content);
+                } else {
+                    let (indent, content) = if line_start
+                        && token.kind == crate::highlight::TokenKind::Normal
+                    {
+                        let indent_bytes = content.len() - content.trim_start_matches(' ').len();
+                        content.split_at(indent_bytes)
+                    } else {
+                        ("", content)
+                    };
+                    out.push_str(indent);
+                    if !content.is_empty() {
+                        out.push('\\');
+                        out.push_str(token.kind.latex_macro());
+                        out.push('{');
+                        escape(content, out);
+                        out.push('}');
+                    }
+                }
+                line_start = false;
+            }
+            if has_newline {
+                out.push('\n');
+                line_start = true;
+            }
+        }
+    }
+    out.push_str("\n\\end{Highlighting}\n\\end{Shaded}");
+    Ok(())
+}
+
+fn has_number_lines(attr: &Attr) -> bool {
+    attr.classes
+        .iter()
+        .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"))
+}
+
 fn code_block(text: &str, out: &mut String) {
     if text.contains("\\end{verbatim}") {
         out.push_str("\\begin{quote}\\ttfamily\n");

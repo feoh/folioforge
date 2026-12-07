@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",["rust","numberLines"],[["startFrom","12"]]],"fn main() {\n    let answer = 42; // show token classes\n    println!(\"answer={}\", answer);\n}\n"]}]}
