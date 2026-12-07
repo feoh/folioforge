@@ -6,7 +6,7 @@ use folio_core::model::{ContentDigest, MediaAsset};
 use quick_xml::{NsReader, events::Event, name::ResolveResult};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs::{self, File, OpenOptions},
     io::{self, Cursor, Read, Seek, Write},
     path::{Component, Path, PathBuf},
@@ -70,7 +70,7 @@ impl From<zip::result::ZipError> for PackageError {
 /// A seekable archive with normalized, ambiguity-free names and bounded reads.
 pub struct Package<R: Read + Seek> {
     archive: ZipArchive<R>,
-    names: HashSet<String>,
+    names: BTreeSet<String>,
     limits: PackageLimits,
     total_read: u64,
 }
@@ -80,7 +80,7 @@ impl<R: Read + Seek> Package<R> {
         if archive.len() > limits.max_members {
             return Err(PackageError::Limit("member count"));
         }
-        let mut names = HashSet::new();
+        let mut names = BTreeSet::new();
         for i in 0..archive.len() {
             let member = archive.by_index(i)?;
             let raw_name = member.name();
@@ -198,6 +198,7 @@ pub fn resolve_relationship(source_part: &str, target: &str) -> Result<String, P
     if target.contains('\\') || target.starts_with('/') || target.contains(':') {
         return Err(PackageError::InvalidName(target.to_owned()));
     }
+    let source_part = normalize_name(source_part)?;
     let mut parts: Vec<&str> = source_part.split('/').collect();
     parts.pop();
     for item in target.split('/') {
@@ -403,6 +404,7 @@ mod tests {
             "media/a.png"
         );
         assert!(resolve_relationship("main.xml", "../../outside").is_err());
+        assert!(resolve_relationship("../outside.xml", "safe.xml").is_err());
     }
     #[test]
     fn extraction_deduplicates_by_digest_and_observes_quotas() {
