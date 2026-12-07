@@ -1,4 +1,5 @@
-//! Native LaTeX writer for the modeled document tree.
+//! Native LaTeX adapters for the modeled document tree.
+pub mod reader;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
