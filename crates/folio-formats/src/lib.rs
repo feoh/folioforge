@@ -36,6 +36,7 @@ pub mod ms;
 pub mod muse;
 pub mod native;
 pub mod org;
+pub mod package;
 pub mod pdf;
 pub mod plain;
 pub mod pod;
