@@ -287,6 +287,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             variables: vec![("title".into(), "A test".into())],

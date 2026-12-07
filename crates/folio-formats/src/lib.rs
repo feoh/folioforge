@@ -18,6 +18,7 @@ pub mod delim;
 pub mod djot;
 pub mod dokuwiki;
 pub mod haddock;
+pub mod highlight;
 pub mod html;
 pub mod ipynb;
 pub mod jira;

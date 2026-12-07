@@ -1,5 +1,5 @@
 use folio_formats::registry::{
-    BufferedOutput, Direction, FormatOptions, FormatRegistry, OutputKind,
+    BufferedOutput, Direction, FormatOptions, FormatRegistry, OutputKind, SyntaxHighlighting,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -28,12 +28,13 @@ struct Cli {
     include_before_body: Vec<PathBuf>,
     include_after_body: Vec<PathBuf>,
     language: Option<String>,
+    syntax_highlighting: Option<SyntaxHighlighting>,
     list: Option<Direction>,
 }
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -65,6 +66,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         include_before_body: Vec::new(),
         include_after_body: Vec::new(),
         language: None,
+        syntax_highlighting: None,
         list: None,
     };
     let mut index = 0;
@@ -129,6 +131,30 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             let value = arg_value(&args, &mut index, "--pdf-engine")?;
             if cli.pdf_engine.replace(value).is_some() {
                 return Err("--pdf-engine may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--syntax-highlighting" {
+            let mode =
+                parse_syntax_highlighting(&arg_value(&args, &mut index, "--syntax-highlighting")?)?;
+            if cli.syntax_highlighting.replace(mode).is_some() {
+                return Err("--syntax-highlighting may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--no-highlight" {
+            if cli
+                .syntax_highlighting
+                .replace(SyntaxHighlighting::None)
+                .is_some()
+            {
+                return Err(
+                    "--syntax-highlighting/--no-highlight may be specified only once".into(),
+                );
+            }
+        } else if !positional_only && raw == "--listings" {
+            if cli
+                .syntax_highlighting
+                .replace(SyntaxHighlighting::Idiomatic)
+                .is_some()
+            {
+                return Err("--listings/--syntax-highlighting may be specified only once".into());
             }
         } else if !positional_only && raw == "--template" {
             if cli
@@ -201,6 +227,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--pdf-engine may be specified only once".into());
             }
         } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--syntax-highlighting="))
+        {
+            if cli
+                .syntax_highlighting
+                .replace(parse_syntax_highlighting(value)?)
+                .is_some()
+            {
+                return Err("--syntax-highlighting may be specified only once".into());
+            }
+        } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
         {
             if cli.template.replace(PathBuf::from(value)).is_some() {
@@ -248,7 +286,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || !cli.variables.is_empty()
             || !cli.include_before_body.is_empty()
             || !cli.include_after_body.is_empty()
-            || cli.language.is_some())
+            || cli.language.is_some()
+            || cli.syntax_highlighting.is_some())
     {
         return Err("--list-* cannot be combined with a conversion".into());
     }
@@ -262,6 +301,20 @@ fn parse_wrap_mode(value: &str) -> Result<folio_formats::writer::WrapMode, Strin
         "preserve" => Ok(folio_formats::writer::WrapMode::Preserve),
         _ => Err(format!(
             "invalid --wrap mode {value:?}; expected auto, none, or preserve"
+        )),
+    }
+}
+
+fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, String> {
+    match value.to_ascii_lowercase().as_str() {
+        "default" => Ok(SyntaxHighlighting::Default),
+        "none" => Ok(SyntaxHighlighting::None),
+        "idiomatic" => Ok(SyntaxHighlighting::Idiomatic),
+        style if folio_formats::highlight::is_supported_style(style) => {
+            Ok(SyntaxHighlighting::Style(style.to_owned()))
+        }
+        _ => Err(format!(
+            "unsupported syntax-highlighting mode or built-in style {value:?}"
         )),
     }
 }
@@ -493,6 +546,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     from.1.standalone = cli.standalone;
     to.1.standalone = cli.standalone;
+    if cli.syntax_highlighting.is_some()
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
+    {
+        return Err(format!(
+            "syntax-highlighting options are currently supported only for HTML and LaTeX writers, not {}",
+            to.0
+        ));
+    }
+    if let Some(highlighting) = cli.syntax_highlighting {
+        to.1.syntax_highlighting = highlighting;
+    }
     if let Some(engine) = cli.pdf_engine {
         let engine_name = std::path::Path::new(&engine)
             .file_name()
@@ -697,7 +761,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutputKind, parse_args, parse_metadata, validate_stdout_kind};
+    use super::{OutputKind, SyntaxHighlighting, parse_args, parse_metadata, validate_stdout_kind};
     use std::ffi::OsString;
 
     #[test]
@@ -731,6 +795,43 @@ mod tests {
         assert_eq!(
             parse_metadata("tilde=~").unwrap(),
             ("tilde".into(), folio_formats::MetaValue::String("~".into()))
+        );
+    }
+
+    #[test]
+    fn syntax_highlighting_options_parse_and_reject_unknown_styles() {
+        let style = parse_args(
+            ["--syntax-highlighting=zenburn"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            style.syntax_highlighting,
+            Some(SyntaxHighlighting::Style("zenburn".into()))
+        );
+        let disabled = parse_args(["--no-highlight"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(disabled.syntax_highlighting, Some(SyntaxHighlighting::None));
+        let listings = parse_args(["--listings"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            listings.syntax_highlighting,
+            Some(SyntaxHighlighting::Idiomatic)
+        );
+        assert!(
+            parse_args(
+                ["--syntax-highlighting=custom"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
+        );
+        assert!(
+            parse_args(
+                ["--listings", "--no-highlight"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
         );
     }
 

@@ -1,7 +1,7 @@
 //! HTML 4/5 writers and the HTML5-tree-based reader.
 
 mod reader;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, MathType, MetaValue, QuoteType, Table,
 };
@@ -259,7 +259,222 @@ fn inline_plain(v: &[Inline]) -> String {
     }
     s
 }
-fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
+struct HtmlCodeState<'a> {
+    options: &'a FormatOptions,
+    next_id: usize,
+    has_highlight: bool,
+    error: Option<FormatError>,
+}
+
+fn code_block(attr: &Attr, source: &str, state: &mut HtmlCodeState<'_>) -> Node {
+    state.next_id += 1;
+    let code_index = state.next_id;
+    let disabled = matches!(state.options.syntax_highlighting, SyntaxHighlighting::None)
+        || attr
+            .classes
+            .iter()
+            .any(|class| matches!(class.as_str(), "nohighlight" | "no-highlight"));
+    let language = attr.classes.iter().find(|class| {
+        !matches!(
+            class.as_str(),
+            "numberLines"
+                | "number-lines"
+                | "lineAnchors"
+                | "line-anchors"
+                | "nohighlight"
+                | "no-highlight"
+        )
+    });
+    if disabled || language.is_none() {
+        return Node::element(
+            "pre",
+            code_attrs(attr),
+            wrap("code", vec![Node::text(source)]),
+        );
+    }
+
+    let Some(language) = language else {
+        return Node::element(
+            "pre",
+            code_attrs(attr),
+            wrap("code", vec![Node::text(source)]),
+        );
+    };
+    let tokens = match crate::highlight::tokenize(language, source) {
+        Ok(tokens) => tokens,
+        Err(message) => {
+            state.error = Some(FormatError::new("html", message));
+            None
+        }
+    };
+    let known_language = tokens.is_some();
+    let code_id = if attr.identifier.is_empty() {
+        format!("cb{code_index}")
+    } else {
+        attr.identifier.clone()
+    };
+    state.has_highlight |= known_language;
+
+    let number_lines = attr
+        .classes
+        .iter()
+        .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+    let start_from = if number_lines {
+        match crate::highlight::start_line(attr) {
+            Ok(line) => line,
+            Err(message) => {
+                state.error = Some(FormatError::new("html", message));
+                return Node::element(
+                    "pre",
+                    code_attrs(attr),
+                    wrap("code", vec![Node::text(source)]),
+                );
+            }
+        }
+    } else {
+        1
+    };
+
+    let mut wrapper_attrs = vec![
+        ("class".into(), "sourceCode".into()),
+        ("id".into(), code_id.clone()),
+    ];
+    wrapper_attrs.extend(
+        attr.key_values
+            .iter()
+            .filter(|(key, _)| valid_attribute_name(key))
+            .map(|(key, value)| (format!("data-{key}"), value.clone())),
+    );
+    let mut pre_classes = vec!["sourceCode".to_owned()];
+    if number_lines {
+        pre_classes.push("numberSource".into());
+    }
+    pre_classes.extend(attr.classes.iter().cloned());
+    let pre_attrs = vec![("class".into(), pre_classes.join(" "))];
+    let code_class = if known_language {
+        format!("sourceCode {language}")
+    } else {
+        "sourceCode".to_owned()
+    };
+    let mut code_attrs = vec![("class".into(), code_class)];
+    if known_language && number_lines {
+        code_attrs.push((
+            "style".into(),
+            format!(
+                "counter-reset: source-line {};",
+                start_from.saturating_sub(1)
+            ),
+        ));
+    }
+
+    let tokens = tokens.unwrap_or_else(|| {
+        vec![crate::highlight::Token {
+            kind: crate::highlight::TokenKind::Normal,
+            text: source.to_owned(),
+        }]
+    });
+    let lines = token_lines(&tokens, source.ends_with('\n'));
+    let line_nodes = lines
+        .into_iter()
+        .enumerate()
+        .map(|(index, tokens)| {
+            let line_id = format!("{code_id}-{}", start_from + index);
+            let mut anchor_attrs = vec![("href".into(), format!("#{line_id}"))];
+            if number_lines {
+                anchor_attrs.push(("aria-label".into(), (start_from + index).to_string()));
+            } else {
+                anchor_attrs.push(("aria-hidden".into(), "true".into()));
+                anchor_attrs.push(("tabindex".into(), "-1".into()));
+            }
+            let mut children = vec![Node::element("a", anchor_attrs, Vec::new())];
+            for token in tokens {
+                if let Some(class) = token.kind.html_class() {
+                    children.push(Node::element(
+                        "span",
+                        vec![("class".into(), class.into())],
+                        vec![Node::text(token.text)],
+                    ));
+                } else {
+                    children.push(Node::text(token.text));
+                }
+            }
+            Node::element("span", vec![("id".into(), line_id)], children)
+        })
+        .collect::<Vec<_>>();
+    let mut code_children = Vec::new();
+    for (index, line) in line_nodes.into_iter().enumerate() {
+        if index > 0 {
+            code_children.push(Node::text("\n"));
+        }
+        code_children.push(line);
+    }
+    let pre = Node::element(
+        "pre",
+        pre_attrs,
+        vec![Node::element("code", code_attrs, code_children)],
+    );
+    Node::element("div", wrapper_attrs, vec![pre])
+}
+
+fn code_attrs(attr: &Attr) -> Vec<(String, String)> {
+    let mut values = Vec::new();
+    if !attr.identifier.is_empty() {
+        values.push(("id".into(), attr.identifier.clone()));
+    }
+    if !attr.classes.is_empty() {
+        values.push(("class".into(), attr.classes.join(" ")));
+    }
+    values.extend(
+        attr.key_values
+            .iter()
+            .filter(|(key, _)| valid_attribute_name(key))
+            .map(|(key, value)| (format!("data-{key}"), value.clone())),
+    );
+    values
+}
+
+fn token_lines(
+    tokens: &[crate::highlight::Token],
+    source_ends_with_newline: bool,
+) -> Vec<Vec<crate::highlight::Token>> {
+    let mut lines = vec![Vec::new()];
+    for token in tokens {
+        let mut remaining = token.text.as_str();
+        while let Some(newline) = remaining.find('\n') {
+            if newline > 0 {
+                lines
+                    .last_mut()
+                    .expect("line exists")
+                    .push(crate::highlight::Token {
+                        kind: token.kind,
+                        text: remaining[..newline].to_owned(),
+                    });
+            }
+            remaining = &remaining[newline + 1..];
+            lines.push(Vec::new());
+        }
+        if !remaining.is_empty() {
+            lines
+                .last_mut()
+                .expect("line exists")
+                .push(crate::highlight::Token {
+                    kind: token.kind,
+                    text: remaining.to_owned(),
+                });
+        }
+    }
+    if source_ends_with_newline && lines.len() > 1 && lines.last().is_some_and(Vec::is_empty) {
+        lines.pop();
+    }
+    lines
+}
+
+fn blocks(
+    bs: &[Block],
+    notes: &mut Vec<Vec<Block>>,
+    html5: bool,
+    code_state: &mut HtmlCodeState<'_>,
+) -> Vec<Node> {
     bs.iter()
         .flat_map(|b| match b {
             Block::Plain(x) | Block::Para(x) => wrap("p", inline(x, notes, html5)),
@@ -274,11 +489,7 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                 };
                 vec![Node::element(name, attrs(a), inline(x, notes, html5))]
             }
-            Block::CodeBlock(a, s) => vec![Node::element(
-                "pre",
-                attrs(a),
-                wrap("code", vec![Node::text(s)]),
-            )],
+            Block::CodeBlock(attr, source) => vec![code_block(attr, source, code_state)],
             Block::RawBlock(fmt, s) => {
                 if fmt.eq_ignore_ascii_case("html")
                     || fmt.eq_ignore_ascii_case("html4")
@@ -291,15 +502,29 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
             }
             Block::HorizontalRule => vec![Node::void("hr", vec![])],
             Block::BlockQuote(x) => {
-                vec![Node::element("blockquote", vec![], blocks(x, notes, html5))]
+                vec![Node::element(
+                    "blockquote",
+                    vec![],
+                    blocks(x, notes, html5, code_state),
+                )]
             }
-            Block::Div(a, x) => vec![Node::element("div", attrs(a), blocks(x, notes, html5))],
+            Block::Div(a, x) => vec![Node::element(
+                "div",
+                attrs(a),
+                blocks(x, notes, html5, code_state),
+            )],
             Block::BulletList(items) => vec![Node::element(
                 "ul",
                 vec![],
                 items
                     .iter()
-                    .map(|item| Node::element("li", vec![], list_item_blocks(item, notes, html5)))
+                    .map(|item| {
+                        Node::element(
+                            "li",
+                            vec![],
+                            list_item_blocks(item, notes, html5, code_state),
+                        )
+                    })
                     .collect(),
             )],
             Block::OrderedList(_, items) => vec![Node::element(
@@ -307,7 +532,13 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                 vec![],
                 items
                     .iter()
-                    .map(|item| Node::element("li", vec![], list_item_blocks(item, notes, html5)))
+                    .map(|item| {
+                        Node::element(
+                            "li",
+                            vec![],
+                            list_item_blocks(item, notes, html5, code_state),
+                        )
+                    })
                     .collect(),
             )],
             Block::LineBlock(lines) => vec![Node::element(
@@ -329,16 +560,15 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                     .iter()
                     .flat_map(|(term, defs)| {
                         let mut v = vec![Node::element("dt", vec![], inline(term, notes, html5))];
-                        v.extend(
-                            defs.iter()
-                                .map(|d| Node::element("dd", vec![], blocks(d, notes, html5))),
-                        );
+                        v.extend(defs.iter().map(|d| {
+                            Node::element("dd", vec![], blocks(d, notes, html5, code_state))
+                        }));
                         v
                     })
                     .collect(),
             )],
             Block::Figure(a, caption, content) => {
-                let mut children = blocks(content, notes, html5);
+                let mut children = blocks(content, notes, html5, code_state);
                 if !caption.long.is_empty() || caption.short.is_some() {
                     children.push(Node::element(
                         if html5 { "figcaption" } else { "div" },
@@ -347,7 +577,7 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                         } else {
                             vec![("class".into(), "figcaption".into())]
                         },
-                        caption_nodes(caption, notes, html5),
+                        caption_nodes(caption, notes, html5, code_state),
                     ));
                 }
                 vec![Node::element(
@@ -362,11 +592,16 @@ fn blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
                     children,
                 )]
             }
-            Block::Table(t) => vec![table(t, notes, html5)],
+            Block::Table(t) => vec![table(t, notes, html5, code_state)],
         })
         .collect()
 }
-fn list_item_blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
+fn list_item_blocks(
+    bs: &[Block],
+    notes: &mut Vec<Vec<Block>>,
+    html5: bool,
+    code_state: &mut HtmlCodeState<'_>,
+) -> Vec<Node> {
     let mut nodes = Vec::new();
     for (index, block) in bs.iter().enumerate() {
         match block {
@@ -379,30 +614,40 @@ fn list_item_blocks(bs: &[Block], notes: &mut Vec<Vec<Block>>, html5: bool) -> V
                     nodes.push(Node::text(" "));
                 }
             }
-            _ => nodes.extend(blocks(std::slice::from_ref(block), notes, html5)),
+            _ => nodes.extend(blocks(
+                std::slice::from_ref(block),
+                notes,
+                html5,
+                code_state,
+            )),
         }
     }
     nodes
 }
-fn caption_nodes(c: &Caption, n: &mut Vec<Vec<Block>>, h: bool) -> Vec<Node> {
+fn caption_nodes(
+    c: &Caption,
+    n: &mut Vec<Vec<Block>>,
+    h: bool,
+    code_state: &mut HtmlCodeState<'_>,
+) -> Vec<Node> {
     match c.long.as_slice() {
         [Block::Plain(content)] | [Block::Para(content)] => inline(content, n, h),
         [] => inline(c.short.as_deref().unwrap_or(&[]), n, h),
-        _ => blocks(&c.long, n, h),
+        _ => blocks(&c.long, n, h, code_state),
     }
 }
-fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
+fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool, code_state: &mut HtmlCodeState<'_>) -> Node {
     let mut children = Vec::new();
     if !t.caption.long.is_empty() || t.caption.short.is_some() {
         children.push(Node::element(
             "caption",
             vec![],
-            caption_nodes(&t.caption, n, h),
+            caption_nodes(&t.caption, n, h, code_state),
         ));
     }
     let mut head = Vec::new();
     for r in &t.head.rows {
-        head.push(row(r, true, n, h, &t.columns));
+        head.push(row(r, true, n, h, &t.columns, code_state));
     }
     if !head.is_empty() {
         children.push(Node::element("thead", vec![], head));
@@ -410,7 +655,7 @@ fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
     let mut body = Vec::new();
     for b in &t.bodies {
         for r in b.intermediate_head.iter().chain(&b.body_rows) {
-            body.push(row(r, false, n, h, &t.columns));
+            body.push(row(r, false, n, h, &t.columns, code_state));
         }
     }
     if !body.is_empty() {
@@ -423,7 +668,7 @@ fn table(t: &Table, n: &mut Vec<Vec<Block>>, h: bool) -> Node {
             t.foot
                 .rows
                 .iter()
-                .map(|r| row(r, false, n, h, &t.columns))
+                .map(|r| row(r, false, n, h, &t.columns, code_state))
                 .collect(),
         ));
     }
@@ -435,6 +680,7 @@ fn row(
     n: &mut Vec<Vec<Block>>,
     h: bool,
     columns: &[folio_core::model::ColumnSpec],
+    code_state: &mut HtmlCodeState<'_>,
 ) -> Node {
     Node::element(
         "tr",
@@ -475,10 +721,10 @@ fn row(
                 let cell_blocks = if c.blocks.len() == 1 {
                     match &c.blocks[0] {
                         Block::Plain(content) | Block::Para(content) => inline(content, n, h),
-                        _ => blocks(&c.blocks, n, h),
+                        _ => blocks(&c.blocks, n, h, code_state),
                     }
                 } else {
-                    blocks(&c.blocks, n, h)
+                    blocks(&c.blocks, n, h, code_state)
                 };
                 Node::element(tag, a, cell_blocks)
             })
@@ -502,9 +748,23 @@ impl Writer for HtmlWriter {
         _: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting {
+            if !crate::highlight::is_supported_style(style) {
+                return Err(FormatError::new(
+                    self.format,
+                    format!("unsupported syntax-highlighting style {style:?}"),
+                ));
+            }
+        }
         let html5 = self.format != "html4";
         let mut notes = Vec::new();
-        let nodes = blocks(&doc.blocks, &mut notes, html5);
+        let mut code_state = HtmlCodeState {
+            options,
+            next_id: 0,
+            has_highlight: false,
+            error: None,
+        };
+        let nodes = blocks(&doc.blocks, &mut notes, html5, &mut code_state);
         let mut root = String::new();
         for node in &nodes {
             node.serialize(&mut root, html5);
@@ -517,7 +777,7 @@ impl Writer for HtmlWriter {
             });
             for (i, note) in notes.iter().enumerate() {
                 root.push_str(&format!("<li id=\"fn{}\">", i + 1));
-                let mut note_nodes = blocks(note, &mut Vec::new(), html5);
+                let mut note_nodes = blocks(note, &mut Vec::new(), html5, &mut code_state);
                 let mut back_attrs = vec![
                     ("href".into(), format!("#fnref{}", i + 1)),
                     ("class".into(), "footnote-back".into()),
@@ -550,6 +810,9 @@ impl Writer for HtmlWriter {
         if !root.is_empty() || !options.standalone {
             root.push('\n');
         }
+        if let Some(error) = code_state.error.take() {
+            return Err(error);
+        }
         let mut out = String::new();
         if options.standalone {
             let title = doc
@@ -560,11 +823,31 @@ impl Writer for HtmlWriter {
             if html5 {
                 out.push_str("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>");
                 text_escape(&title, &mut out);
-                out.push_str("</title></head><body>");
+                out.push_str("</title>");
+                if code_state.has_highlight {
+                    let style = match &options.syntax_highlighting {
+                        SyntaxHighlighting::Style(style) => style.as_str(),
+                        _ => "pygments",
+                    };
+                    out.push_str("<style>");
+                    out.push_str(crate::highlight::html_stylesheet(style));
+                    out.push_str("</style>");
+                }
+                out.push_str("</head><body>");
             } else {
                 out.push_str("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" /><title>");
                 text_escape(&title, &mut out);
-                out.push_str("</title></head><body>");
+                out.push_str("</title>");
+                if code_state.has_highlight {
+                    let style = match &options.syntax_highlighting {
+                        SyntaxHighlighting::Style(style) => style.as_str(),
+                        _ => "pygments",
+                    };
+                    out.push_str("<style>");
+                    out.push_str(crate::highlight::html_stylesheet(style));
+                    out.push_str("</style>");
+                }
+                out.push_str("</head><body>");
             }
         }
         out.push_str(&root);
