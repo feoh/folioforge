@@ -371,7 +371,7 @@ impl FormatRegistry {
                     "east_asian_line_breaks",
                     "gfm_auto_identifiers",
                 ],
-                None,
+                Some(Box::new(crate::asciidoc::AsciiDocReader)),
                 Some(Box::new(crate::asciidoc::AsciiDocWriter)),
             )
             .expect("built-in AsciiDoc writer name is unique");
