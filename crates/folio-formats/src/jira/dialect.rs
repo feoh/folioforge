@@ -228,12 +228,10 @@ impl Parser {
     }
 
     pub(super) fn starts_with_at(&self, at: usize, text: &str) -> bool {
-        let mut index = at;
-        for expected in text.chars() {
+        for (index, expected) in (at..).zip(text.chars()) {
             if self.chars.get(index) != Some(&expected) {
                 return false;
             }
-            index += 1;
         }
         true
     }

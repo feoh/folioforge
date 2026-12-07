@@ -440,12 +440,10 @@ impl<'s> Parser<'s> {
     }
 
     fn looking_at_from(&self, index: usize, literal: &str) -> bool {
-        let mut at = index;
-        for expected in literal.chars() {
+        for (at, expected) in (index..).zip(literal.chars()) {
             if self.char_at(at) != Some(expected) {
                 return false;
             }
-            at += 1;
         }
         true
     }

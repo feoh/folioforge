@@ -157,12 +157,10 @@ impl<'a> Parser<'a> {
     }
 
     fn starts_with(&self, at: usize, literal: &str) -> bool {
-        let mut position = at;
-        for expected in literal.chars() {
+        for (position, expected) in (at..).zip(literal.chars()) {
             if self.at(position) != Some(expected) {
                 return false;
             }
-            position += 1;
         }
         true
     }

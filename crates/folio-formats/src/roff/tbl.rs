@@ -44,12 +44,10 @@ impl<'a> TblLexer<'a> {
     }
 
     fn starts_with(&self, text: &str) -> bool {
-        let mut index = self.pos;
-        for expected in text.chars() {
+        for (index, expected) in (self.pos..).zip(text.chars()) {
             if self.chars.get(index) != Some(&expected) {
                 return false;
             }
-            index += 1;
         }
         true
     }

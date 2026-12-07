@@ -300,12 +300,10 @@ pub(super) fn scan(s: &[char], pos: usize) -> Option<HtmlTag> {
 }
 
 pub(super) fn starts_with(s: &[char], pos: usize, text: &str) -> bool {
-    let mut at = pos;
-    for expected in text.chars() {
+    for (at, expected) in (pos..).zip(text.chars()) {
         if s.get(at) != Some(&expected) {
             return false;
         }
-        at += 1;
     }
     true
 }

@@ -242,12 +242,10 @@ impl<'s> Parser<'s> {
     }
 
     pub(super) fn starts_with(&self, text: &str) -> bool {
-        let mut index = self.pos;
-        for ch in text.chars() {
+        for (index, ch) in (self.pos..).zip(text.chars()) {
             if self.c.get(index) != Some(&ch) {
                 return false;
             }
-            index += 1;
         }
         true
     }

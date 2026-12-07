@@ -39,12 +39,10 @@ pub(super) fn longest_prefix<'a>(
 }
 
 pub(super) fn starts_with(input: &[char], at: usize, text: &str) -> bool {
-    let mut index = at;
-    for ch in text.chars() {
+    for (index, ch) in (at..).zip(text.chars()) {
         if input.get(index) != Some(&ch) {
             return false;
         }
-        index += 1;
     }
     true
 }
