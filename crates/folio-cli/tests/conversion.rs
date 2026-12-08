@@ -224,6 +224,51 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
 }
 
 #[test]
+fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
+    let home = temp_path("home");
+    let config = temp_path("resource-defaults");
+    let input_dir = temp_path("resource-input");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(config.join("resources")).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    let output = input_dir.join("result.rtf");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    let mut png = vec![0_u8; 24];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    png[16..20].copy_from_slice(&2_u32.to_be_bytes());
+    png[20..24].copy_from_slice(&3_u32.to_be_bytes());
+    fs::write(config.join("resources/tiny.png"), png).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "resource-path: [resources]\n").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "rtf",
+            "-o",
+            output.to_str().unwrap(),
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rendered = fs::read_to_string(&output).unwrap();
+    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
 fn malformed_and_cyclic_defaults_fail_before_creating_output() {
     let home = temp_path("home");
     let config = temp_path("bad-defaults");
