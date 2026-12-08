@@ -175,11 +175,93 @@ fn cli_wrap_and_columns_change_text_output() {
 }
 
 #[test]
+fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
+    let home = temp_path("home");
+    let config = temp_path("defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("before.txt"), "FIRST INCLUDE\n").unwrap();
+    fs::write(config.join("later.txt"), "SECOND INCLUDE\n").unwrap();
+    let first = config.join("first.yaml");
+    let second = config.join("second.yaml");
+    fs::write(
+        &first,
+        "to: plain\nstandalone: true\ncolumns: 50\nmetadata:\n  title: Earlier\ninclude-before-body: [before.txt]\n",
+    )
+    .unwrap();
+    fs::write(
+        &second,
+        "columns: 60\nmetadata:\n  title: Later\ninclude-before-body: [later.txt]\n",
+    )
+    .unwrap();
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            first.to_str().unwrap(),
+            "--defaults",
+            second.to_str().unwrap(),
+            "--metadata",
+            "title=CLI",
+            "--columns=20",
+            "-f",
+            "markdown",
+        ],
+        b"body text\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rendered = String::from_utf8(output.stdout).unwrap();
+    assert!(rendered.contains("CLI"), "{rendered}");
+    assert!(!rendered.contains("Later"), "{rendered}");
+    assert!(rendered.contains("FIRST INCLUDE"), "{rendered}");
+    assert!(rendered.contains("SECOND INCLUDE"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn malformed_and_cyclic_defaults_fail_before_creating_output() {
+    let home = temp_path("home");
+    let config = temp_path("bad-defaults");
+    let output_path = temp_path("output.html");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let malformed = config.join("malformed.yaml");
+    fs::write(&malformed, "to: [broken\n").unwrap();
+    let cyclic = config.join("cycle.yaml");
+    fs::write(&cyclic, "defaults: [cycle.yaml]\n").unwrap();
+
+    for defaults in [&malformed, &cyclic] {
+        let result = run_with_stdin(
+            &[
+                "--defaults",
+                defaults.to_str().unwrap(),
+                "-f",
+                "markdown",
+                "-t",
+                "html",
+                "-o",
+                output_path.to_str().unwrap(),
+            ],
+            b"body\n",
+            &home,
+        );
+        assert!(!result.status.success());
+        assert!(!output_path.exists());
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
-        "--defaults=/tmp/defaults.yaml",
         "--reference-doc=reference.docx",
         "--track-changes=accept",
         "--tab-stop=8",
