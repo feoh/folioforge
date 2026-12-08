@@ -854,6 +854,23 @@ mod tests {
         assert!(!staging_dir.exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn named_artifacts_cannot_escape_staging_through_a_symlink() {
+        let destination = output_test_path();
+        let outside = destination.with_extension("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        std::os::unix::fs::symlink(&outside, sink.staging_dir.join("media")).unwrap();
+        assert!(
+            sink.write_named("media/escape.txt", b"must not escape")
+                .is_err()
+        );
+        assert!(!outside.join("escape.txt").exists());
+        drop(sink);
+        fs::remove_dir_all(outside).unwrap();
+    }
+
     #[test]
     fn named_artifacts_install_as_one_directory_bundle() {
         let destination = output_test_path();
