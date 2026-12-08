@@ -24,4 +24,6 @@ target/debug/folioforge -f markdown -t json - < crates/folio-cli/tests/fixtures/
   | target/debug/folioforge -f json -t html -
 ```
 
+The CLI writes ordinary output through an artifact sink rather than collecting another full output buffer. File destinations are staged beside the target and renamed into place only after the writer succeeds; a failed conversion leaves the prior destination untouched. If a writer emits named artifacts, the destination is installed as a directory bundle with the main document at `index.<format>` and named files at their validated relative paths. Bundle destinations must not already exist; duplicate paths and unsafe paths are rejected. Stdout is streamed directly, so an I/O failure or writer error after writing begins can leave a partial stream that cannot be rolled back. Binary stdout remains rejected when it is a terminal. Archive packaging is not yet implemented.
+
 `cargo test --workspace` exercises both file and stdin/stdout forms with an empty `HOME` and empty `PATH`, so the integration test cannot fall back to a system Pandoc executable. The pinned Pandoc 3.14 AST oracle is used only by tests. This slice demonstrates one supported route; it is not a claim of broad Markdown or HTML parity.
