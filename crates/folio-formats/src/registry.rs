@@ -262,6 +262,19 @@ impl Reader for JsonAdapter {
         json::decode(source).map_err(Into::into)
     }
 }
+struct MainOutputWriter<'a>(&'a mut dyn ArtifactSink);
+
+impl io::Write for MainOutputWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write_main(bytes)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Writer for JsonAdapter {
     fn write(
         &self,
@@ -270,11 +283,13 @@ impl Writer for JsonAdapter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let bytes = json::encode(document).map_err(FormatError::from)?;
+        // Serialize directly into the output sink rather than materializing a
+        // second full JSON byte buffer. The document-to-JSON value is still
+        // owned, but the final encoded representation is streamed.
+        json::encode_to_writer(document, &mut MainOutputWriter(sink)).map_err(FormatError::from)?;
         // Pandoc ends only non-standalone text output with a newline.
         let ending: &[u8] = if options.standalone { b"" } else { b"\n" };
-        sink.write_main(&bytes)
-            .and_then(|()| sink.write_main(ending))
+        sink.write_main(ending)
             .map_err(|error| FormatError::new("json", format!("failed writing output: {error}")))
     }
 }
