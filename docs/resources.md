@@ -12,4 +12,6 @@
 - Per-resource and total retained-byte ceilings and resource-count limits are enforced. Elapsed time is cooperative: checked before lookups and after file reads, not a preemptive cancellation of a blocked filesystem call.
 - Diagnostics carry the source identity and underlying I/O/parsing cause when available. The library does not print diagnostics; the CLI should send formatted diagnostics to stderr.
 
+The CLI's `--resource-path` adds path-separator-delimited local search roots, and YAML defaults can add relative `resource-path` entries resolved against the defaults file. These paths are explicit capabilities granted to the conversion; they do not enable network access. CLI media extraction (`--extract-media`) and embedding (`--embed-resources` / `--self-contained`) are not yet implemented and remain explicit errors.
+
 Default limits are deliberately bounded (32 MiB per resource, 128 MiB total, 4,096 unique resources, 1,000,000 document nodes, depth 512, and 30 seconds elapsed). Callers can tighten these for untrusted inputs.

@@ -258,6 +258,50 @@ fn malformed_and_cyclic_defaults_fail_before_creating_output() {
 }
 
 #[test]
+fn resource_path_grants_offline_media_lookup_to_the_writer() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let resources = temp_path("resources");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&resources).unwrap();
+    let input = input_dir.join("source.md");
+    let image = resources.join("tiny.png");
+    let output = input_dir.join("result.rtf");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    let mut png = vec![0_u8; 24];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    png[16..20].copy_from_slice(&2_u32.to_be_bytes());
+    png[20..24].copy_from_slice(&3_u32.to_be_bytes());
+    fs::write(image, png).unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--resource-path",
+            resources.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "rtf",
+            "-o",
+            output.to_str().unwrap(),
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rendered = fs::read_to_string(&output).unwrap();
+    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(resources).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
@@ -265,7 +309,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--reference-doc=reference.docx",
         "--track-changes=accept",
         "--tab-stop=8",
-        "--resource-path=/tmp",
         "--extract-media=/tmp",
         "--embed-resources",
         "--self-contained",

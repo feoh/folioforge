@@ -37,7 +37,7 @@ struct Cli {
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -143,6 +143,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--defaults="))
         {
             cli.defaults.push(PathBuf::from(value));
+        } else if !positional_only && raw == "--resource-path" {
+            let value = arg_value(&args, &mut index, "--resource-path")?;
+            cli.resource_paths.extend(parse_resource_paths(&value)?);
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--resource-path="))
+        {
+            cli.resource_paths.extend(parse_resource_paths(value)?);
         } else if !positional_only && raw == "--template" {
             if cli
                 .template
@@ -266,6 +275,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         return Err("--list-* cannot be combined with a conversion".into());
     }
     Ok(cli)
+}
+
+fn parse_resource_paths(value: &str) -> Result<Vec<PathBuf>, String> {
+    if value.is_empty() {
+        return Err("--resource-path requires at least one path".into());
+    }
+    let paths = env::split_paths(std::ffi::OsStr::new(value)).collect::<Vec<_>>();
+    if paths.is_empty() || paths.iter().any(|path| path.as_os_str().is_empty()) {
+        return Err("--resource-path contains an empty path".into());
+    }
+    Ok(paths)
 }
 
 fn parse_wrap_mode(value: &str) -> Result<folio_formats::writer::WrapMode, String> {
@@ -457,6 +477,7 @@ fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     let defaults = defaults::Defaults::load(&cli.defaults)?;
+    let cli_resource_paths = std::mem::take(&mut cli.resource_paths);
     if cli.from.is_none() {
         cli.from = defaults.from;
     }
@@ -504,6 +525,7 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     }
     cli.variables = variables.into_iter().collect();
     cli.resource_paths = defaults.resource_paths;
+    cli.resource_paths.extend(cli_resource_paths);
     cli.include_before_body.splice(0..0, defaults.before_body);
     cli.include_after_body.splice(0..0, defaults.after_body);
     Ok(())
@@ -770,8 +792,11 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutputKind, parse_args, parse_metadata, validate_stdout_kind};
+    use super::{
+        OutputKind, parse_args, parse_metadata, parse_resource_paths, validate_stdout_kind,
+    };
     use std::ffi::OsString;
+    use std::path::PathBuf;
 
     #[test]
     fn binary_output_is_rejected_on_a_terminal() {
@@ -805,6 +830,18 @@ mod tests {
             parse_metadata("tilde=~").unwrap(),
             ("tilde".into(), folio_formats::MetaValue::String("~".into()))
         );
+    }
+
+    #[test]
+    fn resource_paths_are_split_by_the_platform_path_separator() {
+        let separator = if cfg!(windows) { ';' } else { ':' };
+        let value = format!("first{separator}second");
+        assert_eq!(
+            parse_resource_paths(&value).unwrap(),
+            [PathBuf::from("first"), PathBuf::from("second")]
+        );
+        assert!(parse_resource_paths("").is_err());
+        assert!(parse_resource_paths(&format!("first{separator}")).is_err());
     }
 
     #[test]
