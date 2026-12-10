@@ -17,179 +17,18 @@ pub(super) fn resolve_document(
     };
     resolver.blocks(&mut document.blocks, 0)?;
     apply_block_extensions(&mut document.blocks, options);
-    assign_heading_ids(
-        &mut document.blocks,
-        options.extension_enabled("auto_identifiers")
-            || options.extension_enabled("gfm_auto_identifiers"),
-        &mut std::collections::HashMap::new(),
+    *document = crate::passes::assign_header_ids(
+        document,
+        crate::passes::IdentifierOptions {
+            enabled: options.extension_enabled("auto_identifiers")
+                || options.extension_enabled("gfm_auto_identifiers"),
+            ascii_only: options.extension_enabled("ascii_identifiers"),
+        },
     );
     for value in document.metadata.values_mut() {
         resolver.meta(value, 0)?;
     }
     Ok(())
-}
-
-fn assign_heading_ids(
-    blocks: &mut [Block],
-    enabled: bool,
-    used: &mut std::collections::HashMap<String, usize>,
-) {
-    for block in blocks {
-        match block {
-            Block::Header(_, attr, inlines) => {
-                if attr.identifier.is_empty() && enabled {
-                    let mut label = String::new();
-                    inline_text(inlines, &mut label);
-                    let mut base = String::new();
-                    let mut pending_dash = false;
-                    for ch in label.chars() {
-                        if ch.is_alphanumeric() || ch == '_' || ch == '.' {
-                            if pending_dash && !base.is_empty() {
-                                base.push('-');
-                            }
-                            base.extend(ch.to_lowercase());
-                            pending_dash = false;
-                        } else if ch.is_whitespace() || ch == '-' {
-                            pending_dash = true;
-                        }
-                    }
-                    if !base.is_empty() {
-                        let occurrence = used.entry(base.clone()).or_default();
-                        attr.identifier = if *occurrence == 0 {
-                            base.clone()
-                        } else {
-                            format!("{base}-{}", *occurrence)
-                        };
-                        *occurrence += 1;
-                    }
-                } else if !attr.identifier.is_empty() {
-                    *used.entry(attr.identifier.clone()).or_default() += 1;
-                }
-                assign_inline_note_ids(inlines, enabled, used);
-            }
-            Block::Plain(inlines) | Block::Para(inlines) => {
-                assign_inline_note_ids(inlines, enabled, used);
-            }
-            Block::LineBlock(lines) => {
-                for line in lines {
-                    assign_inline_note_ids(line, enabled, used);
-                }
-            }
-            Block::BlockQuote(inner) | Block::Div(_, inner) => {
-                assign_heading_ids(inner, enabled, used);
-            }
-            Block::OrderedList(_, items) | Block::BulletList(items) => {
-                for item in items {
-                    assign_heading_ids(item, enabled, used);
-                }
-            }
-            Block::DefinitionList(items) => {
-                for (term, definitions) in items {
-                    assign_inline_note_ids(term, enabled, used);
-                    for definition in definitions {
-                        assign_heading_ids(definition, enabled, used);
-                    }
-                }
-            }
-            Block::Table(table) => {
-                assign_caption_ids(&mut table.caption, enabled, used);
-                for row in table
-                    .head
-                    .rows
-                    .iter_mut()
-                    .chain(table.bodies.iter_mut().flat_map(|body| {
-                        body.intermediate_head
-                            .iter_mut()
-                            .chain(body.body_rows.iter_mut())
-                    }))
-                    .chain(table.foot.rows.iter_mut())
-                {
-                    for cell in &mut row.cells {
-                        assign_heading_ids(&mut cell.blocks, enabled, used);
-                    }
-                }
-            }
-            Block::Figure(_, caption, content) => {
-                assign_caption_ids(caption, enabled, used);
-                assign_heading_ids(content, enabled, used);
-            }
-            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
-        }
-    }
-}
-
-fn assign_caption_ids(
-    caption: &mut folio_core::model::Caption,
-    enabled: bool,
-    used: &mut std::collections::HashMap<String, usize>,
-) {
-    if let Some(short) = &mut caption.short {
-        assign_inline_note_ids(short, enabled, used);
-    }
-    assign_heading_ids(&mut caption.long, enabled, used);
-}
-
-fn assign_inline_note_ids(
-    inlines: &mut [Inline],
-    enabled: bool,
-    used: &mut std::collections::HashMap<String, usize>,
-) {
-    for inline in inlines {
-        match inline {
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Span(_, children)
-            | Inline::Link(_, children, _)
-            | Inline::Image(_, children, _) => assign_inline_note_ids(children, enabled, used),
-            Inline::Cite(citations, children) => {
-                assign_inline_note_ids(children, enabled, used);
-                for citation in citations {
-                    assign_inline_note_ids(&mut citation.prefix, enabled, used);
-                    assign_inline_note_ids(&mut citation.suffix, enabled, used);
-                }
-            }
-            Inline::Note(blocks) => assign_heading_ids(blocks, enabled, used),
-            Inline::Str(_)
-            | Inline::Code(_, _)
-            | Inline::Space
-            | Inline::SoftBreak
-            | Inline::LineBreak
-            | Inline::Math(_, _)
-            | Inline::RawInline(_, _) => {}
-        }
-    }
-}
-
-fn inline_text(inlines: &[Inline], output: &mut String) {
-    for inline in inlines {
-        match inline {
-            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
-                output.push_str(text);
-            }
-            Inline::Space => output.push(' '),
-            Inline::SoftBreak | Inline::LineBreak => output.push('\n'),
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Span(_, children)
-            | Inline::Link(_, children, _)
-            | Inline::Image(_, children, _)
-            | Inline::Cite(_, children) => inline_text(children, output),
-            Inline::RawInline(_, text) => output.push_str(text),
-            Inline::Note(_) => {}
-        }
-    }
 }
 
 fn apply_block_extensions(blocks: &mut Vec<Block>, options: &MarkdownOptions) {
