@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Table","c":[["",[],[]],[[{"t":"Str","c":"Short caption"}],[{"t":"Para","c":[{"t":"Str","c":"Long caption"}]}]],[[{"t":"AlignCenter"},{"t":"ColWidth","c":0.25}]],[ ["",[],[]],[] ],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignRight"},2,3,[{"t":"Para","c":[{"t":"Str","c":"span"}]}]]]]]]],[ ["",[],[]],[]]]}]}
