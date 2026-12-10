@@ -1,0 +1,58 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Table",
+      "c": [
+        ["table-id", ["data-table"], [["role", "results"]]],
+        [[{"t": "Str", "c": "Short table title"}], [{"t": "Para", "c": [{"t": "Str", "c": "Long caption describing the results."}]}]],
+        [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
+        [
+          ["head-id", [], [["data-section", "heading"]]],
+          [
+            [
+              ["row-head", [], [["data-row", "head"]]],
+              [
+                [["cell-head", [], [["data-cell", "heading"]]], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "Name"}]}]]
+              ]
+            ]
+          ]
+        ],
+        [
+          [
+            ["body-one", [], [["data-body", "first"]]], 0, [],
+            [
+              [
+                ["row-one", [], [["data-row", "first"]]],
+                [
+                  [["cell-one", [], [["data-cell", "first"]]], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "Alpha"}]}]]
+                ]
+              ]
+            ]
+          ],
+          [
+            ["body-two", [], [["data-body", "second"]]], 0, [],
+            [
+              [
+                ["row-two", [], [["data-row", "second"]]],
+                [
+                  [["cell-two", [], [["data-cell", "second"]]], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "Beta"}]}]]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [["foot-id", [], [["data-section", "footer"]]], []]
+      ]
+    },
+    {
+      "t": "Figure",
+      "c": [
+        ["figure-id", ["illustration"], [["data-figure", "diagram"]]],
+        [[{"t": "Str", "c": "Short figure title"}], [{"t": "Para", "c": [{"t": "Str", "c": "Long caption describing the illustration."}]}]],
+        [{"t": "Para", "c": [{"t": "Str", "c": "Figure content."}]}]
+      ]
+    }
+  ]
+}

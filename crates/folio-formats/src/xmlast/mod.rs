@@ -30,6 +30,71 @@ impl N {
         self
     }
 }
+fn xml_char(c: char) -> bool {
+    matches!(c, '\u{9}' | '\u{A}' | '\u{D}' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
+}
+fn xml_name_start(c: char) -> bool {
+    matches!(
+        c,
+        ':' | 'A'..='Z'
+            | '_'
+            | 'a'..='z'
+            | '\u{C0}'..='\u{D6}'
+            | '\u{D8}'..='\u{F6}'
+            | '\u{F8}'..='\u{2FF}'
+            | '\u{370}'..='\u{37D}'
+            | '\u{37F}'..='\u{1FFF}'
+            | '\u{200C}'..='\u{200D}'
+            | '\u{2070}'..='\u{218F}'
+            | '\u{2C00}'..='\u{2FEF}'
+            | '\u{3001}'..='\u{D7FF}'
+            | '\u{F900}'..='\u{FDCF}'
+            | '\u{FDF0}'..='\u{FFFD}'
+            | '\u{10000}'..='\u{EFFFF}'
+    )
+}
+fn xml_name_char(c: char) -> bool {
+    xml_name_start(c)
+        || matches!(
+            c,
+            '-' | '.'
+                | '0'..='9'
+                | '\u{B7}'
+                | '\u{0300}'..='\u{036F}'
+                | '\u{203F}'..='\u{2040}'
+        )
+}
+fn validate_xml_nodes(nodes: &[N]) -> Result<(), FormatError> {
+    fn valid_text(value: &str) -> Result<(), FormatError> {
+        if let Some(character) = value.chars().find(|character| !xml_char(*character)) {
+            return Err(FormatError::new(
+                "xml",
+                format!(
+                    "XML AST contains forbidden XML 1.0 character U+{:04X}",
+                    character as u32
+                ),
+            ));
+        }
+        Ok(())
+    }
+    for node in nodes {
+        for (name, value) in &node.attrs {
+            let mut chars = name.chars();
+            if !chars.next().is_some_and(xml_name_start) || !chars.all(xml_name_char) {
+                return Err(FormatError::new(
+                    "xml",
+                    format!("invalid XML attribute name {name:?}"),
+                ));
+            }
+            valid_text(value)?;
+        }
+        if let Some(text) = &node.text {
+            valid_text(text)?;
+        }
+        validate_xml_nodes(&node.kids)?;
+    }
+    Ok(())
+}
 fn esc(s: &str, o: &mut String, a: bool) {
     for c in s.chars() {
         match c {
@@ -314,11 +379,9 @@ fn alignment(alignment: Alignment) -> &'static str {
 fn caption_nodes(caption: &Caption, mut blocks: Vec<N>) -> Vec<N> {
     let mut caption_node = N::n("Caption", Vec::new());
     if let Some(short) = &caption.short {
-        caption_node.kids.push(N::n("short", is(short)));
+        caption_node.kids.push(N::n("ShortCaption", is(short)));
     }
-    if !caption.long.is_empty() {
-        caption_node.kids.push(N::n("long", bs(&caption.long)));
-    }
+    caption_node.kids.extend(bs(&caption.long));
     let mut children = vec![caption_node];
     children.append(&mut blocks);
     children
@@ -426,9 +489,11 @@ impl Writer for XmlAstWriter {
                     .collect::<Vec<_>>()
                     .join(","),
             );
+            validate_xml_nodes(std::slice::from_ref(&root))?;
             emit(&root, &mut out, 0);
             out.push('\n');
         } else {
+            validate_xml_nodes(&block_nodes)?;
             for b in &block_nodes {
                 emit(b, &mut out, 0)
             }
@@ -577,6 +642,41 @@ mod tests {
         assert_eq!(
             String::from_utf8(write_xml(&Document::empty(), true).unwrap()).unwrap(),
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Pandoc api-version=\"\">\n  <meta />\n  <blocks />\n</Pandoc>\n"
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_attribute_names_and_xml_10_forbidden_characters() {
+        let mut document = Document::empty();
+        for name in ["bad name", "safe\"/><Injected"] {
+            let mut attr = Attr::empty();
+            attr.key_values.push((name.into(), "value".into()));
+            document.blocks = vec![Block::Header(1, attr, vec![Inline::Str("safe".into())])];
+            assert!(
+                write_xml(&document, false)
+                    .unwrap_err()
+                    .message
+                    .contains("invalid XML attribute name")
+            );
+        }
+
+        let mut attr = Attr::empty();
+        attr.key_values
+            .push(("data-safe".into(), "bad\u{1}value".into()));
+        document.blocks = vec![Block::Div(attr, vec![])];
+        assert!(
+            write_xml(&document, false)
+                .unwrap_err()
+                .message
+                .contains("forbidden XML 1.0 character U+0001")
+        );
+
+        document.blocks = vec![Block::Para(vec![Inline::Str("bad\u{1}text".into())])];
+        assert!(
+            write_xml(&document, false)
+                .unwrap_err()
+                .message
+                .contains("forbidden XML 1.0 character U+0001")
         );
     }
 

@@ -7161,6 +7161,19 @@
       "expected_warnings": []
     },
     {
+      "id": "xml-writer-captioned-multi-body-table-and-figure",
+      "reader": "json",
+      "writer": "xml",
+      "input": "crates/folio-formats/tests/compat/xmlast/writer/captioned-table-figure.json",
+      "json_document": "crates/folio-formats/tests/compat/xmlast/writer/captioned-table-figure.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["xml-writer", "captions", "table-attributes", "multiple-table-bodies", "figure-attributes"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "pdf-writer-ordinary-release-summary",
       "reader": "json",
       "writer": "pdf",
