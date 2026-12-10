@@ -14,11 +14,29 @@ fn emits_a_valid_word_package_with_typed_text_and_styles() {
     let bytes = encode(&document).unwrap();
     let mut package = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
     assert_eq!(package.office_document().unwrap(), "word/document.xml");
+    for part in [
+        "word/webSettings.xml",
+        "word/settings.xml",
+        "word/theme/theme1.xml",
+        "word/fontTable.xml",
+        "word/comments.xml",
+        "word/footnotes.xml",
+        "word/_rels/footnotes.xml.rels",
+        "docProps/app.xml",
+        "docProps/core.xml",
+        "docProps/custom.xml",
+    ] {
+        assert!(
+            package.read_part(part).is_ok(),
+            "missing package part {part}"
+        );
+    }
     let content_types =
         String::from_utf8(package.read_part("[Content_Types].xml").unwrap()).unwrap();
     assert!(content_types.contains("<Default Extension=\"xml\" ContentType=\"application/xml\"/>"));
     assert!(content_types.contains("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"));
     assert!(content_types.contains("<Default Extension=\"odttf\" ContentType=\"application/vnd.openxmlformats-officedocument.obfuscatedFont\"/>"));
+    assert!(content_types.contains("PartName=\"/word/webSettings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml\""));
     let xml = package.read_part("word/document.xml").unwrap();
     let xml = String::from_utf8(xml).unwrap();
     assert!(xml.contains("Writer"));

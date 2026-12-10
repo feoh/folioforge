@@ -1,6 +1,5 @@
 //! Bounded Document-to-DOCX output using the shared OPC and Word part helpers.
 use crate::{
-    office_package::allocate_relationship_id,
     package::{PackageError, write_deterministic},
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
 };
@@ -8,7 +7,7 @@ use folio_core::{
     model::{Attr, Block, Document, Inline},
     resource::ConversionContext,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -181,19 +180,36 @@ pub(super) fn encode(document: &Document) -> Result<Vec<u8>, Error> {
     let mut next_num = 1;
     blocks(&document.blocks, &mut body, &mut next_num, &mut numbering)?;
     let mut members = BTreeMap::new();
-    let root_relationship_id = allocate_relationship_id(&BTreeSet::new());
-    let mut document_relationship_ids = BTreeSet::new();
-    let styles_relationship_id = allocate_relationship_id(&document_relationship_ids);
-    document_relationship_ids.insert(styles_relationship_id.clone());
-    let numbering_relationship_id = allocate_relationship_id(&document_relationship_ids);
-    members.insert("[Content_Types].xml".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{CT}"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>"#).into_bytes());
-    members.insert("_rels/.rels".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"><Relationship Id="{root_relationship_id}" Type="{R}/officeDocument" Target="word/document.xml"/></Relationships>"#).into_bytes());
-    members.insert("word/_rels/document.xml.rels".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"><Relationship Id="{styles_relationship_id}" Type="{R}/styles" Target="styles.xml"/><Relationship Id="{numbering_relationship_id}" Type="{R}/numbering" Target="numbering.xml"/></Relationships>"#).into_bytes());
+    let content_types = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{CT}"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Override PartName="/word/webSettings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>"#
+    );
+    members.insert("[Content_Types].xml".into(), content_types.into_bytes());
+    members.insert("_rels/.rels".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"><Relationship Id="rId1" Type="{R}/officeDocument" Target="word/document.xml"/><Relationship Id="rId4" Type="{R}/extended-properties" Target="docProps/app.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId5" Type="{R}/custom-properties" Target="docProps/custom.xml"/></Relationships>"#).into_bytes());
+    members.insert("word/_rels/document.xml.rels".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"><Relationship Type="{R}/numbering" Id="rId8" Target="numbering.xml"/><Relationship Type="{R}/styles" Id="rId7" Target="styles.xml"/><Relationship Type="{R}/settings" Id="rId6" Target="settings.xml"/><Relationship Type="{R}/webSettings" Id="rId5" Target="webSettings.xml"/><Relationship Type="{R}/fontTable" Id="rId4" Target="fontTable.xml"/><Relationship Type="{R}/theme" Id="rId3" Target="theme/theme1.xml"/><Relationship Type="{R}/footnotes" Id="rId2" Target="footnotes.xml"/><Relationship Type="{R}/comments" Id="rId1" Target="comments.xml"/></Relationships>"#).into_bytes());
     members.insert("word/document.xml".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>{body}<w:sectPr/></w:body></w:document>"#).into_bytes());
     members.insert("word/styles.xml".into(), format!(r#"<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Quote"><w:basedOn w:val="Normal"/><w:name w:val="Quote"/></w:style><w:style w:type="character" w:styleId="VerbatimChar"><w:name w:val="Verbatim Char"/></w:style>{}</w:styles>"#, (1..=6).map(|n| format!("<w:style w:type=\"paragraph\" w:styleId=\"Heading{n}\"><w:basedOn w:val=\"Normal\"/><w:name w:val=\"heading {n}\"/></w:style>")).collect::<String>()).into_bytes());
     members.insert(
         "word/numbering.xml".into(),
         format!(r#"<w:numbering xmlns:w="{W}">{numbering}</w:numbering>"#).into_bytes(),
     );
+    members.insert("word/webSettings.xml".into(), format!(r#"<w:webSettings xmlns:w="{W}"><w:allowPNG/><w:doNotSaveAsSingleFile/></w:webSettings>"#).into_bytes());
+    members.insert("word/settings.xml".into(), format!(r#"<w:settings xmlns:w="{W}"><w:zoom w:percent="100"/><w:defaultTabStop w:val="720"/></w:settings>"#).into_bytes());
+    members.insert("word/theme/theme1.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Folioforge"><a:themeElements><a:clrScheme name="Folioforge"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Folioforge"><a:majorFont><a:latin typeface="Calibri"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme><a:fmtScheme name="Folioforge"><a:fillStyleLst/><a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/></a:fmtScheme></a:themeElements></a:theme>"#.to_vec());
+    members.insert(
+        "word/fontTable.xml".into(),
+        format!(r#"<w:fonts xmlns:w="{W}"><w:font w:name="Calibri"/></w:fonts>"#).into_bytes(),
+    );
+    members.insert(
+        "word/comments.xml".into(),
+        format!(r#"<w:comments xmlns:w="{W}"/>"#).into_bytes(),
+    );
+    members.insert("word/footnotes.xml".into(), format!(r#"<w:footnotes xmlns:w="{W}"><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote></w:footnotes>"#).into_bytes());
+    members.insert(
+        "word/_rels/footnotes.xml.rels".into(),
+        format!(r#"<Relationships xmlns="{REL}"/>"#).into_bytes(),
+    );
+    members.insert("docProps/app.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Folioforge</Application></Properties>"#.to_vec());
+    members.insert("docProps/core.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"/>"#.to_vec());
+    members.insert("docProps/custom.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>"#.to_vec());
     write_deterministic(&members).map_err(Error::from)
 }
