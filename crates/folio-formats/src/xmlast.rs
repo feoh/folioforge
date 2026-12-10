@@ -1,5 +1,5 @@
 //! Native Pandoc XML AST reader and writer.
-#[path = "xmlast/mod.rs"]
+#[path = "xmlast/writer.rs"]
 mod writer;
 
 pub mod reader;

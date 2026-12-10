@@ -1,13 +1,13 @@
 //! OPML outline reader and writer, following the Pandoc OPML 2.0 mapping.
-#[path = "opml/mod.rs"]
+#[path = "opml_writer.rs"]
 mod writer;
 
-pub use writer::OpmlWriter;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Block, Document, Inline, MetaValue, QuoteType};
 use folio_core::resource::ConversionContext;
 use quick_xml::{Reader as XmlReader, XmlVersion, events::Event};
 use std::collections::BTreeMap;
+pub use writer::OpmlWriter;
 
 const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_DEPTH: usize = 512;

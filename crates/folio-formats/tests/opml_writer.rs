@@ -20,10 +20,10 @@ fn render(document: &Document, options: &FormatOptions) -> String {
 }
 
 #[test]
-fn opml_writer_is_available_only_for_output() {
+fn opml_reader_and_writer_are_registered_directionally() {
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("opml").is_ok());
-    assert!(registry.reader("opml").is_err());
+    assert!(registry.reader("opml").is_ok());
 }
 
 #[test]
