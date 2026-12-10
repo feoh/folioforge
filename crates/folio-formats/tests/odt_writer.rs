@@ -47,6 +47,13 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
     assert!(names.contains(&"styles.xml".to_owned()));
     assert!(names.contains(&"meta.xml".to_owned()));
     assert!(names.contains(&"META-INF/manifest.xml".to_owned()));
+    let mut content = String::new();
+    archive
+        .by_name("content.xml")
+        .unwrap()
+        .read_to_string(&mut content)
+        .unwrap();
+    assert!(content.contains("<style:font-face style:name=\"Courier New\""));
 
     let mut unsupported = Document::empty();
     unsupported
