@@ -10,6 +10,104 @@ pub struct IdentifierOptions {
     pub ascii_only: bool,
 }
 
+/// One heading in a writer-independent document outline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SectionEntry {
+    pub level: i64,
+    pub identifier: String,
+    pub title: Vec<Inline>,
+    /// Number components are present only when numbering was requested.
+    pub number: Option<Vec<u64>>,
+}
+
+/// Build an ordered section outline without changing the document.
+///
+/// Numbering follows encountered header levels: skipped levels contribute zero
+/// components (for example `1.0.1`), while a document beginning at level 2
+/// starts with `1` rather than `0.1`.
+pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<SectionEntry> {
+    let mut entries = Vec::new();
+    let mut counters = Vec::new();
+    let mut previous_level = None;
+    collect_outline(
+        &document.blocks,
+        numbered,
+        &mut previous_level,
+        &mut counters,
+        &mut entries,
+    );
+    entries
+}
+
+fn collect_outline(
+    blocks: &[Block],
+    numbered: bool,
+    previous_level: &mut Option<i64>,
+    counters: &mut Vec<u64>,
+    entries: &mut Vec<SectionEntry>,
+) {
+    for block in blocks {
+        match block {
+            Block::Header(level, attr, title) => {
+                let number = numbered.then(|| {
+                    advance_section_number(*level, previous_level, counters);
+                    counters.clone()
+                });
+                entries.push(SectionEntry {
+                    level: *level,
+                    identifier: attr.identifier.clone(),
+                    title: title.clone(),
+                    number,
+                });
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                collect_outline(children, numbered, previous_level, counters, entries);
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    collect_outline(item, numbered, previous_level, counters, entries);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        collect_outline(definition, numbered, previous_level, counters, entries);
+                    }
+                }
+            }
+            Block::Plain(_)
+            | Block::Para(_)
+            | Block::LineBlock(_)
+            | Block::CodeBlock(_, _)
+            | Block::RawBlock(_, _)
+            | Block::HorizontalRule
+            | Block::Table(_)
+            | Block::Figure(_, _, _) => {}
+        }
+    }
+}
+
+fn advance_section_number(level: i64, previous_level: &mut Option<i64>, counters: &mut Vec<u64>) {
+    let level = level.max(1);
+    if counters.is_empty() {
+        counters.push(1);
+    } else if let Some(previous) = *previous_level {
+        if level > previous {
+            let gap = level.saturating_sub(previous).saturating_sub(1) as usize;
+            counters.extend(std::iter::repeat_n(0, gap));
+            counters.push(1);
+        } else {
+            let levels_up = previous.saturating_sub(level) as usize;
+            let retained = counters.len().saturating_sub(levels_up).max(1);
+            counters.truncate(retained);
+            if let Some(last) = counters.last_mut() {
+                *last = last.saturating_add(1);
+            }
+        }
+    }
+    *previous_level = Some(level);
+}
+
 /// Assign generated IDs to headers while preserving explicit IDs.
 ///
 /// IDs are allocated in document order, including headers nested in notes,
@@ -304,7 +402,7 @@ fn slug(label: &str, ascii_only: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{IdentifierOptions, assign_header_ids, shift_header_levels};
+    use super::{IdentifierOptions, assign_header_ids, build_section_outline, shift_header_levels};
     use folio_core::model::{Attr, Block, Document, Inline};
 
     #[test]
@@ -451,6 +549,41 @@ mod tests {
             &document.blocks[0],
             Block::Header(1, attr, _) if attr.identifier == "too-low"
         ));
+    }
+
+    #[test]
+    fn section_outline_keeps_order_and_numbers_skipped_levels() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(2, Attr::empty(), vec![Inline::Str("Start".into())]),
+                Block::Div(
+                    Attr::empty(),
+                    vec![Block::Header(
+                        4,
+                        Attr {
+                            identifier: "deep".into(),
+                            ..Attr::empty()
+                        },
+                        vec![Inline::Str("Skipped levels".into())],
+                    )],
+                ),
+                Block::Header(2, Attr::empty(), vec![Inline::Str("Next".into())]),
+                Block::Header(3, Attr::empty(), vec![Inline::Str("Child".into())]),
+            ],
+            ..Document::empty()
+        };
+
+        let outline = build_section_outline(&document, true);
+        assert_eq!(outline.len(), 4);
+        assert_eq!(outline[0].number, Some(vec![1]));
+        assert_eq!(outline[1].number, Some(vec![1, 0, 1]));
+        assert_eq!(outline[1].identifier, "deep");
+        assert_eq!(outline[2].number, Some(vec![2]));
+        assert_eq!(outline[3].number, Some(vec![2, 1]));
+        assert_eq!(build_section_outline(&document, false)[0].number, None);
+        assert!(
+            matches!(&document.blocks[1], Block::Div(_, children) if matches!(&children[0], Block::Header(4, _, _)))
+        );
     }
 
     #[test]
