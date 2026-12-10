@@ -16,6 +16,14 @@ const CSL_FIELD_NOTES_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/csl/writer/field-notes.json");
 const CSL_FIELD_NOTES_OUTPUT: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/csl/writer/field-notes.csljson");
+const CITEPROC_INPUT: &[u8] =
+    include_bytes!("../../folio-formats/tests/fixtures/citeproc-slice.json");
+const CITEPROC_AUTHOR_DATE_OUTPUT: &[u8] =
+    include_bytes!("../../folio-formats/tests/fixtures/citeproc-author-date.expected.txt");
+const CITEPROC_AUTHOR_DATE_STYLE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../folio-formats/tests/fixtures/citeproc-author-date.csl"
+);
 const BIB_FIELD_NOTES_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/bib/writer/field-notes.json");
 const BIBTEX_FIELD_NOTES_OUTPUT: &[u8] =
@@ -220,6 +228,45 @@ fn cli_wrap_and_columns_change_text_output() {
 }
 
 #[test]
+fn citeproc_is_opt_in_and_requires_a_local_style() {
+    let home = temp_path("citeproc-home");
+    fs::create_dir_all(&home).unwrap();
+    let plain = run_with_stdin(&["-f", "json", "-t", "plain"], CITEPROC_INPUT, &home);
+    assert!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("@alpha"));
+
+    let style_arg = format!("--csl={CITEPROC_AUTHOR_DATE_STYLE}");
+    let rendered = run_with_stdin(
+        &["-f", "json", "-t", "plain", "--citeproc", &style_arg],
+        CITEPROC_INPUT,
+        &home,
+    );
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    assert_eq!(rendered.stdout, CITEPROC_AUTHOR_DATE_OUTPUT);
+    assert!(String::from_utf8_lossy(&rendered.stderr).contains(r#"citation key "missing""#));
+
+    let missing_style = run_with_stdin(
+        &["-f", "json", "-t", "plain", "--citeproc"],
+        CITEPROC_INPUT,
+        &home,
+    );
+    assert!(!missing_style.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing_style.stderr)
+            .contains("--citeproc and --csl FILE must be used together")
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
@@ -232,9 +279,7 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--extract-media=/tmp",
         "--embed-resources",
         "--self-contained",
-        "--citeproc",
         "--bibliography=refs.bib",
-        "--csl=style.csl",
         "--mathml",
         "--webtex=url",
         "--katex=url",
