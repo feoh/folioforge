@@ -451,3 +451,24 @@ fn table_headers_cells_and_spans_are_mapped() {
     assert_eq!(table.head.rows[0].cells[0].column_span, 2);
     assert_eq!(table.bodies[0].body_rows[0].cells[0].row_span, 3);
 }
+
+#[test]
+fn fodt_minimal_empty_document_and_truncated_xml_probe() {
+    let minimal = OpenDocumentReader
+        .read(
+            include_bytes!("../../../tests/compat/flatodf/reader/minimal.fodt"),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert!(minimal.blocks.is_empty());
+
+    let truncated = OpenDocumentReader
+        .read(
+            include_bytes!("../../../tests/compat/flatodf/reader/truncated.fodt"),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap_err();
+    assert!(truncated.to_string().contains("XML"), "{truncated}");
+}

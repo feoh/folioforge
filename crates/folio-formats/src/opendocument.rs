@@ -521,7 +521,11 @@ fn blocks(
                     .children_named(TEXT, "list-item")
                     .map(|i| {
                         let mut blocks = blocks(i, styles, list_styles);
-                        paragraphs_to_plain(&mut blocks);
+                        if !blocks.iter().any(|block| {
+                            matches!(block, Block::BulletList(_) | Block::OrderedList(_, _))
+                        }) {
+                            paragraphs_to_plain(&mut blocks);
+                        }
                         blocks
                     })
                     .collect();
