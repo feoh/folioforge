@@ -1,7 +1,7 @@
 //! Pure, ordered document transformations shared by format adapters.
 
 use folio_core::model::{Block, Caption, Document, Inline};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Identifier generation settings applied by a reader or writer profile.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -45,6 +45,200 @@ pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<Section
 /// targets. An empty outline has no TOC node.
 pub fn outline_to_toc(entries: &[SectionEntry]) -> Option<Block> {
     (!entries.is_empty()).then(|| Block::BulletList(toc_items(entries)))
+}
+
+/// Resolve fragment links written with a heading title to that heading's ID.
+///
+/// Run after header identifier assignment. Only fragment links whose target
+/// slug matches a titled heading with an ID are changed; exact IDs and links
+/// without a match remain untouched. When titles repeat, the first heading is
+/// used, matching sequential anchor allocation for duplicate headings.
+pub fn resolve_internal_links(document: &Document) -> Document {
+    let mut resolved = document.clone();
+    let mut identifiers = HashSet::new();
+    let mut aliases = HashMap::new();
+    collect_heading_aliases(&resolved.blocks, &mut identifiers, &mut aliases);
+    resolve_blocks(&mut resolved.blocks, &identifiers, &aliases);
+    resolved
+}
+
+fn collect_heading_aliases(
+    blocks: &[Block],
+    identifiers: &mut HashSet<String>,
+    aliases: &mut HashMap<String, String>,
+) {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, title) if !attr.identifier.is_empty() => {
+                identifiers.insert(attr.identifier.clone());
+                let mut text = String::new();
+                inline_text(title, &mut text);
+                let alias = slug(&text, false);
+                if !alias.is_empty() {
+                    aliases
+                        .entry(alias)
+                        .or_insert_with(|| attr.identifier.clone());
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                collect_heading_aliases(children, identifiers, aliases);
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    collect_heading_aliases(item, identifiers, aliases);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        collect_heading_aliases(definition, identifiers, aliases);
+                    }
+                }
+            }
+            Block::Figure(_, _, children) => {
+                collect_heading_aliases(children, identifiers, aliases);
+            }
+            Block::Table(table) => {
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(
+                        table
+                            .bodies
+                            .iter()
+                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+                    )
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        collect_heading_aliases(&cell.blocks, identifiers, aliases);
+                    }
+                }
+            }
+            Block::Header(_, _, _)
+            | Block::Plain(_)
+            | Block::Para(_)
+            | Block::LineBlock(_)
+            | Block::CodeBlock(_, _)
+            | Block::RawBlock(_, _)
+            | Block::HorizontalRule => {}
+        }
+    }
+}
+
+fn resolve_blocks(
+    blocks: &mut [Block],
+    identifiers: &HashSet<String>,
+    aliases: &HashMap<String, String>,
+) {
+    for block in blocks {
+        match block {
+            Block::Header(_, _, inlines) | Block::Plain(inlines) | Block::Para(inlines) => {
+                resolve_inlines(inlines, identifiers, aliases);
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    resolve_inlines(line, identifiers, aliases);
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                resolve_blocks(children, identifiers, aliases);
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    resolve_blocks(item, identifiers, aliases);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    resolve_inlines(term, identifiers, aliases);
+                    for definition in definitions {
+                        resolve_blocks(definition, identifiers, aliases);
+                    }
+                }
+            }
+            Block::Figure(_, caption, children) => {
+                resolve_caption(caption, identifiers, aliases);
+                resolve_blocks(children, identifiers, aliases);
+            }
+            Block::Table(table) => {
+                resolve_caption(&mut table.caption, identifiers, aliases);
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        resolve_blocks(&mut cell.blocks, identifiers, aliases);
+                    }
+                }
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+}
+
+fn resolve_caption(
+    caption: &mut Caption,
+    identifiers: &HashSet<String>,
+    aliases: &HashMap<String, String>,
+) {
+    if let Some(short) = &mut caption.short {
+        resolve_inlines(short, identifiers, aliases);
+    }
+    resolve_blocks(&mut caption.long, identifiers, aliases);
+}
+
+fn resolve_inlines(
+    inlines: &mut [Inline],
+    identifiers: &HashSet<String>,
+    aliases: &HashMap<String, String>,
+) {
+    for inline in inlines {
+        match inline {
+            Inline::Link(_, children, target) => {
+                if let Some(fragment) = target.url.strip_prefix('#')
+                    && !identifiers.contains(fragment)
+                    && let Some(identifier) = aliases.get(&slug(fragment, false))
+                {
+                    target.url = format!("#{identifier}");
+                }
+                resolve_inlines(children, identifiers, aliases);
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Image(_, children, _) => resolve_inlines(children, identifiers, aliases),
+            Inline::Cite(citations, children) => {
+                resolve_inlines(children, identifiers, aliases);
+                for citation in citations {
+                    resolve_inlines(&mut citation.prefix, identifiers, aliases);
+                    resolve_inlines(&mut citation.suffix, identifiers, aliases);
+                }
+            }
+            Inline::Note(blocks) => resolve_blocks(blocks, identifiers, aliases),
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
 }
 
 fn toc_items(entries: &[SectionEntry]) -> Vec<Vec<Block>> {
@@ -457,7 +651,7 @@ fn slug(label: &str, ascii_only: bool) -> String {
 mod tests {
     use super::{
         IdentifierOptions, assign_header_ids, build_section_outline, outline_to_toc,
-        shift_header_levels,
+        resolve_internal_links, shift_header_levels,
     };
     use folio_core::model::{Attr, Block, Document, Inline};
 
@@ -656,6 +850,65 @@ mod tests {
                                 && matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#deep")))
         ));
         assert!(outline_to_toc(&[]).is_none());
+    }
+
+    #[test]
+    fn internal_links_resolve_heading_titles_without_changing_exact_or_missing_ids() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(
+                    1,
+                    Attr {
+                        identifier: "custom-section".into(),
+                        ..Attr::empty()
+                    },
+                    vec![Inline::Str("Cross References".into())],
+                ),
+                Block::Para(vec![
+                    Inline::Link(
+                        Attr::empty(),
+                        vec![Inline::Str("title".into())],
+                        folio_core::model::Target {
+                            url: "#Cross References".into(),
+                            title: String::new(),
+                        },
+                    ),
+                    Inline::Space,
+                    Inline::Link(
+                        Attr::empty(),
+                        vec![Inline::Str("exact".into())],
+                        folio_core::model::Target {
+                            url: "#custom-section".into(),
+                            title: String::new(),
+                        },
+                    ),
+                    Inline::Space,
+                    Inline::Link(
+                        Attr::empty(),
+                        vec![Inline::Str("missing".into())],
+                        folio_core::model::Target {
+                            url: "#not-found".into(),
+                            title: String::new(),
+                        },
+                    ),
+                ]),
+            ],
+            ..Document::empty()
+        };
+
+        let resolved = resolve_internal_links(&document);
+        let Block::Para(inlines) = &resolved.blocks[1] else {
+            panic!("expected paragraph");
+        };
+        assert!(
+            matches!(&inlines[0], Inline::Link(_, _, target) if target.url == "#custom-section")
+        );
+        assert!(
+            matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#custom-section")
+        );
+        assert!(matches!(&inlines[4], Inline::Link(_, _, target) if target.url == "#not-found"));
+        assert!(matches!(&document.blocks[1], Block::Para(original)
+            if matches!(&original[0], Inline::Link(_, _, target) if target.url == "#Cross References")));
     }
 
     #[test]
