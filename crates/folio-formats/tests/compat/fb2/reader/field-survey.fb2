@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>nonfiction</genre>
+      <author>
+        <first-name>Mara</first-name>
+        <middle-name>June</middle-name>
+        <last-name>Vale</last-name>
+        <nickname>shorebird</nickname>
+      </author>
+      <book-title>Field Notes from the Tidal Reach</book-title>
+      <date>2024-09-18</date>
+      <annotation>
+        <p>A practical notebook for the <emphasis>North Inlet</emphasis> survey team.</p>
+      </annotation>
+      <coverpage>
+        <image l:href="#cover-art" />
+      </coverpage>
+      <lang>en</lang>
+    </title-info>
+    <document-info>
+      <author><nickname>Harbor Archive</nickname></author>
+      <program-used>Fieldbook Press</program-used>
+      <date>2024-09-18</date>
+      <id>field-survey-2024-09</id>
+      <version>1.0</version>
+    </document-info>
+  </description>
+  <body>
+    <title><p>Survey Log</p></title>
+    <section id="morning-tide">
+      <title><p>Morning tide</p></title>
+      <p>At <strong>06:20</strong>, the crew reached the <emphasis>north marker</emphasis> with the water below the lowest stair.</p>
+      <p>Record the salinity as 31<sub>PSU</sub> and compare it with the <a l:href="https://example.org/inlet-protocol">field protocol</a>.</p>
+      <p>The chart is attached: <image l:href="#reach-chart" /></p>
+      <p>For the unusual shell bed, see note <a l:href="#shell-note" type="note">1</a>.</p>
+    </section>
+  </body>
+  <body name="notes">
+    <section id="shell-note">
+      <title><p>Shell bed</p></title>
+      <p>The bed lies just east of the red buoy; photograph it before the next spring tide.</p>
+    </section>
+  </body>
+  <binary id="cover-art" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pL8AAAAASUVORK5CYII=</binary>
+  <binary id="reach-chart" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pL8AAAAASUVORK5CYII=</binary>
+</FictionBook>

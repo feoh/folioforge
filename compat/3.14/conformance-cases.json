@@ -7110,6 +7110,18 @@
       "expected_warnings": []
     },
     {
+      "id": "fb2-reader-field-survey",
+      "reader": "fb2",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/fb2/reader/field-survey.fb2",
+      "json_document": "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["fb2-reader", "metadata", "main-body", "notes", "embedded-media"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "pdf-writer-ordinary-release-summary",
       "reader": "json",
       "writer": "pdf",
