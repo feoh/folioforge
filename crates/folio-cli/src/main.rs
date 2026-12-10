@@ -677,6 +677,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
+    document = folio_formats::passes::resolve_internal_links(&document);
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
             &document,

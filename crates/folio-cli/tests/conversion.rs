@@ -315,6 +315,33 @@ fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
 }
 
 #[test]
+fn json_conversion_resolves_heading_title_fragments_to_existing_ids() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = serde_json::json!({
+        "pandoc-api-version": [1, 23, 1, 2],
+        "meta": {},
+        "blocks": [
+            {"t": "Header", "c": [1, ["custom-section", [], []], [{"t": "Str", "c": "Cross References"}]]},
+            {"t": "Para", "c": [{"t": "Link", "c": [["", [], []], [{"t": "Str", "c": "jump"}], ["#Cross References", ""]]}]}
+        ]
+    });
+    let output = run_with_stdin(
+        &["-f", "json", "-t", "json"],
+        input.to_string().as_bytes(),
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let actual: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(actual["blocks"][1]["c"][0]["c"][2][0], "#custom-section");
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn csljson_writer_accepts_standalone_and_emits_bibliography_array() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
