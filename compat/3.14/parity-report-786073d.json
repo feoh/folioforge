@@ -1124,7 +1124,7 @@
       "reader": "markdown",
       "reader_spec": "markdown",
       "source_fixture": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
-      "status": "untested",
+      "status": "failed",
       "task_slugs": [
         "tk-wire-offline-resource-search-media-extraction-an-1f9a07"
       ],
