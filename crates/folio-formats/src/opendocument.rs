@@ -685,8 +685,18 @@ impl Reader for OpenDocumentReader {
                 .read("META-INF/manifest.xml")
                 .map_err(|e| fail(format!("missing package manifest: {e}")))?;
             let manifest = parse_manifest(&manifest_bytes).map_err(fail)?;
+            let content = package
+                .read("content.xml")
+                .map_err(|e| fail(e.to_string()))?;
+            let content_root = parse(&content).map_err(fail)?;
+            let referenced_media = image_paths(&content_root);
+            let media_manifest = manifest
+                .iter()
+                .filter(|(path, _)| referenced_media.contains(path.as_str()))
+                .map(|(path, media_type)| (path.clone(), media_type.clone()))
+                .collect();
             let assets = package
-                .extract_media(&manifest)
+                .extract_media(&media_manifest)
                 .map_err(|e| fail(e.to_string()))?;
             for asset in assets {
                 let primary = asset.logical_paths.first().cloned().unwrap_or_default();
@@ -703,10 +713,6 @@ impl Reader for OpenDocumentReader {
                     package_media.insert(path, path_asset);
                 }
             }
-            let content = package
-                .read("content.xml")
-                .map_err(|e| fail(e.to_string()))?;
-            let content_root = parse(&content).map_err(fail)?;
             let extra = match package.read("styles.xml") {
                 Ok(styles) => Some(parse(&styles).map_err(fail)?),
                 Err(crate::package::PackageError::InvalidName(_)) => None,
@@ -750,6 +756,9 @@ fn parse_manifest(xml: &[u8]) -> Result<BTreeMap<String, String>, String> {
         if path.is_empty() || path == "/" || path.ends_with('/') {
             continue;
         }
+        if !safe_media_member(path) {
+            return Err(format!("unsafe package member name {path:?}"));
+        }
         let media_type = entry.attr(MANIFEST, "media-type").unwrap_or("");
         if entries
             .insert(path.to_owned(), media_type.to_owned())
@@ -760,6 +769,25 @@ fn parse_manifest(xml: &[u8]) -> Result<BTreeMap<String, String>, String> {
     }
     Ok(entries)
 }
+fn image_paths(root: &Node) -> std::collections::HashSet<String> {
+    fn collect(node: &Node, paths: &mut std::collections::HashSet<String>) {
+        if node.ns == DRAW
+            && node.name == "image"
+            && let Some(path) = node.attr(XLINK, "href")
+            && !path.starts_with("data:")
+        {
+            paths.insert(path.to_owned());
+        }
+        for child in &node.children {
+            collect(child, paths);
+        }
+    }
+
+    let mut paths = std::collections::HashSet::new();
+    collect(root, &mut paths);
+    paths
+}
+
 fn resolve_media(
     bs: &mut [Block],
     ctx: &mut ConversionContext,
@@ -958,21 +986,68 @@ fn safe_media_member(path: &str) -> bool {
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
+fn contains_ordered_inline(inlines: &[Inline]) -> bool {
+    inlines.iter().any(|inline| match inline {
+        Inline::Emph(children)
+        | Inline::Underline(children)
+        | Inline::Strong(children)
+        | Inline::Strikeout(children)
+        | Inline::Superscript(children)
+        | Inline::Subscript(children)
+        | Inline::SmallCaps(children)
+        | Inline::Quoted(_, children)
+        | Inline::Span(_, children) => contains_ordered_inline(children),
+        Inline::Cite(_, children)
+        | Inline::Link(_, children, _)
+        | Inline::Image(_, children, _) => contains_ordered_inline(children),
+        Inline::Note(blocks) => contains_ordered_list(blocks),
+        _ => false,
+    })
+}
+fn contains_ordered_rows(rows: &[Row]) -> bool {
+    rows.iter().any(|row| {
+        row.cells
+            .iter()
+            .any(|cell| contains_ordered_list(&cell.blocks))
+    })
+}
 fn contains_ordered_list(blocks: &[Block]) -> bool {
     blocks.iter().any(|block| match block {
         Block::OrderedList(_, _) => true,
+        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+            contains_ordered_inline(inlines)
+        }
+        Block::LineBlock(lines) => lines.iter().any(|line| contains_ordered_inline(line)),
         Block::BlockQuote(children) | Block::Div(_, children) => contains_ordered_list(children),
         Block::BulletList(items) => items.iter().any(|item| contains_ordered_list(item)),
-        Block::Table(table) => table
-            .head
-            .rows
-            .iter()
-            .chain(table.bodies.iter().flat_map(|body| body.body_rows.iter()))
-            .any(|row| {
-                row.cells
+        Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
+            contains_ordered_inline(term)
+                || definitions
                     .iter()
-                    .any(|cell| contains_ordered_list(&cell.blocks))
-            }),
+                    .any(|definition| contains_ordered_list(definition))
+        }),
+        Block::Figure(_, caption, children) => {
+            caption
+                .short
+                .as_deref()
+                .is_some_and(contains_ordered_inline)
+                || contains_ordered_list(&caption.long)
+                || contains_ordered_list(children)
+        }
+        Block::Table(table) => {
+            table
+                .caption
+                .short
+                .as_deref()
+                .is_some_and(contains_ordered_inline)
+                || contains_ordered_list(&table.caption.long)
+                || contains_ordered_rows(&table.head.rows)
+                || table.bodies.iter().any(|body| {
+                    contains_ordered_rows(&body.intermediate_head)
+                        || contains_ordered_rows(&body.body_rows)
+                })
+                || contains_ordered_rows(&table.foot.rows)
+        }
         _ => false,
     })
 }

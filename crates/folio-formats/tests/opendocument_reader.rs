@@ -86,8 +86,12 @@ fn odt_styles_xml_contributes_shared_style_definitions() {
 }
 
 #[test]
-fn odt_manifest_registers_internal_images_without_filesystem_access() {
-    let package = odt_package(MANIFEST, IMAGE_CONTENT, b"pixels");
+fn odt_manifest_registers_only_referenced_media_without_filesystem_access() {
+    let manifest = MANIFEST.replace(
+        "</manifest:manifest>",
+        "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>",
+    );
+    let package = odt_package(&manifest, IMAGE_CONTENT, b"pixels");
     let document = OpenDocumentReader
         .read(
             &package,
@@ -96,6 +100,7 @@ fn odt_manifest_registers_internal_images_without_filesystem_access() {
         )
         .unwrap();
     assert_eq!(document.media_references.len(), 1);
+    assert_eq!(document.media.len(), 1);
     assert_eq!(
         document.media_references[0].logical_path,
         "Pictures/image.bin"
@@ -328,6 +333,35 @@ fn ordered_list_writers_fail_instead_of_silently_emitting_bullets() {
         },
         vec![vec![Block::Plain(vec![Inline::Str("four".into())])]],
     )];
+    for writer in [&FodtWriter as &dyn Writer, &OdtWriter as &dyn Writer] {
+        let mut output = BufferedOutput::default();
+        assert!(
+            writer
+                .write(
+                    &document,
+                    &FormatOptions::default(),
+                    &mut context(ResourceQuotas::default()),
+                    &mut output
+                )
+                .unwrap_err()
+                .to_string()
+                .contains("ordered-list numbering metadata")
+        );
+    }
+}
+
+#[test]
+fn ordered_lists_nested_in_notes_are_rejected_by_both_writers() {
+    use folio_formats::opendocument::FodtWriter;
+    let mut document = read(CONTENT.as_bytes());
+    document.blocks = vec![Block::Para(vec![Inline::Note(vec![Block::OrderedList(
+        folio_core::model::ListAttributes {
+            start: 1,
+            style: folio_core::model::ListNumberStyle::Decimal,
+            delimiter: folio_core::model::ListNumberDelimiter::Period,
+        },
+        vec![vec![Block::Plain(vec![Inline::Str("nested".into())])]],
+    )])])];
     for writer in [&FodtWriter as &dyn Writer, &OdtWriter as &dyn Writer] {
         let mut output = BufferedOutput::default();
         assert!(
