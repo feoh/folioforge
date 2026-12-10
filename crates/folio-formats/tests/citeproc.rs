@@ -195,6 +195,46 @@ fn suppress_author_retains_page_locator_in_author_date_style() {
 }
 
 #[test]
+fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout_prefix() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    let citation = |id: &str, page: &str| Citation {
+        id: id.into(),
+        mode: CitationMode::SuppressAuthor,
+        prefix: Vec::new(),
+        suffix: vec![
+            Inline::Str(",".into()),
+            Inline::Space,
+            Inline::Str("p.".into()),
+            Inline::Space,
+            Inline::Str(page.into()),
+        ],
+        note_number: 10,
+        hash: 0,
+    };
+    document.blocks.push(Block::Para(vec![Inline::Cite(
+        vec![citation("alpha", "7"), citation("beta", "9")],
+        vec![Inline::Str("-@alpha, p. 7; -@beta, p. 9".into())],
+    )]));
+
+    citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-prefix-no-suffix.csl"),
+    )
+    .unwrap();
+    let rendered = document.blocks.iter().rev().find_map(|block| match block {
+        Block::Para(inlines) => Some(inlines),
+        _ => None,
+    });
+    assert!(
+        matches!(
+            rendered.map(Vec::as_slice),
+            Some([Inline::Str(text)]) if text == "(2020, p. 7; 2021, p. 9"
+        ),
+        "{rendered:?}"
+    );
+}
+
+#[test]
 fn suppress_author_without_locator_renders_year_in_author_date_style() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
     document.blocks.push(Block::Para(vec![Inline::Cite(

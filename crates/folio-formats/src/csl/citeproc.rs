@@ -134,6 +134,7 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
     }
     let layout_prefix = style.citation.layout.prefix.clone().unwrap_or_default();
     let layout_suffix = style.citation.layout.suffix.clone().unwrap_or_default();
+    let layout_delimiter = style.citation.layout.delimiter.clone().unwrap_or_default();
     let author_date_style = style.info.category.iter().any(|category| {
         matches!(
             category,
@@ -255,17 +256,27 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
             .map(|citation| inlines_text(&citation.prefix))
             .unwrap_or_default();
         let mut rendered = affix_prefix(rendered, &prefix, &layout_prefix, &layout_suffix);
-        if let Some(citation) = group
-            .first()
-            .filter(|citation| citation.mode == CitationMode::SuppressAuthor)
+        let locator_suffixes = group
+            .iter()
+            .map(|citation| {
+                if citation.mode == CitationMode::SuppressAuthor {
+                    inlines_text(&citation.suffix)
+                } else {
+                    String::new()
+                }
+            })
+            .collect::<Vec<_>>();
+        if group
+            .iter()
+            .any(|citation| citation.mode == CitationMode::SuppressAuthor)
         {
-            let locator_suffix = inlines_text(&citation.suffix);
-            rendered = insert_before_layout_suffix(
+            rendered = restore_suppress_author_locators(
                 rendered,
-                &locator_suffix,
+                &locator_suffixes,
                 &layout_prefix,
                 &layout_suffix,
-            );
+                &layout_delimiter,
+            )?;
         }
         result_by_group.insert(source_index, rendered);
     }
@@ -345,11 +356,13 @@ fn collect_groups(blocks: &[Block], groups: &mut Vec<Vec<Citation>>) -> Result<(
                     }
                     if citations.len() > 1
                         && citations.iter().any(|citation| {
-                            !citation.prefix.is_empty() || !citation.suffix.is_empty()
+                            !citation.prefix.is_empty()
+                                || (!citation.suffix.is_empty()
+                                    && citation.mode != CitationMode::SuppressAuthor)
                         })
                     {
                         return Err(
-                            "prefixes/suffixes on multi-item citation groups are unsupported"
+                            "prefixes and non-suppress-author suffixes on multi-item citation groups are unsupported"
                                 .into(),
                         );
                     }
@@ -662,20 +675,48 @@ fn citation_locator(citation: &Citation) -> Result<Option<SpecificLocator<'_>>, 
     Err("only page locators written as p. N are supported in citation suffixes".into())
 }
 
-fn insert_before_layout_suffix(
+fn restore_suppress_author_locators(
     rendered: String,
-    suffix: &str,
+    locator_suffixes: &[String],
     layout_prefix: &str,
     layout_suffix: &str,
-) -> String {
-    if rendered.ends_with(layout_suffix) && !layout_suffix.is_empty() {
-        let insertion = rendered.len() - layout_suffix.len();
-        let mut rendered = rendered;
-        rendered.insert_str(insertion, suffix);
+    layout_delimiter: &str,
+) -> Result<String, String> {
+    let mut citations = if locator_suffixes.len() == 1 {
+        vec![rendered]
+    } else if !layout_delimiter.is_empty() {
         rendered
+            .split(layout_delimiter)
+            .map(str::to_owned)
+            .collect()
     } else {
-        format!("{layout_prefix}{rendered}{suffix}{layout_suffix}")
+        return Err("cannot restore locators in a citation group with no layout delimiter".into());
+    };
+    if citations.len() != locator_suffixes.len() {
+        return Err("cannot match rendered citations to their citation-group locators".into());
     }
+    if let Some(first) = citations.first_mut() {
+        if !layout_prefix.is_empty() && !first.starts_with(layout_prefix) {
+            first.insert_str(0, layout_prefix);
+        }
+    }
+    for (citation, suffix) in citations.iter_mut().zip(locator_suffixes) {
+        if suffix.is_empty() {
+            continue;
+        }
+        if citation.ends_with(layout_suffix) && !layout_suffix.is_empty() {
+            let insertion = citation.len() - layout_suffix.len();
+            citation.insert_str(insertion, suffix);
+        } else {
+            citation.push_str(suffix);
+        }
+    }
+    if let Some(last) = citations.last_mut() {
+        if !layout_suffix.is_empty() && !last.ends_with(layout_suffix) {
+            last.push_str(layout_suffix);
+        }
+    }
+    Ok(citations.join(layout_delimiter))
 }
 
 fn affix_prefix(
