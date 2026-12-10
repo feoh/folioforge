@@ -35,6 +35,17 @@
       "expected_exit": 0, "expected_errors": [], "expected_warnings": []
     },
     {
+      "id": "jats-writer-xml-text-and-attribute-escaping",
+      "reader": "json",
+      "writer": "jats_archiving",
+      "input": "crates/folio-formats/tests/compat/jats/writer/xml-escaping.json",
+      "json_document": "crates/folio-formats/tests/compat/jats/writer/xml-escaping.json",
+      "writer_options": ["--wrap=none"],
+      "compare_as": "xml",
+      "feature_ids": ["jats-writer", "xml-text-escaping", "xml-attribute-escaping"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
       "id": "jats-bits-book-document-to-jats",
       "reader": "json",
       "writer": "jats_archiving",
