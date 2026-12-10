@@ -627,10 +627,10 @@ impl FormatRegistry {
                 "xml",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::xmlast::reader::XmlAstReader)),
                 Some(Box::new(crate::xmlast::XmlAstWriter)),
             )
-            .expect("built-in format names are unique");
+            .expect("built-in XML AST reader and writer names are unique");
         for name in [
             "bbcode",
             "bbcode_fluxbb",
