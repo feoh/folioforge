@@ -54,6 +54,16 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
         .read_to_string(&mut content)
         .unwrap();
     assert!(content.contains("<style:font-face style:name=\"Courier New\""));
+    let mut metadata = String::new();
+    archive
+        .by_name("meta.xml")
+        .unwrap()
+        .read_to_string(&mut metadata)
+        .unwrap();
+    assert!(metadata.contains("<meta:generator>Pandoc/3.14</meta:generator>"));
+    assert!(metadata.contains("<dc:description></dc:description>"));
+    assert!(metadata.contains("<meta:creation-date>"));
+    assert!(metadata.contains("<dc:date>"));
 
     let mut unsupported = Document::empty();
     unsupported
