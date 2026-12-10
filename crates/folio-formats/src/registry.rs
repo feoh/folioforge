@@ -410,6 +410,15 @@ impl FormatRegistry {
                 .expect("built-in HTML adapter names are unique");
         }
         registry
+            .register(
+                "tei",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::tei::TeiWriter)),
+            )
+            .expect("built-in TEI writer name is unique");
+        registry
             .register("pdf", &[], &[], None, Some(Box::new(crate::pdf::PdfWriter)))
             .expect("built-in PDF writer name is unique");
         registry

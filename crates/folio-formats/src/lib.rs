@@ -48,6 +48,7 @@ pub mod roff;
 pub mod rst;
 pub mod rtf;
 pub mod t2t;
+pub mod tei;
 pub mod template;
 pub mod texinfo;
 pub mod textile;

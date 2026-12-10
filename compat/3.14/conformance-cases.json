@@ -15,6 +15,18 @@
   },
   "cases": [
     {
+      "id": "tei-writer-field-notes",
+      "reader": "json",
+      "writer": "tei",
+      "input": "crates/folio-formats/tests/compat/tei/writer/field-notes.json",
+      "json_document": "crates/folio-formats/tests/compat/tei/writer/field-notes.json",
+      "compare_as": "xml",
+      "feature_ids": ["tei-writer", "tei-standalone-header", "tei-ids-notes-graphics"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "markdown-writer-profile-probe",
       "reader": "json",
       "writer": "markdown",
