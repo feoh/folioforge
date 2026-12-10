@@ -15,23 +15,33 @@ impl Writer for Fb2Writer {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut resolved_media = Vec::new();
-        let mut targets = Vec::new();
-        if let Some(cover) = document.metadata.get("cover-image") {
-            targets.push(meta_text(cover));
-        }
-        collect_image_targets(&document.blocks, &mut targets);
-        for target in targets {
-            if resolved_media.iter().any(|(path, _)| path == &target) {
-                continue;
-            }
-            if let Ok(ResolvedResource::Embedded { asset, .. }) = context.resolve(&target) {
-                resolved_media.push((target, asset));
-            }
-        }
+        let cover_target = document.metadata.get("cover-image").map(meta_text);
+        let mut inline_targets = Vec::new();
+        collect_image_targets(&document.blocks, &mut inline_targets);
+        let mut next_image_id = 1;
+        let cover_media = cover_target
+            .as_deref()
+            .and_then(|target| resolve_media(context, target))
+            .map(|asset| {
+                let id = format!("image{}", next_image_id);
+                next_image_id += 1;
+                (id, asset)
+            });
+        let inline_media = inline_targets
+            .iter()
+            .map(|target| {
+                resolve_media(context, target).map(|asset| {
+                    let id = format!("image{}", next_image_id);
+                    next_image_id += 1;
+                    (id, asset)
+                })
+            })
+            .collect();
         let mut writer = Fb2Output {
             document,
-            resolved_media,
+            cover_media,
+            inline_media,
+            inline_media_index: 0,
             out: String::new(),
             notes: Vec::new(),
             unsupported: Vec::new(),
@@ -50,9 +60,22 @@ impl Writer for Fb2Writer {
             writer.out.push_str("</annotation>");
         }
         if let Some(cover) = document.metadata.get("cover-image") {
+            let href = writer
+                .cover_media
+                .as_ref()
+                .map_or_else(|| meta_text(cover), |(id, _)| id.clone());
             writer.out.push_str("<coverpage><image l:href=\"#");
-            attr_escape(&meta_text(cover), &mut writer.out);
-            writer.out.push_str("\"/></coverpage>");
+            attr_escape(&href, &mut writer.out);
+            if writer.cover_media.is_some() {
+                writer
+                    .out
+                    .push_str("\" l:type=\"inlineImageType\" alt=\"\" />");
+            } else {
+                writer.out.push_str("\"/></coverpage>");
+            }
+            if writer.cover_media.is_some() {
+                writer.out.push_str("</coverpage>");
+            }
         }
         writer.out.push_str("</title-info><document-info><program-used>pandoc</program-used></document-info></description><body>");
         writer.out.push_str("<title><p>");
@@ -82,8 +105,11 @@ impl Writer for Fb2Writer {
                     writer.binary(&reference.logical_path, asset);
                 }
             }
-            for (logical_path, asset) in writer.resolved_media.clone() {
-                writer.binary(&logical_path, &asset);
+            for (id, asset) in writer.inline_media.clone().into_iter().flatten() {
+                writer.binary(&id, &asset);
+            }
+            if let Some((id, asset)) = writer.cover_media.clone() {
+                writer.binary(&id, &asset);
             }
             writer.out.push_str("</FictionBook>\n");
         }
@@ -101,14 +127,18 @@ impl Writer for Fb2Writer {
     }
 }
 
+fn resolve_media(context: &mut ConversionContext, target: &str) -> Option<MediaAsset> {
+    match context.resolve(target).ok()? {
+        ResolvedResource::Embedded { asset, .. } => Some(asset),
+        ResolvedResource::Remote(_) => None,
+    }
+}
+
 fn collect_image_targets(blocks: &[Block], targets: &mut Vec<String>) {
     fn inlines(values: &[Inline], targets: &mut Vec<String>) {
         for inline in values {
             match inline {
-                Inline::Image(_, children, target) => {
-                    targets.push(target.url.clone());
-                    inlines(children, targets);
-                }
+                Inline::Image(_, _, target) => targets.push(target.url.clone()),
                 Inline::Emph(children)
                 | Inline::Underline(children)
                 | Inline::Strong(children)
@@ -161,7 +191,9 @@ fn collect_image_targets(blocks: &[Block], targets: &mut Vec<String>) {
 
 struct Fb2Output<'a> {
     document: &'a Document,
-    resolved_media: Vec<(String, MediaAsset)>,
+    cover_media: Option<(String, MediaAsset)>,
+    inline_media: Vec<Option<(String, MediaAsset)>>,
+    inline_media_index: usize,
     out: String,
     notes: Vec<(String, Vec<Block>)>,
     unsupported: Vec<&'static str>,
@@ -260,6 +292,9 @@ impl Fb2Output<'_> {
                     self.blocks(inner, false);
                     self.out.push_str("</epigraph>");
                 }
+                Block::Para(xs) if matches!(xs.as_slice(), [Inline::Image(_, _, _)]) => {
+                    self.inlines(xs);
+                }
                 Block::Para(xs) | Block::Plain(xs) => {
                     self.out.push_str("<p>");
                     self.inlines(xs);
@@ -324,11 +359,26 @@ impl Fb2Output<'_> {
                     self.inlines(xs);
                     self.out.push_str("</a>");
                 }
-                Inline::Image(_, _alt, target) => {
-                    let href = target.url.trim_start_matches('#');
+                Inline::Image(_, alt, target) => {
+                    let media = self
+                        .inline_media
+                        .get(self.inline_media_index)
+                        .and_then(Option::as_ref)
+                        .map(|(id, asset)| (id.clone(), asset.clone()));
+                    self.inline_media_index += 1;
+                    let href = media.as_ref().map_or_else(
+                        || target.url.trim_start_matches('#').to_owned(),
+                        |(id, _)| id.clone(),
+                    );
                     self.out.push_str("<image l:href=\"#");
-                    attr_escape(href, &mut self.out);
-                    self.out.push_str("\"/>");
+                    attr_escape(&href, &mut self.out);
+                    if media.is_some() {
+                        self.out.push_str("\" l:type=\"imageType\" alt=\"");
+                        attr_escape(&inline_text(alt), &mut self.out);
+                        self.out.push_str("\" />");
+                    } else {
+                        self.out.push_str("\"/>");
+                    }
                 }
                 Inline::Note(blocks) => {
                     let number = self.notes.len() + 1;
@@ -483,22 +533,30 @@ mod tests {
             )
             .unwrap();
         let text = String::from_utf8(output.main).unwrap();
-        assert_eq!(text.matches("#cover-body.svg").count(), 2);
-        assert!(text.contains("<coverpage><image l:href=\"#cover-body.svg\"/></coverpage>"));
-        let encoded = text
-            .split_once("<binary id=\"cover-body.svg\" content-type=\"image/svg+xml\">")
-            .unwrap()
-            .1
-            .split_once("</binary>")
-            .unwrap()
-            .0;
-        let decoded = STANDARD.decode(encoded).unwrap();
+        assert!(text.contains(
+            "<coverpage><image l:href=\"#image1\" l:type=\"inlineImageType\" alt=\"\" /></coverpage>"
+        ));
+        assert!(text.contains(
+            "<image l:href=\"#image2\" l:type=\"imageType\" alt=\"Shared cover and body image\" />"
+        ));
         let expected = include_bytes!("../../tests/compat/fb2/writer/cover-body.svg");
-        assert_eq!(decoded, expected);
-        assert_eq!(
-            format!("{:x}", Sha256::digest(&decoded)),
-            "81e46ffbe7dd16602ab632572c1fad1c43c7909d61eb4970c8a13507ad8cd1bd"
-        );
+        for id in ["image2", "image1"] {
+            let encoded = text
+                .split_once(&format!(
+                    "<binary id=\"{id}\" content-type=\"image/svg+xml\">"
+                ))
+                .unwrap()
+                .1
+                .split_once("</binary>")
+                .unwrap()
+                .0;
+            let decoded = STANDARD.decode(encoded).unwrap();
+            assert_eq!(decoded, expected);
+            assert_eq!(
+                format!("{:x}", Sha256::digest(&decoded)),
+                "81e46ffbe7dd16602ab632572c1fad1c43c7909d61eb4970c8a13507ad8cd1bd"
+            );
+        }
     }
 
     #[test]
