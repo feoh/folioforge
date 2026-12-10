@@ -117,12 +117,13 @@ impl<R: Read + Seek> Package<R> {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().map(String::as_str)
     }
-    /// Extract MIME-declared parts and deduplicate identical bytes by digest.
+    /// Extract MIME-declared parts and deduplicate identical bytes only when
+    /// their declared media types also match.
     pub fn extract_media(
         &mut self,
         manifest: &BTreeMap<String, String>,
     ) -> Result<Vec<MediaAsset>, PackageError> {
-        let mut assets: HashMap<ContentDigest, MediaAsset> = HashMap::new();
+        let mut assets: HashMap<(ContentDigest, String), MediaAsset> = HashMap::new();
         for (logical_path, media_type) in manifest {
             let name = normalize_name(logical_path)?;
             if !self.names.contains(&name) {
@@ -130,11 +131,12 @@ impl<R: Read + Seek> Package<R> {
             }
             let bytes = self.read(&name)?;
             let digest = ContentDigest(Sha256::digest(&bytes).into());
-            if let Some(asset) = assets.get_mut(&digest) {
+            let key = (digest, media_type.clone());
+            if let Some(asset) = assets.get_mut(&key) {
                 asset.logical_paths.push(logical_path.clone());
             } else {
                 assets.insert(
-                    digest,
+                    key,
                     MediaAsset {
                         logical_paths: vec![logical_path.clone()],
                         digest,
@@ -741,6 +743,23 @@ mod tests {
             media[0].digest.0,
             <[u8; 32]>::from(Sha256::digest([1, 2, 3]))
         );
+
+        let mut package = Package::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
+        let media = package
+            .extract_media(&BTreeMap::from([
+                ("media/one.bin".into(), "application/octet-stream".into()),
+                ("media/two.bin".into(), "image/png".into()),
+            ]))
+            .unwrap();
+        assert_eq!(media.len(), 2);
+        assert_eq!(media[0].logical_paths, ["media/one.bin"]);
+        assert_eq!(
+            media[0].media_type.as_deref(),
+            Some("application/octet-stream")
+        );
+        assert_eq!(media[1].logical_paths, ["media/two.bin"]);
+        assert_eq!(media[1].media_type.as_deref(), Some("image/png"));
+
         assert!(
             package
                 .extract_media(&BTreeMap::from([(
