@@ -332,7 +332,7 @@ impl FormatRegistry {
                 &[],
                 Some(Box::new(crate::docbook::DocBookReader)),
                 Some(Box::new(crate::docbook::writer::DocBookWriter(
-                    crate::docbook::writer::DocBookVersion::V4,
+                    crate::docbook::writer::DocBookVersion::V5,
                 ))),
             )
             .expect("built-in DocBook reader and writer name is unique");

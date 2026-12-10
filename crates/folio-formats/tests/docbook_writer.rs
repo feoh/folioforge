@@ -29,7 +29,7 @@ fn render(version: DocBookVersion, document: &Document, standalone: bool) -> Str
 }
 
 #[test]
-fn emits_versioned_roots_and_default_alias_matches_docbook4() {
+fn emits_distinct_versioned_roots() {
     let document = Document::empty();
     let v4 = render(DocBookVersion::V4, &document, true);
     let v5 = render(DocBookVersion::V5, &document, true);
@@ -38,6 +38,37 @@ fn emits_versioned_roots_and_default_alias_matches_docbook4() {
     assert!(
         v5.contains("xmlns=\"http://docbook.org/ns/docbook\"") && v5.contains("version=\"5.0\"")
     );
+}
+
+#[test]
+fn registry_default_alias_uses_docbook5_and_docbook4_is_separate() {
+    let registry = folio_formats::registry::FormatRegistry::builtins();
+    let document = Document::empty();
+    let render_registered = |format: &str| {
+        let mut options = FormatOptions::default();
+        options.standalone = true;
+        let mut sink = BufferedOutput::default();
+        registry
+            .writer(format)
+            .unwrap()
+            .write(
+                &document,
+                &options,
+                &mut ConversionContext::new(folio_core::resource::ResourceOptions {
+                    input_base: std::env::temp_dir(),
+                    allowed_roots: vec![],
+                    search_paths: vec![],
+                    quotas: folio_core::resource::ResourceQuotas::default(),
+                    source: None,
+                })
+                .unwrap(),
+                &mut sink,
+            )
+            .unwrap();
+        String::from_utf8(sink.main).unwrap()
+    };
+    assert_eq!(render_registered("docbook"), render_registered("docbook5"));
+    assert!(render_registered("docbook4").contains("<!DOCTYPE article PUBLIC"));
 }
 
 #[test]
@@ -72,6 +103,15 @@ fn writes_hierarchy_ids_links_media_and_programlisting() {
                     },
                 ),
                 Inline::Space,
+                Inline::Link(
+                    Attr::empty(),
+                    vec![Inline::Str("web".into())],
+                    Target {
+                        url: "https://example.org".into(),
+                        title: String::new(),
+                    },
+                ),
+                Inline::Space,
                 Inline::Image(
                     Attr::empty(),
                     vec![Inline::Str("plot".into())],
@@ -87,12 +127,14 @@ fn writes_hierarchy_ids_links_media_and_programlisting() {
     };
     let v4 = render(DocBookVersion::V4, &document, false);
     let v5 = render(DocBookVersion::V5, &document, false);
-    assert!(v4.contains("<section id=\"root\"><title>Root") && v4.contains("linkend=\"child\""));
-    assert!(
-        v5.contains("<section xml:id=\"root\"><title>Root") && v5.contains("linkend=\"child\"")
-    );
+    assert!(v4.contains("<sect1 id=\"root\">\n") && v4.contains("<title>Root</title>"));
+    assert!(v4.contains("linkend=\"child\""));
+    assert!(v5.contains("<section xml:id=\"root\">\n") && v5.contains("<title>Root</title>"));
+    assert!(v5.contains("linkend=\"child\""));
+    assert!(v4.contains("<ulink url=\"https://example.org\">web</ulink>"));
+    assert!(v5.contains("<link xlink:href=\"https://example.org\">web</link>"));
     assert!(v4.contains("<imagedata fileref=\"plot.png\""));
-    assert!(v5.contains("<programlisting>x &lt; 1</programlisting>"));
+    assert!(v5.contains("<programlisting>\nx &lt; 1\n</programlisting>"));
 }
 
 #[test]
@@ -136,7 +178,37 @@ fn emits_table_as_cals_tgroup_rows_and_entries() {
         ..Document::empty()
     };
     let xml = render(DocBookVersion::V5, &document, false);
-    assert!(xml.contains("<tgroup cols=\"1\"><tbody><row><entry><para>cell</para>"));
+    assert!(xml.contains("<tgroup cols=\"1\">\n"));
+    assert!(xml.contains("<tbody>\n"));
+    assert!(xml.contains("<entry>\n"));
+    assert!(xml.contains("cell"));
+}
+
+#[test]
+fn rejects_pathological_section_depth() {
+    let document = Document {
+        blocks: vec![Block::Header(
+            513,
+            Attr::empty(),
+            vec![Inline::Str("deep".into())],
+        )],
+        ..Document::empty()
+    };
+    let mut sink = BufferedOutput::default();
+    let result = DocBookWriter(DocBookVersion::V5).write(
+        &document,
+        &FormatOptions::default(),
+        &mut ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: vec![],
+            search_paths: vec![],
+            quotas: folio_core::resource::ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap(),
+        &mut sink,
+    );
+    assert!(result.unwrap_err().message.contains("512"));
 }
 
 #[test]

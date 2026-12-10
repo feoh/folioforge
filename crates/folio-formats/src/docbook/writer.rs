@@ -22,28 +22,35 @@ impl Writer for DocBookWriter {
     ) -> Result<(), FormatError> {
         let mut out = String::new();
         if options.standalone {
-            out.push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+            out.push_str("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n");
             match self.0 {
-                DocBookVersion::V4 => out.push_str("<!DOCTYPE article PUBLIC \"-//OASIS//DTD DocBook EBNF Module V1.1CR1//EN\" \"http://www.oasis-open.org/docbook/xml/mathml/1.1CR1/dbmathml.dtd\">\n<article"),
-                DocBookVersion::V5 => out.push_str("<!DOCTYPE article>\n<article xmlns=\"http://docbook.org/ns/docbook\" xmlns:mml=\"http://www.w3.org/1998/Math/MathML\" xmlns:xlink=\"http://www.w3.org/1999/xlink\""),
+                DocBookVersion::V4 => out.push_str("<!DOCTYPE article PUBLIC \"-//OASIS//DTD DocBook EBNF Module V1.1CR1//EN\"\n                  \"http://www.oasis-open.org/docbook/xml/mathml/1.1CR1/dbmathml.dtd\">\n<article>\n"),
+                DocBookVersion::V5 => out.push_str("<!DOCTYPE article>\n<article\n  xmlns=\"http://docbook.org/ns/docbook\" version=\"5.0\"\n  xmlns:mml=\"http://www.w3.org/1998/Math/MathML\"\n  xmlns:xlink=\"http://www.w3.org/1999/xlink\" >\n"),
             }
-            if self.0 == DocBookVersion::V5 {
-                out.push_str(" version=\"5.0\">\n");
+            let title = document
+                .metadata
+                .get("title")
+                .map(meta_text)
+                .unwrap_or_default();
+            if self.0 == DocBookVersion::V4 {
+                out.push_str("  <articleinfo>\n    <title>");
+                text(&title, &mut out);
+                out.push_str("</title>\n  </articleinfo>\n");
             } else {
-                out.push_str(">\n");
-            }
-            if let Some(title) = document.metadata.get("title") {
-                out.push_str("<info><title>");
-                text(&meta_text(title), &mut out);
-                out.push_str("</title></info>\n");
+                out.push_str("  <info>\n    <title>");
+                text(&title, &mut out);
+                out.push_str("</title>\n  </info>\n");
             }
         }
+        let base = usize::from(options.standalone);
         let mut levels = Vec::new();
         for block in &document.blocks {
-            block_out(block, self.0, &mut out, &mut levels)?;
+            block_out(block, self.0, &mut out, &mut levels, base)?;
         }
-        while levels.pop().is_some() {
-            out.push_str("</section>\n");
+        while let Some(level) = levels.pop() {
+            indent(&mut out, base + levels.len());
+            section_end(level, self.0, &mut out);
+            out.push('\n');
         }
         if options.standalone {
             out.push_str("</article>\n");
@@ -58,38 +65,66 @@ fn block_out(
     version: DocBookVersion,
     out: &mut String,
     levels: &mut Vec<i64>,
+    base: usize,
 ) -> Result<(), FormatError> {
     match block {
         Block::Plain(i) | Block::Para(i) => {
-            out.push_str("<para>");
+            let depth = base + levels.len();
+            indent(out, depth);
+            out.push_str("<para>\n");
+            indent(out, depth + 1);
             inlines(i, version, out);
+            out.push('\n');
+            indent(out, depth);
             out.push_str("</para>\n");
         }
         Block::Header(level, attr, title) => {
             let level = (*level).max(1);
+            if level > 512 {
+                return Err(FormatError::new(
+                    "docbook",
+                    "section nesting exceeds 512 levels",
+                ));
+            }
             while levels.last().is_some_and(|n| *n >= level) {
-                levels.pop();
-                out.push_str("</section>\n");
+                let closed = levels.pop().unwrap();
+                indent(out, base + levels.len());
+                section_end(closed, version, out);
+                out.push('\n');
             }
             while levels.len() < (level as usize).saturating_sub(1) {
-                out.push_str("<section><title></title>\n");
+                indent(out, base + levels.len());
+                out.push_str("<section>\n");
+                indent(out, base + levels.len() + 1);
+                out.push_str("<title></title>\n");
                 levels.push(levels.len() as i64 + 1);
             }
-            out.push_str("<section");
+            indent(out, base + levels.len());
+            if version == DocBookVersion::V4 {
+                out.push_str("<sect");
+                out.push_str(&level.to_string());
+            } else {
+                out.push_str("<section");
+            }
             id_attr(&attr.identifier, version, out);
-            out.push_str("><title>");
+            out.push_str(">\n");
+            indent(out, base + levels.len() + 1);
+            out.push_str("<title>");
             inlines(title, version, out);
             out.push_str("</title>\n");
             levels.push(level);
         }
         Block::CodeBlock(_, code) => {
-            out.push_str("<programlisting>");
+            let depth = base + levels.len();
+            indent(out, depth);
+            out.push_str("<programlisting>\n");
             text(code, out);
+            out.push('\n');
             out.push_str("</programlisting>\n");
         }
         Block::BlockQuote(children) => {
             out.push_str("<blockquote><para>");
-            blocks_inline_children(children, version, out, levels)?;
+            blocks_inline_children(children, version, out, levels, base)?;
             out.push_str("</para></blockquote>\n");
         }
         Block::BulletList(items) => {
@@ -97,7 +132,7 @@ fn block_out(
             for item in items {
                 out.push_str("<listitem>");
                 for b in item {
-                    block_out(b, version, out, levels)?;
+                    block_out(b, version, out, levels, base)?;
                 }
                 out.push_str("</listitem>\n");
             }
@@ -108,32 +143,32 @@ fn block_out(
             for item in items {
                 out.push_str("<listitem>");
                 for b in item {
-                    block_out(b, version, out, levels)?;
+                    block_out(b, version, out, levels, base)?;
                 }
                 out.push_str("</listitem>\n");
             }
             out.push_str("</orderedlist>\n");
         }
         Block::HorizontalRule => out.push_str("<bridgehead> </bridgehead>\n"),
-        Block::Table(t) => table(t, version, out),
+        Block::Table(t) => table(t, version, out, base + levels.len()),
         Block::Div(attr, children) => {
             out.push_str("<section");
             id_attr(&attr.identifier, version, out);
             out.push('>');
             for b in children {
-                block_out(b, version, out, levels)?;
+                block_out(b, version, out, levels, base)?;
             }
             out.push_str("</section>\n");
         }
         Block::Figure(_, caption, children) => {
             out.push_str("<figure>");
             for b in children {
-                block_out(b, version, out, levels)?;
+                block_out(b, version, out, levels, base)?;
             }
             if !caption.long.is_empty() {
                 out.push_str("<title>");
                 for b in &caption.long {
-                    block_out(b, version, out, levels)?;
+                    block_out(b, version, out, levels, base)?;
                 }
                 out.push_str("</title>");
             }
@@ -155,7 +190,7 @@ fn block_out(
                 out.push_str("</term><listitem>");
                 for d in defs {
                     for b in d {
-                        block_out(b, version, out, levels)?;
+                        block_out(b, version, out, levels, base)?;
                     }
                 }
                 out.push_str("</listitem></varlistentry>");
@@ -172,9 +207,10 @@ fn blocks_inline_children(
     v: DocBookVersion,
     out: &mut String,
     levels: &mut Vec<i64>,
+    base: usize,
 ) -> Result<(), FormatError> {
     for b in children {
-        block_out(b, v, out, levels)?;
+        block_out(b, v, out, levels, base)?;
     }
     Ok(())
 }
@@ -231,25 +267,30 @@ fn inlines(items: &[Inline], version: DocBookVersion, out: &mut String) {
                     inlines(label, version, out);
                     out.push_str("</link>");
                 } else {
-                    out.push_str("<link");
                     if version == DocBookVersion::V5 {
-                        out.push_str(" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"");
+                        out.push_str("<link xlink:href=\"");
                     } else {
-                        out.push_str(" href=\"");
+                        out.push_str("<ulink url=\"");
                     }
                     attribute(&target.url, out);
                     out.push_str("\">");
                     inlines(label, version, out);
-                    out.push_str("</link>");
+                    out.push_str(if version == DocBookVersion::V5 {
+                        "</link>"
+                    } else {
+                        "</ulink>"
+                    });
                 }
                 let _ = attr;
             }
             Inline::Image(_, alt, target) => {
-                out.push_str("<inlinemediaobject><imageobject><imagedata fileref=\"");
+                out.push_str("<inlinemediaobject>\n          <imageobject>\n            <imagedata fileref=\"");
                 attribute(&target.url, out);
-                out.push_str("\"/></imageobject><textobject><phrase>");
+                out.push_str(
+                    "\" />\n          </imageobject>\n          <textobject>\n            <phrase>",
+                );
                 inlines(alt, version, out);
-                out.push_str("</phrase></textobject></inlinemediaobject>");
+                out.push_str("</phrase>\n          </textobject>\n        </inlinemediaobject>");
             }
             Inline::Note(_) => {}
         }
@@ -264,28 +305,104 @@ fn wrap(tag: &str, children: &[Inline], v: DocBookVersion, out: &mut String) {
     out.push_str(tag);
     out.push('>');
 }
-fn table(t: &Table, v: DocBookVersion, out: &mut String) {
-    out.push_str("<table><tgroup cols=\"");
+fn table(t: &Table, _version: DocBookVersion, out: &mut String, depth: usize) {
+    let tag = if t.caption.long.is_empty() && t.caption.short.is_none() {
+        "informaltable"
+    } else {
+        "table"
+    };
+    indent(out, depth);
+    out.push('<');
+    out.push_str(tag);
+    out.push_str(">\n");
+    indent(out, depth + 1);
+    out.push_str("<tgroup cols=\"");
     out.push_str(&t.columns.len().max(1).to_string());
-    out.push_str("\"><tbody>");
-    for row in t
-        .head
-        .rows
-        .iter()
-        .chain(t.bodies.iter().flat_map(|b| b.body_rows.iter()))
-        .chain(t.foot.rows.iter())
-    {
-        out.push_str("<row>");
-        for cell in &row.cells {
-            out.push_str("<entry>");
-            for b in &cell.blocks {
-                let _ = block_out(b, v, out, &mut Vec::new());
-            }
-            out.push_str("</entry>");
-        }
-        out.push_str("</row>");
+    out.push_str("\">\n");
+    for column in &t.columns {
+        indent(out, depth + 2);
+        out.push_str("<colspec align=\"");
+        out.push_str(match column.alignment {
+            folio_core::model::Alignment::Right => "right",
+            folio_core::model::Alignment::Center => "center",
+            _ => "left",
+        });
+        out.push_str("\" />\n");
     }
-    out.push_str("</tbody></tgroup></table>\n");
+    if !t.head.rows.is_empty() {
+        indent(out, depth + 2);
+        out.push_str("<thead>\n");
+        for row in &t.head.rows {
+            table_row(row, out, depth + 3);
+        }
+        indent(out, depth + 2);
+        out.push_str("</thead>\n");
+    }
+    indent(out, depth + 2);
+    out.push_str("<tbody>\n");
+    for body in &t.bodies {
+        for row in &body.body_rows {
+            table_row(row, out, depth + 3);
+        }
+    }
+    indent(out, depth + 2);
+    out.push_str("</tbody>\n");
+    if !t.foot.rows.is_empty() {
+        indent(out, depth + 2);
+        out.push_str("<tfoot>\n");
+        for row in &t.foot.rows {
+            table_row(row, out, depth + 3);
+        }
+        indent(out, depth + 2);
+        out.push_str("</tfoot>\n");
+    }
+    indent(out, depth + 1);
+    out.push_str("</tgroup>\n");
+    indent(out, depth);
+    out.push_str("</");
+    out.push_str(tag);
+    out.push_str(">\n");
+}
+fn table_row(row: &folio_core::model::Row, out: &mut String, depth: usize) {
+    indent(out, depth);
+    out.push_str("<row>\n");
+    for cell in &row.cells {
+        indent(out, depth + 1);
+        out.push_str("<entry>\n");
+        for block in &cell.blocks {
+            let inlines = match block {
+                Block::Plain(inlines) | Block::Para(inlines) => inlines.as_slice(),
+                _ => &[],
+            };
+            if !inlines.is_empty() {
+                indent(out, depth + 2);
+                inlines_out(inlines, out);
+                out.push('\n');
+            }
+        }
+        indent(out, depth + 1);
+        out.push_str("</entry>\n");
+    }
+    indent(out, depth);
+    out.push_str("</row>\n");
+}
+fn inlines_out(inlines: &[Inline], out: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(s) => text(s, out),
+            Inline::Space => out.push(' '),
+            _ => {}
+        }
+    }
+}
+fn section_end(level: i64, version: DocBookVersion, out: &mut String) {
+    if version == DocBookVersion::V4 {
+        out.push_str("</sect");
+        out.push_str(&level.to_string());
+        out.push('>');
+    } else {
+        out.push_str("</section>");
+    }
 }
 fn id_attr(id: &str, v: DocBookVersion, out: &mut String) {
     if !id.is_empty() {
@@ -296,6 +413,11 @@ fn id_attr(id: &str, v: DocBookVersion, out: &mut String) {
         });
         attribute(id, out);
         out.push('"');
+    }
+}
+fn indent(out: &mut String, depth: usize) {
+    for _ in 0..depth {
+        out.push_str("  ");
     }
 }
 fn text(s: &str, out: &mut String) {
