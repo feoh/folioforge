@@ -17,6 +17,7 @@ pub mod csl;
 pub mod delim;
 pub mod djot;
 pub mod docbook;
+pub mod docx;
 pub mod dokuwiki;
 pub mod endnote;
 pub mod fb2;
