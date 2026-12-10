@@ -579,6 +579,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "opml",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::opml::OpmlWriter)),
+            )
+            .expect("built-in OPML writer name is unique");
+        registry
+            .register(
                 "native",
                 &[],
                 &["east_asian_line_breaks"],

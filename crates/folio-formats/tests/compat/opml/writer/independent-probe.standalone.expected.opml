@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Community garden plan</title>
+    <dateModified>Wed, 01 Jan 2025 00:00:00 UTC</dateModified>
+    <ownerName>Riverside Garden Committee</ownerName>
+  </head>
+  <body>
+<outline text="Prepare the &quot;site&quot;" _note="Clear paths &amp; mark \&quot;beds\&quot;">
+  <outline text="Saturday morning" _note="Bring gloves and a wheelbarrow">
+  </outline>
+</outline>
+<outline text="Planting day" _note="Start with herbs">
+</outline>
+  </body>
+</opml>
