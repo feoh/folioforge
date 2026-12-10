@@ -223,6 +223,23 @@ fn parse_sheet(
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
                 let n = e.local_name();
                 match n.as_ref() {
+                    b"mergeCell" => {
+                        let mut reference = None;
+                        for a in e.attributes().with_checks(true) {
+                            let a = a.map_err(|e| e.to_string())?;
+                            if a.key.local_name().as_ref() == b"ref" {
+                                reference = Some(
+                                    a.decode_and_unescape_value(xml.decoder())
+                                        .map_err(|e| e.to_string())?
+                                        .into_owned(),
+                                );
+                            }
+                        }
+                        return Err(format!(
+                            "merged worksheet cells are not supported (range {})",
+                            reference.as_deref().unwrap_or("without a reference")
+                        ));
+                    }
                     b"row" => {
                         let mut index = None;
                         for a in e.attributes().with_checks(true) {
@@ -425,6 +442,24 @@ mod tests {
         assert_eq!(rows[3].len(), 3);
         assert!(parse_sheet(xml, &[], 11).is_err());
     }
+    #[test]
+    fn merged_cells_are_rejected_instead_of_silently_flattened() {
+        let xml = b"<worksheet><mergeCells count=\"1\"><mergeCell ref=\"A1:B2\"/></mergeCells></worksheet>";
+        let error = parse_sheet(xml, &[], 1_000_000).unwrap_err();
+        assert!(error.contains("merged worksheet cells are not supported"));
+        assert!(error.contains("A1:B2"));
+    }
+
+    #[test]
+    fn malformed_worksheet_xml_is_rejected() {
+        for xml in [
+            b"<worksheet><sheetData></worksheet>".as_slice(),
+            b"<worksheet><sheetData><row".as_slice(),
+        ] {
+            assert!(parse_sheet(xml, &[], 1_000_000).is_err());
+        }
+    }
+
     #[test]
     fn empty_worksheet_has_no_rows() {
         assert_eq!(
