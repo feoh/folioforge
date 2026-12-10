@@ -1,0 +1,2 @@
+<?xml version="1.0"?>
+<book id="bk"><title>Classic</title><bookinfo><author><firstname>Grace</firstname><surname>Hopper</surname></author><date>1952</date></bookinfo><chapter id="ch"><title>Start</title><para>Read <emphasis>carefully</emphasis> and <link linkend="sec">more</link>.</para><section id="sec"><title>Next</title><programlisting>MOVE A TO B</programlisting><mediaobject><imageobject><imagedata fileref="chart.png"/></imageobject><textobject><phrase>Chart</phrase></textobject></mediaobject></section></chapter></book>

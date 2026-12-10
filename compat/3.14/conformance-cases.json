@@ -7196,6 +7196,18 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "docbook-reader-unnamespaced-v4",
+      "reader": "docbook",
+      "writer": "json",
+      "input": "tests/compat/docbook/reader/unnamespaced-v4.xml",
+      "json_document": "tests/compat/docbook/reader/unnamespaced-v4.json",
+      "compare_as": "json",
+      "feature_ids": ["docbook-reader", "docbook-v4", "metadata", "sections", "links", "code", "images"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }
