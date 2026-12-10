@@ -40,16 +40,24 @@ impl<R: Read + Seek> OfficePackage<R> {
         let declarations = parse_content_types(&package.read("[Content_Types].xml")?)?;
         let mut content_types = BTreeMap::new();
         for name in package.names() {
-            if name == "[Content_Types].xml" || name.ends_with(".rels") {
+            if name == "[Content_Types].xml" {
                 continue;
             }
             let media_type = declarations.overrides.get(name).or_else(|| {
                 name.rsplit_once('.')
                     .and_then(|(_, ext)| declarations.defaults.get(ext))
             });
-            if let Some(media_type) = media_type {
-                content_types.insert(name.to_owned(), media_type.clone());
+            let media_type = media_type.ok_or_else(|| {
+                PackageError::Xml(format!("no content type declared for package part: {name}"))
+            })?;
+            if name.ends_with(".rels")
+                && media_type != "application/vnd.openxmlformats-package.relationships+xml"
+            {
+                return Err(PackageError::Xml(format!(
+                    "invalid content type for relationship part {name}: {media_type}"
+                )));
             }
+            content_types.insert(name.to_owned(), media_type.clone());
         }
         let rel_names: Vec<String> = package
             .names()
@@ -382,7 +390,7 @@ mod tests {
     use std::{collections::BTreeMap, io::Cursor};
     fn tiny() -> Vec<u8> {
         write_deterministic(&BTreeMap::from([
- ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/custom/book.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_vec()),
+ ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/custom/book.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_vec()),
  ("_rels/.rels".into(),br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="custom/book.xml"/></Relationships>"#.to_vec()),
  ("custom/book.xml".into(),b"book".to_vec()), ("custom/_rels/book.xml.rels".into(),br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="image" Target="../media/a.png"/><Relationship Id="rId2" Type="hyperlink" Target="https://example.test/" TargetMode="External"/></Relationships>"#.to_vec()),
  ("custom2/other.xml".into(),b"other".to_vec()), ("custom2/_rels/other.xml.rels".into(),br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="image" Target="../media/a.png"/></Relationships>"#.to_vec()),
@@ -415,7 +423,7 @@ mod tests {
             p.part_names().filter(|n| n.starts_with("media/")).count(),
             2
         );
-        let mut parts=BTreeMap::from([("[Content_Types].xml".into(),br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#.to_vec()),("_rels/.rels".into(),br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="missing.xml"/></Relationships>"#.to_vec())]);
+        let mut parts=BTreeMap::from([("[Content_Types].xml".into(),br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#.to_vec()),("_rels/.rels".into(),br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="missing.xml"/></Relationships>"#.to_vec())]);
         let bad = write_deterministic(&parts).unwrap();
         assert!(OfficePackage::open(Cursor::new(bad), PackageLimits::default()).is_err());
         parts.insert("styles.xml".into(), b"user styles".to_vec());
@@ -483,6 +491,14 @@ mod tests {
         );
         assert_eq!(package.content_type("media/a.png"), Some("image/png"));
         assert_eq!(
+            package.content_type("_rels/.rels"),
+            Some("application/vnd.openxmlformats-package.relationships+xml")
+        );
+        assert_eq!(
+            package.content_type("custom/_rels/book.xml.rels"),
+            Some("application/vnd.openxmlformats-package.relationships+xml")
+        );
+        assert_eq!(
             package.read_part("custom/book.xml").unwrap(),
             b"authored document"
         );
@@ -529,9 +545,63 @@ mod tests {
         ));
     }
     #[test]
+    fn every_part_requires_content_type_and_relationship_parts_require_the_opc_type() {
+        let relationships = br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="part.xml"/></Relationships>"#;
+        let root_rels = ("_rels/.rels".into(), relationships.to_vec());
+        let document = ("part.xml".into(), b"part".to_vec());
+
+        let missing_ordinary_type = write_deterministic(&BTreeMap::from([
+            (
+                "[Content_Types].xml".into(),
+                br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#.to_vec(),
+            ),
+            root_rels.clone(),
+            document.clone(),
+        ]))
+        .unwrap();
+        assert!(matches!(
+            OfficePackage::open(Cursor::new(missing_ordinary_type), PackageLimits::default()),
+            Err(PackageError::Xml(_))
+        ));
+
+        let missing_relationship_type = write_deterministic(&BTreeMap::from([
+            (
+                "[Content_Types].xml".into(),
+                br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#.to_vec(),
+            ),
+            root_rels.clone(),
+            document.clone(),
+        ]))
+        .unwrap();
+        assert!(matches!(
+            OfficePackage::open(
+                Cursor::new(missing_relationship_type),
+                PackageLimits::default()
+            ),
+            Err(PackageError::Xml(_))
+        ));
+
+        let wrong_relationship_type = write_deterministic(&BTreeMap::from([
+            (
+                "[Content_Types].xml".into(),
+                br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/_rels/.rels" ContentType="application/xml"/></Types>"#.to_vec(),
+            ),
+            root_rels,
+            document,
+        ]))
+        .unwrap();
+        assert!(matches!(
+            OfficePackage::open(
+                Cursor::new(wrong_relationship_type),
+                PackageLimits::default()
+            ),
+            Err(PackageError::Xml(_))
+        ));
+    }
+    #[test]
     fn invalid_relationship_target_mode_is_rejected() {
         let mut parts = BTreeMap::from([
-            ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#.to_vec()),
+            ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#.to_vec()),
             ("_rels/.rels".into(), br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="part.xml" TargetMode="Sideways"/></Relationships>"#.to_vec()),
             ("part.xml".into(), b"part".to_vec()),
         ]);
