@@ -193,6 +193,32 @@ fn fodt_data_images_are_registered_through_conversion_context() {
 }
 
 #[test]
+fn text_links_read_xlink_href_in_fodt_and_odt() {
+    let linked = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><text:a xlink:href="https://example.org/map">map</text:a></text:p></office:text></office:body></office:document-content>"#;
+    let expected = vec![Block::Para(vec![Inline::Link(
+        folio_core::model::Attr::empty(),
+        vec![Inline::Str("map".into())],
+        folio_core::model::Target {
+            url: "https://example.org/map".into(),
+            title: String::new(),
+        },
+    )])];
+    assert_eq!(read(linked.as_bytes()).blocks, expected);
+    let packaged = odt_package(MANIFEST, linked, b"");
+    assert_eq!(
+        OpenDocumentReader
+            .read(
+                &packaged,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default())
+            )
+            .unwrap()
+            .blocks,
+        expected
+    );
+}
+
+#[test]
 fn styles_are_resolved_and_missing_styles_fall_back_to_plain_text() {
     let doc = read(CONTENT.as_bytes());
     let Block::Para(inlines) = &doc.blocks[0] else {
@@ -233,6 +259,89 @@ fn odt_writer_emits_a_valid_package_with_first_stored_mimetype() {
         )
         .unwrap();
     assert_eq!(roundtrip.blocks, document.blocks);
+}
+
+#[test]
+fn odt_writer_packages_referenced_document_media_and_manifest_entry() {
+    let directory = std::env::temp_dir().join(format!(
+        "folioforge-opendocument-writer-image-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("image.bin"), b"image").unwrap();
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+    let mut conversion = ConversionContext::new(ResourceOptions {
+        input_base: directory.clone(),
+        allowed_roots: vec![directory.clone()],
+        search_paths: Vec::new(),
+        quotas: ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let document = OpenDocumentReader
+        .read(xml.as_bytes(), &FormatOptions::default(), &mut conversion)
+        .unwrap();
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(output.main)).unwrap();
+    let mut content = String::new();
+    use std::io::Read;
+    zip.by_name("content.xml")
+        .unwrap()
+        .read_to_string(&mut content)
+        .unwrap();
+    let href = content
+        .split("xlink:href=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let mut image = Vec::new();
+    zip.by_name(href).unwrap().read_to_end(&mut image).unwrap();
+    assert_eq!(image, b"image");
+    let mut manifest = String::new();
+    zip.by_name("META-INF/manifest.xml")
+        .unwrap()
+        .read_to_string(&mut manifest)
+        .unwrap();
+    assert!(manifest.contains(&format!("manifest:full-path=\"{href}\"")));
+}
+
+#[test]
+fn ordered_list_writers_fail_instead_of_silently_emitting_bullets() {
+    use folio_formats::opendocument::FodtWriter;
+    let mut document = read(CONTENT.as_bytes());
+    document.blocks = vec![Block::OrderedList(
+        folio_core::model::ListAttributes {
+            start: 4,
+            style: folio_core::model::ListNumberStyle::LowerRoman,
+            delimiter: folio_core::model::ListNumberDelimiter::OneParen,
+        },
+        vec![vec![Block::Plain(vec![Inline::Str("four".into())])]],
+    )];
+    for writer in [&FodtWriter as &dyn Writer, &OdtWriter as &dyn Writer] {
+        let mut output = BufferedOutput::default();
+        assert!(
+            writer
+                .write(
+                    &document,
+                    &FormatOptions::default(),
+                    &mut context(ResourceQuotas::default()),
+                    &mut output
+                )
+                .unwrap_err()
+                .to_string()
+                .contains("ordered-list numbering metadata")
+        );
+    }
 }
 
 #[test]

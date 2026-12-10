@@ -407,7 +407,7 @@ fn inlines(
                 }
             }
             (TEXT, "a") => {
-                let u = c.attr(TEXT, "href").unwrap_or("").to_owned();
+                let u = c.attr(XLINK, "href").unwrap_or("").to_owned();
                 out.push(Inline::Link(
                     Attr::empty(),
                     inlines(c, styles, list_styles),
@@ -907,7 +907,7 @@ fn emit_block(b: &Block, o: &mut String) {
             emit_inlines(xs, o);
             o.push_str("</text:h>")
         }
-        Block::BulletList(items) | Block::OrderedList(_, items) => {
+        Block::BulletList(items) => {
             o.push_str("<text:list>");
             for i in items {
                 o.push_str("<text:list-item>");
@@ -950,7 +950,38 @@ pub struct OpenDocumentWriter;
 pub struct FodtWriter;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OdtWriter;
+fn safe_media_member(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+fn contains_ordered_list(blocks: &[Block]) -> bool {
+    blocks.iter().any(|block| match block {
+        Block::OrderedList(_, _) => true,
+        Block::BlockQuote(children) | Block::Div(_, children) => contains_ordered_list(children),
+        Block::BulletList(items) => items.iter().any(|item| contains_ordered_list(item)),
+        Block::Table(table) => table
+            .head
+            .rows
+            .iter()
+            .chain(table.bodies.iter().flat_map(|body| body.body_rows.iter()))
+            .any(|row| {
+                row.cells
+                    .iter()
+                    .any(|cell| contains_ordered_list(&cell.blocks))
+            }),
+        _ => false,
+    })
+}
 fn write_flat(name: &str, d: &Document, s: &mut dyn ArtifactSink) -> Result<(), FormatError> {
+    if contains_ordered_list(&d.blocks) {
+        return Err(fail(format!(
+            "{name} writer does not support ordered-list numbering metadata"
+        )));
+    }
     s.write_main(&flat_xml(d))
         .map_err(|e| fail(format!("write {name}: {e}")))
 }
@@ -987,15 +1018,55 @@ impl Writer for OdtWriter {
         _: &mut ConversionContext,
         s: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        if contains_ordered_list(&d.blocks) {
+            return Err(fail(
+                "odt writer does not support ordered-list numbering metadata",
+            ));
+        }
         let mut parts = BTreeMap::new();
         let content = String::from_utf8(flat_xml(d)).expect("flat XML writer emits UTF-8");
-        let content = content
+        let mut content = content
             .replacen("<office:document ", "<office:document-content ", 1)
             .replace("</office:document>", "</office:document-content>");
+        let mut manifest_entries = String::new();
+        let mut packaged_paths = std::collections::BTreeSet::new();
+        for reference in &d.media_references {
+            let asset = d.media.get(&reference.digest).ok_or_else(|| {
+                fail(format!(
+                    "missing embedded media for {:?}",
+                    reference.logical_path
+                ))
+            })?;
+            let path = format!(
+                "Pictures/{}",
+                reference
+                    .digest
+                    .0
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>()
+            );
+            if !safe_media_member(&path) {
+                return Err(fail(format!("unsafe embedded media member path {path:?}")));
+            }
+            let media_type = asset
+                .media_type
+                .as_deref()
+                .unwrap_or("application/octet-stream");
+            content = content.replace(&esc(&reference.logical_path), &esc(&path));
+            if packaged_paths.insert(path.clone()) {
+                parts.insert(path.clone(), asset.bytes.to_vec());
+                manifest_entries.push_str(&format!(
+                    "<manifest:file-entry manifest:full-path=\"{}\" manifest:media-type=\"{}\"/>",
+                    esc(&path),
+                    esc(media_type)
+                ));
+            }
+        }
         parts.insert("content.xml".into(), content.into_bytes());
         parts.insert(
             "META-INF/manifest.xml".into(),
-            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"{MANIFEST}\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>").into_bytes(),
+            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"{MANIFEST}\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>{manifest_entries}</manifest:manifest>").into_bytes(),
         );
         parts.insert(
             "styles.xml".into(),
