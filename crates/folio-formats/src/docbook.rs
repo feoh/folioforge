@@ -1,10 +1,10 @@
 //! DocBook 4/5 XML reader into the shared document model.
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, Row, Table, TableBody,
-    TableFoot, TableHead, Target,
+    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, MediaAsset,
+    MediaReference, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
-use folio_core::resource::ConversionContext;
+use folio_core::resource::{ConversionContext, ResolvedResource};
 use quick_xml::Reader as XmlReader;
 use quick_xml::events::{BytesStart, Event};
 
@@ -47,7 +47,7 @@ impl Reader for DocBookReader {
         &self,
         source: &[u8],
         _options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let source = std::str::from_utf8(source).map_err(|e| err(e.to_string()))?;
         let root = parse(source).map_err(err)?;
@@ -72,9 +72,77 @@ impl Reader for DocBookReader {
             &mut table_column_budget,
         );
         doc.blocks = blocks(&root, 0, &titles, &mut table_column_budget);
+        let mut media_references = Vec::new();
+        resolve_docbook_media(&mut doc.blocks, context, &mut media_references);
+        for (asset, logical_path) in media_references {
+            let digest = asset.digest;
+            doc.media
+                .insert(asset)
+                .map_err(|error| err(error.to_string()))?;
+            doc.media_references.push(MediaReference {
+                logical_path,
+                digest,
+            });
+        }
         Ok(doc)
     }
 }
+fn resolve_docbook_media(
+    blocks: &mut [Block],
+    context: &mut ConversionContext,
+    media_references: &mut Vec<(MediaAsset, String)>,
+) {
+    for block in blocks {
+        match block {
+            Block::Para(inlines) | Block::Plain(inlines) => {
+                for inline in inlines {
+                    if let Inline::Image(_, _, target) = inline
+                        && let Ok(ResolvedResource::Embedded { asset, .. }) =
+                            context.resolve(&target.url)
+                        && let Some(logical_path) = asset.logical_paths.first().cloned()
+                    {
+                        media_references.push((asset, logical_path));
+                    }
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                resolve_docbook_media(children, context, media_references);
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    resolve_docbook_media(item, context, media_references);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        resolve_docbook_media(definition, context, media_references);
+                    }
+                }
+            }
+            Block::Table(table) => {
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(
+                        table
+                            .bodies
+                            .iter_mut()
+                            .flat_map(|body| body.body_rows.iter_mut()),
+                    )
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        resolve_docbook_media(&mut cell.blocks, context, media_references);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn err(message: impl Into<String>) -> FormatError {
     FormatError::new("docbook", message)
 }
