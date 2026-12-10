@@ -259,8 +259,10 @@ dependencies = [
 name = "folio-cli"
 version = "0.1.0"
 dependencies = [
+ "folio-core",
  "folio-formats",
  "serde_json",
+ "serde_yaml",
 ]
 
 [[package]]

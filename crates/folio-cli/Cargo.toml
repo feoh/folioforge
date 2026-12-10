@@ -10,7 +10,9 @@ name = "folioforge"
 path = "src/main.rs"
 
 [dependencies]
+folio-core = { path = "../folio-core", version = "0.1.0" }
 folio-formats = { path = "../folio-formats", version = "0.1.0" }
+serde_json = "1.0.154"
+serde_yaml = "0.9.34"
 
 [dev-dependencies]
-serde_json = "1.0.154"
