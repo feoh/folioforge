@@ -1,6 +1,6 @@
 # CSL JSON reader
 
-`folioforge -f csljson -t json refs.json` reads a CSL JSON bibliography into the document model the way Pandoc 3.14 does. The implementation is in `crates/folio-formats/src/csl/` (`reader.rs`, `json.rs`, `markup.rs`, `date.rs`). It sits next to the existing CSL JSON writer in the same module and has no new dependencies. It never renders citations and never invokes Pandoc, a shell or the network.
+`folioforge -f csljson -t json refs.json` reads a CSL JSON bibliography into the document model the way Pandoc 3.14 does. The implementation is in `crates/folio-formats/src/csl/` (`reader.rs`, `json.rs`, `markup.rs`, `date.rs`). It sits next to the existing CSL JSON writer in the same module. Citation rendering is a separate opt-in offline pass described below; neither path invokes Pandoc, a shell or the network.
 
 ## Output shape
 
@@ -31,6 +31,26 @@ The fixtures, the reference outcomes and their provenance are in `crates/folio-f
 cargo run --locked --offline -p xtask -- compat reader csljson \
   --pandoc /path/to/pandoc-3.14/bin/pandoc --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
+
+## Offline citeproc subset
+
+Citeproc is opt-in; without `--citeproc`, citation nodes pass through unchanged. The supported CLI form is `--citeproc --csl FILE`, where `FILE` is a local independent CSL in-text style. No network lookup or implicit style selection occurs. Author-date and numeric output are determined by the supplied style; the tests pin both against Pandoc 3.14.
+
+The bounded pass resolves ordinary citation groups from document `references`, preserves repeated citations, warns on missing keys and emits the style-shaped `missing?` marker. It supports simple textual prefixes, page locators in `p. N` suffixes, `SuppressAuthor` in-text citations for author-date styles, and bibliography selection through `nocite` (including `@*`). The CLI loads local `.bib`, `.bibtex`, `.biblatex`, `.json`, `.yaml`, `.yml` and `.ris` bibliography files via repeatable `--bibliography` options. Files are opened through `ConversionContext`, which restricts access to explicitly granted local roots and enforces resource quotas; there is no network lookup. It appends a `Div#refs` containing rendered bibliography entries. Pandoc 3.14 plain-output reference cases and their source/style provenance are in `crates/folio-formats/tests/fixtures/citeproc-*` and are exercised in `crates/folio-formats/tests/citeproc.rs`.
+
+Unsupported features are rejected or intentionally omitted: dependent/note styles, citations inside inline notes, `AuthorInText` mode, multi-item groups with affixes, groups mixing resolved and missing keys, suffix locators other than `p. N`, non-in-text styles, locale syntax not accepted by Hayagriva's CSL parser, locale identifiers absent from both the style's embedded locale data and the offline archive, and general CSL parity. Numeric range collapsing and the full CSL disambiguation rule set are not claimed; behavior is limited to the pinned fixtures. Bibliography formats are parsed by existing local readers, but their complete feature-specific parity has not been established. A style's `default-locale` is case-insensitively normalized against available locale identifiers and honored using matching embedded terms and the matching archived locale, then Hayagriva's mapped regional fallback, language fallback, and English fallback; malformed identifiers and valid-but-unavailable locales are rejected. No locale is fetched over the network. The output format adapters still decide how the rendered AST is represented.
+
+The Pandoc 3.14 oracle binary used to author and recheck the fixtures was `/tmp/pandoc-3.14/bin/pandoc` (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`). The checked oracle commands (run from the repository root) were:
+
+```sh
+/tmp/pandoc-3.14/bin/pandoc --from=markdown --to=json crates/folio-formats/tests/fixtures/citeproc-slice.md --wrap=none > crates/folio-formats/tests/fixtures/citeproc-slice.json
+/tmp/pandoc-3.14/bin/pandoc --from=markdown --to=plain --citeproc --csl=crates/folio-formats/tests/fixtures/citeproc-author-date.csl crates/folio-formats/tests/fixtures/citeproc-slice.md --wrap=none > crates/folio-formats/tests/fixtures/citeproc-author-date.expected.txt
+/tmp/pandoc-3.14/bin/pandoc --from=markdown --to=plain --citeproc --csl=crates/folio-formats/tests/fixtures/citeproc-numeric.csl crates/folio-formats/tests/fixtures/citeproc-slice.md --wrap=none > crates/folio-formats/tests/fixtures/citeproc-numeric.expected.txt
+```
+
+Both citeproc commands produce the pinned missing-key warning on stderr. Their exact stdout fixtures are asserted by the tests.
+
+The Hayagriva dependency has its `archive` feature enabled for offline locale data. Hayagriva's `NOTICE` identifies archived CSL styles and locales as Creative Commons BY-SA 3.0; the condition is documented here and must be respected for redistribution. The citeproc pass supplies only the requested locale, Hayagriva's mapped regional fallback, its language fallback, and English fallback to the renderer. It does not fetch locale data over the network. No upstream CSL style or locale file has been copied into this repository. The small CSL XML styles in the citeproc fixtures are locally authored test styles.
 
 ## Limitations
 

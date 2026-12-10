@@ -5,6 +5,7 @@
 //! does not render citations or inspect the document body. The reader lives in
 //! [`reader`].
 
+pub mod citeproc;
 pub(crate) mod date;
 mod json;
 mod markup;
@@ -27,22 +28,30 @@ impl Writer for CslJsonWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let references = match document.metadata.get("references") {
-            Some(MetaValue::List(references)) => references
-                .iter()
-                .filter_map(|reference| match reference {
-                    MetaValue::Map(fields) => Some(meta_map(fields, false)),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+        let references = references_json(document);
         let mut bytes = serde_json::to_vec_pretty(&Value::Array(references))
             .map_err(|error| FormatError::new("csljson", error.to_string()))?;
         bytes.push(b'\n');
         sink.write_main(&bytes)
             .map_err(|error| FormatError::new("csljson", format!("failed writing output: {error}")))
     }
+}
+
+pub(crate) fn references_json(document: &Document) -> Vec<Value> {
+    match document.metadata.get("references") {
+        Some(MetaValue::List(references)) => meta_list(references),
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn meta_list(values: &[MetaValue]) -> Vec<Value> {
+    values
+        .iter()
+        .filter_map(|value| match value {
+            MetaValue::Map(fields) => Some(meta_map(fields, false)),
+            _ => None,
+        })
+        .collect()
 }
 
 fn meta_map(values: &std::collections::BTreeMap<String, MetaValue>, date_parts: bool) -> Value {
@@ -125,4 +134,27 @@ fn block_text(blocks: &[Block]) -> String {
         }
     }
     paragraphs.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::csl::read;
+
+    #[test]
+    fn references_json_preserves_csl_item_ids_and_structured_fields() {
+        let document = read(
+            r#"[{"id":"same","type":"article-journal","title":"A title","issued":{"date-parts":[[2020]]}},{"id":"same","type":"book","title":"Another title"}]"#,
+        )
+        .unwrap();
+
+        let references = references_json(&document);
+        assert_eq!(references.len(), 2);
+        assert_eq!(references[0]["id"], "same");
+        assert_eq!(references[0]["type"], "article-journal");
+        assert_eq!(references[0]["title"], "A title");
+        assert_eq!(references[0]["issued"], "2020");
+        assert_eq!(references[1]["id"], "same");
+        assert_eq!(references[1]["type"], "book");
+    }
 }

@@ -834,8 +834,7 @@ impl InlineParser<'_> {
         resolver: &mut InlineResolver<'_>,
     ) -> Result<Option<(usize, Inline)>, MarkdownError> {
         if !self.options.extension_enabled("citations")
-            || !(self.source[self.cursor..].starts_with("[@")
-                || self.source[self.cursor..].starts_with("[-@"))
+            || !self.source[self.cursor..].starts_with('[')
         {
             return Ok(None);
         }
@@ -843,7 +842,7 @@ impl InlineParser<'_> {
             return Ok(None);
         };
         let body = &self.source[self.cursor + 1..close];
-        if !body.starts_with('@') && !body.starts_with("-@") && !body.contains("; @") {
+        if !body.contains('@') {
             return Ok(None);
         }
         let mut citations = Vec::new();
@@ -851,18 +850,25 @@ impl InlineParser<'_> {
         resolver.next_citation_note_num += 1;
         for item in body.split(';') {
             let item = item.trim();
-            let mode = if item.starts_with("-@") {
-                CitationMode::SuppressAuthor
-            } else if item.starts_with('@') {
-                CitationMode::NormalCitation
-            } else {
+            let Some(at) = item.find('@') else {
                 return Ok(None);
             };
-            let id_start = if mode == CitationMode::SuppressAuthor {
-                2
+            let before_source = &item[..at];
+            let before = before_source.trim_end();
+            if !before.is_empty() && !before.ends_with('-') && before_source.len() == before.len() {
+                return Ok(None);
+            }
+            let mode = if before.ends_with('-') {
+                CitationMode::SuppressAuthor
             } else {
-                1
+                CitationMode::NormalCitation
             };
+            let prefix_text = if mode == CitationMode::SuppressAuthor {
+                before[..before.len() - 1].trim()
+            } else {
+                before.trim()
+            };
+            let id_start = at + 1;
             let id = item[id_start..]
                 .split([',', ' '])
                 .next()
@@ -871,6 +877,7 @@ impl InlineParser<'_> {
             if id.is_empty() {
                 return Ok(None);
             }
+            let prefix = resolver.parse(prefix_text, self.depth + 1)?;
             let suffix_text = &item[id_start + id.len()..];
             let suffix_text = suffix_text
                 .replace("pp. ", "pp.\u{00a0}")
@@ -883,7 +890,7 @@ impl InlineParser<'_> {
             citations.push(Citation {
                 id,
                 mode,
-                prefix: Vec::new(),
+                prefix,
                 suffix,
                 note_number,
                 hash: 0,

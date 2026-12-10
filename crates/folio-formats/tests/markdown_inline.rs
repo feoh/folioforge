@@ -158,6 +158,15 @@ fn parses_citations_spans_attributes_and_raw_html() {
     )));
     assert!(parsed.contains(&Inline::RawInline("html".into(), "<b>".into())));
     assert!(parsed.contains(&Inline::RawInline("html".into(), "</b>".into())));
+
+    let prefixed = para("[see @doe, p. 12]", &MarkdownOptions::default());
+    assert!(prefixed.iter().any(|inline| matches!(
+        inline,
+        Inline::Cite(citations, _)
+            if citations.len() == 1
+                && citations[0].prefix == vec![Inline::Str("see".into())]
+                && citations[0].suffix == vec![Inline::Str(",".into()), Inline::Space, Inline::Str("p.\u{00a0}12".into())]
+    )));
 }
 
 #[test]

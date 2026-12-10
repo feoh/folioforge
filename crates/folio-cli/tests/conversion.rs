@@ -16,6 +16,14 @@ const CSL_FIELD_NOTES_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/csl/writer/field-notes.json");
 const CSL_FIELD_NOTES_OUTPUT: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/csl/writer/field-notes.csljson");
+const CITEPROC_INPUT: &[u8] =
+    include_bytes!("../../folio-formats/tests/fixtures/citeproc-slice.json");
+const CITEPROC_AUTHOR_DATE_OUTPUT: &[u8] =
+    include_bytes!("../../folio-formats/tests/fixtures/citeproc-author-date.expected.txt");
+const CITEPROC_AUTHOR_DATE_STYLE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../folio-formats/tests/fixtures/citeproc-author-date.csl"
+);
 const BIB_FIELD_NOTES_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/compat/bib/writer/field-notes.json");
 const BIBTEX_FIELD_NOTES_OUTPUT: &[u8] =
@@ -175,6 +183,127 @@ fn cli_wrap_and_columns_change_text_output() {
 }
 
 #[test]
+fn citeproc_is_opt_in_and_reads_a_local_csl_style() {
+    let home = temp_path("citeproc-home");
+    fs::create_dir_all(&home).unwrap();
+
+    let plain = run_with_stdin(&["-f", "json", "-t", "plain"], CITEPROC_INPUT, &home);
+    assert!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("@alpha"));
+    assert!(!String::from_utf8_lossy(&plain.stdout).contains("Doe, 2020"));
+    let unprocessed = run_with_stdin(&["-f", "json", "-t", "json"], CITEPROC_INPUT, &home);
+    assert!(
+        unprocessed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unprocessed.stderr)
+    );
+    let json: Value = serde_json::from_slice(&unprocessed.stdout).unwrap();
+    assert!(json["blocks"].to_string().contains("Cite"));
+    assert!(!json["blocks"].to_string().contains("references"));
+
+    let style_arg = format!("--csl={CITEPROC_AUTHOR_DATE_STYLE}");
+    let rendered = run_with_stdin(
+        &["-f", "json", "-t", "plain", "--citeproc", &style_arg],
+        CITEPROC_INPUT,
+        &home,
+    );
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    assert_eq!(rendered.stdout, CITEPROC_AUTHOR_DATE_OUTPUT);
+    assert!(String::from_utf8_lossy(&rendered.stderr).contains(r#"citation key "missing""#));
+
+    let missing_style = run_with_stdin(
+        &["-f", "json", "-t", "plain", "--citeproc"],
+        CITEPROC_INPUT,
+        &home,
+    );
+    assert!(!missing_style.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing_style.stderr)
+            .contains("--citeproc and --csl FILE must be used together")
+    );
+    let bibliography_without_citeproc = run_with_stdin(
+        &["-f", "markdown", "-t", "plain", "--bibliography=refs.json"],
+        b"text\n",
+        &home,
+    );
+    assert!(!bibliography_without_citeproc.status.success());
+    assert!(
+        String::from_utf8_lossy(&bibliography_without_citeproc.stderr)
+            .contains("--bibliography requires --citeproc and --csl FILE")
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn citeproc_loads_a_bounded_local_csl_json_bibliography() {
+    let home = temp_path("citeproc-bibliography-home");
+    let directory = temp_path("citeproc-bibliography");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&directory).unwrap();
+    let input = directory.join("input.md");
+    let bibliography = directory.join("refs.json");
+    fs::write(&input, "Cite [@alpha].\n").unwrap();
+    fs::write(
+        &bibliography,
+        r#"[{"id":"alpha","type":"article-journal","author":[{"family":"Doe","given":"Jane"}],"issued":{"date-parts":[[2020]]},"title":"Alpha study"}]"#,
+    )
+    .unwrap();
+    let bibliography_arg = format!("--bibliography={}", bibliography.display());
+    let style_arg = format!("--csl={CITEPROC_AUTHOR_DATE_STYLE}");
+    let output = isolated_command(&home)
+        .args([
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &bibliography_arg,
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Doe"));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("warning:"));
+
+    let outside = temp_path("citeproc-bibliography-outside.json");
+    fs::write(&outside, b"[]").unwrap();
+    let outside_arg = format!("--bibliography={}", outside.display());
+    let denied = isolated_command(&home)
+        .args([
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &outside_arg,
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!denied.status.success());
+    assert!(String::from_utf8_lossy(&denied.stderr).contains("bibliography"));
+    assert!(denied.stdout.is_empty());
+    fs::remove_file(outside).unwrap();
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
@@ -187,9 +316,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--extract-media=/tmp",
         "--embed-resources",
         "--self-contained",
-        "--citeproc",
-        "--bibliography=refs.bib",
-        "--csl=style.csl",
         "--mathml",
         "--webtex=url",
         "--katex=url",
