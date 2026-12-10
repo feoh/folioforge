@@ -327,6 +327,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "docbook",
+                &[],
+                &[],
+                Some(Box::new(crate::docbook::DocBookReader)),
+                None,
+            )
+            .expect("built-in DocBook reader name is unique");
+        registry
+            .register(
                 "bibtex",
                 &[],
                 &[],

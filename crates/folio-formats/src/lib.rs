@@ -16,6 +16,7 @@ pub mod creole;
 pub mod csl;
 pub mod delim;
 pub mod djot;
+pub mod docbook;
 pub mod dokuwiki;
 pub mod haddock;
 pub mod html;
