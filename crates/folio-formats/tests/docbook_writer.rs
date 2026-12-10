@@ -350,7 +350,7 @@ fn table_cells_render_supported_inline_formatting_and_linebreaks() {
 
     for version in [DocBookVersion::V4, DocBookVersion::V5] {
         let xml = render(version, &document, false);
-        assert!(xml.contains("<emphasis role=\"strong\">bold\ncontinued</emphasis>"));
+        assert!(xml.contains("<emphasis role=\"strong\">bold\n          continued</emphasis>"));
     }
 }
 

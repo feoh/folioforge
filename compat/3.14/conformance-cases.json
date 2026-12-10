@@ -154,6 +154,32 @@
       "expected_warnings": []
     },
     {
+      "id": "docbook4-writer-rich-inline-table-cell-linebreak",
+      "reader": "json",
+      "writer": "docbook4",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/rich-inline-table-cell-linebreak.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/rich-inline-table-cell-linebreak.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["docbook4-writer", "cals-table", "table-cell-strong", "table-cell-linebreak"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "docbook5-writer-rich-inline-table-cell-linebreak",
+      "reader": "json",
+      "writer": "docbook5",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/rich-inline-table-cell-linebreak.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/rich-inline-table-cell-linebreak.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["docbook5-writer", "cals-table", "table-cell-strong", "table-cell-linebreak"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",

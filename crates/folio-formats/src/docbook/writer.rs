@@ -480,7 +480,14 @@ fn table_row(
             if let Block::Plain(items) | Block::Para(items) = block {
                 indent(out, depth + 2);
                 let has_line_break = items.iter().any(inline_has_line_break);
-                inlines_mode(items, version, out, has_line_break);
+                let mut contents = String::new();
+                inlines_mode(items, version, &mut contents, has_line_break);
+                if has_line_break {
+                    let continuation_indent = format!("\n{}", "  ".repeat(depth + 2));
+                    out.push_str(&contents.replace('\n', &continuation_indent));
+                } else {
+                    out.push_str(&contents);
+                }
                 out.push('\n');
             } else {
                 let mut cell_levels = Vec::new();
