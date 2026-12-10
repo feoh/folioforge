@@ -402,18 +402,25 @@ mod tests {
         assert!(doc.metadata.contains_key("title"));
     }
     #[test]
-    fn empty_input_and_body_root_match_pandoc_314() {
+    fn empty_input_and_body_root_match_pandoc_314_snapshots() {
         let empty = read("").unwrap();
-        assert!(empty.blocks.is_empty());
-        assert!(
-            matches!(empty.metadata.get("title"), Some(MetaValue::Inlines(xs)) if xs.is_empty())
-        );
+        let empty_actual: serde_json::Value =
+            serde_json::from_slice(&crate::json::encode(&empty).unwrap()).unwrap();
+        let empty_expected: serde_json::Value = serde_json::from_str(include_str!(
+            "../tests/compat/opml/reader/empty.expected.json"
+        ))
+        .unwrap();
+        assert_eq!(empty_actual, empty_expected);
         assert!(read(" <!-- empty --> ").unwrap().blocks.is_empty());
 
         let body = read(r#"<body><outline text="x"/></body>"#).unwrap();
-        assert!(
-            matches!(&body.blocks[..], [Block::Header(1, _, xs)] if xs == &[Inline::Str("x".into())])
-        );
+        let body_actual: serde_json::Value =
+            serde_json::from_slice(&crate::json::encode(&body).unwrap()).unwrap();
+        let body_expected: serde_json::Value = serde_json::from_str(include_str!(
+            "../tests/compat/opml/reader/body-root.expected.json"
+        ))
+        .unwrap();
+        assert_eq!(body_actual, body_expected);
     }
 
     #[test]
