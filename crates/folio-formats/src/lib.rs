@@ -37,6 +37,7 @@ pub mod muse;
 pub mod native;
 pub mod opml;
 pub mod org;
+pub mod package;
 pub mod passes;
 pub mod pdf;
 pub mod plain;
