@@ -43,8 +43,7 @@ impl<R: Read + Seek> OfficePackage<R> {
             if name == "[Content_Types].xml" || name.ends_with(".rels") {
                 continue;
             }
-            let key = format!("/{name}");
-            let media_type = declarations.overrides.get(&key).or_else(|| {
+            let media_type = declarations.overrides.get(name).or_else(|| {
                 name.rsplit_once('.')
                     .and_then(|(_, ext)| declarations.defaults.get(ext))
             });
@@ -230,7 +229,17 @@ fn parse_relationships(
                         b"Id" => id = Some(v),
                         b"Type" => kind = Some(v),
                         b"Target" => target = Some(v),
-                        b"TargetMode" => external = v == "External",
+                        b"TargetMode" => {
+                            external = match v.as_str() {
+                                "Internal" => false,
+                                "External" => true,
+                                _ => {
+                                    return Err(PackageError::Xml(format!(
+                                        "invalid relationship TargetMode: {v}"
+                                    )));
+                                }
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -314,30 +323,36 @@ pub fn style_inheritance(xml: &[u8]) -> Result<BTreeMap<String, String>, Package
                 if ns.as_ref() == WORD_NS.as_bytes() =>
             {
                 if e.local_name().as_ref() == b"style" {
-                    current = e
-                        .attributes()
-                        .with_checks(true)
-                        .filter_map(Result::ok)
-                        .find(|a| a.key.local_name().as_ref() == b"styleId")
-                        .and_then(|a| {
-                            a.decode_and_unescape_value(reader.decoder())
-                                .ok()
-                                .map(|v| v.into_owned())
-                        });
+                    current = None;
+                    for attribute in e.attributes().with_checks(true) {
+                        let attribute =
+                            attribute.map_err(|error| PackageError::Xml(error.to_string()))?;
+                        if attribute.key.local_name().as_ref() == b"styleId" {
+                            current = Some(
+                                attribute
+                                    .decode_and_unescape_value(reader.decoder())
+                                    .map_err(|error| PackageError::Xml(error.to_string()))?
+                                    .into_owned(),
+                            );
+                        }
+                    }
                 }
                 if e.local_name().as_ref() == b"basedOn" {
                     if let Some(style) = current.clone() {
-                        if let Some(parent) = e
-                            .attributes()
-                            .with_checks(true)
-                            .filter_map(Result::ok)
-                            .find(|a| a.key.local_name().as_ref() == b"val")
-                            .and_then(|a| {
-                                a.decode_and_unescape_value(reader.decoder())
-                                    .ok()
-                                    .map(|v| v.into_owned())
-                            })
-                        {
+                        let mut parent = None;
+                        for attribute in e.attributes().with_checks(true) {
+                            let attribute =
+                                attribute.map_err(|error| PackageError::Xml(error.to_string()))?;
+                            if attribute.key.local_name().as_ref() == b"val" {
+                                parent = Some(
+                                    attribute
+                                        .decode_and_unescape_value(reader.decoder())
+                                        .map_err(|error| PackageError::Xml(error.to_string()))?
+                                        .into_owned(),
+                                );
+                            }
+                        }
+                        if let Some(parent) = parent {
                             map.insert(style, parent);
                         }
                     }
@@ -406,26 +421,132 @@ mod tests {
         parts.insert("styles.xml".into(), b"user styles".to_vec());
     }
     #[test]
-    fn writer_overlay_preserves_reference_members_and_allocates_ids() {
-        let base = write_deterministic(&BTreeMap::from([
-            ("theme/theme1.xml".into(), b"theme".to_vec()),
-            ("word/styles.xml".into(), b"user styles".to_vec()),
-            ("doc.xml".into(), b"old".to_vec()),
+    fn writer_overlay_preserves_valid_opc_graph_and_reference_parts() {
+        let reference = write_deterministic(&BTreeMap::from([
+            (
+                "[Content_Types].xml".into(),
+                br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/custom/book.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/custom/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/custom/theme.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>"#.to_vec(),
+            ),
+            (
+                "_rels/.rels".into(),
+                br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="custom/book.xml"/></Relationships>"#.to_vec(),
+            ),
+            ("custom/book.xml".into(), b"old document".to_vec()),
+            (
+                "custom/styles.xml".into(),
+                br#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="UserBase"/><w:style w:styleId="UserBody"><w:basedOn w:val="UserBase"/></w:style></w:styles>"#.to_vec(),
+            ),
+            ("custom/theme.xml".into(), b"user theme".to_vec()),
+            ("media/a.png".into(), vec![1, 2, 3]),
+            ("media/b.png".into(), vec![1, 2, 3]),
+            (
+                "custom2/other.xml".into(),
+                b"another source".to_vec(),
+            ),
+            (
+                "custom2/_rels/other.xml.rels".into(),
+                br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="image" Target="../media/a.png"/></Relationships>"#.to_vec(),
+            ),
         ]))
         .unwrap();
         let out = overlay_parts(
-            Cursor::new(base),
-            BTreeMap::from([("doc.xml".into(), b"new".to_vec())]),
+            Cursor::new(reference),
+            BTreeMap::from([
+                ("custom/book.xml".into(), b"authored document".to_vec()),
+                (
+                    "custom/_rels/book.xml.rels".into(),
+                    br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="image" Target="../media/a.png"/><Relationship Id="rId2" Type="styles" Target="styles.xml"/><Relationship Id="rId3" Type="theme" Target="theme.xml"/><Relationship Id="rId4" Type="hyperlink" Target="https://example.test/" TargetMode="External"/></Relationships>"#.to_vec(),
+                ),
+                (
+                    "[Content_Types].xml".into(),
+                    br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/custom/book.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/custom/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/custom/theme.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>"#.to_vec(),
+                ),
+            ]),
             PackageLimits::default(),
         )
         .unwrap();
-        let mut p = Package::open(Cursor::new(out), PackageLimits::default()).unwrap();
-        assert_eq!(p.read("theme/theme1.xml").unwrap(), b"theme");
-        assert_eq!(p.read("word/styles.xml").unwrap(), b"user styles");
-        assert_eq!(p.read("doc.xml").unwrap(), b"new");
+        let mut package = OfficePackage::open(Cursor::new(out), PackageLimits::default()).unwrap();
+        assert_eq!(package.office_document().unwrap(), "custom/book.xml");
+        assert_eq!(
+            package.content_type("custom/book.xml"),
+            Some(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+            )
+        );
+        assert_eq!(
+            package.content_type("custom/styles.xml"),
+            Some("application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml")
+        );
+        assert_eq!(
+            package.content_type("custom/theme.xml"),
+            Some("application/vnd.openxmlformats-officedocument.theme+xml")
+        );
+        assert_eq!(package.content_type("media/a.png"), Some("image/png"));
+        assert_eq!(
+            package.read_part("custom/book.xml").unwrap(),
+            b"authored document"
+        );
+        let style_bytes = package.read_part("custom/styles.xml").unwrap();
+        let inherited = style_inheritance(&style_bytes).unwrap();
+        assert_eq!(
+            inherited.get("UserBody").map(String::as_str),
+            Some("UserBase")
+        );
+        assert_eq!(
+            package.read_part("custom/theme.xml").unwrap(),
+            b"user theme"
+        );
+        assert_eq!(
+            package.read_part("media/a.png").unwrap(),
+            package.read_part("media/b.png").unwrap()
+        );
+        assert_eq!(
+            package.relationships("custom2/other.xml").unwrap()["rId1"].target,
+            RelationshipTarget::Internal("media/a.png".into())
+        );
+        let relationships = package.relationships("custom/book.xml").unwrap();
+        for relationship in relationships.values() {
+            if let RelationshipTarget::Internal(target) = &relationship.target {
+                assert!(package.part_names().any(|name| name == target));
+            }
+        }
         assert_eq!(
             allocate_relationship_id(&BTreeSet::from(["rId1".into(), "rId3".into()])),
             "rId4"
+        );
+    }
+    #[test]
+    fn style_inheritance_propagates_malformed_style_id_and_based_on_values() {
+        let malformed_id = br#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="&#xD800;"/></w:styles>"#;
+        let malformed_parent = br#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="Mine"><w:basedOn w:val="&#xD800;"/></w:style></w:styles>"#;
+        assert!(matches!(
+            style_inheritance(malformed_id),
+            Err(PackageError::Xml(_))
+        ));
+        assert!(matches!(
+            style_inheritance(malformed_parent),
+            Err(PackageError::Xml(_))
+        ));
+    }
+    #[test]
+    fn invalid_relationship_target_mode_is_rejected() {
+        let mut parts = BTreeMap::from([
+            ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#.to_vec()),
+            ("_rels/.rels".into(), br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="part.xml" TargetMode="Sideways"/></Relationships>"#.to_vec()),
+            ("part.xml".into(), b"part".to_vec()),
+        ]);
+        let invalid = write_deterministic(&parts).unwrap();
+        assert!(matches!(
+            OfficePackage::open(Cursor::new(invalid), PackageLimits::default()),
+            Err(PackageError::Xml(_))
+        ));
+        parts.insert("_rels/.rels".into(), br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="part.xml" TargetMode="Internal"/></Relationships>"#.to_vec());
+        assert!(
+            OfficePackage::open(
+                Cursor::new(write_deterministic(&parts).unwrap()),
+                PackageLimits::default()
+            )
+            .is_ok()
         );
     }
     #[test]
