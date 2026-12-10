@@ -39,9 +39,9 @@ type ParsedRow = (usize, Vec<(usize, Vec<Block>)>);
 struct CellData {
     reference: String,
     kind: String,
+    style: usize,
     value: String,
     inline: String,
-    formula_cached: bool,
 }
 
 fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, String> {
@@ -58,6 +58,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         .to_owned();
     let workbook_xml = package.read_part(&workbook).map_err(|e| e.to_string())?;
     let mut sheets = Vec::new();
+    let mut date_1904 = false;
     let mut in_sheets = false;
     let mut xml = XmlReader::from_reader(workbook_xml.as_slice());
     let mut buf = Vec::new();
@@ -66,6 +67,17 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         match xml.read_event_into(&mut buf) {
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
                 let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+                if name == "workbookPr" {
+                    for a in e.attributes().with_checks(true) {
+                        let a = a.map_err(|e| e.to_string())?;
+                        if a.key.local_name().as_ref() == b"date1904" {
+                            let value = a
+                                .decode_and_unescape_value(xml.decoder())
+                                .map_err(|e| e.to_string())?;
+                            date_1904 = matches!(value.as_ref(), "1" | "true");
+                        }
+                    }
+                }
                 if name == "sheets" {
                     in_sheets = true;
                 }
@@ -82,7 +94,17 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
                         }
                     }
                     if let Some(rel) = rel {
-                        sheets.push(rel);
+                        let mut sheet_name = String::new();
+                        for a in e.attributes().with_checks(true) {
+                            let a = a.map_err(|e| e.to_string())?;
+                            if a.key.local_name().as_ref() == b"name" {
+                                sheet_name = a
+                                    .decode_and_unescape_value(xml.decoder())
+                                    .map_err(|e| e.to_string())?
+                                    .into_owned();
+                            }
+                        }
+                        sheets.push((rel, sheet_name));
                     }
                 }
             }
@@ -108,8 +130,20 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
     } else {
         Vec::new()
     };
+    let styles = relations
+        .values()
+        .find(|r| r.relationship_type.ends_with("/styles"))
+        .and_then(|r| match &r.target {
+            RelationshipTarget::Internal(p) => Some(p.clone()),
+            _ => None,
+        })
+        .map(|part| package.read_part(&part).map_err(|e| e.to_string()))
+        .transpose()?
+        .map(|bytes| parse_styles(&bytes))
+        .transpose()?
+        .unwrap_or_default();
     let mut blocks = Vec::new();
-    for rel_id in sheets {
+    for (sheet_index, (rel_id, sheet_name)) in sheets.into_iter().enumerate() {
         let rel = relations
             .get(&rel_id)
             .ok_or_else(|| format!("worksheet relationship missing: {rel_id}"))?;
@@ -123,8 +157,17 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
             }
         };
         let bytes = package.read_part(&part).map_err(|e| e.to_string())?;
-        let rows = parse_sheet(&bytes, &shared, max_nodes)?;
+        let rows = parse_sheet(&bytes, &shared, &styles, date_1904, max_nodes)?;
         if !rows.is_empty() {
+            blocks.push(Block::Header(
+                2,
+                Attr {
+                    identifier: format!("sheet-{}", sheet_index + 1),
+                    classes: Vec::new(),
+                    key_values: Vec::new(),
+                },
+                vec![Inline::Str(sheet_name)],
+            ));
             let width = rows.iter().map(|r| r.len()).max().unwrap_or(0);
             let rows: Vec<Row> = rows
                 .into_iter()
@@ -136,11 +179,16 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
                             alignment: Alignment::Default,
                             row_span: 1,
                             column_span: 1,
-                            blocks: cells.get(i).cloned().unwrap_or_default(),
+                            blocks: match cells.get(i) {
+                                Some(blocks) if !blocks.is_empty() => blocks.clone(),
+                                _ => vec![Block::Plain(Vec::new())],
+                            },
                         })
                         .collect(),
                 })
                 .collect();
+            let mut rows = rows;
+            let head_row = rows.remove(0);
             let columns = vec![
                 ColumnSpec {
                     alignment: Alignment::Default,
@@ -157,7 +205,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
                 columns,
                 head: TableHead {
                     attr: Attr::empty(),
-                    rows: Vec::new(),
+                    rows: vec![head_row],
                 },
                 bodies: vec![TableBody {
                     attr: Attr::empty(),
@@ -177,6 +225,136 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         blocks,
         ..Document::empty()
     })
+}
+
+fn parse_styles(bytes: &[u8]) -> Result<Vec<bool>, String> {
+    let mut custom = std::collections::HashMap::new();
+    let mut style_formats = Vec::new();
+    let mut in_cell_xfs = false;
+    let mut xml = XmlReader::from_reader(bytes);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match xml.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => match e.local_name().as_ref() {
+                b"numFmt" => {
+                    let mut id = None;
+                    let mut code = None;
+                    for a in e.attributes().with_checks(true) {
+                        let a = a.map_err(|e| e.to_string())?;
+                        match a.key.local_name().as_ref() {
+                            b"numFmtId" => {
+                                id = Some(
+                                    a.decode_and_unescape_value(xml.decoder())
+                                        .map_err(|e| e.to_string())?
+                                        .parse::<u32>()
+                                        .map_err(|e| e.to_string())?,
+                                )
+                            }
+                            b"formatCode" => {
+                                code = Some(
+                                    a.decode_and_unescape_value(xml.decoder())
+                                        .map_err(|e| e.to_string())?
+                                        .into_owned(),
+                                )
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let (Some(id), Some(code)) = (id, code) {
+                        custom.insert(id, is_date_format(&code));
+                    }
+                }
+                b"cellXfs" => in_cell_xfs = true,
+                b"xf" if in_cell_xfs => {
+                    let mut id = 0;
+                    for a in e.attributes().with_checks(true) {
+                        let a = a.map_err(|e| e.to_string())?;
+                        if a.key.local_name().as_ref() == b"numFmtId" {
+                            id = a
+                                .decode_and_unescape_value(xml.decoder())
+                                .map_err(|e| e.to_string())?
+                                .parse::<u32>()
+                                .map_err(|e| e.to_string())?;
+                        }
+                    }
+                    style_formats.push(
+                        custom
+                            .get(&id)
+                            .copied()
+                            .unwrap_or_else(|| builtin_date_format(id)),
+                    );
+                }
+                _ => {}
+            },
+            Ok(Event::End(e)) if e.local_name().as_ref() == b"cellXfs" => in_cell_xfs = false,
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(style_formats)
+}
+
+fn builtin_date_format(id: u32) -> bool {
+    matches!(id, 14..=22 | 27..=36 | 45..=47 | 50..=58)
+}
+
+fn is_date_format(format: &str) -> bool {
+    let mut clean = String::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    for ch in format.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            quoted = !quoted;
+            continue;
+        }
+        if !quoted {
+            clean.push(ch.to_ascii_lowercase());
+        }
+    }
+    clean.contains('y')
+        || clean.contains('d')
+        || clean.contains('h')
+        || clean.contains('s')
+        || clean.contains("am/pm")
+}
+
+fn excel_date(value: &str, date_1904: bool) -> Result<String, String> {
+    let serial = value
+        .parse::<f64>()
+        .map_err(|_| "invalid Excel date value")?;
+    if !serial.is_finite() || !(0.0..=2_958_465.0).contains(&serial) {
+        return Err("Excel date value is outside supported range".into());
+    }
+    let days = serial.floor() as i64;
+    if !date_1904 && (days == 0 || days == 60) {
+        return Ok(value.to_owned());
+    }
+    let adjusted = if !date_1904 && days >= 60 {
+        days - 1
+    } else {
+        days
+    };
+    let z = adjusted + if date_1904 { 695_361 } else { 693_900 };
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    year += if month <= 2 { 1 } else { 0 };
+    Ok(format!("{year:04}-{month:02}-{day:02}"))
 }
 
 fn parse_shared(bytes: &[u8]) -> Result<Vec<String>, String> {
@@ -208,6 +386,8 @@ fn parse_shared(bytes: &[u8]) -> Result<Vec<String>, String> {
 fn parse_sheet(
     bytes: &[u8],
     shared: &[String],
+    styles: &[bool],
+    date_1904: bool,
     max_nodes: usize,
 ) -> Result<Vec<Vec<Vec<Block>>>, String> {
     let mut rows = Vec::new();
@@ -277,6 +457,13 @@ fn parse_sheet(
                                         .map_err(|e| e.to_string())?
                                         .into_owned()
                                 }
+                                b"s" => {
+                                    c.style = a
+                                        .decode_and_unescape_value(xml.decoder())
+                                        .map_err(|e| e.to_string())?
+                                        .parse::<usize>()
+                                        .map_err(|e| e.to_string())?;
+                                }
                                 _ => {}
                             }
                         }
@@ -288,12 +475,7 @@ fn parse_sheet(
                             capture = "t"
                         }
                     }
-                    b"f" => {
-                        if let Some(c) = cell.as_mut() {
-                            c.formula_cached = true
-                        }
-                        capture = "f"
-                    }
+                    b"f" => capture = "f",
                     _ => {}
                 }
             }
@@ -334,6 +516,9 @@ fn parse_sheet(
                                 } else {
                                     "FALSE".into()
                                 }
+                            }
+                            _ if styles.get(c.style).copied().unwrap_or(false) => {
+                                excel_date(&c.value, date_1904)?
                             }
                             _ => c.value,
                         };
@@ -411,6 +596,20 @@ fn cell_index(reference: &str) -> Option<(usize, usize)> {
 mod tests {
     use super::*;
     #[test]
+    fn styles_identify_dates_without_reformatting_numeric_values() {
+        let xml = br#"<styleSheet><numFmts><numFmt numFmtId="164" formatCode="0.00%"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="2"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>"#;
+        let styles = parse_styles(xml).unwrap();
+        assert_eq!(styles, [false, false, true, false, true]);
+        assert_eq!(excel_date("45292", false).unwrap(), "2024-01-01");
+        assert_eq!(excel_date("1", false).unwrap(), "1900-01-01");
+        assert_eq!(excel_date("0", false).unwrap(), "0");
+        assert_eq!(excel_date("60", false).unwrap(), "60");
+        assert_eq!(excel_date("0", true).unwrap(), "1904-01-01");
+        assert_eq!(excel_date("60", true).unwrap(), "1904-03-01");
+        assert!(excel_date("not-a-number", false).is_err());
+    }
+
+    #[test]
     fn cell_reference_columns_are_sparse_and_case_insensitive() {
         assert_eq!(cell_index("A1").map(|(column, _)| column), Some(0));
         assert_eq!(cell_index("z99").map(|(column, _)| column), Some(25));
@@ -434,18 +633,30 @@ mod tests {
     #[test]
     fn sparse_cell_row_reference_preserves_empty_rows() {
         let xml = b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>top</v></c></row><row r=\"4\"><c r=\"C4\"><v>bottom</v></c></row></sheetData></worksheet>";
-        let rows = parse_sheet(xml, &[], 12).unwrap();
+        let rows = parse_sheet(xml, &[], &[], false, 12).unwrap();
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0].len(), 1);
         assert!(rows[1].is_empty());
         assert!(rows[2].is_empty());
         assert_eq!(rows[3].len(), 3);
-        assert!(parse_sheet(xml, &[], 11).is_err());
+        assert!(parse_sheet(xml, &[], &[], false, 11).is_err());
     }
+    #[test]
+    fn independently_authored_merged_fixture_is_rejected() {
+        let error = read(
+            include_bytes!("../tests/compat/xlsx/reader/merged.xlsx"),
+            1_000_000,
+            32 * 1024 * 1024,
+        )
+        .unwrap_err();
+        assert!(error.contains("merged worksheet cells are not supported"));
+        assert!(error.contains("A1:B2"));
+    }
+
     #[test]
     fn merged_cells_are_rejected_instead_of_silently_flattened() {
         let xml = b"<worksheet><mergeCells count=\"1\"><mergeCell ref=\"A1:B2\"/></mergeCells></worksheet>";
-        let error = parse_sheet(xml, &[], 1_000_000).unwrap_err();
+        let error = parse_sheet(xml, &[], &[], false, 1_000_000).unwrap_err();
         assert!(error.contains("merged worksheet cells are not supported"));
         assert!(error.contains("A1:B2"));
     }
@@ -456,14 +667,21 @@ mod tests {
             b"<worksheet><sheetData></worksheet>".as_slice(),
             b"<worksheet><sheetData><row".as_slice(),
         ] {
-            assert!(parse_sheet(xml, &[], 1_000_000).is_err());
+            assert!(parse_sheet(xml, &[], &[], false, 1_000_000).is_err());
         }
     }
 
     #[test]
     fn empty_worksheet_has_no_rows() {
         assert_eq!(
-            parse_sheet(b"<worksheet><sheetData/></worksheet>", &[], 1_000_000).unwrap(),
+            parse_sheet(
+                b"<worksheet><sheetData/></worksheet>",
+                &[],
+                &[],
+                false,
+                1_000_000
+            )
+            .unwrap(),
             Vec::<Vec<Vec<Block>>>::new()
         );
     }
@@ -474,11 +692,11 @@ mod tests {
                 "<worksheet><sheetData><row><c r=\"{reference}\"><v>1</v></c></row></sheetData></worksheet>"
             );
             assert!(
-                parse_sheet(xml.as_bytes(), &[], 1_000_000).is_err(),
+                parse_sheet(xml.as_bytes(), &[], &[], false, 1_000_000).is_err(),
                 "{reference}"
             );
         }
         let xml = b"<worksheet><sheetData><row><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row></sheetData></worksheet>";
-        assert!(parse_sheet(xml, &[], 1).is_err());
+        assert!(parse_sheet(xml, &[], &[], false, 1).is_err());
     }
 }

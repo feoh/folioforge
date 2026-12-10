@@ -7316,6 +7316,18 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "xlsx-reader-styles-dates-and-cached-values",
+      "reader": "xlsx",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/xlsx/reader/ordinary.xlsx",
+      "json_document": "crates/folio-formats/tests/compat/xlsx/reader/ordinary.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["xlsx-reader", "cell-styles", "date-format", "shared-and-inline-strings", "sparse-cells", "cached-formula-value"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }
