@@ -1,0 +1,5 @@
+Same author and year (Doe 2020a; Doe 2020b).
+
+Doe (2020a). Alpha study
+
+Doe (2020b). Beta study
