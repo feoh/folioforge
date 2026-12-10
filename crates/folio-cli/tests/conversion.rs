@@ -73,6 +73,40 @@ fn temp_path(label: &str) -> PathBuf {
 }
 
 #[test]
+fn native_cli_probe_with_empty_home_and_renderer_path_writes_no_files() {
+    let root = temp_path("isolated-native-probe");
+    fs::create_dir_all(&root).unwrap();
+    let output = isolated_command(&root)
+        .current_dir(&root)
+        .args(["-f", "markdown", "-t", "html"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut child = output;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"[remote](https://example.invalid/document)\n")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("https://example.invalid/document"));
+    let entries: Vec<_> = fs::read_dir(&root).unwrap().collect();
+    assert!(
+        entries.is_empty(),
+        "native CLI wrote unexpected files: {entries:?}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn stdin_and_stdout_default_to_markdown_and_html() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

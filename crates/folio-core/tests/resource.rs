@@ -263,6 +263,45 @@ fn package_media_uses_the_same_store_and_quotas() {
 }
 
 #[test]
+fn data_and_package_resources_obey_per_resource_total_and_count_quotas() {
+    let tree = TempTree::new();
+
+    let mut per_resource = quotas();
+    per_resource.max_resource_bytes = 3;
+    let mut ctx = context(tree.path(), per_resource);
+    assert_eq!(
+        ctx.resolve("data:application/octet-stream,1234")
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
+
+    let mut total = quotas();
+    total.max_total_bytes = 5;
+    let mut ctx = context(tree.path(), total);
+    ctx.register_internal("package/first.bin".into(), None, b"1234".to_vec())
+        .unwrap();
+    assert_eq!(
+        ctx.register_internal("package/second.bin".into(), None, b"56".to_vec())
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
+
+    let mut count = quotas();
+    count.max_resources = 1;
+    let mut ctx = context(tree.path(), count);
+    ctx.register_internal("package/first.bin".into(), None, b"one".to_vec())
+        .unwrap();
+    assert_eq!(
+        ctx.register_internal("package/second.bin".into(), None, b"two".to_vec())
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
+}
+
+#[test]
 fn malformed_data_and_unsafe_media_names_fail_closed() {
     let tree = TempTree::new();
     let mut ctx = context(tree.path(), quotas());

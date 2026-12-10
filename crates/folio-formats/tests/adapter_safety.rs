@@ -53,7 +53,16 @@ impl Drop for Scratch {
 fn registered_readers_handle_bounded_malformed_and_generated_inputs() {
     let registry = FormatRegistry::builtins();
     let scratch = Scratch::new();
-    let cases: [&[u8]; 7] = [
+    let mut generated_lists = Vec::new();
+    for depth in [1, 2, 4, 8, 16, 32, 64] {
+        let mut input = Vec::with_capacity(depth * 4);
+        for level in 0..depth {
+            input.extend(std::iter::repeat_n(b' ', level * 2));
+            input.extend_from_slice(b"- item\n");
+        }
+        generated_lists.push(input);
+    }
+    let mut cases: Vec<&[u8]> = vec![
         b"",
         b"\0\xff malformed",
         b"{ definitely not json",
@@ -61,12 +70,14 @@ fn registered_readers_handle_bounded_malformed_and_generated_inputs() {
         b"\\begin{document}\n\\input{/etc/passwd}\n",
         b"![oversize](data:application/octet-stream;base64,",
         b"[x](../../outside)\n\n\t\t\tdeep",
+        b"[unterminated](https://example.invalid/\n\n<not-xml>",
     ];
+    cases.extend(generated_lists.iter().map(Vec::as_slice));
     let mut outcomes = Vec::new();
     for name in registry.names(Direction::Input) {
         let reader = registry.reader(name).expect("listed reader is registered");
         let mut completed = 0;
-        for input in cases {
+        for &input in &cases {
             // Each invocation gets fresh quotas and state; adapters may accept or
             // reject arbitrary bytes, but must return rather than panic.
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
