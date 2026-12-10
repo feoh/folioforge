@@ -305,15 +305,17 @@ pub fn overlay_parts<R: Read + Seek>(
     authored: BTreeMap<String, Vec<u8>>,
     limits: PackageLimits,
 ) -> Result<Vec<u8>, PackageError> {
-    let mut package = Package::open(reference, limits)?;
+    let mut package = OfficePackage::open(reference, limits)?;
     let mut members = BTreeMap::new();
-    for name in package.names().map(str::to_owned).collect::<Vec<_>>() {
-        members.insert(name.clone(), package.read(&name)?);
+    for name in package.part_names().map(str::to_owned).collect::<Vec<_>>() {
+        members.insert(name.clone(), package.read_part(&name)?);
     }
     for (name, bytes) in authored {
         members.insert(name, bytes);
     }
-    write_deterministic(&members)
+    let output = write_deterministic(&members)?;
+    OfficePackage::open(std::io::Cursor::new(output.as_slice()), limits)?;
+    Ok(output)
 }
 
 /// Return style inheritance links (style ID -> based-on style ID) from a Word styles part.
@@ -428,6 +430,35 @@ mod tests {
         assert!(OfficePackage::open(Cursor::new(bad), PackageLimits::default()).is_err());
         parts.insert("styles.xml".into(), b"user styles".to_vec());
     }
+    #[test]
+    fn overlay_rejects_authored_part_without_content_type_declaration() {
+        let result = overlay_parts(
+            Cursor::new(tiny()),
+            BTreeMap::from([("custom/new-part.bin".into(), b"authored".to_vec())]),
+            PackageLimits::default(),
+        );
+
+        assert!(
+            matches!(result, Err(PackageError::Xml(message)) if message.contains("no content type declared for package part: custom/new-part.bin"))
+        );
+    }
+
+    #[test]
+    fn overlay_rejects_authored_relationship_to_missing_internal_target() {
+        let result = overlay_parts(
+            Cursor::new(tiny()),
+            BTreeMap::from([(
+                "custom/_rels/book.xml.rels".into(),
+                br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="image" Target="../media/missing.png"/></Relationships>"#.to_vec(),
+            )]),
+            PackageLimits::default(),
+        );
+
+        assert!(
+            matches!(result, Err(PackageError::InvalidName(message)) if message.contains("relationship target missing: media/missing.png"))
+        );
+    }
+
     #[test]
     fn writer_overlay_preserves_valid_opc_graph_and_reference_parts() {
         let reference = write_deterministic(&BTreeMap::from([
