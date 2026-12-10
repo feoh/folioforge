@@ -15,6 +15,76 @@
   },
   "cases": [
     {
+      "id": "jats-writer-empty-input",
+      "reader": "json",
+      "writer": "jats_archiving",
+      "input": "crates/folio-formats/tests/compat/jats/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/jats/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["jats-writer", "empty-document"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
+      "id": "jats-writer-minimal-paragraph",
+      "reader": "json",
+      "writer": "jats_archiving",
+      "input": "crates/folio-formats/tests/compat/jats/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/jats/writer/minimal.json",
+      "compare_as": "text",
+      "feature_ids": ["jats-writer", "minimal-document", "paragraph"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
+      "id": "jats-bits-book-document-to-jats",
+      "reader": "json",
+      "writer": "jats_archiving",
+      "input": "tests/compat/jats/reader/bits-book.expected.json",
+      "json_document": "tests/compat/jats/reader/bits-book.expected.json",
+      "compare_as": "text",
+      "feature_ids": ["jats-writer", "bits-book-document"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
+      "id": "jats-writer-archiving-profile-probe",
+      "reader": "json",
+      "writer": "jats_archiving",
+      "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["jats-writer", "authors", "abstract", "mixed-inline", "figure-xref"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
+      "id": "jats-writer-articleauthoring-profile-probe",
+      "reader": "json",
+      "writer": "jats_articleauthoring",
+      "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["jats-writer", "articleauthoring-profile"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
+      "id": "jats-writer-publishing-profile-probe",
+      "reader": "json",
+      "writer": "jats_publishing",
+      "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["jats-writer", "publishing-profile"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
+      "id": "jats-writer-archiving-alias-probe",
+      "reader": "json",
+      "writer": "jats",
+      "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+      "compare_as": "text",
+      "feature_ids": ["jats-writer", "archiving-alias"],
+      "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",
