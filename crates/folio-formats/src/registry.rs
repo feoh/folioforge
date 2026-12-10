@@ -472,7 +472,7 @@ impl FormatRegistry {
         registry
             .register(
                 "opml",
-                &["opml"],
+                &[],
                 &[],
                 Some(Box::new(crate::opml::OpmlReader)),
                 None,

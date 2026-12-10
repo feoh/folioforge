@@ -1,9 +1,12 @@
 //! OPML outline reader, following the Pandoc OPML 2.0 outline mapping.
 use crate::registry::{FormatError, FormatOptions, Reader};
-use folio_core::model::{Block, Document, Inline, MetaValue};
+use folio_core::model::{Block, Document, Inline, MetaValue, QuoteType};
 use folio_core::resource::ConversionContext;
 use quick_xml::{Reader as XmlReader, events::Event};
 use std::collections::BTreeMap;
+
+const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_DEPTH: usize = 512;
 
 pub struct OpmlReader;
 impl Reader for OpmlReader {
@@ -16,6 +19,12 @@ impl Reader for OpmlReader {
         _: &FormatOptions,
         _: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "opml",
+                format!("input exceeds the {MAX_SOURCE_BYTES} byte limit"),
+            ));
+        }
         let input = std::str::from_utf8(source)
             .map_err(|e| FormatError::new("opml", format!("input is not UTF-8: {e}")))?;
         read(input)
@@ -46,6 +55,12 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
     loop {
         match xml.read_event() {
             Ok(Event::Start(e)) => {
+                if stack.len() >= MAX_DEPTH {
+                    return Err(FormatError::new(
+                        "opml",
+                        "XML nesting exceeds the 512 element limit",
+                    ));
+                }
                 let name = String::from_utf8_lossy(e.local_name().as_ref()).to_ascii_lowercase();
                 let mut frame = Frame {
                     name,
@@ -102,10 +117,12 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
             }
             Ok(Event::Text(e)) => {
                 if let Some(f) = stack.last_mut() {
-                    f.text.push_str(
-                        &e.decode()
-                            .map_err(|e| FormatError::new("opml", e.to_string()))?,
-                    );
+                    let decoded = e
+                        .decode()
+                        .map_err(|e| FormatError::new("opml", e.to_string()))?;
+                    let unescaped = quick_xml::escape::unescape(&decoded)
+                        .map_err(|e| FormatError::new("opml", e.to_string()))?;
+                    f.text.push_str(&unescaped);
                 }
             }
             Ok(Event::CData(e)) => {
@@ -116,11 +133,15 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
                     );
                 }
             }
-            Ok(Event::End(_)) => {
+            Ok(Event::End(e)) => {
+                let name = String::from_utf8_lossy(e.local_name().as_ref()).to_ascii_lowercase();
                 let f = stack
                     .pop()
                     .ok_or_else(|| FormatError::new("opml", "unexpected closing tag"))?;
-                if ["title", "ownername", "datecreated"].contains(&f.name.as_str())
+                if f.name != name {
+                    return Err(FormatError::new("opml", "mismatched closing tag"));
+                }
+                if ["title", "ownername", "datemodified"].contains(&f.name.as_str())
                     && !f.text.trim().is_empty()
                 {
                     meta.insert(f.name, f.text.trim().to_owned());
@@ -154,7 +175,7 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
     document.metadata.insert(
         "date".into(),
         MetaValue::Inlines(
-            meta.get("datecreated")
+            meta.get("datemodified")
                 .map(|s| inlines(s))
                 .unwrap_or_default(),
         ),
@@ -173,17 +194,15 @@ fn blocks(outlines: &[Outline], depth: usize) -> Vec<Block> {
     let mut result = Vec::new();
     for outline in outlines {
         if let Some(text) = &outline.text {
-            if !text.is_empty() {
-                result.push(Block::Header(
-                    depth.min(6) as i64,
-                    folio_core::model::Attr::empty(),
-                    inlines(text),
-                ));
-            }
+            result.push(Block::Header(
+                depth.min(6) as i64,
+                folio_core::model::Attr::empty(),
+                inlines(text.trim()),
+            ));
         }
         if let Some(note) = &outline.note {
             if !note.is_empty() {
-                result.push(Block::Para(inlines(note)));
+                result.extend(note_blocks(note));
             }
         }
         result.extend(blocks(&outline.children, depth + 1));
@@ -191,14 +210,128 @@ fn blocks(outlines: &[Outline], depth: usize) -> Vec<Block> {
     result
 }
 fn inlines(s: &str) -> Vec<Inline> {
+    let smart = s.replace("...", "…").replace("---", "—").replace("--", "–");
     let mut out = Vec::new();
-    for (i, word) in s.split_whitespace().enumerate() {
-        if i > 0 {
-            out.push(Inline::Space);
+    let mut chars = smart.chars().peekable();
+    let mut word = String::new();
+    let mut previous = None;
+    while let Some(ch) = chars.next() {
+        if ch.is_whitespace() {
+            flush_word(&mut word, &mut out);
+            if !out.is_empty() && !matches!(out.last(), Some(Inline::Space)) {
+                out.push(Inline::Space);
+            }
+        } else if ch == '\"' || ch == '\'' {
+            let opening = previous.is_none_or(|p: char| !p.is_alphanumeric());
+            if opening && chars.peek().is_some_and(|c| c.is_alphanumeric()) {
+                flush_word(&mut word, &mut out);
+                let quote = if ch == '\"' {
+                    QuoteType::DoubleQuote
+                } else {
+                    QuoteType::SingleQuote
+                };
+                let mut content = String::new();
+                for next in chars.by_ref() {
+                    if next == ch {
+                        break;
+                    }
+                    content.push(next);
+                }
+                out.push(Inline::Quoted(quote, inlines(&content)));
+                previous = Some(ch);
+            } else {
+                word.push(
+                    if ch == '\''
+                        && previous.is_some_and(|p| p.is_alphanumeric())
+                        && chars.peek().is_some_and(|c| c.is_alphanumeric())
+                    {
+                        '’'
+                    } else {
+                        ch
+                    },
+                );
+                previous = Some(ch);
+            }
+        } else {
+            word.push(ch);
+            previous = Some(ch);
         }
-        out.push(Inline::Str(word.to_owned()));
+    }
+    flush_word(&mut word, &mut out);
+    while matches!(out.last(), Some(Inline::Space)) {
+        out.pop();
     }
     out
+}
+fn flush_word(word: &mut String, out: &mut Vec<Inline>) {
+    if !word.is_empty() {
+        out.push(Inline::Str(std::mem::take(word)));
+    }
+}
+
+fn note_blocks(note: &str) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    let mut inline = Vec::new();
+    let mut plain = String::new();
+    let mut rest = note;
+    while !rest.is_empty() {
+        if let Some(start) = rest.find('<') {
+            plain.push_str(&rest[..start]);
+            if !plain.is_empty() {
+                let trailing_space = plain.chars().last().is_some_and(char::is_whitespace);
+                inline.extend(inlines(&plain));
+                if trailing_space && !inline.is_empty() {
+                    inline.push(Inline::Space);
+                }
+                plain.clear();
+            }
+            if let Some(end) = rest[start..].find('>') {
+                let tag = &rest[start..start + end + 1];
+                let name = tag
+                    .trim_start_matches('<')
+                    .trim_start_matches('/')
+                    .split(|c: char| c.is_whitespace() || c == '>' || c == '/')
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if matches!(
+                    name.as_str(),
+                    "p" | "div"
+                        | "ul"
+                        | "ol"
+                        | "li"
+                        | "blockquote"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                ) {
+                    if !inline.is_empty() {
+                        blocks.push(Block::Plain(std::mem::take(&mut inline)));
+                    }
+                    blocks.push(Block::RawBlock("html".into(), tag.into()));
+                } else {
+                    inline.push(Inline::RawInline("html".into(), tag.into()));
+                }
+                rest = &rest[start + end + 1..];
+            } else {
+                plain.push_str(&rest[start..]);
+                break;
+            }
+        } else {
+            plain.push_str(rest);
+            break;
+        }
+    }
+    if !plain.is_empty() {
+        inline.extend(inlines(&plain));
+    }
+    if !inline.is_empty() {
+        blocks.push(Block::Plain(inline));
+    }
+    blocks
 }
 
 #[cfg(test)]
@@ -216,8 +349,9 @@ mod tests {
         assert!(doc.metadata.contains_key("title"));
     }
     #[test]
-    fn empty_is_empty_and_truncated_xml_fails() {
+    fn empty_and_minimal_inputs_are_empty_and_truncated_xml_fails() {
         assert!(read("").unwrap().blocks.is_empty());
+        assert!(read("<opml/>").unwrap().blocks.is_empty());
         assert!(read("<opml><body>").is_err());
     }
 }
