@@ -7280,6 +7280,18 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "opml-reader-smart-outline-html-note",
+      "reader": "opml",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/opml/reader/opml-probe.opml",
+      "json_document": "crates/folio-formats/tests/compat/opml/reader/opml-probe.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["opml-reader", "nested-outlines", "smart-punctuation", "html-note"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }

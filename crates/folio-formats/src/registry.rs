@@ -499,7 +499,7 @@ impl FormatRegistry {
         registry
             .register(
                 "opml",
-                &["opml"],
+                &[],
                 &[],
                 Some(Box::new(crate::opml::OpmlReader)),
                 None,
@@ -627,10 +627,10 @@ impl FormatRegistry {
                 "opml",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::opml::OpmlReader)),
                 Some(Box::new(crate::opml::OpmlWriter)),
             )
-            .expect("built-in OPML writer name is unique");
+            .expect("built-in OPML reader and writer names are unique");
         registry
             .register(
                 "native",
