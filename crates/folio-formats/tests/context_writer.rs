@@ -30,8 +30,13 @@ fn write(bytes: &[u8], standalone: bool) -> String {
 #[test]
 fn context_writer_renders_structures_and_drops_unknown_raw_content() {
     let output = write(include_bytes!("compat/context/writer/probe.json"), false);
+    assert!(
+        output.contains(
+            "\\startsectionlevel[title={Heading \\# 50\\letterpercent{}},reference={sec}]"
+        )
+    );
     assert!(output.contains(
-        "\\startsectionlevel[title={Heading \\# 50\\letterpercent{}},number=no,reference={sec}]"
+        "\\startsectionlevel[title={Explicit unnumbered},reference={unnum},number=no,incrementnumber=no]"
     ));
     assert!(output.contains("\\goto{reserved URL}[url(https://example.test/a&b?x=1\\#part)]"));
     assert!(output.contains("\\stopsectionlevel"));
