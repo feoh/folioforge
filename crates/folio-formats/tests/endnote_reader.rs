@@ -55,6 +55,7 @@ fn rejects_empty_minimal_and_truncated_inputs() {
     assert_eq!(refs(&minimal).len(), 1);
     assert_eq!(string(fields(&refs(&minimal)[0]), "id"), "");
     assert!(endnote::read(b"<xml><records><record>").is_err());
+    assert!(endnote::read(b"<xml><records></xml></records>").is_err());
 }
 
 #[test]

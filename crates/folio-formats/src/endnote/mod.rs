@@ -124,9 +124,17 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
                 parent.text.push_str(&value);
                 parent.content.push(Content::Text(value));
             }
-            Ok(Event::End(_)) => {
+            Ok(Event::End(event)) => {
                 if stack.len() == 1 {
                     return Err(FormatError::new(FORMAT, "unexpected closing XML tag"));
+                }
+                let closing_name =
+                    String::from_utf8_lossy(event.local_name().as_ref()).into_owned();
+                if stack.last().expect("non-root node").name != closing_name {
+                    return Err(FormatError::new(
+                        FORMAT,
+                        format!("mismatched XML closing tag: {closing_name}"),
+                    ));
                 }
                 let node = stack.pop().expect("non-root node");
                 let parent = stack.last_mut().expect("root node");
