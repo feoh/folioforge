@@ -713,6 +713,26 @@ mod tests {
     }
 
     #[test]
+    fn preserves_local_and_data_uri_image_targets_without_embedding_media() {
+        let data_uri = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+        let source = format!(
+            "<article><body><fig><graphic xlink:href='station.gif'/></fig><p><inline-graphic xlink:href='{data_uri}'/></p></body></article>"
+        );
+        let d = read(&source);
+        let Block::Figure(_, _, content) = &d.blocks[0] else {
+            panic!("expected figure")
+        };
+        assert!(
+            matches!(&content[0], Block::Para(xs) if matches!(&xs[0], Inline::Image(_, _, target) if target.url == "station.gif"))
+        );
+        assert!(
+            matches!(&d.blocks[1], Block::Para(xs) if matches!(&xs[0], Inline::Image(_, _, target) if target.url == data_uri))
+        );
+        assert!(d.media.is_empty());
+        assert!(d.media_references.is_empty());
+    }
+
+    #[test]
     fn enforces_xml_size_depth_and_node_limits_before_conversion() {
         assert!(
             JatsReader
