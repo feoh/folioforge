@@ -106,6 +106,54 @@
       "expected_warnings": []
     },
     {
+      "id": "docbook4-writer-figure-caption-shapes",
+      "reader": "json",
+      "writer": "docbook4",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/figure-caption-shapes.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/figure-caption-shapes.json",
+      "compare_as": "text",
+      "feature_ids": ["docbook4-writer", "figure-omission", "caption-linebreak", "caption-multiple-blocks"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "docbook5-writer-figure-caption-shapes",
+      "reader": "json",
+      "writer": "docbook5",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/figure-caption-shapes.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/figure-caption-shapes.json",
+      "compare_as": "xml",
+      "feature_ids": ["docbook5-writer", "figure-rendering", "caption-linebreak", "caption-multiple-blocks"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "docbook4-writer-table-code-nested-list",
+      "reader": "json",
+      "writer": "docbook4",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/table-cell-code-nested-list.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/table-cell-code-nested-list.json",
+      "compare_as": "xml",
+      "feature_ids": ["docbook4-writer", "cals-table", "table-codeblock", "table-nested-list"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "docbook5-writer-table-code-nested-list",
+      "reader": "json",
+      "writer": "docbook5",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/table-cell-code-nested-list.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/table-cell-code-nested-list.json",
+      "compare_as": "xml",
+      "feature_ids": ["docbook5-writer", "cals-table", "table-codeblock", "table-nested-list"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",

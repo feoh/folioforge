@@ -355,27 +355,30 @@ fn table_cells_render_supported_inline_formatting_and_linebreaks() {
 }
 
 #[test]
-fn figure_caption_uses_inline_content_in_both_profiles() {
+fn figure_caption_linebreak_and_multiple_blocks_follow_profile_oracles() {
     let document = Document {
         blocks: vec![Block::Figure(
             Attr::empty(),
             Caption {
                 short: None,
-                long: vec![Block::Plain(vec![
-                    Inline::Str("A ".into()),
-                    Inline::Emph(vec![Inline::Str("caption".into())]),
-                ])],
+                long: vec![
+                    Block::Plain(vec![
+                        Inline::Str("first".into()),
+                        Inline::LineBreak,
+                        Inline::Str("line".into()),
+                    ]),
+                    Block::Para(vec![Inline::Str("second".into())]),
+                ],
             },
-            vec![],
+            vec![Block::Para(vec![Inline::Str("figure body".into())])],
         )],
         ..Document::empty()
     };
 
-    for version in [DocBookVersion::V4, DocBookVersion::V5] {
-        let xml = render(version, &document, false);
-        assert!(xml.contains("<title>A <emphasis>caption</emphasis></title>"));
-        assert!(!xml.contains("<title><para>"));
-    }
+    assert_eq!(render(DocBookVersion::V4, &document, false), "\n");
+    let v5 = render(DocBookVersion::V5, &document, false);
+    assert!(v5.contains("<title>first\n  line\n  second</title>"));
+    assert!(!v5.contains("<literallayout"));
 }
 
 fn one_cell_table(blocks: Vec<Block>) -> Document {
@@ -435,7 +438,7 @@ fn table_cells_render_code_and_nested_lists_in_both_profiles() {
         assert!(xml.contains("<programlisting>\ncell code\n</programlisting>"));
         assert!(xml.contains("outer item"));
         assert!(xml.contains("nested item"));
-        assert!(xml.contains("<itemizedlist>"));
+        assert!(xml.contains("<itemizedlist spacing=\"compact\">"));
     }
 }
 

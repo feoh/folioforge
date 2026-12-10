@@ -159,27 +159,29 @@ fn block_out(
             indent(out, depth);
             out.push_str("</blockquote>\n");
         }
-        Block::BulletList(items) => {
-            out.push_str("<itemizedlist>\n");
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            let depth = base + levels.len();
+            indent(out, depth);
+            out.push_str(if matches!(block, Block::BulletList(_)) {
+                "<itemizedlist spacing=\"compact\">\n"
+            } else {
+                "<orderedlist spacing=\"compact\">\n"
+            });
             for item in items {
-                out.push_str("<listitem>");
-                for b in item {
-                    block_out(b, version, out, levels, base)?;
+                indent(out, depth + 1);
+                out.push_str("<listitem>\n");
+                for child in item {
+                    block_out(child, version, out, levels, base + 2)?;
                 }
+                indent(out, depth + 1);
                 out.push_str("</listitem>\n");
             }
-            out.push_str("</itemizedlist>\n");
-        }
-        Block::OrderedList(_, items) => {
-            out.push_str("<orderedlist>\n");
-            for item in items {
-                out.push_str("<listitem>");
-                for b in item {
-                    block_out(b, version, out, levels, base)?;
-                }
-                out.push_str("</listitem>\n");
-            }
-            out.push_str("</orderedlist>\n");
+            indent(out, depth);
+            out.push_str(if matches!(block, Block::BulletList(_)) {
+                "</itemizedlist>\n"
+            } else {
+                "</orderedlist>\n"
+            });
         }
         Block::HorizontalRule => out.push_str("<bridgehead> </bridgehead>\n"),
         Block::Table(t) => table(t, version, out, base + levels.len())?,
@@ -188,16 +190,28 @@ fn block_out(
                 block_out(b, version, out, levels, base)?;
             }
         }
+        // Pandoc 3.14's DocBook 4 writer omits Figure nodes, while DocBook 5
+        // renders figures with a title and body.
+        Block::Figure(_, _, _) if version == DocBookVersion::V4 => out.push('\n'),
         Block::Figure(_, caption, children) => {
-            out.push_str("<figure>");
-            for b in children {
-                block_out(b, version, out, levels, base)?;
-            }
+            let depth = base + levels.len();
+            indent(out, depth);
+            out.push_str("<figure>\n");
             if !caption.long.is_empty() {
+                indent(out, depth + 1);
                 out.push_str("<title>");
-                for block in &caption.long {
+                for (index, block) in caption.long.iter().enumerate() {
+                    if index > 0 {
+                        out.push('\n');
+                        indent(out, depth + 1);
+                    }
                     match block {
-                        Block::Plain(items) | Block::Para(items) => inlines(items, version, out),
+                        Block::Plain(items) | Block::Para(items) => {
+                            let mut text = String::new();
+                            inlines_mode(items, version, &mut text, true);
+                            let continuation_indent = "  ".repeat(depth + 1);
+                            out.push_str(&text.replace('\n', &format!("\n{continuation_indent}")));
+                        }
                         _ => {
                             return Err(FormatError::new(
                                 "docbook",
@@ -206,8 +220,12 @@ fn block_out(
                         }
                     }
                 }
-                out.push_str("</title>");
+                out.push_str("</title>\n");
             }
+            for child in children {
+                block_out(child, version, out, levels, base + 1)?;
+            }
+            indent(out, depth);
             out.push_str("</figure>\n");
         }
         Block::LineBlock(lines) => {
