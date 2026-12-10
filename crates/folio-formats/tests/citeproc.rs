@@ -198,6 +198,7 @@ fn suppress_author_retains_page_locator_in_author_date_style() {
 fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout_prefix() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
     document.blocks.clear();
+    document.metadata.remove("nocite");
     let citation = |id: &str, page: &str| Citation {
         id: id.into(),
         mode: CitationMode::SuppressAuthor,
@@ -227,15 +228,13 @@ fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout
     .unwrap();
     let actual = rendered_text(&document.blocks);
     assert_eq!(
-        actual.lines().next().unwrap(),
-        include_str!("fixtures/citeproc-prefix-no-suffix-single.oracle.txt")
-            .lines()
-            .next()
-            .unwrap()
+        actual,
+        include_str!("fixtures/citeproc-prefix-no-suffix-single.oracle.txt").trim_end()
     );
 
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
     document.blocks.clear();
+    document.metadata.remove("nocite");
     document.blocks.push(Block::Para(vec![
         Inline::Str("Group ".into()),
         Inline::Cite(
@@ -251,11 +250,8 @@ fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout
     .unwrap();
     let actual = rendered_text(&document.blocks);
     assert_eq!(
-        actual.lines().next().unwrap(),
-        include_str!("fixtures/citeproc-prefix-no-suffix-group.oracle.txt")
-            .lines()
-            .next()
-            .unwrap()
+        actual,
+        include_str!("fixtures/citeproc-prefix-no-suffix-group.oracle.txt").trim_end()
     );
 }
 
