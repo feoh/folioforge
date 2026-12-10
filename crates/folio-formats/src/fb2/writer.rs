@@ -113,6 +113,19 @@ impl Writer for Fb2Writer {
             }
             writer.out.push_str("</FictionBook>\n");
         }
+        if let Some(character) = writer
+            .out
+            .chars()
+            .find(|character| !is_xml10_char(*character))
+        {
+            return Err(FormatError::new(
+                "fb2",
+                format!(
+                    "output contains a character forbidden by XML 1.0: U+{:04X}",
+                    character as u32
+                ),
+            ));
+        }
         if !writer.unsupported.is_empty() {
             return Err(FormatError::new(
                 "fb2",
@@ -275,17 +288,19 @@ impl Fb2Output<'_> {
                 }
                 Block::Div(attr, inner) if attr.classes.iter().any(|x| x == "section") => {
                     if section_open {
+                        // Pandoc places this content in the current section after ordinary body text.
+                        self.blocks(inner, false);
+                    } else {
+                        self.out.push_str("<section");
+                        if !attr.identifier.is_empty() {
+                            self.out.push_str(" id=\"");
+                            attr_escape(&attr.identifier, &mut self.out);
+                            self.out.push('"');
+                        }
+                        self.out.push('>');
+                        self.blocks(inner, false);
                         self.out.push_str("</section>");
                     }
-                    self.out.push_str("<section");
-                    if !attr.identifier.is_empty() {
-                        self.out.push_str(" id=\"");
-                        attr_escape(&attr.identifier, &mut self.out);
-                        self.out.push('"');
-                    }
-                    self.out.push('>');
-                    self.blocks(inner, false);
-                    self.out.push_str("</section>");
                 }
                 Block::Div(attr, inner) if attr.classes.iter().any(|x| x == "epigraph") => {
                     self.out.push_str("<epigraph>");
@@ -440,6 +455,10 @@ fn inline_text(xs: &[Inline]) -> String {
     }
     out
 }
+fn is_xml10_char(character: char) -> bool {
+    matches!(character, '\u{9}' | '\u{A}' | '\u{D}' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
+}
+
 fn xml_text(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
@@ -687,5 +706,134 @@ mod tests {
             2,
             "cover and body image refer to the same resource"
         );
+    }
+
+    #[test]
+    fn rejects_xml_10_control_characters_without_writing_output() {
+        let mut document = Document::empty();
+        document
+            .blocks
+            .push(Block::Para(vec![Inline::Str("bad\u{1}text".into())]));
+        let mut context = test_context();
+        let mut output = BufferedOutput::default();
+        let error = Fb2Writer
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context,
+                &mut output,
+            )
+            .unwrap_err();
+        assert!(error.message.contains("forbidden by XML 1.0"));
+        assert!(error.message.contains("U+0001"));
+        assert!(output.main.is_empty());
+
+        let mut document = Document::empty();
+        document.blocks.push(Block::Header(
+            1,
+            folio_core::model::Attr {
+                identifier: "bad\u{1}id".into(),
+                classes: Vec::new(),
+                key_values: Vec::new(),
+            },
+            vec![Inline::Str("Title".into())],
+        ));
+        let mut context = test_context();
+        let mut output = BufferedOutput::default();
+        let error = Fb2Writer
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context,
+                &mut output,
+            )
+            .unwrap_err();
+        assert!(error.message.contains("U+0001"));
+        assert!(output.main.is_empty());
+    }
+
+    #[test]
+    fn section_div_after_ordinary_content_is_well_formed_and_deterministic() {
+        let mut document = Document::empty();
+        document
+            .blocks
+            .push(Block::Para(vec![Inline::Str("First paragraph".into())]));
+        document.blocks.push(Block::Div(
+            folio_core::model::Attr {
+                identifier: "chapter".into(),
+                classes: vec!["section".into()],
+                key_values: vec![],
+            },
+            vec![Block::Para(vec![Inline::Str("Second paragraph".into())])],
+        ));
+        let render = || {
+            let mut context = test_context();
+            let mut output = BufferedOutput::default();
+            Fb2Writer
+                .write(
+                    &document,
+                    &FormatOptions::default(),
+                    &mut context,
+                    &mut output,
+                )
+                .unwrap();
+            String::from_utf8(output.main).unwrap()
+        };
+        let text = render();
+        assert_eq!(text, render());
+        assert!(text.contains("<section><p>First paragraph</p><p>Second paragraph</p></section>"));
+        let mut reader = quick_xml::Reader::from_str(&text);
+        loop {
+            match reader.read_event() {
+                Ok(quick_xml::events::Event::Eof) => break,
+                Ok(_) => {}
+                Err(error) => panic!("invalid XML output: {error}"),
+            }
+        }
+    }
+
+    #[test]
+    fn local_resource_quota_prevents_embedding_oversized_images() {
+        let mut document = Document::empty();
+        document.metadata.insert(
+            "cover-image".into(),
+            MetaValue::String("cover-body.svg".into()),
+        );
+        let asset_dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/compat/fb2/writer");
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: asset_dir.clone(),
+            allowed_roots: vec![asset_dir],
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas {
+                max_resource_bytes: 1,
+                ..Default::default()
+            },
+            source: None,
+        })
+        .unwrap();
+        let mut output = BufferedOutput::default();
+        Fb2Writer
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context,
+                &mut output,
+            )
+            .unwrap();
+        let text = String::from_utf8(output.main).unwrap();
+        assert!(text.contains("<coverpage><image l:href=\"#cover-body.svg\"/></coverpage>"));
+        assert!(!text.contains("<binary"));
+    }
+
+    fn test_context() -> ConversionContext {
+        ConversionContext::new(ResourceOptions {
+            input_base: std::path::PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap()
     }
 }
