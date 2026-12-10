@@ -615,6 +615,33 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "opendocument",
+                &[],
+                &["fodt"],
+                Some(Box::new(crate::opendocument::OpenDocumentReader)),
+                Some(Box::new(crate::opendocument::OpenDocumentWriter)),
+            )
+            .expect("built-in OpenDocument adapter names are unique");
+        registry
+            .register(
+                "fodt",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::opendocument::FodtWriter)),
+            )
+            .expect("built-in FODT writer name is unique");
+        registry
+            .register(
+                "odt",
+                &[],
+                &["odt"],
+                Some(Box::new(crate::opendocument::OpenDocumentReader)),
+                Some(Box::new(crate::opendocument::OdtWriter)),
+            )
+            .expect("built-in ODT writer name is unique");
+        registry
+            .register(
                 "opml",
                 &[],
                 &[],
