@@ -72,6 +72,48 @@ fn registry_default_alias_uses_docbook5_and_docbook4_is_separate() {
 }
 
 #[test]
+fn blockquotes_and_divs_render_children_without_generic_wrappers() {
+    let document = Document {
+        blocks: vec![
+            Block::BlockQuote(vec![
+                Block::Para(vec![Inline::Str("quoted".into())]),
+                Block::CodeBlock(Attr::empty(), "quote code".into()),
+                Block::BlockQuote(vec![Block::Para(vec![Inline::Str("nested".into())])]),
+            ]),
+            Block::Div(
+                Attr::empty(),
+                vec![Block::Para(vec![Inline::Str("plain div".into())])],
+            ),
+            Block::Div(
+                Attr::empty(),
+                vec![
+                    Block::Header(1, Attr::empty(), vec![Inline::Str("Div heading".into())]),
+                    Block::Para(vec![Inline::Str("section body".into())]),
+                ],
+            ),
+        ],
+        ..Document::empty()
+    };
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, false);
+        assert!(xml.contains("<blockquote>\n"));
+        assert!(!xml.contains("<blockquote><para>"));
+        assert!(!xml.contains("<para><para>"));
+        assert!(xml.contains("<programlisting>\nquote code\n</programlisting>"));
+        let plain_div = xml.find("plain div").unwrap();
+        let heading_section = xml.find(if version == DocBookVersion::V4 {
+            "<sect"
+        } else {
+            "<section"
+        });
+        assert!(heading_section.is_some_and(|section| section > plain_div));
+        assert!(xml.contains("<title>Div heading</title>"));
+        assert!(xml.contains("section body"));
+    }
+}
+
+#[test]
 fn writes_hierarchy_ids_links_media_and_programlisting() {
     let document = Document {
         blocks: vec![

@@ -123,9 +123,12 @@ fn block_out(
             out.push_str("</programlisting>\n");
         }
         Block::BlockQuote(children) => {
-            out.push_str("<blockquote><para>");
-            blocks_inline_children(children, version, out, levels, base)?;
-            out.push_str("</para></blockquote>\n");
+            let depth = base + levels.len();
+            indent(out, depth);
+            out.push_str("<blockquote>\n");
+            blocks_inline_children(children, version, out, levels, base + 1)?;
+            indent(out, depth);
+            out.push_str("</blockquote>\n");
         }
         Block::BulletList(items) => {
             out.push_str("<itemizedlist>\n");
@@ -151,14 +154,10 @@ fn block_out(
         }
         Block::HorizontalRule => out.push_str("<bridgehead> </bridgehead>\n"),
         Block::Table(t) => table(t, version, out, base + levels.len()),
-        Block::Div(attr, children) => {
-            out.push_str("<section");
-            id_attr(&attr.identifier, version, out);
-            out.push('>');
+        Block::Div(_, children) => {
             for b in children {
                 block_out(b, version, out, levels, base)?;
             }
-            out.push_str("</section>\n");
         }
         Block::Figure(_, caption, children) => {
             out.push_str("<figure>");
