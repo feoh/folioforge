@@ -95,6 +95,44 @@ fn tei_writer_accepts_east_asian_line_break_extension_overrides() {
 }
 
 #[test]
+fn tei_writer_closes_nested_sections_with_real_newlines() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[1,["a",[],[]],[{"t":"Str","c":"A"}] ]},{"t":"Header","c":[2,["b",[],[]],[{"t":"Str","c":"B"}] ]},{"t":"Header","c":[1,["c",[],[]],[{"t":"Str","c":"C"}] ]}]}"#,
+    )
+    .unwrap();
+    let output = render(&document, false);
+    assert!(output.contains("</div>\n<div type=\"level1\""));
+    assert!(!output.contains(r"</div>\n"));
+}
+
+#[test]
+fn tei_writer_matches_pandoc_table_omissions_for_caption_spans_and_alignment() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/tei/writer/table-caption-spans.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document, false),
+        "<table><row><cell><p>span</p>\n</cell></row></table>\n"
+    );
+}
+
+#[test]
+fn tei_writer_replaces_xml_10_forbidden_controls_in_text_and_attributes() {
+    let document = folio_formats::json::decode(
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"before\u0001after"},{"t":"Link","c":[["id\u0002",[],[]],[{"t":"Str","c":"link"}],["url\u0003",""]]}]}]}"#,
+    )
+    .unwrap();
+    let output = render(&document, false);
+    assert!(output.contains("before�after"));
+    assert!(output.contains("url�"));
+    assert!(
+        !output
+            .chars()
+            .any(|c| c <= '\u{8}' || ('\u{b}'..='\u{c}').contains(&c))
+    );
+}
+
+#[test]
 fn tei_writer_is_registered_as_output_only() {
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("tei").is_ok());

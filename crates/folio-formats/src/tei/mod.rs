@@ -127,7 +127,7 @@ impl Tei {
                 Block::Header(level, attr, xs) => {
                     let level = (*level).clamp(1, 6);
                     while sections.last().is_some_and(|open| *open >= level) {
-                        self.out.push_str("</div>\\n");
+                        self.out.push_str("</div>\n");
                         sections.pop();
                     }
                     sections.push(level);
@@ -217,13 +217,6 @@ impl Tei {
                 }
                 Block::Table(table) => {
                     self.out.push_str("<table>");
-                    if !table.caption.short.as_ref().is_some_and(|x| x.is_empty()) {
-                        if let Some(caption) = &table.caption.short {
-                            self.out.push_str("<head>");
-                            self.inlines(caption);
-                            self.out.push_str("</head>");
-                        }
-                    }
                     for row in table
                         .head
                         .rows
@@ -255,7 +248,7 @@ impl Tei {
         self.out
             .push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<TEI xmlns=\"");
         self.out.push_str(NS);
-        self.out.push_str("\"");
+        self.out.push('"');
         if let Some(MetaValue::String(lang)) = document.metadata.get("lang") {
             self.out.push_str(" xml:lang=\"");
             escape_attr(lang, &mut self.out);
@@ -292,7 +285,13 @@ fn escape(s: &str, out: &mut String) {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
-            _ => out.push(c),
+            '\u{9}'
+            | '\u{a}'
+            | '\u{d}'
+            | '\u{20}'..='\u{d7ff}'
+            | '\u{e000}'..='\u{fffd}'
+            | '\u{10000}'..='\u{10ffff}' => out.push(c),
+            _ => out.push('\u{fffd}'),
         }
     }
 }
@@ -304,7 +303,13 @@ fn escape_attr(s: &str, out: &mut String) {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
-            _ => out.push(c),
+            '\u{9}'
+            | '\u{a}'
+            | '\u{d}'
+            | '\u{20}'..='\u{d7ff}'
+            | '\u{e000}'..='\u{fffd}'
+            | '\u{10000}'..='\u{10ffff}' => out.push(c),
+            _ => out.push('\u{fffd}'),
         }
     }
 }
