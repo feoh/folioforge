@@ -314,6 +314,24 @@ fn validate_opc_xml_structure(
                 }
             }
             Ok((_, Event::End(_))) => depth -= 1,
+            Ok((_, Event::Text(text))) if depth == 0 => {
+                let text = text
+                    .decode()
+                    .map_err(|error| PackageError::Xml(error.to_string()))?;
+                if !text
+                    .chars()
+                    .all(|character| matches!(character, ' ' | '\t' | '\r' | '\n'))
+                {
+                    return Err(PackageError::Xml(
+                        "text outside OPC XML root element is not accepted".into(),
+                    ));
+                }
+            }
+            Ok((_, Event::CData(_) | Event::GeneralRef(_))) if depth == 0 => {
+                return Err(PackageError::Xml(
+                    "text outside OPC XML root element is not accepted".into(),
+                ));
+            }
             Ok((_, Event::Eof)) => break,
             Ok(_) => {}
             Err(error) => return Err(PackageError::Xml(error.to_string())),
@@ -884,6 +902,36 @@ mod tests {
             "",
             8
         ).is_err());
+    }
+
+    #[test]
+    fn opc_xml_rejects_non_whitespace_text_outside_root() {
+        for xml in [
+            &b"junk<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"
+                [..],
+            &b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>junk"
+                [..],
+            &b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>&#106;"
+                [..],
+        ] {
+            assert!(parse_content_types(xml, 8).is_err());
+        }
+        for xml in [
+            &b"junk<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>"[..],
+            &b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>junk"[..],
+            &b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/><![CDATA[junk]]>"[..],
+        ] {
+            assert!(parse_relationships(xml, "", 8).is_err());
+        }
+    }
+
+    #[test]
+    fn opc_xml_allows_whitespace_comments_processing_instructions_and_declaration_around_root() {
+        let content_types = br#"<?xml version="1.0"?> <!-- before --> <?before root?> <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/> <!-- after --> <?after root?> "#;
+        assert!(parse_content_types(content_types, 8).is_ok());
+
+        let relationships = b"\t\r\n<!-- before --> <?before root?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/> \r\n\t<!-- after -->";
+        assert!(parse_relationships(relationships, "", 8).is_ok());
     }
 
     #[test]
