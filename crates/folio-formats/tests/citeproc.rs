@@ -188,3 +188,53 @@ fn citation_in_a_short_table_caption_is_replaced_in_traversal_order() {
         Some([Inline::Str(text)]) if text.contains("Doe")
     ));
 }
+
+#[test]
+fn citations_in_figure_captions_are_processed_before_figure_content() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    let citation = |id: &str| Citation {
+        id: id.into(),
+        mode: CitationMode::NormalCitation,
+        prefix: Vec::new(),
+        suffix: Vec::new(),
+        note_number: 10,
+        hash: 0,
+    };
+    document.blocks.push(Block::Figure(
+        Attr::empty(),
+        Caption {
+            short: Some(vec![Inline::Cite(
+                vec![citation("alpha")],
+                vec![Inline::Str("@alpha".into())],
+            )]),
+            long: vec![Block::Para(vec![Inline::Cite(
+                vec![citation("beta")],
+                vec![Inline::Str("@beta".into())],
+            )])],
+        },
+        vec![Block::Plain(vec![Inline::Str("figure body".into())])],
+    ));
+
+    citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-author-date.csl"),
+    )
+    .unwrap();
+    let caption = document
+        .blocks
+        .iter()
+        .find_map(|block| match block {
+            Block::Figure(_, caption, _) => Some(caption),
+            _ => None,
+        })
+        .expect("expected the figure to remain in the document");
+    assert!(matches!(
+        caption.short.as_deref(),
+        Some([Inline::Str(text)]) if text.contains("Doe")
+    ));
+    assert!(matches!(
+        caption.long.as_slice(),
+        [Block::Para(inlines)]
+            if matches!(inlines.as_slice(), [Inline::Str(text)] if text.contains("Roe"))
+    ));
+}

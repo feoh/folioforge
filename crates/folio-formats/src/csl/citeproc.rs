@@ -356,8 +356,11 @@ fn collect_groups(blocks: &[Block], groups: &mut Vec<Vec<Citation>>) -> Result<(
                     inlines(line, groups)?;
                 }
             }
-            Block::BlockQuote(b) | Block::Div(_, b) | Block::Figure(_, _, b) => {
-                collect_groups(b, groups)?
+            Block::BlockQuote(b) | Block::Div(_, b) => collect_groups(b, groups)?,
+            Block::Figure(_, caption, blocks) => {
+                inlines(caption.short.as_deref().unwrap_or_default(), groups)?;
+                collect_groups(&caption.long, groups)?;
+                collect_groups(blocks, groups)?;
             }
             Block::OrderedList(_, items) | Block::BulletList(items) => {
                 for item in items {
@@ -525,8 +528,15 @@ fn replace_citations(
                     inlines(line, position, groups, results, report)?;
                 }
             }
-            Block::BlockQuote(b) | Block::Div(_, b) | Block::Figure(_, _, b) => {
+            Block::BlockQuote(b) | Block::Div(_, b) => {
                 replace_citations(b, position, groups, results, report)?
+            }
+            Block::Figure(_, caption, blocks) => {
+                if let Some(short_caption) = &mut caption.short {
+                    inlines(short_caption, position, groups, results, report)?;
+                }
+                replace_citations(&mut caption.long, position, groups, results, report)?;
+                replace_citations(blocks, position, groups, results, report)?;
             }
             Block::OrderedList(_, items) | Block::BulletList(items) => {
                 for item in items {
