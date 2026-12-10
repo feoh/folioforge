@@ -330,11 +330,11 @@ fn table_cells_render_supported_inline_formatting_and_linebreaks() {
                     alignment: Alignment::Default,
                     row_span: 1,
                     column_span: 1,
-                    blocks: vec![Block::Plain(vec![
-                        Inline::Strong(vec![Inline::Str("bold".into())]),
+                    blocks: vec![Block::Plain(vec![Inline::Strong(vec![
+                        Inline::Str("bold".into()),
                         Inline::LineBreak,
-                        Inline::Str("next".into()),
-                    ])],
+                        Inline::Str("continued".into()),
+                    ])])],
                 }],
             }],
         }],
@@ -350,7 +350,56 @@ fn table_cells_render_supported_inline_formatting_and_linebreaks() {
 
     for version in [DocBookVersion::V4, DocBookVersion::V5] {
         let xml = render(version, &document, false);
-        assert!(xml.contains("<emphasis role=\"strong\">bold</emphasis><literallayout/>next"));
+        assert!(xml.contains("<emphasis role=\"strong\">bold\ncontinued</emphasis>"));
+    }
+}
+
+#[test]
+fn generated_standalone_docbook_is_well_formed_and_escapes_text_and_attributes() {
+    let document = Document {
+        metadata: [(
+            "title".into(),
+            folio_core::model::MetaValue::String("A & <B>".into()),
+        )]
+        .into_iter()
+        .collect(),
+        blocks: vec![
+            Block::Header(
+                1,
+                Attr {
+                    identifier: "id&<\"'".into(),
+                    classes: vec![],
+                    key_values: vec![],
+                },
+                vec![Inline::Str("Title & < >".into())],
+            ),
+            Block::Para(vec![Inline::Link(
+                Attr::empty(),
+                vec![Inline::Str("text & < >".into())],
+                Target {
+                    url: "https://example.org/?a=1&b=\"x\"".into(),
+                    title: String::new(),
+                },
+            )]),
+        ],
+        ..Document::empty()
+    };
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, true);
+        let mut reader = quick_xml::Reader::from_str(&xml);
+        loop {
+            match reader.read_event() {
+                Ok(quick_xml::events::Event::Eof) => break,
+                Ok(_) => (),
+                Err(error) => panic!("invalid DocBook XML: {error}: {xml}"),
+            }
+        }
+        assert!(xml.contains("A &amp; &lt;B&gt;"));
+        assert!(xml.contains("text &amp; &lt; &gt;"));
+        assert!(xml.contains("&amp;"));
+        assert!(xml.contains("&quot;"));
+        assert!(xml.contains("&apos;"));
     }
 }
 

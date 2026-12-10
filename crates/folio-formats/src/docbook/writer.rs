@@ -479,7 +479,8 @@ fn table_row(
             }
             if let Block::Plain(items) | Block::Para(items) = block {
                 indent(out, depth + 2);
-                inlines(items, version, out);
+                let has_line_break = items.iter().any(inline_has_line_break);
+                inlines_mode(items, version, out, has_line_break);
                 out.push('\n');
             } else {
                 let mut cell_levels = Vec::new();
