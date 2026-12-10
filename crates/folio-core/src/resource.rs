@@ -142,6 +142,10 @@ impl ConversionContext {
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
     }
+    /// Maximum size accepted for one input document or resolved resource.
+    pub fn max_input_bytes(&self) -> u64 {
+        self.quotas.max_resource_bytes
+    }
     pub fn resource_count(&self) -> usize {
         self.assets.len()
     }

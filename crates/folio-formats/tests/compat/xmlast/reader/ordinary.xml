@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Pandoc api-version="1,23,1,2">
+  <meta>
+    <entry key="title"><MetaString>Field notes</MetaString></entry>
+  </meta>
+  <blocks>
+    <Header level="1" id="observations"><Str content="Observations" /></Header>
+    <Para>Birds <Emph>sing</Emph> at dawn; see <Link href="https://example.test/field-notes" title="">the notes</Link>.</Para>
+    <BlockQuote><Para>Keep a careful record.</Para></BlockQuote>
+  </blocks>
+</Pandoc>
