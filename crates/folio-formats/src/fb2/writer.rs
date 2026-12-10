@@ -2,8 +2,8 @@
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use folio_core::model::{Block, Document, Inline, MetaValue};
-use folio_core::resource::ConversionContext;
+use folio_core::model::{Block, Document, Inline, MediaAsset, MetaValue};
+use folio_core::resource::{ConversionContext, ResolvedResource};
 
 pub struct Fb2Writer;
 
@@ -12,11 +12,26 @@ impl Writer for Fb2Writer {
         &self,
         document: &Document,
         _options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let mut resolved_media = Vec::new();
+        let mut targets = Vec::new();
+        if let Some(cover) = document.metadata.get("cover-image") {
+            targets.push(meta_text(cover));
+        }
+        collect_image_targets(&document.blocks, &mut targets);
+        for target in targets {
+            if resolved_media.iter().any(|(path, _)| path == &target) {
+                continue;
+            }
+            if let Ok(ResolvedResource::Embedded { asset, .. }) = context.resolve(&target) {
+                resolved_media.push((target, asset));
+            }
+        }
         let mut writer = Fb2Output {
             document,
+            resolved_media,
             out: String::new(),
             notes: Vec::new(),
             unsupported: Vec::new(),
@@ -64,16 +79,11 @@ impl Writer for Fb2Writer {
             }
             for reference in &document.media_references {
                 if let Some(asset) = document.media.get(&reference.digest) {
-                    writer.out.push_str("<binary id=\"");
-                    attr_escape(&reference.logical_path, &mut writer.out);
-                    if let Some(media_type) = &asset.media_type {
-                        writer.out.push_str("\" content-type=\"");
-                        attr_escape(media_type, &mut writer.out);
-                    }
-                    writer.out.push_str("\">");
-                    writer.out.push_str(&STANDARD.encode(asset.bytes.as_ref()));
-                    writer.out.push_str("</binary>");
+                    writer.binary(&reference.logical_path, asset);
                 }
+            }
+            for (logical_path, asset) in writer.resolved_media.clone() {
+                writer.binary(&logical_path, &asset);
             }
             writer.out.push_str("</FictionBook>\n");
         }
@@ -91,13 +101,84 @@ impl Writer for Fb2Writer {
     }
 }
 
+fn collect_image_targets(blocks: &[Block], targets: &mut Vec<String>) {
+    fn inlines(values: &[Inline], targets: &mut Vec<String>) {
+        for inline in values {
+            match inline {
+                Inline::Image(_, children, target) => {
+                    targets.push(target.url.clone());
+                    inlines(children, targets);
+                }
+                Inline::Emph(children)
+                | Inline::Underline(children)
+                | Inline::Strong(children)
+                | Inline::Strikeout(children)
+                | Inline::Superscript(children)
+                | Inline::Subscript(children)
+                | Inline::SmallCaps(children)
+                | Inline::Quoted(_, children)
+                | Inline::Link(_, children, _)
+                | Inline::Span(_, children)
+                | Inline::Cite(_, children) => inlines(children, targets),
+                Inline::Note(blocks) => collect_image_targets(blocks, targets),
+                _ => {}
+            }
+        }
+    }
+    for block in blocks {
+        match block {
+            Block::Plain(values) | Block::Para(values) | Block::Header(_, _, values) => {
+                inlines(values, targets)
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    inlines(line, targets);
+                }
+            }
+            Block::BlockQuote(children)
+            | Block::Div(_, children)
+            | Block::Figure(_, _, children) => collect_image_targets(children, targets),
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    collect_image_targets(item, targets);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    inlines(term, targets);
+                    for definition in definitions {
+                        collect_image_targets(definition, targets);
+                    }
+                }
+            }
+            Block::Table(_)
+            | Block::CodeBlock(_, _)
+            | Block::RawBlock(_, _)
+            | Block::HorizontalRule => {}
+        }
+    }
+}
+
 struct Fb2Output<'a> {
     document: &'a Document,
+    resolved_media: Vec<(String, MediaAsset)>,
     out: String,
     notes: Vec<(String, Vec<Block>)>,
     unsupported: Vec<&'static str>,
 }
 impl Fb2Output<'_> {
+    fn binary(&mut self, logical_path: &str, asset: &MediaAsset) {
+        self.out.push_str("<binary id=\"");
+        attr_escape(logical_path, &mut self.out);
+        if let Some(media_type) = &asset.media_type {
+            self.out.push_str("\" content-type=\"");
+            attr_escape(media_type, &mut self.out);
+        }
+        self.out.push_str("\">");
+        self.out.push_str(&STANDARD.encode(asset.bytes.as_ref()));
+        self.out.push_str("</binary>");
+    }
+
     fn metadata(&mut self, tag: &str, key: &str) {
         if let Some(value) = self.document.metadata.get(key) {
             self.out.push('<');
@@ -365,6 +446,59 @@ mod tests {
             .unwrap_err();
         assert!(error.message.contains("BulletList"));
         assert!(output.main.is_empty());
+    }
+
+    #[test]
+    fn local_cover_and_body_image_share_a_binary_with_decoded_source_bytes() {
+        let mut document = Document::empty();
+        document.metadata.insert(
+            "cover-image".into(),
+            MetaValue::String("cover-body.svg".into()),
+        );
+        document.blocks.push(Block::Para(vec![Inline::Image(
+            folio_core::model::Attr::empty(),
+            vec![Inline::Str("Shared cover and body image".into())],
+            folio_core::model::Target {
+                url: "cover-body.svg".into(),
+                title: String::new(),
+            },
+        )]));
+        let asset_dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/compat/fb2/writer");
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: asset_dir.clone(),
+            allowed_roots: vec![asset_dir],
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let mut output = BufferedOutput::default();
+        Fb2Writer
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context,
+                &mut output,
+            )
+            .unwrap();
+        let text = String::from_utf8(output.main).unwrap();
+        assert_eq!(text.matches("#cover-body.svg").count(), 2);
+        assert!(text.contains("<coverpage><image l:href=\"#cover-body.svg\"/></coverpage>"));
+        let encoded = text
+            .split_once("<binary id=\"cover-body.svg\" content-type=\"image/svg+xml\">")
+            .unwrap()
+            .1
+            .split_once("</binary>")
+            .unwrap()
+            .0;
+        let decoded = STANDARD.decode(encoded).unwrap();
+        let expected = include_bytes!("../../tests/compat/fb2/writer/cover-body.svg");
+        assert_eq!(decoded, expected);
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&decoded)),
+            "81e46ffbe7dd16602ab632572c1fad1c43c7909d61eb4970c8a13507ad8cd1bd"
+        );
     }
 
     #[test]

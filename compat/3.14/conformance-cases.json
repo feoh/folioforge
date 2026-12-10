@@ -27,6 +27,18 @@
       "expected_warnings": []
     },
     {
+      "id": "fb2-writer-cover-body-local-image",
+      "reader": "json",
+      "writer": "fb2",
+      "input": "crates/folio-formats/tests/compat/fb2/writer/cover-body-image.json",
+      "json_document": "crates/folio-formats/tests/compat/fb2/writer/cover-body-image.json",
+      "compare_as": "xml",
+      "feature_ids": ["fb2-writer", "coverpage", "body-image", "local-resource", "media-identity"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "fb2-writer-minimal-paragraph",
       "reader": "json",
       "writer": "fb2",

@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{"title":{"t":"MetaString","c":"Shared media identity"},"cover-image":{"t":"MetaString","c":"cover-body.svg"}},"blocks":[{"t":"Para","c":[{"t":"Image","c":[["",[],[]],[{"t":"Str","c":"Shared cover and body image"}], ["cover-body.svg",""]]}]}]}
