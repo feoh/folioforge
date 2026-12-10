@@ -70,6 +70,11 @@ impl<R: Read + Seek> OfficePackage<R> {
         let mut relationships = BTreeMap::new();
         for rel_name in rel_names {
             let source = relationship_source(&rel_name)?;
+            if !source.is_empty() && !package.contains(&source) {
+                return Err(PackageError::InvalidName(format!(
+                    "relationship source part missing: {source}"
+                )));
+            }
             let entries =
                 parse_relationships(&package.read(&rel_name)?, &source, limits.max_xml_depth)?;
             for relationship in entries.values() {
@@ -140,6 +145,7 @@ fn parse_content_types(
     max_xml_depth: usize,
 ) -> Result<ContentDeclarations, PackageError> {
     check_xml_depth(xml, max_xml_depth)?;
+    validate_opc_xml_structure(xml, CONTENT_TYPES_NS, b"Types", &[b"Default", b"Override"])?;
     let mut reader = NsReader::from_reader(xml);
     let mut buf = Vec::new();
     let mut out = ContentDeclarations::default();
@@ -205,23 +211,26 @@ fn parse_content_types(
 fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError> {
     let mut reader = quick_xml::Reader::from_reader(xml);
     let mut buf = Vec::new();
-    let mut depth = 0usize;
+    let mut stack: Vec<Vec<u8>> = Vec::new();
     loop {
         buf.clear();
         match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(_)) => {
-                depth = depth.saturating_add(1);
-                if depth > max_xml_depth {
+            Ok(Event::Start(element)) => {
+                stack.push(element.name().as_ref().to_vec());
+                if stack.len() > max_xml_depth {
                     return Err(PackageError::Limit("XML depth"));
                 }
             }
-            Ok(Event::Empty(_)) if depth.saturating_add(1) > max_xml_depth => {
+            Ok(Event::Empty(_)) if stack.len().saturating_add(1) > max_xml_depth => {
                 return Err(PackageError::Limit("XML depth"));
             }
-            Ok(Event::End(_)) => {
-                depth = depth
-                    .checked_sub(1)
+            Ok(Event::End(element)) => {
+                let expected = stack
+                    .pop()
                     .ok_or_else(|| PackageError::Xml("unexpected closing XML element".into()))?;
+                if expected.as_slice() != element.name().as_ref() {
+                    return Err(PackageError::Xml("mismatched closing XML element".into()));
+                }
             }
             Ok(Event::DocType(_)) => {
                 return Err(PackageError::Xml(
@@ -232,6 +241,86 @@ fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError>
             Ok(_) => {}
             Err(error) => return Err(PackageError::Xml(error.to_string())),
         }
+    }
+    if !stack.is_empty() {
+        return Err(PackageError::Xml("unclosed XML element".into()));
+    }
+    Ok(())
+}
+
+#[allow(deprecated)]
+fn validate_opc_xml_structure(
+    xml: &[u8],
+    expected_namespace: &str,
+    expected_root: &[u8],
+    declarations: &[&[u8]],
+) -> Result<(), PackageError> {
+    let mut reader = NsReader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut depth = 0usize;
+    let mut root_seen = false;
+    loop {
+        buf.clear();
+        match reader.read_resolved_event_into(&mut buf) {
+            Ok((namespace, Event::Start(element))) => {
+                let namespace = match namespace {
+                    ResolveResult::Bound(namespace) => namespace,
+                    _ => return Err(PackageError::Xml("unbound OPC XML namespace".into())),
+                };
+                let local = element.local_name();
+                if root_seen && depth == 0 {
+                    return Err(PackageError::Xml("multiple OPC XML root elements".into()));
+                }
+                if !root_seen {
+                    if namespace.as_ref() != expected_namespace.as_bytes()
+                        || local.as_ref() != expected_root
+                    {
+                        return Err(PackageError::Xml("invalid OPC XML root element".into()));
+                    }
+                    root_seen = true;
+                } else if namespace.as_ref() == expected_namespace.as_bytes()
+                    && declarations.iter().any(|name| *name == local.as_ref())
+                    && depth != 1
+                {
+                    return Err(PackageError::Xml(
+                        "OPC declaration is not a direct child of its root".into(),
+                    ));
+                }
+                depth += 1;
+            }
+            Ok((namespace, Event::Empty(element))) => {
+                let namespace = match namespace {
+                    ResolveResult::Bound(namespace) => namespace,
+                    _ => return Err(PackageError::Xml("unbound OPC XML namespace".into())),
+                };
+                let local = element.local_name();
+                if root_seen && depth == 0 {
+                    return Err(PackageError::Xml("multiple OPC XML root elements".into()));
+                }
+                if !root_seen {
+                    if namespace.as_ref() != expected_namespace.as_bytes()
+                        || local.as_ref() != expected_root
+                    {
+                        return Err(PackageError::Xml("invalid OPC XML root element".into()));
+                    }
+                    root_seen = true;
+                } else if namespace.as_ref() == expected_namespace.as_bytes()
+                    && declarations.iter().any(|name| *name == local.as_ref())
+                    && depth != 1
+                {
+                    return Err(PackageError::Xml(
+                        "OPC declaration is not a direct child of its root".into(),
+                    ));
+                }
+            }
+            Ok((_, Event::End(_))) => depth -= 1,
+            Ok((_, Event::Eof)) => break,
+            Ok(_) => {}
+            Err(error) => return Err(PackageError::Xml(error.to_string())),
+        }
+    }
+    if !root_seen {
+        return Err(PackageError::Xml("missing OPC XML root element".into()));
     }
     Ok(())
 }
@@ -255,6 +344,7 @@ fn parse_relationships(
     max_xml_depth: usize,
 ) -> Result<BTreeMap<String, Relationship>, PackageError> {
     check_xml_depth(xml, max_xml_depth)?;
+    validate_opc_xml_structure(xml, RELATIONSHIPS_NS, b"Relationships", &[b"Relationship"])?;
     let mut reader = NsReader::from_reader(xml);
     let mut buf = Vec::new();
     let mut result = BTreeMap::new();
@@ -541,6 +631,24 @@ mod tests {
     }
 
     #[test]
+    fn overlay_accepts_authored_parts_at_inclusive_total_limit() {
+        let mut package = Package::open(Cursor::new(tiny()), PackageLimits::default()).unwrap();
+        let reference_total = package
+            .names()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+            .iter()
+            .map(|name| package.read(name).unwrap().len() as u64)
+            .sum::<u64>();
+        let authored = BTreeMap::from([("custom/new.xml".into(), b"x".to_vec())]);
+        let limits = PackageLimits {
+            max_total_bytes: reference_total + 1,
+            ..PackageLimits::default()
+        };
+        assert!(overlay_parts(Cursor::new(tiny()), authored, limits).is_ok());
+    }
+
+    #[test]
     fn overlay_rejects_authored_part_without_content_type_declaration() {
         let result = overlay_parts(
             Cursor::new(tiny()),
@@ -741,18 +849,71 @@ mod tests {
     }
     #[test]
     fn opc_content_type_and_relationship_xml_respect_configured_depth() {
-        let content_types = br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><x><y><Default Extension="xml" ContentType="application/xml"/></y></x></Types>"#;
+        let content_types = br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><x><y><z/></y></x></Types>"#;
         assert!(parse_content_types(content_types, 4).is_ok());
         assert!(matches!(
             parse_content_types(content_types, 3),
             Err(PackageError::Limit("XML depth"))
         ));
 
-        let relationships = br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><x><y><Relationship Id="rId1" Type="x" Target="part.xml"/></y></x></Relationships>"#;
+        let relationships = br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="part.xml"/><x><y><z/></y></x></Relationships>"#;
         assert!(parse_relationships(relationships, "", 4).is_ok());
         assert!(matches!(
             parse_relationships(relationships, "", 3),
             Err(PackageError::Limit("XML depth"))
+        ));
+    }
+
+    #[test]
+    fn opc_xml_requires_expected_roots_and_direct_declarations() {
+        assert!(parse_content_types(
+            br#"<Wrong xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Wrong>"#,
+            8
+        ).is_err());
+        assert!(parse_relationships(
+            br#"<Wrong xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r" Type="x" Target="x"/></Wrong>"#,
+            "",
+            8
+        ).is_err());
+        assert!(parse_content_types(
+            br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><x><Default Extension="xml" ContentType="application/xml"/></x></Types>"#,
+            8
+        ).is_err());
+        assert!(parse_relationships(
+            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><x><Relationship Id="r" Type="x" Target="x"/></x></Relationships>"#,
+            "",
+            8
+        ).is_err());
+    }
+
+    #[test]
+    fn opc_xml_rejects_mismatched_and_unclosed_tags_and_doctypes() {
+        for xml in [
+            &b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"></Wrong>"[..],
+            &b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"[..],
+            &b"<!DOCTYPE Types><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"[..],
+        ] {
+            assert!(parse_content_types(xml, 8).is_err());
+        }
+        for xml in [
+            &b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Wrong>"[..],
+            &b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"[..],
+            &b"<!DOCTYPE Relationships><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>"[..],
+        ] {
+            assert!(parse_relationships(xml, "", 8).is_err());
+        }
+    }
+
+    #[test]
+    fn relationship_part_requires_existing_source_part() {
+        let archive = write_deterministic(&BTreeMap::from([
+            ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#.to_vec()),
+            ("_rels/.rels".into(), br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#.to_vec()),
+            ("word/_rels/missing.xml.rels".into(), br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#.to_vec()),
+        ])).unwrap();
+        assert!(matches!(
+            OfficePackage::open(Cursor::new(archive), PackageLimits::default()),
+            Err(PackageError::InvalidName(message)) if message.contains("relationship source part missing: word/missing.xml")
         ));
     }
 
