@@ -117,6 +117,9 @@ impl<R: Read + Seek> Package<R> {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().map(String::as_str)
     }
+    pub(crate) fn reset_read_total(&mut self) {
+        self.total_read = 0;
+    }
     /// Extract MIME-declared parts and deduplicate identical bytes only when
     /// their declared media types also match.
     pub fn extract_media(

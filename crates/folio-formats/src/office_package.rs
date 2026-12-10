@@ -37,7 +37,8 @@ impl<R: Read + Seek> OfficePackage<R> {
         if !package.contains("[Content_Types].xml") {
             return Err(PackageError::InvalidName("[Content_Types].xml".into()));
         }
-        let declarations = parse_content_types(&package.read("[Content_Types].xml")?)?;
+        let declarations =
+            parse_content_types(&package.read("[Content_Types].xml")?, limits.max_xml_depth)?;
         let mut content_types = BTreeMap::new();
         for name in package.names() {
             if name == "[Content_Types].xml" {
@@ -69,7 +70,8 @@ impl<R: Read + Seek> OfficePackage<R> {
         let mut relationships = BTreeMap::new();
         for rel_name in rel_names {
             let source = relationship_source(&rel_name)?;
-            let entries = parse_relationships(&package.read(&rel_name)?, &source)?;
+            let entries =
+                parse_relationships(&package.read(&rel_name)?, &source, limits.max_xml_depth)?;
             for relationship in entries.values() {
                 if let RelationshipTarget::Internal(target) = &relationship.target {
                     if !package.contains(target) {
@@ -133,7 +135,11 @@ struct ContentDeclarations {
     overrides: BTreeMap<String, String>,
 }
 #[allow(deprecated)]
-fn parse_content_types(xml: &[u8]) -> Result<ContentDeclarations, PackageError> {
+fn parse_content_types(
+    xml: &[u8],
+    max_xml_depth: usize,
+) -> Result<ContentDeclarations, PackageError> {
+    check_xml_depth(xml, max_xml_depth)?;
     let mut reader = NsReader::from_reader(xml);
     let mut buf = Vec::new();
     let mut out = ContentDeclarations::default();
@@ -195,6 +201,41 @@ fn parse_content_types(xml: &[u8]) -> Result<ContentDeclarations, PackageError> 
     }
     Ok(out)
 }
+#[allow(deprecated)]
+fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError> {
+    let mut reader = quick_xml::Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut depth = 0usize;
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(_)) => {
+                depth = depth.saturating_add(1);
+                if depth > max_xml_depth {
+                    return Err(PackageError::Limit("XML depth"));
+                }
+            }
+            Ok(Event::Empty(_)) if depth.saturating_add(1) > max_xml_depth => {
+                return Err(PackageError::Limit("XML depth"));
+            }
+            Ok(Event::End(_)) => {
+                depth = depth
+                    .checked_sub(1)
+                    .ok_or_else(|| PackageError::Xml("unexpected closing XML element".into()))?;
+            }
+            Ok(Event::DocType(_)) => {
+                return Err(PackageError::Xml(
+                    "DOCTYPE declarations are not accepted".into(),
+                ));
+            }
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(error) => return Err(PackageError::Xml(error.to_string())),
+        }
+    }
+    Ok(())
+}
+
 fn relationship_source(rel: &str) -> Result<String, PackageError> {
     if rel == "_rels/.rels" {
         return Ok(String::new());
@@ -211,7 +252,9 @@ fn relationship_source(rel: &str) -> Result<String, PackageError> {
 fn parse_relationships(
     xml: &[u8],
     source: &str,
+    max_xml_depth: usize,
 ) -> Result<BTreeMap<String, Relationship>, PackageError> {
+    check_xml_depth(xml, max_xml_depth)?;
     let mut reader = NsReader::from_reader(xml);
     let mut buf = Vec::new();
     let mut result = BTreeMap::new();
@@ -306,6 +349,7 @@ pub fn overlay_parts<R: Read + Seek>(
     limits: PackageLimits,
 ) -> Result<Vec<u8>, PackageError> {
     let mut package = OfficePackage::open(reference, limits)?;
+    package.package.reset_read_total();
     let mut members = BTreeMap::new();
     for name in package.part_names().map(str::to_owned).collect::<Vec<_>>() {
         members.insert(name.clone(), package.read_part(&name)?);
@@ -314,13 +358,26 @@ pub fn overlay_parts<R: Read + Seek>(
         members.insert(name, bytes);
     }
     let output = write_deterministic(&members)?;
+    let mut bounded = Package::open(std::io::Cursor::new(output.as_slice()), limits)?;
+    for name in bounded.names().map(str::to_owned).collect::<Vec<_>>() {
+        bounded.read(&name)?;
+    }
     OfficePackage::open(std::io::Cursor::new(output.as_slice()), limits)?;
     Ok(output)
 }
 
 /// Return style inheritance links (style ID -> based-on style ID) from a Word styles part.
-#[allow(deprecated)]
 pub fn style_inheritance(xml: &[u8]) -> Result<BTreeMap<String, String>, PackageError> {
+    style_inheritance_with_max_depth(xml, PackageLimits::default().max_xml_depth)
+}
+
+/// Return style inheritance links while enforcing the caller's XML nesting limit.
+#[allow(deprecated)]
+pub fn style_inheritance_with_max_depth(
+    xml: &[u8],
+    max_xml_depth: usize,
+) -> Result<BTreeMap<String, String>, PackageError> {
+    check_xml_depth(xml, max_xml_depth)?;
     const WORD_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     let mut reader = NsReader::from_reader(xml);
     let mut buf = Vec::new();
@@ -430,6 +487,59 @@ mod tests {
         assert!(OfficePackage::open(Cursor::new(bad), PackageLimits::default()).is_err());
         parts.insert("styles.xml".into(), b"user styles".to_vec());
     }
+    #[test]
+    fn overlay_counts_reference_parts_once_against_total_limit() {
+        let mut package = Package::open(Cursor::new(tiny()), PackageLimits::default()).unwrap();
+        let reference_total = package
+            .names()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+            .iter()
+            .map(|name| package.read(name).unwrap().len() as u64)
+            .sum::<u64>();
+        let limits = PackageLimits {
+            max_total_bytes: reference_total,
+            ..PackageLimits::default()
+        };
+        assert!(overlay_parts(Cursor::new(tiny()), BTreeMap::new(), limits).is_ok());
+    }
+
+    #[test]
+    fn overlay_enforces_member_limit_for_authored_parts() {
+        let limits = PackageLimits {
+            max_member_bytes: 512,
+            ..PackageLimits::default()
+        };
+        let result = overlay_parts(
+            Cursor::new(tiny()),
+            BTreeMap::from([("custom/large.xml".into(), vec![b'x'; 513])]),
+            limits,
+        );
+        assert!(matches!(result, Err(PackageError::Limit("member bytes"))));
+    }
+
+    #[test]
+    fn overlay_enforces_total_limit_across_authored_parts() {
+        let mut package = Package::open(Cursor::new(tiny()), PackageLimits::default()).unwrap();
+        let reference_total = package
+            .names()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+            .iter()
+            .map(|name| package.read(name).unwrap().len() as u64)
+            .sum::<u64>();
+        let limits = PackageLimits {
+            max_total_bytes: reference_total + 1,
+            ..PackageLimits::default()
+        };
+        let result = overlay_parts(
+            Cursor::new(tiny()),
+            BTreeMap::from([("custom/extra.xml".into(), b"xx".to_vec())]),
+            limits,
+        );
+        assert!(matches!(result, Err(PackageError::Limit("total bytes"))));
+    }
+
     #[test]
     fn overlay_rejects_authored_part_without_content_type_declaration() {
         let result = overlay_parts(
@@ -629,6 +739,33 @@ mod tests {
             Err(PackageError::Xml(_))
         ));
     }
+    #[test]
+    fn opc_content_type_and_relationship_xml_respect_configured_depth() {
+        let content_types = br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><x><y><Default Extension="xml" ContentType="application/xml"/></y></x></Types>"#;
+        assert!(parse_content_types(content_types, 4).is_ok());
+        assert!(matches!(
+            parse_content_types(content_types, 3),
+            Err(PackageError::Limit("XML depth"))
+        ));
+
+        let relationships = br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><x><y><Relationship Id="rId1" Type="x" Target="part.xml"/></y></x></Relationships>"#;
+        assert!(parse_relationships(relationships, "", 4).is_ok());
+        assert!(matches!(
+            parse_relationships(relationships, "", 3),
+            Err(PackageError::Limit("XML depth"))
+        ));
+    }
+
+    #[test]
+    fn word_style_xml_respects_configured_depth_boundary() {
+        let styles = br#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="Base"><w:basedOn w:val="Other"></w:basedOn></w:style></w:styles>"#;
+        assert!(style_inheritance_with_max_depth(styles, 3).is_ok());
+        assert!(matches!(
+            style_inheritance_with_max_depth(styles, 2),
+            Err(PackageError::Limit("XML depth"))
+        ));
+    }
+
     #[test]
     fn invalid_relationship_target_mode_is_rejected() {
         let mut parts = BTreeMap::from([
