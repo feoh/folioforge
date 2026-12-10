@@ -355,6 +355,119 @@ fn table_cells_render_supported_inline_formatting_and_linebreaks() {
 }
 
 #[test]
+fn figure_caption_uses_inline_content_in_both_profiles() {
+    let document = Document {
+        blocks: vec![Block::Figure(
+            Attr::empty(),
+            Caption {
+                short: None,
+                long: vec![Block::Plain(vec![
+                    Inline::Str("A ".into()),
+                    Inline::Emph(vec![Inline::Str("caption".into())]),
+                ])],
+            },
+            vec![],
+        )],
+        ..Document::empty()
+    };
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, false);
+        assert!(xml.contains("<title>A <emphasis>caption</emphasis></title>"));
+        assert!(!xml.contains("<title><para>"));
+    }
+}
+
+fn one_cell_table(blocks: Vec<Block>) -> Document {
+    Document {
+        blocks: vec![Block::Table(Box::new(Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: vec![],
+            },
+            columns: vec![ColumnSpec {
+                alignment: Alignment::Default,
+                width: None,
+            }],
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: vec![],
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: vec![],
+                body_rows: vec![Row {
+                    attr: Attr::empty(),
+                    cells: vec![Cell {
+                        attr: Attr::empty(),
+                        alignment: Alignment::Default,
+                        row_span: 1,
+                        column_span: 1,
+                        blocks,
+                    }],
+                }],
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: vec![],
+            },
+        }))],
+        ..Document::empty()
+    }
+}
+
+#[test]
+fn table_cells_render_code_and_nested_lists_in_both_profiles() {
+    let document = one_cell_table(vec![
+        Block::CodeBlock(Attr::empty(), "cell code".into()),
+        Block::BulletList(vec![
+            vec![Block::Plain(vec![Inline::Str("outer item".into())])],
+            vec![Block::BulletList(vec![vec![Block::Plain(vec![
+                Inline::Str("nested item".into()),
+            ])]])],
+        ]),
+    ]);
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, false);
+        assert!(xml.contains("<programlisting>\ncell code\n</programlisting>"));
+        assert!(xml.contains("outer item"));
+        assert!(xml.contains("nested item"));
+        assert!(xml.contains("<itemizedlist>"));
+    }
+}
+
+#[test]
+fn table_cells_reject_unsupported_blocks_instead_of_dropping_them() {
+    let document = one_cell_table(vec![Block::HorizontalRule]);
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let options = FormatOptions {
+            standalone: false,
+            ..FormatOptions::default()
+        };
+        let mut sink = BufferedOutput::default();
+        let error = DocBookWriter(version)
+            .write(
+                &document,
+                &options,
+                &mut ConversionContext::new(folio_core::resource::ResourceOptions {
+                    input_base: std::env::temp_dir(),
+                    allowed_roots: vec![],
+                    search_paths: vec![],
+                    quotas: folio_core::resource::ResourceQuotas::default(),
+                    source: None,
+                })
+                .unwrap(),
+                &mut sink,
+            )
+            .unwrap_err();
+        assert!(error.message.contains("unsupported block"));
+    }
+}
+
+#[test]
 fn rejects_pathological_section_depth() {
     let document = Document {
         blocks: vec![Block::Header(

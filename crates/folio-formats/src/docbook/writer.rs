@@ -182,7 +182,7 @@ fn block_out(
             out.push_str("</orderedlist>\n");
         }
         Block::HorizontalRule => out.push_str("<bridgehead> </bridgehead>\n"),
-        Block::Table(t) => table(t, version, out, base + levels.len()),
+        Block::Table(t) => table(t, version, out, base + levels.len())?,
         Block::Div(_, children) => {
             for b in children {
                 block_out(b, version, out, levels, base)?;
@@ -195,8 +195,16 @@ fn block_out(
             }
             if !caption.long.is_empty() {
                 out.push_str("<title>");
-                for b in &caption.long {
-                    block_out(b, version, out, levels, base)?;
+                for block in &caption.long {
+                    match block {
+                        Block::Plain(items) | Block::Para(items) => inlines(items, version, out),
+                        _ => {
+                            return Err(FormatError::new(
+                                "docbook",
+                                "figure caption contains unsupported block content",
+                            ));
+                        }
+                    }
                 }
                 out.push_str("</title>");
             }
@@ -369,7 +377,12 @@ fn wrap(
     out.push_str(tag);
     out.push('>');
 }
-fn table(t: &Table, version: DocBookVersion, out: &mut String, depth: usize) {
+fn table(
+    t: &Table,
+    version: DocBookVersion,
+    out: &mut String,
+    depth: usize,
+) -> Result<(), FormatError> {
     let tag = if t.caption.long.is_empty() && t.caption.short.is_none() {
         "informaltable"
     } else {
@@ -397,7 +410,7 @@ fn table(t: &Table, version: DocBookVersion, out: &mut String, depth: usize) {
         indent(out, depth + 2);
         out.push_str("<thead>\n");
         for row in &t.head.rows {
-            table_row(row, version, out, depth + 3);
+            table_row(row, version, out, depth + 3)?;
         }
         indent(out, depth + 2);
         out.push_str("</thead>\n");
@@ -406,7 +419,7 @@ fn table(t: &Table, version: DocBookVersion, out: &mut String, depth: usize) {
     out.push_str("<tbody>\n");
     for body in &t.bodies {
         for row in &body.body_rows {
-            table_row(row, version, out, depth + 3);
+            table_row(row, version, out, depth + 3)?;
         }
     }
     indent(out, depth + 2);
@@ -415,7 +428,7 @@ fn table(t: &Table, version: DocBookVersion, out: &mut String, depth: usize) {
         indent(out, depth + 2);
         out.push_str("<tfoot>\n");
         for row in &t.foot.rows {
-            table_row(row, version, out, depth + 3);
+            table_row(row, version, out, depth + 3)?;
         }
         indent(out, depth + 2);
         out.push_str("</tfoot>\n");
@@ -426,27 +439,33 @@ fn table(t: &Table, version: DocBookVersion, out: &mut String, depth: usize) {
     out.push_str("</");
     out.push_str(tag);
     out.push_str(">\n");
+    Ok(())
 }
 fn table_row(
     row: &folio_core::model::Row,
     version: DocBookVersion,
     out: &mut String,
     depth: usize,
-) {
+) -> Result<(), FormatError> {
     indent(out, depth);
     out.push_str("<row>\n");
     for cell in &row.cells {
         indent(out, depth + 1);
         out.push_str("<entry>\n");
         for block in &cell.blocks {
-            let cell_inlines = match block {
-                Block::Plain(inlines) | Block::Para(inlines) => inlines.as_slice(),
-                _ => &[],
-            };
-            if !cell_inlines.is_empty() {
+            if !table_cell_block_supported(block) {
+                return Err(FormatError::new(
+                    "docbook",
+                    "table cell contains unsupported block content",
+                ));
+            }
+            if let Block::Plain(items) | Block::Para(items) = block {
                 indent(out, depth + 2);
-                inlines(cell_inlines, version, out);
+                inlines(items, version, out);
                 out.push('\n');
+            } else {
+                let mut cell_levels = Vec::new();
+                block_out(block, version, out, &mut cell_levels, depth + 2)?;
             }
         }
         indent(out, depth + 1);
@@ -454,6 +473,16 @@ fn table_row(
     }
     indent(out, depth);
     out.push_str("</row>\n");
+    Ok(())
+}
+fn table_cell_block_supported(block: &Block) -> bool {
+    match block {
+        Block::Plain(_) | Block::Para(_) | Block::CodeBlock(..) => true,
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().flatten().all(table_cell_block_supported)
+        }
+        _ => false,
+    }
 }
 fn section_end(level: i64, version: DocBookVersion, out: &mut String) {
     if version == DocBookVersion::V4 {
