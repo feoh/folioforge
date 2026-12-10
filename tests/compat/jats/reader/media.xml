@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xml:lang="en">
+  <body>
+    <fig id="station-photo"><graphic xlink:href="station.gif"/></fig>
+    <p>The status light is <inline-graphic xlink:href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="/> during the self-test.</p>
+  </body>
+</article>

@@ -27,6 +27,18 @@
       "expected_warnings": []
     },
     {
+      "id": "jats-reader-local-and-data-uri-media-targets",
+      "reader": "jats",
+      "writer": "json",
+      "input": "tests/compat/jats/reader/media.xml",
+      "json_document": "tests/compat/jats/reader/media.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["jats-reader", "image-targets", "local-media-reference", "data-uri-target"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "bits-reader-ordinary-field-guide-book",
       "reader": "bits",
       "writer": "json",
