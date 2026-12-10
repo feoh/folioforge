@@ -148,6 +148,11 @@ impl ConversionContext {
     pub fn validation_limits(&self) -> ValidationLimits {
         self.validation_limits
     }
+
+    /// Reject an input that exceeds the per-resource byte quota.
+    pub fn check_input_size(&self, size: usize) -> Result<(), Diagnostic> {
+        self.check_resource_size(size as u64)
+    }
     /// Record a non-fatal conversion warning for the CLI or embedding caller.
     pub fn warn(
         &mut self,
