@@ -318,6 +318,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "docx",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::docx::writer::DocxWriter)),
+            )
+            .expect("built-in DOCX writer name is unique");
+        registry
+            .register(
                 "csljson",
                 &[],
                 &[],
