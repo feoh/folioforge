@@ -498,7 +498,7 @@
     {
       "id": "markdown-strict-reader-release-checklist",
       "reader": "markdown_strict",
-      "writer": "markdown_strict",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_strict.json",
       "compare_as": "json",
@@ -510,7 +510,7 @@
     {
       "id": "markdown-mmd-reader-release-checklist",
       "reader": "markdown_mmd",
-      "writer": "markdown_mmd",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_mmd.json",
       "compare_as": "json",
@@ -522,7 +522,7 @@
     {
       "id": "markdown-phpextra-reader-release-checklist",
       "reader": "markdown_phpextra",
-      "writer": "markdown_phpextra",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_phpextra.json",
       "compare_as": "json",
@@ -534,7 +534,7 @@
     {
       "id": "markdown-github-reader-release-checklist",
       "reader": "markdown_github",
-      "writer": "markdown_github",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_github.json",
       "compare_as": "json",
@@ -546,7 +546,7 @@
     {
       "id": "markdown-reader-malformed-yaml",
       "reader": "markdown",
-      "writer": "markdown",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/malformed-yaml.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
       "compare_as": "json",
