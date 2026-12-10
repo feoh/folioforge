@@ -15,6 +15,45 @@
   },
   "cases": [
     {
+      "id": "docbook-writer-reference-probe",
+      "reader": "json",
+      "writer": "docbook",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["docbook-writer", "docbook4-default", "nested-sections", "links", "media", "programlisting"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "docbook4-writer-reference-probe",
+      "reader": "json",
+      "writer": "docbook4",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["docbook4-writer", "nested-sections", "links", "media", "programlisting"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "docbook5-writer-reference-probe",
+      "reader": "json",
+      "writer": "docbook5",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["docbook5-writer", "namespace", "xml-ids", "nested-sections", "links", "media", "programlisting"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",

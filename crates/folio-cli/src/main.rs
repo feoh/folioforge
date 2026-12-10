@@ -611,6 +611,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && cli.include_after_body.is_empty()
         && cli.language.is_none();
     let xwiki_standalone = to.0 == "xwiki" && cli.standalone && no_custom_template_inputs;
+    let docbook_standalone = matches!(to.0.as_str(), "docbook" | "docbook4" | "docbook5")
+        && cli.standalone
+        && no_custom_template_inputs;
     let html_standalone = matches!(to.0.as_str(), "html" | "html4" | "html5")
         && cli.standalone
         && no_custom_template_inputs;
@@ -648,6 +651,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
                 | "asciidoctor"
         )
         && !xwiki_standalone
+        && !docbook_standalone
         && !html_standalone
         && !ms_standalone
         && !csljson_standalone
