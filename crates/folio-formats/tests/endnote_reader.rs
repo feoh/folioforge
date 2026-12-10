@@ -59,6 +59,17 @@ fn rejects_empty_minimal_and_truncated_inputs() {
 }
 
 #[test]
+fn rejects_closing_tags_with_a_different_prefix() {
+    let source = b"<a:item xmlns:a=\"urn:test\" xmlns:b=\"urn:test\"></b:item>";
+    assert!(
+        endnote::read(source)
+            .unwrap_err()
+            .message
+            .contains("mismatched XML closing tag: b:item")
+    );
+}
+
+#[test]
 fn decodes_standard_and_numeric_xml_entities() {
     let document = endnote::read(
         b"<xml><records><record><titles><title>quote &quot; amp &amp; smile &#x1F642; letter &#65;</title></titles></record></records></xml>",
