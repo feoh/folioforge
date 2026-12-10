@@ -395,6 +395,7 @@ struct StagedOutputSink {
     main_path: PathBuf,
     main_file: Option<File>,
     named: std::collections::BTreeSet<String>,
+    archive: bool,
     committed: bool,
 }
 
@@ -433,6 +434,10 @@ impl StagedOutputSink {
                         main_path,
                         main_file: Some(main_file),
                         named: std::collections::BTreeSet::new(),
+                        archive: path
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip")),
                         committed: false,
                     });
                 }
@@ -464,6 +469,51 @@ impl StagedOutputSink {
             })?;
             self.committed = true;
             let _ = fs::remove_dir(&self.staging_dir);
+        } else if self.archive {
+            let archive_path = self.staging_dir.join("bundle.zip");
+            let archive = File::create(&archive_path)
+                .map_err(|error| format!("cannot create staged bundle archive: {error}"))?;
+            let mut zip = zip::ZipWriter::new(archive);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            let mut entries = vec![(
+                format!(
+                    "index.{}",
+                    self.main_path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .unwrap_or("bin")
+                ),
+                self.main_path.clone(),
+            )];
+            entries.extend(
+                self.named
+                    .iter()
+                    .map(|name| (name.clone(), self.staging_dir.join(name))),
+            );
+            for (name, path) in entries {
+                zip.start_file(name, options)
+                    .map_err(|error| format!("cannot package bundle entry: {error}"))?;
+                let mut file = File::open(path)
+                    .map_err(|error| format!("cannot read staged bundle entry: {error}"))?;
+                io::copy(&mut file, &mut zip)
+                    .map_err(|error| format!("cannot package bundle entry: {error}"))?;
+            }
+            zip.finish()
+                .map_err(|error| format!("cannot finish bundle archive: {error}"))?;
+            if fs::symlink_metadata(&self.destination).is_ok() {
+                return Err(format!(
+                    "bundle destination already exists: {}",
+                    self.destination.display()
+                ));
+            }
+            fs::hard_link(&archive_path, &self.destination).map_err(|error| {
+                format!(
+                    "cannot install bundle archive {}: {error}",
+                    self.destination.display()
+                )
+            })?;
+            let _ = fs::remove_dir_all(&self.staging_dir);
         } else {
             if fs::symlink_metadata(&self.destination).is_ok() {
                 return Err(format!(
@@ -495,6 +545,8 @@ impl ArtifactSink for StagedOutputSink {
         let relative = Path::new(name);
         if name.is_empty()
             || name.contains('\\')
+            || (name.as_bytes().get(1) == Some(&b':')
+                && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic))
             || relative.is_absolute()
             || relative
                 .components()
@@ -808,10 +860,13 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutputKind, StagedOutputSink, parse_args, parse_metadata, validate_stdout_kind};
+    use super::{
+        File, OutputKind, StagedOutputSink, parse_args, parse_metadata, validate_stdout_kind,
+    };
     use folio_formats::registry::ArtifactSink;
     use std::ffi::OsString;
     use std::fs;
+    use std::io::Read;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -878,6 +933,7 @@ mod tests {
         sink.write_main(b"<p>main</p>").unwrap();
         sink.write_named("media/image.png", b"image bytes").unwrap();
         assert!(sink.write_named("../escape", b"bad").is_err());
+        assert!(sink.write_named("C:/outside.txt", b"bad").is_err());
         assert!(sink.write_named("media/image.png", b"duplicate").is_err());
         assert!(!destination.exists());
         sink.commit().unwrap();
@@ -890,6 +946,44 @@ mod tests {
             b"image bytes"
         );
         fs::remove_dir_all(destination).unwrap();
+    }
+
+    #[test]
+    fn named_artifacts_install_as_zip_archive_with_bundle_entries() {
+        let destination = output_test_path().with_extension("ZIP");
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"<p>main</p>").unwrap();
+        sink.write_named("media/image.png", b"image bytes").unwrap();
+        sink.commit().unwrap();
+        let file = File::open(&destination).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut main = String::new();
+        archive
+            .by_name("index.html")
+            .unwrap()
+            .read_to_string(&mut main)
+            .unwrap();
+        assert_eq!(main, "<p>main</p>");
+        let mut image = Vec::new();
+        archive
+            .by_name("media/image.png")
+            .unwrap()
+            .read_to_end(&mut image)
+            .unwrap();
+        assert_eq!(image, b"image bytes");
+        fs::remove_file(destination).unwrap();
+    }
+
+    #[test]
+    fn failed_archive_install_preserves_existing_destination() {
+        let destination = output_test_path().with_extension("zip");
+        fs::write(&destination, b"existing").unwrap();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"main").unwrap();
+        sink.write_named("media/image.png", b"image").unwrap();
+        assert!(sink.commit().is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"existing");
+        fs::remove_file(destination).unwrap();
     }
 
     #[test]

@@ -216,6 +216,8 @@ impl ArtifactSink for BufferedOutput {
         let path = Path::new(name);
         if name.is_empty()
             || name.contains('\\')
+            || (name.as_bytes().get(1) == Some(&b':')
+                && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic))
             || path.is_absolute()
             || path
                 .components()

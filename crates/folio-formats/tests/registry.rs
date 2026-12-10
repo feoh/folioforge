@@ -328,6 +328,102 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert!(!FormatOptions::from(default_reader).standalone);
 }
 
+#[derive(Default)]
+struct TrackingMainSink {
+    bytes: Vec<u8>,
+    writes: Vec<usize>,
+}
+impl ArtifactSink for TrackingMainSink {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.writes.push(bytes.len());
+        self.bytes.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn write_named(&mut self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
+        unreachable!("JSON writes no named artifacts")
+    }
+}
+
+#[test]
+fn json_writer_streams_large_output_in_multiple_bounded_writes() {
+    let registry = FormatRegistry::builtins();
+    let writer = registry.writer("json").unwrap();
+    let mut document = folio_core::model::Document::empty();
+    document.api_version = vec![1, 23, 1, 2];
+    for index in 0..2_000 {
+        document.metadata.insert(
+            format!("field-{index:04}"),
+            folio_core::model::MetaValue::String("x".repeat(32)),
+        );
+    }
+    let mut context = folio_formats::ConversionContext::new(folio_formats::ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut sink = TrackingMainSink::default();
+    writer
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut sink,
+        )
+        .unwrap();
+
+    assert!(sink.bytes.len() > 100_000);
+    assert!(sink.writes.len() > 2, "writes: {:?}", sink.writes.len());
+    assert!(
+        sink.writes.iter().all(|size| *size <= 4_096),
+        "expected bounded chunks, largest write: {}",
+        sink.writes.iter().copied().max().unwrap_or_default()
+    );
+    assert!(sink.bytes.ends_with(b"\n"));
+}
+
+struct FailingMainSink;
+impl ArtifactSink for FailingMainSink {
+    fn write_main(&mut self, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::BrokenPipe,
+            "test sink failure",
+        ))
+    }
+
+    fn write_named(&mut self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
+        unreachable!("JSON writes no named artifacts")
+    }
+}
+
+#[test]
+fn json_writer_propagates_a_failed_output_sink() {
+    let registry = FormatRegistry::builtins();
+    let writer = registry.writer("json").unwrap();
+    let document = folio_core::model::Document::empty();
+    let mut context = folio_formats::ConversionContext::new(folio_formats::ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut sink = FailingMainSink;
+    let error = writer
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut sink,
+        )
+        .unwrap_err();
+    assert!(!error.message.is_empty());
+}
+
 #[test]
 fn named_artifact_sink_rejects_traversal_and_duplicate_paths() {
     let mut output = BufferedOutput::default();
@@ -337,6 +433,13 @@ fn named_artifact_sink_rejects_traversal_and_duplicate_paths() {
     assert_eq!(output.named["EPUB/text/chapter.xhtml"], b"chapter");
     assert_eq!(
         output.write_named("../escape", b"bad").unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
+    assert_eq!(
+        output
+            .write_named("C:/outside.txt", b"bad")
+            .unwrap_err()
+            .kind(),
         io::ErrorKind::InvalidInput
     );
     assert_eq!(
