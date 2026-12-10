@@ -175,6 +175,36 @@ fn attributes(
 fn fail(message: impl Into<String>) -> FormatError {
     FormatError::new("xml", message)
 }
+fn resolve_images(
+    node: &Node,
+    context: &mut ConversionContext,
+    assets: &mut Vec<folio_core::model::MediaAsset>,
+) -> Result<(), FormatError> {
+    if node.name == "Image" {
+        if let Some(target) = node.attrs.get("src") {
+            match context.resolve(target) {
+                Ok(folio_core::resource::ResolvedResource::Embedded { asset, .. }) => {
+                    assets.push(asset);
+                }
+                Ok(folio_core::resource::ResolvedResource::Remote(_)) => {}
+                Err(error)
+                    if matches!(
+                        error.code,
+                        folio_core::model::DiagnosticCode::ResourceNotFound
+                            | folio_core::model::DiagnosticCode::ResourceDenied
+                    ) =>
+                {
+                    context.warn(error.code, error.message, error.cause);
+                }
+                Err(error) => return Err(fail(error.to_string())),
+            }
+        }
+    }
+    for child in children(node) {
+        resolve_images(child, context, assets)?;
+    }
+    Ok(())
+}
 fn children(n: &Node) -> Vec<&Node> {
     n.content
         .iter()
@@ -693,6 +723,8 @@ impl Reader for XmlAstReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let root = parse(source, context)?;
+        let mut assets = Vec::new();
+        resolve_images(&root, context, &mut assets)?;
         let fragment;
         let (meta_node, block_node) = if root.name == "Pandoc" {
             let c = children(&root);
@@ -711,6 +743,22 @@ impl Reader for XmlAstReader {
             (None, Some(&fragment))
         };
         let mut doc = Document::empty();
+        for asset in assets {
+            let logical_path = asset
+                .logical_paths
+                .first()
+                .cloned()
+                .ok_or_else(|| fail("resolved image has no logical media path"))?;
+            let digest = asset.digest;
+            doc.media
+                .insert(asset)
+                .map_err(|error| fail(error.to_string()))?;
+            doc.media_references
+                .push(folio_core::model::MediaReference {
+                    logical_path,
+                    digest,
+                });
+        }
         doc.api_version = root
             .attrs
             .get("api-version")
