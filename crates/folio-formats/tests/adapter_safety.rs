@@ -23,18 +23,22 @@ impl Scratch {
     }
 
     fn context(&self) -> ConversionContext {
+        self.context_with_quotas(ResourceQuotas {
+            max_resource_bytes: 64 * 1024,
+            max_total_bytes: 128 * 1024,
+            max_resources: 16,
+            max_nodes: 4096,
+            max_depth: 64,
+            max_elapsed: Duration::from_secs(2),
+        })
+    }
+
+    fn context_with_quotas(&self, quotas: ResourceQuotas) -> ConversionContext {
         ConversionContext::new(ResourceOptions {
             input_base: self.0.clone(),
             allowed_roots: vec![self.0.clone()],
             search_paths: Vec::new(),
-            quotas: ResourceQuotas {
-                max_resource_bytes: 64 * 1024,
-                max_total_bytes: 128 * 1024,
-                max_resources: 16,
-                max_nodes: 4096,
-                max_depth: 64,
-                max_elapsed: Duration::from_secs(2),
-            },
+            quotas,
             source: Some("generated safety probe".into()),
         })
         .expect("valid context")
@@ -127,6 +131,79 @@ fn registered_readers_handle_bounded_malformed_and_generated_inputs() {
         outcomes.join("\n")
     );
     eprintln!("reader safety outcomes:\n{}", outcomes.join("\n"));
+}
+
+#[test]
+fn registered_xml_reader_enforces_input_and_embedded_resource_byte_boundaries() {
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("xml").expect("XML reader is registered");
+    let scratch = Scratch::new();
+
+    let input = b"<Para><Str content=\"x\" /></Para>";
+    let mut exact_input_quotas = ResourceQuotas {
+        max_resource_bytes: input.len() as u64,
+        ..ResourceQuotas::default()
+    };
+    let document = reader
+        .read(
+            input,
+            &FormatOptions::default(),
+            &mut scratch.context_with_quotas(exact_input_quotas),
+        )
+        .expect("input exactly at its byte quota is accepted");
+    assert_eq!(document.blocks.len(), 1);
+
+    exact_input_quotas.max_resource_bytes -= 1;
+    assert!(
+        reader
+            .read(
+                input,
+                &FormatOptions::default(),
+                &mut scratch.context_with_quotas(exact_input_quotas),
+            )
+            .is_err(),
+        "input one byte above its quota is rejected"
+    );
+
+    let embedded = br#"<Para><Image src="data:image/png;base64,aW5saW5lLWltYWdl" title=""><Str content="image" /></Image></Para>"#;
+    let mut exact_resource_quotas = ResourceQuotas {
+        max_total_bytes: 12, // decoded "inline-image"
+        ..ResourceQuotas::default()
+    };
+    let document = reader
+        .read(
+            embedded,
+            &FormatOptions::default(),
+            &mut scratch.context_with_quotas(exact_resource_quotas),
+        )
+        .expect("embedded resource exactly at total-byte quota is accepted");
+    assert_eq!(document.media.len(), 1);
+
+    exact_resource_quotas.max_total_bytes = 11;
+    assert!(
+        reader
+            .read(
+                embedded,
+                &FormatOptions::default(),
+                &mut scratch.context_with_quotas(exact_resource_quotas),
+            )
+            .is_err(),
+        "embedded resource one byte above total-byte quota is rejected"
+    );
+}
+
+#[test]
+fn scratch_directory_is_removed_when_safety_probe_finishes() {
+    let path;
+    {
+        let scratch = Scratch::new();
+        path = scratch.0.clone();
+        assert!(path.is_dir());
+    }
+    assert!(
+        !path.exists(),
+        "Scratch::drop removes its temporary directory"
+    );
 }
 
 /// Exercise every native writer through its buffered sink. PDF is excluded:

@@ -50,6 +50,38 @@ if ! /usr/bin/grep -Fq 'https://example.invalid/document' "$stdout"; then
 fi
 printf 'output_assertion: remote URL appears in HTML output (passed)\n' >> "$report"
 
+# The trace follows the conversion beneath strace; timeout may or may not be
+# visible depending on which harness exec happened before tracing began.
+# Permit only that known harness and this exact binary; reject all other execs.
+if ! /usr/bin/awk -v timeout=/usr/bin/timeout -v binary="$binary" '
+  /execve(at)?[(]/ {
+    if (match($0, /execve[(]"[^"]+"/)) {
+      start = index($0, "\"")
+      tail = substr($0, start + 1)
+      executable = substr(tail, 1, index(tail, "\"") - 1)
+      if (executable == timeout) timeout_count++
+      else if (executable == binary) binary_count++
+      else {
+        printf "unexpected process exec in conversion trace: %s\n", $0 > "/dev/stderr"
+        unexpected = 1
+      }
+    } else {
+      printf "unrecognized exec syscall in conversion trace: %s\n", $0 > "/dev/stderr"
+      unexpected = 1
+    }
+  }
+  END {
+    if (timeout_count > 1 || binary_count != 1 || unexpected) {
+      printf "exec counts: timeout=%d folioforge=%d\n", timeout_count, binary_count > "/dev/stderr"
+      exit 1
+    }
+  }
+' "$trace"; then
+  printf 'FAIL: unexpected process exec behavior in this conversion probe\n' >> "$report"
+  exit 1
+fi
+printf 'process_assertion: only the exact folioforge conversion and optional timeout harness were execed (passed)\n' >> "$report"
+
 if /usr/bin/grep -Eq '(^|[[:space:]])(socket|socketpair|connect|bind|listen|accept|accept4|sendto|sendmsg|recvfrom|recvmsg|shutdown)\(' "$trace"; then
   printf 'FAIL: observed a network syscall in this conversion probe\n' >> "$report"
   exit 1
