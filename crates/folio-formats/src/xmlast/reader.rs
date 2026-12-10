@@ -92,9 +92,10 @@ fn parse(source: &[u8], context: &ConversionContext) -> Result<Node, FormatError
             }
             Ok(Event::CData(e)) => {
                 if let Some(node) = stack.last_mut() {
-                    node.content.push(Content::Text(
-                        String::from_utf8_lossy(e.as_ref()).into_owned(),
-                    ));
+                    let text = e
+                        .decode()
+                        .map_err(|e| fail(format!("invalid XML CDATA: {e}")))?;
+                    node.content.push(Content::Text(text.into_owned()));
                 }
             }
             Ok(Event::End(_)) => {
