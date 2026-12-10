@@ -1,0 +1,22 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {
+    "title": { "t": "MetaInlines", "c": [{ "t": "Str", "c": "A Field Note" }] },
+    "audience": { "t": "MetaString", "c": "community gardeners" }
+  },
+  "blocks": [
+    { "t": "Header", "c": [1, ["field-note", [], []], [{ "t": "Str", "c": "Field Note" }]] },
+    { "t": "Para", "c": [
+      { "t": "Str", "c": "A" }, { "t": "Space" },
+      { "t": "Quoted", "c": [{ "t": "DoubleQuote" }, [{ "t": "Str", "c": "healthy soil" }]] },
+      { "t": "Str", "c": " supports " },
+      { "t": "Strong", "c": [{ "t": "Str", "c": "strong roots" }] },
+      { "t": "Str", "c": "." }
+    ] },
+    { "t": "BulletList", "c": [
+      [{ "t": "Plain", "c": [{ "t": "Str", "c": "Add compost" }] }],
+      [{ "t": "Plain", "c": [{ "t": "Str", "c": "Water consistently" }] }]
+    ] },
+    { "t": "BlockQuote", "c": [{ "t": "Para", "c": [{ "t": "Str", "c": "Observe before intervening." }] }] }
+  ]
+}

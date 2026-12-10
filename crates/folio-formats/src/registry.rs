@@ -586,6 +586,15 @@ impl FormatRegistry {
                 Some(Box::new(crate::native::NativeWriter)),
             )
             .expect("built-in format names are unique");
+        registry
+            .register(
+                "xml",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::xmlast::XmlAstWriter)),
+            )
+            .expect("built-in format names are unique");
         for name in [
             "bbcode",
             "bbcode_fluxbb",

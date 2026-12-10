@@ -7086,6 +7086,45 @@
       "expected_warnings": []
     },
     {
+      "id": "xml-writer-all-pandoc-constructors",
+      "reader": "json",
+      "writer": "xml",
+      "input": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
+      "json_document": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["xml-writer", "all-pandoc-constructors", "metadata", "tables", "figures"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "xml-writer-independently-authored-field-note",
+      "reader": "json",
+      "writer": "xml",
+      "input": "crates/folio-formats/tests/compat/xmlast/writer/ordinary-note.json",
+      "json_document": "crates/folio-formats/tests/compat/xmlast/writer/ordinary-note.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["xml-writer", "ordinary-document", "metadata", "quoted-text", "lists", "block-quotes"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "xml-writer-empty-metadata-document",
+      "reader": "json",
+      "writer": "xml",
+      "input": "crates/folio-formats/tests/compat/xmlast/writer/empty-document.json",
+      "json_document": "crates/folio-formats/tests/compat/xmlast/writer/empty-document.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["xml-writer", "empty-metadata", "empty-document", "standalone"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "pdf-writer-ordinary-release-summary",
       "reader": "json",
       "writer": "pdf",
