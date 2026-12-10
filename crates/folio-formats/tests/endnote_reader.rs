@@ -58,6 +58,46 @@ fn rejects_empty_minimal_and_truncated_inputs() {
 }
 
 #[test]
+fn decodes_standard_and_numeric_xml_entities() {
+    let document = endnote::read(
+        b"<xml><records><record><titles><title>quote &quot; amp &amp; smile &#x1F642; letter &#65;</title></titles></record></records></xml>",
+    )
+    .unwrap();
+    let title = fields(&refs(&document)[0]).get("title").unwrap();
+    assert_eq!(
+        title,
+        &MetaValue::Inlines(vec![
+            folio_core::model::Inline::Str("quote".into()),
+            folio_core::model::Inline::Space,
+            folio_core::model::Inline::Str("\"".into()),
+            folio_core::model::Inline::Space,
+            folio_core::model::Inline::Str("amp".into()),
+            folio_core::model::Inline::Space,
+            folio_core::model::Inline::Str("&".into()),
+            folio_core::model::Inline::Space,
+            folio_core::model::Inline::Str("smile".into()),
+            folio_core::model::Inline::Space,
+            folio_core::model::Inline::Str("🙂".into()),
+            folio_core::model::Inline::Space,
+            folio_core::model::Inline::Str("letter".into()),
+            folio_core::model::Inline::Space,
+            folio_core::model::Inline::Str("A".into()),
+        ])
+    );
+}
+
+#[test]
+fn rejects_unknown_and_malformed_xml_references() {
+    for source in [
+        &b"<xml><records><record><titles><title>&unknown;</title></titles></record></records></xml>"[..],
+        &b"<xml><records><record><titles><title>&#xZZ;</title></titles></record></records></xml>"[..],
+        &b"<xml><records><record><titles><title>&#0;</title></titles></record></records></xml>"[..],
+    ] {
+        assert!(endnote::read(source).is_err());
+    }
+}
+
+#[test]
 fn built_in_registry_resolves_endnote_xml_reader() {
     let registry = folio_formats::registry::FormatRegistry::builtins();
     assert!(registry.reader("endnotexml").is_ok());
