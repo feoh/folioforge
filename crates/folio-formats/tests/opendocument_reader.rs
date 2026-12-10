@@ -313,6 +313,7 @@ fn odt_writer_packages_referenced_document_media_and_manifest_entry() {
         .read_to_string(&mut manifest)
         .unwrap();
     assert!(manifest.contains(&format!("manifest:full-path=\"{href}\"")));
+    fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
