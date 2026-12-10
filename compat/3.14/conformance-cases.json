@@ -15,6 +15,18 @@
   },
   "cases": [
     {
+      "id": "fb2-writer-ordinary-field-journal",
+      "reader": "json",
+      "writer": "fb2",
+      "input": "crates/folio-formats/tests/compat/fb2/writer/ordinary-field-journal.json",
+      "json_document": "crates/folio-formats/tests/compat/fb2/writer/ordinary-field-journal.json",
+      "compare_as": "xml",
+      "feature_ids": ["fb2-writer", "ordinary-field-journal", "metadata", "sections", "notes", "links"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "fb2-writer-minimal-paragraph",
       "reader": "json",
       "writer": "fb2",

@@ -19,11 +19,21 @@ impl Writer for Fb2Writer {
             document,
             out: String::new(),
             notes: Vec::new(),
+            unsupported: Vec::new(),
         };
         writer.out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?><FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\" xmlns:l=\"http://www.w3.org/1999/xlink\"><description><title-info><genre>unrecognised</genre>");
-        writer.metadata("book-title", "title");
         writer.authors();
+        writer.metadata("book-title", "title");
         writer.metadata("date", "date");
+        if let Some(annotation) = document.metadata.get("abstract") {
+            writer.out.push_str("<annotation>");
+            if let MetaValue::Blocks(blocks) = annotation {
+                writer.blocks(blocks, false);
+            } else {
+                xml_text(&meta_text(annotation), &mut writer.out);
+            }
+            writer.out.push_str("</annotation>");
+        }
         if let Some(cover) = document.metadata.get("cover-image") {
             writer.out.push_str("<coverpage><image l:href=\"#");
             attr_escape(&meta_text(cover), &mut writer.out);
@@ -35,9 +45,7 @@ impl Writer for Fb2Writer {
             xml_text(&meta_text(title), &mut writer.out);
         }
         writer.out.push_str("</p></title>");
-        writer.out.push_str("<section>");
         writer.blocks(&document.blocks, true);
-        writer.out.push_str("</section>");
         {
             writer.out.push_str("</body>");
             if !writer.notes.is_empty() {
@@ -46,7 +54,9 @@ impl Writer for Fb2Writer {
                 for (id, blocks) in notes {
                     writer.out.push_str("<section id=\"");
                     attr_escape(&id, &mut writer.out);
-                    writer.out.push_str("\">");
+                    writer.out.push_str("\"><title><p>");
+                    xml_text(&id.trim_start_matches('n').to_owned(), &mut writer.out);
+                    writer.out.push_str("</p></title>");
                     writer.blocks(&blocks, false);
                     writer.out.push_str("</section>");
                 }
@@ -67,6 +77,15 @@ impl Writer for Fb2Writer {
             }
             writer.out.push_str("</FictionBook>\n");
         }
+        if !writer.unsupported.is_empty() {
+            return Err(FormatError::new(
+                "fb2",
+                format!(
+                    "unsupported block constructors: {}",
+                    writer.unsupported.join(", ")
+                ),
+            ));
+        }
         sink.write_main(writer.out.as_bytes())
             .map_err(|e| FormatError::new("fb2", format!("failed writing output: {e}")))
     }
@@ -76,6 +95,7 @@ struct Fb2Output<'a> {
     document: &'a Document,
     out: String,
     notes: Vec<(String, Vec<Block>)>,
+    unsupported: Vec<&'static str>,
 }
 impl Fb2Output<'_> {
     fn metadata(&mut self, tag: &str, key: &str) {
@@ -116,6 +136,14 @@ impl Fb2Output<'_> {
     fn blocks(&mut self, blocks: &[Block], sections: bool) {
         let mut section_open = false;
         for block in blocks {
+            if sections
+                && !section_open
+                && !matches!(block, Block::Header(_, _, _))
+                && !matches!(block, Block::Div(attr, _) if attr.classes.iter().any(|class| class == "section"))
+            {
+                self.out.push_str("<section>");
+                section_open = true;
+            }
             match block {
                 Block::Header(_, attr, title) if sections => {
                     if section_open {
@@ -180,7 +208,12 @@ impl Fb2Output<'_> {
                     xml_text(code, &mut self.out);
                     self.out.push_str("</code></p>");
                 }
-                _ => {}
+                Block::RawBlock(_, _) => {}
+                Block::BulletList(_) => self.unsupported.push("BulletList"),
+                Block::OrderedList(_, _) => self.unsupported.push("OrderedList"),
+                Block::DefinitionList(_) => self.unsupported.push("DefinitionList"),
+                Block::Table(_) => self.unsupported.push("Table"),
+                Block::Figure(_, _, _) => self.unsupported.push("Figure"),
             }
         }
         if section_open {
@@ -206,7 +239,7 @@ impl Fb2Output<'_> {
                 Inline::Link(_, xs, target) => {
                     self.out.push_str("<a l:href=\"");
                     attr_escape(&target.url, &mut self.out);
-                    self.out.push_str("\"");
+                    self.out.push_str("\">");
                     self.inlines(xs);
                     self.out.push_str("</a>");
                 }
@@ -217,11 +250,14 @@ impl Fb2Output<'_> {
                     self.out.push_str("\"/>");
                 }
                 Inline::Note(blocks) => {
-                    let id = format!("note{}", self.notes.len() + 1);
+                    let number = self.notes.len() + 1;
+                    let id = format!("n{number}");
                     self.notes.push((id.clone(), blocks.clone()));
-                    self.out.push_str("<a type=\"note\" l:href=\"#");
+                    self.out.push_str("<a l:href=\"#");
                     attr_escape(&id, &mut self.out);
-                    self.out.push_str("\">*</a>");
+                    self.out.push_str("\" type=\"note\">[");
+                    self.out.push_str(&number.to_string());
+                    self.out.push_str("]</a>");
                 }
                 Inline::Underline(xs)
                 | Inline::SmallCaps(xs)
@@ -303,11 +339,46 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     #[test]
+    fn unsupported_block_shapes_are_reported_instead_of_silently_dropped() {
+        let mut document = Document::empty();
+        document
+            .blocks
+            .push(Block::BulletList(vec![vec![Block::Plain(vec![
+                Inline::Str("item".into()),
+            ])]]));
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: std::path::PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let mut output = BufferedOutput::default();
+        let error = Fb2Writer
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context,
+                &mut output,
+            )
+            .unwrap_err();
+        assert!(error.message.contains("BulletList"));
+        assert!(output.main.is_empty());
+    }
+
+    #[test]
     fn emits_fb2_document_with_metadata_and_body_sections() {
         let mut document = Document::empty();
         document.metadata.insert(
             "title".into(),
             MetaValue::Inlines(vec![Inline::Str("A & B".into())]),
+        );
+        document.metadata.insert(
+            "abstract".into(),
+            MetaValue::Blocks(vec![Block::Para(vec![Inline::Str(
+                "A practical survey.".into(),
+            )])]),
         );
         document.metadata.insert(
             "author".into(),
@@ -334,11 +405,48 @@ mod tests {
             logical_path: "cover-art".into(),
             digest,
         });
-        document.blocks.push(Block::Para(vec![
-            Inline::Str("Text".into()),
-            Inline::Space,
-            Inline::Note(vec![Block::Para(vec![Inline::Str("Note body".into())])]),
-        ]));
+        document.blocks.push(Block::Div(
+            folio_core::model::Attr {
+                identifier: "chapter-1".into(),
+                classes: vec!["section".into()],
+                key_values: vec![],
+            },
+            vec![
+                Block::Para(vec![
+                    Inline::Str("Text".into()),
+                    Inline::Space,
+                    Inline::Image(
+                        folio_core::model::Attr::empty(),
+                        vec![],
+                        folio_core::model::Target {
+                            url: "#cover-art".into(),
+                            title: String::new(),
+                        },
+                    ),
+                    Inline::Space,
+                    Inline::Link(
+                        folio_core::model::Attr::empty(),
+                        vec![Inline::Str("chapter".into())],
+                        folio_core::model::Target {
+                            url: "#chapter-1".into(),
+                            title: String::new(),
+                        },
+                    ),
+                    Inline::Space,
+                    Inline::Note(vec![Block::Para(vec![Inline::Str("Note body".into())])]),
+                ]),
+                Block::Div(
+                    folio_core::model::Attr {
+                        identifier: String::new(),
+                        classes: vec!["epigraph".into()],
+                        key_values: vec![],
+                    },
+                    vec![Block::Para(vec![Inline::Str(
+                        "A quoted observation.".into(),
+                    )])],
+                ),
+            ],
+        ));
         let mut context = ConversionContext::new(ResourceOptions {
             input_base: std::path::PathBuf::from("."),
             allowed_roots: Vec::new(),
@@ -359,16 +467,33 @@ mod tests {
         let text = String::from_utf8(output.main).unwrap();
         assert!(text.starts_with("<?xml version=\"1.0\""));
         assert!(text.contains("<book-title>A &amp; B</book-title>"));
+        assert!(text.contains("<annotation><p>A practical survey.</p></annotation>"));
+        assert!(text.contains("<epigraph><p>A quoted observation.</p></epigraph>"));
         assert!(text.find("Ada").unwrap() < text.find("Grace").unwrap());
-        assert!(
-            text.contains(
-                "<section><p>Text <a type=\"note\" l:href=\"#note1\">*</a></p></section>"
-            )
-        );
+        assert!(text.contains("<section id=\"chapter-1\"><p>Text <image l:href=\"#cover-art\"/> <a l:href=\"#chapter-1\">chapter</a> <a l:href=\"#n1\" type=\"note\">[1]</a></p><epigraph><p>A quoted observation.</p></epigraph></section>"), "{text}");
         assert!(text.contains(
-            "<body name=\"notes\"><section id=\"note1\"><p>Note body</p></section></body>"
+            "<body name=\"notes\"><section id=\"n1\"><title><p>1</p></title><p>Note body</p></section></body>"
         ));
         assert!(text.contains("<coverpage><image l:href=\"#cover-art\"/></coverpage>"));
-        assert!(text.contains("<binary id=\"cover-art\" content-type=\"image/png\">AQID</binary>"));
+        assert_eq!(text.matches("<body").count(), 2, "main and notes bodies");
+        let binary = text
+            .split_once("<binary id=\"cover-art\" content-type=\"image/png\">")
+            .unwrap()
+            .1
+            .split_once("</binary>")
+            .unwrap()
+            .0;
+        let decoded = STANDARD.decode(binary).unwrap();
+        let expected: &[u8] = &[1, 2, 3];
+        assert_eq!(decoded, expected);
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&decoded)),
+            "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"
+        );
+        assert_eq!(
+            text.matches("#cover-art").count(),
+            2,
+            "cover and body image refer to the same resource"
+        );
     }
 }
