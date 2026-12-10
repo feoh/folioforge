@@ -8,6 +8,8 @@ use folio_core::resource::ConversionContext;
 use quick_xml::events::Event;
 use std::collections::BTreeMap;
 
+const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
+
 #[derive(Clone, Debug, Default)]
 struct Node {
     name: String,
@@ -50,9 +52,10 @@ impl Reader for JatsReader {
         &self,
         source: &[u8],
         _options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let root = parse(source)?;
+        let limits = context.validation_limits();
+        let root = parse(source, limits.max_nodes, limits.max_depth)?;
         let mut d = Document::empty();
         d.api_version = vec![1, 23, 1, 2];
         let is_book = root.name == "book";
@@ -75,15 +78,20 @@ impl Reader for JatsReader {
     }
 }
 
-fn parse(source: &[u8]) -> Result<Node, FormatError> {
+fn parse(source: &[u8], max_nodes: usize, max_depth: usize) -> Result<Node, FormatError> {
+    if source.len() > MAX_XML_BYTES {
+        return Err(FormatError::new("jats", "XML input exceeds 32 MiB limit"));
+    }
     let mut reader = quick_xml::Reader::from_reader(source);
     reader.config_mut().trim_text(false);
     let mut stack: Vec<Node> = Vec::new();
     let mut root = None;
+    let mut node_count = 0usize;
     let mut buf = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
+                check_node(&mut node_count, stack.len() + 1, max_nodes, max_depth)?;
                 let name = local(&String::from_utf8_lossy(e.name().as_ref()));
                 let mut n = Node {
                     name,
@@ -101,6 +109,7 @@ fn parse(source: &[u8]) -> Result<Node, FormatError> {
                 stack.push(n);
             }
             Ok(Event::Empty(e)) => {
+                check_node(&mut node_count, stack.len() + 1, max_nodes, max_depth)?;
                 let name = local(&String::from_utf8_lossy(e.name().as_ref()));
                 let mut n = Node {
                     name,
@@ -118,6 +127,9 @@ fn parse(source: &[u8]) -> Result<Node, FormatError> {
                 push_node(n, &mut stack, &mut root);
             }
             Ok(Event::Text(e)) => {
+                if !stack.is_empty() {
+                    check_node(&mut node_count, stack.len(), max_nodes, max_depth)?;
+                }
                 if let Some(n) = stack.last_mut() {
                     n.children.push(Node {
                         text: e
@@ -129,9 +141,36 @@ fn parse(source: &[u8]) -> Result<Node, FormatError> {
                 }
             }
             Ok(Event::CData(e)) => {
+                if !stack.is_empty() {
+                    check_node(&mut node_count, stack.len(), max_nodes, max_depth)?;
+                }
                 if let Some(n) = stack.last_mut() {
                     n.children.push(Node {
                         text: String::from_utf8_lossy(&e).into_owned(),
+                        ..Node::default()
+                    });
+                }
+            }
+            Ok(Event::GeneralRef(e)) => {
+                if !stack.is_empty() {
+                    check_node(&mut node_count, stack.len(), max_nodes, max_depth)?;
+                }
+                let raw = e
+                    .decode()
+                    .map_err(|e| FormatError::new("jats", e.to_string()))?;
+                let decoded = if let Some(ch) = e
+                    .resolve_char_ref()
+                    .map_err(|e| FormatError::new("jats", e.to_string()))?
+                {
+                    ch.to_string()
+                } else {
+                    quick_xml::escape::unescape(&format!("&{raw};"))
+                        .map_err(|e| FormatError::new("jats", e.to_string()))?
+                        .into_owned()
+                };
+                if let Some(n) = stack.last_mut() {
+                    n.children.push(Node {
+                        text: decoded,
                         ..Node::default()
                     });
                 }
@@ -148,6 +187,29 @@ fn parse(source: &[u8]) -> Result<Node, FormatError> {
         buf.clear();
     }
     root.ok_or_else(|| FormatError::new("jats", "empty or truncated XML document"))
+}
+fn check_node(
+    count: &mut usize,
+    depth: usize,
+    max_nodes: usize,
+    max_depth: usize,
+) -> Result<(), FormatError> {
+    *count = count
+        .checked_add(1)
+        .ok_or_else(|| FormatError::new("jats", "XML node count overflow"))?;
+    if *count > max_nodes {
+        return Err(FormatError::new(
+            "jats",
+            format!("XML node limit {max_nodes} exceeded"),
+        ));
+    }
+    if depth > max_depth {
+        return Err(FormatError::new(
+            "jats",
+            format!("XML depth limit {max_depth} exceeded"),
+        ));
+    }
+    Ok(())
 }
 fn push_node(n: Node, stack: &mut Vec<Node>, root: &mut Option<Node>) {
     if let Some(p) = stack.last_mut() {
@@ -184,7 +246,7 @@ fn metadata(front: &Node, meta: &mut BTreeMap<String, MetaValue>) {
         .filter(|n| n.name == "contrib-group")
         .flat_map(|g| g.children_named("contrib"))
         .filter(|c| c.attr("contrib-type") == "author" || c.attr("contrib-type").is_empty())
-        .filter_map(|c| c.child("name").map(inlines))
+        .filter_map(|c| c.child("name").map(author_name))
         .map(MetaValue::Inlines)
         .collect();
     if !authors.is_empty() {
@@ -194,6 +256,20 @@ fn metadata(front: &Node, meta: &mut BTreeMap<String, MetaValue>) {
         let b = body_blocks(abs, false);
         meta.insert("abstract".into(), MetaValue::Blocks(b));
     }
+}
+fn author_name(name: &Node) -> Vec<Inline> {
+    let components: Vec<_> = ["prefix", "given-names", "surname", "suffix"]
+        .iter()
+        .filter_map(|part| name.child(part))
+        .collect();
+    let mut result = Vec::new();
+    for (index, component) in components.iter().enumerate() {
+        if index > 0 {
+            result.push(Inline::Space);
+        }
+        result.extend(inlines(component));
+    }
+    result
 }
 fn attr(n: &Node) -> Attr {
     Attr {
@@ -450,6 +526,8 @@ fn push_text(s: &str, out: &mut Vec<Inline>) {
         out.push(Inline::Str(word));
     }
 }
+/// Pandoc's JATS reader currently retains reference IDs in metadata but drops
+/// mixed-citation content; match that narrow compatibility boundary.
 fn bibliography(back: &Node, d: &mut Document) {
     let refs: Vec<_> = back
         .children
@@ -502,6 +580,26 @@ mod tests {
         JatsReader
             .read(s.as_bytes(), &FormatOptions::default(), &mut context())
             .unwrap()
+    }
+    fn read_with_limits(
+        s: &str,
+        max_nodes: usize,
+        max_depth: usize,
+    ) -> Result<Document, FormatError> {
+        let mut options = folio_core::resource::ResourceOptions {
+            input_base: std::env::current_dir().unwrap(),
+            allowed_roots: vec![],
+            search_paths: vec![],
+            quotas: Default::default(),
+            source: None,
+        };
+        options.quotas.max_nodes = max_nodes;
+        options.quotas.max_depth = max_depth;
+        JatsReader.read(
+            s.as_bytes(),
+            &FormatOptions::default(),
+            &mut ConversionContext::new(options).unwrap(),
+        )
     }
     #[test]
     fn article_front_body_back_metadata_and_refs() {
@@ -586,6 +684,48 @@ mod tests {
         );
         assert!(
             matches!(&d.blocks[1], Block::Para(xs) if matches!(&xs[0], Inline::Math(MathType::DisplayMath, _)))
+        );
+    }
+
+    #[test]
+    fn decodes_xml_references_and_separates_author_name_parts() {
+        let d = read(
+            "<article><front><article-meta><contrib-group><contrib><name><given-names>Ada</given-names><surname>Lovelace</surname></name></contrib></contrib-group></article-meta></front><body><p>A &amp; B &#x1F600; &#65;</p></body></article>",
+        );
+        assert!(
+            matches!(&d.metadata["author"], MetaValue::List(authors) if matches!(&authors[0], MetaValue::Inlines(xs) if xs == &vec![Inline::Str("Ada".into()), Inline::Space, Inline::Str("Lovelace".into())]))
+        );
+        assert!(
+            matches!(&d.blocks[0], Block::Para(xs) if xs.iter().any(|x| matches!(x, Inline::Str(s) if s == "&")) && xs.iter().any(|x| matches!(x, Inline::Str(s) if s == "😀")) && xs.iter().any(|x| matches!(x, Inline::Str(s) if s == "A")))
+        );
+    }
+
+    #[test]
+    fn enforces_xml_size_depth_and_node_limits_before_conversion() {
+        assert!(
+            JatsReader
+                .read(
+                    &vec![b' '; MAX_XML_BYTES + 1],
+                    &FormatOptions::default(),
+                    &mut context()
+                )
+                .is_err()
+        );
+        assert!(read_with_limits("<a><b><c/></b></a>", 100, 2).is_err());
+        assert!(read_with_limits("<a><b/><c/></a>", 2, 10).is_err());
+    }
+
+    #[test]
+    fn bibliography_content_matches_pandocs_id_only_boundary() {
+        let d = read(
+            "<article><back><ref-list><ref id='r1'><mixed-citation>Smith <italic>Title</italic>. 2020</mixed-citation></ref></ref-list></back></article>",
+        );
+        assert_eq!(
+            d.metadata["references"],
+            MetaValue::List(vec![MetaValue::Map(BTreeMap::from([(
+                "id".into(),
+                MetaValue::String("r1".into())
+            )]))])
         );
     }
 
