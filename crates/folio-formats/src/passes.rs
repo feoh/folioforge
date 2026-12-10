@@ -39,6 +39,59 @@ pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<Section
     entries
 }
 
+/// Render the outline as nested document-model lists for a writer to project.
+///
+/// Headings without identifiers remain visible but are not given invented link
+/// targets. An empty outline has no TOC node.
+pub fn outline_to_toc(entries: &[SectionEntry]) -> Option<Block> {
+    (!entries.is_empty()).then(|| Block::BulletList(toc_items(entries)))
+}
+
+fn toc_items(entries: &[SectionEntry]) -> Vec<Vec<Block>> {
+    let mut items = Vec::new();
+    let mut index = 0;
+    while index < entries.len() {
+        let entry = &entries[index];
+        let mut next = index + 1;
+        while next < entries.len() && entries[next].level > entry.level {
+            next += 1;
+        }
+        let mut label = Vec::new();
+        if let Some(number) = &entry.number
+            && !number.is_empty()
+        {
+            label.push(Inline::Str(
+                number
+                    .iter()
+                    .map(u64::to_string)
+                    .collect::<Vec<_>>()
+                    .join("."),
+            ));
+            label.push(Inline::Space);
+        }
+        if entry.identifier.is_empty() {
+            label.extend(entry.title.clone());
+        } else {
+            label.push(Inline::Link(
+                folio_core::model::Attr::empty(),
+                entry.title.clone(),
+                folio_core::model::Target {
+                    url: format!("#{}", entry.identifier),
+                    title: String::new(),
+                },
+            ));
+        }
+        let mut item = vec![Block::Plain(label)];
+        let children = toc_items(&entries[index + 1..next]);
+        if !children.is_empty() {
+            item.push(Block::BulletList(children));
+        }
+        items.push(item);
+        index = next;
+    }
+    items
+}
+
 fn collect_outline(
     blocks: &[Block],
     numbered: bool,
@@ -402,7 +455,10 @@ fn slug(label: &str, ascii_only: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{IdentifierOptions, assign_header_ids, build_section_outline, shift_header_levels};
+    use super::{
+        IdentifierOptions, assign_header_ids, build_section_outline, outline_to_toc,
+        shift_header_levels,
+    };
     use folio_core::model::{Attr, Block, Document, Inline};
 
     #[test]
@@ -584,6 +640,22 @@ mod tests {
         assert!(
             matches!(&document.blocks[1], Block::Div(_, children) if matches!(&children[0], Block::Header(4, _, _)))
         );
+
+        let toc = outline_to_toc(&outline).unwrap();
+        assert!(matches!(
+            toc,
+            Block::BulletList(ref roots)
+                if roots.len() == 2
+                    && matches!(&roots[0][1], Block::BulletList(children) if children.len() == 1)
+                    && matches!(&roots[0][0], Block::Plain(inlines)
+                        if matches!(&inlines[0], Inline::Str(number) if number == "1")
+                            && matches!(&inlines[2], Inline::Str(title) if title == "Start"))
+                    && matches!(&roots[0][1], Block::BulletList(children)
+                        if matches!(&children[0][0], Block::Plain(inlines)
+                            if matches!(&inlines[0], Inline::Str(number) if number == "1.0.1")
+                                && matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#deep")))
+        ));
+        assert!(outline_to_toc(&[]).is_none());
     }
 
     #[test]
