@@ -594,6 +594,37 @@ mod tests {
         assert_eq!(p.content_type("media/a.png"), Some("image/png"));
     }
     #[test]
+    fn cyclic_internal_relationships_are_bounded_and_kept_source_scoped() {
+        let relationships = |target: &str| {
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="part" Target="{target}"/></Relationships>"#
+            )
+            .into_bytes()
+        };
+        let bytes = write_deterministic(&BTreeMap::from([
+            (
+                "[Content_Types].xml".into(),
+                br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#.to_vec(),
+            ),
+            ("_rels/.rels".into(), relationships("a.xml")),
+            ("a.xml".into(), b"a".to_vec()),
+            ("_rels/a.xml.rels".into(), relationships("b.xml")),
+            ("b.xml".into(), b"b".to_vec()),
+            ("_rels/b.xml.rels".into(), relationships("a.xml")),
+        ]))
+        .unwrap();
+        let package = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
+        assert_eq!(
+            package.relationships("a.xml").unwrap()["rId1"].target,
+            RelationshipTarget::Internal("b.xml".into())
+        );
+        assert_eq!(
+            package.relationships("b.xml").unwrap()["rId1"].target,
+            RelationshipTarget::Internal("a.xml".into())
+        );
+    }
+
+    #[test]
     fn missing_internal_target_is_rejected_and_duplicate_images_remain_distinct_parts() {
         let bytes = tiny();
         let p = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();

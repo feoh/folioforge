@@ -528,6 +528,26 @@ mod tests {
         assert_eq!(package.read("Médias/图像.png").unwrap(), vec![1, 2, 3]);
     }
     #[test]
+    fn truncated_archive_prefixes_return_errors_without_panicking() {
+        let bytes = write_deterministic(&BTreeMap::from([
+            ("[Content_Types].xml".into(), b"types".to_vec()),
+            ("document.xml".into(), b"<document/>".to_vec()),
+        ]))
+        .unwrap();
+        for end in (0..bytes.len()).step_by((bytes.len() / 64).max(1)) {
+            let prefix = bytes[..end].to_vec();
+            let result = std::panic::catch_unwind(|| {
+                Package::open(Cursor::new(prefix), PackageLimits::default())
+            });
+            assert!(result.is_ok(), "archive prefix of length {end} panicked");
+            assert!(
+                result.unwrap().is_err(),
+                "archive prefix of length {end} opened"
+            );
+        }
+    }
+
+    #[test]
     fn stored_members_are_readable() {
         let cursor = Cursor::new(Vec::new());
         let mut writer = ZipWriter::new(cursor);
