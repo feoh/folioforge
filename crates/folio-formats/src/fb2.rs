@@ -163,7 +163,7 @@ fn parse(source: &[u8], limits: folio_core::model::ValidationLimits) -> Result<E
                         .into_owned(),
                     );
                 }
-                append(&mut stack, &mut root, el);
+                append(&mut stack, &mut root, el)?;
             }
             Ok(Event::Text(t)) => {
                 if let Some(el) = stack.last_mut() {
@@ -207,7 +207,7 @@ fn parse(source: &[u8], limits: folio_core::model::ValidationLimits) -> Result<E
                     return Err("invalid XML: mismatched closing element".into());
                 }
                 let el = stack.pop().expect("checked non-empty stack");
-                append(&mut stack, &mut root, el);
+                append(&mut stack, &mut root, el)?;
             }
             Ok(Event::Eof) => break,
             Ok(Event::Decl(_) | Event::Comment(_) | Event::PI(_) | Event::DocType(_)) => {}
@@ -220,13 +220,16 @@ fn parse(source: &[u8], limits: folio_core::model::ValidationLimits) -> Result<E
     }
     root.ok_or_else(|| "invalid XML: missing root element".into())
 }
-fn append(stack: &mut [Element], root: &mut Option<Element>, el: Element) {
+fn append(stack: &mut [Element], root: &mut Option<Element>, el: Element) -> Result<(), String> {
     if let Some(parent) = stack.last_mut() {
         parent.content.push(Content::Child(el.clone()));
         parent.children.push(el);
+    } else if root.is_some() {
+        return Err("invalid XML: multiple root elements".into());
     } else {
         *root = Some(el);
     }
+    Ok(())
 }
 fn local(n: &[u8]) -> String {
     let n = String::from_utf8_lossy(n);
@@ -521,6 +524,19 @@ mod tests {
         assert!(parse(b"<FictionBook><body></FictionBook></body>", limits).is_err());
         assert!(parse(b"<a><b><c/></b></a>", limits).is_err());
         assert!(parse(b"<a><b/><c/></a>", limits).is_err());
+    }
+
+    #[test]
+    fn parser_requires_exactly_one_root_element() {
+        let limits = folio_core::model::ValidationLimits {
+            max_nodes: 10,
+            max_depth: 10,
+        };
+        let root = parse(b"<FictionBook/>", limits).unwrap();
+        assert_eq!(root.name, "FictionBook");
+        assert!(root.children.is_empty());
+        assert!(parse(b"<Other/><FictionBook/>", limits).is_err());
+        assert!(parse(b"<FictionBook/><Other/>", limits).is_err());
     }
 
     #[test]
