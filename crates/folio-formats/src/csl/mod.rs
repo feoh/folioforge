@@ -5,6 +5,7 @@
 //! does not render citations or inspect the document body. The reader lives in
 //! [`reader`].
 
+pub mod citeproc;
 pub(crate) mod date;
 mod json;
 mod markup;
@@ -27,21 +28,25 @@ impl Writer for CslJsonWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let references = match document.metadata.get("references") {
-            Some(MetaValue::List(references)) => references
-                .iter()
-                .filter_map(|reference| match reference {
-                    MetaValue::Map(fields) => Some(meta_map(fields, false)),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+        let references = references_json(document);
         let mut bytes = serde_json::to_vec_pretty(&Value::Array(references))
             .map_err(|error| FormatError::new("csljson", error.to_string()))?;
         bytes.push(b'\n');
         sink.write_main(&bytes)
             .map_err(|error| FormatError::new("csljson", format!("failed writing output: {error}")))
+    }
+}
+
+pub(crate) fn references_json(document: &Document) -> Vec<Value> {
+    match document.metadata.get("references") {
+        Some(MetaValue::List(references)) => references
+            .iter()
+            .filter_map(|reference| match reference {
+                MetaValue::Map(fields) => Some(meta_map(fields, false)),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 

@@ -18,6 +18,8 @@ struct Cli {
     to: Option<String>,
     output: Option<PathBuf>,
     standalone: bool,
+    citeproc: bool,
+    csl: Option<PathBuf>,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
     pdf_engine: Option<String>,
@@ -34,7 +36,7 @@ struct Cli {
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -56,6 +58,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         to: None,
         output: None,
         standalone: false,
+        citeproc: false,
+        csl: None,
         wrap: None,
         columns: None,
         pdf_engine: None,
@@ -123,6 +127,16 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             }
         } else if !positional_only && (raw == "-s" || raw == "--standalone") {
             cli.standalone = true;
+        } else if !positional_only && raw == "--citeproc" {
+            cli.citeproc = true;
+        } else if !positional_only && raw == "--csl" {
+            if cli
+                .csl
+                .replace(PathBuf::from(arg_value(&args, &mut index, "--csl")?))
+                .is_some()
+            {
+                return Err("--csl may be specified only once".into());
+            }
         } else if !positional_only && raw == "--wrap" {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
@@ -215,6 +229,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--pdf-engine may be specified only once".into());
             }
         } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--csl="))
+        {
+            if cli.csl.replace(PathBuf::from(value)).is_some() {
+                return Err("--csl may be specified only once".into());
+            }
+        } else if !positional_only
             && let Some(value) = raw
                 .to_str()
                 .and_then(|arg| arg.strip_prefix("--shift-heading-level-by="))
@@ -265,6 +285,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.to.is_some()
             || cli.output.is_some()
             || cli.standalone
+            || cli.citeproc
+            || cli.csl.is_some()
             || cli.wrap.is_some()
             || cli.columns.is_some()
             || cli.pdf_engine.is_some()
@@ -278,6 +300,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.language.is_some())
     {
         return Err("--list-* cannot be combined with a conversion".into());
+    }
+    if cli.citeproc != cli.csl.is_some() {
+        return Err("--citeproc and --csl FILE must be used together".into());
     }
     Ok(cli)
 }
@@ -677,6 +702,16 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
+    if let Some(style_path) = cli.csl.as_deref() {
+        let style = fs::read_to_string(style_path).map_err(|error| {
+            format!("failed reading CSL style {}: {error}", style_path.display())
+        })?;
+        let report = folio_formats::csl::citeproc::process(&mut document, &style)
+            .map_err(|error| format!("citeproc: {error}"))?;
+        for warning in report.warnings {
+            eprintln!("folioforge: warning: {warning}");
+        }
+    }
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
             &document,

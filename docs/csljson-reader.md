@@ -1,6 +1,6 @@
 # CSL JSON reader
 
-`folioforge -f csljson -t json refs.json` reads a CSL JSON bibliography into the document model the way Pandoc 3.14 does. The implementation is in `crates/folio-formats/src/csl/` (`reader.rs`, `json.rs`, `markup.rs`, `date.rs`). It sits next to the existing CSL JSON writer in the same module and has no new dependencies. It never renders citations and never invokes Pandoc, a shell or the network.
+`folioforge -f csljson -t json refs.json` reads a CSL JSON bibliography into the document model the way Pandoc 3.14 does. The implementation is in `crates/folio-formats/src/csl/` (`reader.rs`, `json.rs`, `markup.rs`, `date.rs`). It sits next to the CSL JSON writer. Citation rendering is a separate opt-in offline pass; neither path invokes Pandoc, a shell or the network.
 
 ## Output shape
 
@@ -31,6 +31,14 @@ The fixtures, the reference outcomes and their provenance are in `crates/folio-f
 cargo run --locked --offline -p xtask -- compat reader csljson \
   --pandoc /path/to/pandoc-3.14/bin/pandoc --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
+
+## Offline citeproc candidate
+
+Citeproc is opt-in and requires both `--citeproc` and `--csl FILE`; `FILE` is a local independent CSL in-text style. The bounded pass uses references already in the document and may append a generated references section. It supports ordinary citation groups, repeat citations, simple prefixes, page locators written as `p. N`, missing-key warnings, and bibliography selection from `nocite`/`@*`. Only the author-date and numeric fixture styles and probe document in `crates/folio-formats/tests/fixtures/citeproc-*` have been compared with Pandoc 3.14; these cases do not establish general CSL/Pandoc parity.
+
+Hayagriva's archive feature provides offline locale data. Matching embedded style locale terms and archived locale data are used when present, with the mapped regional, language, then English fallback order. Valid locales absent from both the supplied style and archive, and malformed locale identifiers, are rejected; no locale is downloaded. Citeproc is not a complete implementation: dependent and note styles, non-normal citation modes, citation content in inline notes, affixes on multi-item groups, mixed resolved/missing groups, non-page suffix locators, external bibliography loading, and broad CSL disambiguation/formatting parity are unsupported. Unsupported shapes are rejected where detected; styles and input combinations outside the fixtures have not been exhaustively verified.
+
+The archive license and attribution requirements for Hayagriva locale data are documented in Hayagriva's `NOTICE`; this dependency is enabled for offline locale lookup. Fixture styles are locally authored.
 
 ## Limitations
 
