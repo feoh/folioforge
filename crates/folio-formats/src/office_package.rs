@@ -63,7 +63,10 @@ impl<R: Read + Seek> OfficePackage<R> {
         let rel_names: Vec<String> = package
             .names()
             .filter(|name| {
-                name.ends_with(".rels") && (name == &"_rels/.rels" || name.contains("/_rels/"))
+                name.ends_with(".rels")
+                    && (name == &"_rels/.rels"
+                        || name.starts_with("_rels/")
+                        || name.contains("/_rels/"))
             })
             .map(str::to_owned)
             .collect();
@@ -347,11 +350,19 @@ fn relationship_source(rel: &str) -> Result<String, PackageError> {
     if rel == "_rels/.rels" {
         return Ok(String::new());
     }
+    if let Some(file) = rel.strip_prefix("_rels/") {
+        let source = file
+            .strip_suffix(".rels")
+            .filter(|source| !source.is_empty())
+            .ok_or_else(|| PackageError::InvalidName(rel.into()))?;
+        return Ok(source.into());
+    }
     let (dir, file) = rel
         .rsplit_once("/_rels/")
         .ok_or_else(|| PackageError::InvalidName(rel.into()))?;
     let file = file
         .strip_suffix(".rels")
+        .filter(|source| !source.is_empty())
         .ok_or_else(|| PackageError::InvalidName(rel.into()))?;
     Ok(format!("{dir}/{file}"))
 }
@@ -963,6 +974,36 @@ mod tests {
             OfficePackage::open(Cursor::new(archive), PackageLimits::default()),
             Err(PackageError::InvalidName(message)) if message.contains("relationship source part missing: word/missing.xml")
         ));
+    }
+
+    #[test]
+    fn root_level_relationship_parts_require_and_resolve_their_source() {
+        let content_types = br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#;
+        let relationships = br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#;
+
+        let missing_source = write_deterministic(&BTreeMap::from([
+            ("[Content_Types].xml".into(), content_types.to_vec()),
+            ("_rels/.rels".into(), relationships.to_vec()),
+            ("_rels/orphan.xml.rels".into(), relationships.to_vec()),
+        ]))
+        .unwrap();
+        assert!(matches!(
+            OfficePackage::open(Cursor::new(missing_source), PackageLimits::default()),
+            Err(PackageError::InvalidName(message))
+                if message.contains("relationship source part missing: orphan.xml")
+        ));
+
+        let valid_source = write_deterministic(&BTreeMap::from([
+            ("[Content_Types].xml".into(), content_types.to_vec()),
+            ("_rels/.rels".into(), relationships.to_vec()),
+            ("source.xml".into(), b"source".to_vec()),
+            ("_rels/source.xml.rels".into(), relationships.to_vec()),
+        ]))
+        .unwrap();
+        let package =
+            OfficePackage::open(Cursor::new(valid_source), PackageLimits::default()).unwrap();
+        assert!(package.relationships("source.xml").is_some());
+        assert!(package.relationships("").is_some());
     }
 
     #[test]
