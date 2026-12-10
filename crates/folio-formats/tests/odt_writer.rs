@@ -111,10 +111,12 @@ fn odt_writer_indents_numbered_list_level_properties() {
             "text:min-label-distance=\"0.1in\" />\n      </text:list-level-style-number>"
         )
     );
+    assert!(content.contains("</text:list-style>\n  </office:automatic-styles>"));
+    assert!(content.contains("</office:automatic-styles>\n<office:body>\n<office:text>\n"));
 }
 
 #[test]
-fn odt_writer_serializes_styles_notes_spans_and_repeated_embedded_images() {
+fn odt_writer_serializes_notes_spans_and_repeated_embedded_images() {
     let bytes: Arc<[u8]> = Arc::from(&b"picture-bytes"[..]);
     let digest = ContentDigest(Sha256::digest(&bytes).into());
     let mut document = Document::empty();
@@ -221,7 +223,8 @@ fn odt_writer_serializes_styles_notes_spans_and_repeated_embedded_images() {
         .unwrap()
         .read_to_string(&mut content)
         .unwrap();
-    assert!(content.contains("text:style-name=\"highlight\""));
+    assert!(content.contains("styled"));
+    assert!(!content.contains("highlight"));
     assert!(content.contains("text:note text:id=\"ftn0\""));
     assert!(content.contains("<text:note-citation>1</text:note-citation>"));
     assert!(content.contains("text:note-body"));

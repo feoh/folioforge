@@ -49,21 +49,8 @@ fn alt_text(inlines: &[Inline], out: &mut String) -> Result<(), FormatError> {
     }
     Ok(())
 }
-fn name(value: &str) -> String {
-    let mut out = String::new();
-    for c in value.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-            out.push(c);
-        } else if !out.ends_with('_') {
-            out.push('_');
-        }
-    }
-    if out.is_empty() { "Style".into() } else { out }
-}
-
 struct Render<'a> {
     images: HashMap<&'a str, String>,
-    styles: BTreeSet<String>,
     list_styles: BTreeMap<String, (String, String, String)>,
     paragraph_style: &'static str,
     note_number: usize,
@@ -109,21 +96,7 @@ impl Render<'_> {
                             "ODT writer cannot preserve multiple span attributes/classes",
                         ));
                     }
-                    let style = attr
-                        .classes
-                        .first()
-                        .or((!attr.identifier.is_empty()).then_some(&attr.identifier));
-                    if let Some(style) = style {
-                        self.styles.insert(name(style));
-                        out.push_str(&format!(
-                            "<text:span text:style-name=\"{}\">",
-                            esc(&name(style))
-                        ));
-                        self.inline(v, out)?;
-                        out.push_str("</text:span>");
-                    } else {
-                        self.inline(v, out)?;
-                    }
+                    self.inline(v, out)?;
                 }
                 Inline::Code(_, s) => {
                     out.push_str("<text:span text:style-name=\"Code\">");
@@ -188,7 +161,10 @@ impl Render<'_> {
         Ok(())
     }
     fn blocks(&mut self, blocks: &[Block], out: &mut String) -> Result<(), FormatError> {
-        for b in blocks {
+        for (index, b) in blocks.iter().enumerate() {
+            if index > 0 {
+                out.push('\n');
+            }
             match b {
                 Block::Para(xs) | Block::Plain(xs) => {
                     out.push_str(&format!(
@@ -213,11 +189,16 @@ impl Render<'_> {
                     out.push_str("</text:h>");
                 }
                 Block::BulletList(items) => {
-                    out.push_str("<text:list>");
-                    for item in items {
-                        out.push_str("<text:list-item>");
+                    out.push_str("<text:list>\n  ");
+                    for (index, item) in items.iter().enumerate() {
+                        out.push_str("<text:list-item>\n    ");
                         self.blocks(item, out)?;
-                        out.push_str("</text:list-item>");
+                        out.push_str("\n  </text:list-item>");
+                        out.push_str(if index + 1 < items.len() {
+                            "\n  "
+                        } else {
+                            "\n"
+                        });
                     }
                     out.push_str("</text:list>");
                 }
@@ -247,14 +228,19 @@ impl Render<'_> {
                         list_name.clone(),
                         (style.into(), prefix.into(), suffix.into()),
                     );
-                    out.push_str(&format!("<text:list text:style-name=\"Pandoc_5f_Numbering_5f_1\" text:start-value=\"{}\">", attrs.start));
-                    for item in items {
-                        out.push_str("<text:list-item>");
+                    out.push_str(&format!("<text:list text:style-name=\"Pandoc_5f_Numbering_5f_1\" text:start-value=\"{}\">\n  ", attrs.start));
+                    for (index, item) in items.iter().enumerate() {
+                        out.push_str("<text:list-item>\n    ");
                         let previous_style = self.paragraph_style;
                         self.paragraph_style = "List_20_Number_20_Tight";
                         self.blocks(item, out)?;
                         self.paragraph_style = previous_style;
-                        out.push_str("</text:list-item>");
+                        out.push_str("\n  </text:list-item>");
+                        out.push_str(if index + 1 < items.len() {
+                            "\n  "
+                        } else {
+                            "\n"
+                        });
                     }
                     out.push_str("</text:list>");
                     self.paragraph_style = "First_20_paragraph";
@@ -285,10 +271,10 @@ impl Render<'_> {
                             "ODT writer cannot preserve table captions, attributes, row headings, alignment, or widths",
                         ));
                     }
-                    out.push_str("<table:table table:name=\"Table1\" table:style-name=\"Table1\">\n  <table:table-column table:style-name=\"Table1.A\" />\n  <table:table-column table:style-name=\"Table1.B\" />\n");
+                    out.push_str("<table:table table:name=\"Table1\" table:style-name=\"Table1\">\n  <table:table-column table:style-name=\"Table1.A\" />\n  <table:table-column table:style-name=\"Table1.B\" />\n  ");
                     let previous_style = self.paragraph_style;
                     self.paragraph_style = "Table_20_Contents";
-                    for row in t
+                    let rows: Vec<_> = t
                         .head
                         .rows
                         .iter()
@@ -298,14 +284,15 @@ impl Render<'_> {
                                 .flat_map(|b| b.intermediate_head.iter().chain(&b.body_rows)),
                         )
                         .chain(&t.foot.rows)
-                    {
+                        .collect();
+                    for (row_index, row) in rows.iter().enumerate() {
                         if !row.attr.identifier.is_empty()
                             || !row.attr.classes.is_empty()
                             || !row.attr.key_values.is_empty()
                         {
                             return Err(error("ODT writer cannot preserve table row attributes"));
                         }
-                        out.push_str("<table:table-row>");
+                        out.push_str("<table:table-row>\n    ");
                         for cell in &row.cells {
                             if !cell.attr.identifier.is_empty()
                                 || !cell.attr.classes.is_empty()
@@ -326,11 +313,16 @@ impl Render<'_> {
                                     cell.row_span
                                 ));
                             }
-                            out.push('>');
+                            out.push_str(">\n      ");
                             self.blocks(&cell.blocks, out)?;
-                            out.push_str("</table:table-cell>");
+                            out.push_str("\n    </table:table-cell>");
                         }
-                        out.push_str("</table:table-row>");
+                        out.push_str("\n  </table:table-row>");
+                        out.push_str(if row_index + 1 < rows.len() {
+                            "\n  "
+                        } else {
+                            "\n"
+                        });
                     }
                     self.paragraph_style = previous_style;
                     out.push_str("</table:table>");
@@ -368,7 +360,6 @@ impl Writer for OdtWriter {
         }
         let mut render = Render {
             images: HashMap::new(),
-            styles: BTreeSet::new(),
             list_styles: BTreeMap::new(),
             paragraph_style: "Text_20_body",
             note_number: 0,
@@ -408,8 +399,29 @@ impl Writer for OdtWriter {
                 ));
             }
         }
+        let title = match document.metadata.get("title") {
+            Some(MetaValue::String(s)) => s.clone(),
+            Some(MetaValue::Inlines(xs)) => xs
+                .iter()
+                .map(|x| match x {
+                    Inline::Str(s) => s.as_str(),
+                    Inline::Space | Inline::SoftBreak => " ",
+                    _ => "",
+                })
+                .collect(),
+            _ => String::new(),
+        };
         let mut body = String::new();
         render.blocks(&document.blocks, &mut body)?;
+        if !title.is_empty() {
+            body.insert_str(
+                0,
+                &format!(
+                    "<text:p text:style-name=\"Title\">{}</text:p>\n",
+                    esc(&title)
+                ),
+            );
+        }
         let (number_format, _, number_suffix) = render
             .list_styles
             .values()
@@ -434,33 +446,11 @@ impl Writer for OdtWriter {
             ""
         };
         let content = format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-content xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:style=\"{STYLE}\" xmlns:draw=\"{DRAW}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"{XLINK}\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" office:version=\"1.3\">\n  <office:font-face-decls>\n    <style:font-face style:name=\"Courier New\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\" svg:font-family=\"&apos;Courier New&apos;\" />\n  </office:font-face-decls>\n  <office:automatic-styles>{automatic_table_styles}{list_style_xml}\n  </office:automatic-styles>\n  <office:body><office:text>{body}</office:text></office:body>\n</office:document-content>"
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-content xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:style=\"{STYLE}\" xmlns:draw=\"{DRAW}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"{XLINK}\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" office:version=\"1.3\">\n  <office:font-face-decls>\n    <style:font-face style:name=\"Courier New\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\" svg:font-family=\"&apos;Courier New&apos;\" />\n  </office:font-face-decls>\n  <office:automatic-styles>{automatic_table_styles}{list_style_xml}\n  </office:automatic-styles>\n<office:body>\n<office:text>\n{body}\n</office:text>\n</office:body>\n</office:document-content>"
         );
-        let custom_styles=render.styles.iter().map(|style|format!("<style:style style:name=\"{}\" style:family=\"text\"><style:text-properties/></style:style>",esc(style))).collect::<String>();
         let styles = format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-styles xmlns:office=\"{OFFICE}\" xmlns:style=\"{STYLE}\" xmlns:text=\"{TEXT}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Emphasis\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strong_20_Emphasis\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Strike\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Code\" style:family=\"text\"><style:text-properties style:font-name=\"monospace\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style>{custom_styles}</office:styles><office:automatic-styles/></office:document-styles>"
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-styles xmlns:office=\"{OFFICE}\" xmlns:style=\"{STYLE}\" xmlns:text=\"{TEXT}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Emphasis\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strong_20_Emphasis\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Strike\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Code\" style:family=\"text\"><style:text-properties style:font-name=\"monospace\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style></office:styles><office:automatic-styles/></office:document-styles>"
         );
-        let title = match document.metadata.get("title") {
-            Some(MetaValue::String(s)) => s.clone(),
-            Some(MetaValue::Inlines(xs)) => xs
-                .iter()
-                .map(|x| match x {
-                    Inline::Str(s) => s.as_str(),
-                    Inline::Space | Inline::SoftBreak => " ",
-                    _ => "",
-                })
-                .collect(),
-            _ => String::new(),
-        };
-        if !title.is_empty() {
-            body.insert_str(
-                0,
-                &format!(
-                    "<text:p text:style-name=\"Title\">{}</text:p>\n",
-                    esc(&title)
-                ),
-            );
-        }
         let meta = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-meta xmlns:office=\"{OFFICE}\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" office:version=\"1.3\"><office:meta><meta:generator>Folioforge</meta:generator><dc:title>{}</dc:title></office:meta></office:document-meta>",
             esc(&title)
@@ -468,7 +458,7 @@ impl Writer for OdtWriter {
         parts.insert("content.xml".into(), content.into_bytes());
         parts.insert("styles.xml".into(), styles.into_bytes());
         parts.insert("meta.xml".into(), meta.into_bytes());
-        parts.insert("manifest.rdf".into(), b"<?xml version=\"1.0\" encoding=\"utf-8\"?><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"styles.xml\"><rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile\"/></rdf:Description><rdf:Description rdf:about=\"content.xml\"><rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile\"/></rdf:Description><rdf:Description rdf:about=\"><rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document\"/></rdf:Description></rdf:RDF>".to_vec());
+        parts.insert("manifest.rdf".into(), b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"styles.xml\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <ns0:hasPart xmlns:ns0=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#\" rdf:resource=\"styles.xml\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"content.xml\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <ns0:hasPart xmlns:ns0=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#\" rdf:resource=\"content.xml\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document\"/>\n  </rdf:Description>\n</rdf:RDF>\n".to_vec());
         parts.insert("META-INF/manifest.xml".into(),format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest:manifest xmlns:manifest=\"{MANIFEST}\" manifest:version=\"1.3\">\n  <manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIMETYPE}\" manifest:version=\"1.3\" />\n  <manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"application/xml\" />\n  <manifest:file-entry manifest:full-path=\"manifest.rdf\" manifest:media-type=\"application/rdf+xml\" />\n  <manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"application/xml\" />\n  <manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"application/xml\" />\n{manifest}</manifest:manifest>").into_bytes());
         let zip = write_deterministic_with_first_stored("mimetype", MIMETYPE.as_bytes(), &parts)
             .map_err(|e| error(e.to_string()))?;
