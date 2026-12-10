@@ -199,7 +199,7 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
             Err(e) => return Err(FormatError::new("opml", format!("invalid XML: {e}"))),
         }
     }
-    if !stack.is_empty() || !document_element_seen || !document_element_closed {
+    if !stack.is_empty() || (document_element_seen && !document_element_closed) {
         return Err(FormatError::new("opml", "invalid XML: incomplete document"));
     }
     let mut document = Document::empty();
@@ -406,8 +406,22 @@ mod tests {
         assert!(doc.metadata.contains_key("title"));
     }
     #[test]
-    fn complete_document_element_is_required() {
-        assert!(read("").is_err());
+    fn empty_input_and_body_root_match_pandoc_314() {
+        let empty = read("").unwrap();
+        assert!(empty.blocks.is_empty());
+        assert!(
+            matches!(empty.metadata.get("title"), Some(MetaValue::Inlines(xs)) if xs.is_empty())
+        );
+        assert!(read(" <!-- empty --> ").unwrap().blocks.is_empty());
+
+        let body = read(r#"<body><outline text="x"/></body>"#).unwrap();
+        assert!(
+            matches!(&body.blocks[..], [Block::Header(1, _, xs)] if xs == &[Inline::Str("x".into())])
+        );
+    }
+
+    #[test]
+    fn malformed_nonempty_xml_is_rejected() {
         assert!(read("text without an element").is_err());
         assert!(read("<opml><body>").is_err());
         assert!(read("<opml/><other/>").is_err());
