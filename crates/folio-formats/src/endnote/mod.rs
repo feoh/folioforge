@@ -28,6 +28,7 @@ impl Reader for EndNoteXmlReader {
 #[derive(Clone, Debug, Default)]
 struct Node {
     name: String,
+    qualified_name: String,
     text: String,
     children: Vec<Node>,
     content: Vec<Content>,
@@ -43,12 +44,14 @@ enum Content {
 pub fn read(source: &[u8]) -> Result<Document, FormatError> {
     let mut reader = XmlReader::from_reader(source);
     reader.config_mut().trim_text(false);
+    reader.config_mut().check_end_names = false;
     let mut stack = vec![Node::default()];
     loop {
         match reader.read_event() {
             Ok(Event::Start(event)) => {
                 let mut node = Node {
                     name: String::from_utf8_lossy(event.local_name().as_ref()).into_owned(),
+                    qualified_name: String::from_utf8_lossy(event.name().as_ref()).into_owned(),
                     ..Node::default()
                 };
                 for attr in event.attributes().with_checks(true) {
@@ -68,6 +71,7 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
             Ok(Event::Empty(event)) => {
                 let mut node = Node {
                     name: String::from_utf8_lossy(event.local_name().as_ref()).into_owned(),
+                    qualified_name: String::from_utf8_lossy(event.name().as_ref()).into_owned(),
                     ..Node::default()
                 };
                 for attr in event.attributes().with_checks(true) {
@@ -128,9 +132,8 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
                 if stack.len() == 1 {
                     return Err(FormatError::new(FORMAT, "unexpected closing XML tag"));
                 }
-                let closing_name =
-                    String::from_utf8_lossy(event.local_name().as_ref()).into_owned();
-                if stack.last().expect("non-root node").name != closing_name {
+                let closing_name = String::from_utf8_lossy(event.name().as_ref()).into_owned();
+                if stack.last().expect("non-root node").qualified_name != closing_name {
                     return Err(FormatError::new(
                         FORMAT,
                         format!("mismatched XML closing tag: {closing_name}"),
