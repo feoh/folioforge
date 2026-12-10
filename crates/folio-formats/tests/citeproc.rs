@@ -197,6 +197,7 @@ fn suppress_author_retains_page_locator_in_author_date_style() {
 #[test]
 fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout_prefix() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    document.blocks.clear();
     let citation = |id: &str, page: &str| Citation {
         id: id.into(),
         mode: CitationMode::SuppressAuthor,
@@ -211,26 +212,50 @@ fn suppress_author_locators_are_restored_per_citation_without_duplicating_layout
         note_number: 10,
         hash: 0,
     };
-    document.blocks.push(Block::Para(vec![Inline::Cite(
-        vec![citation("alpha", "7"), citation("beta", "9")],
-        vec![Inline::Str("-@alpha, p. 7; -@beta, p. 9".into())],
-    )]));
-
+    document.blocks.push(Block::Para(vec![
+        Inline::Str("First ".into()),
+        Inline::Cite(
+            vec![citation("alpha", "7")],
+            vec![Inline::Str("-@alpha, p. 7".into())],
+        ),
+        Inline::Str(".".into()),
+    ]));
     citeproc::process(
         &mut document,
         include_str!("fixtures/citeproc-prefix-no-suffix.csl"),
     )
     .unwrap();
-    let rendered = document.blocks.iter().rev().find_map(|block| match block {
-        Block::Para(inlines) => Some(inlines),
-        _ => None,
-    });
-    assert!(
-        matches!(
-            rendered.map(Vec::as_slice),
-            Some([Inline::Str(text)]) if text == "(2020, p. 7; 2021, p. 9"
+    let actual = rendered_text(&document.blocks);
+    assert_eq!(
+        actual.lines().next().unwrap(),
+        include_str!("fixtures/citeproc-prefix-no-suffix-single.oracle.txt")
+            .lines()
+            .next()
+            .unwrap()
+    );
+
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    document.blocks.clear();
+    document.blocks.push(Block::Para(vec![
+        Inline::Str("Group ".into()),
+        Inline::Cite(
+            vec![citation("alpha", "7"), citation("beta", "9")],
+            vec![Inline::Str("-@alpha, p. 7; -@beta, p. 9".into())],
         ),
-        "{rendered:?}"
+        Inline::Str(".".into()),
+    ]));
+    citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-prefix-no-suffix.csl"),
+    )
+    .unwrap();
+    let actual = rendered_text(&document.blocks);
+    assert_eq!(
+        actual.lines().next().unwrap(),
+        include_str!("fixtures/citeproc-prefix-no-suffix-group.oracle.txt")
+            .lines()
+            .next()
+            .unwrap()
     );
 }
 
