@@ -157,6 +157,73 @@ fn split_page_locator_suffix_is_supported() {
 }
 
 #[test]
+fn suppress_author_retains_page_locator_in_author_date_style() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    document.blocks.push(Block::Para(vec![Inline::Cite(
+        vec![Citation {
+            id: "alpha".into(),
+            mode: CitationMode::SuppressAuthor,
+            prefix: Vec::new(),
+            suffix: vec![
+                Inline::Str(",".into()),
+                Inline::Space,
+                Inline::Str("p.".into()),
+                Inline::Space,
+                Inline::Str("7".into()),
+            ],
+            note_number: 10,
+            hash: 0,
+        }],
+        vec![Inline::Str("-@alpha, p. 7".into())],
+    )]));
+
+    citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-author-date.csl"),
+    )
+    .unwrap();
+    let rendered = document.blocks.iter().rev().find_map(|block| match block {
+        Block::Para(inlines) => Some(inlines),
+        _ => None,
+    });
+    assert!(
+        rendered.is_some_and(
+            |inlines| matches!(inlines.as_slice(), [Inline::Str(text)] if text == "(2020, p. 7)")
+        ),
+        "{rendered:?}"
+    );
+}
+
+#[test]
+fn suppress_author_without_locator_renders_year_in_author_date_style() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    document.blocks.push(Block::Para(vec![Inline::Cite(
+        vec![Citation {
+            id: "alpha".into(),
+            mode: CitationMode::SuppressAuthor,
+            prefix: Vec::new(),
+            suffix: Vec::new(),
+            note_number: 10,
+            hash: 0,
+        }],
+        vec![Inline::Str("-@alpha".into())],
+    )]));
+
+    citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-author-date.csl"),
+    )
+    .unwrap();
+    let rendered = document.blocks.iter().rev().find_map(|block| match block {
+        Block::Para(inlines) => Some(inlines),
+        _ => None,
+    });
+    assert!(rendered.is_some_and(
+        |inlines| matches!(inlines.as_slice(), [Inline::Str(text)] if text == "(2020)")
+    ));
+}
+
+#[test]
 fn unsupported_locator_on_missing_reference_is_rejected() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
     document.blocks.push(Block::Para(vec![Inline::Cite(

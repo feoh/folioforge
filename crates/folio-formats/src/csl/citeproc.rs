@@ -134,6 +134,14 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
     }
     let layout_prefix = style.citation.layout.prefix.clone().unwrap_or_default();
     let layout_suffix = style.citation.layout.suffix.clone().unwrap_or_default();
+    let author_date_style = style.info.category.iter().any(|category| {
+        matches!(
+            category,
+            hayagriva::citationberg::StyleCategory::CitationFormat {
+                format: hayagriva::citationberg::CitationFormat::AuthorDate
+            }
+        )
+    });
     let locale_files = locales_for_style(&mut style)?;
     let reference_values = super::references_json(document);
     let mut entries = Vec::new();
@@ -164,11 +172,17 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
         let mut items = Vec::new();
         let mut missing = Vec::new();
         for citation in citations {
-            if citation.mode != CitationMode::NormalCitation {
+            if citation.mode == CitationMode::AuthorInText {
                 return Err(format!(
                     "citation mode {:?} is unsupported by the bounded citeproc pass",
                     citation.mode
                 ));
+            }
+            if citation.mode == CitationMode::SuppressAuthor && !author_date_style {
+                return Err(
+                    "SuppressAuthor citations require a CSL style categorized as author-date"
+                        .into(),
+                );
             }
             let locator = citation_locator(citation)?;
             let Some(index) = ids.get(&citation.id).copied() else {
@@ -179,7 +193,12 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
                 ));
                 continue;
             };
-            items.push(CitationItem::with_locator(&entries[index], locator));
+            let item = CitationItem::with_locator(&entries[index], locator);
+            items.push(if citation.mode == CitationMode::SuppressAuthor {
+                item.kind(hayagriva::CitePurpose::Year)
+            } else {
+                item
+            });
         }
         if !missing.is_empty() && !items.is_empty() {
             return Err("citation groups mixing resolved and missing keys are unsupported".into());
@@ -235,10 +254,20 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
             .first()
             .map(|citation| inlines_text(&citation.prefix))
             .unwrap_or_default();
-        result_by_group.insert(
-            source_index,
-            affix_prefix(rendered, &prefix, &layout_prefix, &layout_suffix),
-        );
+        let mut rendered = affix_prefix(rendered, &prefix, &layout_prefix, &layout_suffix);
+        if let Some(citation) = group
+            .first()
+            .filter(|citation| citation.mode == CitationMode::SuppressAuthor)
+        {
+            let locator_suffix = inlines_text(&citation.suffix);
+            rendered = insert_before_layout_suffix(
+                rendered,
+                &locator_suffix,
+                &layout_prefix,
+                &layout_suffix,
+            );
+        }
+        result_by_group.insert(source_index, rendered);
     }
     for (index, group) in groups.iter().enumerate() {
         result_by_group.entry(index).or_insert_with(|| {
@@ -631,6 +660,22 @@ fn citation_locator(citation: &Citation) -> Result<Option<SpecificLocator<'_>>, 
         }
     }
     Err("only page locators written as p. N are supported in citation suffixes".into())
+}
+
+fn insert_before_layout_suffix(
+    rendered: String,
+    suffix: &str,
+    layout_prefix: &str,
+    layout_suffix: &str,
+) -> String {
+    if rendered.ends_with(layout_suffix) && !layout_suffix.is_empty() {
+        let insertion = rendered.len() - layout_suffix.len();
+        let mut rendered = rendered;
+        rendered.insert_str(insertion, suffix);
+        rendered
+    } else {
+        format!("{layout_prefix}{rendered}{suffix}{layout_suffix}")
+    }
 }
 
 fn affix_prefix(
