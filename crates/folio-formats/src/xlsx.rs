@@ -13,7 +13,7 @@ use std::io::Cursor;
 pub struct XlsxReader;
 impl Reader for XlsxReader {
     fn supports_extension(&self, name: &str) -> bool {
-        name == "xlsx" || name == "east_asian_line_breaks"
+        name == "xlsx"
     }
     fn read(
         &self,
@@ -32,6 +32,8 @@ impl Reader for XlsxReader {
         .map_err(|message| FormatError::new("xlsx", message))
     }
 }
+
+type ParsedRow = (usize, Vec<(usize, Vec<Block>)>);
 
 #[derive(Default)]
 struct CellData {
@@ -209,7 +211,7 @@ fn parse_sheet(
     max_nodes: usize,
 ) -> Result<Vec<Vec<Vec<Block>>>, String> {
     let mut rows = Vec::new();
-    let mut row: Option<Vec<(usize, Vec<Block>)>> = None;
+    let mut row: Option<ParsedRow> = None;
     let mut cell: Option<CellData> = None;
     let mut capture = "";
     let mut max_width = 0usize;
@@ -221,7 +223,26 @@ fn parse_sheet(
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
                 let n = e.local_name();
                 match n.as_ref() {
-                    b"row" => row = Some(Vec::new()),
+                    b"row" => {
+                        let mut index = None;
+                        for a in e.attributes().with_checks(true) {
+                            let a = a.map_err(|e| e.to_string())?;
+                            if a.key.local_name().as_ref() == b"r" {
+                                let value = a
+                                    .decode_and_unescape_value(xml.decoder())
+                                    .map_err(|e| e.to_string())?;
+                                index = Some(
+                                    value
+                                        .parse::<usize>()
+                                        .ok()
+                                        .filter(|row| (1..=1_048_576).contains(row))
+                                        .ok_or("invalid worksheet row index")?
+                                        - 1,
+                                );
+                            }
+                        }
+                        row = Some((index.unwrap_or(rows.len()), Vec::new()));
+                    }
                     b"c" => {
                         let mut c = CellData::default();
                         for a in e.attributes().with_checks(true) {
@@ -274,9 +295,12 @@ fn parse_sheet(
             Ok(Event::End(e)) => match e.local_name().as_ref() {
                 b"v" | b"t" | b"f" => capture = "",
                 b"c" => {
-                    if let (Some(c), Some(r)) = (cell.take(), row.as_mut()) {
-                        let (col, _) = cell_index(&c.reference)
+                    if let (Some(c), Some((row_index, cells))) = (cell.take(), row.as_mut()) {
+                        let (col, reference_row) = cell_index(&c.reference)
                             .ok_or_else(|| format!("invalid cell reference {}", c.reference))?;
+                        if *row_index != reference_row {
+                            *row_index = reference_row;
+                        }
                         let text = match c.kind.as_str() {
                             "s" => shared
                                 .get(
@@ -301,26 +325,31 @@ fn parse_sheet(
                         } else {
                             vec![Block::Plain(vec![Inline::Str(text)])]
                         };
-                        r.push((col, blocks));
+                        cells.push((col, blocks));
                     }
                 }
                 b"row" => {
-                    if let Some(r) = row.take() {
-                        if rows.len() >= 1_048_576 {
-                            return Err("worksheet row limit exceeded".into());
-                        }
+                    if let Some((row_index, r)) = row.take() {
                         let width = r.iter().map(|(c, _)| c + 1).max().unwrap_or(0);
                         max_width = max_width.max(width);
-                        rows.len()
+                        let row_count = row_index
                             .checked_add(1)
-                            .and_then(|count| count.checked_mul(max_width))
+                            .ok_or("worksheet row limit exceeded")?;
+                        row_count
+                            .checked_mul(max_width)
                             .filter(|count| *count <= max_nodes)
                             .ok_or("worksheet cell allocation limit exceeded")?;
+                        if row_count > 1_048_576 {
+                            return Err("worksheet row limit exceeded".into());
+                        }
+                        while rows.len() < row_count {
+                            rows.push(Vec::new());
+                        }
                         let mut cells = vec![Vec::new(); width];
                         for (c, v) in r {
                             cells[c] = v;
                         }
-                        rows.push(cells)
+                        rows[row_index] = cells
                     }
                 }
                 _ => {}
@@ -379,6 +408,22 @@ mod tests {
     fn malformed_and_truncated_archives_fail_without_panicking() {
         assert!(read(&[], 1_000_000, 32 * 1024 * 1024).is_err());
         assert!(read(b"PK\\x03\\x04truncated", 1_000_000, 32 * 1024 * 1024).is_err());
+    }
+    #[test]
+    fn only_xlsx_extension_is_supported() {
+        assert!(XlsxReader.supports_extension("xlsx"));
+        assert!(!XlsxReader.supports_extension("east_asian_line_breaks"));
+    }
+    #[test]
+    fn sparse_cell_row_reference_preserves_empty_rows() {
+        let xml = b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>top</v></c></row><row r=\"4\"><c r=\"C4\"><v>bottom</v></c></row></sheetData></worksheet>";
+        let rows = parse_sheet(xml, &[], 12).unwrap();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0].len(), 1);
+        assert!(rows[1].is_empty());
+        assert!(rows[2].is_empty());
+        assert_eq!(rows[3].len(), 3);
+        assert!(parse_sheet(xml, &[], 11).is_err());
     }
     #[test]
     fn empty_worksheet_has_no_rows() {
