@@ -116,7 +116,7 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
                         b"lt" => Some("<".into()),
                         b"gt" => Some(">".into()),
                         b"apos" => Some("'".into()),
-                        b"quot" => Some("\\\"".into()),
+                        b"quot" => Some("\"".into()),
                         _ => None,
                     })
                     .ok_or_else(|| FormatError::new(FORMAT, "unknown XML entity"))?;
