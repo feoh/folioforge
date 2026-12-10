@@ -71,12 +71,18 @@ fn block_out(
         Block::Plain(i) | Block::Para(i) => {
             let depth = base + levels.len();
             indent(out, depth);
-            out.push_str("<para>\n");
-            indent(out, depth + 1);
-            inlines(i, version, out);
-            out.push('\n');
-            indent(out, depth);
-            out.push_str("</para>\n");
+            if i.iter().any(inline_has_line_break) {
+                out.push_str("<literallayout>");
+                inlines_mode(i, version, out, true);
+                out.push_str("</literallayout>\n");
+            } else {
+                out.push_str("<para>\n");
+                indent(out, depth + 1);
+                inlines(i, version, out);
+                out.push('\n');
+                indent(out, depth);
+                out.push_str("</para>\n");
+            }
         }
         Block::Header(level, attr, title) => {
             let level = (*level).max(1);
@@ -213,38 +219,68 @@ fn blocks_inline_children(
     }
     Ok(())
 }
+fn inline_has_line_break(inline: &Inline) -> bool {
+    match inline {
+        Inline::LineBreak => true,
+        Inline::Emph(children)
+        | Inline::Underline(children)
+        | Inline::Strong(children)
+        | Inline::Strikeout(children)
+        | Inline::Superscript(children)
+        | Inline::Subscript(children)
+        | Inline::SmallCaps(children)
+        | Inline::Quoted(_, children)
+        | Inline::Cite(_, children)
+        | Inline::Span(_, children) => children.iter().any(inline_has_line_break),
+        Inline::Link(_, label, _) | Inline::Image(_, label, _) => {
+            label.iter().any(inline_has_line_break)
+        }
+        _ => false,
+    }
+}
+
 fn inlines(items: &[Inline], version: DocBookVersion, out: &mut String) {
+    inlines_mode(items, version, out, false);
+}
+
+fn inlines_mode(
+    items: &[Inline],
+    version: DocBookVersion,
+    out: &mut String,
+    line_break_as_newline: bool,
+) {
     for item in items {
         match item {
             Inline::Str(s) => text(s, out),
             Inline::Space => out.push(' '),
             Inline::SoftBreak => out.push('\n'),
+            Inline::LineBreak if line_break_as_newline => out.push('\n'),
             Inline::LineBreak => out.push_str("<literallayout/>"),
-            Inline::Emph(c) => wrap("emphasis", c, version, out),
+            Inline::Emph(c) => wrap("emphasis", c, version, out, line_break_as_newline),
             Inline::Strong(c) => {
                 out.push_str("<emphasis role=\"strong\">");
-                inlines(c, version, out);
+                inlines_mode(c, version, out, line_break_as_newline);
                 out.push_str("</emphasis>");
             }
             Inline::Underline(c) => {
                 out.push_str("<emphasis role=\"underline\">");
-                inlines(c, version, out);
+                inlines_mode(c, version, out, line_break_as_newline);
                 out.push_str("</emphasis>");
             }
             Inline::Strikeout(c) => {
                 out.push_str("<emphasis role=\"strikethrough\">");
-                inlines(c, version, out);
+                inlines_mode(c, version, out, line_break_as_newline);
                 out.push_str("</emphasis>");
             }
-            Inline::Superscript(c) => wrap("superscript", c, version, out),
-            Inline::Subscript(c) => wrap("subscript", c, version, out),
+            Inline::Superscript(c) => wrap("superscript", c, version, out, line_break_as_newline),
+            Inline::Subscript(c) => wrap("subscript", c, version, out, line_break_as_newline),
             Inline::SmallCaps(c) => {
                 out.push_str("<phrase role=\"small-caps\">");
-                inlines(c, version, out);
+                inlines_mode(c, version, out, line_break_as_newline);
                 out.push_str("</phrase>");
             }
             Inline::Quoted(_, c) | Inline::Cite(_, c) | Inline::Span(_, c) => {
-                inlines(c, version, out)
+                inlines_mode(c, version, out, line_break_as_newline)
             }
             Inline::Code(_, s) => {
                 out.push_str("<literal>");
@@ -263,7 +299,7 @@ fn inlines(items: &[Inline], version: DocBookVersion, out: &mut String) {
                     out.push_str("<link linkend=\"");
                     attribute(id, out);
                     out.push_str("\">");
-                    inlines(label, version, out);
+                    inlines_mode(label, version, out, line_break_as_newline);
                     out.push_str("</link>");
                 } else {
                     if version == DocBookVersion::V5 {
@@ -273,7 +309,7 @@ fn inlines(items: &[Inline], version: DocBookVersion, out: &mut String) {
                     }
                     attribute(&target.url, out);
                     out.push_str("\">");
-                    inlines(label, version, out);
+                    inlines_mode(label, version, out, line_break_as_newline);
                     out.push_str(if version == DocBookVersion::V5 {
                         "</link>"
                     } else {
@@ -288,18 +324,24 @@ fn inlines(items: &[Inline], version: DocBookVersion, out: &mut String) {
                 out.push_str(
                     "\" />\n          </imageobject>\n          <textobject>\n            <phrase>",
                 );
-                inlines(alt, version, out);
+                inlines_mode(alt, version, out, line_break_as_newline);
                 out.push_str("</phrase>\n          </textobject>\n        </inlinemediaobject>");
             }
             Inline::Note(_) => {}
         }
     }
 }
-fn wrap(tag: &str, children: &[Inline], v: DocBookVersion, out: &mut String) {
+fn wrap(
+    tag: &str,
+    children: &[Inline],
+    v: DocBookVersion,
+    out: &mut String,
+    line_break_as_newline: bool,
+) {
     out.push('<');
     out.push_str(tag);
     out.push('>');
-    inlines(children, v, out);
+    inlines_mode(children, v, out, line_break_as_newline);
     out.push_str("</");
     out.push_str(tag);
     out.push('>');

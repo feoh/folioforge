@@ -114,6 +114,33 @@ fn blockquotes_and_divs_render_children_without_generic_wrappers() {
 }
 
 #[test]
+fn linebreak_paragraphs_use_block_literal_layout_for_nested_inlines() {
+    let document = Document {
+        blocks: vec![Block::Para(vec![
+            Inline::Str("before".into()),
+            Inline::Space,
+            Inline::Strong(vec![
+                Inline::Str("bold".into()),
+                Inline::LineBreak,
+                Inline::Str("continued".into()),
+            ]),
+            Inline::Space,
+            Inline::Str("after".into()),
+        ])],
+        ..Document::empty()
+    };
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, false);
+        assert!(xml.contains(
+            "<literallayout>before <emphasis role=\"strong\">bold\ncontinued</emphasis> after</literallayout>"
+        ));
+        assert!(!xml.contains("<para>"));
+        assert!(!xml.contains("<literallayout/>"));
+    }
+}
+
+#[test]
 fn writes_hierarchy_ids_links_media_and_programlisting() {
     let document = Document {
         blocks: vec![

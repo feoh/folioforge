@@ -80,6 +80,32 @@
       "expected_warnings": []
     },
     {
+      "id": "docbook4-writer-linebreak-layout",
+      "reader": "json",
+      "writer": "docbook4",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/linebreak.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/linebreak.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["docbook4-writer", "linebreak", "literallayout"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "docbook5-writer-linebreak-layout",
+      "reader": "json",
+      "writer": "docbook5",
+      "input": "crates/folio-formats/tests/compat/docbook/writer/linebreak.json",
+      "json_document": "crates/folio-formats/tests/compat/docbook/writer/linebreak.json",
+      "writer_options": ["--standalone"],
+      "compare_as": "xml",
+      "feature_ids": ["docbook5-writer", "linebreak", "literallayout"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",
