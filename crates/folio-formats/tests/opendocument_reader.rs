@@ -69,6 +69,19 @@ fn alternate_namespace_prefixes_are_resolved_by_namespace_uri() {
 }
 
 #[test]
+fn list_styles_define_numbering_format_and_start_value() {
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><office:automatic-styles><text:list-style style:name="roman"><text:list-level-style-number text:level="1" style:num-format="i" style:num-suffix=")"/></text:list-style></office:automatic-styles><office:body><office:text><text:list text:style-name="roman" text:start-value="4"><text:list-item><text:p>four</text:p></text:list-item></text:list></office:text></office:body></office:document-content>"#;
+    assert!(matches!(
+        &read(xml.as_bytes()).blocks[0],
+        Block::OrderedList(attributes, items)
+            if attributes.start == 4
+                && attributes.style == folio_core::model::ListNumberStyle::LowerRoman
+                && attributes.delimiter == folio_core::model::ListNumberDelimiter::OneParen
+                && items.len() == 1
+    ));
+}
+
+#[test]
 fn table_headers_cells_and_spans_are_mapped() {
     let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body><office:text><table:table><table:table-header-rows><table:table-row><table:table-cell table:number-columns-spanned="2"><text:p>head</text:p></table:table-cell></table:table-row></table:table-header-rows><table:table-rows><table:table-row><table:table-cell table:number-rows-spanned="3"><text:p>body</text:p></table:table-cell></table:table-row></table:table-rows></table:table></office:text></office:body></office:document-content>"#;
     let Block::Table(table) = &read(xml.as_bytes()).blocks[0] else {

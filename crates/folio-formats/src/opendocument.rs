@@ -229,10 +229,46 @@ struct Style {
     parent: Option<String>,
     props: BTreeMap<String, String>,
 }
-fn collect_styles(root: &Node) -> HashMap<String, Style> {
+#[derive(Clone, Copy)]
+struct ListStyle {
+    style: ListNumberStyle,
+    delimiter: ListNumberDelimiter,
+}
+fn collect_styles(root: &Node) -> (HashMap<String, Style>, HashMap<String, ListStyle>) {
     let mut out = HashMap::new();
-    fn walk(n: &Node, out: &mut HashMap<String, Style>) {
+    let mut lists = HashMap::new();
+    fn walk(n: &Node, out: &mut HashMap<String, Style>, lists: &mut HashMap<String, ListStyle>) {
         if n.ns == OFFICE && (n.name == "automatic-styles" || n.name == "styles") {
+            for list in n.children_named(TEXT, "list-style") {
+                let Some(name) = list.attr(STYLE, "name") else {
+                    continue;
+                };
+                if let Some(level) = list
+                    .children
+                    .iter()
+                    .find(|child| child.ns == TEXT && child.name == "list-level-style-number")
+                {
+                    let number_style = match level.attr(STYLE, "num-format") {
+                        Some("a") => ListNumberStyle::LowerAlpha,
+                        Some("A") => ListNumberStyle::UpperAlpha,
+                        Some("i") => ListNumberStyle::LowerRoman,
+                        Some("I") => ListNumberStyle::UpperRoman,
+                        _ => ListNumberStyle::Decimal,
+                    };
+                    let delimiter = match level.attr(STYLE, "num-suffix") {
+                        Some(")") => ListNumberDelimiter::OneParen,
+                        Some("") => ListNumberDelimiter::DefaultDelim,
+                        _ => ListNumberDelimiter::Period,
+                    };
+                    lists.insert(
+                        name.to_owned(),
+                        ListStyle {
+                            style: number_style,
+                            delimiter,
+                        },
+                    );
+                }
+            }
             for s in n.children_named(STYLE, "style") {
                 let name = s.attr(STYLE, "name").unwrap_or("").to_owned();
                 let parent = s.attr(STYLE, "parent-style-name").map(str::to_owned);
@@ -248,11 +284,11 @@ fn collect_styles(root: &Node) -> HashMap<String, Style> {
             }
         }
         for c in &n.children {
-            walk(c, out)
+            walk(c, out, lists)
         }
     }
-    walk(root, &mut out);
-    out
+    walk(root, &mut out, &mut lists);
+    (out, lists)
 }
 fn resolve_style(name: &str, styles: &HashMap<String, Style>) -> BTreeMap<String, String> {
     let mut result = BTreeMap::new();
@@ -291,7 +327,11 @@ fn attr_for_style(name: Option<&str>, styles: &HashMap<String, Style>) -> Attr {
     }
     a
 }
-fn inlines(n: &Node, styles: &HashMap<String, Style>) -> Vec<Inline> {
+fn inlines(
+    n: &Node,
+    styles: &HashMap<String, Style>,
+    list_styles: &HashMap<String, ListStyle>,
+) -> Vec<Inline> {
     let mut out = Vec::new();
     if !n.text.is_empty() {
         out.push(Inline::Str(n.text.clone()))
@@ -310,7 +350,7 @@ fn inlines(n: &Node, styles: &HashMap<String, Style>) -> Vec<Inline> {
             (TEXT, "line-break") => out.push(Inline::LineBreak),
             (TEXT, "span") => {
                 let mut a = attr_for_style(c.attr(TEXT, "style-name"), styles);
-                let nested = inlines(c, styles);
+                let nested = inlines(c, styles, list_styles);
                 if a.classes.iter().any(|x| x == "odf-bold") {
                     out.push(Inline::Strong(nested))
                 } else if a.classes.iter().any(|x| x == "odf-italic") {
@@ -324,7 +364,7 @@ fn inlines(n: &Node, styles: &HashMap<String, Style>) -> Vec<Inline> {
                 let u = c.attr(TEXT, "href").unwrap_or("").to_owned();
                 out.push(Inline::Link(
                     Attr::empty(),
-                    inlines(c, styles),
+                    inlines(c, styles, list_styles),
                     Target {
                         url: u,
                         title: String::new(),
@@ -334,7 +374,7 @@ fn inlines(n: &Node, styles: &HashMap<String, Style>) -> Vec<Inline> {
             (TEXT, "note") => {
                 let body = c
                     .child(TEXT, "note-body")
-                    .map(|x| blocks(x, styles))
+                    .map(|x| blocks(x, styles, list_styles))
                     .unwrap_or_default();
                 out.push(Inline::Note(body))
             }
@@ -358,19 +398,23 @@ fn inlines(n: &Node, styles: &HashMap<String, Style>) -> Vec<Inline> {
                     ));
                 }
             }
-            _ => out.extend(inlines(c, styles)),
+            _ => out.extend(inlines(c, styles, list_styles)),
         }
     }
     out
 }
-fn blocks(n: &Node, styles: &HashMap<String, Style>) -> Vec<Block> {
+fn blocks(
+    n: &Node,
+    styles: &HashMap<String, Style>,
+    list_styles: &HashMap<String, ListStyle>,
+) -> Vec<Block> {
     let mut out = Vec::new();
     for c in &n.children {
         if c.ns != TEXT && c.ns != TABLE {
             continue;
         }
         match c.name.as_str() {
-            "p" => out.push(Block::Para(inlines(c, styles))),
+            "p" => out.push(Block::Para(inlines(c, styles, list_styles))),
             "h" => {
                 let level = c
                     .attr(TEXT, "outline-level")
@@ -380,23 +424,26 @@ fn blocks(n: &Node, styles: &HashMap<String, Style>) -> Vec<Block> {
                 out.push(Block::Header(
                     level,
                     attr_for_style(c.attr(TEXT, "style-name"), styles),
-                    inlines(c, styles),
+                    inlines(c, styles, list_styles),
                 ))
             }
             "list" => {
-                let ordered = c
+                let list_style = c
                     .attr(TEXT, "style-name")
-                    .is_some_and(|x| x.to_ascii_lowercase().contains("number"));
+                    .and_then(|name| list_styles.get(name));
                 let items = c
                     .children_named(TEXT, "list-item")
-                    .map(|i| blocks(i, styles))
+                    .map(|i| blocks(i, styles, list_styles))
                     .collect();
-                out.push(if ordered {
+                out.push(if let Some(list_style) = list_style {
                     Block::OrderedList(
                         ListAttributes {
-                            start: 1,
-                            style: ListNumberStyle::Decimal,
-                            delimiter: ListNumberDelimiter::Period,
+                            start: c
+                                .attr(TEXT, "start-value")
+                                .and_then(|value| value.parse().ok())
+                                .unwrap_or(1),
+                            style: list_style.style,
+                            delimiter: list_style.delimiter,
                         },
                         items,
                     )
@@ -404,14 +451,18 @@ fn blocks(n: &Node, styles: &HashMap<String, Style>) -> Vec<Block> {
                     Block::BulletList(items)
                 })
             }
-            "table" => out.push(Block::Table(Box::new(table(c, styles)))),
-            "section" => out.push(Block::Div(Attr::empty(), blocks(c, styles))),
+            "table" => out.push(Block::Table(Box::new(table(c, styles, list_styles)))),
+            "section" => out.push(Block::Div(Attr::empty(), blocks(c, styles, list_styles))),
             _ => {}
         }
     }
     out
 }
-fn table(n: &Node, styles: &HashMap<String, Style>) -> Table {
+fn table(
+    n: &Node,
+    styles: &HashMap<String, Style>,
+    list_styles: &HashMap<String, ListStyle>,
+) -> Table {
     let mut head = Vec::new();
     let mut rows = Vec::new();
     for (group, row) in n
@@ -440,7 +491,7 @@ fn table(n: &Node, styles: &HashMap<String, Style>) -> Table {
                 alignment: Alignment::Default,
                 row_span: rs,
                 column_span: cs,
-                blocks: blocks(cell, styles),
+                blocks: blocks(cell, styles, list_styles),
             });
         }
         if !cells.is_empty() {
@@ -514,10 +565,10 @@ impl Reader for OpenDocumentReader {
         let root = parse(source).map_err(fail)?;
         let content = content_root(&root)
             .ok_or_else(|| fail("missing office:body/office:text content subtree"))?;
-        let styles = collect_styles(&root);
+        let (styles, list_styles) = collect_styles(&root);
         let mut d = Document::empty();
         d.api_version = vec![1, 23, 1, 2];
-        d.blocks = blocks(content, &styles);
+        d.blocks = blocks(content, &styles, &list_styles);
         resolve_media(&mut d.blocks, ctx, &mut d.media, &mut d.media_references);
         Ok(d)
     }
