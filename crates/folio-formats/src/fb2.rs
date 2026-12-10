@@ -1,5 +1,7 @@
 //! FictionBook 2 (FB2) input reader.
 use crate::registry::{FormatError, FormatOptions, Reader};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use folio_core::model::{
     Attr, Block, ContentDigest, Document, Inline, MediaAsset, MediaReference, MetaValue, Target,
 };
@@ -13,6 +15,7 @@ use std::sync::Arc;
 #[derive(Clone, Default, Debug)]
 struct Element {
     name: String,
+    xml_name: String,
     attrs: BTreeMap<String, String>,
     text: String,
     children: Vec<Element>,
@@ -35,7 +38,11 @@ impl Reader for Fb2Reader {
         _options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let root = parse(source).map_err(|e| FormatError::new("fb2", e))?;
+        context
+            .check_input_size(source.len())
+            .map_err(|e| FormatError::new("fb2", e.to_string()))?;
+        let root =
+            parse(source, context.validation_limits()).map_err(|e| FormatError::new("fb2", e))?;
         if root.name != "FictionBook" {
             return Err(FormatError::new("fb2", "expected FictionBook root element"));
         }
@@ -46,10 +53,17 @@ impl Reader for Fb2Reader {
         let mut binaries = BTreeMap::new();
         for node in &root.children {
             if node.name == "binary" {
-                if let (Some(id), Some(bytes)) =
-                    (node.attrs.get("id"), decode_base64(node.text.trim()))
-                {
-                    binaries.insert(id.clone(), (node.attrs.get("content-type").cloned(), bytes));
+                if let Some(id) = node.attrs.get("id") {
+                    let bytes = decode_base64(&node.text)
+                        .ok_or_else(|| FormatError::new("fb2", "invalid embedded base64 data"))?;
+                    let asset = context
+                        .register_internal(
+                            id.clone(),
+                            node.attrs.get("content-type").cloned(),
+                            bytes,
+                        )
+                        .map_err(|e| FormatError::new("fb2", e.to_string()))?;
+                    binaries.insert(id.clone(), (asset.media_type, asset.bytes.to_vec()));
                 }
             }
         }
@@ -86,23 +100,29 @@ impl Reader for Fb2Reader {
                 digest,
             });
         }
-        let _ = context;
         Ok(doc)
     }
 }
 
-fn parse(source: &[u8]) -> Result<Element, String> {
+fn parse(source: &[u8], limits: folio_core::model::ValidationLimits) -> Result<Element, String> {
     let mut reader = XmlReader::from_reader(source);
     reader.config_mut().trim_text(false);
     let mut stack: Vec<Element> = Vec::new();
     let mut root = None;
     let mut buf = Vec::new();
+    let mut nodes = 0usize;
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(start)) => {
+                nodes += 1;
+                if nodes > limits.max_nodes || stack.len() + 1 > limits.max_depth {
+                    return Err("FB2 XML structure exceeds conversion limits".into());
+                }
+                let xml_name = String::from_utf8_lossy(start.name().as_ref()).into_owned();
                 let name = local(start.name().as_ref());
                 let mut el = Element {
                     name,
+                    xml_name,
                     ..Element::default()
                 };
                 for a in start.attributes().with_checks(false) {
@@ -120,9 +140,15 @@ fn parse(source: &[u8]) -> Result<Element, String> {
                 stack.push(el);
             }
             Ok(Event::Empty(start)) => {
+                nodes += 1;
+                if nodes > limits.max_nodes || stack.len() + 1 > limits.max_depth {
+                    return Err("FB2 XML structure exceeds conversion limits".into());
+                }
+                let xml_name = String::from_utf8_lossy(start.name().as_ref()).into_owned();
                 let name = local(start.name().as_ref());
                 let mut el = Element {
                     name,
+                    xml_name,
                     ..Element::default()
                 };
                 for a in start.attributes().with_checks(false) {
@@ -158,14 +184,34 @@ fn parse(source: &[u8]) -> Result<Element, String> {
                     el.content.push(Content::Text(value));
                 }
             }
-            Ok(Event::End(_)) => {
-                let el = stack.pop().ok_or("unexpected closing element")?;
+            Ok(Event::GeneralRef(reference)) => {
+                if let Some(el) = stack.last_mut() {
+                    let value = if let Some(character) = reference
+                        .resolve_char_ref()
+                        .map_err(|error| error.to_string())?
+                    {
+                        character.to_string()
+                    } else {
+                        let name = reference.decode().map_err(|error| error.to_string())?;
+                        quick_xml::escape::resolve_predefined_entity(&name)
+                            .ok_or_else(|| format!("unknown XML entity: &{name};"))?
+                            .to_owned()
+                    };
+                    el.text.push_str(&value);
+                    el.content.push(Content::Text(value));
+                }
+            }
+            Ok(Event::End(end)) => {
+                let el = stack.last().ok_or("unexpected closing element")?;
+                if end.name().as_ref() != el.xml_name.as_bytes() {
+                    return Err("invalid XML: mismatched closing element".into());
+                }
+                let el = stack.pop().expect("checked non-empty stack");
                 append(&mut stack, &mut root, el);
             }
             Ok(Event::Eof) => break,
             Ok(Event::Decl(_) | Event::Comment(_) | Event::PI(_) | Event::DocType(_)) => {}
             Err(e) => return Err(format!("invalid XML: {e}")),
-            _ => {}
         }
         buf.clear();
     }
@@ -385,32 +431,11 @@ fn append_text(out: &mut Vec<Inline>, s: &str) {
     }
 }
 fn decode_base64(input: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut acc = 0u32;
-    let mut bits = 0;
-    for b in input.bytes() {
-        if b.is_ascii_whitespace() {
-            continue;
-        }
-        if b == b'=' {
-            break;
-        }
-        let v = match b {
-            b'A'..=b'Z' => (b - b'A') as u32,
-            b'a'..=b'z' => (b - b'a' + 26) as u32,
-            b'0'..=b'9' => (b - b'0' + 52) as u32,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        acc = (acc << 6) | v;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-        }
-    }
-    Some(out)
+    let compact: Vec<u8> = input
+        .bytes()
+        .filter(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+        .collect();
+    STANDARD.decode(compact).ok()
 }
 
 #[cfg(test)]
@@ -444,6 +469,87 @@ mod tests {
             )
             .unwrap();
             assert_eq!(actual, expected, "oracle mismatch for {name}");
+        }
+    }
+
+    #[test]
+    fn reader_enforces_input_and_embedded_media_quotas() {
+        let options = FormatOptions::default();
+        let mut input_quotas = folio_core::resource::ResourceQuotas::default();
+        input_quotas.max_resource_bytes = 1;
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: std::path::PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: input_quotas,
+            source: None,
+        })
+        .unwrap();
+        assert!(
+            Fb2Reader
+                .read(b"<FictionBook/>", &options, &mut context)
+                .is_err()
+        );
+
+        let mut media_quotas = folio_core::resource::ResourceQuotas::default();
+        media_quotas.max_total_bytes = 1;
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: std::path::PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: media_quotas,
+            source: None,
+        })
+        .unwrap();
+        assert!(
+            Fb2Reader
+                .read(
+                    b"<FictionBook><binary id=\"cover\">AQI=</binary></FictionBook>",
+                    &options,
+                    &mut context,
+                )
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn parser_rejects_mismatched_nesting_and_enforces_structure_quotas() {
+        let limits = folio_core::model::ValidationLimits {
+            max_nodes: 2,
+            max_depth: 2,
+        };
+        assert!(parse(b"<FictionBook><body></FictionBook></body>", limits).is_err());
+        assert!(parse(b"<a><b><c/></b></a>", limits).is_err());
+        assert!(parse(b"<a><b/><c/></a>", limits).is_err());
+    }
+
+    #[test]
+    fn parser_preserves_predefined_and_numeric_xml_references() {
+        let root = parse(
+            b"<FictionBook><body><p>A &amp; B &#x41; &#65;</p></body></FictionBook>",
+            folio_core::model::ValidationLimits {
+                max_nodes: 10,
+                max_depth: 10,
+            },
+        )
+        .unwrap();
+        let paragraph = &root.children[0].children[0];
+        assert_eq!(text(paragraph), "A & B A A");
+    }
+
+    #[test]
+    fn base64_decoder_rejects_invalid_or_partial_encodings() {
+        assert_eq!(decode_base64("iVBORw=="), Some(vec![137, 80, 78, 71]));
+        assert_eq!(decode_base64("iV\nBO\tRw=="), Some(vec![137, 80, 78, 71]));
+        for invalid in [
+            "iVBORw==garbage",
+            "iVBORw",
+            "iVBORw=",
+            "iVBORw==!",
+            "-___",
+            "iVBORw==\u{000b}",
+        ] {
+            assert!(decode_base64(invalid).is_none(), "accepted {invalid:?}");
         }
     }
 

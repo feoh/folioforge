@@ -275,6 +275,7 @@ dependencies = [
 name = "folio-formats"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "csv",
  "ego-tree",
  "folio-core",
