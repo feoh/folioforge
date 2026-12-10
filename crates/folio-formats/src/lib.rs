@@ -35,6 +35,7 @@ pub mod mediawiki;
 pub mod ms;
 pub mod muse;
 pub mod native;
+pub mod opml;
 pub mod org;
 pub mod passes;
 pub mod pdf;

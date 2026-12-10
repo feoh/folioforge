@@ -471,6 +471,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "opml",
+                &["opml"],
+                &[],
+                Some(Box::new(crate::opml::OpmlReader)),
+                None,
+            )
+            .expect("built-in OPML reader name is unique");
+        registry
+            .register(
                 "org",
                 &[],
                 &["org"],
