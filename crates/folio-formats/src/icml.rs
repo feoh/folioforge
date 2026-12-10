@@ -40,6 +40,7 @@ impl Writer for IcmlWriter {
         if output.is_empty() {
             output.push('\n');
         }
+        validate_xml_characters(&output)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("icml", format!("failed writing output: {error}")))
     }
@@ -495,6 +496,24 @@ fn url_self(url: &str) -> String {
     }
 }
 
+fn validate_xml_characters(value: &str) -> Result<(), FormatError> {
+    if let Some(character) = value.chars().find(|character| {
+        !matches!(
+            *character as u32,
+            0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF
+        )
+    }) {
+        return Err(FormatError::new(
+            "icml",
+            format!(
+                "output contains XML 1.0-forbidden character U+{:04X}",
+                character as u32
+            ),
+        ));
+    }
+    Ok(())
+}
+
 fn xml_text(value: &str, output: &mut String) {
     for ch in value.chars() {
         match ch {
@@ -515,5 +534,70 @@ fn xml_attr(value: &str, output: &mut String) {
             '\'' => output.push_str("&apos;"),
             _ => output.push(ch),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::ArtifactSink;
+    use std::io;
+
+    #[derive(Default)]
+    struct Sink {
+        writes: usize,
+    }
+
+    impl ArtifactSink for Sink {
+        fn write_main(&mut self, _bytes: &[u8]) -> io::Result<()> {
+            self.writes += 1;
+            Ok(())
+        }
+
+        fn write_named(&mut self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn rejected_without_writing(inline: Inline) {
+        let document = Document {
+            blocks: vec![Block::Para(vec![inline])],
+            ..Document::empty()
+        };
+        let mut sink = Sink::default();
+        let error = IcmlWriter
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut ConversionContext::new(folio_core::resource::ResourceOptions {
+                    input_base: std::path::PathBuf::from("."),
+                    allowed_roots: Vec::new(),
+                    search_paths: Vec::new(),
+                    quotas: Default::default(),
+                    source: None,
+                })
+                .unwrap(),
+                &mut sink,
+            )
+            .unwrap_err();
+        assert!(error.message.contains("XML 1.0-forbidden character U+0001"));
+        assert_eq!(sink.writes, 0);
+    }
+
+    #[test]
+    fn rejects_forbidden_xml_character_in_text_before_writing() {
+        rejected_without_writing(Inline::Str("bad\u{1}text".to_owned()));
+    }
+
+    #[test]
+    fn rejects_forbidden_xml_character_in_url_attribute_before_writing() {
+        rejected_without_writing(Inline::Link(
+            folio_core::model::Attr::empty(),
+            vec![Inline::Str("link".to_owned())],
+            folio_core::model::Target {
+                url: "https://example.org/\u{1}".to_owned(),
+                title: String::new(),
+            },
+        ));
     }
 }
