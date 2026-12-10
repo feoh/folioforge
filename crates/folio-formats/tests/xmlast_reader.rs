@@ -3,6 +3,7 @@ use folio_formats::{
     registry::{FormatOptions, Reader},
     xmlast::reader::XmlAstReader,
 };
+use sha2::{Digest, Sha256};
 
 fn read(xml: &[u8]) -> Result<folio_core::model::Document, String> {
     read_with_quotas(xml, ResourceQuotas::default())
@@ -25,6 +26,35 @@ fn read_with_quotas(
         .map_err(|e| e.to_string())
 }
 
+fn read_in_context(
+    xml: &[u8],
+    base: &std::path::Path,
+    roots: Vec<std::path::PathBuf>,
+) -> (folio_core::model::Document, ConversionContext) {
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: base.to_owned(),
+        allowed_roots: roots,
+        search_paths: vec![],
+        quotas: ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let document = XmlAstReader
+        .read(xml, &FormatOptions::default(), &mut context)
+        .unwrap();
+    (document, context)
+}
+
+#[test]
+fn pandoc_314_ordinary_xml_matches_pinned_json_oracle() {
+    let xml = include_bytes!("compat/xmlast/reader/ordinary.xml");
+    let expected = folio_formats::json::decode(include_bytes!(
+        "compat/xmlast/reader/ordinary.expected.json"
+    ))
+    .unwrap();
+    assert_eq!(read(xml).unwrap(), expected);
+}
+
 #[test]
 fn pandoc_314_all_constructor_xml_matches_json_oracle() {
     let xml = include_bytes!("fixtures/xmlast/all-constructors.xml");
@@ -33,6 +63,75 @@ fn pandoc_314_all_constructor_xml_matches_json_oracle() {
     ))
     .unwrap();
     assert_eq!(read(xml).unwrap(), expected);
+}
+
+#[test]
+fn resolves_allowed_local_and_data_images_without_changing_pandoc_targets() {
+    let fixture_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/xmlast");
+    let (doc, context) = read_in_context(
+        include_bytes!("fixtures/xmlast/images.xml"),
+        &fixture_dir,
+        vec![fixture_dir.clone()],
+    );
+    let local: [u8; 32] = Sha256::digest(b"local-image-bytes\n").into();
+    let embedded: [u8; 32] = Sha256::digest(b"inline-image").into();
+    assert_eq!(context.resource_count(), 2);
+    assert_eq!(doc.media_references.len(), 2);
+    assert!(
+        doc.media
+            .get(&folio_core::model::ContentDigest(local))
+            .is_some()
+    );
+    assert!(
+        doc.media
+            .get(&folio_core::model::ContentDigest(embedded))
+            .is_some()
+    );
+    let folio_core::model::Block::Para(inlines) = &doc.blocks[0] else {
+        panic!("expected paragraph")
+    };
+    let targets: Vec<&str> = inlines
+        .iter()
+        .filter_map(|inline| match inline {
+            folio_core::model::Inline::Image(_, _, target) => Some(target.url.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        ["local.png", "data:image/png;base64,aW5saW5lLWltYWdl",]
+    );
+}
+
+#[test]
+fn missing_or_denied_images_warn_but_malformed_and_quota_limited_data_fail() {
+    let fixture_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/xmlast");
+    let xml = b"<Para><Image src=\"missing.png\" /><Image src=\"local.png\" /><Image src=\"https://example.test/image.png\" /></Para>";
+    let (doc, mut context) = read_in_context(xml, &fixture_dir, vec![]);
+    assert!(doc.media_references.is_empty());
+    let warnings = context.take_warnings();
+    assert_eq!(warnings.len(), 2);
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.code == folio_core::model::DiagnosticCode::ResourceNotFound)
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.code == folio_core::model::DiagnosticCode::ResourceDenied)
+    );
+
+    assert!(read(b"<Para><Image src=\"data:image/png;base64,%%%\" /></Para>").is_err());
+    let quota = ResourceQuotas {
+        max_resource_bytes: 8,
+        ..ResourceQuotas::default()
+    };
+    let oversized =
+        b"<Para><Image src=\"data:image/png;base64,bG9uZy1pbWFnZS1ieXRlcw==\" /></Para>";
+    assert!(read_with_quotas(oversized, quota).is_err());
 }
 
 #[test]
