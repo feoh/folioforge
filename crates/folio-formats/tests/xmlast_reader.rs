@@ -5,11 +5,18 @@ use folio_formats::{
 };
 
 fn read(xml: &[u8]) -> Result<folio_core::model::Document, String> {
+    read_with_quotas(xml, ResourceQuotas::default())
+}
+
+fn read_with_quotas(
+    xml: &[u8],
+    quotas: ResourceQuotas,
+) -> Result<folio_core::model::Document, String> {
     let mut context = ConversionContext::new(ResourceOptions {
         input_base: std::env::current_dir().unwrap(),
         allowed_roots: vec![],
         search_paths: vec![],
-        quotas: ResourceQuotas::default(),
+        quotas,
         source: None,
     })
     .unwrap();
@@ -62,4 +69,31 @@ fn preserves_xml_text_and_explicit_whitespace_nodes() {
     assert!(
         matches!(&doc.blocks[0], folio_core::model::Block::Para(xs) if matches!(xs.as_slice(), [folio_core::model::Inline::Str(s), folio_core::model::Inline::Code(_, c), folio_core::model::Inline::LineBreak] if s == "two words" && c == " a  b "))
     );
+}
+
+#[test]
+fn enforces_configured_xml_input_node_and_depth_limits() {
+    let quotas = ResourceQuotas {
+        max_resource_bytes: 8,
+        ..ResourceQuotas::default()
+    };
+    assert!(read_with_quotas(b"<Para>long input</Para>", quotas).is_err());
+
+    let quotas = ResourceQuotas {
+        max_nodes: 2,
+        ..ResourceQuotas::default()
+    };
+    assert!(read_with_quotas(b"<Para><Emph><Str>x</Str></Emph></Para>", quotas).is_err());
+
+    let quotas = ResourceQuotas {
+        max_depth: 2,
+        ..ResourceQuotas::default()
+    };
+    assert!(read_with_quotas(b"<Para><Emph><Str>x</Str></Emph></Para>", quotas).is_err());
+}
+
+#[test]
+fn rejects_truncated_and_deep_xml_without_panicking() {
+    assert!(read(b"<Pandoc><blocks><Para>unfinished").is_err());
+    assert!(read(b"<Para><Emph><Strong>x</Strong></Emph></Para>").is_ok());
 }

@@ -31,7 +31,12 @@ enum Content {
     Text(String),
     Node(Node),
 }
-fn parse(source: &[u8]) -> Result<Node, FormatError> {
+fn parse(source: &[u8], context: &ConversionContext) -> Result<Node, FormatError> {
+    if source.len() as u64 > context.max_input_bytes() {
+        return Err(fail("XML input exceeds configured byte limit"));
+    }
+    let limits = context.validation_limits();
+    let mut nodes = 0usize;
     let mut reader = XmlReader::from_reader(source);
     reader.config_mut().trim_text(false);
     let mut stack: Vec<Node> = Vec::new();
@@ -43,6 +48,15 @@ fn parse(source: &[u8]) -> Result<Node, FormatError> {
     loop {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
+                if stack.len() >= limits.max_depth {
+                    return Err(fail("XML nesting limit exceeded"));
+                }
+                nodes = nodes
+                    .checked_add(1)
+                    .ok_or_else(|| fail("XML node limit exceeded"))?;
+                if nodes > limits.max_nodes {
+                    return Err(fail("XML node limit exceeded"));
+                }
                 let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
                 let attrs = attributes(&e, reader.decoder())?;
                 stack.push(Node {
@@ -52,6 +66,15 @@ fn parse(source: &[u8]) -> Result<Node, FormatError> {
                 });
             }
             Ok(Event::Empty(e)) => {
+                if stack.len() >= limits.max_depth {
+                    return Err(fail("XML nesting limit exceeded"));
+                }
+                nodes = nodes
+                    .checked_add(1)
+                    .ok_or_else(|| fail("XML node limit exceeded"))?;
+                if nodes > limits.max_nodes {
+                    return Err(fail("XML node limit exceeded"));
+                }
                 let node = Node {
                     name: String::from_utf8_lossy(e.name().as_ref()).into_owned(),
                     attrs: attributes(&e, reader.decoder())?,
@@ -666,9 +689,9 @@ impl Reader for XmlAstReader {
         &self,
         source: &[u8],
         _: &FormatOptions,
-        _: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let root = parse(source)?;
+        let root = parse(source, context)?;
         let fragment;
         let (meta_node, block_node) = if root.name == "Pandoc" {
             let c = children(&root);
