@@ -627,7 +627,7 @@ impl FormatRegistry {
                 "fodt",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::opendocument::OpenDocumentReader)),
                 Some(Box::new(crate::opendocument::FodtWriter)),
             )
             .expect("built-in FODT writer name is unique");

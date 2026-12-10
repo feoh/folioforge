@@ -1,31 +1,199 @@
 use folio_core::{
     model::{Block, Inline},
-    resource::ConversionContext,
+    resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
-use folio_formats::opendocument::{OpenDocumentReader, emit_content};
-use folio_formats::registry::{FormatOptions, Reader};
+use folio_formats::opendocument::{OdtWriter, OpenDocumentReader, emit_content};
+use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
+use std::{fs, io::Cursor};
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const CONTENT: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="BoldStyle"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="ItalicStyle"><style:text-properties fo:font-style="italic"/></style:style></office:automatic-styles><office:body><office:text><text:p><text:span text:style-name="BoldStyle">bold</text:span><text:span text:style-name="ItalicStyle">italic</text:span><text:span text:style-name="Missing">plain</text:span></text:p></office:text></office:body></office:document-content>"#;
 
+fn context(quotas: ResourceQuotas) -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: std::env::current_dir().unwrap(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas,
+        source: None,
+    })
+    .unwrap()
+}
 fn read(xml: &[u8]) -> folio_core::model::Document {
     OpenDocumentReader
         .read(
             xml,
             &FormatOptions::default(),
-            &mut ConversionContext::new(folio_core::resource::ResourceOptions {
-                input_base: std::env::current_dir().unwrap(),
-                allowed_roots: Vec::new(),
-                search_paths: Vec::new(),
-                quotas: folio_core::resource::ResourceQuotas::default(),
-                source: None,
-            })
-            .unwrap(),
+            &mut context(ResourceQuotas::default()),
         )
         .unwrap()
 }
+fn odt_package(manifest: &str, content: &str, media: &[u8]) -> Vec<u8> {
+    odt_package_with_styles(
+        manifest,
+        content,
+        media,
+        "<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\"><office:styles/></office:document-styles>",
+    )
+}
+fn odt_package_with_styles(manifest: &str, content: &str, media: &[u8], styles: &str) -> Vec<u8> {
+    let cursor = Cursor::new(Vec::new());
+    let mut zip = ZipWriter::new(cursor);
+    let stored = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .last_modified_time(zip::DateTime::default());
+    let compressed = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .last_modified_time(zip::DateTime::default());
+    zip.start_file("mimetype", stored).unwrap();
+    use std::io::Write;
+    zip.write_all(b"application/vnd.oasis.opendocument.text")
+        .unwrap();
+    for (name, bytes) in [
+        ("META-INF/manifest.xml", manifest.as_bytes()),
+        ("content.xml", content.as_bytes()),
+        ("styles.xml", styles.as_bytes()),
+        ("Pictures/image.bin", media),
+    ] {
+        zip.start_file(name, compressed).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+const MANIFEST: &str = r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="Pictures/image.bin" manifest:media-type="application/octet-stream"/></manifest:manifest>"#;
+const IMAGE_CONTENT: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="Pictures/image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
 
 #[test]
-fn styles_are_resolved_and_missing_styles_fall_back_to_span() {
+fn odt_styles_xml_contributes_shared_style_definitions() {
+    let styles = r#"<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:styles><style:style style:name="PackageBold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:styles></office:document-styles>"#;
+    let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p><text:span xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" text:style-name="PackageBold">package style</text:span></text:p></office:text></office:body></office:document-content>"#;
+    let package = odt_package_with_styles(MANIFEST, content, b"pixels", styles);
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert!(
+        matches!(
+            &document.blocks[0],
+            Block::Para(inlines) if matches!(&inlines[0], Inline::Strong(children) if children == &[Inline::Str("package".into()), Inline::Space, Inline::Str("style".into())])
+        ),
+        "actual: {:?}",
+        document.blocks
+    );
+}
+
+#[test]
+fn odt_manifest_registers_internal_images_without_filesystem_access() {
+    let package = odt_package(MANIFEST, IMAGE_CONTENT, b"pixels");
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert_eq!(document.media_references.len(), 1);
+    assert_eq!(
+        document.media_references[0].logical_path,
+        "Pictures/image.bin"
+    );
+    assert!(matches!(
+        &document.blocks[0],
+        Block::Para(inlines) if matches!(&inlines[0], Inline::Image(_, _, target) if target.url == "Pictures/image.bin")
+    ));
+}
+
+#[test]
+fn odt_unmanifested_relative_images_do_not_fall_back_to_filesystem() {
+    let directory = std::env::temp_dir().join(format!(
+        "folioforge-opendocument-package-image-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("unlisted.bin"), b"outside package").unwrap();
+    let content = IMAGE_CONTENT.replace("Pictures/image.bin", "unlisted.bin");
+    let package = odt_package(MANIFEST, &content, b"pixels");
+    let mut conversion = ConversionContext::new(ResourceOptions {
+        input_base: directory.clone(),
+        allowed_roots: vec![directory.clone()],
+        search_paths: Vec::new(),
+        quotas: ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let document = OpenDocumentReader
+        .read(&package, &FormatOptions::default(), &mut conversion)
+        .unwrap();
+    assert!(document.media_references.is_empty());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn odt_manifest_rejects_traversal_and_context_resource_size_excess() {
+    let traversal = MANIFEST.replace("Pictures/image.bin", "../outside.bin");
+    let package = odt_package(&traversal, IMAGE_CONTENT, b"pixels");
+    let error = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("unsafe package member name"));
+
+    let package = odt_package(MANIFEST, IMAGE_CONTENT, b"pixels");
+    let quotas = ResourceQuotas {
+        max_resource_bytes: 2,
+        ..ResourceQuotas::default()
+    };
+    let error = OpenDocumentReader
+        .read(&package, &FormatOptions::default(), &mut context(quotas))
+        .unwrap_err();
+    assert!(error.to_string().contains("resource byte limit"));
+}
+
+#[test]
+fn fodt_local_images_require_an_explicit_allowed_root() {
+    let directory = std::env::temp_dir().join(format!(
+        "folioforge-opendocument-image-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("image.bin"), b"pixels").unwrap();
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="image.bin"/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+    let mut conversion = ConversionContext::new(ResourceOptions {
+        input_base: directory.clone(),
+        allowed_roots: vec![directory.clone()],
+        search_paths: Vec::new(),
+        quotas: ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let document = OpenDocumentReader
+        .read(xml.as_bytes(), &FormatOptions::default(), &mut conversion)
+        .unwrap();
+    assert_eq!(document.media_references.len(), 1);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn fodt_data_images_are_registered_through_conversion_context() {
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><draw:frame><draw:image xlink:href="data:image/png;base64,aW1hZ2U="/></draw:frame></text:p></office:text></office:body></office:document-content>"#;
+    let document = OpenDocumentReader
+        .read(
+            xml.as_bytes(),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert_eq!(document.media_references.len(), 1);
+}
+
+#[test]
+fn styles_are_resolved_and_missing_styles_fall_back_to_plain_text() {
     let doc = read(CONTENT.as_bytes());
     let Block::Para(inlines) = &doc.blocks[0] else {
         panic!("expected paragraph")
@@ -38,9 +206,33 @@ fn styles_are_resolved_and_missing_styles_fall_back_to_span() {
     assert!(
         matches!(&inlines[1], Inline::Emph(children) if children == &[Inline::Str("italic".into())])
     );
-    assert!(
-        matches!(&inlines[2], Inline::Span(attr, children) if attr.classes == ["Missing"] && children == &[Inline::Str("plain".into())])
-    );
+    assert!(matches!(&inlines[2], Inline::Str(text) if text == "plain"));
+}
+
+#[test]
+fn odt_writer_emits_a_valid_package_with_first_stored_mimetype() {
+    let document = read(CONTENT.as_bytes());
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(output.main.clone())).unwrap();
+    let mimetype = zip.by_index(0).unwrap();
+    assert_eq!(mimetype.name(), "mimetype");
+    assert_eq!(mimetype.compression(), CompressionMethod::Stored);
+    let roundtrip = OpenDocumentReader
+        .read(
+            &output.main,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert_eq!(roundtrip.blocks, document.blocks);
 }
 
 #[test]
@@ -64,8 +256,32 @@ fn alternate_namespace_prefixes_are_resolved_by_namespace_uri() {
     let xml = r#"<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><o:body><o:text><t:p>prefix independent</t:p></o:text></o:body></o:document-content>"#;
     assert_eq!(
         read(xml.as_bytes()).blocks,
-        vec![Block::Para(vec![Inline::Str("prefix independent".into())])]
+        vec![Block::Para(vec![
+            Inline::Str("prefix".into()),
+            Inline::Space,
+            Inline::Str("independent".into()),
+        ])]
     );
+}
+
+#[test]
+fn namespace_prefix_rebindings_do_not_escape_their_element_scope() {
+    let xml = r#"<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:s="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:f="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><o:automatic-styles><s:style s:name="Bold"><s:text-properties f:font-weight="bold"/></s:style></o:automatic-styles><o:body><o:text><t:p><t:span xmlns:t="urn:invalid">wrong namespace</t:span><t:span t:style-name="Bold">right namespace</t:span></t:p></o:text></o:body></o:document-content>"#;
+    assert!(matches!(
+        &read(xml.as_bytes()).blocks[0],
+        Block::Para(inlines)
+            if matches!(&inlines[0], Inline::Str(text) if text == "wrong")
+                && matches!(&inlines[3], Inline::Strong(children) if children.len() == 3)
+    ));
+}
+
+#[test]
+fn automatic_style_inheritance_resolves_parent_formatting() {
+    let xml = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="Parent" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Child" style:family="text" style:parent-style-name="Parent"/></office:automatic-styles><office:body><office:text><text:p><text:span text:style-name="Child">inherited</text:span></text:p></office:text></office:body></office:document-content>"#;
+    assert!(matches!(
+        &read(xml.as_bytes()).blocks[0],
+        Block::Para(inlines) if matches!(&inlines[0], Inline::Strong(children) if children == &[Inline::Str("inherited".into())])
+    ));
 }
 
 #[test]

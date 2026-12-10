@@ -22,14 +22,21 @@ const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 const FO: &str = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
 const STYLE: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+const MANIFEST: &str = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+const XLINK: &str = "http://www.w3.org/1999/xlink";
 
+#[derive(Clone, Debug)]
+enum NodePart {
+    Text(String),
+    Child(usize),
+}
 #[derive(Clone, Debug, Default)]
 struct Node {
     ns: String,
     name: String,
     attrs: Vec<(String, String)>,
     children: Vec<Node>,
-    text: String,
+    parts: Vec<NodePart>,
 }
 impl Node {
     fn attr(&self, ns: &str, name: &str) -> Option<&str> {
@@ -40,7 +47,8 @@ impl Node {
             DRAW => "draw",
             FO => "fo",
             STYLE => "style",
-            "urn:oasis:names:tc:opendocument:xmlns:xlink:1.0" => "xlink",
+            MANIFEST => "manifest",
+            XLINK => "xlink",
             _ => return None,
         };
         self.attrs
@@ -120,7 +128,8 @@ fn canonical_prefix(uri: &str) -> Option<&'static str> {
         DRAW => Some("draw"),
         FO => Some("fo"),
         STYLE => Some("style"),
-        "urn:oasis:names:tc:opendocument:xmlns:xlink:1.0" => Some("xlink"),
+        MANIFEST => Some("manifest"),
+        XLINK => Some("xlink"),
         _ => None,
     }
 }
@@ -137,6 +146,7 @@ fn namespace_for(prefix: &str, namespaces: &HashMap<String, String>) -> String {
                 "draw" => DRAW,
                 "fo" => FO,
                 "style" => STYLE,
+                "manifest" => MANIFEST,
                 _ => "",
             }
             .into()
@@ -150,7 +160,7 @@ fn parse(xml: &[u8]) -> Result<Node, String> {
     let mut r = XmlReader::from_reader(xml);
     r.config_mut().trim_text(false);
     let mut stack = vec![Node::default()];
-    let mut namespaces = HashMap::new();
+    let mut namespace_scopes = vec![HashMap::new()];
     let mut nodes = 0usize;
     loop {
         match r.read_event().map_err(|e| e.to_string())? {
@@ -164,6 +174,7 @@ fn parse(xml: &[u8]) -> Result<Node, String> {
                 if stack.len() >= 512 {
                     return Err("OpenDocument XML nesting exceeds 512 elements".into());
                 }
+                let mut namespaces = namespace_scopes.last().unwrap().clone();
                 let attrs = parse_attrs(&e, r.decoder(), &mut namespaces)?;
                 let (prefix, name) = local(e.name().as_ref());
                 let ns = namespace_for(&prefix, &namespaces);
@@ -173,6 +184,7 @@ fn parse(xml: &[u8]) -> Result<Node, String> {
                     attrs,
                     ..Node::default()
                 });
+                namespace_scopes.push(namespaces);
             }
             Event::Empty(e) => {
                 nodes = nodes
@@ -181,32 +193,38 @@ fn parse(xml: &[u8]) -> Result<Node, String> {
                 if nodes > 1_000_000 {
                     return Err("OpenDocument XML node limit exceeded".into());
                 }
+                let mut namespaces = namespace_scopes.last().unwrap().clone();
                 let attrs = parse_attrs(&e, r.decoder(), &mut namespaces)?;
                 let (prefix, name) = local(e.name().as_ref());
                 let ns = namespace_for(&prefix, &namespaces);
-                stack.last_mut().unwrap().children.push(Node {
+                let parent = stack.last_mut().unwrap();
+                let index = parent.children.len();
+                parent.children.push(Node {
                     ns,
                     name,
                     attrs,
                     ..Node::default()
                 });
+                parent.parts.push(NodePart::Child(index));
             }
             Event::End(_) => {
                 if stack.len() < 2 {
                     return Err("unexpected closing tag".into());
                 }
                 let n = stack.pop().unwrap();
-                stack.last_mut().unwrap().children.push(n)
+                namespace_scopes.pop();
+                let parent = stack.last_mut().unwrap();
+                let index = parent.children.len();
+                parent.children.push(n);
+                parent.parts.push(NodePart::Child(index));
             }
             Event::Text(t) => {
-                let s = t.decode().map_err(|e| e.to_string())?;
-                stack.last_mut().unwrap().text.push_str(&s)
+                let s = t.decode().map_err(|e| e.to_string())?.into_owned();
+                stack.last_mut().unwrap().parts.push(NodePart::Text(s))
             }
-            Event::CData(t) => stack
-                .last_mut()
-                .unwrap()
-                .text
-                .push_str(&t.decode().map_err(|e| e.to_string())?),
+            Event::CData(t) => stack.last_mut().unwrap().parts.push(NodePart::Text(
+                t.decode().map_err(|e| e.to_string())?.into_owned(),
+            )),
             Event::DocType(_) => return Err("DOCTYPE is not allowed".into()),
             Event::Eof => break,
             _ => {}
@@ -327,16 +345,44 @@ fn attr_for_style(name: Option<&str>, styles: &HashMap<String, Style>) -> Attr {
     }
     a
 }
+fn append_text(text: &str, out: &mut Vec<Inline>) {
+    let mut word = String::new();
+    let mut had_space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if !word.is_empty() {
+                out.push(Inline::Str(std::mem::take(&mut word)));
+            }
+            had_space = true;
+        } else {
+            if had_space {
+                out.push(Inline::Space);
+                had_space = false;
+            }
+            word.push(ch);
+        }
+    }
+    if !word.is_empty() {
+        out.push(Inline::Str(word));
+    }
+    if had_space {
+        out.push(Inline::Space);
+    }
+}
 fn inlines(
     n: &Node,
     styles: &HashMap<String, Style>,
     list_styles: &HashMap<String, ListStyle>,
 ) -> Vec<Inline> {
     let mut out = Vec::new();
-    if !n.text.is_empty() {
-        out.push(Inline::Str(n.text.clone()))
-    }
-    for c in &n.children {
+    for part in &n.parts {
+        let c = match part {
+            NodePart::Text(text) => {
+                append_text(text, &mut out);
+                continue;
+            }
+            NodePart::Child(index) => &n.children[*index],
+        };
         match (c.ns.as_str(), c.name.as_str()) {
             (TEXT, "s") => out.push(Inline::Str(
                 " ".repeat(
@@ -349,15 +395,15 @@ fn inlines(
             (TEXT, "tab") => out.push(Inline::Str("\t".into())),
             (TEXT, "line-break") => out.push(Inline::LineBreak),
             (TEXT, "span") => {
-                let mut a = attr_for_style(c.attr(TEXT, "style-name"), styles);
+                let style_name = c.attr(TEXT, "style-name");
+                let attributes = attr_for_style(style_name, styles);
                 let nested = inlines(c, styles, list_styles);
-                if a.classes.iter().any(|x| x == "odf-bold") {
+                if attributes.classes.iter().any(|x| x == "odf-bold") {
                     out.push(Inline::Strong(nested))
-                } else if a.classes.iter().any(|x| x == "odf-italic") {
+                } else if attributes.classes.iter().any(|x| x == "odf-italic") {
                     out.push(Inline::Emph(nested))
                 } else {
-                    a.classes.retain(|x| !x.starts_with("odf-"));
-                    out.push(Inline::Span(a, nested))
+                    out.extend(nested)
                 }
             }
             (TEXT, "a") => {
@@ -384,10 +430,7 @@ fn inlines(
                     .iter()
                     .find(|x| x.ns == DRAW && x.name == "image")
                 {
-                    let url = image
-                        .attr("urn:oasis:names:tc:opendocument:xmlns:xlink:1.0", "href")
-                        .unwrap_or("")
-                        .to_owned();
+                    let url = image.attr(XLINK, "href").unwrap_or("").to_owned();
                     out.push(Inline::Image(
                         Attr::empty(),
                         Vec::new(),
@@ -402,6 +445,50 @@ fn inlines(
         }
     }
     out
+}
+fn paragraphs_to_plain(blocks: &mut [Block]) {
+    for block in blocks {
+        if let Block::Para(inlines) = block {
+            *block = Block::Plain(std::mem::take(inlines));
+        }
+    }
+}
+fn heading_identifier(inlines: &[Inline]) -> String {
+    let mut text = String::new();
+    fn collect(inlines: &[Inline], text: &mut String) {
+        for inline in inlines {
+            match inline {
+                Inline::Str(value) => text.push_str(value),
+                Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
+                Inline::Emph(children)
+                | Inline::Strong(children)
+                | Inline::Underline(children)
+                | Inline::Strikeout(children)
+                | Inline::Superscript(children)
+                | Inline::Subscript(children)
+                | Inline::SmallCaps(children)
+                | Inline::Span(_, children)
+                | Inline::Quoted(_, children)
+                | Inline::Cite(_, children) => collect(children, text),
+                _ => {}
+            }
+        }
+    }
+    collect(inlines, &mut text);
+    let mut identifier = String::new();
+    let mut separator = false;
+    for ch in text.chars().flat_map(char::to_lowercase) {
+        if ch.is_alphanumeric() || ch == '_' || ch == '-' {
+            if separator && !identifier.is_empty() {
+                identifier.push('-');
+            }
+            separator = false;
+            identifier.push(ch);
+        } else {
+            separator = true;
+        }
+    }
+    identifier
 }
 fn blocks(
     n: &Node,
@@ -421,11 +508,10 @@ fn blocks(
                     .and_then(|x| x.parse().ok())
                     .unwrap_or(1)
                     .clamp(1, 6);
-                out.push(Block::Header(
-                    level,
-                    attr_for_style(c.attr(TEXT, "style-name"), styles),
-                    inlines(c, styles, list_styles),
-                ))
+                let content = inlines(c, styles, list_styles);
+                let mut attr = attr_for_style(c.attr(TEXT, "style-name"), styles);
+                attr.identifier = heading_identifier(&content);
+                out.push(Block::Header(level, attr, content))
             }
             "list" => {
                 let list_style = c
@@ -433,7 +519,11 @@ fn blocks(
                     .and_then(|name| list_styles.get(name));
                 let items = c
                     .children_named(TEXT, "list-item")
-                    .map(|i| blocks(i, styles, list_styles))
+                    .map(|i| {
+                        let mut blocks = blocks(i, styles, list_styles);
+                        paragraphs_to_plain(&mut blocks);
+                        blocks
+                    })
                     .collect();
                 out.push(if let Some(list_style) = list_style {
                     Block::OrderedList(
@@ -486,12 +576,14 @@ fn table(
                 .attr(TABLE, "number-columns-spanned")
                 .and_then(|x| x.parse().ok())
                 .unwrap_or(1);
+            let mut cell_blocks = blocks(cell, styles, list_styles);
+            paragraphs_to_plain(&mut cell_blocks);
             cells.push(Cell {
                 attr: Attr::empty(),
                 alignment: Alignment::Default,
                 row_span: rs,
                 column_span: cs,
-                blocks: blocks(cell, styles, list_styles),
+                blocks: cell_blocks,
             });
         }
         if !cells.is_empty() {
@@ -506,13 +598,46 @@ fn table(
             }
         }
     }
+    let column_count = head
+        .iter()
+        .chain(&rows)
+        .map(|row| {
+            row.cells
+                .iter()
+                .map(|cell| cell.column_span.max(1) as usize)
+                .sum()
+        })
+        .max()
+        .unwrap_or(0);
+    for row in &mut rows {
+        let occupied: usize = row
+            .cells
+            .iter()
+            .map(|cell| cell.column_span.max(1) as usize)
+            .sum();
+        for _ in occupied..column_count {
+            row.cells.push(Cell {
+                attr: Attr::empty(),
+                alignment: Alignment::Default,
+                row_span: 1,
+                column_span: 1,
+                blocks: Vec::new(),
+            });
+        }
+    }
     Table {
         attr: Attr::empty(),
         caption: Caption {
             short: None,
             long: Vec::new(),
         },
-        columns: Vec::new(),
+        columns: vec![
+            ColumnSpec {
+                alignment: Alignment::Default,
+                width: None,
+            };
+            column_count
+        ],
         head: TableHead {
             attr: Attr::empty(),
             rows: head,
@@ -548,34 +673,98 @@ impl Reader for OpenDocumentReader {
         _: &FormatOptions,
         ctx: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let flat;
-        let source = if src.starts_with(b"PK") {
+        let mut package_media = HashMap::new();
+        let is_package = src.starts_with(b"PK");
+        let (root, supplementary_styles) = if is_package {
             let mut package = crate::package::Package::open(
                 Cursor::new(src),
                 crate::package::PackageLimits::default(),
             )
             .map_err(|e| fail(e.to_string()))?;
-            flat = package
+            let manifest_bytes = package
+                .read("META-INF/manifest.xml")
+                .map_err(|e| fail(format!("missing package manifest: {e}")))?;
+            let manifest = parse_manifest(&manifest_bytes).map_err(fail)?;
+            let assets = package
+                .extract_media(&manifest)
+                .map_err(|e| fail(e.to_string()))?;
+            for asset in assets {
+                let primary = asset.logical_paths.first().cloned().unwrap_or_default();
+                let registered = ctx
+                    .register_internal(
+                        primary.clone(),
+                        asset.media_type.clone(),
+                        asset.bytes.to_vec(),
+                    )
+                    .map_err(|e| fail(e.to_string()))?;
+                for path in asset.logical_paths {
+                    let mut path_asset = registered.clone();
+                    path_asset.logical_paths = vec![path.clone()];
+                    package_media.insert(path, path_asset);
+                }
+            }
+            let content = package
                 .read("content.xml")
                 .map_err(|e| fail(e.to_string()))?;
-            flat.as_slice()
+            let content_root = parse(&content).map_err(fail)?;
+            let extra = match package.read("styles.xml") {
+                Ok(styles) => Some(parse(&styles).map_err(fail)?),
+                Err(crate::package::PackageError::InvalidName(_)) => None,
+                Err(e) => return Err(fail(format!("read styles.xml: {e}"))),
+            };
+            (content_root, extra)
         } else {
-            src
+            (parse(src).map_err(fail)?, None)
         };
-        let root = parse(source).map_err(fail)?;
         let content = content_root(&root)
             .ok_or_else(|| fail("missing office:body/office:text content subtree"))?;
-        let (styles, list_styles) = collect_styles(&root);
+        let (mut styles, mut list_styles) = supplementary_styles
+            .as_ref()
+            .map(collect_styles)
+            .unwrap_or_default();
+        let (content_styles, content_lists) = collect_styles(&root);
+        styles.extend(content_styles);
+        list_styles.extend(content_lists);
         let mut d = Document::empty();
         d.api_version = vec![1, 23, 1, 2];
         d.blocks = blocks(content, &styles, &list_styles);
-        resolve_media(&mut d.blocks, ctx, &mut d.media, &mut d.media_references);
+        resolve_media(
+            &mut d.blocks,
+            ctx,
+            &package_media,
+            is_package,
+            &mut d.media,
+            &mut d.media_references,
+        );
         Ok(d)
     }
+}
+fn parse_manifest(xml: &[u8]) -> Result<BTreeMap<String, String>, String> {
+    let root = parse(xml)?;
+    if root.ns != MANIFEST || root.name != "manifest" {
+        return Err("invalid ODT manifest root".into());
+    }
+    let mut entries = BTreeMap::new();
+    for entry in root.children_named(MANIFEST, "file-entry") {
+        let path = entry.attr(MANIFEST, "full-path").unwrap_or("");
+        if path.is_empty() || path == "/" || path.ends_with('/') {
+            continue;
+        }
+        let media_type = entry.attr(MANIFEST, "media-type").unwrap_or("");
+        if entries
+            .insert(path.to_owned(), media_type.to_owned())
+            .is_some()
+        {
+            return Err(format!("duplicate ODT manifest entry {path:?}"));
+        }
+    }
+    Ok(entries)
 }
 fn resolve_media(
     bs: &mut [Block],
     ctx: &mut ConversionContext,
+    package_media: &HashMap<String, MediaAsset>,
+    package_input: bool,
     store: &mut MediaStore,
     refs: &mut Vec<MediaReference>,
 ) {
@@ -584,7 +773,22 @@ fn resolve_media(
             Block::Para(xs) | Block::Plain(xs) | Block::Header(_, _, xs) => {
                 for x in xs {
                     if let Inline::Image(_, _, t) = x {
-                        if let Ok(ResolvedResource::Embedded { asset, .. }) = ctx.resolve(&t.url) {
+                        let resolved = package_media.get(&t.url).cloned().map(Ok).or_else(|| {
+                            if package_input
+                                && !t
+                                    .url
+                                    .get(..5)
+                                    .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+                            {
+                                return None;
+                            }
+                            match ctx.resolve(&t.url) {
+                                Ok(ResolvedResource::Embedded { asset, .. }) => Some(Ok(asset)),
+                                Ok(ResolvedResource::Remote(_)) => None,
+                                Err(error) => Some(Err(error)),
+                            }
+                        });
+                        if let Some(Ok(asset)) = resolved {
                             if let Some(path) = asset.logical_paths.first().cloned() {
                                 refs.push(MediaReference {
                                     logical_path: path,
@@ -596,10 +800,12 @@ fn resolve_media(
                     }
                 }
             }
-            Block::BlockQuote(xs) | Block::Div(_, xs) => resolve_media(xs, ctx, store, refs),
+            Block::BlockQuote(xs) | Block::Div(_, xs) => {
+                resolve_media(xs, ctx, package_media, package_input, store, refs)
+            }
             Block::BulletList(is) | Block::OrderedList(_, is) => {
                 for i in is {
-                    resolve_media(i, ctx, store, refs)
+                    resolve_media(i, ctx, package_media, package_input, store, refs)
                 }
             }
             Block::Table(t) => {
@@ -610,7 +816,14 @@ fn resolve_media(
                     .chain(t.bodies.iter_mut().flat_map(|b| b.body_rows.iter_mut()))
                 {
                     for c in &mut r.cells {
-                        resolve_media(&mut c.blocks, ctx, store, refs)
+                        resolve_media(
+                            &mut c.blocks,
+                            ctx,
+                            package_media,
+                            package_input,
+                            store,
+                            refs,
+                        )
                     }
                 }
             }
@@ -729,7 +942,7 @@ fn emit_block(b: &Block, o: &mut String) {
     }
 }
 fn flat_xml(document: &Document) -> Vec<u8> {
-    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"urn:oasis:names:tc:opendocument:xmlns:xlink:1.0\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
+    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"{XLINK}\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OpenDocumentWriter;
@@ -775,16 +988,25 @@ impl Writer for OdtWriter {
         s: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut parts = BTreeMap::new();
+        let content = String::from_utf8(flat_xml(d)).expect("flat XML writer emits UTF-8");
+        let content = content
+            .replacen("<office:document ", "<office:document-content ", 1)
+            .replace("</office:document>", "</office:document-content>");
+        parts.insert("content.xml".into(), content.into_bytes());
         parts.insert(
-            "mimetype".into(),
-            b"application/vnd.oasis.opendocument.text".to_vec(),
+            "META-INF/manifest.xml".into(),
+            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"{MANIFEST}\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>").into_bytes(),
         );
-        parts.insert("content.xml".into(), flat_xml(d));
         parts.insert(
             "styles.xml".into(),
             format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{OFFICE}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\"><office:styles/><office:automatic-styles/></office:document-styles>").into_bytes(),
         );
-        let zip = crate::package::write_deterministic(&parts).map_err(|e| fail(e.to_string()))?;
+        let zip = crate::package::write_deterministic_with_first_stored(
+            "mimetype",
+            b"application/vnd.oasis.opendocument.text",
+            &parts,
+        )
+        .map_err(|e| fail(e.to_string()))?;
         s.write_main(&zip).map_err(|e| fail(e.to_string()))
     }
 }

@@ -452,6 +452,39 @@ pub fn write_deterministic(members: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8
     Ok(writer.finish()?.into_inner())
 }
 
+/// Write a deterministic package with a required stored member at index zero.
+pub fn write_deterministic_with_first_stored(
+    first_name: &str,
+    first_bytes: &[u8],
+    members: &BTreeMap<String, Vec<u8>>,
+) -> Result<Vec<u8>, PackageError> {
+    let first_name = normalize_name(first_name)?;
+    if members.contains_key(&first_name) {
+        return Err(PackageError::DuplicateName(first_name));
+    }
+    let cursor = Cursor::new(Vec::new());
+    let mut writer = ZipWriter::new(cursor);
+    let timestamp = zip::DateTime::default();
+    writer.start_file(
+        &first_name,
+        SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Stored)
+            .last_modified_time(timestamp),
+    )?;
+    writer.write_all(first_bytes)?;
+    for (name, bytes) in members {
+        let name = normalize_name(name)?;
+        writer.start_file(
+            name,
+            SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Deflated)
+                .last_modified_time(timestamp),
+        )?;
+        writer.write_all(bytes)?;
+    }
+    Ok(writer.finish()?.into_inner())
+}
+
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 /// Atomic file installation. Dropping before `commit` removes the temporary
 /// file, including cancellation/error paths.
@@ -824,6 +857,25 @@ mod tests {
             Err(PackageError::Limit("compression ratio"))
         ));
     }
+    #[test]
+    fn stored_first_member_is_first_and_deterministic() {
+        let entries = BTreeMap::from([("z.xml".into(), vec![1]), ("a.xml".into(), vec![2])]);
+        let bytes =
+            write_deterministic_with_first_stored("mimetype", b"application/test", &entries)
+                .unwrap();
+        assert_eq!(
+            bytes,
+            write_deterministic_with_first_stored("mimetype", b"application/test", &entries)
+                .unwrap()
+        );
+        let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        assert_eq!(archive.by_index(0).unwrap().name(), "mimetype");
+        assert_eq!(
+            archive.by_index(0).unwrap().compression(),
+            CompressionMethod::Stored
+        );
+    }
+
     #[test]
     fn repeated_writes_are_deterministic() {
         let entries = BTreeMap::from([("z.xml".into(), vec![1]), ("a.xml".into(), vec![2])]);
