@@ -88,6 +88,43 @@ jobs:
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --pdf-engine "$RUNNER_TEMP/typst/typst" --pdf-tools-dir /usr/bin
 
+  adapter-safety:
+    name: Adapter safety corpus (Linux quotas)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Fetch dependencies
+        run: cargo fetch --locked
+      - name: Build adapter safety harness
+        run: cargo test --locked --offline -p folio-formats --test adapter_safety --no-run
+      - name: Run generated corpus with process limits and no renderer PATH
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/empty-home"
+          log="$RUNNER_TEMP/adapter-safety.log"
+          ulimit -t 90
+          ulimit -v 2097152
+          set +e
+          HOME="$RUNNER_TEMP/empty-home" \\
+            CARGO_HOME="$HOME/.cargo" \\
+            RUSTUP_HOME="$HOME/.rustup" \\
+            PATH="$HOME/.cargo/bin" \\
+            "$HOME/.cargo/bin/cargo" test --locked --offline -p folio-formats \\
+            --test adapter_safety -- --nocapture >"$log" 2>&1
+          result=$?
+          /usr/bin/cat "$log"
+          exit "$result"
+      - name: Retain per-adapter outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adapter-safety-outcomes
+          path: ${{ runner.temp }}/adapter-safety.log
+          if-no-files-found: warn
+
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

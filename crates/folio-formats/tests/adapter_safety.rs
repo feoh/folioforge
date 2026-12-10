@@ -53,45 +53,66 @@ impl Drop for Scratch {
 fn registered_readers_handle_bounded_malformed_and_generated_inputs() {
     let registry = FormatRegistry::builtins();
     let scratch = Scratch::new();
-    let mut generated_lists = Vec::new();
+    let mut cases: Vec<(String, Vec<u8>)> = vec![
+        ("empty".into(), Vec::new()),
+        ("malformed-text".into(), b"\0\xff malformed".to_vec()),
+        ("malformed-json".into(), b"{ definitely not json".to_vec()),
+        ("malformed-xml".into(), b"<root><broken></root>".to_vec()),
+        (
+            "invalid-offsets".into(),
+            b"\xff\xff\xff\xff\x00\x00\x00\x00\xfe\xff\xff\xff".to_vec(),
+        ),
+        (
+            "archive-and-path-edges".into(),
+            b"PK\x03\x04../../outside/\0[link](file:///etc/passwd)".to_vec(),
+        ),
+        (
+            "active-input-path".into(),
+            b"\\begin{document}\n\\input{/etc/passwd}\n".to_vec(),
+        ),
+        (
+            "unterminated-remote-link".into(),
+            b"[unterminated](https://example.invalid/\n\n<not-xml>".to_vec(),
+        ),
+    ];
     for depth in [1, 2, 4, 8, 16, 32, 64] {
-        let mut input = Vec::with_capacity(depth * 4);
+        let mut input = Vec::with_capacity(depth * depth + depth * 4);
         for level in 0..depth {
             input.extend(std::iter::repeat_n(b' ', level * 2));
-            input.extend_from_slice(b"- item\n");
+            input.extend_from_slice(b"- nested item\n");
         }
-        generated_lists.push(input);
+        cases.push((format!("nested-list-depth-{depth}"), input));
     }
-    let mut cases: Vec<&[u8]> = vec![
-        b"",
-        b"\0\xff malformed",
-        b"{ definitely not json",
-        b"<root><broken></root>",
-        b"\\begin{document}\n\\input{/etc/passwd}\n",
-        b"![oversize](data:application/octet-stream;base64,",
-        b"[x](../../outside)\n\n\t\t\tdeep",
-        b"[unterminated](https://example.invalid/\n\n<not-xml>",
-    ];
-    cases.extend(generated_lists.iter().map(Vec::as_slice));
+    let oversized_media = format!(
+        "![oversize](data:application/octet-stream;base64,{})",
+        "A".repeat(90 * 1024)
+    );
+    cases.push(("oversize-media".into(), oversized_media.into_bytes()));
     let mut outcomes = Vec::new();
     for name in registry.names(Direction::Input) {
         let reader = registry.reader(name).expect("listed reader is registered");
         let mut completed = 0;
-        for &input in &cases {
+        let mut accepted = 0;
+        let mut rejected = 0;
+        for (case_name, input) in &cases {
             // Each invocation gets fresh quotas and state; adapters may accept or
-            // reject arbitrary bytes, but must return rather than panic.
+            // reject arbitrary bytes, but must return a structured result.
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 reader.read(input, &FormatOptions::default(), &mut scratch.context())
             }));
-            if result.is_err() {
-                outcomes.push(format!("reader {name}: panicked on {:?}", input));
-                break;
+            match result {
+                Ok(Ok(_document)) => accepted += 1,
+                Ok(Err(_error)) => rejected += 1,
+                Err(_) => {
+                    outcomes.push(format!("reader {name}: panicked on case {case_name}"));
+                    break;
+                }
             }
             completed += 1;
         }
         if completed == cases.len() {
             outcomes.push(format!(
-                "reader {name}: completed {completed} bounded inputs"
+                "reader {name}: completed {completed} bounded inputs ({accepted} accepted, {rejected} rejected)"
             ));
         }
     }
