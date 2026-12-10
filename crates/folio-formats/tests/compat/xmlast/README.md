@@ -2,7 +2,13 @@
 
 `writer/ordinary-note.json` is an independently authored compatibility probe, not generated from Pandoc output. It models an original short community-gardening field note (title/audience metadata, quoted prose, emphasis, a practical checklist, and a closing observation). It was written for this repository to exercise ordinary document constructors and metadata in the XML writer; it is not copied from an external document or from a reference conversion.
 
-`writer/empty-document.json` is a hand-authored minimal document with empty metadata, used to test standalone wrapper behavior. `writer/captioned-table-figure.json` exercises populated short and long captions, table/figure/section/row/cell attributes, and multiple table bodies.
+`writer/empty-document.json` is a hand-authored minimal document with empty metadata, used to test standalone wrapper behavior. `writer/captioned-table-figure.json` exercises populated short and long captions, table/figure/section/row/cell attributes, and multiple table bodies. Its pinned fragment output is `writer/captioned-table-figure.xml`, captured with this command from the repository root:
+
+```sh
+/tmp/pandoc-3.14/bin/pandoc -f json -t xml < crates/folio-formats/tests/compat/xmlast/writer/captioned-table-figure.json > crates/folio-formats/tests/compat/xmlast/writer/captioned-table-figure.xml
+```
+
+The `captioned_multi_body_table_and_figure_match_pinned_pandoc_xml` unit test compares fragment writer output structurally against that checked-in XML. The `xml-writer-captioned-multi-body-table-and-figure` compatibility case loads the same JSON fixture and checks the standalone route against the live pinned oracle. Pandoc executable SHA-256: `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`. JSON fixture SHA-256: `0e063612fde429f195e0ab233f8df06ee81660787bb622f14db7b689f310e95e`. Expected XML SHA-256: `44972ca77557f21fc8d8dd88890edba69352fe024a19105c49ac4c45c0baac07`.
 
 `tests/fixtures/xmlast/all-constructors.xml` is the pinned oracle output for `tests/fixtures/pandoc-1.23.1.2-all-constructors.json`, generated with Pandoc 3.14.
 

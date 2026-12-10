@@ -612,6 +612,18 @@ mod tests {
     }
 
     #[test]
+    fn captioned_multi_body_table_and_figure_match_pinned_pandoc_xml() {
+        let document = crate::json::decode(include_bytes!(
+            "../../tests/compat/xmlast/writer/captioned-table-figure.json"
+        ))
+        .unwrap();
+        let actual = write_xml(&document, false).unwrap();
+        let expected =
+            include_bytes!("../../tests/compat/xmlast/writer/captioned-table-figure.xml");
+        assert_eq!(xml_events(&actual), xml_events(expected));
+    }
+
+    #[test]
     fn writes_all_modeled_constructors_and_empty_documents() {
         let document = crate::json::decode(include_bytes!(
             "../../tests/fixtures/pandoc-1.23.1.2-all-constructors.json"
