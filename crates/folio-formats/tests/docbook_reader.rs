@@ -54,6 +54,29 @@ fn docbook_v4_v5_oracle_cases_match() {
     );
 }
 #[test]
+fn docbook_bounds_declared_table_column_count() {
+    const MAX_COLUMNS: usize = 4096;
+    for (cols, expected) in [
+        ("0", 0),
+        ("1", 1),
+        ("4096", MAX_COLUMNS),
+        ("4097", 0),
+        ("18446744073709551615", 0),
+        ("18446744073709551616", 0),
+        ("999999999999999999999999999999999999", 0),
+        ("not-a-number", 0),
+    ] {
+        let xml = format!(
+            "<article><informaltable><tgroup cols=\"{cols}\"><tbody><row><entry>x</entry></row></tbody></tgroup></informaltable></article>"
+        );
+        let document = read_xml(xml.as_bytes()).unwrap();
+        let columns = document["blocks"][0]["c"][2].as_array().unwrap();
+        assert_eq!(columns.len(), expected, "cols={cols}");
+        assert!(columns.len() <= MAX_COLUMNS, "cols={cols}");
+    }
+}
+
+#[test]
 fn docbook_rejects_invalid_cals_column_ranges() {
     for range in [
         r#"namest="c0" nameend="c1""#,

@@ -464,11 +464,16 @@ fn inlines(n: &Node, titles: &[(String, String)]) -> Vec<Inline> {
     }
     out
 }
+// DocBook's declared column count must not let a tiny input allocate an unbounded vector.
+// Counts above this limit (including malformed and overflowing values) are treated as unspecified.
+const MAX_DOCBOOK_TABLE_COLUMNS: usize = 4096;
+
 fn table(n: &Node, titles: &[(String, String)]) -> Option<Table> {
     let group = n.descendant("tgroup")?;
     let cols = group
         .attr("cols")
         .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&cols| cols <= MAX_DOCBOOK_TABLE_COLUMNS)
         .unwrap_or(0);
     let mut specs = vec![
         ColumnSpec {
