@@ -55,6 +55,7 @@ pub mod typst;
 pub mod vimdoc;
 pub mod vimwiki;
 pub mod writer;
+pub mod xmlast;
 pub mod xwiki;
 pub mod zimwiki;
 
