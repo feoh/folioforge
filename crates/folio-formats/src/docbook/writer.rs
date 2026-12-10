@@ -92,6 +92,11 @@ fn block_out(
                     "section nesting exceeds 512 levels",
                 ));
             }
+            let level = if levels.is_empty() && level == 2 {
+                1
+            } else {
+                level
+            };
             while levels.last().is_some_and(|n| *n >= level) {
                 let closed = levels.pop().unwrap();
                 indent(out, base + levels.len());
@@ -99,11 +104,18 @@ fn block_out(
                 out.push('\n');
             }
             while levels.len() < (level as usize).saturating_sub(1) {
+                let placeholder_level = levels.len() as i64 + 1;
                 indent(out, base + levels.len());
-                out.push_str("<section>\n");
+                if version == DocBookVersion::V4 {
+                    out.push_str("<sect");
+                    out.push_str(&placeholder_level.to_string());
+                    out.push_str(">\n");
+                } else {
+                    out.push_str("<section>\n");
+                }
                 indent(out, base + levels.len() + 1);
                 out.push_str("<title></title>\n");
-                levels.push(levels.len() as i64 + 1);
+                levels.push(placeholder_level);
             }
             indent(out, base + levels.len());
             if version == DocBookVersion::V4 {
@@ -132,7 +144,18 @@ fn block_out(
             let depth = base + levels.len();
             indent(out, depth);
             out.push_str("<blockquote>\n");
-            blocks_inline_children(children, version, out, levels, base + 1)?;
+            let mut quote_levels = Vec::new();
+            let quote_blocks = children
+                .iter()
+                .filter(|child| !matches!(child, Block::Header(..)))
+                .cloned()
+                .collect::<Vec<_>>();
+            blocks_inline_children(&quote_blocks, version, out, &mut quote_levels, depth + 1)?;
+            while let Some(level) = quote_levels.pop() {
+                indent(out, depth + 1 + quote_levels.len());
+                section_end(level, version, out);
+                out.push('\n');
+            }
             indent(out, depth);
             out.push_str("</blockquote>\n");
         }
@@ -346,7 +369,7 @@ fn wrap(
     out.push_str(tag);
     out.push('>');
 }
-fn table(t: &Table, _version: DocBookVersion, out: &mut String, depth: usize) {
+fn table(t: &Table, version: DocBookVersion, out: &mut String, depth: usize) {
     let tag = if t.caption.long.is_empty() && t.caption.short.is_none() {
         "informaltable"
     } else {
@@ -374,7 +397,7 @@ fn table(t: &Table, _version: DocBookVersion, out: &mut String, depth: usize) {
         indent(out, depth + 2);
         out.push_str("<thead>\n");
         for row in &t.head.rows {
-            table_row(row, out, depth + 3);
+            table_row(row, version, out, depth + 3);
         }
         indent(out, depth + 2);
         out.push_str("</thead>\n");
@@ -383,7 +406,7 @@ fn table(t: &Table, _version: DocBookVersion, out: &mut String, depth: usize) {
     out.push_str("<tbody>\n");
     for body in &t.bodies {
         for row in &body.body_rows {
-            table_row(row, out, depth + 3);
+            table_row(row, version, out, depth + 3);
         }
     }
     indent(out, depth + 2);
@@ -392,7 +415,7 @@ fn table(t: &Table, _version: DocBookVersion, out: &mut String, depth: usize) {
         indent(out, depth + 2);
         out.push_str("<tfoot>\n");
         for row in &t.foot.rows {
-            table_row(row, out, depth + 3);
+            table_row(row, version, out, depth + 3);
         }
         indent(out, depth + 2);
         out.push_str("</tfoot>\n");
@@ -404,20 +427,25 @@ fn table(t: &Table, _version: DocBookVersion, out: &mut String, depth: usize) {
     out.push_str(tag);
     out.push_str(">\n");
 }
-fn table_row(row: &folio_core::model::Row, out: &mut String, depth: usize) {
+fn table_row(
+    row: &folio_core::model::Row,
+    version: DocBookVersion,
+    out: &mut String,
+    depth: usize,
+) {
     indent(out, depth);
     out.push_str("<row>\n");
     for cell in &row.cells {
         indent(out, depth + 1);
         out.push_str("<entry>\n");
         for block in &cell.blocks {
-            let inlines = match block {
+            let cell_inlines = match block {
                 Block::Plain(inlines) | Block::Para(inlines) => inlines.as_slice(),
                 _ => &[],
             };
-            if !inlines.is_empty() {
+            if !cell_inlines.is_empty() {
                 indent(out, depth + 2);
-                inlines_out(inlines, out);
+                inlines(cell_inlines, version, out);
                 out.push('\n');
             }
         }
@@ -426,15 +454,6 @@ fn table_row(row: &folio_core::model::Row, out: &mut String, depth: usize) {
     }
     indent(out, depth);
     out.push_str("</row>\n");
-}
-fn inlines_out(inlines: &[Inline], out: &mut String) {
-    for inline in inlines {
-        match inline {
-            Inline::Str(s) => text(s, out),
-            Inline::Space => out.push(' '),
-            _ => {}
-        }
-    }
 }
 fn section_end(level: i64, version: DocBookVersion, out: &mut String) {
     if version == DocBookVersion::V4 {

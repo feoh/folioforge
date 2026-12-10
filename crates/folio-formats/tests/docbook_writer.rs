@@ -254,6 +254,107 @@ fn emits_table_as_cals_tgroup_rows_and_entries() {
 }
 
 #[test]
+fn skipped_level_two_heading_opens_matching_docbook_section_structure() {
+    let document = Document {
+        blocks: vec![Block::Header(
+            2,
+            Attr::empty(),
+            vec![Inline::Str("Level two".into())],
+        )],
+        ..Document::empty()
+    };
+
+    let v4 = render(DocBookVersion::V4, &document, false);
+    assert_eq!(v4, "<sect1>\n  <title>Level two</title>\n</sect1>\n");
+
+    let v5 = render(DocBookVersion::V5, &document, false);
+    assert_eq!(v5, "<section>\n  <title>Level two</title>\n</section>\n");
+}
+
+#[test]
+fn blockquote_headings_are_dropped_without_corrupting_outer_section_state() {
+    let document = Document {
+        blocks: vec![
+            Block::Header(1, Attr::empty(), vec![Inline::Str("Outer".into())]),
+            Block::BlockQuote(vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Quote".into())]),
+                Block::Header(2, Attr::empty(), vec![Inline::Str("Nested quote".into())]),
+                Block::Para(vec![Inline::Str("quoted content".into())]),
+            ]),
+            Block::Para(vec![Inline::Str("outer content".into())]),
+        ],
+        ..Document::empty()
+    };
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, false);
+        let quote_close = xml.find("</blockquote>").unwrap();
+        assert!(!xml[..quote_close].contains("Quote</title>"));
+        assert!(!xml[..quote_close].contains("Nested quote</title>"));
+        assert!(xml[..quote_close].contains("<para>\n      quoted content"));
+        assert!(xml.find("outer content").unwrap() > quote_close);
+        assert!(
+            xml[quote_close..].contains(if version == DocBookVersion::V4 {
+                "</sect1>"
+            } else {
+                "</section>"
+            })
+        );
+    }
+}
+
+#[test]
+fn table_cells_render_supported_inline_formatting_and_linebreaks() {
+    let table = Table {
+        attr: Attr::empty(),
+        caption: Caption {
+            short: None,
+            long: vec![],
+        },
+        columns: vec![ColumnSpec {
+            alignment: Alignment::Default,
+            width: None,
+        }],
+        head: TableHead {
+            attr: Attr::empty(),
+            rows: vec![],
+        },
+        bodies: vec![TableBody {
+            attr: Attr::empty(),
+            row_head_columns: 0,
+            intermediate_head: vec![],
+            body_rows: vec![Row {
+                attr: Attr::empty(),
+                cells: vec![Cell {
+                    attr: Attr::empty(),
+                    alignment: Alignment::Default,
+                    row_span: 1,
+                    column_span: 1,
+                    blocks: vec![Block::Plain(vec![
+                        Inline::Strong(vec![Inline::Str("bold".into())]),
+                        Inline::LineBreak,
+                        Inline::Str("next".into()),
+                    ])],
+                }],
+            }],
+        }],
+        foot: TableFoot {
+            attr: Attr::empty(),
+            rows: vec![],
+        },
+    };
+    let document = Document {
+        blocks: vec![Block::Table(Box::new(table))],
+        ..Document::empty()
+    };
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, false);
+        assert!(xml.contains("<emphasis role=\"strong\">bold</emphasis><literallayout/>next"));
+    }
+}
+
+#[test]
 fn rejects_pathological_section_depth() {
     let document = Document {
         blocks: vec![Block::Header(
