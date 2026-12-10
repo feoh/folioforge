@@ -6,7 +6,7 @@ pub use writer::OpmlWriter;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Block, Document, Inline, MetaValue, QuoteType};
 use folio_core::resource::ConversionContext;
-use quick_xml::{Reader as XmlReader, events::Event};
+use quick_xml::{Reader as XmlReader, XmlVersion, events::Event};
 use std::collections::BTreeMap;
 
 const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
@@ -51,14 +51,31 @@ struct Frame {
 
 /// Parse OPML into heading levels corresponding to outline depth.
 pub fn read(input: &str) -> Result<Document, FormatError> {
+    if input.len() > MAX_SOURCE_BYTES {
+        return Err(FormatError::new(
+            "opml",
+            format!("input exceeds the {MAX_SOURCE_BYTES} byte limit"),
+        ));
+    }
     let mut xml = XmlReader::from_str(input);
     xml.config_mut().trim_text(false);
     let mut stack: Vec<Frame> = Vec::new();
     let mut roots = Vec::new();
+    let mut document_element_seen = false;
+    let mut document_element_closed = false;
     let mut meta: BTreeMap<String, String> = BTreeMap::new();
     loop {
         match xml.read_event() {
             Ok(Event::Start(e)) => {
+                if stack.is_empty() {
+                    if document_element_seen {
+                        return Err(FormatError::new(
+                            "opml",
+                            "invalid XML: multiple document elements",
+                        ));
+                    }
+                    document_element_seen = true;
+                }
                 if stack.len() >= MAX_DEPTH {
                     return Err(FormatError::new(
                         "opml",
@@ -77,7 +94,7 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
                     let key = String::from_utf8_lossy(attr.key.local_name().as_ref())
                         .to_ascii_lowercase();
                     let value = attr
-                        .decode_and_unescape_value(xml.decoder())
+                        .decoded_and_normalized_value(XmlVersion::Implicit1_0, xml.decoder())
                         .map_err(|e| {
                             FormatError::new("opml", format!("invalid XML attribute value: {e}"))
                         })?
@@ -98,6 +115,16 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
                 stack.push(frame);
             }
             Ok(Event::Empty(e)) => {
+                if stack.is_empty() {
+                    if document_element_seen {
+                        return Err(FormatError::new(
+                            "opml",
+                            "invalid XML: multiple document elements",
+                        ));
+                    }
+                    document_element_seen = true;
+                    document_element_closed = true;
+                }
                 let name = String::from_utf8_lossy(e.local_name().as_ref()).to_ascii_lowercase();
                 if name == "outline" {
                     let mut o = Outline::default();
@@ -106,7 +133,7 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
                         let k = String::from_utf8_lossy(a.key.local_name().as_ref())
                             .to_ascii_lowercase();
                         let v = a
-                            .decode_and_unescape_value(xml.decoder())
+                            .decoded_and_normalized_value(XmlVersion::Implicit1_0, xml.decoder())
                             .map_err(|e| FormatError::new("opml", e.to_string()))?
                             .into_owned();
                         if k == "text" {
@@ -120,13 +147,18 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
                 }
             }
             Ok(Event::Text(e)) => {
+                let decoded = e
+                    .decode()
+                    .map_err(|e| FormatError::new("opml", e.to_string()))?;
+                let unescaped = quick_xml::escape::unescape(&decoded)
+                    .map_err(|e| FormatError::new("opml", e.to_string()))?;
                 if let Some(f) = stack.last_mut() {
-                    let decoded = e
-                        .decode()
-                        .map_err(|e| FormatError::new("opml", e.to_string()))?;
-                    let unescaped = quick_xml::escape::unescape(&decoded)
-                        .map_err(|e| FormatError::new("opml", e.to_string()))?;
                     f.text.push_str(&unescaped);
+                } else if !unescaped.trim().is_empty() {
+                    return Err(FormatError::new(
+                        "opml",
+                        "invalid XML: text outside document element",
+                    ));
                 }
             }
             Ok(Event::CData(e)) => {
@@ -135,6 +167,11 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
                         &e.decode()
                             .map_err(|e| FormatError::new("opml", e.to_string()))?,
                     );
+                } else {
+                    return Err(FormatError::new(
+                        "opml",
+                        "invalid XML: CDATA outside document element",
+                    ));
                 }
             }
             Ok(Event::End(e)) => {
@@ -153,14 +190,17 @@ pub fn read(input: &str) -> Result<Document, FormatError> {
                 if let Some(o) = f.outline {
                     push_outline(o, &mut stack, &mut roots);
                 }
+                if stack.is_empty() {
+                    document_element_closed = true;
+                }
             }
             Ok(Event::Eof) => break,
             Ok(_) => (),
             Err(e) => return Err(FormatError::new("opml", format!("invalid XML: {e}"))),
         }
     }
-    if !stack.is_empty() {
-        return Err(FormatError::new("opml", "invalid XML: truncated document"));
+    if !stack.is_empty() || !document_element_seen || !document_element_closed {
+        return Err(FormatError::new("opml", "invalid XML: incomplete document"));
     }
     let mut document = Document::empty();
     document.api_version = vec![1, 23, 1, 2];
@@ -273,6 +313,19 @@ fn flush_word(word: &mut String, out: &mut Vec<Inline>) {
     }
 }
 
+fn html_tag_end(input: &str) -> Option<usize> {
+    let mut quote = None;
+    for (index, ch) in input.char_indices().skip(1) {
+        match (quote, ch) {
+            (Some(active), current) if active == current => quote = None,
+            (None, '\'' | '"') => quote = Some(ch),
+            (None, '>') => return Some(index),
+            _ => {}
+        }
+    }
+    None
+}
+
 fn note_blocks(note: &str) -> Vec<Block> {
     let mut blocks = Vec::new();
     let mut inline = Vec::new();
@@ -289,7 +342,7 @@ fn note_blocks(note: &str) -> Vec<Block> {
                 }
                 plain.clear();
             }
-            if let Some(end) = rest[start..].find('>') {
+            if let Some(end) = html_tag_end(&rest[start..]) {
                 let tag = &rest[start..start + end + 1];
                 let name = tag
                     .trim_start_matches('<')
@@ -353,9 +406,25 @@ mod tests {
         assert!(doc.metadata.contains_key("title"));
     }
     #[test]
-    fn empty_and_minimal_inputs_are_empty_and_truncated_xml_fails() {
-        assert!(read("").unwrap().blocks.is_empty());
-        assert!(read("<opml/>").unwrap().blocks.is_empty());
+    fn complete_document_element_is_required() {
+        assert!(read("").is_err());
+        assert!(read("text without an element").is_err());
         assert!(read("<opml><body>").is_err());
+        assert!(read("<opml/><other/>").is_err());
+        assert!(read("<opml/>").unwrap().blocks.is_empty());
+    }
+
+    #[test]
+    fn public_read_enforces_the_source_byte_limit() {
+        let input = "x".repeat(MAX_SOURCE_BYTES + 1);
+        assert!(read(&input).unwrap_err().to_string().contains("byte limit"));
+    }
+
+    #[test]
+    fn html_tag_end_ignores_greater_than_inside_quoted_attributes() {
+        let blocks = note_blocks(r#"before <span title="a > b">inside</span> after"#);
+        assert!(
+            matches!(&blocks[0], Block::Plain(xs) if xs.contains(&Inline::RawInline("html".into(), r#"<span title="a > b">"#.into())) && xs.contains(&Inline::RawInline("html".into(), "</span>".into())))
+        );
     }
 }
