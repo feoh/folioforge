@@ -75,14 +75,18 @@ elif kind == 'icml':
     result=[event for event in xml_events(data) if event[0] != 'comment' and (event[0] != 'text' or event[1].strip())]
     from collections import Counter
     definitions={}
-    sources=[]; hyperlinks=[]; hyperlink_ids=[]; destinations=[]; applied=[]
+    sources=[]; hyperlinks=[]; hyperlink_ids=[]; destinations=[]; destination_keys={}; applied=[]
     for event in result:
         if event[0] != 'start': continue
         tag=event[1]; attrs=dict(event[2])
         if tag in ('CharacterStyle','ParagraphStyle'):
             definitions.setdefault(tag, []).append(attrs.get('Self'))
-        if tag == 'HyperlinkTextDestination': destinations.append(attrs.get('Self'))
-        if tag == 'HyperlinkURLDestination': destinations.append(attrs.get('Self'))
+        if tag == 'HyperlinkTextDestination':
+            destinations.append(attrs.get('Self'))
+            destination_keys[attrs.get('Self')]=attrs.get('DestinationUniqueKey')
+        if tag == 'HyperlinkURLDestination':
+            destinations.append(attrs.get('Self'))
+            destination_keys[attrs.get('Self')]=attrs.get('DestinationUniqueKey')
         if tag == 'HyperlinkTextSource': sources.append(attrs.get('Self'))
         if tag == 'Hyperlink':
             hyperlinks.append(attrs)
@@ -117,6 +121,10 @@ elif kind == 'icml':
     for source in sources:
         target=destination_text.get(source,'')
         if not target or target not in set(destinations): raise ValueError('hyperlink source does not resolve to a destination: '+repr(source)+' -> '+repr(target))
+        expected_type='HyperlinkTextDestination/' if by_source[source].get('Name','').startswith('#') else 'HyperlinkURLDestination/'
+        if not target.startswith(expected_type): raise ValueError('hyperlink source resolves to the wrong destination type: '+repr(source)+' -> '+repr(target))
+        if by_source[source].get('DestinationUniqueKey') != destination_keys.get(target): raise ValueError('hyperlink destination key does not match referenced Self: '+repr(source)+' -> '+repr(target))
+
 elif kind == 'zip':
     with zipfile.ZipFile(filename) as archive:
         names=archive.namelist()

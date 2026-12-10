@@ -197,13 +197,7 @@ impl State<'_> {
         Ok(())
     }
     fn url_destination(&mut self, url: &str) -> (String, usize, String) {
-        let key = if let Some(key) = self.url_keys.get(url) {
-            *key
-        } else {
-            let key = self.url_keys.len() + 1;
-            self.url_keys.insert(url.to_owned(), key);
-            key
-        };
+        let key = *self.url_keys.entry(url.to_owned()).or_insert(1);
         (
             format!("HyperlinkURLDestination/{}", url_self(url)),
             key,
@@ -275,14 +269,19 @@ impl State<'_> {
 
     fn hyperlink_elements(&self) -> String {
         let mut result = String::new();
-        for (url, key) in &self.url_keys {
-            result.push_str("<HyperlinkURLDestination Self=\"");
-            result.push_str(&format!("HyperlinkURLDestination/{}", url_self(url)));
-            result.push_str("\" Name=\"link\" DestinationURL=\"");
-            xml_attr(url, &mut result);
-            result.push_str(&format!("\" DestinationUniqueKey=\"{key}\" />\n"));
-        }
+        let mut emitted_url_destinations = BTreeSet::new();
         for link in self.links.iter().rev() {
+            if let Some((url, key)) = self.url_keys.iter().find(|(url, _)| {
+                link.destination == format!("HyperlinkURLDestination/{}", url_self(url))
+            }) {
+                if emitted_url_destinations.insert(url.clone()) {
+                    result.push_str("<HyperlinkURLDestination Self=\"");
+                    result.push_str(&format!("HyperlinkURLDestination/{}", url_self(url)));
+                    result.push_str("\" Name=\"link\" DestinationURL=\"");
+                    xml_attr(url, &mut result);
+                    result.push_str(&format!("\" DestinationUniqueKey=\"{key}\" />\n"));
+                }
+            }
             result.push_str(&format!(
                 "<Hyperlink Self=\"uf-{}\" Name=\"",
                 link.source_id
@@ -296,6 +295,8 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Result<(), FormatError> {
+        self.paragraph_styles
+            .insert("ParagraphStyle/TableCaption".to_owned());
         let rows: Vec<_> = table
             .head
             .rows
@@ -421,18 +422,13 @@ fn push(
     result.push((style.to_owned(), text.to_owned(), target));
 }
 fn heading_keys(blocks: &[Block]) -> BTreeMap<String, usize> {
-    fn collect(blocks: &[Block], keys: &mut BTreeMap<String, usize>, next: &mut usize) {
+    fn collect(blocks: &[Block], keys: &mut BTreeMap<String, usize>) {
         for block in blocks {
             match block {
                 Block::Header(_, attr, _) if !attr.identifier.is_empty() => {
-                    if !keys.contains_key(&attr.identifier) {
-                        *next += 1;
-                        keys.insert(attr.identifier.clone(), *next);
-                    }
+                    keys.entry(attr.identifier.clone()).or_insert(1);
                 }
-                Block::BlockQuote(children) | Block::Div(_, children) => {
-                    collect(children, keys, next)
-                }
+                Block::BlockQuote(children) | Block::Div(_, children) => collect(children, keys),
                 Block::Table(table) => {
                     for row in table
                         .head
@@ -442,7 +438,7 @@ fn heading_keys(blocks: &[Block]) -> BTreeMap<String, usize> {
                         .chain(table.foot.rows.iter())
                     {
                         for cell in &row.cells {
-                            collect(&cell.blocks, keys, next);
+                            collect(&cell.blocks, keys);
                         }
                     }
                 }
@@ -451,21 +447,17 @@ fn heading_keys(blocks: &[Block]) -> BTreeMap<String, usize> {
         }
     }
     let mut keys = BTreeMap::new();
-    let mut next = 0;
-    collect(blocks, &mut keys, &mut next);
+    collect(blocks, &mut keys);
     keys
 }
 
+// Preserve the URL spelling after the scheme delimiter so raw spaces and `%20` remain distinct.
 fn url_self(url: &str) -> String {
-    let mut result = String::new();
-    for byte in url.bytes() {
-        if byte.is_ascii_alphanumeric() || b"/?=&-._~#%".contains(&byte) {
-            result.push(byte as char);
-        } else {
-            result.push_str(&format!("%{:02x}", byte));
-        }
+    if let Some((scheme, remainder)) = url.split_once("://") {
+        format!("{scheme}%3a//{remainder}")
+    } else {
+        url.to_owned()
     }
-    result
 }
 
 fn xml_text(value: &str, output: &mut String) {

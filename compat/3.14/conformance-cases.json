@@ -46,6 +46,20 @@
       "json_document": "crates/folio-formats/tests/compat/icml/writer/table.json",
       "compare_as": "icml",
       "feature_ids": ["icml-writer", "icml-tables", "icml-styles"],
+      "writer_options": ["--standalone"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "icml-writer-url-id-collision",
+      "reader": "json",
+      "writer": "icml",
+      "input": "crates/folio-formats/tests/compat/icml/writer/url-collision.json",
+      "json_document": "crates/folio-formats/tests/compat/icml/writer/url-collision.json",
+      "compare_as": "icml",
+      "feature_ids": ["icml-writer", "icml-hyperlink-url-ids"],
+      "writer_options": ["--standalone"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
