@@ -405,6 +405,15 @@ impl FormatRegistry {
                 Some(Box::new(crate::asciidoc::AsciidoctorWriter)),
             )
             .expect("built-in Asciidoctor writer name is unique");
+        registry
+            .register(
+                "jats",
+                &[],
+                &[],
+                Some(Box::new(crate::jats::JatsReader)),
+                None,
+            )
+            .expect("built-in JATS reader name is unique");
         for name in ["html", "html4", "html5"] {
             let reader: Option<Box<dyn Reader>> =
                 (name == "html").then(|| Box::new(crate::html::HtmlReader) as Box<dyn Reader>);

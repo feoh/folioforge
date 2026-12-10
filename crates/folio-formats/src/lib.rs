@@ -23,6 +23,7 @@ pub mod fb2;
 pub mod haddock;
 pub mod html;
 pub mod ipynb;
+pub mod jats;
 pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.
 pub mod json;
