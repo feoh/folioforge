@@ -2,9 +2,10 @@
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
-    MathType, MetaValue, Row, Table, TableBody, TableFoot, TableHead, Target,
+    MathType, MediaAsset, MediaReference, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
+    Target,
 };
-use folio_core::resource::ConversionContext;
+use folio_core::resource::{ConversionContext, ResolvedResource};
 use quick_xml::events::Event;
 use std::collections::BTreeMap;
 
@@ -74,7 +75,157 @@ impl Reader for JatsReader {
                 d.blocks.extend(body_blocks(body, true));
             }
         }
+        resolve_graphics(&mut d, context);
         Ok(d)
+    }
+}
+
+fn resolve_graphics(document: &mut Document, context: &mut ConversionContext) {
+    let mut references = Vec::<(MediaAsset, String)>::new();
+    resolve_graphic_blocks(&mut document.blocks, context, &mut references);
+    for value in document.metadata.values_mut() {
+        resolve_graphic_meta(value, context, &mut references);
+    }
+    for (asset, logical_path) in references {
+        let digest = asset.digest;
+        if document.media.insert(asset).is_ok() {
+            document.media_references.push(MediaReference {
+                logical_path,
+                digest,
+            });
+        }
+    }
+}
+
+fn resolve_graphic_meta(
+    value: &mut MetaValue,
+    context: &mut ConversionContext,
+    references: &mut Vec<(MediaAsset, String)>,
+) {
+    match value {
+        MetaValue::Map(values) => {
+            for value in values.values_mut() {
+                resolve_graphic_meta(value, context, references);
+            }
+        }
+        MetaValue::List(values) => {
+            for value in values {
+                resolve_graphic_meta(value, context, references);
+            }
+        }
+        MetaValue::Inlines(inlines) => resolve_graphic_inlines(inlines, context, references),
+        MetaValue::Blocks(blocks) => resolve_graphic_blocks(blocks, context, references),
+        MetaValue::Bool(_) | MetaValue::String(_) => {}
+    }
+}
+
+fn resolve_graphic_blocks(
+    blocks: &mut [Block],
+    context: &mut ConversionContext,
+    references: &mut Vec<(MediaAsset, String)>,
+) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                resolve_graphic_inlines(inlines, context, references);
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    resolve_graphic_inlines(line, context, references);
+                }
+            }
+            Block::BlockQuote(inner) | Block::Div(_, inner) => {
+                resolve_graphic_blocks(inner, context, references);
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    resolve_graphic_blocks(item, context, references);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    resolve_graphic_inlines(term, context, references);
+                    for definition in definitions {
+                        resolve_graphic_blocks(definition, context, references);
+                    }
+                }
+            }
+            Block::Table(table) => {
+                if let Some(short) = &mut table.caption.short {
+                    resolve_graphic_inlines(short, context, references);
+                }
+                resolve_graphic_blocks(&mut table.caption.long, context, references);
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        resolve_graphic_blocks(&mut cell.blocks, context, references);
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                if let Some(short) = &mut caption.short {
+                    resolve_graphic_inlines(short, context, references);
+                }
+                resolve_graphic_blocks(&mut caption.long, context, references);
+                resolve_graphic_blocks(content, context, references);
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+}
+
+fn resolve_graphic_inlines(
+    inlines: &mut [Inline],
+    context: &mut ConversionContext,
+    references: &mut Vec<(MediaAsset, String)>,
+) {
+    for inline in inlines {
+        match inline {
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _) => {
+                resolve_graphic_inlines(children, context, references);
+            }
+            Inline::Image(_, children, target) => {
+                resolve_graphic_inlines(children, context, references);
+                if let Ok(ResolvedResource::Embedded { asset, .. }) = context.resolve(&target.url)
+                    && let Some(logical_path) = asset.logical_paths.first().cloned()
+                {
+                    references.push((asset, logical_path));
+                }
+            }
+            Inline::Cite(citations, children) => {
+                resolve_graphic_inlines(children, context, references);
+                for citation in citations {
+                    resolve_graphic_inlines(&mut citation.prefix, context, references);
+                    resolve_graphic_inlines(&mut citation.suffix, context, references);
+                }
+            }
+            Inline::Note(blocks) => resolve_graphic_blocks(blocks, context, references),
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
     }
 }
 
@@ -713,12 +864,25 @@ mod tests {
     }
 
     #[test]
-    fn preserves_local_and_data_uri_image_targets_without_embedding_media() {
+    fn resolves_local_and_data_uri_graphics_without_changing_targets() {
         let data_uri = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
         let source = format!(
             "<article><body><fig><graphic xlink:href='station.gif'/></fig><p><inline-graphic xlink:href='{data_uri}'/></p></body></article>"
         );
-        let d = read(&source);
+        let fixture_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/compat/jats/reader");
+        let fixture_dir = std::fs::canonicalize(fixture_dir).unwrap();
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: fixture_dir.clone(),
+            allowed_roots: vec![fixture_dir],
+            search_paths: vec![],
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let d = JatsReader
+            .read(source.as_bytes(), &FormatOptions::default(), &mut context)
+            .unwrap();
         let Block::Figure(_, _, content) = &d.blocks[0] else {
             panic!("expected figure")
         };
@@ -727,6 +891,44 @@ mod tests {
         );
         assert!(
             matches!(&d.blocks[1], Block::Para(xs) if matches!(&xs[0], Inline::Image(_, _, target) if target.url == data_uri))
+        );
+        let digest = folio_core::model::ContentDigest([
+            0x1e, 0x85, 0xec, 0x81, 0xb9, 0x80, 0x0b, 0x4c, 0x44, 0x3d, 0x39, 0xca, 0xca, 0x0d,
+            0x09, 0x26, 0x08, 0x9a, 0x3a, 0xc2, 0x01, 0x12, 0x0d, 0xb1, 0xce, 0xb4, 0x5b, 0x93,
+            0x78, 0x94, 0x80, 0xb8,
+        ]);
+        assert_eq!(d.media.len(), 1);
+        assert_eq!(d.media_references.len(), 2);
+        assert!(
+            d.media_references
+                .iter()
+                .all(|reference| reference.digest == digest)
+        );
+        let asset = d.media.get(&digest).unwrap();
+        assert_eq!(asset.bytes.len(), 34);
+        assert!(asset.logical_paths.contains(&"station.gif".to_owned()));
+        assert_eq!(context.resource_count(), 1);
+        assert_eq!(context.total_bytes(), 34);
+    }
+
+    #[test]
+    fn missing_denied_and_remote_graphics_do_not_break_the_document() {
+        let source = "<article><body><p><inline-graphic xlink:href='missing.gif'/><inline-graphic xlink:href='station.gif'/><inline-graphic xlink:href='https://example.test/x.gif'/></p></body></article>";
+        let fixture_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/compat/jats/reader");
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: std::fs::canonicalize(fixture_dir).unwrap(),
+            allowed_roots: vec![],
+            search_paths: vec![],
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let d = JatsReader
+            .read(source.as_bytes(), &FormatOptions::default(), &mut context)
+            .unwrap();
+        assert!(
+            matches!(&d.blocks[0], Block::Para(xs) if matches!(&xs[0], Inline::Image(_, _, target) if target.url == "missing.gif") && matches!(&xs[1], Inline::Image(_, _, target) if target.url == "station.gif") && matches!(&xs[2], Inline::Image(_, _, target) if target.url == "https://example.test/x.gif"))
         );
         assert!(d.media.is_empty());
         assert!(d.media_references.is_empty());
