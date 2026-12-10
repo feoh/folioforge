@@ -864,6 +864,14 @@ mod tests {
                     },
                     vec![Inline::Str("Cross References".into())],
                 ),
+                Block::Header(
+                    1,
+                    Attr {
+                        identifier: "cross-references".into(),
+                        ..Attr::empty()
+                    },
+                    vec![Inline::Str("Not the Same".into())],
+                ),
                 Block::Para(vec![
                     Inline::Link(
                         Attr::empty(),
@@ -885,6 +893,15 @@ mod tests {
                     Inline::Space,
                     Inline::Link(
                         Attr::empty(),
+                        vec![Inline::Str("alias collides with id".into())],
+                        folio_core::model::Target {
+                            url: "#cross-references".into(),
+                            title: String::new(),
+                        },
+                    ),
+                    Inline::Space,
+                    Inline::Link(
+                        Attr::empty(),
                         vec![Inline::Str("missing".into())],
                         folio_core::model::Target {
                             url: "#not-found".into(),
@@ -897,7 +914,7 @@ mod tests {
         };
 
         let resolved = resolve_internal_links(&document);
-        let Block::Para(inlines) = &resolved.blocks[1] else {
+        let Block::Para(inlines) = &resolved.blocks[2] else {
             panic!("expected paragraph");
         };
         assert!(
@@ -906,8 +923,11 @@ mod tests {
         assert!(
             matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#custom-section")
         );
-        assert!(matches!(&inlines[4], Inline::Link(_, _, target) if target.url == "#not-found"));
-        assert!(matches!(&document.blocks[1], Block::Para(original)
+        assert!(
+            matches!(&inlines[4], Inline::Link(_, _, target) if target.url == "#cross-references")
+        );
+        assert!(matches!(&inlines[6], Inline::Link(_, _, target) if target.url == "#not-found"));
+        assert!(matches!(&document.blocks[2], Block::Para(original)
             if matches!(&original[0], Inline::Link(_, _, target) if target.url == "#Cross References")));
     }
 
