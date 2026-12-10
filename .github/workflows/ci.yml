@@ -124,6 +124,19 @@ jobs:
           name: adapter-safety-outcomes
           path: ${{ runner.temp }}/adapter-safety.log
           if-no-files-found: warn
+      - name: Build native CLI trace probe
+        run: cargo build --locked --offline -p folio-cli --bin folioforge
+      - name: Trace exact native CLI conversion under quotas
+        run: |
+          test -x /usr/bin/strace
+          bash .github/scripts/native-cli-trace.sh "$PWD/target/debug/folioforge" "$RUNNER_TEMP/native-cli-trace"
+      - name: Retain native CLI trace and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-cli-trace-probe
+          path: ${{ runner.temp }}/native-cli-trace
+          if-no-files-found: warn
 
   test:
     name: ${{ matrix.os }}
