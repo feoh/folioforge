@@ -219,6 +219,7 @@ impl State<'_> {
             let font = match name {
                 "Bold" => Some("Bold"),
                 "Italic" => Some("Italic"),
+                "Bold Italic" => Some("Bold Italic"),
                 _ => None,
             };
             result.push_str("  <CharacterStyle Self=\"");
@@ -276,7 +277,10 @@ impl State<'_> {
             }) {
                 if emitted_url_destinations.insert(url.clone()) {
                     result.push_str("<HyperlinkURLDestination Self=\"");
-                    result.push_str(&format!("HyperlinkURLDestination/{}", url_self(url)));
+                    xml_attr(
+                        &format!("HyperlinkURLDestination/{}", url_self(url)),
+                        &mut result,
+                    );
                     result.push_str("\" Name=\"link\" DestinationURL=\"");
                     xml_attr(url, &mut result);
                     result.push_str(&format!("\" DestinationUniqueKey=\"{key}\" />\n"));
@@ -302,12 +306,12 @@ impl State<'_> {
             .rows
             .iter()
             .map(|row| (&row.cells, true))
-            .chain(
-                table
-                    .bodies
+            .chain(table.bodies.iter().flat_map(|body| {
+                body.intermediate_head
                     .iter()
-                    .flat_map(|body| body.body_rows.iter().map(|row| (&row.cells, false))),
-            )
+                    .chain(&body.body_rows)
+                    .map(|row| (&row.cells, false))
+            }))
             .chain(table.foot.rows.iter().map(|row| (&row.cells, false)))
             .collect();
         let columns = table.columns.len();
@@ -339,7 +343,21 @@ impl State<'_> {
                 self.output.push_str("  </Cell>\n");
             }
         }
-        self.output.push_str("</Table>\n<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/TableCaption\">\n</ParagraphStyleRange>\n");
+        self.output.push_str("</Table>\n");
+        if !table.caption.long.is_empty() {
+            for block in &table.caption.long {
+                match block {
+                    Block::Para(inlines) | Block::Plain(inlines) => {
+                        self.paragraph("ParagraphStyle/TableCaption", inlines, None)?
+                    }
+                    other => self.block(other)?,
+                }
+            }
+        } else if let Some(short) = &table.caption.short {
+            self.paragraph("ParagraphStyle/TableCaption", short, None)?;
+        } else {
+            self.output.push_str("<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/TableCaption\">\n</ParagraphStyleRange>\n");
+        }
         Ok(())
     }
 }
@@ -403,8 +421,25 @@ fn flatten_as(
 ) {
     let mut nested = Vec::new();
     flatten(children, &mut nested);
-    for (_, text, target) in nested {
-        push(result, style, &text, target);
+    for (nested_style, text, target) in nested {
+        let combined = match (style, nested_style.as_str()) {
+            ("CharacterStyle/Bold", "CharacterStyle/Italic")
+            | ("CharacterStyle/Italic", "CharacterStyle/Bold") => {
+                "CharacterStyle/Bold Italic".to_owned()
+            }
+            ("CharacterStyle/Bold", "CharacterStyle/Bold Italic")
+            | ("CharacterStyle/Bold Italic", "CharacterStyle/Bold") => {
+                "CharacterStyle/Bold Italic".to_owned()
+            }
+            ("CharacterStyle/Italic", "CharacterStyle/Bold Italic")
+            | ("CharacterStyle/Bold Italic", "CharacterStyle/Italic") => {
+                "CharacterStyle/Bold Italic".to_owned()
+            }
+            _ if nested_style == "$ID/NormalCharacterStyle" => style.to_owned(),
+            _ if nested_style == style => style.to_owned(),
+            _ => style.to_owned(),
+        };
+        push(result, &combined, &text, target);
     }
 }
 fn push(
