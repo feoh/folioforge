@@ -789,7 +789,7 @@ fn list_commands_advertise_only_live_directional_adapters() {
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
-        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\norg\npdf\nplain\nrst\nrtf\nt2t\ntexinfo\ntextile\ntypst\nvimdoc\nxwiki\nzimwiki\n"
+        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndokuwiki\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\nopml\norg\npdf\nplain\nrst\nrtf\nt2t\ntexinfo\ntextile\ntypst\nvimdoc\nxwiki\nzimwiki\n"
     );
 }
 
