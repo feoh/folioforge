@@ -23,6 +23,22 @@ fn read(name: &str, format: &str) -> Result<Value, String> {
         .map_err(|e| e.to_string())?;
     serde_json::from_slice(&folio_formats::json::encode(&doc).unwrap()).map_err(|e| e.to_string())
 }
+fn read_xml(source: &[u8]) -> Result<Value, String> {
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("docbook").map_err(|e| e.to_string())?;
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .map_err(|e| e.to_string())?;
+    let doc = reader
+        .read(source, &FormatOptions::default(), &mut context)
+        .map_err(|e| e.to_string())?;
+    serde_json::from_slice(&folio_formats::json::encode(&doc).unwrap()).map_err(|e| e.to_string())
+}
 fn expected(name: &str) -> Value {
     serde_json::from_slice(&fixture(name)).unwrap()
 }
@@ -36,6 +52,33 @@ fn docbook_v4_v5_oracle_cases_match() {
         read("namespaced-v5.xml", "docbook").unwrap(),
         expected("namespaced-v5.pandoc-3.14.json")
     );
+}
+#[test]
+fn docbook_rejects_invalid_cals_column_ranges() {
+    for range in [
+        r#"namest="c0" nameend="c1""#,
+        r#"namest="c-1" nameend="c1""#,
+        r#"namest="c2" nameend="c1""#,
+        r#"namest="c9223372036854775808" nameend="c9223372036854775809""#,
+        r#"namest="c1""#,
+        r#"nameend="c2""#,
+    ] {
+        let xml = format!(
+            "<article><informaltable><tgroup cols=\"2\"><tbody><row><entry {range}>x</entry></row></tbody></tgroup></informaltable></article>"
+        );
+        assert!(read_xml(xml.as_bytes()).is_err(), "accepted {range}");
+    }
+}
+#[test]
+fn docbook_bounds_large_shallow_xml_node_count() {
+    let mut xml = String::from("<article>");
+    for _ in 0..1_000_001 {
+        xml.push_str("<para/>");
+    }
+    xml.push_str("</article>");
+    assert!(xml.len() < 32 * 1024 * 1024);
+    let error = read_xml(xml.as_bytes()).unwrap_err();
+    assert!(error.contains("node count exceeds"), "{error}");
 }
 #[test]
 fn docbook_alias_and_empty_minimal_malformed_inputs() {
