@@ -514,9 +514,7 @@ pub fn read_notes(xml: &[u8]) -> Result<WordNotes, WordPartError> {
     loop {
         buf.clear();
         match reader.read_resolved_event_into(&mut buf) {
-            Ok((ResolveResult::Bound(ns), Event::Start(e) | Event::Empty(e)))
-                if ns.as_ref() == WORD_NS =>
-            {
+            Ok((ResolveResult::Bound(ns), Event::Start(e))) if ns.as_ref() == WORD_NS => {
                 let local = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
                 if local == "footnote" || local == "endnote" {
                     id = attribute(&reader, &e, b"id")?;
@@ -534,16 +532,52 @@ pub fn read_notes(xml: &[u8]) -> Result<WordNotes, WordPartError> {
                     fragment.push_str(&format!(
                         " {}=\"{}\"",
                         String::from_utf8_lossy(a.key.as_ref()),
-                        a.decode_and_unescape_value(reader.decoder())
-                            .map_err(xml_error)?
+                        escape_xml(
+                            &a.decode_and_unescape_value(reader.decoder())
+                                .map_err(xml_error)?
+                        )
                     ));
                 }
                 if depth > 0 {
                     fragment.push('>');
                 }
             }
+            Ok((ResolveResult::Bound(ns), Event::Empty(e))) if ns.as_ref() == WORD_NS => {
+                let local = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+                if id.is_some() && depth == 0 && (local == "p" || local == "tbl") {
+                    depth = 1;
+                    fragment.clear();
+                    fragment.push_str(&format!("<w:{local}"));
+                } else if depth > 0 {
+                    fragment.push_str(&format!("<w:{local}"));
+                }
+                for a in e.attributes().with_checks(true) {
+                    let a = a.map_err(xml_error)?;
+                    fragment.push_str(&format!(
+                        " {}=\"{}\"",
+                        String::from_utf8_lossy(a.key.as_ref()),
+                        escape_xml(
+                            &a.decode_and_unescape_value(reader.decoder())
+                                .map_err(xml_error)?
+                        )
+                    ));
+                }
+                if depth > 0 {
+                    fragment.push_str("/>");
+                    if local == "p" || local == "tbl" {
+                        blocks.push(std::mem::take(&mut fragment));
+                        depth = 0;
+                    }
+                }
+            }
             Ok((_, Event::Text(t))) if depth > 0 => {
-                fragment.push_str(&t.decode().map_err(xml_error)?);
+                fragment.push_str(&escape_xml(
+                    &t.xml_content(quick_xml::XmlVersion::Implicit1_0)
+                        .map_err(xml_error)?,
+                ));
+            }
+            Ok((_, Event::GeneralRef(reference))) if depth > 0 => {
+                fragment.push_str(&format!("&{};", reference.decode().map_err(xml_error)?));
             }
             Ok((_, Event::End(e))) if depth > 0 => {
                 let local = String::from_utf8_lossy(e.local_name().as_ref().to_vec().as_slice())
@@ -682,10 +716,17 @@ mod tests {
             ["before", "removed"]
         );
         let xml = format!(
-            r#"<w:footnotes xmlns:w="{W}"><w:footnote w:id="3"><w:p><w:r><w:t>first</w:t></w:r></w:p><w:p><w:r><w:t>second</w:t></w:r></w:p></w:footnote></w:footnotes>"#
+            r#"<w:footnotes xmlns:w="{W}"><w:footnote w:id="3"><w:p><w:pPr/><w:r><w:t>first &amp; safe</w:t><w:tab/><w:br/></w:r></w:p><w:p><w:pPr/><w:r><w:t>second &lt;safe&gt;</w:t></w:r></w:p></w:footnote></w:footnotes>"#
         );
         let notes = read_notes(xml.as_bytes()).unwrap();
         assert_eq!(notes.notes["3"].blocks.len(), 2);
+        assert_eq!(
+            notes.notes["3"].blocks,
+            [
+                "<w:p><w:pPr/><w:r><w:t>first &amp; safe</w:t><w:tab/><w:br/></w:r></w:p>",
+                "<w:p><w:pPr/><w:r><w:t>second &lt;safe&gt;</w:t></w:r></w:p>"
+            ]
+        );
         assert_eq!(
             read_notes(&write_notes(&notes, NoteKind::Footnote)).unwrap(),
             notes
