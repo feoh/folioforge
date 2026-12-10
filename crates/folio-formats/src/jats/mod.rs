@@ -78,6 +78,10 @@ impl Reader for JatsReader {
     }
 }
 
+/// Parses bounded XML without loading DTDs. Predefined and numeric references
+/// are supported; named DTD entities fail as unresolved rather than being
+/// fetched or expanded. Pandoc 3.14 resolves local DTD entities, so this is a
+/// documented compatibility limitation that avoids unsafe/unbounded expansion.
 fn parse(source: &[u8], max_nodes: usize, max_depth: usize) -> Result<Node, FormatError> {
     if source.len() > MAX_XML_BYTES {
         return Err(FormatError::new("jats", "XML input exceeds 32 MiB limit"));
@@ -713,6 +717,16 @@ mod tests {
         );
         assert!(read_with_limits("<a><b><c/></b></a>", 100, 2).is_err());
         assert!(read_with_limits("<a><b/><c/></a>", 2, 10).is_err());
+    }
+
+    #[test]
+    fn unsupported_named_dtd_entities_fail_without_expansion() {
+        let xml = "<!DOCTYPE article [<!ENTITY alpha '&#x03B1;'><!ENTITY nested 'A&alpha;B'>]><article><body><p>&nested;</p></body></article>";
+        let error = JatsReader
+            .read(xml.as_bytes(), &FormatOptions::default(), &mut context())
+            .unwrap_err();
+        assert_eq!(error.format, "jats");
+        assert!(error.message.to_lowercase().contains("entity"));
     }
 
     #[test]
