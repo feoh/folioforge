@@ -122,6 +122,68 @@ fn unsupported_or_malformed_locale_is_rejected() {
 }
 
 #[test]
+fn split_page_locator_suffix_is_supported() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    document.blocks.push(Block::Para(vec![Inline::Cite(
+        vec![Citation {
+            id: "alpha".into(),
+            mode: CitationMode::NormalCitation,
+            prefix: Vec::new(),
+            suffix: vec![
+                Inline::Str("p.".into()),
+                Inline::Space,
+                Inline::Str("7".into()),
+            ],
+            note_number: 10,
+            hash: 0,
+        }],
+        vec![Inline::Str("@alpha".into())],
+    )]));
+
+    citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-author-date.csl"),
+    )
+    .unwrap();
+    let rendered = document.blocks.iter().rev().find_map(|block| match block {
+        Block::Para(inlines) => Some(inlines),
+        _ => None,
+    });
+    assert!(matches!(
+        rendered,
+        Some(inlines)
+            if matches!(inlines.as_slice(), [Inline::Str(text)] if text.contains("Doe") && text.contains('7'))
+    ));
+}
+
+#[test]
+fn unsupported_locator_on_missing_reference_is_rejected() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    document.blocks.push(Block::Para(vec![Inline::Cite(
+        vec![Citation {
+            id: "missing".into(),
+            mode: CitationMode::NormalCitation,
+            prefix: Vec::new(),
+            suffix: vec![
+                Inline::Str("sec.".into()),
+                Inline::Space,
+                Inline::Str("2".into()),
+            ],
+            note_number: 10,
+            hash: 0,
+        }],
+        vec![Inline::Str("@missing".into())],
+    )]));
+
+    let error = citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-author-date.csl"),
+    )
+    .unwrap_err();
+    assert!(error.contains("only page locators written as p. N"));
+}
+
+#[test]
 fn nested_citations_inside_citation_content_are_rejected() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
     let citation = |id: &str| Citation {
@@ -239,7 +301,10 @@ fn citations_in_figure_captions_are_processed_before_figure_content() {
                 vec![Inline::Str("@beta".into())],
             )])],
         },
-        vec![Block::Plain(vec![Inline::Str("figure body".into())])],
+        vec![Block::Plain(vec![Inline::Cite(
+            vec![citation("alpha")],
+            vec![Inline::Str("@alpha".into())],
+        )])],
     ));
 
     citeproc::process(
@@ -263,5 +328,18 @@ fn citations_in_figure_captions_are_processed_before_figure_content() {
         caption.long.as_slice(),
         [Block::Para(inlines)]
             if matches!(inlines.as_slice(), [Inline::Str(text)] if text.contains("Roe"))
+    ));
+    let body = document
+        .blocks
+        .iter()
+        .find_map(|block| match block {
+            Block::Figure(_, _, body) => Some(body),
+            _ => None,
+        })
+        .expect("expected the figure to remain in the document");
+    assert!(matches!(
+        body.as_slice(),
+        [Block::Plain(inlines)]
+            if matches!(inlines.as_slice(), [Inline::Str(text)] if text.contains("Doe"))
     ));
 }

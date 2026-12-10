@@ -170,6 +170,7 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
                     citation.mode
                 ));
             }
+            let locator = citation_locator(citation)?;
             let Some(index) = ids.get(&citation.id).copied() else {
                 missing.push(citation.id.clone());
                 report.warnings.push(format!(
@@ -178,10 +179,7 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
                 ));
                 continue;
             };
-            items.push(CitationItem::with_locator(
-                &entries[index],
-                citation_locator(citation)?,
-            ));
+            items.push(CitationItem::with_locator(&entries[index], locator));
         }
         if !missing.is_empty() && !items.is_empty() {
             return Err("citation groups mixing resolved and missing keys are unsupported".into());
@@ -608,15 +606,23 @@ fn citation_locator(citation: &Citation) -> Result<Option<SpecificLocator<'_>>, 
     if citation.suffix.is_empty() {
         return Ok(None);
     }
-    for inline in citation.suffix.iter().rev() {
-        let Inline::Str(text) = inline else { continue };
-        let Some(locator) = text
-            .strip_prefix("p.")
-            .or_else(|| text.strip_prefix("p.\u{00a0}"))
-        else {
+    let words: Vec<&str> = citation
+        .suffix
+        .iter()
+        .flat_map(|inline| match inline {
+            Inline::Str(text) => text.split_whitespace().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        })
+        .collect();
+    for (index, word) in words.iter().enumerate() {
+        let Some(locator) = word.strip_prefix("p.") else {
             continue;
         };
-        let locator = locator.split_whitespace().next().unwrap_or("");
+        let locator = if locator.is_empty() {
+            words.get(index + 1).copied().unwrap_or("")
+        } else {
+            locator
+        };
         if !locator.is_empty() {
             return Ok(Some(SpecificLocator(
                 hayagriva::citationberg::taxonomy::Locator::Page,
