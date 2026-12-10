@@ -2,8 +2,11 @@ use folio_core::{
     model::{Block, Inline},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
-use folio_formats::opendocument::{OdtWriter, OpenDocumentReader, emit_content};
 use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
+use folio_formats::{
+    odt::OdtWriter,
+    opendocument::{OpenDocumentReader, emit_content},
+};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -322,7 +325,7 @@ fn odt_writer_packages_referenced_document_media_and_manifest_entry() {
 }
 
 #[test]
-fn ordered_list_writers_fail_instead_of_silently_emitting_bullets() {
+fn fodt_rejects_list_numbering_metadata_while_odt_emits_list_style() {
     use folio_formats::opendocument::FodtWriter;
     let mut document = read(CONTENT.as_bytes());
     document.blocks = vec![Block::OrderedList(
@@ -333,25 +336,43 @@ fn ordered_list_writers_fail_instead_of_silently_emitting_bullets() {
         },
         vec![vec![Block::Plain(vec![Inline::Str("four".into())])]],
     )];
-    for writer in [&FodtWriter as &dyn Writer, &OdtWriter as &dyn Writer] {
-        let mut output = BufferedOutput::default();
-        assert!(
-            writer
-                .write(
-                    &document,
-                    &FormatOptions::default(),
-                    &mut context(ResourceQuotas::default()),
-                    &mut output
-                )
-                .unwrap_err()
-                .to_string()
-                .contains("ordered-list numbering metadata")
-        );
-    }
+    let mut flat = BufferedOutput::default();
+    assert!(
+        FodtWriter
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+                &mut flat
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("ordered-list numbering metadata")
+    );
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(output.main)).unwrap();
+    let mut content = String::new();
+    use std::io::Read;
+    zip.by_name("content.xml")
+        .unwrap()
+        .read_to_string(&mut content)
+        .unwrap();
+    assert!(content.contains("<text:list text:style-name=\"Numbering1\">"));
+    assert!(content.contains("style:num-format=\"i\""));
+    assert!(content.contains("text:start-value=\"4\""));
+    assert!(content.contains("style:num-suffix=\")\""));
 }
 
 #[test]
-fn ordered_lists_nested_in_notes_are_rejected_by_both_writers() {
+fn fodt_rejects_ordered_lists_nested_in_notes() {
     use folio_formats::opendocument::FodtWriter;
     let mut document = read(CONTENT.as_bytes());
     document.blocks = vec![Block::Para(vec![Inline::Note(vec![Block::OrderedList(
@@ -362,21 +383,19 @@ fn ordered_lists_nested_in_notes_are_rejected_by_both_writers() {
         },
         vec![vec![Block::Plain(vec![Inline::Str("nested".into())])]],
     )])])];
-    for writer in [&FodtWriter as &dyn Writer, &OdtWriter as &dyn Writer] {
-        let mut output = BufferedOutput::default();
-        assert!(
-            writer
-                .write(
-                    &document,
-                    &FormatOptions::default(),
-                    &mut context(ResourceQuotas::default()),
-                    &mut output
-                )
-                .unwrap_err()
-                .to_string()
-                .contains("ordered-list numbering metadata")
-        );
-    }
+    let mut output = BufferedOutput::default();
+    assert!(
+        FodtWriter
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+                &mut output
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("ordered-list numbering metadata")
+    );
 }
 
 #[test]

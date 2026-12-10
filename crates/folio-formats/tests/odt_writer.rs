@@ -1,0 +1,202 @@
+use folio_core::{
+    model::{
+        Alignment, Attr, Block, Caption, Cell, ContentDigest, Document, Inline, MediaAsset,
+        MediaReference, Row, Table, TableBody, TableFoot, TableHead,
+    },
+    resource::{ConversionContext, ResourceOptions, ResourceQuotas},
+};
+use folio_formats::{
+    odt::OdtWriter,
+    registry::{BufferedOutput, FormatOptions, Writer},
+};
+use sha2::{Digest, Sha256};
+use std::{
+    io::{Cursor, Read},
+    sync::Arc,
+};
+use zip::{CompressionMethod, ZipArchive};
+
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: std::env::current_dir().unwrap(),
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitly() {
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(
+            &Document::empty(),
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(output.main)).unwrap();
+    let names: Vec<_> = (0..archive.len())
+        .map(|index| archive.by_index(index).unwrap().name().to_owned())
+        .collect();
+    assert!(names.contains(&"mimetype".to_owned()));
+    assert!(names.contains(&"content.xml".to_owned()));
+    assert!(names.contains(&"styles.xml".to_owned()));
+    assert!(names.contains(&"meta.xml".to_owned()));
+    assert!(names.contains(&"META-INF/manifest.xml".to_owned()));
+
+    let mut unsupported = Document::empty();
+    unsupported
+        .blocks
+        .push(Block::RawBlock("html".into(), "<aside>raw</aside>".into()));
+    let mut output = BufferedOutput::default();
+    let error = OdtWriter
+        .write(
+            &unsupported,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unsupported ODT block construct")
+    );
+}
+
+#[test]
+fn odt_writer_serializes_styles_notes_spans_and_repeated_embedded_images() {
+    let bytes: Arc<[u8]> = Arc::from(&b"picture-bytes"[..]);
+    let digest = ContentDigest(Sha256::digest(&bytes).into());
+    let mut document = Document::empty();
+    document
+        .media
+        .insert(MediaAsset {
+            logical_paths: vec!["image.png".into()],
+            digest,
+            media_type: Some("image/png".into()),
+            bytes,
+        })
+        .unwrap();
+    document.media_references.push(MediaReference {
+        logical_path: "image.png".into(),
+        digest,
+    });
+    let image = Inline::Image(
+        Attr::empty(),
+        vec![Inline::Str("alt".into())],
+        folio_core::model::Target {
+            url: "image.png".into(),
+            title: String::new(),
+        },
+    );
+    let span = Cell {
+        attr: Attr::empty(),
+        alignment: Alignment::Default,
+        row_span: 1,
+        column_span: 2,
+        blocks: vec![Block::Para(vec![Inline::Str("spanning".into())])],
+    };
+    let table = Table {
+        attr: Attr::empty(),
+        caption: Caption {
+            short: None,
+            long: vec![],
+        },
+        columns: vec![],
+        head: TableHead {
+            attr: Attr::empty(),
+            rows: vec![Row {
+                attr: Attr::empty(),
+                cells: vec![span],
+            }],
+        },
+        bodies: vec![TableBody {
+            attr: Attr::empty(),
+            row_head_columns: 0,
+            intermediate_head: vec![],
+            body_rows: vec![],
+        }],
+        foot: TableFoot {
+            attr: Attr::empty(),
+            rows: vec![],
+        },
+    };
+    document.blocks = vec![
+        Block::Para(vec![
+            Inline::Span(
+                Attr {
+                    identifier: String::new(),
+                    classes: vec!["highlight".into()],
+                    key_values: vec![],
+                },
+                vec![Inline::Str("styled".into())],
+            ),
+            Inline::Space,
+            Inline::Note(vec![Block::Para(vec![Inline::Str("note".into())])]),
+        ]),
+        Block::Table(Box::new(table)),
+        Block::Para(vec![image.clone(), Inline::Space, image]),
+    ];
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(output.main)).unwrap();
+    {
+        let first = archive.by_index(0).unwrap();
+        assert_eq!(first.name(), "mimetype");
+        assert_eq!(first.compression(), CompressionMethod::Stored);
+    }
+    let names: Vec<_> = (0..archive.len())
+        .map(|i| archive.by_index(i).unwrap().name().to_owned())
+        .collect();
+    assert!(names.contains(&"meta.xml".to_owned()));
+    assert_eq!(
+        names.iter().filter(|n| n.starts_with("Pictures/")).count(),
+        1
+    );
+    let picture = names
+        .iter()
+        .find(|n| n.starts_with("Pictures/"))
+        .unwrap()
+        .clone();
+    let mut content = String::new();
+    archive
+        .by_name("content.xml")
+        .unwrap()
+        .read_to_string(&mut content)
+        .unwrap();
+    assert!(content.contains("text:style-name=\"highlight\""));
+    assert!(content.contains("text:note-body"));
+    assert!(content.contains("table:number-columns-spanned=\"2\""));
+    assert_eq!(
+        content
+            .matches(&format!("xlink:href=\"{picture}\""))
+            .count(),
+        2
+    );
+    let mut media = Vec::new();
+    archive
+        .by_name(&picture)
+        .unwrap()
+        .read_to_end(&mut media)
+        .unwrap();
+    assert_eq!(media, b"picture-bytes");
+    let mut manifest = String::new();
+    archive
+        .by_name("META-INF/manifest.xml")
+        .unwrap()
+        .read_to_string(&mut manifest)
+        .unwrap();
+    assert!(manifest.contains(&format!("manifest:full-path=\"{picture}\"")));
+}

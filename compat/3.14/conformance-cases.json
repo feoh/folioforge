@@ -63,6 +63,18 @@
       "expected_warnings": []
     },
     {
+      "id": "odt-writer-independently-authored-ordinary",
+      "reader": "json",
+      "writer": "odt",
+      "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+      "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+      "compare_as": "zip",
+      "feature_ids": ["odt-writer", "styled-list", "notes", "table-spans", "independent-probe"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",

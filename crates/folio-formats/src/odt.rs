@@ -1,0 +1,428 @@
+//! Writer for packaged OpenDocument Text documents.
+use crate::{
+    package::write_deterministic_with_first_stored,
+    registry::{ArtifactSink, FormatError, FormatOptions, Writer},
+};
+use folio_core::{model::*, resource::ConversionContext};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+const STYLE: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+const XLINK: &str = "http://www.w3.org/1999/xlink";
+const MANIFEST: &str = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+const MIMETYPE: &str = "application/vnd.oasis.opendocument.text";
+
+fn error(message: impl Into<String>) -> FormatError {
+    FormatError::new("odt", message)
+}
+fn esc(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+fn alt_text(inlines: &[Inline], out: &mut String) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => out.push_str(text),
+            Inline::Space | Inline::SoftBreak => out.push(' '),
+            Inline::Emph(xs)
+            | Inline::Underline(xs)
+            | Inline::Strong(xs)
+            | Inline::Strikeout(xs)
+            | Inline::Superscript(xs)
+            | Inline::Subscript(xs)
+            | Inline::SmallCaps(xs)
+            | Inline::Quoted(_, xs)
+            | Inline::Span(_, xs) => alt_text(xs, out)?,
+            _ => {
+                return Err(error(
+                    "ODT image alternative text contains an unsupported inline",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+fn name(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+            out.push(c);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    if out.is_empty() { "Style".into() } else { out }
+}
+
+struct Render<'a> {
+    images: HashMap<&'a str, String>,
+    styles: BTreeSet<String>,
+    list_styles: BTreeMap<String, (String, String, String)>,
+}
+impl Render<'_> {
+    fn inline(&mut self, xs: &[Inline], out: &mut String) -> Result<(), FormatError> {
+        for x in xs {
+            match x {
+                Inline::Str(s) => out.push_str(&esc(s)),
+                Inline::Space => out.push(' '),
+                Inline::SoftBreak => out.push(' '),
+                Inline::LineBreak => out.push_str("<text:line-break/>"),
+                Inline::Emph(v) => self.wrap("Emphasis", v, out)?,
+                Inline::Strong(v) => self.wrap("Strong_20_Emphasis", v, out)?,
+                Inline::Underline(v) => self.wrap("Underline", v, out)?,
+                Inline::Strikeout(v) => self.wrap("Strike", v, out)?,
+                Inline::Superscript(v) => {
+                    out.push_str("<text:span text:style-name=\"Superscript\">");
+                    self.inline(v, out)?;
+                    out.push_str("</text:span>");
+                }
+                Inline::Subscript(v) => {
+                    out.push_str("<text:span text:style-name=\"Subscript\">");
+                    self.inline(v, out)?;
+                    out.push_str("</text:span>");
+                }
+                Inline::SmallCaps(v) => self.wrap("SmallCaps", v, out)?,
+                Inline::Quoted(kind, v) => {
+                    let (open, close) = match kind {
+                        QuoteType::SingleQuote => ("‘", "’"),
+                        QuoteType::DoubleQuote => ("“", "”"),
+                    };
+                    out.push_str(open);
+                    self.inline(v, out)?;
+                    out.push_str(close);
+                }
+                Inline::Span(attr, v) => {
+                    if !attr.key_values.is_empty()
+                        || attr.classes.len() > 1
+                        || (!attr.identifier.is_empty() && !attr.classes.is_empty())
+                    {
+                        return Err(error(
+                            "ODT writer cannot preserve multiple span attributes/classes",
+                        ));
+                    }
+                    let style = attr
+                        .classes
+                        .first()
+                        .or((!attr.identifier.is_empty()).then_some(&attr.identifier));
+                    if let Some(style) = style {
+                        self.styles.insert(name(style));
+                        out.push_str(&format!(
+                            "<text:span text:style-name=\"{}\">",
+                            esc(&name(style))
+                        ));
+                        self.inline(v, out)?;
+                        out.push_str("</text:span>");
+                    } else {
+                        self.inline(v, out)?;
+                    }
+                }
+                Inline::Code(_, s) => {
+                    out.push_str("<text:span text:style-name=\"Code\">");
+                    out.push_str(&esc(s));
+                    out.push_str("</text:span>");
+                }
+                Inline::Link(attr, v, t) => {
+                    if !attr.identifier.is_empty()
+                        || !attr.classes.is_empty()
+                        || !attr.key_values.is_empty()
+                        || !t.title.is_empty()
+                    {
+                        return Err(error("ODT writer cannot preserve link attributes or title"));
+                    }
+                    out.push_str(&format!("<text:a xlink:href=\"{}\">", esc(&t.url)));
+                    self.inline(v, out)?;
+                    out.push_str("</text:a>");
+                }
+                Inline::Image(attr, alt, target) => {
+                    if !attr.identifier.is_empty()
+                        || !attr.classes.is_empty()
+                        || !attr.key_values.is_empty()
+                        || !target.title.is_empty()
+                    {
+                        return Err(error(
+                            "ODT writer cannot preserve image attributes or title",
+                        ));
+                    }
+                    let href = self.images.get(target.url.as_str()).ok_or_else(|| {
+                        error(format!(
+                            "image {:?} has no embedded media reference",
+                            target.url
+                        ))
+                    })?;
+                    let mut description = String::new();
+                    alt_text(alt, &mut description)?;
+                    out.push_str(&format!("<draw:frame draw:description=\"{}\"><draw:image xlink:href=\"{}\"/></draw:frame>",esc(&description),esc(href)));
+                }
+                Inline::Note(blocks) => {
+                    out.push_str("<text:note text:note-class=\"footnote\"><text:note-citation/><text:note-body>");
+                    self.blocks(blocks, out)?;
+                    out.push_str("</text:note-body></text:note>");
+                }
+                _ => return Err(error(format!("unsupported ODT inline construct: {x:?}"))),
+            }
+        }
+        Ok(())
+    }
+    fn wrap(
+        &mut self,
+        style: &str,
+        children: &[Inline],
+        out: &mut String,
+    ) -> Result<(), FormatError> {
+        out.push_str(&format!("<text:span text:style-name=\"{style}\">"));
+        self.inline(children, out)?;
+        out.push_str("</text:span>");
+        Ok(())
+    }
+    fn blocks(&mut self, blocks: &[Block], out: &mut String) -> Result<(), FormatError> {
+        for b in blocks {
+            match b {
+                Block::Para(xs) | Block::Plain(xs) => {
+                    out.push_str("<text:p>");
+                    self.inline(xs, out)?;
+                    out.push_str("</text:p>");
+                }
+                Block::Header(level, attr, xs) => {
+                    if !attr.identifier.is_empty()
+                        || !attr.classes.is_empty()
+                        || !attr.key_values.is_empty()
+                    {
+                        return Err(error("ODT writer cannot preserve header attributes"));
+                    }
+                    out.push_str(&format!(
+                        "<text:h text:outline-level=\"{}\">",
+                        level.clamp(&1, &10)
+                    ));
+                    self.inline(xs, out)?;
+                    out.push_str("</text:h>");
+                }
+                Block::BulletList(items) => {
+                    out.push_str("<text:list>");
+                    for item in items {
+                        out.push_str("<text:list-item>");
+                        self.blocks(item, out)?;
+                        out.push_str("</text:list-item>");
+                    }
+                    out.push_str("</text:list>");
+                }
+                Block::OrderedList(attrs, items) => {
+                    let style = match attrs.style {
+                        ListNumberStyle::Decimal | ListNumberStyle::DefaultStyle => "1",
+                        ListNumberStyle::LowerRoman => "i",
+                        ListNumberStyle::UpperRoman => "I",
+                        ListNumberStyle::LowerAlpha => "a",
+                        ListNumberStyle::UpperAlpha => "A",
+                        ListNumberStyle::Example => {
+                            return Err(error(
+                                "ODT writer does not support example-list numbering",
+                            ));
+                        }
+                    };
+                    let n = self.list_styles.len() + 1;
+                    let list_name = format!("Numbering{n}");
+                    let (prefix, suffix) = match attrs.delimiter {
+                        ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period => {
+                            ("", ".")
+                        }
+                        ListNumberDelimiter::OneParen => ("", ")"),
+                        ListNumberDelimiter::TwoParens => ("(", ")"),
+                    };
+                    self.list_styles.insert(
+                        list_name.clone(),
+                        (style.into(), prefix.into(), suffix.into()),
+                    );
+                    out.push_str(&format!("<text:list text:style-name=\"{list_name}\">"));
+                    for (index, item) in items.iter().enumerate() {
+                        if index == 0 && attrs.start != 1 {
+                            out.push_str(&format!(
+                                "<text:list-item text:start-value=\"{}\">",
+                                attrs.start
+                            ));
+                        } else {
+                            out.push_str("<text:list-item>");
+                        }
+                        self.blocks(item, out)?;
+                        out.push_str("</text:list-item>");
+                    }
+                    out.push_str("</text:list>");
+                }
+                Block::Table(t) => {
+                    if t.caption.short.is_some()
+                        || !t.caption.long.is_empty()
+                        || !t.attr.identifier.is_empty()
+                        || !t.attr.classes.is_empty()
+                        || !t.attr.key_values.is_empty()
+                        || !t.head.attr.identifier.is_empty()
+                        || !t.head.attr.classes.is_empty()
+                        || !t.head.attr.key_values.is_empty()
+                        || !t.foot.attr.identifier.is_empty()
+                        || !t.foot.attr.classes.is_empty()
+                        || !t.foot.attr.key_values.is_empty()
+                        || t.bodies.iter().any(|body| {
+                            body.row_head_columns != 0
+                                || !body.attr.identifier.is_empty()
+                                || !body.attr.classes.is_empty()
+                                || !body.attr.key_values.is_empty()
+                        })
+                        || t.columns
+                            .iter()
+                            .any(|col| col.alignment != Alignment::Default || col.width.is_some())
+                    {
+                        return Err(error(
+                            "ODT writer cannot preserve table captions, attributes, row headings, alignment, or widths",
+                        ));
+                    }
+                    out.push_str("<table:table>");
+                    for row in t
+                        .head
+                        .rows
+                        .iter()
+                        .chain(
+                            t.bodies
+                                .iter()
+                                .flat_map(|b| b.intermediate_head.iter().chain(&b.body_rows)),
+                        )
+                        .chain(&t.foot.rows)
+                    {
+                        if !row.attr.identifier.is_empty()
+                            || !row.attr.classes.is_empty()
+                            || !row.attr.key_values.is_empty()
+                        {
+                            return Err(error("ODT writer cannot preserve table row attributes"));
+                        }
+                        out.push_str("<table:table-row>");
+                        for cell in &row.cells {
+                            if !cell.attr.identifier.is_empty()
+                                || !cell.attr.classes.is_empty()
+                                || !cell.attr.key_values.is_empty()
+                                || cell.alignment != Alignment::Default
+                            {
+                                return Err(error(
+                                    "ODT writer cannot preserve table cell attributes or alignment",
+                                ));
+                            }
+                            if cell.row_span < 1 || cell.column_span < 1 {
+                                return Err(error("table cell spans must be positive"));
+                            }
+                            out.push_str(&format!("<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">",cell.column_span,cell.row_span));
+                            self.blocks(&cell.blocks, out)?;
+                            out.push_str("</table:table-cell>");
+                        }
+                        out.push_str("</table:table-row>");
+                    }
+                    out.push_str("</table:table>");
+                }
+                Block::BlockQuote(xs) => {
+                    out.push_str("<text:section>");
+                    self.blocks(xs, out)?;
+                    out.push_str("</text:section>");
+                }
+                Block::HorizontalRule => {
+                    return Err(error("ODT writer does not support horizontal rules"));
+                }
+                _ => return Err(error(format!("unsupported ODT block construct: {b:?}"))),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OdtWriter;
+impl Writer for OdtWriter {
+    fn output_kind(&self) -> crate::registry::OutputKind {
+        crate::registry::OutputKind::Binary
+    }
+    fn write(
+        &self,
+        document: &Document,
+        _: &FormatOptions,
+        _: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        if document.metadata.keys().any(|key| key != "title") {
+            return Err(error("ODT writer only supports title metadata"));
+        }
+        let mut render = Render {
+            images: HashMap::new(),
+            styles: BTreeSet::new(),
+            list_styles: BTreeMap::new(),
+        };
+        let mut parts = BTreeMap::new();
+        let mut manifest = String::new();
+        let mut packaged = BTreeSet::new();
+        for reference in &document.media_references {
+            let asset = document.media.get(&reference.digest).ok_or_else(|| {
+                error(format!(
+                    "missing embedded media for {:?}",
+                    reference.logical_path
+                ))
+            })?;
+            let path = format!(
+                "Pictures/{}",
+                reference
+                    .digest
+                    .0
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
+            );
+            render
+                .images
+                .insert(reference.logical_path.as_str(), path.clone());
+            if packaged.insert(path.clone()) {
+                let media = asset
+                    .media_type
+                    .as_deref()
+                    .unwrap_or("application/octet-stream");
+                parts.insert(path.clone(), asset.bytes.to_vec());
+                manifest.push_str(&format!(
+                    "<manifest:file-entry manifest:full-path=\"{}\" manifest:media-type=\"{}\"/>",
+                    esc(&path),
+                    esc(media)
+                ));
+            }
+        }
+        let mut body = String::new();
+        render.blocks(&document.blocks, &mut body)?;
+        let list_style_xml=render.list_styles.iter().map(|(list,(format,prefix,suffix))|format!("<text:list-style style:name=\"{}\"><text:list-level-style-number text:level=\"1\" style:num-format=\"{}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\"/></text:list-style>",esc(list),esc(format),esc(prefix),esc(suffix))).collect::<String>();
+        let content = format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-content xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:style=\"{STYLE}\" xmlns:draw=\"{DRAW}\" xmlns:xlink=\"{XLINK}\" office:version=\"1.3\"><office:automatic-styles>{list_style_xml}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"
+        );
+        let custom_styles=render.styles.iter().map(|style|format!("<style:style style:name=\"{}\" style:family=\"text\"><style:text-properties/></style:style>",esc(style))).collect::<String>();
+        let styles = format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-styles xmlns:office=\"{OFFICE}\" xmlns:style=\"{STYLE}\" xmlns:text=\"{TEXT}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Emphasis\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strong_20_Emphasis\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Strike\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Code\" style:family=\"text\"><style:text-properties style:font-name=\"monospace\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style>{custom_styles}</office:styles><office:automatic-styles/></office:document-styles>"
+        );
+        let title = match document.metadata.get("title") {
+            Some(MetaValue::String(s)) => s.clone(),
+            Some(MetaValue::Inlines(xs)) => xs
+                .iter()
+                .map(|x| match x {
+                    Inline::Str(s) => s.as_str(),
+                    Inline::Space | Inline::SoftBreak => " ",
+                    _ => "",
+                })
+                .collect(),
+            _ => String::new(),
+        };
+        let meta = format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-meta xmlns:office=\"{OFFICE}\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" office:version=\"1.3\"><office:meta><meta:generator>Folioforge</meta:generator><dc:title>{}</dc:title></office:meta></office:document-meta>",
+            esc(&title)
+        );
+        parts.insert("content.xml".into(), content.into_bytes());
+        parts.insert("styles.xml".into(), styles.into_bytes());
+        parts.insert("meta.xml".into(), meta.into_bytes());
+        parts.insert("manifest.rdf".into(), b"<?xml version=\"1.0\" encoding=\"utf-8\"?><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"styles.xml\"><rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile\"/></rdf:Description><rdf:Description rdf:about=\"content.xml\"><rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile\"/></rdf:Description><rdf:Description rdf:about=\"><rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document\"/></rdf:Description></rdf:RDF>".to_vec());
+        parts.insert("META-INF/manifest.xml".into(),format!("<?xml version=\"1.0\" encoding=\"utf-8\"?><manifest:manifest xmlns:manifest=\"{MANIFEST}\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIMETYPE}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"application/xml\"/><manifest:file-entry manifest:full-path=\"manifest.rdf\" manifest:media-type=\"application/rdf+xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"application/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"application/xml\"/>{manifest}</manifest:manifest>").into_bytes());
+        let zip = write_deterministic_with_first_stored("mimetype", MIMETYPE.as_bytes(), &parts)
+            .map_err(|e| error(e.to_string()))?;
+        sink.write_main(&zip).map_err(|e| error(e.to_string()))
+    }
+}

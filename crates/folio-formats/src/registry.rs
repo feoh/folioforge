@@ -637,7 +637,7 @@ impl FormatRegistry {
                 &[],
                 &["odt"],
                 Some(Box::new(crate::opendocument::OpenDocumentReader)),
-                Some(Box::new(crate::opendocument::OdtWriter)),
+                Some(Box::new(crate::odt::OdtWriter)),
             )
             .expect("built-in ODT writer name is unique");
         registry
