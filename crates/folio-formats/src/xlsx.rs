@@ -13,15 +13,23 @@ use std::io::Cursor;
 pub struct XlsxReader;
 impl Reader for XlsxReader {
     fn supports_extension(&self, name: &str) -> bool {
-        name == "east_asian_line_breaks"
+        name == "xlsx" || name == "east_asian_line_breaks"
     }
     fn read(
         &self,
         source: &[u8],
         _: &FormatOptions,
-        _: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        read(source).map_err(|message| FormatError::new("xlsx", message))
+        context
+            .check_input_size(source.len())
+            .map_err(|error| FormatError::new("xlsx", error.to_string()))?;
+        read(
+            source,
+            context.validation_limits().max_nodes,
+            context.max_input_bytes(),
+        )
+        .map_err(|message| FormatError::new("xlsx", message))
     }
 }
 
@@ -34,9 +42,14 @@ struct CellData {
     formula_cached: bool,
 }
 
-fn read(source: &[u8]) -> Result<Document, String> {
-    let mut package = OfficePackage::open(Cursor::new(source), PackageLimits::default())
-        .map_err(|e| e.to_string())?;
+fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, String> {
+    let limits = PackageLimits {
+        max_member_bytes: max_bytes,
+        max_total_bytes: max_bytes,
+        ..PackageLimits::default()
+    };
+    let mut package =
+        OfficePackage::open(Cursor::new(source), limits).map_err(|e| e.to_string())?;
     let workbook = package
         .office_document()
         .map_err(|e| e.to_string())?
@@ -108,7 +121,7 @@ fn read(source: &[u8]) -> Result<Document, String> {
             }
         };
         let bytes = package.read_part(&part).map_err(|e| e.to_string())?;
-        let rows = parse_sheet(&bytes, &shared)?;
+        let rows = parse_sheet(&bytes, &shared, max_nodes)?;
         if !rows.is_empty() {
             let width = rows.iter().map(|r| r.len()).max().unwrap_or(0);
             let rows: Vec<Row> = rows
@@ -190,11 +203,16 @@ fn parse_shared(bytes: &[u8]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-fn parse_sheet(bytes: &[u8], shared: &[String]) -> Result<Vec<Vec<Vec<Block>>>, String> {
+fn parse_sheet(
+    bytes: &[u8],
+    shared: &[String],
+    max_nodes: usize,
+) -> Result<Vec<Vec<Vec<Block>>>, String> {
     let mut rows = Vec::new();
     let mut row: Option<Vec<(usize, Vec<Block>)>> = None;
     let mut cell: Option<CellData> = None;
     let mut capture = "";
+    let mut max_width = 0usize;
     let mut xml = XmlReader::from_reader(bytes);
     let mut buf = Vec::new();
     loop {
@@ -257,7 +275,7 @@ fn parse_sheet(bytes: &[u8], shared: &[String]) -> Result<Vec<Vec<Vec<Block>>>, 
                 b"v" | b"t" | b"f" => capture = "",
                 b"c" => {
                     if let (Some(c), Some(r)) = (cell.take(), row.as_mut()) {
-                        let col = column_index(&c.reference)
+                        let (col, _) = cell_index(&c.reference)
                             .ok_or_else(|| format!("invalid cell reference {}", c.reference))?;
                         let text = match c.kind.as_str() {
                             "s" => shared
@@ -288,7 +306,16 @@ fn parse_sheet(bytes: &[u8], shared: &[String]) -> Result<Vec<Vec<Vec<Block>>>, 
                 }
                 b"row" => {
                     if let Some(r) = row.take() {
+                        if rows.len() >= 1_048_576 {
+                            return Err("worksheet row limit exceeded".into());
+                        }
                         let width = r.iter().map(|(c, _)| c + 1).max().unwrap_or(0);
+                        max_width = max_width.max(width);
+                        rows.len()
+                            .checked_add(1)
+                            .and_then(|count| count.checked_mul(max_width))
+                            .filter(|count| *count <= max_nodes)
+                            .ok_or("worksheet cell allocation limit exceeded")?;
                         let mut cells = vec![Vec::new(); width];
                         for (c, v) in r {
                             cells[c] = v;
@@ -305,20 +332,33 @@ fn parse_sheet(bytes: &[u8], shared: &[String]) -> Result<Vec<Vec<Vec<Block>>>, 
     }
     Ok(rows)
 }
-fn column_index(reference: &str) -> Option<usize> {
-    let mut n = 0usize;
-    let mut seen = false;
-    for b in reference.bytes() {
-        if b.is_ascii_alphabetic() {
-            seen = true;
-            n = n
-                .checked_mul(26)?
-                .checked_add((b.to_ascii_uppercase() - b'A' + 1) as usize)?;
-        } else {
-            break;
+fn cell_index(reference: &str) -> Option<(usize, usize)> {
+    let bytes = reference.as_bytes();
+    let split = bytes.iter().position(u8::is_ascii_digit)?;
+    if split == 0 || split == bytes.len() {
+        return None;
+    }
+    let mut column = 0usize;
+    for &byte in &bytes[..split] {
+        if !byte.is_ascii_alphabetic() {
+            return None;
+        }
+        column = column
+            .checked_mul(26)?
+            .checked_add((byte.to_ascii_uppercase() - b'A' + 1) as usize)?;
+        if column > 16_384 {
+            return None;
         }
     }
-    if seen { Some(n - 1) } else { None }
+    let row_bytes = &bytes[split..];
+    if row_bytes[0] == b'0' || !row_bytes.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let row = reference[split..].parse::<usize>().ok()?;
+    if !(1..=1_048_576).contains(&row) {
+        return None;
+    }
+    Some((column - 1, row - 1))
 }
 
 #[cfg(test)]
@@ -326,21 +366,39 @@ mod tests {
     use super::*;
     #[test]
     fn cell_reference_columns_are_sparse_and_case_insensitive() {
-        assert_eq!(column_index("A1"), Some(0));
-        assert_eq!(column_index("z99"), Some(25));
-        assert_eq!(column_index("AA2"), Some(26));
-        assert_eq!(column_index("1A"), None);
+        assert_eq!(cell_index("A1").map(|(column, _)| column), Some(0));
+        assert_eq!(cell_index("z99").map(|(column, _)| column), Some(25));
+        assert_eq!(cell_index("AA2").map(|(column, _)| column), Some(26));
+        assert_eq!(cell_index("1A"), None);
+        assert_eq!(cell_index("XFD1048576"), Some((16_383, 1_048_575)));
+        for reference in ["XFE1", "A1048577", "A0", "A01", "A1junk", "AAAA1"] {
+            assert_eq!(cell_index(reference), None, "{reference}");
+        }
     }
     #[test]
     fn malformed_and_truncated_archives_fail_without_panicking() {
-        assert!(read(&[]).is_err());
-        assert!(read(b"PK\\x03\\x04truncated").is_err());
+        assert!(read(&[], 1_000_000, 32 * 1024 * 1024).is_err());
+        assert!(read(b"PK\\x03\\x04truncated", 1_000_000, 32 * 1024 * 1024).is_err());
     }
     #[test]
     fn empty_worksheet_has_no_rows() {
         assert_eq!(
-            parse_sheet(b"<worksheet><sheetData/></worksheet>", &[]).unwrap(),
+            parse_sheet(b"<worksheet><sheetData/></worksheet>", &[], 1_000_000).unwrap(),
             Vec::<Vec<Vec<Block>>>::new()
         );
+    }
+    #[test]
+    fn invalid_cell_references_and_excessive_allocation_are_rejected() {
+        for reference in ["XFE1", "A1048577", "A0", "A1junk"] {
+            let xml = format!(
+                "<worksheet><sheetData><row><c r=\"{reference}\"><v>1</v></c></row></sheetData></worksheet>"
+            );
+            assert!(
+                parse_sheet(xml.as_bytes(), &[], 1_000_000).is_err(),
+                "{reference}"
+            );
+        }
+        let xml = b"<worksheet><sheetData><row><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row></sheetData></worksheet>";
+        assert!(parse_sheet(xml, &[], 1).is_err());
     }
 }
