@@ -416,7 +416,7 @@ impl Writer for OdtWriter {
             .next()
             .cloned()
             .unwrap_or(("1".into(), String::new(), ")".into()));
-        let list_levels = (1..=10).map(|level| format!("\n      <text:list-level-style-number text:level=\"{level}\" text:style-name=\"Numbering_20_Symbols\" style:num-format=\"{}\" style:num-suffix=\"{}\"><style:list-level-properties text:space-before=\"{:.4}in\" text:min-label-width=\"0.1965in\" text:min-label-distance=\"0.1in\" /></text:list-level-style-number>", esc(&number_format), esc(&number_suffix), (level - 1) as f64 * 0.1972)).collect::<String>();
+        let list_levels = (1..=10).map(|level| format!("\n      <text:list-level-style-number text:level=\"{level}\" text:style-name=\"Numbering_20_Symbols\" style:num-format=\"{}\" style:num-suffix=\"{}\">\n        <style:list-level-properties text:space-before=\"{:.4}in\" text:min-label-width=\"0.1965in\" text:min-label-distance=\"0.1in\" />\n      </text:list-level-style-number>", esc(&number_format), esc(&number_suffix), (level - 1) as f64 * 0.1972)).collect::<String>();
         let list_style_xml = if render.list_styles.is_empty() {
             String::new()
         } else {

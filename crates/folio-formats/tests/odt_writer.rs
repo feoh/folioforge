@@ -76,6 +76,44 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
 }
 
 #[test]
+fn odt_writer_indents_numbered_list_level_properties() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::OrderedList(
+        folio_core::model::ListAttributes {
+            start: 1,
+            style: folio_core::model::ListNumberStyle::Decimal,
+            delimiter: folio_core::model::ListNumberDelimiter::Period,
+        },
+        vec![vec![Block::Plain(vec![Inline::Str("item".into())])]],
+    ));
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(output.main)).unwrap();
+    let mut content = String::new();
+    archive
+        .by_name("content.xml")
+        .unwrap()
+        .read_to_string(&mut content)
+        .unwrap();
+    assert!(content.contains(
+        "<text:list-level-style-number text:level=\"1\" text:style-name=\"Numbering_20_Symbols\""
+    ));
+    assert!(content.contains("\">\n        <style:list-level-properties"));
+    assert!(
+        content.contains(
+            "text:min-label-distance=\"0.1in\" />\n      </text:list-level-style-number>"
+        )
+    );
+}
+
+#[test]
 fn odt_writer_serializes_styles_notes_spans_and_repeated_embedded_images() {
     let bytes: Arc<[u8]> = Arc::from(&b"picture-bytes"[..]);
     let digest = ContentDigest(Sha256::digest(&bytes).into());
