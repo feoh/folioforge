@@ -199,4 +199,7 @@ fn odt_writer_serializes_styles_notes_spans_and_repeated_embedded_images() {
         .read_to_string(&mut manifest)
         .unwrap();
     assert!(manifest.contains(&format!("manifest:full-path=\"{picture}\"")));
+    assert!(manifest.contains(
+        "manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\" manifest:version=\"1.3\""
+    ));
 }
