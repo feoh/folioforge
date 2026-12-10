@@ -83,7 +83,9 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
     let xml = package
         .read_part(&main)
         .map_err(|error| FormatError::new("docx", error.to_string()))?;
+    let max_xml_depth = context.max_xml_depth();
     let mut reader = NsReader::from_reader(xml.as_slice());
+    let mut element_stack: Vec<Vec<u8>> = Vec::new();
     let mut buffer = Vec::new();
     let mut document = Document {
         api_version: vec![1, 23, 1, 2],
@@ -93,6 +95,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
     let mut paragraph: Option<Vec<Inline>> = None;
     let mut run = false;
     let mut text_depth = 0usize;
+    let mut text_content = String::new();
     let mut document_root = false;
     let mut saw_document_root = false;
     let mut saw_body = false;
@@ -102,6 +105,12 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
             Ok((ResolveResult::Bound(namespace), Event::Empty(element)))
                 if namespace.as_ref() == WORD_NS =>
             {
+                if element_stack.len().saturating_add(1) > max_xml_depth {
+                    return Err(FormatError::new(
+                        "docx",
+                        "main Word document exceeds XML depth limit",
+                    ));
+                }
                 match element.local_name().as_ref() {
                     b"body" => saw_body = true,
                     b"p" => {}
@@ -127,22 +136,52 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
             Ok((ResolveResult::Bound(namespace), Event::Start(element)))
                 if namespace.as_ref() == WORD_NS =>
             {
+                if element_stack.len().saturating_add(1) > max_xml_depth {
+                    return Err(FormatError::new(
+                        "docx",
+                        "main Word document exceeds XML depth limit",
+                    ));
+                }
+                element_stack.push(element.name().as_ref().to_vec());
                 let name = element.local_name();
                 match name.as_ref() {
                     b"document" => {
+                        if saw_document_root || !element_stack[..element_stack.len() - 1].is_empty()
+                        {
+                            return Err(FormatError::new(
+                                "docx",
+                                "invalid main Word document root",
+                            ));
+                        }
                         document_root = true;
                         saw_document_root = true;
                     }
-                    b"body" => saw_body = true,
+                    b"body" => {
+                        if !document_root || element_stack.len() != 2 {
+                            return Err(FormatError::new(
+                                "docx",
+                                "Word body is outside document root",
+                            ));
+                        }
+                        saw_body = true;
+                    }
                     b"pPr" | b"rPr" => return Err(unsupported(name.as_ref())),
                     b"sectPr" => {}
                     b"p" => {
+                        if !saw_body || element_stack.len() != 3 {
+                            return Err(FormatError::new("docx", "Word paragraph is outside body"));
+                        }
                         if paragraph.is_some() {
                             return Err(FormatError::new("docx", "nested Word paragraph"));
                         }
                         paragraph = Some(Vec::new());
                     }
-                    b"r" => run = true,
+                    b"r" => {
+                        if paragraph.is_none() || run {
+                            return Err(FormatError::new("docx", "invalid Word run nesting"));
+                        }
+                        run = true;
+                    }
                     b"t" if paragraph.is_some() && run => text_depth += 1,
                     b"tab" | b"br" if paragraph.is_some() => {
                         paragraph.as_mut().expect("paragraph exists").push(
@@ -169,14 +208,57 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 let value = text
                     .decode()
                     .map_err(|error| FormatError::new("docx", error.to_string()))?;
-                append_text(paragraph.as_mut().expect("text is in paragraph"), &value);
+                text_content.push_str(&value);
+            }
+            Ok((_, Event::GeneralRef(reference))) if text_depth > 0 => {
+                let value = if let Some(character) = reference
+                    .resolve_char_ref()
+                    .map_err(|error| FormatError::new("docx", error.to_string()))?
+                {
+                    character.to_string()
+                } else {
+                    let name = reference
+                        .decode()
+                        .map_err(|error| FormatError::new("docx", error.to_string()))?;
+                    quick_xml::escape::resolve_predefined_entity(&name)
+                        .map(str::to_owned)
+                        .ok_or_else(|| {
+                            FormatError::new(
+                                "docx",
+                                format!("unsupported XML entity reference: &{name};"),
+                            )
+                        })?
+                };
+                text_content.push_str(&value);
             }
             Ok((ResolveResult::Bound(namespace), Event::End(element)))
                 if namespace.as_ref() == WORD_NS =>
             {
+                let ended_name = element.name().as_ref().to_vec();
+                if element_stack.pop().as_deref() != Some(ended_name.as_slice()) {
+                    return Err(FormatError::new(
+                        "docx",
+                        "mismatched XML closing element in main Word document",
+                    ));
+                }
                 match element.local_name().as_ref() {
-                    b"t" => text_depth = text_depth.saturating_sub(1),
-                    b"r" => run = false,
+                    b"t" => {
+                        if text_depth == 0 {
+                            return Err(FormatError::new("docx", "Word text end without start"));
+                        }
+                        text_depth -= 1;
+                        append_text(
+                            paragraph.as_mut().expect("text is in paragraph"),
+                            &text_content,
+                        );
+                        text_content.clear();
+                    }
+                    b"r" => {
+                        if !run {
+                            return Err(FormatError::new("docx", "Word run end without start"));
+                        }
+                        run = false;
+                    }
                     b"p" => {
                         let content = paragraph.take().ok_or_else(|| {
                             FormatError::new("docx", "paragraph end without start")
@@ -189,6 +271,37 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                     _ => {}
                 }
             }
+            Ok((_, Event::Start(element))) => {
+                if element_stack.len().saturating_add(1) > max_xml_depth {
+                    return Err(FormatError::new(
+                        "docx",
+                        "main Word document exceeds XML depth limit",
+                    ));
+                }
+                if paragraph.is_some() {
+                    return Err(unsupported(element.local_name().as_ref()));
+                }
+                element_stack.push(element.name().as_ref().to_vec());
+            }
+            Ok((_, Event::Empty(element))) => {
+                if element_stack.len().saturating_add(1) > max_xml_depth {
+                    return Err(FormatError::new(
+                        "docx",
+                        "main Word document exceeds XML depth limit",
+                    ));
+                }
+                if paragraph.is_some() {
+                    return Err(unsupported(element.local_name().as_ref()));
+                }
+            }
+            Ok((_, Event::End(element))) => {
+                if element_stack.pop().as_deref() != Some(element.name().as_ref()) {
+                    return Err(FormatError::new(
+                        "docx",
+                        "mismatched XML closing element in main Word document",
+                    ));
+                }
+            }
             Ok((_, Event::DocType(_))) => {
                 return Err(FormatError::new(
                     "docx",
@@ -199,6 +312,12 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
             Ok(_) => {}
             Err(error) => return Err(FormatError::new("docx", error.to_string())),
         }
+    }
+    if !element_stack.is_empty() || paragraph.is_some() || run || text_depth != 0 {
+        return Err(FormatError::new(
+            "docx",
+            "truncated main Word document structure",
+        ));
     }
     if !saw_document_root || document_root || !saw_body {
         return Err(FormatError::new(
@@ -278,6 +397,79 @@ mod tests {
             .read(&bytes, &FormatOptions::default(), &mut test_context())
             .unwrap_err();
         assert!(error.message.contains("no document body"));
+    }
+
+    #[test]
+    fn decodes_predefined_and_numeric_xml_references_in_text() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        let xml = format!(
+            r#"<w:document xmlns:w="{}"><w:body><w:p><w:r><w:t>A&amp;B&#x21;&#67;</w:t></w:r></w:p></w:body></w:document>"#,
+            std::str::from_utf8(WORD_NS).unwrap()
+        );
+        let bytes = test_package(&xml, relationship);
+        let document = DocxReader
+            .read(&bytes, &FormatOptions::default(), &mut test_context())
+            .unwrap();
+        assert!(
+            matches!(&document.blocks[0], Block::Para(inlines) if inlines == &[Inline::Str("A&B!C".into())])
+        );
+    }
+
+    #[test]
+    fn rejects_mismatched_and_truncated_main_document_nesting() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        let malformed = [
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:r></w:t></w:p></w:body></w:document>"#,
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:t></w:r>"#,
+        ];
+        for xml in malformed {
+            let bytes = test_package(xml, relationship);
+            assert!(
+                DocxReader
+                    .read(&bytes, &FormatOptions::default(), &mut test_context())
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn enforces_main_document_depth_quota_at_boundary() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        let xml = format!(
+            r#"<w:document xmlns:w="{}"><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>"#,
+            std::str::from_utf8(WORD_NS).unwrap()
+        );
+        let bytes = test_package(&xml, relationship);
+        let mut quotas: folio_core::resource::ResourceQuotas = Default::default();
+        quotas.max_depth = 5;
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: PathBuf::from("/tmp"),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas,
+            source: Some("depth.docx".into()),
+        })
+        .unwrap();
+        assert!(
+            DocxReader
+                .read(&bytes, &FormatOptions::default(), &mut context)
+                .is_ok()
+        );
+        context = ConversionContext::new(ResourceOptions {
+            input_base: PathBuf::from("/tmp"),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas {
+                max_depth: 4,
+                ..Default::default()
+            },
+            source: Some("depth.docx".into()),
+        })
+        .unwrap();
+        let error = DocxReader
+            .read(&bytes, &FormatOptions::default(), &mut context)
+            .unwrap_err();
+        assert!(error.message.contains("depth limit"));
     }
 
     #[test]
