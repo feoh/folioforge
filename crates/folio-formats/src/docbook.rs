@@ -76,6 +76,8 @@ fn local_name(name: &[u8]) -> String {
     let s = std::str::from_utf8(name).unwrap_or_default();
     s.rsplit(':').next().unwrap_or(s).to_ascii_lowercase()
 }
+const MAX_NODES: usize = 1_000_000;
+
 fn parse(source: &str) -> Result<Node, String> {
     if source.len() > 32 * 1024 * 1024 {
         return Err("DocBook input exceeds 32 MiB".into());
@@ -83,15 +85,18 @@ fn parse(source: &str) -> Result<Node, String> {
     let mut reader = XmlReader::from_str(source);
     reader.config_mut().trim_text(false);
     let mut stack = vec![Node::default()];
+    let mut node_count = 0usize;
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
             Event::Start(e) => {
+                count_node(&mut node_count)?;
                 if stack.len() >= 512 {
                     return Err("DocBook nesting exceeds 512 elements".into());
                 }
                 stack.push(node_start(&e, reader.decoder())?);
             }
             Event::Empty(e) => {
+                count_node(&mut node_count)?;
                 let n = node_start(&e, reader.decoder())?;
                 stack.last_mut().unwrap().children.push(n);
             }
@@ -109,6 +114,7 @@ fn parse(source: &str) -> Result<Node, String> {
                 stack.last_mut().unwrap().children.push(n);
             }
             Event::Text(t) => {
+                count_node(&mut node_count)?;
                 let t = t.decode().map_err(|e| e.to_string())?;
                 let t = quick_xml::escape::unescape(&t).map_err(|e| e.to_string())?;
                 stack.last_mut().unwrap().children.push(Node {
@@ -117,11 +123,14 @@ fn parse(source: &str) -> Result<Node, String> {
                     ..Node::default()
                 });
             }
-            Event::CData(t) => stack.last_mut().unwrap().children.push(Node {
-                name: "#text".into(),
-                text: t.decode().map_err(|e| e.to_string())?.into_owned(),
-                ..Node::default()
-            }),
+            Event::CData(t) => {
+                count_node(&mut node_count)?;
+                stack.last_mut().unwrap().children.push(Node {
+                    name: "#text".into(),
+                    text: t.decode().map_err(|e| e.to_string())?.into_owned(),
+                    ..Node::default()
+                })
+            }
             Event::DocType(_) => return Err("DOCTYPE is not allowed".into()),
             Event::Eof => break,
             _ => {}
@@ -139,7 +148,49 @@ fn parse(source: &str) -> Result<Node, String> {
     if roots.len() != 1 || roots[0].name == "#text" {
         return Err("expected exactly one DocBook root element".into());
     }
-    Ok(roots.into_iter().next().unwrap())
+    let root = roots.into_iter().next().unwrap();
+    validate_cals_ranges(&root)?;
+    Ok(root)
+}
+fn count_node(count: &mut usize) -> Result<(), String> {
+    *count += 1;
+    if *count > MAX_NODES {
+        return Err(format!("DocBook node count exceeds {MAX_NODES}"));
+    }
+    Ok(())
+}
+fn cals_column(value: &str) -> Result<i64, String> {
+    let number = value
+        .strip_prefix('c')
+        .ok_or_else(|| format!("invalid CALS column name {value:?}"))?
+        .parse::<i64>()
+        .map_err(|_| format!("invalid CALS column name {value:?}"))?;
+    if number <= 0 {
+        return Err(format!("invalid CALS column name {value:?}"));
+    }
+    Ok(number)
+}
+fn validate_cals_ranges(node: &Node) -> Result<(), String> {
+    if node.name == "entry" {
+        match (node.attr("namest"), node.attr("nameend")) {
+            (Some(start), Some(end)) => {
+                let start = cals_column(start)?;
+                let end = cals_column(end)?;
+                if end < start {
+                    return Err("CALS nameend must not precede namest".into());
+                }
+                end.checked_sub(start)
+                    .and_then(|span| span.checked_add(1))
+                    .ok_or_else(|| "CALS column span is out of range".to_owned())?;
+            }
+            (None, None) => {}
+            _ => return Err("CALS namest and nameend must be specified together".into()),
+        }
+    }
+    for child in &node.children {
+        validate_cals_ranges(child)?;
+    }
+    Ok(())
 }
 fn node_start(e: &BytesStart<'_>, decoder: quick_xml::encoding::Decoder) -> Result<Node, String> {
     let mut n = Node {
@@ -451,8 +502,8 @@ fn table(n: &Node, titles: &[(String, String)]) -> Option<Table> {
                     .map(|e| {
                         let span = if let (Some(a), Some(b)) = (e.attr("namest"), e.attr("nameend"))
                         {
-                            b.trim_start_matches('c').parse::<i64>().unwrap_or(1)
-                                - a.trim_start_matches('c').parse::<i64>().unwrap_or(1)
+                            cals_column(b).expect("CALS ranges are validated during parsing")
+                                - cals_column(a).expect("CALS ranges are validated during parsing")
                                 + 1
                         } else {
                             1
