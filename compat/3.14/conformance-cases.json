@@ -15,6 +15,54 @@
   },
   "cases": [
     {
+      "id": "icml-writer-empty",
+      "reader": "json",
+      "writer": "icml",
+      "input": "crates/folio-formats/tests/compat/icml/writer/empty.json",
+      "json_document": "crates/folio-formats/tests/compat/icml/writer/empty.json",
+      "compare_as": "text",
+      "feature_ids": ["icml-writer", "icml-empty"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "icml-writer-lossy-raw-inline",
+      "reader": "json",
+      "writer": "icml",
+      "input": "crates/folio-formats/tests/compat/icml/writer/lossy-raw.json",
+      "json_document": "crates/folio-formats/tests/compat/icml/writer/lossy-raw.json",
+      "compare_as": "icml",
+      "feature_ids": ["icml-writer", "icml-lossy-raw-inline"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "icml-writer-styled-table",
+      "reader": "json",
+      "writer": "icml",
+      "input": "crates/folio-formats/tests/compat/icml/writer/table.json",
+      "json_document": "crates/folio-formats/tests/compat/icml/writer/table.json",
+      "compare_as": "icml",
+      "feature_ids": ["icml-writer", "icml-tables", "icml-styles"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "icml-writer-independent-probe",
+      "reader": "json",
+      "writer": "icml",
+      "input": "crates/folio-formats/tests/compat/icml/writer/independent-probe.json",
+      "json_document": "crates/folio-formats/tests/compat/icml/writer/independent-probe.json",
+      "compare_as": "icml",
+      "feature_ids": ["icml-writer", "icml-styles", "icml-links", "icml-lossy-notes"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",

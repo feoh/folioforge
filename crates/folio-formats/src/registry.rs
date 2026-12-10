@@ -734,6 +734,15 @@ impl FormatRegistry {
         }
         registry
             .register(
+                "icml",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::icml::IcmlWriter)),
+            )
+            .expect("built-in ICML writer name is unique");
+        registry
+            .register(
                 "csv",
                 &[],
                 &["csv"],

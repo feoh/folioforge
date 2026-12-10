@@ -1,0 +1,5 @@
+# ICML writer compatibility fixture
+
+`independent-probe.json` is an independently authored Pandoc JSON AST (CC0-1.0) with a heading, repeated paragraph text, strong text, and an external hyperlink. `lossy-raw.json` probes unsupported HTML raw inline content; Pandoc 3.14 drops the raw payload while retaining surrounding text. `empty.json` exercises an empty document. `table.md` is an independently authored table with styled cell text; `table.json` is its Pandoc-JSON interchange form. Expected outputs were captured with the checksum-pinned Pandoc 3.14 executable using `pandoc -f json -t icml`. Cases are registered in `compat/3.14/conformance-cases.json`.
+
+The writer emits ICML fragment output: paragraph and character-style references, heading destinations, hyperlinks, and tabular cells. ICML-native support is intentionally bounded; notes, images, list structures, figures, and non-ICML raw markup are omitted (matching the lossy writer boundary rather than embedding another format's payload). Table cell text retains its inline character styles.

@@ -30,7 +30,15 @@ def xml_events(payload):
     parser.StartDoctypeDeclHandler=lambda name, system, public, subset: events.append(['doctype-start', name, system, public, subset])
     parser.EndDoctypeDeclHandler=lambda: events.append(['doctype-end'])
     parser.EntityDeclHandler=lambda *args: events.append(['entity-decl', *args])
-    parser.Parse(payload, True); return events
+    try: parser.Parse(payload, True)
+    except expat.ExpatError as error:
+        if 'junk after document element' not in str(error): raise
+        events.clear(); parser=expat.ParserCreate(); parser.ordered_attributes=True
+        parser.StartElementHandler=start; parser.EndElementHandler=end
+        parser.CharacterDataHandler=chars; parser.CommentHandler=lambda text: events.append(['comment', text])
+        parser.ProcessingInstructionHandler=lambda target, text: events.append(['pi', target, text])
+        parser.Parse(b'<fragment>'+payload+b'</fragment>', True)
+    return events
 if kind == 'html':
     class Parser(html.parser.HTMLParser):
         void={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
@@ -63,6 +71,8 @@ if kind == 'html':
     parser=Parser(); parser.feed(data.decode('utf-8')); parser.close(); result=parser.nodes
 elif kind == 'xml':
     result=xml_events(data)
+elif kind == 'icml':
+    result=[event for event in xml_events(data) if event[0] != 'text' or event[1].strip()]
 elif kind == 'zip':
     with zipfile.ZipFile(filename) as archive:
         names=archive.namelist()
@@ -683,7 +693,7 @@ fn compare(
         "json" => compare_json(expected, actual),
         "ipynb" => compare_ipynb(expected, actual),
         "text" => compare_text(expected, actual),
-        "html" | "xml" | "zip" => {
+        "html" | "xml" | "icml" | "zip" => {
             let left =
                 normalize_structural(kind, expected, scratch, &format!("{label}-reference"))?;
             let right =

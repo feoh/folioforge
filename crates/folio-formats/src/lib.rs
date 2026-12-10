@@ -22,6 +22,7 @@ pub mod endnote;
 pub mod fb2;
 pub mod haddock;
 pub mod html;
+pub mod icml;
 pub mod ipynb;
 pub mod jats;
 pub mod jira;
