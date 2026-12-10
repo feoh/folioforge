@@ -1,0 +1,64 @@
+use folio_core::model::{Document, MetaValue};
+use folio_formats::{endnote, json};
+use std::collections::BTreeMap;
+
+fn refs(document: &Document) -> &[MetaValue] {
+    let Some(MetaValue::List(values)) = document.metadata.get("references") else {
+        panic!("references metadata missing")
+    };
+    values
+}
+fn fields(value: &MetaValue) -> &BTreeMap<String, MetaValue> {
+    let MetaValue::Map(fields) = value else {
+        panic!("reference is not a map")
+    };
+    fields
+}
+fn string<'a>(fields: &'a BTreeMap<String, MetaValue>, key: &str) -> &'a str {
+    let Some(MetaValue::String(value)) = fields.get(key) else {
+        panic!("{key} is not a string")
+    };
+    value
+}
+
+#[test]
+fn reads_records_and_matches_pandoc_314_provenance_fixture() {
+    let source = include_bytes!("compat/endnote/reader/two-records.xml");
+    let document = endnote::read(source).unwrap();
+    let expected = json::decode(include_bytes!(
+        "compat/endnote/reader/two-records.expected.json"
+    ))
+    .unwrap();
+    assert_eq!(document, expected);
+    let values = refs(&document);
+    assert_eq!(values.len(), 2);
+    assert_eq!(string(fields(&values[0]), "type"), "article-journal");
+    assert_eq!(string(fields(&values[0]), "id"), "alpha-1");
+    assert_eq!(string(fields(&values[1]), "type"), "book");
+    assert_eq!(string(fields(&values[1]), "id"), "beta-2");
+    assert!(!fields(&values[1]).contains_key("issued"));
+    assert!(document.metadata.contains_key("nocite"));
+}
+
+#[test]
+fn rejects_empty_minimal_and_truncated_inputs() {
+    assert!(
+        endnote::read(b"")
+            .unwrap_err()
+            .message
+            .contains("no root element")
+    );
+    let minimal = endnote::read(
+        b"<xml><records><record><ref-type name=\"Book\">6</ref-type></record></records></xml>",
+    )
+    .unwrap();
+    assert_eq!(refs(&minimal).len(), 1);
+    assert_eq!(string(fields(&refs(&minimal)[0]), "id"), "");
+    assert!(endnote::read(b"<xml><records><record>").is_err());
+}
+
+#[test]
+fn built_in_registry_resolves_endnote_xml_reader() {
+    let registry = folio_formats::registry::FormatRegistry::builtins();
+    assert!(registry.reader("endnotexml").is_ok());
+}

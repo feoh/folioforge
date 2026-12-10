@@ -707,6 +707,15 @@ impl FormatRegistry {
             .expect("built-in POD reader name is unique");
         registry
             .register(
+                "endnotexml",
+                &[],
+                &["xml"],
+                Some(Box::new(crate::endnote::EndNoteXmlReader)),
+                None,
+            )
+            .expect("built-in EndNote XML reader name is unique");
+        registry
+            .register(
                 "ris",
                 &[],
                 &["ris"],
