@@ -16,7 +16,8 @@ pub struct SectionEntry {
     pub level: i64,
     pub identifier: String,
     pub title: Vec<Inline>,
-    /// Number components are present only when numbering was requested.
+    /// Number components are present only when requested and within the
+    /// bounded section-depth budget.
     pub number: Option<Vec<u64>>,
 }
 
@@ -24,7 +25,8 @@ pub struct SectionEntry {
 ///
 /// Numbering follows encountered header levels: skipped levels contribute zero
 /// components (for example `1.0.1`), while a document beginning at level 2
-/// starts with `1` rather than `0.1`.
+/// starts with `1` rather than `0.1`. To bound untrusted levels, paths deeper
+/// than 1024 components are unnumbered and numbering restarts at the next header.
 pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<SectionEntry> {
     let mut entries = Vec::new();
     let mut counters = Vec::new();
@@ -296,10 +298,17 @@ fn collect_outline(
     for block in blocks {
         match block {
             Block::Header(level, attr, title) => {
-                let number = numbered.then(|| {
-                    advance_section_number(*level, previous_level, counters);
-                    counters.clone()
-                });
+                let number = if numbered {
+                    if advance_section_number(*level, previous_level, counters) {
+                        Some(counters.clone())
+                    } else {
+                        counters.clear();
+                        *previous_level = None;
+                        None
+                    }
+                } else {
+                    None
+                };
                 entries.push(SectionEntry {
                     level: *level,
                     identifier: attr.identifier.clone(),
@@ -334,13 +343,22 @@ fn collect_outline(
     }
 }
 
-fn advance_section_number(level: i64, previous_level: &mut Option<i64>, counters: &mut Vec<u64>) {
+const MAX_SECTION_NUMBER_DEPTH: usize = 1024;
+
+fn advance_section_number(
+    level: i64,
+    previous_level: &mut Option<i64>,
+    counters: &mut Vec<u64>,
+) -> bool {
     let level = level.max(1);
     if counters.is_empty() {
         counters.push(1);
     } else if let Some(previous) = *previous_level {
         if level > previous {
             let gap = level.saturating_sub(previous).saturating_sub(1) as usize;
+            if gap.saturating_add(counters.len()).saturating_add(1) > MAX_SECTION_NUMBER_DEPTH {
+                return false;
+            }
             counters.extend(std::iter::repeat_n(0, gap));
             counters.push(1);
         } else {
@@ -353,6 +371,7 @@ fn advance_section_number(level: i64, previous_level: &mut Option<i64>, counters
         }
     }
     *previous_level = Some(level);
+    true
 }
 
 /// Assign generated IDs to headers while preserving explicit IDs.
@@ -850,6 +869,27 @@ mod tests {
                                 && matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#deep")))
         ));
         assert!(outline_to_toc(&[]).is_none());
+    }
+
+    #[test]
+    fn section_outline_bounds_pathological_level_gaps() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Start".into())]),
+                Block::Header(
+                    i64::MAX,
+                    Attr::empty(),
+                    vec![Inline::Str("Pathological level".into())],
+                ),
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Restart".into())]),
+            ],
+            ..Document::empty()
+        };
+
+        let outline = build_section_outline(&document, true);
+        assert_eq!(outline[0].number, Some(vec![1]));
+        assert_eq!(outline[1].number, None);
+        assert_eq!(outline[2].number, Some(vec![1]));
     }
 
     #[test]
