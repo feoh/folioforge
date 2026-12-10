@@ -35,6 +35,22 @@ impl Reader for XlsxReader {
 
 type ParsedRow = (usize, Vec<(usize, Vec<Block>)>);
 
+struct AllocationBudget {
+    limit: usize,
+    used: usize,
+}
+
+impl AllocationBudget {
+    fn charge(&mut self, amount: usize, description: &str) -> Result<(), String> {
+        self.used = self
+            .used
+            .checked_add(amount)
+            .filter(|used| *used <= self.limit)
+            .ok_or_else(|| format!("workbook {description} allocation limit exceeded"))?;
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 struct CellData {
     reference: String,
@@ -57,6 +73,10 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         .map_err(|e| e.to_string())?
         .to_owned();
     let workbook_xml = package.read_part(&workbook).map_err(|e| e.to_string())?;
+    let mut budget = AllocationBudget {
+        limit: max_nodes,
+        used: 0,
+    };
     let mut sheets = Vec::new();
     let mut date_1904 = false;
     let mut in_sheets = false;
@@ -94,6 +114,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
                         }
                     }
                     if let Some(rel) = rel {
+                        budget.charge(1, "sheet list")?;
                         let mut sheet_name = String::new();
                         for a in e.attributes().with_checks(true) {
                             let a = a.map_err(|e| e.to_string())?;
@@ -126,7 +147,10 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
             _ => None,
         });
     let shared = if let Some(part) = shared_part {
-        parse_shared(&package.read_part(&part).map_err(|e| e.to_string())?)?
+        parse_shared(
+            &package.read_part(&part).map_err(|e| e.to_string())?,
+            &mut budget,
+        )?
     } else {
         Vec::new()
     };
@@ -139,7 +163,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         })
         .map(|part| package.read_part(&part).map_err(|e| e.to_string()))
         .transpose()?
-        .map(|bytes| parse_styles(&bytes))
+        .map(|bytes| parse_styles(&bytes, &mut budget))
         .transpose()?
         .unwrap_or_default();
     let mut blocks = Vec::new();
@@ -157,7 +181,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
             }
         };
         let bytes = package.read_part(&part).map_err(|e| e.to_string())?;
-        let rows = parse_sheet(&bytes, &shared, &styles, date_1904, max_nodes)?;
+        let rows = parse_sheet(&bytes, &shared, &styles, date_1904, &mut budget)?;
         if !rows.is_empty() {
             blocks.push(Block::Header(
                 2,
@@ -227,7 +251,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
     })
 }
 
-fn parse_styles(bytes: &[u8]) -> Result<Vec<bool>, String> {
+fn parse_styles(bytes: &[u8], budget: &mut AllocationBudget) -> Result<Vec<bool>, String> {
     let mut custom = std::collections::HashMap::new();
     let mut style_formats = Vec::new();
     let mut in_cell_xfs = false;
@@ -262,6 +286,9 @@ fn parse_styles(bytes: &[u8]) -> Result<Vec<bool>, String> {
                         }
                     }
                     if let (Some(id), Some(code)) = (id, code) {
+                        if !custom.contains_key(&id) {
+                            budget.charge(1, "style format")?;
+                        }
                         custom.insert(id, is_date_format(&code));
                     }
                 }
@@ -278,6 +305,7 @@ fn parse_styles(bytes: &[u8]) -> Result<Vec<bool>, String> {
                                 .map_err(|e| e.to_string())?;
                         }
                     }
+                    budget.charge(1, "style vector")?;
                     style_formats.push(
                         custom
                             .get(&id)
@@ -335,6 +363,9 @@ fn excel_date(value: &str, date_1904: bool) -> Result<String, String> {
     if !serial.is_finite() || !(0.0..=2_958_465.0).contains(&serial) {
         return Err("Excel date value is outside supported range".into());
     }
+    if serial.fract() != 0.0 {
+        return Err("Excel date/time values with a time-of-day are not supported".into());
+    }
     let days = serial.floor() as i64;
     if !date_1904 && (days == 0 || days == 60) {
         return Ok(value.to_owned());
@@ -357,7 +388,7 @@ fn excel_date(value: &str, date_1904: bool) -> Result<String, String> {
     Ok(format!("{year:04}-{month:02}-{day:02}"))
 }
 
-fn parse_shared(bytes: &[u8]) -> Result<Vec<String>, String> {
+fn parse_shared(bytes: &[u8], budget: &mut AllocationBudget) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let mut current = None;
     let mut xml = XmlReader::from_reader(bytes);
@@ -373,6 +404,7 @@ fn parse_shared(bytes: &[u8]) -> Result<Vec<String>, String> {
                     .map_err(|e| e.to_string())?,
             ),
             Ok(Event::End(e)) if e.local_name().as_ref() == b"si" => {
+                budget.charge(1, "shared-string vector")?;
                 out.push(current.take().unwrap_or_default())
             }
             Ok(Event::Eof) => break,
@@ -388,13 +420,15 @@ fn parse_sheet(
     shared: &[String],
     styles: &[bool],
     date_1904: bool,
-    max_nodes: usize,
+    budget: &mut AllocationBudget,
 ) -> Result<Vec<Vec<Vec<Block>>>, String> {
     let mut rows = Vec::new();
     let mut row: Option<ParsedRow> = None;
     let mut cell: Option<CellData> = None;
     let mut capture = "";
     let mut max_width = 0usize;
+    let mut allocated_rows = 0usize;
+    let mut allocated_cells = 0usize;
     let mut xml = XmlReader::from_reader(bytes);
     let mut buf = Vec::new();
     loop {
@@ -403,23 +437,7 @@ fn parse_sheet(
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
                 let n = e.local_name();
                 match n.as_ref() {
-                    b"mergeCell" => {
-                        let mut reference = None;
-                        for a in e.attributes().with_checks(true) {
-                            let a = a.map_err(|e| e.to_string())?;
-                            if a.key.local_name().as_ref() == b"ref" {
-                                reference = Some(
-                                    a.decode_and_unescape_value(xml.decoder())
-                                        .map_err(|e| e.to_string())?
-                                        .into_owned(),
-                                );
-                            }
-                        }
-                        return Err(format!(
-                            "merged worksheet cells are not supported (range {})",
-                            reference.as_deref().unwrap_or("without a reference")
-                        ));
-                    }
+                    b"mergeCell" => {}
                     b"row" => {
                         let mut index = None;
                         for a in e.attributes().with_checks(true) {
@@ -495,6 +513,7 @@ fn parse_sheet(
                 b"v" | b"t" | b"f" => capture = "",
                 b"c" => {
                     if let (Some(c), Some((row_index, cells))) = (cell.take(), row.as_mut()) {
+                        budget.charge(1, "cell reference")?;
                         let (col, reference_row) = cell_index(&c.reference)
                             .ok_or_else(|| format!("invalid cell reference {}", c.reference))?;
                         if *row_index != reference_row {
@@ -537,10 +556,17 @@ fn parse_sheet(
                         let row_count = row_index
                             .checked_add(1)
                             .ok_or("worksheet row limit exceeded")?;
-                        row_count
+                        let cells = row_count
                             .checked_mul(max_width)
-                            .filter(|count| *count <= max_nodes)
                             .ok_or("worksheet cell allocation limit exceeded")?;
+                        if row_count > allocated_rows {
+                            budget.charge(row_count - allocated_rows, "row")?;
+                            allocated_rows = row_count;
+                        }
+                        if cells > allocated_cells {
+                            budget.charge(cells - allocated_cells, "cell")?;
+                            allocated_cells = cells;
+                        }
                         if row_count > 1_048_576 {
                             return Err("worksheet row limit exceeded".into());
                         }
@@ -598,7 +624,11 @@ mod tests {
     #[test]
     fn styles_identify_dates_without_reformatting_numeric_values() {
         let xml = br#"<styleSheet><numFmts><numFmt numFmtId="164" formatCode="0.00%"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="2"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>"#;
-        let styles = parse_styles(xml).unwrap();
+        let mut budget = AllocationBudget {
+            limit: 100,
+            used: 0,
+        };
+        let styles = parse_styles(xml, &mut budget).unwrap();
         assert_eq!(styles, [false, false, true, false, true]);
         assert_eq!(excel_date("45292", false).unwrap(), "2024-01-01");
         assert_eq!(excel_date("1", false).unwrap(), "1900-01-01");
@@ -607,6 +637,11 @@ mod tests {
         assert_eq!(excel_date("0", true).unwrap(), "1904-01-01");
         assert_eq!(excel_date("60", true).unwrap(), "1904-03-01");
         assert!(excel_date("not-a-number", false).is_err());
+        assert!(
+            excel_date("45292.5", false)
+                .unwrap_err()
+                .contains("time-of-day")
+        );
     }
 
     #[test]
@@ -633,32 +668,63 @@ mod tests {
     #[test]
     fn sparse_cell_row_reference_preserves_empty_rows() {
         let xml = b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>top</v></c></row><row r=\"4\"><c r=\"C4\"><v>bottom</v></c></row></sheetData></worksheet>";
-        let rows = parse_sheet(xml, &[], &[], false, 12).unwrap();
+        let rows = parse_sheet(
+            xml,
+            &[],
+            &[],
+            false,
+            &mut AllocationBudget { limit: 18, used: 0 },
+        )
+        .unwrap();
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0].len(), 1);
         assert!(rows[1].is_empty());
         assert!(rows[2].is_empty());
         assert_eq!(rows[3].len(), 3);
-        assert!(parse_sheet(xml, &[], &[], false, 11).is_err());
+        assert!(
+            parse_sheet(
+                xml,
+                &[],
+                &[],
+                false,
+                &mut AllocationBudget { limit: 17, used: 0 }
+            )
+            .is_err()
+        );
     }
     #[test]
-    fn independently_authored_merged_fixture_is_rejected() {
-        let error = read(
-            include_bytes!("../tests/compat/xlsx/reader/merged.xlsx"),
-            1_000_000,
-            32 * 1024 * 1024,
+    fn merged_cells_follow_pandocs_unspanned_cell_projection() {
+        let xml = b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>ordinary</v></c></row></sheetData><mergeCells count=\"1\"><mergeCell ref=\"A1:B2\"/></mergeCells></worksheet>";
+        let rows = parse_sheet(
+            xml,
+            &[],
+            &[],
+            false,
+            &mut AllocationBudget { limit: 10, used: 0 },
         )
-        .unwrap_err();
-        assert!(error.contains("merged worksheet cells are not supported"));
-        assert!(error.contains("A1:B2"));
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].len(), 1);
     }
 
     #[test]
-    fn merged_cells_are_rejected_instead_of_silently_flattened() {
-        let xml = b"<worksheet><mergeCells count=\"1\"><mergeCell ref=\"A1:B2\"/></mergeCells></worksheet>";
-        let error = parse_sheet(xml, &[], &[], false, 1_000_000).unwrap_err();
-        assert!(error.contains("merged worksheet cells are not supported"));
-        assert!(error.contains("A1:B2"));
+    fn workbook_allocation_budget_is_shared_by_sheets_and_tables() {
+        let mut budget = AllocationBudget { limit: 3, used: 0 };
+        let one_cell = b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>x</v></c></row></sheetData></worksheet>";
+        parse_sheet(one_cell, &[], &[], false, &mut budget).unwrap();
+        assert!(parse_sheet(one_cell, &[], &[], false, &mut budget).is_err());
+
+        let mut shared_budget = AllocationBudget { limit: 2, used: 0 };
+        assert!(
+            parse_shared(
+                b"<sst><si><t>a</t></si><si><t>b</t></si><si><t>c</t></si></sst>",
+                &mut shared_budget
+            )
+            .is_err()
+        );
+        let styles_xml = b"<styleSheet><cellXfs><xf/><xf/><xf/></cellXfs></styleSheet>";
+        let mut style_budget = AllocationBudget { limit: 2, used: 0 };
+        assert!(parse_styles(styles_xml, &mut style_budget).is_err());
     }
 
     #[test]
@@ -667,7 +733,19 @@ mod tests {
             b"<worksheet><sheetData></worksheet>".as_slice(),
             b"<worksheet><sheetData><row".as_slice(),
         ] {
-            assert!(parse_sheet(xml, &[], &[], false, 1_000_000).is_err());
+            assert!(
+                parse_sheet(
+                    xml,
+                    &[],
+                    &[],
+                    false,
+                    &mut AllocationBudget {
+                        limit: 1_000_000,
+                        used: 0
+                    }
+                )
+                .is_err()
+            );
         }
     }
 
@@ -679,7 +757,10 @@ mod tests {
                 &[],
                 &[],
                 false,
-                1_000_000
+                &mut AllocationBudget {
+                    limit: 1_000_000,
+                    used: 0
+                }
             )
             .unwrap(),
             Vec::<Vec<Vec<Block>>>::new()
@@ -692,11 +773,30 @@ mod tests {
                 "<worksheet><sheetData><row><c r=\"{reference}\"><v>1</v></c></row></sheetData></worksheet>"
             );
             assert!(
-                parse_sheet(xml.as_bytes(), &[], &[], false, 1_000_000).is_err(),
+                parse_sheet(
+                    xml.as_bytes(),
+                    &[],
+                    &[],
+                    false,
+                    &mut AllocationBudget {
+                        limit: 1_000_000,
+                        used: 0
+                    }
+                )
+                .is_err(),
                 "{reference}"
             );
         }
         let xml = b"<worksheet><sheetData><row><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row></sheetData></worksheet>";
-        assert!(parse_sheet(xml, &[], &[], false, 1).is_err());
+        assert!(
+            parse_sheet(
+                xml,
+                &[],
+                &[],
+                false,
+                &mut AllocationBudget { limit: 1, used: 0 }
+            )
+            .is_err()
+        );
     }
 }

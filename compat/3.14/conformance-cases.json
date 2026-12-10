@@ -7328,6 +7328,18 @@
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []
+    },
+    {
+      "id": "xlsx-reader-merged-range-pandoc-projection",
+      "reader": "xlsx",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/xlsx/reader/merged.xlsx",
+      "json_document": "crates/folio-formats/tests/compat/xlsx/reader/merged.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["xlsx-reader", "merged-range", "pandoc-unspanned-cell-projection"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
     }
   ]
 }
