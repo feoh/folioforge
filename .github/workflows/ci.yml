@@ -64,6 +64,18 @@ jobs:
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --folioforge target/debug/folioforge
           > "$RUNNER_TEMP/parity-report.json"
+      - name: Accept partial Pandoc feature-parity ledger
+        run: |
+          report="$RUNNER_TEMP/parity-report.json"
+          jq -e '
+            .candidate.sha256 as $sha |
+            .schema_version == 1 and
+            .complete == false and
+            (.partial_reason | type == "string" and length > 0) and
+            ($sha | type == "string" and test("^[0-9a-f]{64}$")) and
+            ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .ast_constructor_evidence]
+              | all(.candidate_sha256 == $sha))
+          ' "$report" > /dev/null
       - name: Upload partial Pandoc feature-parity ledger
         if: always()
         uses: actions/upload-artifact@v4
