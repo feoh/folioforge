@@ -64,8 +64,14 @@ impl Reader for DocBookReader {
         doc.api_version = vec![1, 23, 1, 2];
         let mut titles = Vec::new();
         collect_titles(&root, &mut titles);
-        metadata(&root, &mut doc, root.attr("xmlns").is_some());
-        doc.blocks = blocks(&root, 0, &titles);
+        let mut table_column_budget = 0;
+        metadata(
+            &root,
+            &mut doc,
+            root.attr("xmlns").is_some(),
+            &mut table_column_budget,
+        );
+        doc.blocks = blocks(&root, 0, &titles, &mut table_column_budget);
         Ok(doc)
     }
 }
@@ -225,7 +231,7 @@ fn collect_titles(n: &Node, out: &mut Vec<(String, String)>) {
         collect_titles(c, out)
     }
 }
-fn metadata(root: &Node, doc: &mut Document, namespaced: bool) {
+fn metadata(root: &Node, doc: &mut Document, namespaced: bool, table_column_budget: &mut usize) {
     let title = root
         .child("title")
         .map(|n| n.text_content().trim().to_owned());
@@ -245,7 +251,7 @@ fn metadata(root: &Node, doc: &mut Document, namespaced: bool) {
                 doc.metadata.insert(
                     key.into(),
                     if key == "abstract" {
-                        folio_core::model::MetaValue::Blocks(blocks(n, 0, &[]))
+                        folio_core::model::MetaValue::Blocks(blocks(n, 0, &[], table_column_budget))
                     } else {
                         folio_core::model::MetaValue::Inlines(inlines(n, &[]))
                     },
@@ -275,7 +281,12 @@ fn metadata(root: &Node, doc: &mut Document, namespaced: bool) {
         }
     }
 }
-fn blocks(n: &Node, depth: usize, titles: &[(String, String)]) -> Vec<Block> {
+fn blocks(
+    n: &Node,
+    depth: usize,
+    titles: &[(String, String)],
+    table_column_budget: &mut usize,
+) -> Vec<Block> {
     let mut out = Vec::new();
     if depth > 48 {
         return out;
@@ -290,7 +301,7 @@ fn blocks(n: &Node, depth: usize, titles: &[(String, String)]) -> Vec<Block> {
                 if let Some(t) = c.child("title") {
                     out.push(Block::Header(level, attr(c), inlines(t, titles)));
                 }
-                out.extend(blocks(c, depth + 1, titles));
+                out.extend(blocks(c, depth + 1, titles, table_column_budget));
             }
             "para" | "simpara" => out.push(Block::Para(inlines(c, titles))),
             "programlisting" | "screen" | "literallayout" => {
@@ -302,7 +313,7 @@ fn blocks(n: &Node, depth: usize, titles: &[(String, String)]) -> Vec<Block> {
             }
             "itemizedlist" => out.push(Block::BulletList(
                 c.children_named("listitem")
-                    .map(|i| blocks(i, depth + 1, titles))
+                    .map(|i| blocks(i, depth + 1, titles, table_column_budget))
                     .collect(),
             )),
             "orderedlist" => out.push(Block::OrderedList(
@@ -315,10 +326,15 @@ fn blocks(n: &Node, depth: usize, titles: &[(String, String)]) -> Vec<Block> {
                     delimiter: folio_core::model::ListNumberDelimiter::Period,
                 },
                 c.children_named("listitem")
-                    .map(|i| blocks(i, depth + 1, titles))
+                    .map(|i| blocks(i, depth + 1, titles, table_column_budget))
                     .collect(),
             )),
-            "blockquote" => out.push(Block::BlockQuote(blocks(c, depth + 1, titles))),
+            "blockquote" => out.push(Block::BlockQuote(blocks(
+                c,
+                depth + 1,
+                titles,
+                table_column_budget,
+            ))),
             "mediaobject" | "inlinemediaobject" => {
                 if let Some(path) = c.descendant_attr("fileref") {
                     let alt = c
@@ -336,17 +352,17 @@ fn blocks(n: &Node, depth: usize, titles: &[(String, String)]) -> Vec<Block> {
                 }
             }
             "table" | "informaltable" => {
-                if let Some(t) = table(c, titles) {
+                if let Some(t) = table(c, titles, table_column_budget) {
                     out.push(Block::Table(Box::new(t)))
                 }
             }
-            "formalpara" => out.extend(blocks(c, depth + 1, titles)),
+            "formalpara" => out.extend(blocks(c, depth + 1, titles, table_column_budget)),
             "bridgehead" => out.push(Block::Header(
                 depth_for("section", depth),
                 attr(c),
                 inlines(c.child("title").unwrap_or(c), titles),
             )),
-            _ => out.extend(blocks(c, depth + 1, titles)),
+            _ => out.extend(blocks(c, depth + 1, titles, table_column_budget)),
         }
     }
     out
@@ -467,14 +483,25 @@ fn inlines(n: &Node, titles: &[(String, String)]) -> Vec<Inline> {
 // DocBook's declared column count must not let a tiny input allocate an unbounded vector.
 // Counts above this limit (including malformed and overflowing values) are treated as unspecified.
 const MAX_DOCBOOK_TABLE_COLUMNS: usize = 4096;
+// Bound all ColumnSpec allocations across a document, not only each individual table.
+const MAX_DOCBOOK_DOCUMENT_COLUMNS: usize = 65_536;
 
-fn table(n: &Node, titles: &[(String, String)]) -> Option<Table> {
+fn table(
+    n: &Node,
+    titles: &[(String, String)],
+    document_column_budget: &mut usize,
+) -> Option<Table> {
     let group = n.descendant("tgroup")?;
     let cols = group
         .attr("cols")
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&cols| cols <= MAX_DOCBOOK_TABLE_COLUMNS)
         .unwrap_or(0);
+    let remaining = MAX_DOCBOOK_DOCUMENT_COLUMNS.checked_sub(*document_column_budget)?;
+    if cols > remaining {
+        return None;
+    }
+    *document_column_budget += cols;
     let mut specs = vec![
         ColumnSpec {
             alignment: Alignment::Default,

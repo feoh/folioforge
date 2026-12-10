@@ -77,6 +77,42 @@ fn docbook_bounds_declared_table_column_count() {
 }
 
 #[test]
+fn docbook_bounds_column_specs_across_the_document() {
+    const TABLE_COLUMNS: usize = 4096;
+    const DOCUMENT_COLUMNS: usize = 65_536;
+
+    let document_with_tables = |count: usize| {
+        let table = format!(
+            "<informaltable><tgroup cols=\"{TABLE_COLUMNS}\"><tbody><row><entry>x</entry></row></tbody></tgroup></informaltable>"
+        );
+        format!("<article>{}</article>", table.repeat(count))
+    };
+    let exact_boundary =
+        read_xml(document_with_tables(DOCUMENT_COLUMNS / TABLE_COLUMNS).as_bytes()).unwrap();
+    let exact_tables = exact_boundary["blocks"].as_array().unwrap();
+    assert_eq!(exact_tables.len(), DOCUMENT_COLUMNS / TABLE_COLUMNS);
+    assert_eq!(
+        exact_tables
+            .iter()
+            .map(|block| block["c"][2].as_array().unwrap().len())
+            .sum::<usize>(),
+        DOCUMENT_COLUMNS
+    );
+
+    let over_boundary =
+        read_xml(document_with_tables(DOCUMENT_COLUMNS / TABLE_COLUMNS + 1).as_bytes()).unwrap();
+    let over_tables = over_boundary["blocks"].as_array().unwrap();
+    assert_eq!(over_tables.len(), DOCUMENT_COLUMNS / TABLE_COLUMNS);
+    assert_eq!(
+        over_tables
+            .iter()
+            .map(|block| block["c"][2].as_array().unwrap().len())
+            .sum::<usize>(),
+        DOCUMENT_COLUMNS
+    );
+}
+
+#[test]
 fn docbook_rejects_invalid_cals_column_ranges() {
     for range in [
         r#"namest="c0" nameend="c1""#,
