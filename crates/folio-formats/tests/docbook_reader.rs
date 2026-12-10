@@ -54,6 +54,79 @@ fn docbook_v4_v5_oracle_cases_match() {
     );
 }
 #[test]
+fn docbook_resolves_allowed_and_embedded_media_without_changing_targets() {
+    use folio_core::model::ContentDigest;
+
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("docbook").unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: Path::new(FIXTURES).to_path_buf(),
+        allowed_roots: vec![Path::new(FIXTURES).to_path_buf()],
+        search_paths: Vec::new(),
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let doc = reader
+        .read(
+            &fixture("media-resources.xml"),
+            &FormatOptions::default(),
+            &mut context,
+        )
+        .unwrap();
+    let json: Value = serde_json::from_slice(&folio_formats::json::encode(&doc).unwrap()).unwrap();
+    let expected_314: Value = serde_json::from_slice(include_bytes!(
+        "../../../tests/compat/docbook/reader/media-resources-3.14.json"
+    ))
+    .unwrap();
+    assert_eq!(json, expected_314);
+
+    let urls: Vec<_> = json["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|block| block["c"][0]["c"][2][0].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        urls,
+        [
+            "media.svg",
+            "data:image/png;base64,AQIDBA==",
+            "https://example.invalid/remote.png",
+            "missing.png",
+        ]
+    );
+    let local_bytes = fixture("media.svg");
+    let local_digest = ContentDigest([
+        0xbd, 0xfa, 0x92, 0x4e, 0xd5, 0x8e, 0x2b, 0x79, 0xb2, 0x7b, 0xb3, 0xbe, 0xe0, 0x25, 0x68,
+        0x34, 0x0a, 0xe5, 0x88, 0xa5, 0xe5, 0x27, 0xa8, 0xfb, 0x44, 0x25, 0x1a, 0xd8, 0x2a, 0x18,
+        0xfd, 0x6e,
+    ]);
+    let embedded_digest = ContentDigest([
+        0x9f, 0x64, 0xa7, 0x47, 0xe1, 0xb9, 0x7f, 0x13, 0x1f, 0xab, 0xb6, 0xb4, 0x47, 0x29, 0x6c,
+        0x9b, 0x6f, 0x02, 0x01, 0xe7, 0x9f, 0xb3, 0xc5, 0x35, 0x6e, 0x6c, 0x77, 0xe8, 0x9b, 0x6a,
+        0x80, 0x6a,
+    ]);
+    assert_eq!(doc.media.len(), 2);
+    assert_eq!(
+        doc.media_references[0].digest, local_digest,
+        "{:?}",
+        doc.media_references
+    );
+    assert_eq!(doc.media.total_bytes(), local_bytes.len() + 4);
+    assert_eq!(
+        doc.media.get(&local_digest).unwrap().bytes.as_ref(),
+        local_bytes
+    );
+    assert_eq!(
+        doc.media.get(&embedded_digest).unwrap().bytes.as_ref(),
+        &[1, 2, 3, 4]
+    );
+    assert_eq!(context.resource_count(), 2);
+    assert_eq!(context.total_bytes(), (local_bytes.len() + 4) as u64);
+}
+
+#[test]
 fn docbook_bounds_declared_table_column_count() {
     const MAX_COLUMNS: usize = 4096;
     for (cols, expected) in [
