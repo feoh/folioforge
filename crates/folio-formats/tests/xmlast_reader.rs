@@ -63,6 +63,15 @@ fn reads_xml_fragments_and_empty_blocks() {
 }
 
 #[test]
+fn rejects_invalid_utf8_in_cdata_and_preserves_valid_cdata_and_entities() {
+    assert!(read(b"<Para><![CDATA[valid text]]> &amp; more</Para>").is_ok());
+
+    let invalid_cdata = b"<Para><![CDATA[invalid \xff text]]></Para>";
+    let error = read(invalid_cdata).unwrap_err();
+    assert!(error.contains("invalid XML CDATA"), "{error}");
+}
+
+#[test]
 fn preserves_xml_text_and_explicit_whitespace_nodes() {
     let doc = read(b"<Para><Str content=\"two words\" /><Code> a  b </Code><LineBreak /></Para>")
         .unwrap();
