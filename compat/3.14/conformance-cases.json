@@ -57,7 +57,8 @@
       "input": "crates/folio-formats/tests/compat/icml/writer/independent-probe.json",
       "json_document": "crates/folio-formats/tests/compat/icml/writer/independent-probe.json",
       "compare_as": "icml",
-      "feature_ids": ["icml-writer", "icml-styles", "icml-links", "icml-lossy-notes"],
+      "feature_ids": ["icml-writer", "icml-styles", "icml-links", "icml-cross-references", "icml-repeated-styles"],
+      "writer_options": ["--standalone"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []

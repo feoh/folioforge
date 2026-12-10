@@ -72,7 +72,51 @@ if kind == 'html':
 elif kind == 'xml':
     result=xml_events(data)
 elif kind == 'icml':
-    result=[event for event in xml_events(data) if event[0] != 'text' or event[1].strip()]
+    result=[event for event in xml_events(data) if event[0] != 'comment' and (event[0] != 'text' or event[1].strip())]
+    from collections import Counter
+    definitions={}
+    sources=[]; hyperlinks=[]; hyperlink_ids=[]; destinations=[]; applied=[]
+    for event in result:
+        if event[0] != 'start': continue
+        tag=event[1]; attrs=dict(event[2])
+        if tag in ('CharacterStyle','ParagraphStyle'):
+            definitions.setdefault(tag, []).append(attrs.get('Self'))
+        if tag == 'HyperlinkTextDestination': destinations.append(attrs.get('Self'))
+        if tag == 'HyperlinkURLDestination': destinations.append(attrs.get('Self'))
+        if tag == 'HyperlinkTextSource': sources.append(attrs.get('Self'))
+        if tag == 'Hyperlink':
+            hyperlinks.append(attrs)
+            hyperlink_ids.append(attrs.get('Self'))
+        for name in ('AppliedCharacterStyle','AppliedParagraphStyle'):
+            if name in attrs: applied.append((name,attrs[name]))
+    for tag, ids in definitions.items():
+        duplicates=[name for name,count in Counter(ids).items() if count > 1]
+        if duplicates: raise ValueError('duplicate '+tag+' definitions: '+repr(duplicates))
+    if definitions:
+        defined={name for ids in definitions.values() for name in ids}
+        missing=[name for _,name in applied if name not in defined and name != 'ParagraphStyle/$ID/[No paragraph style]']
+        if missing: raise ValueError('unresolved style references: '+repr(missing))
+    if len(destinations) != len(set(destinations)): raise ValueError('duplicate hyperlink destination IDs')
+    if len(hyperlink_ids) != len(set(hyperlink_ids)): raise ValueError('duplicate hyperlink IDs')
+    if len(sources) != len(set(sources)):  raise ValueError('duplicate hyperlink source IDs')
+    by_source={item.get('Source'):item for item in hyperlinks}
+    if len(by_source) != len(hyperlinks): raise ValueError('duplicate hyperlink source associations')
+    missing_sources=[source for source in sources if source not in by_source]
+    if missing_sources: raise ValueError('hyperlink sources without a URL or cross-reference: '+repr(missing_sources))
+    for source, hyperlink in by_source.items():
+        if source not in sources: raise ValueError('hyperlink references unknown source: '+repr(source))
+    # The referenced destination object is checked from each Hyperlink's ordered
+    # Destination child text, using the exact ICML object references in the file.
+    current=None; reading_destination=False; destination_text={}
+    for event in result:
+        if event[0]=='start' and event[1]=='Hyperlink': current=dict(event[2]).get('Source')
+        elif current and event[0]=='start' and event[1]=='Destination': reading_destination=True
+        elif current and reading_destination and event[0]=='text': destination_text[current]=destination_text.get(current,'')+event[1]
+        elif current and event[0]=='end' and event[1]=='Destination': reading_destination=False
+        elif current and event[0]=='end' and event[1]=='Hyperlink': current=None
+    for source in sources:
+        target=destination_text.get(source,'')
+        if not target or target not in set(destinations): raise ValueError('hyperlink source does not resolve to a destination: '+repr(source)+' -> '+repr(target))
 elif kind == 'zip':
     with zipfile.ZipFile(filename) as archive:
         names=archive.namelist()

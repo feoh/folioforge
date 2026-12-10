@@ -2,7 +2,7 @@
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, Table};
 use folio_core::resource::ConversionContext;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct IcmlWriter;
 
@@ -10,7 +10,7 @@ impl Writer for IcmlWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
@@ -19,9 +19,23 @@ impl Writer for IcmlWriter {
             output: &mut output,
             hyperlink_id: 0,
             destination_ids: BTreeSet::new(),
+            heading_keys: heading_keys(&document.blocks),
+            links: Vec::new(),
+            url_keys: BTreeMap::new(),
+            paragraph_styles: BTreeSet::new(),
+            character_styles: BTreeSet::new(),
         };
-        for block in &document.blocks {
+        for (index, block) in document.blocks.iter().enumerate() {
+            if index > 0 {
+                state.output.push_str("<Br />\n");
+            }
             state.block(block)?;
+        }
+        if options.standalone {
+            output = state.standalone_document();
+        } else {
+            let hyperlinks = state.hyperlink_elements();
+            state.output.push_str(&hyperlinks);
         }
         if output.is_empty() {
             output.push('\n');
@@ -35,7 +49,21 @@ struct State<'a> {
     output: &'a mut String,
     hyperlink_id: usize,
     destination_ids: BTreeSet<String>,
+    heading_keys: BTreeMap<String, usize>,
+    links: Vec<Hyperlink>,
+    url_keys: BTreeMap<String, usize>,
+    paragraph_styles: BTreeSet<String>,
+    character_styles: BTreeSet<String>,
 }
+
+#[derive(Clone)]
+struct Hyperlink {
+    source_id: usize,
+    target: String,
+    destination: String,
+    destination_key: usize,
+}
+
 impl State<'_> {
     fn block(&mut self, block: &Block) -> Result<(), FormatError> {
         match block {
@@ -48,7 +76,6 @@ impl State<'_> {
                     inlines,
                     Some(attr.identifier.as_str()),
                 )?;
-                self.output.push_str("<Br />\n");
                 Ok(())
             }
             Block::BlockQuote(blocks) | Block::Div(_, blocks) => {
@@ -60,7 +87,6 @@ impl State<'_> {
             Block::LineBlock(lines) => {
                 for line in lines {
                     self.paragraph("ParagraphStyle/Paragraph", line, None)?;
-                    self.output.push_str("<Br />\n");
                 }
                 Ok(())
             }
@@ -86,6 +112,7 @@ impl State<'_> {
         inlines: &[Inline],
         destination: Option<&str>,
     ) -> Result<(), FormatError> {
+        self.paragraph_styles.insert(style.to_owned());
         self.output
             .push_str("<ParagraphStyleRange AppliedParagraphStyle=\"");
         xml_attr(style, self.output);
@@ -102,13 +129,32 @@ impl State<'_> {
             }
             if let Some(target) = target {
                 self.hyperlink_id += 1;
+                let (link_destination, destination_key, name) =
+                    if let Some(fragment) = target.strip_prefix('#') {
+                        if let Some(key) = self.heading_keys.get(fragment) {
+                            (
+                                format!("HyperlinkTextDestination/#{fragment}"),
+                                *key,
+                                target.clone(),
+                            )
+                        } else {
+                            self.url_destination(&target)
+                        }
+                    } else {
+                        self.url_destination(&target)
+                    };
+                self.links.push(Hyperlink {
+                    source_id: self.hyperlink_id,
+                    target: name,
+                    destination: link_destination,
+                    destination_key,
+                });
                 self.output.push_str(&format!(
                     "  <HyperlinkTextSource Self=\"htss-{}\" Name=\"\" Hidden=\"false\">\n",
                     self.hyperlink_id
                 ));
-                self.character_range(&character_style, &text, destination, "    ")?;
+                self.character_range(&character_style, &text, None, "    ")?;
                 self.output.push_str("  </HyperlinkTextSource>\n");
-                let _ = target;
             } else {
                 self.character_range(&character_style, &text, destination, "  ")?;
             }
@@ -123,6 +169,7 @@ impl State<'_> {
         destination: Option<&str>,
         indent: &str,
     ) -> Result<(), FormatError> {
+        self.character_styles.insert(style.to_owned());
         self.output.push_str(indent);
         self.output
             .push_str("<CharacterStyleRange AppliedCharacterStyle=\"");
@@ -137,7 +184,7 @@ impl State<'_> {
                 self.output
                     .push_str("\" Name=\"Destination\" DestinationUniqueKey=\"");
                 self.output
-                    .push_str(&self.destination_ids.len().to_string());
+                    .push_str(&self.heading_keys.get(id).copied().unwrap_or(1).to_string());
                 self.output.push_str("\" />\n");
             }
         }
@@ -149,6 +196,105 @@ impl State<'_> {
         self.output.push_str("</CharacterStyleRange>\n");
         Ok(())
     }
+    fn url_destination(&mut self, url: &str) -> (String, usize, String) {
+        let key = if let Some(key) = self.url_keys.get(url) {
+            *key
+        } else {
+            let key = self.url_keys.len() + 1;
+            self.url_keys.insert(url.to_owned(), key);
+            key
+        };
+        (
+            format!("HyperlinkURLDestination/{}", url_self(url)),
+            key,
+            url.to_owned(),
+        )
+    }
+
+    fn standalone_document(&mut self) -> String {
+        let content = std::mem::take(self.output);
+        let mut result = String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<?aid style=\"50\" type=\"snippet\" readerVersion=\"6.0\" featureSet=\"513\" product=\"8.0(370)\" ?>\n<?aid SnippetType=\"InCopyInterchange\"?>\n<Document DOMVersion=\"8.0\" Self=\"pandoc_doc\">\n",
+        );
+        result.push_str("<RootCharacterStyleGroup Self=\"pandoc_character_styles\">\n  <CharacterStyle Self=\"$ID/NormalCharacterStyle\" Name=\"Default\" />\n");
+        for style in &self.character_styles {
+            if style == "$ID/NormalCharacterStyle" {
+                continue;
+            }
+            let name = style.strip_prefix("CharacterStyle/").unwrap_or(style);
+            let font = match name {
+                "Bold" => Some("Bold"),
+                "Italic" => Some("Italic"),
+                _ => None,
+            };
+            result.push_str("  <CharacterStyle Self=\"");
+            xml_attr(style, &mut result);
+            result.push_str("\" Name=\"");
+            xml_attr(name, &mut result);
+            result.push('"');
+            if let Some(font) = font {
+                result.push_str(" FontStyle=\"");
+                result.push_str(font);
+                result.push('"');
+            }
+            result.push_str("><Properties><BasedOn type=\"object\">$ID/NormalCharacterStyle</BasedOn></Properties></CharacterStyle>\n");
+        }
+        result.push_str("</RootCharacterStyleGroup>\n<RootParagraphStyleGroup Self=\"pandoc_paragraph_styles\">\n  <ParagraphStyle Self=\"$ID/NormalParagraphStyle\" Name=\"$ID/NormalParagraphStyle\" SpaceBefore=\"6\" SpaceAfter=\"6\"><Properties><TabList type=\"list\"><ListItem type=\"record\"><Alignment type=\"enumeration\">LeftAlign</Alignment><AlignmentCharacter type=\"string\">.</AlignmentCharacter><Leader type=\"string\"></Leader><Position type=\"unit\">10</Position></ListItem></TabList></Properties></ParagraphStyle>\n");
+        for style in &self.paragraph_styles {
+            let name = style.strip_prefix("ParagraphStyle/").unwrap_or(style);
+            result.push_str("  <ParagraphStyle Self=\"");
+            xml_attr(style, &mut result);
+            result.push_str("\" Name=\"");
+            xml_attr(name, &mut result);
+            result.push_str("\" LeftIndent=\"0\"");
+            if let Some(level) = name
+                .strip_prefix("Header")
+                .and_then(|level| level.parse::<usize>().ok())
+            {
+                let points = [36, 30, 24, 18, 14, 12]
+                    .get(level.saturating_sub(1))
+                    .copied()
+                    .unwrap_or(12);
+                result.push_str(&format!(" PointSize=\"{points}\""));
+            }
+            if name == "TablePar > TableHeader" {
+                result.push_str(" FontStyle=\"Bold\"");
+            }
+            result.push_str("><Properties><BasedOn type=\"object\">$ID/NormalParagraphStyle</BasedOn></Properties></ParagraphStyle>\n");
+        }
+        result.push_str("</RootParagraphStyleGroup>\n<RootTableStyleGroup Self=\"pandoc_table_styles\"><TableStyle Self=\"TableStyle/Table\" Name=\"Table\" /></RootTableStyleGroup>\n<RootCellStyleGroup Self=\"pandoc_cell_styles\"><CellStyle Self=\"CellStyle/Cell\" AppliedParagraphStyle=\"ParagraphStyle/$ID/[No paragraph style]\" Name=\"Cell\" /></RootCellStyleGroup>\n<Story Self=\"pandoc_story\" TrackChanges=\"false\" StoryTitle=\"\" AppliedTOCStyle=\"n\" AppliedNamedGrid=\"n\"><StoryPreference OpticalMarginAlignment=\"true\" OpticalMarginSize=\"12\" />\n");
+        result.push_str(
+            "<!-- body needs to be non-indented, otherwise code blocks are indented too far -->\n",
+        );
+        result.push_str(&content);
+        result.push_str("</Story>\n");
+        result.push_str(&self.hyperlink_elements());
+        result.push_str("</Document>\n");
+        result
+    }
+
+    fn hyperlink_elements(&self) -> String {
+        let mut result = String::new();
+        for (url, key) in &self.url_keys {
+            result.push_str("<HyperlinkURLDestination Self=\"");
+            result.push_str(&format!("HyperlinkURLDestination/{}", url_self(url)));
+            result.push_str("\" Name=\"link\" DestinationURL=\"");
+            xml_attr(url, &mut result);
+            result.push_str(&format!("\" DestinationUniqueKey=\"{key}\" />\n"));
+        }
+        for link in self.links.iter().rev() {
+            result.push_str(&format!(
+                "<Hyperlink Self=\"uf-{}\" Name=\"",
+                link.source_id
+            ));
+            xml_attr(&link.target, &mut result);
+            result.push_str(&format!("\" Source=\"htss-{}\" Visible=\"false\" DestinationUniqueKey=\"{}\"><Properties><BorderColor type=\"enumeration\">Black</BorderColor><Destination type=\"object\">", link.source_id, link.destination_key));
+            xml_text(&link.destination, &mut result);
+            result.push_str("</Destination></Properties></Hyperlink>\n");
+        }
+        result
+    }
+
     fn table(&mut self, table: &Table) -> Result<(), FormatError> {
         let rows: Vec<_> = table
             .head
@@ -274,6 +420,54 @@ fn push(
     }
     result.push((style.to_owned(), text.to_owned(), target));
 }
+fn heading_keys(blocks: &[Block]) -> BTreeMap<String, usize> {
+    fn collect(blocks: &[Block], keys: &mut BTreeMap<String, usize>, next: &mut usize) {
+        for block in blocks {
+            match block {
+                Block::Header(_, attr, _) if !attr.identifier.is_empty() => {
+                    if !keys.contains_key(&attr.identifier) {
+                        *next += 1;
+                        keys.insert(attr.identifier.clone(), *next);
+                    }
+                }
+                Block::BlockQuote(children) | Block::Div(_, children) => {
+                    collect(children, keys, next)
+                }
+                Block::Table(table) => {
+                    for row in table
+                        .head
+                        .rows
+                        .iter()
+                        .chain(table.bodies.iter().flat_map(|body| body.body_rows.iter()))
+                        .chain(table.foot.rows.iter())
+                    {
+                        for cell in &row.cells {
+                            collect(&cell.blocks, keys, next);
+                        }
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
+    let mut keys = BTreeMap::new();
+    let mut next = 0;
+    collect(blocks, &mut keys, &mut next);
+    keys
+}
+
+fn url_self(url: &str) -> String {
+    let mut result = String::new();
+    for byte in url.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/?=&-._~#%".contains(&byte) {
+            result.push(byte as char);
+        } else {
+            result.push_str(&format!("%{:02x}", byte));
+        }
+    }
+    result
+}
+
 fn xml_text(value: &str, output: &mut String) {
     for ch in value.chars() {
         match ch {
