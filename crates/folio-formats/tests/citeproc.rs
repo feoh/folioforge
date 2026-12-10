@@ -122,6 +122,33 @@ fn unsupported_or_malformed_locale_is_rejected() {
 }
 
 #[test]
+fn nested_citations_inside_citation_content_are_rejected() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
+    let citation = |id: &str| Citation {
+        id: id.into(),
+        mode: CitationMode::NormalCitation,
+        prefix: Vec::new(),
+        suffix: Vec::new(),
+        note_number: 10,
+        hash: 0,
+    };
+    document.blocks.push(Block::Para(vec![Inline::Cite(
+        vec![citation("alpha")],
+        vec![Inline::Cite(
+            vec![citation("beta")],
+            vec![Inline::Str("@beta".into())],
+        )],
+    )]));
+
+    let error = citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-author-date.csl"),
+    )
+    .unwrap_err();
+    assert!(error.contains("nested citations inside a citation are unsupported"));
+}
+
+#[test]
 fn citation_in_a_short_table_caption_is_replaced_in_traversal_order() {
     let mut document = json::decode(include_bytes!("fixtures/citeproc-slice.json")).unwrap();
     let citation = Citation {

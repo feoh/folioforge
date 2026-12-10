@@ -308,6 +308,14 @@ fn collect_groups(blocks: &[Block], groups: &mut Vec<Vec<Citation>>) -> Result<(
         for value in values {
             match value {
                 Inline::Cite(citations, children) => {
+                    if contains_nested_citation(children)
+                        || citations.iter().any(|citation| {
+                            contains_nested_citation(&citation.prefix)
+                                || contains_nested_citation(&citation.suffix)
+                        })
+                    {
+                        return Err("nested citations inside a citation are unsupported".into());
+                    }
                     if citations.len() > 1
                         && citations.iter().any(|citation| {
                             !citation.prefix.is_empty() || !citation.suffix.is_empty()
@@ -427,6 +435,24 @@ fn nocite_ids(document: &Document) -> Vec<String> {
         }
     }
     ids
+}
+
+fn contains_nested_citation(inlines: &[Inline]) -> bool {
+    inlines.iter().any(|inline| match inline {
+        Inline::Cite(_, _) => true,
+        Inline::Emph(children)
+        | Inline::Underline(children)
+        | Inline::Strong(children)
+        | Inline::Strikeout(children)
+        | Inline::Superscript(children)
+        | Inline::Subscript(children)
+        | Inline::SmallCaps(children)
+        | Inline::Quoted(_, children)
+        | Inline::Link(_, children, _)
+        | Inline::Image(_, children, _)
+        | Inline::Span(_, children) => contains_nested_citation(children),
+        _ => false,
+    })
 }
 
 fn nocite_id(value: &str) -> Option<String> {
