@@ -224,6 +224,40 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
 }
 
 #[test]
+fn explicit_cli_format_overrides_defaults_file_format() {
+    let home = temp_path("home");
+    let config = temp_path("format-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "to: plain\n").unwrap();
+
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+        ],
+        b"body text\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "<p>body text</p>\n"
+    );
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
     let home = temp_path("home");
     let config = temp_path("resource-defaults");
@@ -279,8 +313,10 @@ fn malformed_and_cyclic_defaults_fail_before_creating_output() {
     fs::write(&malformed, "to: [broken\n").unwrap();
     let cyclic = config.join("cycle.yaml");
     fs::write(&cyclic, "defaults: [cycle.yaml]\n").unwrap();
+    let unsupported = config.join("unsupported.yaml");
+    fs::write(&unsupported, "filters: [filter.lua]\n").unwrap();
 
-    for defaults in [&malformed, &cyclic] {
+    for defaults in [&malformed, &cyclic, &unsupported] {
         let result = run_with_stdin(
             &[
                 "--defaults",
@@ -297,6 +333,14 @@ fn malformed_and_cyclic_defaults_fail_before_creating_output() {
         );
         assert!(!result.status.success());
         assert!(!output_path.exists());
+        if defaults.as_path() == unsupported.as_path() {
+            assert!(
+                String::from_utf8_lossy(&result.stderr)
+                    .contains("unsupported defaults key \"filters\""),
+                "unsupported defaults key diagnostic was not specific: {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
     }
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(config).unwrap();
