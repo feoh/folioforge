@@ -1,0 +1,30 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running `target/debug/xtask compat matrix --pandoc /tmp/pandoc-3.14/bin/pandoc --archive /tmp/pandoc-3.14-linux-amd64.tar.gz --folioforge /tmp/worktrees/folioforge-integrate-opml/pi-worktree-07286bea-596e-4c89-883e-370f1e2b82f5-s0-0/target/debug/folioforge`
+xtask: Folioforge markdown-reader-release-checklist expected exit 0, got 2: folioforge: markdown: media bundles are not implemented
+
+folioforge 0.1.0
+
+Usage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]
+
+Options:
+  -f, --from FORMAT       Input format (overrides filename suffix)
+  -t, --to FORMAT         Output format (overrides output suffix)
+  -o, --output FILE       Output file; '-' means stdout
+  -s, --standalone        Produce standalone output where supported
+      --template FILE     Use a custom standalone template
+      --data-dir DIR      Search this Pandoc data directory
+      --citeproc          Resolve ordinary citations using an explicit CSL style
+      --csl FILE          Local CSL style XML (requires --citeproc)
+  -M, --metadata KEY[=V] Set a metadata value (repeatable)
+  -V, --variable KEY[=V] Set a template variable (repeatable)
+  -B, --include-before-body FILE
+  -A, --include-after-body FILE
+      --lang LANG         Set the template language
+      --wrap MODE         Text wrapping: auto, none, or preserve
+      --columns N         Text output width (default: 72)
+      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)
+      --shift-heading-level-by N  Shift heading levels by N after reading
+      --list-input-formats
+      --list-output-formats
+  -h, --help              Print help
+  -v, --version           Print version
