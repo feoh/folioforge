@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Pandoc api-version="1,23,1,2">
+  <meta>
+    <entry key="blocks">
+      <MetaBlocks>
+        <Plain>meta</Plain>
+      </MetaBlocks>
+    </entry>
+    <entry key="inlines">
+      <MetaInlines>meta</MetaInlines>
+    </entry>
+    <entry key="list">
+      <MetaList>
+        <MetaBool value="true" />
+      </MetaList>
+    </entry>
+    <entry key="map">
+      <MetaMap>
+        <entry key="s">
+          <MetaString>v</MetaString>
+        </entry>
+      </MetaMap>
+    </entry>
+  </meta>
+  <blocks>
+    <Plain>plain</Plain>
+    <Para><Emph>em</Emph><Underline>under</Underline><Strong>strong</Strong><Strikeout>strike</Strikeout><Superscript>sup</Superscript><Subscript>sub</Subscript><SmallCaps>small</SmallCaps><Quoted quote-type="DoubleQuote">quoted</Quoted><Cite><citations>
+      <Citation id="cite-key" mode="NormalCitation" note-num="1" hash="0">
+        <prefix>see</prefix>
+        <suffix><Str content="p. 1" /></suffix>
+      </Citation>
+    </citations>citation</Cite><Code id="code-id" class="language-rust" key="value">code</Code><Space /><SoftBreak /><LineBreak /><Math math-type="InlineMath">x</Math><RawInline format="html">&lt;i&gt;x&lt;/i&gt;</RawInline><Link href="https://example.org" title="title">link</Link><Image src="image.png" title="title">image</Image><Note>
+      <Para>note</Para>
+    </Note><Span id="span" class="class">span</Span></Para>
+    <LineBlock>
+      <line>line</line>
+    </LineBlock>
+    <CodeBlock>code block</CodeBlock>
+    <RawBlock format="html">&lt;hr&gt;</RawBlock>
+    <BlockQuote>
+      <Plain>quote</Plain>
+    </BlockQuote>
+    <OrderedList start="2" number-style="LowerRoman" number-delim="OneParen">
+      <item>
+        <Plain>item</Plain>
+      </item>
+    </OrderedList>
+    <BulletList>
+      <item>
+        <Plain>bullet</Plain>
+      </item>
+    </BulletList>
+    <DefinitionList>
+      <item>
+        <term>term</term>
+        <def>
+          <Plain>definition</Plain>
+        </def>
+      </item>
+    </DefinitionList>
+    <Header id="header" level="2">Header</Header>
+    <HorizontalRule />
+    <Table id="table">
+      <Caption />
+      <colspecs>
+        <ColSpec alignment="AlignCenter" col-width="0.5" />
+        <ColSpec alignment="AlignDefault" col-width="0" />
+        <ColSpec alignment="AlignRight" col-width="0.25" />
+      </colspecs>
+      <TableHead>
+        <Row>
+          <Cell col-span="2" alignment="AlignCenter">
+            <Plain>head</Plain>
+          </Cell>
+          <Cell alignment="AlignRight">
+            <Plain>second</Plain>
+          </Cell>
+        </Row>
+      </TableHead>
+      <TableBody row-head-columns="0">
+        <header />
+        <body>
+          <Row>
+            <Cell col-span="2" row-span="2" alignment="AlignCenter">
+              <Plain>cell</Plain>
+            </Cell>
+            <Cell alignment="AlignRight">
+              <Plain>second</Plain>
+            </Cell>
+          </Row>
+        </body>
+      </TableBody>
+      <TableFoot />
+    </Table>
+    <Figure id="fig">
+      <Caption />
+      <Plain>figure</Plain>
+    </Figure>
+    <Div id="div">
+      <Plain />
+    </Div>
+  </blocks>
+</Pandoc>
