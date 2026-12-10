@@ -15,6 +15,30 @@
   },
   "cases": [
     {
+      "id": "jats-reader-ordinary-field-note",
+      "reader": "jats",
+      "writer": "json",
+      "input": "tests/compat/jats/reader/ordinary.xml",
+      "json_document": "tests/compat/jats/reader/ordinary.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["jats-reader", "ordinary-article", "metadata", "sections", "lists", "references"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "bits-reader-ordinary-field-guide-book",
+      "reader": "bits",
+      "writer": "json",
+      "input": "tests/compat/jats/reader/bits-book.xml",
+      "json_document": "tests/compat/jats/reader/bits-book.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["bits-reader-alias", "ordinary-book", "book-metadata", "book-parts", "ordered-lists"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "markdown-writer-profile-probe",
       "reader": "json",
       "writer": "markdown",
