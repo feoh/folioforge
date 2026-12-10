@@ -19,6 +19,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "csv",
             "dokuwiki",
             "endnotexml",
+            "fb2",
             "gfm",
             "haddock",
             "html",

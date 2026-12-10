@@ -588,6 +588,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "fb2",
+                &[],
+                &["fb2"],
+                Some(Box::new(crate::fb2::Fb2Reader)),
+                None,
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
                 "opml",
                 &[],
                 &[],
