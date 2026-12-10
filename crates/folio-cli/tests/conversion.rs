@@ -107,6 +107,51 @@ fn cli_grants_the_input_directory_for_bounded_rst_expansion() {
 }
 
 #[test]
+fn shift_heading_level_by_runs_after_reading_and_matches_pandoc_structure() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let source = b"Intro\n\n## Details {#details}\n\n### More\n";
+    let output = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+            "--shift-heading-level-by=-1",
+        ],
+        source,
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["blocks"][1]["c"][0], 1);
+    assert_eq!(document["blocks"][1]["c"][1][0], "details");
+    assert_eq!(document["blocks"][2]["c"][0], 2);
+
+    let shifted_below_one = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+            "--shift-heading-level-by",
+            "-2",
+        ],
+        source,
+        &home,
+    );
+    assert!(shifted_below_one.status.success());
+    let document: Value = serde_json::from_slice(&shifted_below_one.stdout).unwrap();
+    assert_eq!(document["blocks"][1]["t"], "Para");
+    assert_eq!(document["blocks"][2]["c"][0], 1);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn format_extension_overrides_reach_the_reader() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

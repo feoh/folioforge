@@ -21,6 +21,7 @@ struct Cli {
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
     pdf_engine: Option<String>,
+    shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
@@ -33,7 +34,7 @@ struct Cli {
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -58,6 +59,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         wrap: None,
         columns: None,
         pdf_engine: None,
+        shift_heading_level_by: None,
         template: None,
         data_dir: None,
         metadata: Vec::new(),
@@ -130,6 +132,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             if cli.pdf_engine.replace(value).is_some() {
                 return Err("--pdf-engine may be specified only once".into());
             }
+        } else if !positional_only && raw == "--shift-heading-level-by" {
+            if cli
+                .shift_heading_level_by
+                .replace(parse_heading_shift(&arg_value(
+                    &args,
+                    &mut index,
+                    "--shift-heading-level-by",
+                )?)?)
+                .is_some()
+            {
+                return Err("--shift-heading-level-by may be specified only once".into());
+            }
         } else if !positional_only && raw == "--template" {
             if cli
                 .template
@@ -201,6 +215,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--pdf-engine may be specified only once".into());
             }
         } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--shift-heading-level-by="))
+        {
+            if cli
+                .shift_heading_level_by
+                .replace(parse_heading_shift(value)?)
+                .is_some()
+            {
+                return Err("--shift-heading-level-by may be specified only once".into());
+            }
+        } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
         {
             if cli.template.replace(PathBuf::from(value)).is_some() {
@@ -242,6 +268,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.wrap.is_some()
             || cli.columns.is_some()
             || cli.pdf_engine.is_some()
+            || cli.shift_heading_level_by.is_some()
             || cli.template.is_some()
             || cli.data_dir.is_some()
             || !cli.metadata.is_empty()
@@ -272,6 +299,12 @@ fn parse_columns(value: &str) -> Result<usize, String> {
         .ok()
         .filter(|columns| *columns > 0)
         .ok_or_else(|| "--columns must be a positive integer".to_owned())
+}
+
+fn parse_heading_shift(value: &str) -> Result<i64, String> {
+    value
+        .parse::<i64>()
+        .map_err(|_| "--shift-heading-level-by must be a signed 64-bit integer".to_owned())
 }
 
 fn parse_assignment<'a>(
@@ -618,7 +651,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     // settings, while keeping template context in its own pass-owned type.
     let reader_options = from.1.reader_options();
     let writer_options = to.1.writer_options();
-    let pass_options = to.1.pass_options();
+    let mut pass_options = to.1.pass_options();
+    pass_options.shift_heading_level_by = cli.shift_heading_level_by.unwrap_or_default();
     let reader_adapter_options = FormatOptions::from(reader_options);
     let mut writer_adapter_options = FormatOptions::from(writer_options);
     writer_adapter_options.template = pass_options.template;
@@ -638,11 +672,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             .map(|path| path.to_string_lossy().into_owned()),
     })
     .map_err(|error| error.to_string())?;
-    let document = registry
+    let mut document = registry
         .reader(&from.0)
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
+    if pass_options.shift_heading_level_by != 0 {
+        document = folio_formats::passes::shift_header_levels(
+            &document,
+            pass_options.shift_heading_level_by,
+        );
+    }
     let diagnostics = context.validate_document(&document);
     if !diagnostics.is_empty() {
         return Err(diagnostics

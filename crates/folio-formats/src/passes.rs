@@ -22,6 +22,120 @@ pub fn assign_header_ids(document: &Document, options: IdentifierOptions) -> Doc
     output
 }
 
+/// Shift header levels recursively without changing IDs or mutating the source.
+///
+/// Pandoc turns headings shifted below level 1 into paragraphs; positive levels
+/// above 6 are retained. Arithmetic saturates to avoid overflow on hostile
+/// `shift_by` values.
+pub fn shift_header_levels(document: &Document, shift_by: i64) -> Document {
+    let mut output = document.clone();
+    shift_blocks(&mut output.blocks, shift_by);
+    output
+}
+
+fn shift_blocks(blocks: &mut Vec<Block>, shift_by: i64) {
+    for block in blocks {
+        match block {
+            Block::Header(level, _, inlines) => {
+                let shifted = level.saturating_add(shift_by);
+                if shifted < 1 {
+                    let mut children = std::mem::take(inlines);
+                    shift_inlines(&mut children, shift_by);
+                    *block = Block::Para(children);
+                } else {
+                    *level = shifted;
+                    shift_inlines(inlines, shift_by);
+                }
+            }
+            Block::Plain(inlines) | Block::Para(inlines) => shift_inlines(inlines, shift_by),
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    shift_inlines(line, shift_by);
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                shift_blocks(children, shift_by);
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    shift_blocks(item, shift_by);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    shift_inlines(term, shift_by);
+                    for definition in definitions {
+                        shift_blocks(definition, shift_by);
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                shift_caption(caption, shift_by);
+                shift_blocks(content, shift_by);
+            }
+            Block::Table(table) => {
+                shift_caption(&mut table.caption, shift_by);
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        shift_blocks(&mut cell.blocks, shift_by);
+                    }
+                }
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+}
+
+fn shift_caption(caption: &mut Caption, shift_by: i64) {
+    if let Some(short) = &mut caption.short {
+        shift_inlines(short, shift_by);
+    }
+    shift_blocks(&mut caption.long, shift_by);
+}
+
+fn shift_inlines(inlines: &mut [Inline], shift_by: i64) {
+    for inline in inlines {
+        match inline {
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _) => shift_inlines(children, shift_by),
+            Inline::Cite(citations, children) => {
+                shift_inlines(children, shift_by);
+                for citation in citations {
+                    shift_inlines(&mut citation.prefix, shift_by);
+                    shift_inlines(&mut citation.suffix, shift_by);
+                }
+            }
+            Inline::Note(blocks) => shift_blocks(blocks, shift_by),
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
+}
+
 fn assign_blocks(blocks: &mut [Block], options: IdentifierOptions, used: &mut HashSet<String>) {
     for block in blocks {
         match block {
@@ -190,7 +304,7 @@ fn slug(label: &str, ascii_only: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{IdentifierOptions, assign_header_ids};
+    use super::{IdentifierOptions, assign_header_ids, shift_header_levels};
     use folio_core::model::{Attr, Block, Document, Inline};
 
     #[test]
@@ -286,6 +400,71 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(ids, ["topic-1", "topic", "topic-2"]);
+    }
+
+    #[test]
+    fn header_shifts_recurse_and_turn_levels_below_one_into_paragraphs() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(
+                    1,
+                    Attr {
+                        identifier: "too-low".into(),
+                        ..Attr::empty()
+                    },
+                    vec![Inline::Str("Now a paragraph".into())],
+                ),
+                Block::Div(
+                    Attr::empty(),
+                    vec![Block::Header(
+                        2,
+                        Attr {
+                            identifier: "nested".into(),
+                            ..Attr::empty()
+                        },
+                        vec![Inline::Str("Shifted".into())],
+                    )],
+                ),
+                Block::Para(vec![Inline::Note(vec![Block::Header(
+                    3,
+                    Attr::empty(),
+                    vec![Inline::Str("In a note".into())],
+                )])]),
+            ],
+            ..Document::empty()
+        };
+
+        let shifted = shift_header_levels(&document, -1);
+        assert!(matches!(
+            &shifted.blocks[0],
+            Block::Para(inlines) if inlines == &[Inline::Str("Now a paragraph".into())]
+        ));
+        assert!(matches!(
+            &shifted.blocks[1],
+            Block::Div(_, children) if matches!(&children[0], Block::Header(1, attr, _) if attr.identifier == "nested")
+        ));
+        assert!(matches!(
+            &shifted.blocks[2],
+            Block::Para(inlines) if matches!(&inlines[0], Inline::Note(blocks) if matches!(&blocks[0], Block::Header(2, _, _)))
+        ));
+        assert!(matches!(
+            &document.blocks[0],
+            Block::Header(1, attr, _) if attr.identifier == "too-low"
+        ));
+    }
+
+    #[test]
+    fn shifting_headers_above_level_six_is_not_clamped() {
+        let document = Document {
+            blocks: vec![Block::Header(
+                6,
+                Attr::empty(),
+                vec![Inline::Str("Deep".into())],
+            )],
+            ..Document::empty()
+        };
+        let shifted = shift_header_levels(&document, 2);
+        assert!(matches!(&shifted.blocks[0], Block::Header(8, _, _)));
     }
 
     #[test]

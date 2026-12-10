@@ -68,6 +68,8 @@ pub struct WriterOptions {
 pub struct PassOptions {
     /// Template context applied after reading and before writing.
     pub template: crate::template::TemplateOptions,
+    /// Shift document heading levels after reading and before writing.
+    pub shift_heading_level_by: i64,
 }
 
 /// Compatibility envelope used by the current adapter traits.
@@ -118,6 +120,7 @@ impl FormatOptions {
     pub fn pass_options(&self) -> PassOptions {
         PassOptions {
             template: self.template.clone(),
+            shift_heading_level_by: 0,
         }
     }
 }
