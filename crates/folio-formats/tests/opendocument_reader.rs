@@ -365,7 +365,9 @@ fn fodt_rejects_list_numbering_metadata_while_odt_emits_list_style() {
         .unwrap()
         .read_to_string(&mut content)
         .unwrap();
-    assert!(content.contains("<text:list text:style-name=\"Numbering1\">"));
+    assert!(content.contains(
+        "<text:list text:style-name=\"Pandoc_5f_Numbering_5f_1\" text:start-value=\"4\">"
+    ));
     assert!(content.contains("style:num-format=\"i\""));
     assert!(content.contains("text:start-value=\"4\""));
     assert!(content.contains("style:num-suffix=\")\""));

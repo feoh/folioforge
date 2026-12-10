@@ -65,6 +65,8 @@ struct Render<'a> {
     images: HashMap<&'a str, String>,
     styles: BTreeSet<String>,
     list_styles: BTreeMap<String, (String, String, String)>,
+    paragraph_style: &'static str,
+    note_number: usize,
 }
 impl Render<'_> {
     fn inline(&mut self, xs: &[Inline], out: &mut String) -> Result<(), FormatError> {
@@ -161,8 +163,12 @@ impl Render<'_> {
                     out.push_str(&format!("<draw:frame draw:description=\"{}\"><draw:image xlink:href=\"{}\"/></draw:frame>",esc(&description),esc(href)));
                 }
                 Inline::Note(blocks) => {
-                    out.push_str("<text:note text:note-class=\"footnote\"><text:note-citation/><text:note-body>");
+                    self.note_number += 1;
+                    out.push_str(&format!("<text:note text:id=\"ftn{}\" text:note-class=\"footnote\"><text:note-citation>{}</text:note-citation><text:note-body>", self.note_number - 1, self.note_number));
+                    let previous_style = self.paragraph_style;
+                    self.paragraph_style = "Footnote";
                     self.blocks(blocks, out)?;
+                    self.paragraph_style = previous_style;
                     out.push_str("</text:note-body></text:note>");
                 }
                 _ => return Err(error(format!("unsupported ODT inline construct: {x:?}"))),
@@ -185,7 +191,10 @@ impl Render<'_> {
         for b in blocks {
             match b {
                 Block::Para(xs) | Block::Plain(xs) => {
-                    out.push_str("<text:p>");
+                    out.push_str(&format!(
+                        "<text:p text:style-name=\"{}\">",
+                        self.paragraph_style
+                    ));
                     self.inline(xs, out)?;
                     out.push_str("</text:p>");
                 }
@@ -238,20 +247,17 @@ impl Render<'_> {
                         list_name.clone(),
                         (style.into(), prefix.into(), suffix.into()),
                     );
-                    out.push_str(&format!("<text:list text:style-name=\"{list_name}\">"));
-                    for (index, item) in items.iter().enumerate() {
-                        if index == 0 && attrs.start != 1 {
-                            out.push_str(&format!(
-                                "<text:list-item text:start-value=\"{}\">",
-                                attrs.start
-                            ));
-                        } else {
-                            out.push_str("<text:list-item>");
-                        }
+                    out.push_str(&format!("<text:list text:style-name=\"Pandoc_5f_Numbering_5f_1\" text:start-value=\"{}\">", attrs.start));
+                    for item in items {
+                        out.push_str("<text:list-item>");
+                        let previous_style = self.paragraph_style;
+                        self.paragraph_style = "List_20_Number_20_Tight";
                         self.blocks(item, out)?;
+                        self.paragraph_style = previous_style;
                         out.push_str("</text:list-item>");
                     }
                     out.push_str("</text:list>");
+                    self.paragraph_style = "First_20_paragraph";
                 }
                 Block::Table(t) => {
                     if t.caption.short.is_some()
@@ -279,7 +285,9 @@ impl Render<'_> {
                             "ODT writer cannot preserve table captions, attributes, row headings, alignment, or widths",
                         ));
                     }
-                    out.push_str("<table:table>");
+                    out.push_str("<table:table table:name=\"Table1\" table:style-name=\"Table1\">\n  <table:table-column table:style-name=\"Table1.A\" />\n  <table:table-column table:style-name=\"Table1.B\" />\n");
+                    let previous_style = self.paragraph_style;
+                    self.paragraph_style = "Table_20_Contents";
                     for row in t
                         .head
                         .rows
@@ -311,12 +319,20 @@ impl Render<'_> {
                             if cell.row_span < 1 || cell.column_span < 1 {
                                 return Err(error("table cell spans must be positive"));
                             }
-                            out.push_str(&format!("<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">",cell.column_span,cell.row_span));
+                            out.push_str(&format!("<table:table-cell table:style-name=\"TableRowCell\" office:value-type=\"string\" table:number-columns-spanned=\"{}\"", cell.column_span));
+                            if cell.row_span > 1 {
+                                out.push_str(&format!(
+                                    " table:number-rows-spanned=\"{}\"",
+                                    cell.row_span
+                                ));
+                            }
+                            out.push('>');
                             self.blocks(&cell.blocks, out)?;
                             out.push_str("</table:table-cell>");
                         }
                         out.push_str("</table:table-row>");
                     }
+                    self.paragraph_style = previous_style;
                     out.push_str("</table:table>");
                 }
                 Block::BlockQuote(xs) => {
@@ -354,6 +370,8 @@ impl Writer for OdtWriter {
             images: HashMap::new(),
             styles: BTreeSet::new(),
             list_styles: BTreeMap::new(),
+            paragraph_style: "Text_20_body",
+            note_number: 0,
         };
         let mut parts = BTreeMap::new();
         let mut manifest = String::new();
@@ -392,9 +410,31 @@ impl Writer for OdtWriter {
         }
         let mut body = String::new();
         render.blocks(&document.blocks, &mut body)?;
-        let list_style_xml=render.list_styles.iter().map(|(list,(format,prefix,suffix))|format!("\n    <text:list-style style:name=\"{}\"><text:list-level-style-number text:level=\"1\" style:num-format=\"{}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\"/></text:list-style>",esc(list),esc(format),esc(prefix),esc(suffix))).collect::<String>();
+        let (number_format, _, number_suffix) = render
+            .list_styles
+            .values()
+            .next()
+            .cloned()
+            .unwrap_or(("1".into(), String::new(), ")".into()));
+        let list_levels = (1..=10).map(|level| format!("\n      <text:list-level-style-number text:level=\"{level}\" text:style-name=\"Numbering_20_Symbols\" style:num-format=\"{}\" style:num-suffix=\"{}\"><style:list-level-properties text:space-before=\"{:.4}in\" text:min-label-width=\"0.1965in\" text:min-label-distance=\"0.1in\" /></text:list-level-style-number>", esc(&number_format), esc(&number_suffix), (level - 1) as f64 * 0.1972)).collect::<String>();
+        let list_style_xml = if render.list_styles.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n    <text:list-style style:name=\"Pandoc_5f_Numbering_5f_1\">{list_levels}\n    </text:list-style>"
+            )
+        };
+        let automatic_table_styles = if document
+            .blocks
+            .iter()
+            .any(|block| matches!(block, Block::Table(_)))
+        {
+            "\n    <style:style style:name=\"fr2\" style:family=\"graphic\" style:parent-style-name=\"Formula\"><style:graphic-properties style:vertical-pos=\"middle\" style:vertical-rel=\"text\" style:horizontal-pos=\"center\" style:horizontal-rel=\"paragraph-content\" style:wrap=\"none\" /></style:style>\n    <style:style style:name=\"fr1\" style:family=\"graphic\" style:parent-style-name=\"Formula\"><style:graphic-properties style:vertical-pos=\"middle\" style:vertical-rel=\"text\" /></style:style>\n    <style:style style:name=\"TableHeaderRowCell\" style:family=\"table-cell\">\n      <style:table-cell-properties fo:border=\"none\" />\n    </style:style>\n    <style:style style:name=\"TableRowCell\" style:family=\"table-cell\">\n      <style:table-cell-properties fo:border=\"none\" />\n    </style:style>\n    <style:style style:name=\"Table1\" style:family=\"table\">\n      <style:table-properties table:align=\"center\" />\n    </style:style>\n    <style:style style:name=\"Table1.A\" style:family=\"table-column\" />\n    <style:style style:name=\"Table1.B\" style:family=\"table-column\" />"
+        } else {
+            ""
+        };
         let content = format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-content xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:style=\"{STYLE}\" xmlns:draw=\"{DRAW}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"{XLINK}\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" office:version=\"1.3\">\n  <office:font-face-decls>\n    <style:font-face style:name=\"Courier New\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\" svg:font-family=\"&apos;Courier New&apos;\" />\n  </office:font-face-decls>\n  <office:automatic-styles>{list_style_xml}\n  </office:automatic-styles>\n  <office:body><office:text>{body}</office:text></office:body>\n</office:document-content>"
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-content xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:style=\"{STYLE}\" xmlns:draw=\"{DRAW}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"{XLINK}\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" office:version=\"1.3\">\n  <office:font-face-decls>\n    <style:font-face style:name=\"Courier New\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\" svg:font-family=\"&apos;Courier New&apos;\" />\n  </office:font-face-decls>\n  <office:automatic-styles>{automatic_table_styles}{list_style_xml}\n  </office:automatic-styles>\n  <office:body><office:text>{body}</office:text></office:body>\n</office:document-content>"
         );
         let custom_styles=render.styles.iter().map(|style|format!("<style:style style:name=\"{}\" style:family=\"text\"><style:text-properties/></style:style>",esc(style))).collect::<String>();
         let styles = format!(
@@ -412,6 +452,15 @@ impl Writer for OdtWriter {
                 .collect(),
             _ => String::new(),
         };
+        if !title.is_empty() {
+            body.insert_str(
+                0,
+                &format!(
+                    "<text:p text:style-name=\"Title\">{}</text:p>\n",
+                    esc(&title)
+                ),
+            );
+        }
         let meta = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-meta xmlns:office=\"{OFFICE}\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" office:version=\"1.3\"><office:meta><meta:generator>Folioforge</meta:generator><dc:title>{}</dc:title></office:meta></office:document-meta>",
             esc(&title)

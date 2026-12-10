@@ -184,7 +184,12 @@ fn odt_writer_serializes_styles_notes_spans_and_repeated_embedded_images() {
         .read_to_string(&mut content)
         .unwrap();
     assert!(content.contains("text:style-name=\"highlight\""));
+    assert!(content.contains("text:note text:id=\"ftn0\""));
+    assert!(content.contains("<text:note-citation>1</text:note-citation>"));
     assert!(content.contains("text:note-body"));
+    assert!(content.contains("style:name=\"TableRowCell\""));
+    assert!(content.contains("table:name=\"Table1\" table:style-name=\"Table1\""));
+    assert!(content.contains("text:style-name=\"Table_20_Contents\""));
     assert!(content.contains("table:number-columns-spanned=\"2\""));
     assert_eq!(
         content
