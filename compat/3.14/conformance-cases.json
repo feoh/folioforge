@@ -15,6 +15,30 @@
   },
   "cases": [
     {
+      "id": "fb2-writer-minimal-paragraph",
+      "reader": "json",
+      "writer": "fb2",
+      "input": "crates/folio-formats/tests/compat/fb2/writer/minimal.json",
+      "json_document": "crates/folio-formats/tests/compat/fb2/writer/minimal.json",
+      "compare_as": "xml",
+      "feature_ids": ["fb2-writer", "minimal-document", "paragraph"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "fb2-writer-raw-block-omission",
+      "reader": "json",
+      "writer": "fb2",
+      "input": "crates/folio-formats/tests/compat/fb2/writer/raw-block.json",
+      "json_document": "crates/folio-formats/tests/compat/fb2/writer/raw-block.json",
+      "compare_as": "xml",
+      "feature_ids": ["fb2-writer", "lossy-raw-block-omission"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "tei-writer-field-notes",
       "reader": "json",
       "writer": "tei",
