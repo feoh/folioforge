@@ -12,6 +12,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         [
             "biblatex",
             "bibtex",
+            "bits",
             "commonmark",
             "commonmark_x",
             "creole",
@@ -107,6 +108,12 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         ]
     );
     assert!(registry.reader("json").is_ok());
+    assert!(registry.reader("jats").is_ok());
+    assert!(registry.reader("bits").is_ok());
+    assert_eq!(
+        registry.canonical_name(Direction::Input, "bits"),
+        Some("jats")
+    );
     assert!(registry.writer("json").is_ok());
     assert_eq!(
         registry.output_kind("pdf").unwrap(),

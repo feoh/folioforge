@@ -236,6 +236,11 @@ fn metadata(front: &Node, meta: &mut BTreeMap<String, MetaValue>) {
             front
                 .child("title-group")
                 .and_then(|x| x.child("book-title"))
+        })
+        .or_else(|| {
+            front
+                .child("book-title-group")
+                .and_then(|x| x.child("book-title"))
         });
     if let Some(t) = title {
         meta.insert("title".into(), MetaValue::Inlines(inlines(t)));
@@ -624,6 +629,9 @@ mod tests {
             "<book><book-meta><book-title-group><book-title>Book</book-title></book-title-group></book-meta><book-body><book-part><book-part-meta><title-group><title>Part</title></title-group></book-part-meta><body><sec><title>Chapter</title><p>Words</p></sec></body></book-part></book-body></book>",
         );
         assert!(d.blocks.iter().any(|b| matches!(b, Block::Header(2, _, _))));
+        assert!(
+            matches!(&d.metadata["title"], MetaValue::Inlines(xs) if xs.iter().any(|inline| matches!(inline, Inline::Str(text) if text == "Book")))
+        );
         assert!(
             read("<article><front/><body/><back/></article>")
                 .blocks

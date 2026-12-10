@@ -408,7 +408,7 @@ impl FormatRegistry {
         registry
             .register(
                 "jats",
-                &[],
+                &["bits"],
                 &[],
                 Some(Box::new(crate::jats::JatsReader)),
                 None,

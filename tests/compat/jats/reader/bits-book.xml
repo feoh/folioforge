@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<book xml:lang="en">
+  <book-meta>
+    <book-title-group><book-title>Practical Notes for Estuary Monitoring</book-title></book-title-group>
+    <contrib-group><contrib contrib-type="author"><name><given-names>Leila</given-names><surname>Mensah</surname></name></contrib></contrib-group>
+    <book-abstract><p>Short procedures for collecting dependable observations at estuary stations.</p></book-abstract>
+  </book-meta>
+  <book-body>
+    <book-part>
+      <body>
+        <sec id="equipment"><title>Equipment</title>
+          <p>Pack the waterproof notebook, spare batteries, and a calibrated ruler.</p>
+          <list list-type="order"><list-item><p>Check the forecast.</p></list-item><list-item><p>Tell the duty coordinator your return time.</p></list-item></list>
+        </sec>
+      </body>
+    </book-part>
+    <book-part>
+      <body><sec><title>Safe measurements</title><p>Stand on the marked platform and keep the sensor cable clear of the walkway.</p></sec></body>
+    </book-part>
+  </book-body>
+</book>
