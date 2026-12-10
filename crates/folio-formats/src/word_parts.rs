@@ -196,6 +196,7 @@ pub struct NumberingInstance {
     pub id: String,
     pub abstract_id: String,
     pub restart_starts: BTreeMap<u8, i32>,
+    pub override_levels: BTreeMap<u8, NumberingLevel>,
 }
 /// Abstract and concrete numbering IDs are distinct Word part-local namespaces.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -239,34 +240,62 @@ pub fn read_numbering(xml: &[u8]) -> Result<WordNumbering, WordPartError> {
                                     id,
                                     abstract_id: String::new(),
                                     restart_starts: BTreeMap::new(),
+                                    override_levels: BTreeMap::new(),
                                 });
                         }
                     }
                     b"lvl" => {
-                        level = attribute(&reader, &e, b"ilvl")?.and_then(|v| v.parse::<u8>().ok());
-                        if let (Some(id), Some(lvl)) = (abstract_id.as_ref(), level) {
-                            out.abstract_numbers
-                                .get_mut(id)
-                                .unwrap()
-                                .levels
-                                .entry(lvl)
-                                .or_insert(NumberingLevel {
-                                    level: lvl,
-                                    format: None,
-                                    text: None,
-                                    start: None,
-                                });
+                        level = attribute(&reader, &e, b"ilvl")?
+                            .map(|v| v.parse::<u8>().map_err(xml_error))
+                            .transpose()?;
+                        if let Some(lvl) = level {
+                            let target = if let Some(id) =
+                                num_id.as_ref().filter(|_| override_level.is_some())
+                            {
+                                &mut out
+                                    .numbering
+                                    .get_mut(id)
+                                    .ok_or_else(|| {
+                                        WordPartError(format!("missing numbering instance {id}"))
+                                    })?
+                                    .override_levels
+                            } else if let Some(id) = abstract_id.as_ref() {
+                                &mut out
+                                    .abstract_numbers
+                                    .get_mut(id)
+                                    .ok_or_else(|| {
+                                        WordPartError(format!("missing abstract numbering {id}"))
+                                    })?
+                                    .levels
+                            } else {
+                                return Err(WordPartError(
+                                    "Word numbering level has no abstractNum or lvlOverride owner"
+                                        .into(),
+                                ));
+                            };
+                            target.entry(lvl).or_insert(NumberingLevel {
+                                level: lvl,
+                                format: None,
+                                text: None,
+                                start: None,
+                            });
                         }
                     }
                     b"lvlOverride" => {
-                        override_level =
-                            attribute(&reader, &e, b"ilvl")?.and_then(|v| v.parse::<u8>().ok());
+                        override_level = attribute(&reader, &e, b"ilvl")?
+                            .map(|v| v.parse::<u8>().map_err(xml_error))
+                            .transpose()?;
                     }
                     b"abstractNumId" if num_id.is_some() => {
                         if let (Some(id), Some(value)) =
                             (num_id.as_ref(), attribute(&reader, &e, b"val")?)
                         {
-                            out.numbering.get_mut(id).unwrap().abstract_id = value;
+                            out.numbering
+                                .get_mut(id)
+                                .ok_or_else(|| {
+                                    WordPartError(format!("missing numbering instance {id}"))
+                                })?
+                                .abstract_id = value;
                         }
                     }
                     b"startOverride" => {
@@ -278,46 +307,54 @@ pub fn read_numbering(xml: &[u8]) -> Result<WordNumbering, WordPartError> {
                             let start = value.parse().map_err(xml_error)?;
                             out.numbering
                                 .get_mut(id)
-                                .unwrap()
+                                .ok_or_else(|| {
+                                    WordPartError(format!("missing numbering instance {id}"))
+                                })?
                                 .restart_starts
                                 .insert(lvl, start);
                         }
                     }
-                    b"start" if level.is_some() && abstract_id.is_some() => {
-                        if let Some(value) = attribute(&reader, &e, b"val")? {
-                            let start = value.parse().map_err(xml_error)?;
-                            let l = level.unwrap();
-                            out.abstract_numbers
-                                .get_mut(abstract_id.as_ref().unwrap())
-                                .unwrap()
+                    b"start" | b"numFmt" | b"lvlText" if level.is_some() => {
+                        let lvl = level.ok_or_else(|| {
+                            WordPartError("Word numbering value has no level".into())
+                        })?;
+                        let target = if let Some(id) =
+                            num_id.as_ref().filter(|_| override_level.is_some())
+                        {
+                            &mut out
+                                .numbering
+                                .get_mut(id)
+                                .ok_or_else(|| {
+                                    WordPartError(format!("missing numbering instance {id}"))
+                                })?
+                                .override_levels
+                        } else if let Some(id) = abstract_id.as_ref() {
+                            &mut out
+                                .abstract_numbers
+                                .get_mut(id)
+                                .ok_or_else(|| {
+                                    WordPartError(format!("missing abstract numbering {id}"))
+                                })?
                                 .levels
-                                .get_mut(&l)
-                                .unwrap()
-                                .start = Some(start);
-                        }
-                    }
-                    b"numFmt" if level.is_some() => {
+                        } else {
+                            return Err(WordPartError(
+                                "Word numbering value has no level owner".into(),
+                            ));
+                        };
                         if let Some(value) = attribute(&reader, &e, b"val")? {
-                            let l = level.unwrap();
-                            out.abstract_numbers
-                                .get_mut(abstract_id.as_ref().unwrap())
-                                .unwrap()
-                                .levels
-                                .get_mut(&l)
-                                .unwrap()
-                                .format = Some(value);
-                        }
-                    }
-                    b"lvlText" if level.is_some() => {
-                        if let Some(value) = attribute(&reader, &e, b"val")? {
-                            let l = level.unwrap();
-                            out.abstract_numbers
-                                .get_mut(abstract_id.as_ref().unwrap())
-                                .unwrap()
-                                .levels
-                                .get_mut(&l)
-                                .unwrap()
-                                .text = Some(value);
+                            let entry = target.get_mut(&lvl).ok_or_else(|| {
+                                WordPartError(format!("missing Word numbering level {lvl}"))
+                            })?;
+                            match e.local_name().as_ref() {
+                                b"start" => entry.start = Some(value.parse().map_err(xml_error)?),
+                                b"numFmt" => entry.format = Some(value),
+                                b"lvlText" => entry.text = Some(value),
+                                _ => {
+                                    return Err(WordPartError(
+                                        "unsupported Word numbering value".into(),
+                                    ));
+                                }
+                            }
                         }
                     }
                     _ => {}
@@ -377,8 +414,27 @@ pub fn write_numbering(numbering: &WordNumbering) -> Vec<u8> {
             escape_xml(id),
             escape_xml(&instance.abstract_id)
         ));
+        for (level, values) in &instance.override_levels {
+            xml.push_str(&format!(r#"<w:lvlOverride w:ilvl="{level}">"#));
+            if let Some(start) = instance.restart_starts.get(level) {
+                xml.push_str(&format!(r#"<w:startOverride w:val="{start}"/>"#));
+            }
+            xml.push_str(&format!(r#"<w:lvl w:ilvl="{level}">"#));
+            if let Some(start) = values.start {
+                xml.push_str(&format!(r#"<w:start w:val="{start}"/>"#));
+            }
+            if let Some(format) = &values.format {
+                xml.push_str(&format!(r#"<w:numFmt w:val="{}"/>"#, escape_xml(format)));
+            }
+            if let Some(text) = &values.text {
+                xml.push_str(&format!(r#"<w:lvlText w:val="{}"/>"#, escape_xml(text)));
+            }
+            xml.push_str("</w:lvl></w:lvlOverride>");
+        }
         for (level, start) in &instance.restart_starts {
-            xml.push_str(&format!(r#"<w:lvlOverride w:ilvl="{level}"><w:startOverride w:val="{start}"/></w:lvlOverride>"#));
+            if !instance.override_levels.contains_key(level) {
+                xml.push_str(&format!(r#"<w:lvlOverride w:ilvl="{level}"><w:startOverride w:val="{start}"/></w:lvlOverride>"#));
+            }
         }
         xml.push_str("</w:num>");
     }
@@ -644,6 +700,42 @@ mod tests {
         assert_eq!(n.numbering["9"].restart_starts[&0], 4);
         assert_eq!(n.numbering["9"].abstract_id, "7");
     }
+    #[test]
+    fn full_level_override_is_part_scoped_and_round_trips_without_panicking() {
+        let xml = format!(
+            r#"<w:numbering xmlns:w="{W}"><w:num w:numId="9"><w:abstractNumId w:val="7"/><w:lvlOverride w:ilvl="2"><w:startOverride w:val="5"/><w:lvl w:ilvl="2"><w:start w:val="3"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%3."/></w:lvl></w:lvlOverride></w:num></w:numbering>"#
+        );
+        let numbering = read_numbering(xml.as_bytes()).unwrap();
+        assert_eq!(
+            numbering.numbering["9"].override_levels[&2],
+            NumberingLevel {
+                level: 2,
+                format: Some("upperRoman".into()),
+                text: Some("%3.".into()),
+                start: Some(3),
+            }
+        );
+        assert_eq!(numbering.numbering["9"].restart_starts[&2], 5);
+        assert_eq!(
+            read_numbering(&write_numbering(&numbering)).unwrap(),
+            numbering
+        );
+    }
+
+    #[test]
+    fn numbering_malformed_level_state_returns_errors() {
+        for xml in [
+            format!(
+                r#"<w:numbering xmlns:w="{W}"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:numbering>"#
+            ),
+            format!(
+                r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="a"><w:lvl w:ilvl="bad"/></w:abstractNum></w:numbering>"#
+            ),
+        ] {
+            assert!(read_numbering(xml.as_bytes()).is_err());
+        }
+    }
+
     #[test]
     fn part_serialization_round_trips_styles_and_numbering_resolution() {
         let styles = WordStyles {
