@@ -168,6 +168,13 @@ fn feature_owner(feature: &str, case: &Case, manifest: &Value) -> Result<String,
     }
 }
 
+fn feature_task(feature: &str) -> Option<&'static str> {
+    match feature {
+        "embedded-media" => Some("tk-wire-offline-resource-search-media-extraction-an-1f9a07"),
+        _ => None,
+    }
+}
+
 fn option_status(declared: &str) -> &'static str {
     let normalized = declared.to_ascii_lowercase();
     if normalized.contains("unsupported") || normalized.contains("not implemented") {
@@ -215,6 +222,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         native_names(&config.folioforge, home, &[], "--list-output-formats")?
             .into_iter()
             .collect();
+    let candidate_sha = sha256(&config.folioforge)?;
     let readers = manifest["readers"]
         .as_array()
         .ok_or_else(|| "manifest readers must be an array".to_owned())?;
@@ -365,6 +373,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
             record.insert("direction".into(), json!(direction));
             record.insert("name".into(), json!(name));
             record.insert("owner".into(), json!(owner));
+            record.insert("candidate_sha256".into(), json!(candidate_sha));
             record.insert("registered".into(), json!(registered));
             record.insert(
                 "status".into(),
@@ -432,6 +441,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
             };
             *status_counts.entry(status.to_owned()).or_default() += 1;
             routes.push(json!({
+                "candidate_sha256": candidate_sha,
                 "reader": reader,
                 "writer": writer,
                 "status": status,
@@ -446,7 +456,9 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         .map(|(feature, (case_ids, owners))| {
             json!({
                 "id": feature,
+                "candidate_sha256": candidate_sha,
                 "owners": owners,
+                "task_slugs": feature_task(&feature).into_iter().collect::<Vec<_>>(),
                 "case_ids": case_ids,
                 "status": "untested",
             })
@@ -459,6 +471,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         .map(|option| {
             let declared = option["status"].as_str().unwrap_or("unclassified");
             json!({
+                "candidate_sha256": candidate_sha,
                 "option": option["option"],
                 "default": option["default"],
                 "owner": option["owner"],
@@ -475,6 +488,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         .into_iter()
         .map(|feature| {
             json!({
+                "candidate_sha256": candidate_sha,
                 "feature": feature,
                 "status": "inapplicable",
                 "reason": "manifest classifies this as a non-conversion CLI feature",
@@ -490,11 +504,13 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                     .map_err(|_| format!("case {} fixture escapes the workspace", case.id))
             };
             Ok(json!({
+                "candidate_sha256": candidate_sha,
                 "case_id": case.id,
                 "reader": base_format(&case.reader, &reader_name_set),
                 "reader_spec": case.reader,
                 "writer": base_format(&case.writer, &writer_name_set),
-                "features": case.features,
+                "features": &case.features,
+                "task_slugs": case.features.iter().filter_map(|feature| feature_task(feature)).collect::<BTreeSet<_>>(),
                 "source_fixture": relative(&case.input)?,
                 "document_fixture": relative(&case.json_document)?,
                 "fixture_readme": case
@@ -514,7 +530,6 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
             }))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let candidate_sha = sha256(&config.folioforge)?;
     let archive_sha = sha256(&config.archive)?;
     let binary_sha = sha256(&config.pandoc)?;
     let expected_pairs = reference_readers.len() * reference_writers.len();
@@ -585,6 +600,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         "output_shapes": manifest["output_shapes"],
         "pdf_engine_routes": manifest["pdf_engine_routes"],
         "ast_constructor_evidence": {
+            "candidate_sha256": candidate_sha,
             "case_id": REQUIRED_CASE_IDS[0],
             "status": "untested",
             "check": "every_pandoc_12312_constructor_round_trips",
@@ -604,11 +620,22 @@ pub(super) fn run(config: &Config, home: &Path, cases: &[Case]) -> Result<(), St
 
 #[cfg(test)]
 mod tests {
-    use super::{REQUIRED_CASE_IDS, direction_owner, option_status, require_case_references};
+    use super::{
+        REQUIRED_CASE_IDS, direction_owner, feature_task, option_status, require_case_references,
+    };
     use crate::parse_cases;
     use serde_json::Value;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn embedded_media_gap_is_assigned_to_the_resource_cli_task() {
+        assert_eq!(
+            feature_task("embedded-media"),
+            Some("tk-wire-offline-resource-search-media-extraction-an-1f9a07")
+        );
+        assert_eq!(feature_task("unmapped-feature"), None);
+    }
 
     #[test]
     fn rejected_in_scope_flags_are_candidate_gaps_not_passes() {
