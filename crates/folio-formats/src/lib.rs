@@ -17,6 +17,7 @@ pub mod csl;
 pub mod delim;
 pub mod djot;
 pub mod dokuwiki;
+pub mod fb2;
 pub mod haddock;
 pub mod html;
 pub mod ipynb;
