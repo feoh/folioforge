@@ -152,6 +152,18 @@ impl ConversionContext {
     pub fn validation_limits(&self) -> ValidationLimits {
         self.validation_limits
     }
+    /// Maximum number of package entries allowed for a document conversion.
+    pub fn max_package_members(&self) -> usize {
+        self.quotas.max_nodes
+    }
+    /// Maximum aggregate bytes read from a package during a conversion.
+    pub fn max_package_bytes(&self) -> u64 {
+        self.quotas.max_total_bytes
+    }
+    /// Maximum nesting depth accepted in package XML.
+    pub fn max_xml_depth(&self) -> usize {
+        self.quotas.max_depth
+    }
 
     /// Reject an input that exceeds the per-resource byte quota.
     pub fn check_input_size(&self, size: usize) -> Result<(), Diagnostic> {

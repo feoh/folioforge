@@ -24,9 +24,12 @@ impl Reader for DocxReader {
         &self,
         source: &[u8],
         _options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        read(source)
+        context
+            .check_input_size(source.len())
+            .map_err(|error| FormatError::new("docx", error.message))?;
+        read(source, context)
     }
 }
 
@@ -40,8 +43,15 @@ fn unsupported(name: &[u8]) -> FormatError {
     )
 }
 
-fn read(source: &[u8]) -> Result<Document, FormatError> {
-    let mut package = OfficePackage::open(Cursor::new(source), PackageLimits::default())
+fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatError> {
+    let limits = PackageLimits {
+        max_members: context.max_package_members(),
+        max_member_bytes: context.max_input_bytes(),
+        max_total_bytes: context.max_package_bytes(),
+        max_xml_depth: context.max_xml_depth(),
+        ..PackageLimits::default()
+    };
+    let mut package = OfficePackage::open(Cursor::new(source), limits)
         .map_err(|error| FormatError::new("docx", error.to_string()))?;
     let main = package
         .office_document()
@@ -72,20 +82,42 @@ fn read(source: &[u8]) -> Result<Document, FormatError> {
     let mut text_depth = 0usize;
     let mut document_root = false;
     let mut saw_document_root = false;
+    let mut saw_body = false;
     loop {
         buffer.clear();
         match reader.read_resolved_event_into(&mut buffer) {
-            Ok((
-                ResolveResult::Bound(namespace),
-                Event::Start(element) | Event::Empty(element),
-            )) if namespace.as_ref() == WORD_NS => {
+            Ok((ResolveResult::Bound(namespace), Event::Empty(element)))
+                if namespace.as_ref() == WORD_NS =>
+            {
+                match element.local_name().as_ref() {
+                    b"body" => saw_body = true,
+                    b"p" => blocks.push(Block::Para(Vec::new())),
+                    b"pPr" | b"rPr" | b"r" | b"sectPr" => {}
+                    b"tab" | b"br" if paragraph.is_some() => paragraph
+                        .as_mut()
+                        .expect("paragraph exists")
+                        .push(Inline::Space),
+                    b"tbl" | b"drawing" | b"pict" | b"object" | b"hyperlink"
+                    | b"footnoteReference" | b"endnoteReference" | b"commentRangeStart"
+                    | b"commentRangeEnd" | b"ins" | b"del" | b"numPr" | b"sdt" => {
+                        return Err(unsupported(element.local_name().as_ref()));
+                    }
+                    name if paragraph.is_some() => return Err(unsupported(name)),
+                    _ => {}
+                }
+            }
+            Ok((ResolveResult::Bound(namespace), Event::Start(element)))
+                if namespace.as_ref() == WORD_NS =>
+            {
                 let name = element.local_name();
                 match name.as_ref() {
                     b"document" => {
                         document_root = true;
                         saw_document_root = true;
                     }
-                    b"body" | b"pPr" | b"rPr" | b"sectPr" => {}
+                    b"body" => saw_body = true,
+                    b"pPr" | b"rPr" => return Err(unsupported(name.as_ref())),
+                    b"sectPr" => {}
                     b"p" => {
                         if paragraph.is_some() {
                             return Err(FormatError::new("docx", "nested Word paragraph"));
@@ -150,7 +182,7 @@ fn read(source: &[u8]) -> Result<Document, FormatError> {
             Err(error) => return Err(FormatError::new("docx", error.to_string())),
         }
     }
-    if !saw_document_root || document_root {
+    if !saw_document_root || document_root || !saw_body {
         return Err(FormatError::new(
             "docx",
             "main Word document has no document body",
