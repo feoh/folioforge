@@ -302,6 +302,348 @@ fn resource_path_grants_offline_media_lookup_to_the_writer() {
 }
 
 #[test]
+fn extract_media_stages_files_and_rewrites_image_paths_and_self_contained_embeds() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = PathBuf::from("unicode-media");
+    let extracted_dir = input_dir.join(&extracted);
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    let image = input_dir.join("tiny.png");
+    let output = input_dir.join("result.html");
+    let bytes = b"media bytes";
+    let unicode_path = input_dir.join("café.png");
+    let unicode_bytes = b"unicode media bytes";
+    fs::write(
+        &input,
+        "![small](tiny.png) ![again](tiny.png)\n![unicode](café.png) ![unicode again](café.png)\n",
+    )
+    .unwrap();
+    fs::write(&image, bytes).unwrap();
+    fs::write(&unicode_path, unicode_bytes).unwrap();
+
+    let result = isolated_command(&home)
+        .current_dir(&input_dir)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rendered = fs::read_to_string(&output).unwrap();
+    assert!(rendered.contains("unicode-media/tiny.png"), "{rendered}");
+    assert_eq!(rendered.matches("unicode-media/tiny.png").count(), 2);
+    assert_eq!(rendered.matches("unicode-media/café.png").count(), 2);
+    assert_eq!(fs::read(extracted_dir.join("tiny.png")).unwrap(), bytes);
+    assert_eq!(
+        fs::read(extracted_dir.join("café.png")).unwrap(),
+        unicode_bytes
+    );
+
+    let embedded = isolated_command(&home)
+        .args(["--self-contained", "-f", "markdown", "-t", "html"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        embedded.status.success(),
+        "{}",
+        String::from_utf8_lossy(&embedded.stderr)
+    );
+    let rendered = String::from_utf8_lossy(&embedded.stdout);
+    assert!(
+        rendered.contains("<html"),
+        "--self-contained did not enable standalone output: {rendered}"
+    );
+    assert!(String::from_utf8_lossy(&embedded.stderr).contains("Deprecated: --self-contained"));
+    assert!(rendered.contains("data:image/png;base64,"), "{rendered}");
+    assert!(
+        rendered.matches("data:image/png;base64,").count() >= 2,
+        "{rendered}"
+    );
+    assert!(!rendered.contains("tiny.png"), "{rendered}");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn missing_media_matches_pandoc_warning_and_fallback_behavior() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("missing.md");
+    fs::write(&input, "![missing](does-not-exist.png)\n").unwrap();
+
+    let extraction = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        extraction.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extraction.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&extraction.stderr)
+            .contains("Could not fetch resource does-not-exist.png")
+    );
+    let extracted_html = String::from_utf8_lossy(&extraction.stdout);
+    assert!(extracted_html.contains("<figure>"), "{extracted_html}");
+    assert!(
+        extracted_html.contains("image placeholder"),
+        "{extracted_html}"
+    );
+    assert!(
+        extracted_html.contains("data-original-image-src=\"does-not-exist.png\""),
+        "{extracted_html}"
+    );
+    assert!(!extracted.exists());
+
+    let embedding = isolated_command(&home)
+        .args(["--embed-resources", "-f", "markdown", "-t", "html"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        embedding.status.success(),
+        "{}",
+        String::from_utf8_lossy(&embedding.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&embedding.stderr)
+            .contains("Could not fetch resource does-not-exist.png")
+    );
+    assert!(String::from_utf8_lossy(&embedding.stdout).contains("<img src=\"does-not-exist.png\""));
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn existing_extraction_destination_is_preserved_on_failure() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("existing-media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&extracted).unwrap();
+    let input = input_dir.join("source.md");
+    let output = input_dir.join("result.html");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+    let sentinel = extracted.join("sentinel.txt");
+    fs::write(&sentinel, b"keep this directory intact").unwrap();
+    fs::write(&output, b"preserve existing output").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert_eq!(fs::read(&sentinel).unwrap(), b"keep this directory intact");
+    assert_eq!(fs::read(&output).unwrap(), b"preserve existing output");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(extracted).unwrap();
+}
+
+#[test]
+fn stdout_stays_empty_when_extraction_destination_already_exists() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("existing-media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&extracted).unwrap();
+    let input = input_dir.join("source.md");
+    let sentinel = extracted.join("sentinel.txt");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+    fs::write(&sentinel, b"keep this directory intact").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+            "-",
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert_eq!(fs::read(&sentinel).unwrap(), b"keep this directory intact");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(extracted).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn dangling_extraction_symlink_is_not_treated_as_an_absent_destination() {
+    use std::os::unix::fs::symlink;
+
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("dangling-media-link");
+    let output = temp_path("output.html");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+    symlink(temp_path("missing-media-target"), &extracted).unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(
+        fs::symlink_metadata(&extracted)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(!output.exists());
+
+    fs::remove_file(extracted).unwrap();
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn extraction_rolls_back_media_when_atomic_output_installation_fails() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("media");
+    let missing_output_dir = temp_path("missing-output-dir");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(missing_output_dir.join("result.html"))
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(!extracted.exists(), "extracted media was not rolled back");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn extraction_rejects_distinct_assets_with_the_same_logical_name() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let resources = temp_path("resources");
+    let extracted = temp_path("media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&resources).unwrap();
+    let input = input_dir.join("source.md");
+    let first = input_dir.join("same.png");
+    let second = resources.join("same.png");
+    fs::write(&first, b"first asset").unwrap();
+    fs::write(&second, b"second asset").unwrap();
+    fs::write(
+        &input,
+        format!(
+            "![first]({}) ![second]({})\n",
+            first.display(),
+            second.display()
+        ),
+    )
+    .unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--resource-path",
+            resources.to_str().unwrap(),
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("media extraction name collision"));
+    assert!(!extracted.exists());
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(resources).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
@@ -309,9 +651,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--reference-doc=reference.docx",
         "--track-changes=accept",
         "--tab-stop=8",
-        "--extract-media=/tmp",
-        "--embed-resources",
-        "--self-contained",
         "--citeproc",
         "--bibliography=refs.bib",
         "--csl=style.csl",

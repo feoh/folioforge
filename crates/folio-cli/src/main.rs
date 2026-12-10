@@ -1,5 +1,8 @@
 mod defaults;
 
+use base64::Engine;
+use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
+use folio_core::resource::ResolvedResource;
 use folio_formats::registry::{
     BufferedOutput, Direction, FormatOptions, FormatRegistry, OutputKind,
 };
@@ -32,12 +35,15 @@ struct Cli {
     language: Option<String>,
     defaults: Vec<PathBuf>,
     resource_paths: Vec<PathBuf>,
+    extract_media: Option<PathBuf>,
+    embed_resources: bool,
+    self_contained: bool,
     list: Option<Direction>,
 }
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n      --extract-media DIR Extract referenced media and rewrite paths\n      --embed-resources    Embed referenced media as data URIs\n      --self-contained     Alias for --embed-resources\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -71,6 +77,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         language: None,
         defaults: Vec::new(),
         resource_paths: Vec::new(),
+        extract_media: None,
+        embed_resources: false,
+        self_contained: false,
         list: None,
     };
     let mut index = 0;
@@ -152,6 +161,32 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 .and_then(|arg| arg.strip_prefix("--resource-path="))
         {
             cli.resource_paths.extend(parse_resource_paths(value)?);
+        } else if !positional_only && raw == "--extract-media" {
+            if cli
+                .extract_media
+                .replace(PathBuf::from(arg_value(
+                    &args,
+                    &mut index,
+                    "--extract-media",
+                )?))
+                .is_some()
+            {
+                return Err("--extract-media may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--extract-media="))
+        {
+            if cli.extract_media.replace(PathBuf::from(value)).is_some() {
+                return Err("--extract-media may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--embed-resources" {
+            cli.embed_resources = true;
+        } else if !positional_only && raw == "--self-contained" {
+            cli.embed_resources = true;
+            cli.standalone = true;
+            cli.self_contained = true;
         } else if !positional_only && raw == "--template" {
             if cli
                 .template
@@ -270,7 +305,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || !cli.variables.is_empty()
             || !cli.include_before_body.is_empty()
             || !cli.include_after_body.is_empty()
-            || cli.language.is_some())
+            || cli.language.is_some()
+            || !cli.resource_paths.is_empty()
+            || cli.extract_media.is_some()
+            || cli.embed_resources
+            || cli.self_contained)
     {
         return Err("--list-* cannot be combined with a conversion".into());
     }
@@ -713,6 +752,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut writer_adapter_options = FormatOptions::from(writer_options);
     writer_adapter_options.template = pass_options.template;
 
+    if cli.embed_resources && cli.extract_media.is_some() {
+        return Err(
+            "--extract-media cannot be combined with --embed-resources/--self-contained".into(),
+        );
+    }
     let input_bytes = read_input(cli.input.as_deref())?;
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
@@ -730,11 +774,49 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             .map(|path| path.to_string_lossy().into_owned()),
     })
     .map_err(|error| error.to_string())?;
+    if cli.self_contained {
+        eprintln!(
+            "folioforge: warning: Deprecated: --self-contained. Use --embed-resources --standalone instead."
+        );
+    }
     let document = registry
         .reader(&from.0)
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
+    let mut document = document;
+    let mut extracted_media = Vec::new();
+    if cli.embed_resources {
+        rewrite_media(
+            &mut document,
+            &mut context,
+            MediaMode::Embed,
+            &mut extracted_media,
+        )?;
+    } else if let Some(directory) = cli.extract_media.as_deref() {
+        rewrite_media(
+            &mut document,
+            &mut context,
+            MediaMode::Extract(directory),
+            &mut extracted_media,
+        )?;
+        for (name, _, asset) in &extracted_media {
+            let logical_path = directory.join(name).to_string_lossy().replace('\\', "/");
+            let digest = asset.digest;
+            let mut stored_asset = asset.clone();
+            stored_asset.logical_paths.push(logical_path.clone());
+            document
+                .media
+                .insert(stored_asset)
+                .map_err(|e| e.to_string())?;
+            document
+                .media_references
+                .push(folio_core::model::MediaReference {
+                    logical_path,
+                    digest,
+                });
+        }
+    }
     let diagnostics = context.validate_document(&document);
     if !diagnostics.is_empty() {
         return Err(diagnostics
@@ -760,7 +842,6 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if !output.named.is_empty() {
         return Err("this CLI build does not yet install named artifact bundles".into());
     }
-
     if cli
         .output
         .as_deref()
@@ -773,14 +854,309 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             io::stdout().is_terminal(),
         )
         .map_err(|error| format!("{error}: {}", to.0))?;
-        io::stdout()
-            .lock()
-            .write_all(&output.main)
-            .map_err(|error| format!("failed writing stdout: {error}"))?;
+        let mut stdout = io::stdout().lock();
+        write_stdout_with_media(
+            &mut stdout,
+            &output.main,
+            cli.extract_media.as_deref(),
+            &extracted_media,
+        )?;
     } else if let Some(path) = cli.output.as_deref() {
-        write_file_atomically(path, &output.main)?;
+        if !extracted_media.is_empty()
+            && let Some(directory) = cli.extract_media.as_deref()
+        {
+            install_media_directory(directory, &extracted_media)?;
+            if let Err(error) = write_file_atomically(path, &output.main) {
+                let _ = fs::remove_dir_all(directory);
+                return Err(error);
+            }
+        } else {
+            write_file_atomically(path, &output.main)?;
+        }
     }
     Ok(())
+}
+
+enum MediaMode<'a> {
+    Embed,
+    Extract(&'a Path),
+}
+
+fn rewrite_media(
+    document: &mut folio_core::model::Document,
+    context: &mut ConversionContext,
+    mode: MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    let mut blocks = std::mem::take(&mut document.blocks);
+    rewrite_blocks(&mut blocks, context, &mode, extracted)?;
+    document.blocks = blocks;
+    for value in document.metadata.values_mut() {
+        rewrite_metadata(value, context, &mode, extracted)?;
+    }
+    Ok(())
+}
+
+fn rewrite_metadata(
+    value: &mut MetaValue,
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    match value {
+        MetaValue::Map(values) => {
+            for value in values.values_mut() {
+                rewrite_metadata(value, context, mode, extracted)?;
+            }
+        }
+        MetaValue::List(values) => {
+            for value in values {
+                rewrite_metadata(value, context, mode, extracted)?;
+            }
+        }
+        MetaValue::Inlines(inlines) => rewrite_inlines(inlines, context, mode, extracted)?,
+        MetaValue::Blocks(blocks) => rewrite_blocks(blocks, context, mode, extracted)?,
+        MetaValue::Bool(_) | MetaValue::String(_) => {}
+    }
+    Ok(())
+}
+
+fn rewrite_blocks(
+    blocks: &mut [Block],
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                rewrite_inlines(inlines, context, mode, extracted)?
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    rewrite_inlines(line, context, mode, extracted)?;
+                }
+            }
+            Block::BlockQuote(inner) | Block::Div(_, inner) => {
+                rewrite_blocks(inner, context, mode, extracted)?
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    rewrite_blocks(item, context, mode, extracted)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, defs) in items {
+                    rewrite_inlines(term, context, mode, extracted)?;
+                    for def in defs {
+                        rewrite_blocks(def, context, mode, extracted)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                rewrite_caption(&mut table.caption, context, mode, extracted)?;
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        rewrite_blocks(&mut cell.blocks, context, mode, extracted)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, inner) => {
+                rewrite_caption(caption, context, mode, extracted)?;
+                rewrite_blocks(inner, context, mode, extracted)?;
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+    Ok(())
+}
+
+fn rewrite_caption(
+    caption: &mut folio_core::model::Caption,
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    if let Some(short) = &mut caption.short {
+        rewrite_inlines(short, context, mode, extracted)?;
+    }
+    rewrite_blocks(&mut caption.long, context, mode, extracted)
+}
+
+fn rewrite_inlines(
+    inlines: &mut [Inline],
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    for inline in inlines {
+        match inline {
+            Inline::Image(_, children, target) => {
+                rewrite_inlines(children, context, mode, extracted)?;
+                let asset = match context.resolve(&target.url) {
+                    Ok(ResolvedResource::Embedded { asset, .. }) => asset,
+                    Ok(ResolvedResource::Remote(_)) => continue,
+                    Err(error) if error.code == DiagnosticCode::ResourceNotFound => {
+                        let message = match mode {
+                            MediaMode::Embed => format!("Could not fetch resource {}", target.url),
+                            MediaMode::Extract(_) => format!(
+                                "Could not fetch resource {}: replacing image with description",
+                                target.url
+                            ),
+                        };
+                        context.warn(DiagnosticCode::ResourceNotFound, message, error.cause);
+                        if matches!(mode, MediaMode::Extract(_)) {
+                            *inline = Inline::Span(
+                                Attr {
+                                    identifier: String::new(),
+                                    classes: vec!["image".into(), "placeholder".into()],
+                                    key_values: vec![
+                                        ("data-original-image-src".into(), target.url.clone()),
+                                        ("data-original-image-title".into(), target.title.clone()),
+                                    ],
+                                },
+                                children.clone(),
+                            );
+                        }
+                        continue;
+                    }
+                    Err(error) => return Err(error.to_string()),
+                };
+                let name = asset
+                    .logical_paths
+                    .first()
+                    .cloned()
+                    .ok_or("resolved media has no logical path")?;
+                match mode {
+                    MediaMode::Embed => {
+                        let mime = asset
+                            .media_type
+                            .as_deref()
+                            .unwrap_or("application/octet-stream");
+                        target.url = format!(
+                            "data:{mime};base64,{}",
+                            base64::engine::general_purpose::STANDARD.encode(&asset.bytes)
+                        );
+                    }
+                    MediaMode::Extract(directory) => {
+                        if let Some((_, _, existing)) =
+                            extracted.iter().find(|(path, _, _)| path == &name)
+                        {
+                            if existing.digest != asset.digest {
+                                return Err(format!(
+                                    "media extraction name collision for {name:?}: distinct assets resolve to the same path"
+                                ));
+                            }
+                        } else {
+                            extracted.push((name.clone(), asset.bytes.to_vec(), asset.clone()));
+                        }
+                        target.url = directory.join(&name).to_string_lossy().replace('\\', "/");
+                    }
+                }
+            }
+            Inline::Emph(v)
+            | Inline::Underline(v)
+            | Inline::Strong(v)
+            | Inline::Strikeout(v)
+            | Inline::Superscript(v)
+            | Inline::Subscript(v)
+            | Inline::SmallCaps(v)
+            | Inline::Quoted(_, v)
+            | Inline::Link(_, v, _) => rewrite_inlines(v, context, mode, extracted)?,
+            Inline::Cite(citations, children) => {
+                rewrite_inlines(children, context, mode, extracted)?;
+                for c in citations {
+                    rewrite_inlines(&mut c.prefix, context, mode, extracted)?;
+                    rewrite_inlines(&mut c.suffix, context, mode, extracted)?;
+                }
+            }
+            Inline::Note(blocks) => rewrite_blocks(blocks, context, mode, extracted)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn write_stdout_with_media<W: Write>(
+    writer: &mut W,
+    bytes: &[u8],
+    directory: Option<&Path>,
+    assets: &[(String, Vec<u8>, folio_core::model::MediaAsset)],
+) -> Result<(), String> {
+    let installed_directory = if assets.is_empty() {
+        None
+    } else if let Some(directory) = directory {
+        install_media_directory(directory, assets)?;
+        Some(directory)
+    } else {
+        None
+    };
+
+    if let Err(error) = writer.write_all(bytes) {
+        if let Some(directory) = installed_directory {
+            let _ = fs::remove_dir_all(directory);
+        }
+        return Err(format!("failed writing stdout: {error}"));
+    }
+    Ok(())
+}
+
+fn install_media_directory(
+    directory: &Path,
+    assets: &[(String, Vec<u8>, folio_core::model::MediaAsset)],
+) -> Result<(), String> {
+    match fs::symlink_metadata(directory) {
+        Ok(_) => {
+            return Err(format!(
+                "media extraction directory already exists: {}",
+                directory.display()
+            ));
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect media extraction directory {}: {error}",
+                directory.display()
+            ));
+        }
+    }
+    let parent = directory
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("cannot create media extraction parent: {e}"))?;
+    let staging = parent.join(format!(
+        ".folioforge-media-{}-{}",
+        std::process::id(),
+        TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir(&staging).map_err(|e| format!("cannot stage extracted media: {e}"))?;
+    let result = (|| {
+        for (name, bytes, _) in assets {
+            let path = staging.join(name);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("cannot create media directory: {e}"))?;
+            }
+            fs::write(path, bytes).map_err(|e| format!("cannot stage media {name}: {e}"))?;
+        }
+        fs::rename(&staging, directory).map_err(|e| format!("cannot install extracted media: {e}"))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
 }
 
 fn main() {
@@ -793,10 +1169,48 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        OutputKind, parse_args, parse_metadata, parse_resource_paths, validate_stdout_kind,
+        OutputKind, TEMP_SEQUENCE, parse_args, parse_metadata, parse_resource_paths,
+        validate_stdout_kind, write_stdout_with_media,
     };
+    use folio_core::model::{ContentDigest, MediaAsset};
     use std::ffi::OsString;
+    use std::io::{self, Write};
     use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed output"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn failed_stdout_write_removes_newly_installed_media() {
+        let directory = std::env::temp_dir().join(format!(
+            "folioforge-cli-stdout-media-{}-{}",
+            std::process::id(),
+            TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let asset = MediaAsset {
+            logical_paths: vec!["image.png".into()],
+            digest: ContentDigest([0; 32]),
+            media_type: Some("image/png".into()),
+            bytes: Arc::from(&b"image bytes"[..]),
+        };
+        let assets = [("image.png".into(), b"image bytes".to_vec(), asset)];
+        let result =
+            write_stdout_with_media(&mut FailingWriter, b"html", Some(&directory), &assets);
+
+        assert!(result.unwrap_err().contains("failed writing stdout"));
+        assert!(!directory.exists());
+    }
 
     #[test]
     fn binary_output_is_rejected_on_a_terminal() {
