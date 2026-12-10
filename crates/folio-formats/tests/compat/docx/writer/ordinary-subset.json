@@ -1,0 +1,10 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t":"Header","c":[1,["",[],[]],[{"t":"Str","c":"Field guide"}]]},
+    {"t":"Para","c":[{"t":"Str","c":"A "},{"t":"Strong","c":[{"t":"Str","c":"clear"}]},{"t":"Space"},{"t":"Emph","c":[{"t":"Str","c":"note"}]},{"t":"Str","c":" for readers."}]},
+    {"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"Check the label"}]}],[{"t":"Plain","c":[{"t":"Str","c":"Record the date"}]}]]},
+    {"t":"OrderedList","c":[[1,{"t":"Decimal"},{"t":"Period"}],[[{"t":"Plain","c":[{"t":"Str","c":"Review the entry"}]}],[{"t":"Plain","c":[{"t":"Str","c":"File the result"}]}]]]}
+  ]
+}
