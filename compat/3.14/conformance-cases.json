@@ -414,7 +414,7 @@
     {
       "id": "markdown-reader-release-checklist",
       "reader": "markdown",
-      "writer": "markdown",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
       "compare_as": "json",
