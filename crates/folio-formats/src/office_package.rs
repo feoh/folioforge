@@ -170,7 +170,10 @@ fn parse_content_types(
                     let a = a.map_err(|e| PackageError::Xml(e.to_string()))?;
                     let key = a.key.local_name();
                     let value = a
-                        .decode_and_unescape_value(reader.decoder())
+                        .decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
                         .map_err(|e| PackageError::Xml(e.to_string()))?
                         .into_owned();
                     match key.as_ref() {
@@ -392,7 +395,10 @@ fn parse_relationships(
                     let a = a.map_err(|e| PackageError::Xml(e.to_string()))?;
                     let key = a.key.local_name();
                     let v = a
-                        .decode_and_unescape_value(reader.decoder())
+                        .decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
                         .map_err(|e| PackageError::Xml(e.to_string()))?
                         .into_owned();
                     match key.as_ref() {
@@ -516,7 +522,10 @@ pub fn style_inheritance_with_max_depth(
                         if attribute.key.local_name().as_ref() == b"styleId" {
                             current = Some(
                                 attribute
-                                    .decode_and_unescape_value(reader.decoder())
+                                    .decoded_and_normalized_value(
+                                        quick_xml::XmlVersion::Implicit1_0,
+                                        reader.decoder(),
+                                    )
                                     .map_err(|error| PackageError::Xml(error.to_string()))?
                                     .into_owned(),
                             );
@@ -532,7 +541,10 @@ pub fn style_inheritance_with_max_depth(
                             if attribute.key.local_name().as_ref() == b"val" {
                                 parent = Some(
                                     attribute
-                                        .decode_and_unescape_value(reader.decoder())
+                                        .decoded_and_normalized_value(
+                                            quick_xml::XmlVersion::Implicit1_0,
+                                            reader.decoder(),
+                                        )
                                         .map_err(|error| PackageError::Xml(error.to_string()))?
                                         .into_owned(),
                                 );

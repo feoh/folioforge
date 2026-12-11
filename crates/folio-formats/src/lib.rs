@@ -65,6 +65,7 @@ pub mod twiki;
 pub mod typst;
 pub mod vimdoc;
 pub mod vimwiki;
+pub mod word_parts;
 pub mod writer;
 pub mod xmlast;
 pub mod xwiki;
