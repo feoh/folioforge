@@ -1,10 +1,12 @@
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
-    Row, Table, TableBody, TableFoot, TableHead,
+    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, ContentDigest,
+    Document, Inline, MediaAsset, MediaReference, Row, Table, TableBody, TableFoot, TableHead,
 };
 use folio_formats::md::writer::MarkdownWriter;
 use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, Writer};
 use folio_formats::{ConversionContext, ResourceOptions};
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
 
 fn context() -> ConversionContext {
     ConversionContext::new(ResourceOptions {
@@ -54,6 +56,48 @@ fn simple_figures_render_image_content_and_caption_as_markdown_blocks() {
         output.main,
         b"![Alt text](images/example.png)\n\nA caption\n"
     );
+}
+
+#[test]
+fn preserved_embedded_image_target_is_not_blocked_by_media_side_table() {
+    let logical_path = "embedded/diagram.png";
+    let bytes: Arc<[u8]> = Arc::from(b"hello".as_slice());
+    let digest = ContentDigest(Sha256::digest(&bytes).into());
+    let mut document = Document::empty();
+    document
+        .media
+        .insert(MediaAsset {
+            logical_paths: vec![logical_path.into()],
+            digest,
+            media_type: Some("image/png".into()),
+            bytes,
+        })
+        .unwrap();
+    document.media_references.push(MediaReference {
+        logical_path: logical_path.into(),
+        digest,
+    });
+    document.blocks.push(Block::Para(vec![Inline::Image(
+        Attr::empty(),
+        vec![Inline::Str("diagram".into())],
+        folio_core::model::Target {
+            url: "data:image/png;base64,aGVsbG8=".into(),
+            title: String::new(),
+        },
+    )]));
+
+    let mut output = BufferedOutput::default();
+    MarkdownWriter::new("markdown")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(),
+            &mut output,
+        )
+        .unwrap();
+
+    assert_eq!(output.main, b"![diagram](data:image/png;base64,aGVsbG8=)\n");
 }
 
 #[test]

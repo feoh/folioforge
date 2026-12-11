@@ -550,7 +550,7 @@
     {
       "id": "markdown-reader-release-checklist",
       "reader": "markdown",
-      "writer": "markdown",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
       "compare_as": "json",
@@ -634,7 +634,7 @@
     {
       "id": "markdown-strict-reader-release-checklist",
       "reader": "markdown_strict",
-      "writer": "markdown_strict",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_strict.json",
       "compare_as": "json",
@@ -646,7 +646,7 @@
     {
       "id": "markdown-mmd-reader-release-checklist",
       "reader": "markdown_mmd",
-      "writer": "markdown_mmd",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_mmd.json",
       "compare_as": "json",
@@ -658,7 +658,7 @@
     {
       "id": "markdown-phpextra-reader-release-checklist",
       "reader": "markdown_phpextra",
-      "writer": "markdown_phpextra",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_phpextra.json",
       "compare_as": "json",
@@ -670,7 +670,7 @@
     {
       "id": "markdown-github-reader-release-checklist",
       "reader": "markdown_github",
-      "writer": "markdown_github",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_github.json",
       "compare_as": "json",
@@ -682,7 +682,7 @@
     {
       "id": "markdown-reader-malformed-yaml",
       "reader": "markdown",
-      "writer": "markdown",
+      "writer": "json",
       "input": "crates/folio-formats/tests/compat/md/reader/malformed-yaml.md",
       "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown.json",
       "compare_as": "json",
@@ -8238,6 +8238,54 @@
       "json_document": "crates/folio-formats/tests/compat/opml/reader/body-root.expected.json",
       "compare_as": "json",
       "feature_ids": ["opml-reader", "body-root-with-outline"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "fodt-reader-rich-shared-content",
+      "reader": "fodt",
+      "writer": "json",
+      "input": "compat/3.14/odf-readers/rich.fodt",
+      "json_document": "compat/3.14/odf-readers/rich.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["heading", "paragraph", "lists", "table-spans", "notes", "images", "shared-content"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "odt-reader-rich-shared-content",
+      "reader": "odt",
+      "writer": "json",
+      "input": "compat/3.14/odf-readers/rich.odt",
+      "json_document": "compat/3.14/odf-readers/rich.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["heading", "paragraph", "lists", "table-spans", "notes", "images", "manifest", "shared-content"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "fodt-reader-baseline",
+      "reader": "fodt",
+      "writer": "json",
+      "input": "compat/3.14/odf-readers/comprehensive.fodt",
+      "json_document": "compat/3.14/odf-readers/comprehensive.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["fodt-reader", "office-text-subtree"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
+      "id": "odt-reader-baseline",
+      "reader": "odt",
+      "writer": "json",
+      "input": "compat/3.14/odf-readers/comprehensive.odt",
+      "json_document": "compat/3.14/odf-readers/comprehensive.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["odt-reader", "office-text-subtree", "manifest"],
       "expected_exit": 0,
       "expected_errors": [],
       "expected_warnings": []

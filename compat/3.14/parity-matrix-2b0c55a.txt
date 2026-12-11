@@ -1,0 +1,13 @@
+# Pandoc 3.14 compatibility matrix checkpoint
+
+Candidate source SHA: `2b0c55a16e46fb67c1ee2c15fcb35d04c24be3ba`
+Candidate executable SHA-256: `6d5d3e7f3ca37e4de47b9960452545e7ed4282dc85078da9be0fa13fc76c8290`
+Pinned reference: Pandoc `3.14`, executable SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`.
+
+Candidate live inventory: 38 readers × 53 writers = 2,014 directed format pairs. This matrix run is over registered conformance cases, not every pair.
+
+Command: `cargo run -p xtask -- compat matrix --pandoc /tmp/pandoc-3.14/bin/pandoc --archive /tmp/pandoc-3.14-linux-amd64.tar.gz --folioforge /home/feoh/.cache/folioforge-target-parity-media-wave2/debug/folioforge`
+
+Result: incomplete (exit 2): 86 conformance cases passed; the 87th attempted case, `context-writer-independent-probe` (`json→context`), failed on byte-exact text output at byte 57 (reference 726 bytes, Folioforge 736 bytes). The runner stopped there; remaining registered cases were not run. This is not full matrix parity evidence.
+
+The Markdown checklist cases are reader probes and now declare `writer: "json"`, matching the JSON AST comparison contract. Their pinned `markdown→json` pair checks passed, including the embedded data-URI image case. The Markdown writer now preserves image targets while accepting the document media side table; this does not claim complete Markdown writer parity. See the commit's focused test and the independent writer profiles.
