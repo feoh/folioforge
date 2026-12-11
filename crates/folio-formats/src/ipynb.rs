@@ -4,6 +4,10 @@
 //! counts, cell IDs, or notebook metadata. As in Pandoc 3.14, this writer emits
 //! the document as one Markdown cell and does not execute code.
 
+mod json;
+mod reader;
+pub use reader::IpynbReader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, MathType, QuoteType};
 use folio_core::resource::ConversionContext;

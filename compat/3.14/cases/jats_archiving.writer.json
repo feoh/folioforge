@@ -1,0 +1,149 @@
+[
+  {
+    "id": "jats-writer-empty-input",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "empty-document"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-minimal-paragraph",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/minimal.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "minimal-document", "paragraph"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-xml-text-and-attribute-escaping",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/xml-escaping.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/xml-escaping.json",
+    "writer_options": ["--wrap=none"],
+    "compare_as": "xml",
+    "feature_ids": ["jats-writer", "xml-text-escaping", "xml-attribute-escaping"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-bits-book-document-to-jats",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "tests/compat/jats/reader/bits-book.expected.json",
+    "json_document": "tests/compat/jats/reader/bits-book.expected.json",
+    "writer_options": ["--wrap=none"],
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "bits-book-document"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-table-width-alignment-and-span-fallback",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/tei/writer/table-caption-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/tei/writer/table-caption-spans.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "table-caption", "table-width", "alignment", "span-fallback"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-raw-construct-omission",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/lossy-raw-constructs.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/lossy-raw-constructs.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "raw-inline-omission", "raw-block-omission"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-raw-inline-after-str-trailing-space",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/lossy-raw-trailing-str-space.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/lossy-raw-trailing-str-space.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "raw-inline-omission", "str-trailing-space"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-simple-table-and-inline-formula",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/table-formula.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/table-formula.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "table-head-body", "inline-formula-mathml"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-contributor-name-and-affiliation-projection",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/contributor-maps.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/contributor-maps.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "xml",
+    "feature_ids": ["jats-writer", "given-family-name", "string-name", "affiliation-fallback", "reference-metadata-omission"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-bibliography-div-projection",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/references-div.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/references-div.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "xml",
+    "feature_ids": ["jats-writer", "bibliography-div", "reference-list"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-ordinary-article-bibliography",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "tests/compat/jats/reader/ordinary.expected.json",
+    "json_document": "tests/compat/jats/reader/ordinary.expected.json",
+    "writer_options": ["--standalone", "--wrap=none"],
+    "compare_as": "xml",
+    "feature_ids": ["jats-writer", "contributors", "abstract", "sections", "bibliography-fallback"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-lossy-author-map-fallback",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/lossy-author-map.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/lossy-author-map.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "xml",
+    "feature_ids": ["jats-writer", "lossy-author-map", "affiliation-fallback"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-archiving-standalone-probe",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "xml",
+    "feature_ids": ["jats-writer", "archiving-doctype", "standalone-article"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-archiving-profile-probe",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "authors", "abstract", "mixed-inline", "figure-xref"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  }
+]

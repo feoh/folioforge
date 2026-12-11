@@ -22,4 +22,4 @@ Every `*.wiki` file in this directory was hand-authored for Folioforge and is re
 
 Trailing spaces in `empty-list-item.wiki` and `preformatted.wiki`, and the seven-`=` header in `heading-ids.wiki`, are deliberate. The directory's `.gitattributes` keeps `git diff --check` from flagging them.
 
-All fixtures except the last two are registered in `compat/3.14/conformance-cases.json` and run by `cargo run -p xtask -- compat reader vimwiki`. The runner's reader route always passes `--from=vimwiki`, so the two extension-variant snapshots are compared in `crates/folio-formats/tests/vimwiki_reader.rs` through the registry with the same ordered extension overrides.
+All fixtures except the last two are registered in `compat/3.14/cases/` and run by `cargo run -p xtask -- compat reader vimwiki`. The runner's reader route always passes `--from=vimwiki`, so the two extension-variant snapshots are compared in `crates/folio-formats/tests/vimwiki_reader.rs` through the registry with the same ordered extension overrides.

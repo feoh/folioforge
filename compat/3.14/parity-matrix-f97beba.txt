@@ -1,0 +1,13 @@
+# Pandoc 3.14 compatibility matrix checkpoint
+
+Candidate source SHA: `f97bebaaa284ad0eb8497b99773916e00bf33239`
+Candidate executable SHA-256: `8f019c2c2c1895874e5b5ca13283a9d59cd609307e957956c2ffecf5d5757dd4`
+Pinned reference: Pandoc `3.14`, executable SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`.
+
+Candidate live inventory: 38 readers × 53 writers = 2,014 directed format pairs. This run covers registered conformance cases, not every pair.
+
+Command: `cargo run -p xtask -- compat matrix --pandoc /tmp/pandoc-3.14/bin/pandoc --archive /tmp/pandoc-3.14-linux-amd64.tar.gz --folioforge /home/feoh/.cache/folioforge-target-parity-media-wave2/debug/folioforge`
+
+Result: incomplete (exit 2): 492 cases passed; the next case, `rst-reader-targets` (`rst→json`), failed at `/blocks/1/c/71/c/2/0`: reference `"#installing-the-tool"`, Folioforge `"#anchor"`. The runner stopped there; later registered cases were not run. This is not full matrix parity evidence.
+
+The Markdown reader routing and Context heading discrepancy are resolved in this candidate: Markdown reader probes declare `writer: "json"`; the Context writer default/unnumbered behavior matches pinned Pandoc. Separate checkpoints preserve earlier candidate SHA results. No claim of full Pandoc parity is made.

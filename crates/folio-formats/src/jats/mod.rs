@@ -1,4 +1,5 @@
-//! JATS article and BITS book readers.
+//! JATS article and BITS book adapters.
+mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
@@ -8,6 +9,7 @@ use folio_core::model::{
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use quick_xml::events::Event;
 use std::collections::BTreeMap;
+pub use writer::{JatsProfile, JatsWriter};
 
 const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
 
@@ -256,7 +258,10 @@ fn parse(source: &[u8], max_nodes: usize, max_depth: usize) -> Result<Node, Form
                     let a = a.map_err(|e| FormatError::new("jats", e.to_string()))?;
                     let k = local(&String::from_utf8_lossy(a.key.as_ref()));
                     let v = a
-                        .decode_and_unescape_value(reader.decoder())
+                        .decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
                         .map_err(|e| FormatError::new("jats", e.to_string()))?
                         .into_owned();
                     n.attrs.push((k, v));
@@ -274,9 +279,12 @@ fn parse(source: &[u8], max_nodes: usize, max_depth: usize) -> Result<Node, Form
                     let a = a.map_err(|e| FormatError::new("jats", e.to_string()))?;
                     n.attrs.push((
                         local(&String::from_utf8_lossy(a.key.as_ref())),
-                        a.decode_and_unescape_value(reader.decoder())
-                            .map_err(|e| FormatError::new("jats", e.to_string()))?
-                            .into_owned(),
+                        a.decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
+                        .map_err(|e| FormatError::new("jats", e.to_string()))?
+                        .into_owned(),
                     ));
                 }
                 push_node(n, &mut stack, &mut root);
@@ -366,7 +374,7 @@ fn check_node(
     }
     Ok(())
 }
-fn push_node(n: Node, stack: &mut Vec<Node>, root: &mut Option<Node>) {
+fn push_node(n: Node, stack: &mut [Node], root: &mut Option<Node>) {
     if let Some(p) = stack.last_mut() {
         p.children.push(n)
     } else if root.is_none() {

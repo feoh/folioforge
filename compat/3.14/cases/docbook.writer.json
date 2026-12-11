@@ -1,0 +1,15 @@
+[
+  {
+    "id": "docbook-writer-reference-probe",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "xml",
+    "feature_ids": ["docbook-writer", "docbook5-default", "nested-sections", "linkend", "xlink", "media", "cals-table", "programlisting"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

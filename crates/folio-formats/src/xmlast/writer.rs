@@ -9,7 +9,7 @@ struct N {
     text: Option<String>,
 }
 impl N {
-    fn n(t: &str, k: Vec<N>) -> Self {
+    fn node(t: &str, k: Vec<N>) -> Self {
         Self {
             tag: t.into(),
             attrs: vec![],
@@ -224,14 +224,14 @@ fn is(xs: &[Inline]) -> Vec<N> {
                     N::t("", s)
                 }
             }
-            Inline::Emph(v) => N::n("Emph", is(v)),
-            Inline::Underline(v) => N::n("Underline", is(v)),
-            Inline::Strong(v) => N::n("Strong", is(v)),
-            Inline::Strikeout(v) => N::n("Strikeout", is(v)),
-            Inline::Superscript(v) => N::n("Superscript", is(v)),
-            Inline::Subscript(v) => N::n("Subscript", is(v)),
-            Inline::SmallCaps(v) => N::n("SmallCaps", is(v)),
-            Inline::Quoted(q, v) => N::n("Quoted", is(v)).a(
+            Inline::Emph(v) => N::node("Emph", is(v)),
+            Inline::Underline(v) => N::node("Underline", is(v)),
+            Inline::Strong(v) => N::node("Strong", is(v)),
+            Inline::Strikeout(v) => N::node("Strikeout", is(v)),
+            Inline::Superscript(v) => N::node("Superscript", is(v)),
+            Inline::Subscript(v) => N::node("Subscript", is(v)),
+            Inline::SmallCaps(v) => N::node("SmallCaps", is(v)),
+            Inline::Quoted(q, v) => N::node("Quoted", is(v)).a(
                 "quote-type",
                 if *q == QuoteType::SingleQuote {
                     "SingleQuote"
@@ -252,33 +252,33 @@ fn is(xs: &[Inline]) -> Vec<N> {
             ),
             Inline::RawInline(f, s) => N::t("RawInline", s).a("format", f),
             Inline::Link(a, v, t) => {
-                let mut n = at(N::n("Link", is(v)), a).a("href", &t.url);
+                let mut n = at(N::node("Link", is(v)), a).a("href", &t.url);
                 if !t.title.is_empty() {
                     n = n.a("title", &t.title)
                 }
                 n
             }
             Inline::Image(a, v, t) => {
-                let mut n = at(N::n("Image", is(v)), a).a("src", &t.url);
+                let mut n = at(N::node("Image", is(v)), a).a("src", &t.url);
                 if !t.title.is_empty() {
                     n = n.a("title", &t.title)
                 }
                 n
             }
-            Inline::Note(b) => N::n("Note", bs(b)),
-            Inline::Span(a, v) => at(N::n("Span", is(v)), a),
-            Inline::Cite(cs, v) => N::n(
+            Inline::Note(b) => N::node("Note", bs(b)),
+            Inline::Span(a, v) => at(N::node("Span", is(v)), a),
+            Inline::Cite(cs, v) => N::node(
                 "Cite",
                 vec![
-                    N::n(
+                    N::node(
                         "citations",
                         cs.iter()
                             .map(|c| {
-                                N::n(
+                                N::node(
                                     "Citation",
                                     vec![
-                                        N::n("prefix", is(&c.prefix)),
-                                        N::n("suffix", is(&c.suffix)),
+                                        N::node("prefix", is(&c.prefix)),
+                                        N::node("suffix", is(&c.suffix)),
                                     ],
                                 )
                                 .a("id", &c.id)
@@ -295,7 +295,7 @@ fn is(xs: &[Inline]) -> Vec<N> {
                             })
                             .collect(),
                     ),
-                    N::n("", is(v)),
+                    N::node("", is(v)),
                 ],
             ),
         };
@@ -325,45 +325,45 @@ fn dlim(s: ListNumberDelimiter) -> &'static str {
 fn bs(xs: &[Block]) -> Vec<N> {
     xs.iter()
         .map(|b| match b {
-            Block::Plain(x) => N::n("Plain", is(x)),
-            Block::Para(x) => N::n("Para", is(x)),
-            Block::LineBlock(ls) => N::n(
+            Block::Plain(x) => N::node("Plain", is(x)),
+            Block::Para(x) => N::node("Para", is(x)),
+            Block::LineBlock(ls) => N::node(
                 "LineBlock",
-                ls.iter().map(|l| N::n("line", is(l))).collect(),
+                ls.iter().map(|l| N::node("line", is(l))).collect(),
             ),
             Block::CodeBlock(a, s) => at(N::t("CodeBlock", s), a),
             Block::RawBlock(f, s) => N::t("RawBlock", s).a("format", f),
-            Block::BlockQuote(b) => N::n("BlockQuote", bs(b)),
-            Block::OrderedList(a, it) => N::n(
+            Block::BlockQuote(b) => N::node("BlockQuote", bs(b)),
+            Block::OrderedList(a, it) => N::node(
                 "OrderedList",
-                it.iter().map(|i| N::n("item", bs(i))).collect(),
+                it.iter().map(|i| N::node("item", bs(i))).collect(),
             )
             .a("start", a.start.to_string())
             .a("number-style", sty(a.style))
             .a("number-delim", dlim(a.delimiter)),
-            Block::BulletList(it) => N::n(
+            Block::BulletList(it) => N::node(
                 "BulletList",
-                it.iter().map(|i| N::n("item", bs(i))).collect(),
+                it.iter().map(|i| N::node("item", bs(i))).collect(),
             ),
-            Block::DefinitionList(ds) => N::n(
+            Block::DefinitionList(ds) => N::node(
                 "DefinitionList",
                 ds.iter()
                     .map(|(term, defs)| {
-                        N::n(
+                        N::node(
                             "item",
-                            std::iter::once(N::n("term", is(term)))
-                                .chain(defs.iter().map(|d| N::n("def", bs(d))))
+                            std::iter::once(N::node("term", is(term)))
+                                .chain(defs.iter().map(|d| N::node("def", bs(d))))
                                 .collect(),
                         )
                     })
                     .collect(),
             ),
-            Block::Header(l, a, x) => at(N::n("Header", is(x)), a).a("level", l.to_string()),
+            Block::Header(l, a, x) => at(N::node("Header", is(x)), a).a("level", l.to_string()),
             Block::HorizontalRule => N::t("HorizontalRule", ""),
-            Block::Div(a, b) => at(N::n("Div", bs(b)), a),
+            Block::Div(a, b) => at(N::node("Div", bs(b)), a),
             Block::Table(table) => table_node(table),
             Block::Figure(attr, caption, blocks) => {
-                at(N::n("Figure", caption_nodes(caption, bs(blocks))), attr)
+                at(N::node("Figure", caption_nodes(caption, bs(blocks))), attr)
             }
         })
         .collect()
@@ -377,9 +377,9 @@ fn alignment(alignment: Alignment) -> &'static str {
     }
 }
 fn caption_nodes(caption: &Caption, mut blocks: Vec<N>) -> Vec<N> {
-    let mut caption_node = N::n("Caption", Vec::new());
+    let mut caption_node = N::node("Caption", Vec::new());
     if let Some(short) = &caption.short {
-        caption_node.kids.push(N::n("ShortCaption", is(short)));
+        caption_node.kids.push(N::node("ShortCaption", is(short)));
     }
     caption_node.kids.extend(bs(&caption.long));
     let mut children = vec![caption_node];
@@ -388,12 +388,12 @@ fn caption_nodes(caption: &Caption, mut blocks: Vec<N>) -> Vec<N> {
 }
 fn row_node(row: &Row) -> N {
     at(
-        N::n(
+        N::node(
             "Row",
             row.cells
                 .iter()
                 .map(|cell| {
-                    let mut node = N::n("Cell", bs(&cell.blocks));
+                    let mut node = N::node("Cell", bs(&cell.blocks));
                     if cell.row_span != 1 {
                         node = node.a("row-span", cell.row_span.to_string());
                     }
@@ -408,17 +408,17 @@ fn row_node(row: &Row) -> N {
     )
 }
 fn rows_node(tag: &str, attr: &Attr, rows: &[Row]) -> N {
-    at(N::n(tag, rows.iter().map(row_node).collect()), attr)
+    at(N::node(tag, rows.iter().map(row_node).collect()), attr)
 }
 fn table_node(table: &Table) -> N {
     let mut children = caption_nodes(&table.caption, Vec::new());
-    children.push(N::n(
+    children.push(N::node(
         "colspecs",
         table
             .columns
             .iter()
             .map(|column| {
-                N::n("ColSpec", Vec::new())
+                N::node("ColSpec", Vec::new())
                     .a("alignment", alignment(column.alignment))
                     .a("col-width", column.width.unwrap_or(0.0).to_string())
             })
@@ -427,14 +427,14 @@ fn table_node(table: &Table) -> N {
     children.push(rows_node("TableHead", &table.head.attr, &table.head.rows));
     for body in &table.bodies {
         children.push(at(
-            N::n(
+            N::node(
                 "TableBody",
                 vec![
-                    N::n(
+                    N::node(
                         "header",
                         body.intermediate_head.iter().map(row_node).collect(),
                     ),
-                    N::n("body", body.body_rows.iter().map(row_node).collect()),
+                    N::node("body", body.body_rows.iter().map(row_node).collect()),
                 ],
             )
             .a("row-head-columns", body.row_head_columns.to_string()),
@@ -442,21 +442,21 @@ fn table_node(table: &Table) -> N {
         ));
     }
     children.push(rows_node("TableFoot", &table.foot.attr, &table.foot.rows));
-    at(N::n("Table", children), &table.attr)
+    at(N::node("Table", children), &table.attr)
 }
 fn meta(v: &MetaValue) -> N {
     match v {
-        MetaValue::Map(m) => N::n(
+        MetaValue::Map(m) => N::node(
             "MetaMap",
             m.iter()
-                .map(|(k, v)| N::n("entry", vec![meta(v)]).a("key", k))
+                .map(|(k, v)| N::node("entry", vec![meta(v)]).a("key", k))
                 .collect(),
         ),
-        MetaValue::List(v) => N::n("MetaList", v.iter().map(meta).collect()),
+        MetaValue::List(v) => N::node("MetaList", v.iter().map(meta).collect()),
         MetaValue::Bool(v) => N::t("MetaBool", "").a("value", if *v { "true" } else { "false" }),
         MetaValue::String(v) => N::t("MetaString", v),
-        MetaValue::Inlines(v) => N::n("MetaInlines", is(v)),
-        MetaValue::Blocks(v) => N::n("MetaBlocks", bs(v)),
+        MetaValue::Inlines(v) => N::node("MetaInlines", is(v)),
+        MetaValue::Blocks(v) => N::node("MetaBlocks", bs(v)),
     }
 }
 pub struct XmlAstWriter;
@@ -475,11 +475,11 @@ impl Writer for XmlAstWriter {
             let metadata = d
                 .metadata
                 .iter()
-                .map(|(key, value)| N::n("entry", vec![meta(value)]).a("key", key))
+                .map(|(key, value)| N::node("entry", vec![meta(value)]).a("key", key))
                 .collect();
-            let root = N::n(
+            let root = N::node(
                 "Pandoc",
-                vec![N::n("meta", metadata), N::n("blocks", block_nodes)],
+                vec![N::node("meta", metadata), N::node("blocks", block_nodes)],
             )
             .a(
                 "api-version",

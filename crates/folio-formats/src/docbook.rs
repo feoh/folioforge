@@ -1,4 +1,6 @@
-//! DocBook 4/5 XML reader into the shared document model.
+//! DocBook XML reader and writer adapters.
+
+pub mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, MediaAsset,

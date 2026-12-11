@@ -1,0 +1,26 @@
+[
+  {
+    "id": "odt-reader-rich-shared-content",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/rich.odt",
+    "json_document": "compat/3.14/odf-readers/rich.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["heading", "paragraph", "lists", "table-spans", "notes", "images", "manifest", "shared-content"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-baseline",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/comprehensive.odt",
+    "json_document": "compat/3.14/odf-readers/comprehensive.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "office-text-subtree", "manifest"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

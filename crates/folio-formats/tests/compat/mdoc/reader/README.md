@@ -8,7 +8,7 @@ Each `NAME.expected.json` is the exact stdout of the checksum-pinned Pandoc 3.14
 pandoc -f mdoc -t json NAME.mdoc > NAME.expected.json
 ```
 
-`east-asian.extension-on.expected.json` was captured with `-f mdoc+east_asian_line_breaks`. The differential runner (`compat reader mdoc`, `compat reader mdoc+east_asian_line_breaks`, `compat reader mdoc-east_asian_line_breaks`) re-runs the reference for the cases in `compat/3.14/conformance-cases.json`. `tests/mdoc_reader.rs` compares every snapshot offline.
+`east-asian.extension-on.expected.json` was captured with `-f mdoc+east_asian_line_breaks`. The differential runner (`compat reader mdoc`, `compat reader mdoc+east_asian_line_breaks`, `compat reader mdoc-east_asian_line_breaks`) re-runs the reference for the cases in `compat/3.14/cases/`. `tests/mdoc_reader.rs` compares every snapshot offline.
 
 | Fixture | What it probes | Reference outcome |
 | --- | --- | --- |

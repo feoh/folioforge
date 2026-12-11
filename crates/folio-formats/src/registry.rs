@@ -62,6 +62,12 @@ pub struct WriterOptions {
     pub columns: usize,
     /// Engine-specific output behavior for adapters that support it.
     pub pdf_engine: Option<String>,
+    /// Syntax-highlighting policy shared by code-rendering writers.
+    pub syntax_highlighting: SyntaxHighlighting,
+    /// Include a table of contents where supported by the writer.
+    pub table_of_contents: bool,
+    /// Maximum heading level included in a writer-generated table of contents.
+    pub toc_depth: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +78,19 @@ pub struct PassOptions {
     pub shift_heading_level_by: i64,
 }
 
+/// Shared syntax-highlighting mode requested for code blocks.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum SyntaxHighlighting {
+    /// Use the native token highlighter and the target's native code renderer.
+    #[default]
+    Default,
+    /// Emit code without syntax highlighting or line-number decoration.
+    None,
+    /// Request a format's idiomatic highlighter where one is implemented.
+    Idiomatic,
+    /// Select one supported built-in color style.
+    Style(String),
+}
 /// Compatibility envelope used by the current adapter traits.
 ///
 /// The CLI keeps effective settings separated as [`ReaderOptions`],
@@ -89,6 +108,12 @@ pub struct FormatOptions {
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Syntax-highlighting policy shared by code-rendering writers.
+    pub syntax_highlighting: SyntaxHighlighting,
+    /// Include a table of contents where supported by the writer.
+    pub table_of_contents: bool,
+    /// Maximum heading level included in a writer-generated table of contents.
+    pub toc_depth: usize,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -113,6 +138,9 @@ impl FormatOptions {
             wrap: self.wrap,
             columns: self.columns,
             pdf_engine: self.pdf_engine.clone(),
+            syntax_highlighting: self.syntax_highlighting.clone(),
+            table_of_contents: self.table_of_contents,
+            toc_depth: self.toc_depth,
         }
     }
 
@@ -143,6 +171,9 @@ impl From<WriterOptions> for FormatOptions {
             wrap: options.wrap,
             columns: options.columns,
             pdf_engine: options.pdf_engine,
+            syntax_highlighting: options.syntax_highlighting,
+            table_of_contents: options.table_of_contents,
+            toc_depth: options.toc_depth,
             ..Self::default()
         }
     }
@@ -156,6 +187,9 @@ impl Default for FormatOptions {
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            syntax_highlighting: SyntaxHighlighting::default(),
+            table_of_contents: false,
+            toc_depth: 3,
             template: crate::template::TemplateOptions::default(),
         }
     }
@@ -219,6 +253,8 @@ impl ArtifactSink for BufferedOutput {
         let path = Path::new(name);
         if name.is_empty()
             || name.contains('\\')
+            || (name.as_bytes().get(1) == Some(&b':')
+                && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic))
             || path.is_absolute()
             || path
                 .components()
@@ -265,6 +301,19 @@ impl Reader for JsonAdapter {
         json::decode(source).map_err(Into::into)
     }
 }
+struct MainOutputWriter<'a>(&'a mut dyn ArtifactSink);
+
+impl io::Write for MainOutputWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write_main(bytes)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Writer for JsonAdapter {
     fn write(
         &self,
@@ -273,11 +322,13 @@ impl Writer for JsonAdapter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let bytes = json::encode(document).map_err(FormatError::from)?;
+        // Serialize directly into the output sink rather than materializing a
+        // second full JSON byte buffer. The document-to-JSON value is still
+        // owned, but the final encoded representation is streamed.
+        json::encode_to_writer(document, &mut MainOutputWriter(sink)).map_err(FormatError::from)?;
         // Pandoc ends only non-standalone text output with a newline.
         let ending: &[u8] = if options.standalone { b"" } else { b"\n" };
-        sink.write_main(&bytes)
-            .and_then(|()| sink.write_main(ending))
+        sink.write_main(ending)
             .map_err(|error| FormatError::new("json", format!("failed writing output: {error}")))
     }
 }
@@ -327,13 +378,46 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "docx",
+                &[],
+                &["docx"],
+                Some(Box::new(crate::docx::DocxReader)),
+                None,
+            )
+            .expect("built-in DOCX reader name is unique");
+        registry
+            .register(
                 "docbook",
                 &[],
                 &[],
                 Some(Box::new(crate::docbook::DocBookReader)),
-                None,
+                Some(Box::new(crate::docbook::writer::DocBookWriter(
+                    crate::docbook::writer::DocBookVersion::V5,
+                ))),
             )
-            .expect("built-in DocBook reader name is unique");
+            .expect("built-in DocBook reader and writer name is unique");
+        registry
+            .register(
+                "docbook4",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::docbook::writer::DocBookWriter(
+                    crate::docbook::writer::DocBookVersion::V4,
+                ))),
+            )
+            .expect("built-in DocBook 4 writer name is unique");
+        registry
+            .register(
+                "docbook5",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::docbook::writer::DocBookWriter(
+                    crate::docbook::writer::DocBookVersion::V5,
+                ))),
+            )
+            .expect("built-in DocBook 5 writer name is unique");
         registry
             .register(
                 "bibtex",
@@ -357,7 +441,7 @@ impl FormatRegistry {
                 "ipynb",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::ipynb::IpynbReader)),
                 Some(Box::new(crate::ipynb::IpynbWriter)),
             )
             .expect("built-in format names are unique");
@@ -366,12 +450,18 @@ impl FormatRegistry {
                 "djot",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::djot::DjotReader)),
                 Some(Box::new(crate::djot::DjotWriter)),
             )
             .expect("built-in Djot writer name is unique");
         registry
-            .register("rtf", &[], &[], None, Some(Box::new(crate::rtf::RtfWriter)))
+            .register(
+                "rtf",
+                &[],
+                &[],
+                Some(Box::new(crate::rtf::RtfReader)),
+                Some(Box::new(crate::rtf::RtfWriter)),
+            )
             .expect("built-in format names are unique");
         registry
             .register(
@@ -383,7 +473,7 @@ impl FormatRegistry {
                     "east_asian_line_breaks",
                     "gfm_auto_identifiers",
                 ],
-                None,
+                Some(Box::new(crate::asciidoc::AsciiDocReader)),
                 Some(Box::new(crate::asciidoc::AsciiDocWriter)),
             )
             .expect("built-in AsciiDoc writer name is unique");
@@ -407,13 +497,55 @@ impl FormatRegistry {
             .expect("built-in Asciidoctor writer name is unique");
         registry
             .register(
+                "xlsx",
+                &[],
+                &["east_asian_line_breaks"],
+                Some(Box::new(crate::xlsx::XlsxReader)),
+                None,
+            )
+            .expect("built-in XLSX reader name is unique");
+        registry
+            .register(
                 "jats",
-                &["bits"],
+                &[],
+                &[],
+                Some(Box::new(crate::jats::JatsReader)),
+                Some(Box::new(crate::jats::JatsWriter {
+                    profile: crate::jats::JatsProfile::Archiving,
+                })),
+            )
+            .expect("built-in JATS profile name is unique");
+        registry
+            .register(
+                "bits",
+                &[],
                 &[],
                 Some(Box::new(crate::jats::JatsReader)),
                 None,
             )
-            .expect("built-in JATS reader name is unique");
+            .expect("built-in BITS reader name is unique");
+        for (name, profile) in [
+            ("jats_archiving", crate::jats::JatsProfile::Archiving),
+            (
+                "jats_articleauthoring",
+                crate::jats::JatsProfile::ArticleAuthoring,
+            ),
+            ("jats_publishing", crate::jats::JatsProfile::Publishing),
+        ] {
+            registry
+                .register(
+                    name,
+                    &[],
+                    &[
+                        "auto_identifiers",
+                        "east_asian_line_breaks",
+                        "element_citations",
+                    ],
+                    None,
+                    Some(Box::new(crate::jats::JatsWriter { profile })),
+                )
+                .expect("built-in JATS profile name is unique");
+        }
         for name in ["html", "html4", "html5"] {
             let reader: Option<Box<dyn Reader>> =
                 (name == "html").then(|| Box::new(crate::html::HtmlReader) as Box<dyn Reader>);
@@ -483,7 +615,7 @@ impl FormatRegistry {
                 "muse",
                 &[],
                 &["amuse"],
-                None,
+                Some(Box::new(crate::muse::MuseReader)),
                 Some(Box::new(crate::muse::MuseWriter)),
             )
             .expect("built-in format names are unique");
@@ -501,7 +633,7 @@ impl FormatRegistry {
                 "org",
                 &[],
                 &["org"],
-                None,
+                Some(Box::new(crate::org::OrgReader)),
                 Some(Box::new(crate::org::OrgWriter)),
             )
             .expect("built-in format names are unique");
@@ -519,7 +651,7 @@ impl FormatRegistry {
                 "typst",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::typst::TypstReader)),
                 Some(Box::new(crate::typst::TypstWriter)),
             )
             .expect("built-in format names are unique");
@@ -527,8 +659,8 @@ impl FormatRegistry {
             .register(
                 "latex",
                 &[],
-                &["raw_tex"],
-                None,
+                &["latex_macros", "raw_tex"],
+                Some(Box::new(crate::latex::reader::LatexReader)),
                 Some(Box::new(crate::latex::LatexWriter)),
             )
             .expect("built-in format names are unique");
@@ -610,7 +742,7 @@ impl FormatRegistry {
                 &[],
                 &["fb2"],
                 Some(Box::new(crate::fb2::Fb2Reader)),
-                None,
+                Some(Box::new(crate::fb2::writer::Fb2Writer)),
             )
             .expect("built-in format names are unique");
         registry
@@ -618,7 +750,8 @@ impl FormatRegistry {
                 "opendocument",
                 &[],
                 &["fodt"],
-                Some(Box::new(crate::opendocument::OpenDocumentReader)),
+                // Pandoc 3.14 has no `opendocument` reader; only `odt` and `fodt` read.
+                None,
                 Some(Box::new(crate::opendocument::OpenDocumentWriter)),
             )
             .expect("built-in OpenDocument adapter names are unique");
@@ -759,6 +892,15 @@ impl FormatRegistry {
                 )
                 .expect("built-in Markdown reader names are unique");
         }
+        registry
+            .register(
+                "icml",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::icml::IcmlWriter)),
+            )
+            .expect("built-in ICML writer name is unique");
         registry
             .register(
                 "csv",
@@ -925,6 +1067,15 @@ impl FormatRegistry {
     }
 
     pub fn canonical_name(&self, direction: Direction, requested: &str) -> Option<&'static str> {
+        if direction == Direction::Input
+            && requested == "bits"
+            && self
+                .registrations
+                .iter()
+                .any(|registration| registration.name == "jats" && registration.reader.is_some())
+        {
+            return Some("jats");
+        }
         self.registrations.iter().find_map(|registration| {
             let implemented = match direction {
                 Direction::Input => registration.reader.is_some(),

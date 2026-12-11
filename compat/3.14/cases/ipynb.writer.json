@@ -1,0 +1,14 @@
+[
+  {
+    "id": "ipynb-independent-probe",
+    "reader": "json",
+    "writer": "ipynb",
+    "input": "crates/folio-formats/tests/compat/ipynb/writer/independent-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/ipynb/writer/independent-probe.json",
+    "compare_as": "ipynb",
+    "feature_ids": ["ipynb-markdown-cell", "ipynb-generated-cell-id", "ipynb-lossy-notebook-fields"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

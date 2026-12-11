@@ -1,4 +1,13 @@
-//! Native writer for Muse (Emacs Muse) syntax.
+//! Native writer for Muse (Emacs Muse) syntax; the reader lives in
+//! `muse/reader.rs` and its grammar in `muse/grammar.rs`.
+mod builder;
+mod grammar;
+mod identifiers;
+mod notes;
+mod reader;
+
+pub use reader::{MuseReader, READER_EXTENSIONS};
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Alignment, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, Table,

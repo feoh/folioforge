@@ -5,7 +5,7 @@ copied or adapted from Pandoc's test corpus, the DokuWiki distribution or its
 documentation. Every `*.expected.json` file is the unmodified `-t json` output
 of the checksum-pinned Pandoc 3.14 executable for the matching input; files
 named `NAME.VARIANT.expected.json` were produced with the extension override
-recorded in `compat/3.14/conformance-cases.json` (`dokuwiki-smart`,
+recorded in `compat/3.14/cases/` (`dokuwiki-smart`,
 `+auto_identifiers`, `+auto_identifiers+gfm_auto_identifiers`,
 `+east_asian_line_breaks`, `+raw_html`).
 

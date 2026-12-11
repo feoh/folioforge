@@ -1,0 +1,102 @@
+use folio_formats::registry::{ExtensionOverride, FormatOptions, FormatRegistry};
+use folio_formats::{ConversionContext, ResourceOptions};
+use serde_json::Value;
+
+fn read(source: &[u8], options: FormatOptions) -> Result<Value, String> {
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("djot").map_err(|error| error.to_string())?;
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .map_err(|error| error.to_string())?;
+    let document = reader
+        .read(source, &options, &mut context)
+        .map_err(|error| error.to_string())?;
+    serde_json::from_slice(&folio_formats::json::encode(&document).unwrap())
+        .map_err(|error| error.to_string())
+}
+
+fn contains_constructor(document: &Value, constructor: &str) -> bool {
+    match document {
+        Value::Object(object) => {
+            object.get("t").and_then(Value::as_str) == Some(constructor)
+                || object
+                    .values()
+                    .any(|value| contains_constructor(value, constructor))
+        }
+        Value::Array(items) => items
+            .iter()
+            .any(|value| contains_constructor(value, constructor)),
+        _ => false,
+    }
+}
+
+#[test]
+fn djot_reader_parses_document_structure_and_inline_markup() {
+    let source = b"# A heading\n\nA _marked_ paragraph with [a link](https://example.test).\n\n- one\n- two\n";
+    let document = read(source, FormatOptions::default()).unwrap();
+    for constructor in ["Header", "Para", "Emph", "Link", "BulletList"] {
+        assert!(
+            contains_constructor(&document, constructor),
+            "missing {constructor} in {document}"
+        );
+    }
+}
+
+#[test]
+fn djot_reader_rejects_invalid_utf8_and_unimplemented_extensions() {
+    assert!(
+        read(&[0xff], FormatOptions::default())
+            .unwrap_err()
+            .contains("not UTF-8")
+    );
+
+    let mut options = FormatOptions::default();
+    options.extensions.push(ExtensionOverride {
+        name: "sourcepos".into(),
+        enabled: true,
+    });
+    assert!(
+        read(b"text\n", options)
+            .unwrap_err()
+            .contains("unknown extension")
+    );
+}
+
+#[test]
+fn djot_reader_stores_embedded_image_media_in_the_conversion_context() {
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("djot").unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    let document = reader
+        .read(
+            b"![a pixel](data:image/png;base64,aGVsbG8=)",
+            &FormatOptions::default(),
+            &mut context,
+        )
+        .unwrap();
+    assert_eq!(document.media.len(), 1);
+    assert_eq!(document.media_references.len(), 1);
+    assert_eq!(document.media.total_bytes(), 5);
+}
+
+#[test]
+fn djot_reader_accepts_its_supported_extension() {
+    let mut options = FormatOptions::default();
+    options.extensions.push(ExtensionOverride {
+        name: "east_asian_line_breaks".into(),
+        enabled: true,
+    });
+    assert!(read("日文\nテキスト\n".as_bytes(), options).is_ok());
+}

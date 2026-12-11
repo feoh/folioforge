@@ -1,0 +1,51 @@
+[
+  {
+    "id": "pod-reader-independent",
+    "reader": "pod",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pod/reader/ordinary.pod",
+    "json_document": "crates/folio-formats/tests/compat/pod/reader/ordinary.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pod-reader", "headings", "nested-formatting", "links", "lists", "raw-block"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pod-reader-minimal",
+    "reader": "pod",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pod/reader/minimal.pod",
+    "json_document": "crates/folio-formats/tests/compat/pod/reader/minimal.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pod-reader", "minimal-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pod-reader-empty",
+    "reader": "pod",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pod/reader/empty.pod",
+    "json_document": "crates/folio-formats/tests/compat/pod/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pod-reader", "empty-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pod-reader-truncated-begin",
+    "reader": "pod",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pod/reader/malformed.pod",
+    "json_document": "crates/folio-formats/tests/compat/pod/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pod-reader", "truncated-raw-block"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["unexpected"],
+    "expected_warnings": []
+  }
+]

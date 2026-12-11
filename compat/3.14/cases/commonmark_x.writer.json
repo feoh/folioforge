@@ -1,0 +1,15 @@
+[
+  {
+    "id": "commonmark-x-writer-ordinary-release-note",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+    "json_document": "crates/folio-formats/tests/compat/common/writer/ordinary-release-note.json",
+    "writer_options": ["--wrap=none"],
+    "compare_as": "text",
+    "feature_ids": ["commonmark-x-writer", "escaped-task-marker", "nested-emphasis", "raw-html", "pipe-prose"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

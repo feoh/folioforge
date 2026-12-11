@@ -510,9 +510,8 @@ fn assign_blocks(blocks: &mut [Block], options: IdentifierOptions, used: &mut Ha
                     let mut label = String::new();
                     inline_text(inlines, &mut label);
                     let base = slug(&label, options.ascii_only);
-                    if !base.is_empty() {
-                        attr.identifier = unique_identifier(&base, used);
-                    }
+                    let base = if base.is_empty() { "section" } else { &base };
+                    attr.identifier = unique_identifier(base, used);
                 }
                 assign_inlines(inlines, options, used);
             }
@@ -731,6 +730,35 @@ mod tests {
         assert!(
             matches!(&document.blocks[0], Block::Header(_, attr, _) if attr.identifier.is_empty())
         );
+    }
+
+    #[test]
+    fn generated_empty_slugs_use_pandoc_section_fallback() {
+        // Pandoc 3.14's ascii_identifiers oracle maps repeated 東京 headings to
+        // section and section-1; emoji transliteration is not tested here.
+        let document = Document {
+            blocks: vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("東京".into())]),
+                Block::Header(1, Attr::empty(), vec![Inline::Str("東京".into())]),
+            ],
+            ..Document::empty()
+        };
+        let transformed = assign_header_ids(
+            &document,
+            IdentifierOptions {
+                enabled: true,
+                ascii_only: true,
+            },
+        );
+        let ids = transformed
+            .blocks
+            .iter()
+            .map(|block| match block {
+                Block::Header(_, attr, _) => attr.identifier.as_str(),
+                _ => unreachable!(),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["section", "section-1"]);
     }
 
     #[test]

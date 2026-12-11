@@ -1,0 +1,133 @@
+[
+  {
+    "id": "plain-writer-field-notes",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "headings", "nested-emphasis", "lists", "code-blocks"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citeproc-external-bibliography",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-cli/tests/fixtures/citeproc-external-input.json",
+    "json_document": "crates/folio-cli/tests/fixtures/citeproc-external-input.json",
+    "compare_as": "text",
+    "feature_ids": ["citeproc", "external-bibliography", "repeated-and-missing-citations"],
+    "writer_options": [
+      "--citeproc",
+      "--csl=citeproc-external.csl",
+      "--bibliography=citeproc-external-first.json",
+      "--bibliography=citeproc-external-last.yaml"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": ["citation", "missing"]
+  },
+  {
+    "id": "plain-writer-raw-html-fallback",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/plain/writer/raw-html.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/raw-html.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "raw-inline-fallback", "raw-block-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-standalone-metadata-titleblock",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-standalone", "titleblock", "metadata-authors"],
+    "writer_options": ["--standalone"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-standalone-metadata-override",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-standalone", "metadata-overrides", "titleblock"],
+    "writer_options": ["--standalone", "--metadata=title=Override"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-standalone-metadata-boolean-case",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-standalone", "metadata-overrides", "yaml-boolean-case"],
+    "writer_options": ["--standalone", "--metadata=title=TRUE"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-template-metadata-boolean-case",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["custom-template", "metadata-overrides", "yaml-boolean-case"],
+    "writer_options": ["--template=templates/boolean.plain.template", "--metadata=title=TRUE"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-template-context-precedence",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["custom-template", "metadata-variable-precedence", "language", "list-interpolation"],
+    "writer_options": [
+      "--template=variables.plain.template",
+      "--data-dir=.",
+      "--metadata=title=Metadata",
+      "--variable=title=Variable",
+      "--metadata=lang=fr",
+      "--include-before-body",
+      "before.txt",
+      "--include-after-body",
+      "after.txt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-template-pandoc-data-dirs",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["custom-template", "PANDOC_DATA_DIRS", "template-search", "metadata-null-string"],
+    "writer_options": ["--standalone", "--template=directory-probe.template", "--metadata=title=null"],
+    "pandoc_data_dirs": ["crates/folio-formats/tests/compat/templates/data-dir"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

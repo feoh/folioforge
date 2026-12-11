@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><office:meta><dc:title>Metadata probe title</dc:title><dc:creator>Metadata probe author</dc:creator><dc:subject>Metadata probe subject</dc:subject></office:meta><office:automatic-styles/><office:body><office:text><text:p>Metadata probe.</text:p></office:text></office:body></office:document>

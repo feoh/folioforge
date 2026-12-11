@@ -1,0 +1,81 @@
+[
+  {
+    "id": "muse-reader-independent",
+    "reader": "muse",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/muse/reader/ordinary.muse",
+    "json_document": "crates/folio-formats/tests/compat/muse/reader/ordinary.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["muse-reader", "independent-real-world-fixture", "directives", "sections", "indented-bullet-lists", "ordered-list-styles", "numbered-footnotes", "note-second-paragraph", "quote", "definition-lists", "tables", "table-caption", "example-blocks", "links"],
+    "id": "org-reader-field-guide",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/field-guide.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/field-guide.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["org-reader", "metadata-keywords", "todo-headlines", "headline-properties", "headline-tags", "links", "source-blocks", "tables", "footnotes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-minimal",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/minimal.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/minimal.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["org-reader", "minimal-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-empty",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/empty.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["org-reader", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-truncated-source-block",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/truncated.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/truncated.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["org-reader", "unterminated-source-block-recovery"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-default-extensions",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/extensions.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/extensions.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["org-reader", "special-strings-default", "task-lists-default", "smart-quotes-default-off"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-smart-quotes-enabled",
+    "reader": "org+smart_quotes",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/extensions.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/extensions.smart_quotes.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["org-reader", "smart-quotes-extension"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

@@ -35,7 +35,7 @@ The reference lists only `east_asian_line_breaks` (off by default) for both form
 
 ## Evidence
 
-The fixtures, the reference outcomes and their provenance are in `crates/folio-formats/tests/compat/bib/reader/README.md`. The pinned cases are the `bibtex-reader-*` and `biblatex-reader-*` entries in `compat/3.14/conformance-cases.json`: 15 per profile through `compat reader bibtex`/`biblatex`, plus one `east_asian_line_breaks` case each.
+The fixtures, the reference outcomes and their provenance are in `crates/folio-formats/tests/compat/bib/reader/README.md`. The pinned cases are the `bibtex-reader-*` and `biblatex-reader-*` entries in `compat/3.14/cases/`: 15 per profile through `compat reader bibtex`/`biblatex`, plus one `east_asian_line_breaks` case each.
 
 ```sh
 cargo run --locked --offline -p xtask -- compat reader bibtex \
