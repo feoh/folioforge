@@ -2,7 +2,7 @@ use folio_core::{
     model::{Block, Inline},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
-use folio_formats::opendocument::{OdtWriter, OpenDocumentReader, emit_content};
+use folio_formats::opendocument::{FodtWriter, OdtWriter, OpenDocumentReader, emit_content};
 use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -238,6 +238,55 @@ fn styles_are_resolved_and_missing_styles_fall_back_to_plain_text() {
         matches!(&inlines[1], Inline::Emph(children) if children == &[Inline::Str("italic".into())])
     );
     assert!(matches!(&inlines[2], Inline::Str(text) if text == "plain"));
+}
+
+#[test]
+fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
+    let mut document = read(CONTENT.as_bytes());
+    document.blocks = vec![
+        Block::Header(
+            2,
+            folio_core::model::Attr::empty(),
+            vec![Inline::Strong(vec![Inline::Str("styled".into())])],
+        ),
+        Block::BulletList(vec![
+            vec![Block::Plain(vec![Inline::Str("outer".into())])],
+            vec![
+                Block::Plain(vec![Inline::Str("parent".into())]),
+                Block::BulletList(vec![vec![Block::Plain(vec![Inline::Str("nested".into())])]]),
+            ],
+        ]),
+    ];
+
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+    assert!(xml.contains("<office:document "));
+    assert!(xml.contains("xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""));
+    assert!(xml.contains("xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""));
+    assert!(
+        xml.contains("<text:h text:outline-level=\"2\"><text:span text:style-name=\"Bold\">styled")
+    );
+    assert!(xml.matches("<text:list>").count() == 2);
+    assert!(xml.contains("nested"));
+    let roundtrip = read(xml.as_bytes());
+    assert!(matches!(
+        roundtrip.blocks.first(),
+        Some(Block::Header(2, _, _))
+    ));
+    assert!(matches!(
+        roundtrip.blocks.get(1),
+        Some(Block::BulletList(_))
+    ));
 }
 
 #[test]
