@@ -1,0 +1,21 @@
+* Introduction
+
+Text under the first heading.
+
+** Getting *started*
+continues the heading on the next line
+
+#setup
+*** Setup steps
+
+**** Introduction
+
+***** Level five
+
+****** Level six
+
+******* Level seven
+
+* Introduction
+
+*no heading* because the star touches the word.

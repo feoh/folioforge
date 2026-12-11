@@ -1,10 +1,13 @@
-//! Native, non-evaluating Typst writer for the modeled Pandoc document tree.
+//! Native, non-evaluating Typst readers and writers for the modeled document tree.
+mod reader;
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
     Block, Caption, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
     MathType, Table,
 };
 use folio_core::resource::ConversionContext;
+pub use reader::TypstReader;
 
 pub struct TypstWriter;
 

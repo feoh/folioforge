@@ -51,7 +51,7 @@ fn djot_writer_empty_and_minimal_documents_are_stable() {
         folio_formats::json::decode(include_bytes!("compat/djot/writer/minimal.json")).unwrap();
     assert_eq!(render(&minimal), "Simple garden note.\n");
     assert!(FormatRegistry::builtins().writer("djot").is_ok());
-    assert!(FormatRegistry::builtins().reader("djot").is_err());
+    assert!(FormatRegistry::builtins().reader("djot").is_ok());
     assert!(
         FormatRegistry::builtins()
             .names(Direction::Output)

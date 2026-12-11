@@ -1,0 +1,18 @@
+= Block Styles
+
+[source,rust]
+----
+fn main() {}
+----
+
+====
+An example block with *inline emphasis*.
+====
+
+[quote]
+____
+A bounded quotation.
+____
+
+[NOTE]
+A reminder styled as a note.

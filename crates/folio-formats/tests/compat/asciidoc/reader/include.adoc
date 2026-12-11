@@ -1,0 +1,7 @@
+= Included Guide
+
+Before the include.
+
+include::fragments/paragraph.adoc[]
+
+After the include.

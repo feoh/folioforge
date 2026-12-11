@@ -1,0 +1,4 @@
+A truncated *emphasis, a [[link
+and an {{{ example that never ends
+<quote>
+nor this quote

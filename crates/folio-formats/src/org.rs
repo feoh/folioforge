@@ -1,7 +1,10 @@
-//! Native Org-mode writer for the Pandoc document model.
+//! Native Org-mode reader and writer for the Pandoc document model.
+
+mod reader;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, Table};
 use folio_core::resource::ConversionContext;
+pub use reader::OrgReader;
 use std::cell::RefCell;
 
 thread_local! {

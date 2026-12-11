@@ -1,0 +1,14 @@
+# Djot reader compatibility fixtures
+
+All `*.expected.json` files are captured with the checksum-pinned Pandoc 3.14
+binary from `compat/3.14/manifest.json` (`pandoc -f djot -t json`). The ordinary
+`field-guide.djot` source is independently authored for this suite, dedicated
+to CC0 1.0 Universal, and is not adapted from a published work. The small
+syntax probes are authored specifically to isolate parser behavior: adjacent
+attributed spans, reference links in nested lists, soft and hard breaks,
+literal braces, empty/minimal documents, and recovery from incomplete syntax.
+
+Reader extension behavior is checked against Pandoc 3.14 for both the default
+and `+east_asian_line_breaks` modes. `sourcepos` is listed by Pandoc but is not
+implemented; the reader rejects it explicitly rather than silently ignoring
+it. The tests do not claim support for metadata syntax or every Djot extension.

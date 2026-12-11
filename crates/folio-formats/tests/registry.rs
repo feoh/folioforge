@@ -10,6 +10,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert_eq!(
         registry.names(Direction::Input),
         [
+            "asciidoc",
             "biblatex",
             "bibtex",
             "commonmark",
@@ -17,12 +18,15 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "creole",
             "csljson",
             "csv",
+            "djot",
             "dokuwiki",
             "gfm",
             "haddock",
             "html",
+            "ipynb",
             "jira",
             "json",
+            "latex",
             "man",
             "markdown",
             "markdown_github",
@@ -31,15 +35,19 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "markdown_strict",
             "mdoc",
             "mediawiki",
+            "muse",
             "native",
+            "org",
             "pod",
             "ris",
             "rst",
+            "rtf",
             "t2t",
             "textile",
             "tikiwiki",
             "tsv",
             "twiki",
+            "typst",
             "vimwiki",
         ]
     );
@@ -99,21 +107,28 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         ]
     );
     assert!(registry.reader("json").is_ok());
+    assert!(registry.reader("org").is_ok());
+    assert!(registry.writer("org").is_ok());
     assert!(registry.writer("json").is_ok());
+    assert!(registry.reader("latex").is_ok());
+    assert!(registry.writer("latex").is_ok());
     assert_eq!(
         registry.output_kind("pdf").unwrap(),
         folio_formats::registry::OutputKind::Binary
     );
     for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
         assert!(registry.writer(name).is_ok());
+    }
+    assert!(registry.reader("asciidoc").is_ok());
+    for name in ["asciidoc_legacy", "asciidoctor"] {
         assert!(registry.reader(name).is_err());
     }
     assert!(registry.writer("csljson").is_ok());
     assert!(registry.reader("csljson").is_ok());
     assert!(registry.writer("ipynb").is_ok());
-    assert!(registry.reader("ipynb").is_err());
+    assert!(registry.reader("ipynb").is_ok());
     assert!(registry.writer("rtf").is_ok());
-    assert!(registry.reader("rtf").is_err());
+    assert!(registry.reader("rtf").is_ok());
     assert!(registry.writer("bibtex").is_ok());
     assert!(registry.reader("bibtex").is_ok());
     assert!(registry.writer("textile").is_ok());
@@ -141,13 +156,13 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("markua").is_ok());
     assert!(registry.reader("markua").is_err());
     assert!(registry.writer("muse").is_ok());
-    assert!(registry.reader("muse").is_err());
+    assert!(registry.reader("muse").is_ok());
     assert!(registry.writer("org").is_ok());
-    assert!(registry.reader("org").is_err());
+    assert!(registry.reader("org").is_ok());
     assert!(registry.writer("texinfo").is_ok());
     assert!(registry.reader("texinfo").is_err());
     assert!(registry.writer("typst").is_ok());
-    assert!(registry.reader("typst").is_err());
+    assert!(registry.reader("typst").is_ok());
     assert!(registry.writer("vimdoc").is_ok());
     assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());
@@ -201,10 +216,10 @@ impl Writer for TestWriter {
 }
 
 #[test]
-fn latex_writer_is_registered_with_only_its_tested_extension() {
+fn latex_writer_and_reader_are_registered_directionally() {
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("latex").is_ok());
-    assert!(registry.reader("latex").is_err());
+    assert!(registry.reader("latex").is_ok());
     assert!(
         registry
             .validate_options(
@@ -287,6 +302,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             variables: vec![("title".into(), "A test".into())],

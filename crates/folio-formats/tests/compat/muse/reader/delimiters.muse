@@ -1,0 +1,10 @@
+Prices: 2*3*4 = 24 and a*b*c is plain.
+Not emphasis: foo*bar* baz, *trailing *, and * lone stars *.
+Emphasis next to punctuation: (*yes*), *done*. *a*b* nests a star.
+Code: =x=1 stays text, x=a= too, but =a = b= is code; ==twice== too.
+Strong mixes: **a*b**, ***both***, ****four****, *a** b*.
+Brackets: [[unclosed, ]] stray, [0] and [01] are not notes.
+Tildes: a~~b, ~~~, and a lone ~ sign.
+Angles: <em >not a tag</em>, <EM>upper</EM>, <<<rtl>>> and >>>ltr<<<.
+Pipes|without spaces and a #hash in the middle.
+Underscores _are not underline_ in Text::Amuse mode.

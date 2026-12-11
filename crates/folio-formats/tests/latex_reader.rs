@@ -1,0 +1,186 @@
+use folio_formats::registry::{ExtensionOverride, FormatOptions, FormatRegistry};
+use folio_formats::{ConversionContext, ResourceOptions};
+use serde_json::Value;
+use std::path::Path;
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/compat/latex/reader");
+
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+fn options(extension: Option<(&str, bool)>) -> FormatOptions {
+    FormatOptions {
+        extensions: extension
+            .map(|(name, enabled)| {
+                vec![ExtensionOverride {
+                    name: name.to_owned(),
+                    enabled,
+                }]
+            })
+            .unwrap_or_default(),
+        ..FormatOptions::default()
+    }
+}
+
+fn read(name: &str, options: &FormatOptions) -> Result<Value, String> {
+    let source = std::fs::read(Path::new(FIXTURES).join(format!("{name}.tex")))
+        .map_err(|error| error.to_string())?;
+    let registry = FormatRegistry::builtins();
+    let reader = registry
+        .reader("latex")
+        .map_err(|error| error.to_string())?;
+    let document = reader
+        .read(&source, options, &mut context())
+        .map_err(|error| error.to_string())?;
+    serde_json::from_slice(&folio_formats::json::encode(&document).unwrap())
+        .map_err(|error| error.to_string())
+}
+
+fn expected(name: &str) -> Value {
+    let bytes = std::fs::read(Path::new(FIXTURES).join(format!("{name}.expected.json"))).unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[test]
+fn latex_reader_fixtures_match_pinned_reference_json() {
+    for name in ["empty", "minimal", "ordinary", "whitespace", "comments"] {
+        assert_eq!(
+            read(name, &options(None)).unwrap(),
+            expected(name),
+            "{name} differs"
+        );
+    }
+    assert_eq!(
+        read("required", &options(None)).unwrap(),
+        expected("required"),
+        "required differs"
+    );
+}
+
+#[test]
+fn auto_identifier_and_smart_extensions_match_reference() {
+    assert_eq!(
+        read("ordinary", &options(Some(("auto_identifiers", false)))).unwrap(),
+        expected("ordinary.ids-off"),
+    );
+    assert_eq!(read("smart", &options(None)).unwrap(), expected("smart"));
+    assert_eq!(
+        read("smart", &options(Some(("smart", false)))).unwrap(),
+        expected("smart.off"),
+    );
+}
+
+#[test]
+fn raw_tex_extension_matches_reference_on_and_off() {
+    assert_eq!(
+        read("required", &options(Some(("raw_tex", true)))).unwrap(),
+        expected("required.raw-on"),
+    );
+    assert_eq!(
+        read("required", &options(Some(("raw_tex", false)))).unwrap(),
+        expected("required.raw-off"),
+    );
+}
+
+#[test]
+fn latex_macros_extension_matches_reference_on_and_off() {
+    assert_eq!(
+        read("required", &options(Some(("latex_macros", true)))).unwrap(),
+        expected("required.macros-on"),
+    );
+    assert_eq!(
+        read("required", &options(Some(("latex_macros", false)))).unwrap(),
+        expected("required.macros-off"),
+    );
+}
+
+#[test]
+fn local_images_are_embedded_only_from_granted_roots() {
+    let base = Path::new(FIXTURES);
+    let source = std::fs::read(base.join("image.tex")).unwrap();
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("latex").unwrap();
+    let mut granted = ConversionContext::new(ResourceOptions {
+        input_base: base.to_owned(),
+        allowed_roots: vec![base.to_owned()],
+        search_paths: Vec::new(),
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: Some(base.join("image.tex").display().to_string()),
+    })
+    .unwrap();
+    let document = reader
+        .read(&source, &FormatOptions::default(), &mut granted)
+        .unwrap();
+    assert_eq!(document.media.len(), 1);
+    assert_eq!(document.media_references.len(), 1);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&folio_formats::json::encode(&document).unwrap()).unwrap(),
+        expected("image"),
+    );
+
+    let mut denied = context();
+    assert!(
+        reader
+            .read(&source, &FormatOptions::default(), &mut denied)
+            .is_err()
+    );
+}
+
+#[test]
+fn every_fixture_prefix_returns_or_errors_without_panicking() {
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("latex").unwrap();
+    for name in [
+        "minimal",
+        "ordinary",
+        "required",
+        "smart",
+        "image",
+        "comments",
+        "truncated",
+    ] {
+        let source = std::fs::read(Path::new(FIXTURES).join(format!("{name}.tex"))).unwrap();
+        for end in 0..=source.len() {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                reader.read(&source[..end], &FormatOptions::default(), &mut context())
+            }));
+            assert!(result.is_ok(), "panic for {name}.tex prefix {end}");
+        }
+    }
+}
+
+#[test]
+fn source_and_macro_expansion_quotas_are_enforced() {
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("latex").unwrap();
+    let oversized = vec![b'x'; 8 * 1024 * 1024 + 1];
+    let error = reader
+        .read(&oversized, &FormatOptions::default(), &mut context())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("byte limit"), "{error}");
+
+    let recursive = br"\newcommand{\spin}{\spin}
+\spin";
+    let error = reader
+        .read(recursive, &FormatOptions::default(), &mut context())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("nesting exceeds"), "{error}");
+}
+
+#[test]
+fn malformed_input_and_missing_includes_are_reported_without_execution() {
+    let error = read("truncated", &options(None)).unwrap_err();
+    assert!(error.contains("unexpected end of input"), "{error}");
+    let error = read("unresolved-input", &options(None)).unwrap_err();
+    assert!(error.contains("unresolved include"), "{error}");
+}

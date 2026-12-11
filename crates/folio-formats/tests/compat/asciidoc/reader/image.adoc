@@ -1,0 +1,3 @@
+= Embedded Image
+
+image::diagram.svg[Diagram]

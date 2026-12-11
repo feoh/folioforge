@@ -1,0 +1,27 @@
+#+title: Sensor field log
+#+author: Example Field Team
+#+date: 2025-03-08
+#+keywords: monitoring, sensor
+
+* TODO Check the North Ridge sensor :field:maintenance:
+:PROPERTIES:
+:CUSTOM_ID: sensor-check
+:OWNER: field-team
+:END:
+
+Check [[https://example.org/sensor][the online sensor dashboard]] before work. See [[file:equipment.gif]] for wiring.
+
+** DONE Calibration
+
+#+begin_src python :results output :exports both
+readings = [1, 2, 3]
+print(sum(readings))
+#+end_src
+
+| Item | Reading | Note |
+|------+---------+------|
+| gauge | 3 | repaired \vert{} seal |
+
+The next review is due[fn:review].
+
+[fn:review] Recheck after rain.

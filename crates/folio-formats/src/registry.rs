@@ -62,6 +62,8 @@ pub struct WriterOptions {
     pub columns: usize,
     /// Engine-specific output behavior for adapters that support it.
     pub pdf_engine: Option<String>,
+    /// Syntax-highlighting policy shared by code-rendering writers.
+    pub syntax_highlighting: SyntaxHighlighting,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +74,19 @@ pub struct PassOptions {
     pub shift_heading_level_by: i64,
 }
 
+/// Shared syntax-highlighting mode requested for code blocks.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum SyntaxHighlighting {
+    /// Use the native token highlighter and the target's native code renderer.
+    #[default]
+    Default,
+    /// Emit code without syntax highlighting or line-number decoration.
+    None,
+    /// Request a format's idiomatic highlighter where one is implemented.
+    Idiomatic,
+    /// Select one supported built-in color style.
+    Style(String),
+}
 /// Compatibility envelope used by the current adapter traits.
 ///
 /// The CLI keeps effective settings separated as [`ReaderOptions`],
@@ -89,6 +104,8 @@ pub struct FormatOptions {
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Syntax-highlighting policy shared by code-rendering writers.
+    pub syntax_highlighting: SyntaxHighlighting,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -113,6 +130,7 @@ impl FormatOptions {
             wrap: self.wrap,
             columns: self.columns,
             pdf_engine: self.pdf_engine.clone(),
+            syntax_highlighting: self.syntax_highlighting.clone(),
         }
     }
 
@@ -143,6 +161,7 @@ impl From<WriterOptions> for FormatOptions {
             wrap: options.wrap,
             columns: options.columns,
             pdf_engine: options.pdf_engine,
+            syntax_highlighting: options.syntax_highlighting,
             ..Self::default()
         }
     }
@@ -156,6 +175,7 @@ impl Default for FormatOptions {
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            syntax_highlighting: SyntaxHighlighting::default(),
             template: crate::template::TemplateOptions::default(),
         }
     }
@@ -348,7 +368,7 @@ impl FormatRegistry {
                 "ipynb",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::ipynb::IpynbReader)),
                 Some(Box::new(crate::ipynb::IpynbWriter)),
             )
             .expect("built-in format names are unique");
@@ -357,12 +377,18 @@ impl FormatRegistry {
                 "djot",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::djot::DjotReader)),
                 Some(Box::new(crate::djot::DjotWriter)),
             )
             .expect("built-in Djot writer name is unique");
         registry
-            .register("rtf", &[], &[], None, Some(Box::new(crate::rtf::RtfWriter)))
+            .register(
+                "rtf",
+                &[],
+                &[],
+                Some(Box::new(crate::rtf::RtfReader)),
+                Some(Box::new(crate::rtf::RtfWriter)),
+            )
             .expect("built-in format names are unique");
         registry
             .register(
@@ -374,7 +400,7 @@ impl FormatRegistry {
                     "east_asian_line_breaks",
                     "gfm_auto_identifiers",
                 ],
-                None,
+                Some(Box::new(crate::asciidoc::AsciiDocReader)),
                 Some(Box::new(crate::asciidoc::AsciiDocWriter)),
             )
             .expect("built-in AsciiDoc writer name is unique");
@@ -456,7 +482,7 @@ impl FormatRegistry {
                 "muse",
                 &[],
                 &["amuse"],
-                None,
+                Some(Box::new(crate::muse::MuseReader)),
                 Some(Box::new(crate::muse::MuseWriter)),
             )
             .expect("built-in format names are unique");
@@ -474,7 +500,7 @@ impl FormatRegistry {
                 "org",
                 &[],
                 &["org"],
-                None,
+                Some(Box::new(crate::org::OrgReader)),
                 Some(Box::new(crate::org::OrgWriter)),
             )
             .expect("built-in format names are unique");
@@ -492,7 +518,7 @@ impl FormatRegistry {
                 "typst",
                 &[],
                 &[],
-                None,
+                Some(Box::new(crate::typst::TypstReader)),
                 Some(Box::new(crate::typst::TypstWriter)),
             )
             .expect("built-in format names are unique");
@@ -500,8 +526,8 @@ impl FormatRegistry {
             .register(
                 "latex",
                 &[],
-                &["raw_tex"],
-                None,
+                &["latex_macros", "raw_tex"],
+                Some(Box::new(crate::latex::reader::LatexReader)),
                 Some(Box::new(crate::latex::LatexWriter)),
             )
             .expect("built-in format names are unique");
