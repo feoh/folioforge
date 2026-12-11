@@ -8,6 +8,9 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 
+mod reader;
+pub use reader::AsciiDocReader;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AsciiDocWriter;
 

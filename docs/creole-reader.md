@@ -1,6 +1,6 @@
 # Creole reader
 
-`creole` is an input format (`crates/folio-formats/src/creole/`). It reproduces Pandoc 3.14's `creole` reader. The pinned evidence is in `compat/3.14/conformance-cases.json` (the `creole-reader-*` cases) and `crates/folio-formats/tests/compat/creole/reader/`.
+`creole` is an input format (`crates/folio-formats/src/creole/`). It reproduces Pandoc 3.14's `creole` reader. The pinned evidence is in `compat/3.14/cases/` (the `creole-reader-*` cases) and `crates/folio-formats/tests/compat/creole/reader/`.
 
 ## Layout
 

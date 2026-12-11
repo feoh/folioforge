@@ -9,8 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod parity;
+
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+/// Reference digests and normalization notes; the cases themselves live in `CASES_DIR`.
 const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
+const CASES_DIR: &str = "compat/3.14/cases";
 const STRUCTURAL_NORMALIZER: &str = r#"
 import html.parser, json, re, sys, zipfile, xml.parsers.expat as expat
 kind, filename = sys.argv[1:]
@@ -30,7 +34,15 @@ def xml_events(payload):
     parser.StartDoctypeDeclHandler=lambda name, system, public, subset: events.append(['doctype-start', name, system, public, subset])
     parser.EndDoctypeDeclHandler=lambda: events.append(['doctype-end'])
     parser.EntityDeclHandler=lambda *args: events.append(['entity-decl', *args])
-    parser.Parse(payload, True); return events
+    try: parser.Parse(payload, True)
+    except expat.ExpatError as error:
+        if 'junk after document element' not in str(error): raise
+        events.clear(); parser=expat.ParserCreate(); parser.ordered_attributes=True
+        parser.StartElementHandler=start; parser.EndElementHandler=end
+        parser.CharacterDataHandler=chars; parser.CommentHandler=lambda text: events.append(['comment', text])
+        parser.ProcessingInstructionHandler=lambda target, text: events.append(['pi', target, text])
+        parser.Parse(b'<fragment>'+payload+b'</fragment>', True)
+    return events
 if kind == 'html':
     class Parser(html.parser.HTMLParser):
         void={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
@@ -63,6 +75,60 @@ if kind == 'html':
     parser=Parser(); parser.feed(data.decode('utf-8')); parser.close(); result=parser.nodes
 elif kind == 'xml':
     result=xml_events(data)
+elif kind == 'icml':
+    result=[event for event in xml_events(data) if event[0] != 'comment' and (event[0] != 'text' or event[1].strip())]
+    from collections import Counter
+    definitions={}
+    sources=[]; hyperlinks=[]; hyperlink_ids=[]; destinations=[]; destination_keys={}; applied=[]
+    for event in result:
+        if event[0] != 'start': continue
+        tag=event[1]; attrs=dict(event[2])
+        if tag in ('CharacterStyle','ParagraphStyle'):
+            definitions.setdefault(tag, []).append(attrs.get('Self'))
+        if tag == 'HyperlinkTextDestination':
+            destinations.append(attrs.get('Self'))
+            destination_keys[attrs.get('Self')]=attrs.get('DestinationUniqueKey')
+        if tag == 'HyperlinkURLDestination':
+            destinations.append(attrs.get('Self'))
+            destination_keys[attrs.get('Self')]=attrs.get('DestinationUniqueKey')
+        if tag == 'HyperlinkTextSource': sources.append(attrs.get('Self'))
+        if tag == 'Hyperlink':
+            hyperlinks.append(attrs)
+            hyperlink_ids.append(attrs.get('Self'))
+        for name in ('AppliedCharacterStyle','AppliedParagraphStyle'):
+            if name in attrs: applied.append((name,attrs[name]))
+    for tag, ids in definitions.items():
+        duplicates=[name for name,count in Counter(ids).items() if count > 1]
+        if duplicates: raise ValueError('duplicate '+tag+' definitions: '+repr(duplicates))
+    if definitions:
+        defined={name for ids in definitions.values() for name in ids}
+        missing=[name for _,name in applied if name not in defined and name != 'ParagraphStyle/$ID/[No paragraph style]']
+        if missing: raise ValueError('unresolved style references: '+repr(missing))
+    if len(destinations) != len(set(destinations)): raise ValueError('duplicate hyperlink destination IDs')
+    if len(hyperlink_ids) != len(set(hyperlink_ids)): raise ValueError('duplicate hyperlink IDs')
+    if len(sources) != len(set(sources)):  raise ValueError('duplicate hyperlink source IDs')
+    by_source={item.get('Source'):item for item in hyperlinks}
+    if len(by_source) != len(hyperlinks): raise ValueError('duplicate hyperlink source associations')
+    missing_sources=[source for source in sources if source not in by_source]
+    if missing_sources: raise ValueError('hyperlink sources without a URL or cross-reference: '+repr(missing_sources))
+    for source, hyperlink in by_source.items():
+        if source not in sources: raise ValueError('hyperlink references unknown source: '+repr(source))
+    # The referenced destination object is checked from each Hyperlink's ordered
+    # Destination child text, using the exact ICML object references in the file.
+    current=None; reading_destination=False; destination_text={}
+    for event in result:
+        if event[0]=='start' and event[1]=='Hyperlink': current=dict(event[2]).get('Source')
+        elif current and event[0]=='start' and event[1]=='Destination': reading_destination=True
+        elif current and reading_destination and event[0]=='text': destination_text[current]=destination_text.get(current,'')+event[1]
+        elif current and event[0]=='end' and event[1]=='Destination': reading_destination=False
+        elif current and event[0]=='end' and event[1]=='Hyperlink': current=None
+    for source in sources:
+        target=destination_text.get(source,'')
+        if not target or target not in set(destinations): raise ValueError('hyperlink source does not resolve to a destination: '+repr(source)+' -> '+repr(target))
+        expected_type='HyperlinkTextDestination/' if by_source[source].get('Name','').startswith('#') else 'HyperlinkURLDestination/'
+        if not target.startswith(expected_type): raise ValueError('hyperlink source resolves to the wrong destination type: '+repr(source)+' -> '+repr(target))
+        if by_source[source].get('DestinationUniqueKey') != destination_keys.get(target): raise ValueError('hyperlink destination key does not match referenced Self: '+repr(source)+' -> '+repr(target))
+
 elif kind == 'zip':
     with zipfile.ZipFile(filename) as archive:
         names=archive.namelist()
@@ -151,17 +217,61 @@ fn sha256(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+/// Every case row: one JSON array per `compat/3.14/cases/<format>.<direction>.json`,
+/// read in file-name order. Rows still listed under `cases` in the manifest come
+/// first, so a branch that predates the split keeps working until its cases move.
+fn case_rows(root: &Path) -> Result<Vec<Value>, String> {
+    let manifest: Value = serde_json::from_str(CASES)
+        .map_err(|error| format!("invalid conformance case manifest: {error}"))?;
+    let mut rows = match manifest.get("cases") {
+        None => Vec::new(),
+        Some(Value::Array(rows)) => rows.clone(),
+        Some(_) => return Err("conformance case manifest field 'cases' must be an array".into()),
+    };
+    let directory = root.join(CASES_DIR);
+    let mut files = fs::read_dir(&directory)
+        .map_err(|error| format!("cannot read {}: {error}", directory.display()))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("cannot read {}: {error}", directory.display()))?;
+    files.retain(|path| {
+        path.extension()
+            .is_some_and(|extension| extension == "json")
+    });
+    files.sort();
+    for file in files {
+        let text = fs::read_to_string(&file)
+            .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+        match serde_json::from_str(&text) {
+            Ok(Value::Array(file_rows)) => rows.extend(file_rows),
+            Ok(_) => {
+                return Err(format!(
+                    "{} must hold a JSON array of cases",
+                    file.display()
+                ));
+            }
+            Err(error) => return Err(format!("invalid case file {}: {error}", file.display())),
+        }
+    }
+    Ok(rows)
+}
+
 fn parse_cases() -> Result<Vec<Case>, String> {
     let root = Path::new(ROOT)
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| "cannot locate workspace root from xtask manifest".to_owned())?;
-    let raw: Value = serde_json::from_str(CASES)
-        .map_err(|error| format!("invalid conformance case manifest: {error}"))?;
-    let rows = raw
-        .get("cases")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "conformance case manifest lacks cases array".to_owned())?;
+    let rows = case_rows(root)?;
+    let mut seen = BTreeSet::new();
+    for row in &rows {
+        if let Some(id) = row.get("id").and_then(Value::as_str)
+            && !seen.insert(id)
+        {
+            return Err(format!(
+                "conformance case id {id:?} is defined more than once"
+            ));
+        }
+    }
     rows.iter()
         .map(|row| {
             let string = |key: &str| {
@@ -370,7 +480,7 @@ fn verify_config(config: &Config, home: &Path) -> Result<(), String> {
     let data_dir = home.join("pandoc-data");
     fs::create_dir_all(&data_dir)
         .map_err(|error| format!("cannot create isolated Pandoc data directory: {error}"))?;
-    println!("PANDOC_DATA_DIR {} (isolated, empty)", data_dir.display());
+    eprintln!("PANDOC_DATA_DIR {} (isolated, empty)", data_dir.display());
     if !config.folioforge.is_file() {
         return Err(format!(
             "Folioforge executable not found: {} (build with cargo build -p folio-cli)",
@@ -683,7 +793,7 @@ fn compare(
         "json" => compare_json(expected, actual),
         "ipynb" => compare_ipynb(expected, actual),
         "text" => compare_text(expected, actual),
-        "html" | "xml" | "zip" => {
+        "html" | "xml" | "icml" | "zip" => {
             let left =
                 normalize_structural(kind, expected, scratch, &format!("{label}-reference"))?;
             let right =
@@ -889,13 +999,28 @@ fn native_names(
         .collect())
 }
 
+/// The format name of a reader or writer spec, without its `+ext`/`-ext` overrides.
+/// Format names never contain `+` or `-`.
+fn base_format(spec: &str) -> &str {
+    spec.split(['+', '-']).next().unwrap_or(spec)
+}
+
+/// A case belongs to NAME when its spec is NAME itself or NAME with extension
+/// overrides, so `reader rst` also runs the `rst+ascii_identifiers` cases. A NAME
+/// that carries overrides selects only that exact spec.
+fn spec_matches(spec: &str, name: &str) -> bool {
+    spec == name || (base_format(name) == name && base_format(spec) == name)
+}
+
 fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&'a Case> {
     cases
         .iter()
         .filter(|case| match command {
-            "reader" => case.reader == names[0],
-            "writer" => case.reader == "json" && case.writer == names[0],
-            "pair" => case.reader == names[0] && case.writer == names[1],
+            "reader" => spec_matches(&case.reader, &names[0]),
+            "writer" => case.reader == "json" && spec_matches(&case.writer, &names[0]),
+            "pair" => {
+                spec_matches(&case.reader, &names[0]) && spec_matches(&case.writer, &names[1])
+            }
             _ => true,
         })
         .collect()
@@ -904,12 +1029,12 @@ fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&
 fn run_compat(args: &[OsString]) -> Result<(), String> {
     let (config, positionals) = parse_config(args)?;
     if positionals.is_empty() {
-        return Err("usage: compat {reader NAME|writer NAME|pair FROM TO|matrix} [--pandoc PATH --archive TAR --folioforge BIN]".into());
+        return Err("usage: compat {reader NAME|writer NAME|pair FROM TO|matrix|ledger} [--pandoc PATH --archive TAR --folioforge BIN]".into());
     }
     let command = positionals[0].as_str();
     let names = &positionals[1..];
     match (command, names.len()) {
-        ("reader" | "writer", 1) | ("pair", 2) | ("matrix", 0) => {}
+        ("reader" | "writer", 1) | ("pair", 2) | ("matrix" | "ledger", 0) => {}
         _ => return Err(format!("invalid compat command arguments: {positionals:?}")),
     }
     let cases = parse_cases()?;
@@ -917,6 +1042,9 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         Scratch::new().map_err(|error| format!("cannot create scratch directory: {error}"))?;
     let home = scratch.0.join("home");
     verify_config(&config, &home)?;
+    if command == "ledger" {
+        return parity::run(&config, &home, &cases);
+    }
 
     let selected = if command == "matrix" {
         let extra_paths = config.execution_paths();
@@ -934,7 +1062,10 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         )?;
         cases
             .iter()
-            .filter(|case| readers.contains(&case.reader) && writers.contains(&case.writer))
+            .filter(|case| {
+                readers.iter().any(|name| name == base_format(&case.reader))
+                    && writers.iter().any(|name| name == base_format(&case.writer))
+            })
             .collect::<Vec<_>>()
     } else {
         select_cases(&cases, command, names)
@@ -960,7 +1091,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         Some("compat") => run_compat(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix}} --pandoc PATH --archive TAR [--folioforge BIN]\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. It never writes or updates expected files."
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN]\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. It never writes or updates expected files."
             );
             Ok(())
         }
@@ -977,9 +1108,32 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, Scratch, Value, compare, compare_json, compare_text, json_difference};
+    use super::{
+        Config, Scratch, Value, base_format, compare, compare_json, compare_text, json_difference,
+        spec_matches,
+    };
     use std::path::PathBuf;
     use std::process::Command;
+
+    #[test]
+    fn extension_override_cases_are_selected_with_their_format() {
+        assert_eq!(base_format("rst+ascii_identifiers"), "rst");
+        assert_eq!(base_format("dokuwiki-smart"), "dokuwiki");
+        assert_eq!(base_format("commonmark_x"), "commonmark_x");
+        assert!(spec_matches("rst+ascii_identifiers", "rst"));
+        assert!(spec_matches("rst", "rst"));
+        assert!(!spec_matches("rst", "rtf"));
+        // An explicit spec selects only itself.
+        assert!(spec_matches(
+            "rst+ascii_identifiers",
+            "rst+ascii_identifiers"
+        ));
+        assert!(!spec_matches("rst", "rst+ascii_identifiers"));
+        assert!(!spec_matches(
+            "rst-auto_identifiers",
+            "rst+ascii_identifiers"
+        ));
+    }
 
     fn config() -> Config {
         Config {

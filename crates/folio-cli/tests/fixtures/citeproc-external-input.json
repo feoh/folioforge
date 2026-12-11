@@ -1,0 +1,70 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Cite",
+          "c": [
+            [
+              {
+                "citationId": "alpha",
+                "citationPrefix": [],
+                "citationSuffix": [],
+                "citationMode": { "t": "NormalCitation" },
+                "citationNoteNum": 1,
+                "citationHash": 0
+              },
+              {
+                "citationId": "beta",
+                "citationPrefix": [],
+                "citationSuffix": [],
+                "citationMode": { "t": "NormalCitation" },
+                "citationNoteNum": 1,
+                "citationHash": 0
+              },
+              {
+                "citationId": "alpha",
+                "citationPrefix": [],
+                "citationSuffix": [],
+                "citationMode": { "t": "NormalCitation" },
+                "citationNoteNum": 1,
+                "citationHash": 0
+              }
+            ],
+            [
+              { "t": "Str", "c": "[@alpha;" },
+              { "t": "Space" },
+              { "t": "Str", "c": "@beta;" },
+              { "t": "Space" },
+              { "t": "Str", "c": "@alpha]" }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Cite",
+          "c": [
+            [
+              {
+                "citationId": "missing",
+                "citationPrefix": [],
+                "citationSuffix": [],
+                "citationMode": { "t": "NormalCitation" },
+                "citationNoteNum": 2,
+                "citationHash": 0
+              }
+            ],
+            [{ "t": "Str", "c": "[@missing]" }]
+          ]
+        }
+      ]
+    }
+  ]
+}

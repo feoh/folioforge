@@ -60,6 +60,11 @@ impl Node {
     fn child(&self, ns: &str, name: &str) -> Option<&Node> {
         self.children.iter().find(|n| n.ns == ns && n.name == name)
     }
+    fn child_mut(&mut self, ns: &str, name: &str) -> Option<&mut Node> {
+        self.children
+            .iter_mut()
+            .find(|n| n.ns == ns && n.name == name)
+    }
     fn children_named<'a>(
         &'a self,
         ns: &'a str,
@@ -522,7 +527,11 @@ fn blocks(
                     .children_named(TEXT, "list-item")
                     .map(|i| {
                         let mut blocks = blocks(i, styles, list_styles);
-                        paragraphs_to_plain(&mut blocks);
+                        if !blocks.iter().any(|block| {
+                            matches!(block, Block::BulletList(_) | Block::OrderedList(_, _))
+                        }) {
+                            paragraphs_to_plain(&mut blocks);
+                        }
                         blocks
                     })
                     .collect();
@@ -662,6 +671,13 @@ fn content_root(root: &Node) -> Option<&Node> {
         None
     }
 }
+fn content_root_mut(root: &mut Node) -> Option<&mut Node> {
+    if root.ns == OFFICE && matches!(root.name.as_str(), "document-content" | "document") {
+        root.child_mut(OFFICE, "body")?.child_mut(OFFICE, "text")
+    } else {
+        None
+    }
+}
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OpenDocumentReader;
 impl Reader for OpenDocumentReader {
@@ -676,7 +692,7 @@ impl Reader for OpenDocumentReader {
     ) -> Result<Document, FormatError> {
         let mut package_media = HashMap::new();
         let is_package = src.starts_with(b"PK");
-        let (root, supplementary_styles) = if is_package {
+        let (mut root, supplementary_styles) = if is_package {
             let mut package = crate::package::Package::open(
                 Cursor::new(src),
                 crate::package::PackageLimits::default(),
@@ -723,6 +739,11 @@ impl Reader for OpenDocumentReader {
         } else {
             (parse(src).map_err(fail)?, None)
         };
+        if !is_package {
+            let content = content_root_mut(&mut root)
+                .ok_or_else(|| fail("missing office:body/office:text content subtree"))?;
+            register_flat_binary_images(content, ctx, &mut package_media).map_err(fail)?;
+        }
         let content = content_root(&root)
             .ok_or_else(|| fail("missing office:body/office:text content subtree"))?;
         let (mut styles, mut list_styles) = supplementary_styles
@@ -746,6 +767,58 @@ impl Reader for OpenDocumentReader {
         Ok(d)
     }
 }
+fn register_flat_binary_images(
+    root: &mut Node,
+    ctx: &mut ConversionContext,
+    media: &mut HashMap<String, MediaAsset>,
+) -> Result<(), String> {
+    fn visit(
+        node: &mut Node,
+        ctx: &mut ConversionContext,
+        media: &mut HashMap<String, MediaAsset>,
+        next: &mut usize,
+    ) -> Result<(), String> {
+        if node.ns == DRAW && node.name == "image" {
+            if let Some(binary) = node.child(OFFICE, "binary-data") {
+                let encoded = binary
+                    .parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        NodePart::Text(text) => Some(text.as_str()),
+                        NodePart::Child(_) => None,
+                    })
+                    .collect::<String>();
+                let bytes = STANDARD
+                    .decode(encoded.split_whitespace().collect::<String>())
+                    .map_err(|error| format!("invalid embedded OpenDocument image: {error}"))?;
+                let (extension, media_type) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                    ("png", "image/png")
+                } else {
+                    return Err("unsupported embedded OpenDocument image format".into());
+                };
+                *next += 1;
+                let path = format!("Pictures/image{}.{}", *next, extension);
+                let asset = ctx
+                    .register_internal(path.clone(), Some(media_type.into()), bytes)
+                    .map_err(|error| error.to_string())?;
+                if let Some((_, href)) =
+                    node.attrs.iter_mut().find(|(name, _)| name == "xlink:href")
+                {
+                    *href = path.clone();
+                } else {
+                    node.attrs.push(("xlink:href".into(), path.clone()));
+                }
+                media.insert(path, asset);
+            }
+        }
+        for child in &mut node.children {
+            visit(child, ctx, media, next)?;
+        }
+        Ok(())
+    }
+    visit(root, ctx, media, &mut 0)
+}
+
 fn parse_manifest(xml: &[u8]) -> Result<BTreeMap<String, String>, String> {
     let root = parse(xml)?;
     if root.ns != MANIFEST || root.name != "manifest" {

@@ -38,7 +38,7 @@ Images are references only. Targets are kept verbatim (apart from rewriting `loc
 
 ## Evidence
 
-- Thirteen pinned differential cases, `vimwiki-reader-*` in `compat/3.14/conformance-cases.json`, with fixtures and provenance in `crates/folio-formats/tests/compat/vimwiki/reader/README.md`.
+- Thirteen pinned differential cases, `vimwiki-reader-*` in `compat/3.14/cases/`, with fixtures and provenance in `crates/folio-formats/tests/compat/vimwiki/reader/README.md`.
 - `crates/folio-formats/tests/vimwiki_reader.rs`: the same snapshots in-process, the extension on/off cases, input normalization, the first-placeholder-wins rule, a 5,000-item list, a rejected pathological nesting, and a no-panic sweep over truncated prefixes of the fixtures.
 - During development, about 7,000 generated and hand-written inputs were compared with the reference and all matched. The generators and their corpus are not checked in.
 

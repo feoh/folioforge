@@ -23,7 +23,7 @@ Pandoc also lists `ascii_identifiers`, `east_asian_line_breaks` and `smart` for 
 
 ## Behavior covered by pinned probes
 
-All `mediawiki-reader-*` cases in `compat/3.14/conformance-cases.json` match the oracle's full JSON AST, metadata included. The fixtures and their provenance are described in `crates/folio-formats/tests/compat/mediawiki/reader/README.md`.
+All `mediawiki-reader-*` cases in `compat/3.14/cases/` match the oracle's full JSON AST, metadata included. The fixtures and their provenance are described in `crates/folio-formats/tests/compat/mediawiki/reader/README.md`.
 
 | Feature | Probe | Result |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ use folio_core::model::{ContentDigest, MediaAsset};
 use quick_xml::{NsReader, events::Event, name::ResolveResult};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, Cursor, Read, Seek, Write},
     path::{Component, Path, PathBuf},
@@ -116,6 +116,9 @@ impl<R: Read + Seek> Package<R> {
     }
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().map(String::as_str)
+    }
+    pub(crate) fn reset_read_total(&mut self) {
+        self.total_read = 0;
     }
     /// Extract MIME-declared parts and deduplicate identical bytes only when
     /// their declared media types also match.
@@ -444,8 +447,12 @@ pub fn write_deterministic(members: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .last_modified_time(zip::DateTime::default());
+    let mut normalized_names = HashSet::new();
     for (name, bytes) in members {
         let name = normalize_name(name)?;
+        if !normalized_names.insert(name.clone()) {
+            return Err(PackageError::DuplicateName(name));
+        }
         writer.start_file(name, options)?;
         writer.write_all(bytes)?;
     }
@@ -857,6 +864,15 @@ mod tests {
             Err(PackageError::Limit("compression ratio"))
         ));
     }
+    #[test]
+    fn deterministic_writer_rejects_colliding_normalized_names() {
+        let entries = BTreeMap::from([("a/./b".into(), vec![1]), ("a/b".into(), vec![2])]);
+        assert!(matches!(
+            write_deterministic(&entries),
+            Err(PackageError::DuplicateName(name)) if name == "a/b"
+        ));
+    }
+
     #[test]
     fn stored_first_member_is_first_and_deterministic() {
         let entries = BTreeMap::from([("z.xml".into(), vec![1]), ("a.xml".into(), vec![2])]);

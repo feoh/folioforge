@@ -5,6 +5,7 @@ use folio_core::{
 };
 use folio_formats::opendocument::{FodtWriter, OdtWriter, OpenDocumentReader, emit_content};
 use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
+use sha2::{Digest, Sha256};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -113,6 +114,84 @@ fn odt_manifest_registers_only_referenced_media_without_filesystem_access() {
 }
 
 #[test]
+fn odt_repeated_picture_references_share_one_hashed_asset() {
+    let content = IMAGE_CONTENT.replace(
+        "</text:p>",
+        "<draw:frame><draw:image xlink:href=\"Pictures/image.bin\"/></draw:frame></text:p>",
+    );
+    let package = odt_package(MANIFEST, &content, b"pixels");
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+
+    assert_eq!(document.media.len(), 1);
+    assert_eq!(document.media_references.len(), 2);
+    assert_eq!(
+        document.media_references[0].logical_path,
+        "Pictures/image.bin"
+    );
+    assert_eq!(
+        document.media_references[1].logical_path,
+        "Pictures/image.bin"
+    );
+    assert_eq!(
+        document.media_references[0].digest,
+        document.media_references[1].digest
+    );
+    let asset = document
+        .media
+        .get(&document.media_references[0].digest)
+        .expect("referenced image bytes are stored");
+    assert_eq!(asset.bytes.as_ref(), b"pixels");
+    assert_eq!(
+        asset.digest,
+        folio_core::model::ContentDigest(Sha256::digest(b"pixels").into())
+    );
+}
+
+#[test]
+fn odt_minimal_empty_document_reads_and_truncated_packages_fail() {
+    let empty_content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"><office:body><office:text/></office:body></office:document-content>"#;
+    let package = odt_package(MANIFEST, empty_content, b"");
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert!(document.blocks.is_empty());
+    assert!(document.media.is_empty());
+    assert!(document.media_references.is_empty());
+
+    let truncated = &package[..package.len() - 8];
+    assert!(
+        OpenDocumentReader
+            .read(
+                truncated,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+            )
+            .is_err()
+    );
+
+    let malformed = odt_package(MANIFEST, "<office:document-content>", b"");
+    assert!(
+        OpenDocumentReader
+            .read(
+                &malformed,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+            )
+            .is_err()
+    );
+}
+
+#[test]
 fn odt_unmanifested_relative_images_do_not_fall_back_to_filesystem() {
     let directory = std::env::temp_dir().join(format!(
         "folioforge-opendocument-package-image-{}",
@@ -196,6 +275,51 @@ fn fodt_data_images_are_registered_through_conversion_context() {
         )
         .unwrap();
     assert_eq!(document.media_references.len(), 1);
+}
+
+#[test]
+fn fodt_embedded_binary_image_registers_exact_media_bytes() {
+    let document = OpenDocumentReader
+        .read(
+            include_bytes!("../../../tests/compat/flatodf/reader/embedded-image.fodt"),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert_eq!(document.media_references.len(), 1);
+    let reference = &document.media_references[0];
+    assert_eq!(reference.logical_path, "Pictures/image1.png");
+    let asset = document.media.get(&reference.digest).unwrap();
+    assert_eq!(asset.media_type.as_deref(), Some("image/png"));
+    assert_eq!(
+        format!("{:x}", Sha256::digest(asset.bytes.as_ref())),
+        "9fa1e2e06c89da2a74e1ade84d8cf583d642351086b0d06f644d879a985b5bd1"
+    );
+}
+
+#[test]
+fn fodt_ignores_malformed_binary_image_outside_office_text() {
+    let xml = include_str!("../../../tests/compat/flatodf/reader/embedded-image.fodt")
+        .replace(
+            "<office:automatic-styles/>",
+            "<office:meta><draw:image><office:binary-data>not-base64!</office:binary-data></draw:image></office:meta><office:automatic-styles/>",
+        );
+    let document = OpenDocumentReader
+        .read(
+            xml.as_bytes(),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert_eq!(document.media_references.len(), 1);
+    let reference = &document.media_references[0];
+    assert_eq!(reference.logical_path, "Pictures/image1.png");
+    let asset = document.media.get(&reference.digest).unwrap();
+    assert_eq!(asset.media_type.as_deref(), Some("image/png"));
+    assert_eq!(
+        format!("{:x}", Sha256::digest(asset.bytes.as_ref())),
+        "9fa1e2e06c89da2a74e1ade84d8cf583d642351086b0d06f644d879a985b5bd1"
+    );
 }
 
 #[test]
@@ -704,4 +828,25 @@ fn table_headers_cells_and_spans_are_mapped() {
     assert_eq!(table.head.rows.len(), 1);
     assert_eq!(table.head.rows[0].cells[0].column_span, 2);
     assert_eq!(table.bodies[0].body_rows[0].cells[0].row_span, 3);
+}
+
+#[test]
+fn fodt_minimal_empty_document_and_truncated_xml_probe() {
+    let minimal = OpenDocumentReader
+        .read(
+            include_bytes!("../../../tests/compat/flatodf/reader/minimal.fodt"),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert!(minimal.blocks.is_empty());
+
+    let truncated = OpenDocumentReader
+        .read(
+            include_bytes!("../../../tests/compat/flatodf/reader/truncated.fodt"),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap_err();
+    assert!(truncated.to_string().contains("XML"), "{truncated}");
 }

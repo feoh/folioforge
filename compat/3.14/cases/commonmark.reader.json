@@ -1,0 +1,74 @@
+[
+  {
+    "id": "commonmark-reader-independent-probe",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "nested-emphasis", "escaped-table-pipe", "raw-html", "task-list-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-truncated-link",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/truncated-link.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/truncated-link-commonmark.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "truncated-link-recovery"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-empty-input",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/empty.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "empty-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-harborlight-readme",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/harborlight-readme.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/harborlight-readme-commonmark.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "real-world-fixture", "front-matter-as-text", "fenced-code", "indented-code", "reference-link", "nested-list", "raw-html-block", "hard-line-break", "entity"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-extension-probe",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/extension-probe.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/extension-probe-commonmark.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "extension-defaults-off", "raw-html", "embedded-media"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-malformed-yaml",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/malformed-yaml.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/malformed-yaml-commonmark.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "front-matter-as-text"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

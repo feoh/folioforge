@@ -8,7 +8,7 @@ Each `NAME.expected.json` is the exact stdout of the checksum-pinned Pandoc 3.14
 pandoc -f haddock -t json NAME.haddock
 ```
 
-`east-asian-on.expected.json` was captured from `east-asian.haddock` with `-f haddock+east_asian_line_breaks`. The differential runner (`compat reader haddock`) re-runs the reference for the cases in `compat/3.14/conformance-cases.json`. `tests/haddock_reader.rs` compares all snapshots offline, including the extension variant.
+`east-asian-on.expected.json` was captured from `east-asian.haddock` with `-f haddock+east_asian_line_breaks`. The differential runner (`compat reader haddock`) re-runs the reference for the cases in `compat/3.14/cases/`. `tests/haddock_reader.rs` compares all snapshots offline, including the extension variant.
 
 | Fixture | Probe | Reference outcome |
 | --- | --- | --- |

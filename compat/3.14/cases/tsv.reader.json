@@ -1,0 +1,62 @@
+[
+  {
+    "id": "tsv-reader-independent",
+    "reader": "tsv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/independent.tsv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/tsv-3.14.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["tsv-reader", "literal-quotes", "literal-tabs", "line-records"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tsv-reader-minimal",
+    "reader": "tsv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/minimal.tsv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/minimal.tsv.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["tsv-reader", "header-only"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tsv-reader-empty",
+    "reader": "tsv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/empty.tsv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/empty.tsv.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["tsv-reader", "empty-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tsv-reader-whitespace-cell",
+    "reader": "tsv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/whitespace.tsv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/whitespace.tsv.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["tsv-reader", "whitespace-only-cell"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tsv-reader-quotes-are-literal",
+    "reader": "tsv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/malformed.tsv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/tsv-malformed-quote.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["tsv-reader", "quote-is-literal"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

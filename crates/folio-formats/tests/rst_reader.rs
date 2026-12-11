@@ -6,6 +6,7 @@
 use folio_formats::registry::{ExtensionOverride, FormatOptions, FormatRegistry};
 use folio_formats::{ConversionContext, ResourceOptions};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::path::Path;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/compat/rst/reader");
@@ -72,6 +73,7 @@ fn rst_fixtures_match_pinned_reference_json() {
         "inline",
         "blocks",
         "truncated",
+        "embedded-image",
         "east-asian",
         "identifiers",
     ] {
@@ -137,6 +139,20 @@ fn unimplemented_and_unknown_extensions_are_rejected() {
 fn invalid_utf8_is_an_error() {
     let error = read(b"caf\xe9\n").unwrap_err();
     assert!(error.contains("UTF-8"), "{error}");
+}
+
+#[test]
+fn embedded_images_are_stored_and_referenced_by_content_digest() {
+    let document =
+        read_document(&fixture("embedded-image.rst"), &FormatOptions::default()).unwrap();
+    assert_eq!(document.media.len(), 1);
+    assert_eq!(document.media_references.len(), 1);
+    let reference = &document.media_references[0];
+    let asset = document.media.get(&reference.digest).unwrap();
+    assert_eq!(asset.bytes.as_ref(), b"hello");
+    let expected_digest: [u8; 32] = Sha256::digest(b"hello").into();
+    assert_eq!(reference.digest.0, expected_digest);
+    assert_eq!(reference.logical_path, asset.logical_paths[0]);
 }
 
 /// Footnote bodies keep their own reference placeholders, as in Pandoc 3.14.

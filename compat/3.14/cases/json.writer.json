@@ -1,0 +1,14 @@
+[
+  {
+    "id": "pandoc-types-1.23.1.2-all-constructors",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
+    "compare_as": "json",
+    "feature_ids": ["pandoc-types-1.23.1.2", "metadata-variants", "all-modeled-blocks", "all-modeled-inlines", "tables", "citations", "attributes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

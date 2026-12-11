@@ -492,7 +492,10 @@ fn delimiter(n: &Node) -> ListNumberDelimiter {
         _ => ListNumberDelimiter::DefaultDelim,
     }
 }
-fn definitions(n: &Node) -> Result<Vec<(Vec<Inline>, Vec<Vec<Block>>)>, FormatError> {
+/// One definition-list item: the term and its definitions.
+type Definition = (Vec<Inline>, Vec<Vec<Block>>);
+
+fn definitions(n: &Node) -> Result<Vec<Definition>, FormatError> {
     children(n)
         .iter()
         .filter(|i| i.name == "item")

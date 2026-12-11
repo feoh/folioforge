@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:mimetype="application/vnd.oasis.opendocument.text">
+ <office:meta><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">Field notes from the estuary</dc:title><dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">Independent FODT fixture</dc:creator><dc:subject xmlns:dc="http://purl.org/dc/elements/1.1/">Morning transect</dc:subject></office:meta>
+ <office:automatic-styles>
+  <style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
+  <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+  <text:list-style style:name="Bullet"><text:list-level-style-bullet text:level="1" text:bullet-char="•"/><text:list-level-style-bullet text:level="2" text:bullet-char="–"/></text:list-style>
+ </office:automatic-styles>
+ <office:body><office:text>
+  <text:h text:outline-level="1">Field notes from the estuary</text:h>
+  <text:p>At first light, the <text:span text:style-name="Emphasis">tide was turning</text:span> beside the <text:span text:style-name="Strong">old marker</text:span>.</text:p>
+  <text:list text:style-name="Bullet">
+   <text:list-item><text:p>Waterline observations</text:p>
+    <text:list text:style-name="Bullet"><text:list-item><text:p>Reeds exposed on the north bank</text:p></text:list-item><text:list-item><text:p>Small pools remained under the boardwalk</text:p></text:list-item></text:list>
+   </text:list-item>
+   <text:list-item><text:p>Bird count: three herons</text:p></text:list-item>
+  </text:list>
+  <table:table table:name="Transect">
+   <table:table-header-rows><table:table-row><table:table-cell office:value-type="string"><text:p>Station</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Reading</text:p></table:table-cell></table:table-row></table:table-header-rows>
+   <table:table-rows><table:table-row><table:table-cell office:value-type="string"><text:p>North bank</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Clear</text:p></table:table-cell></table:table-row></table:table-rows>
+  </table:table>
+  <text:p>Sketch reference: <draw:frame><draw:image xlink:href="https://example.org/estuary-sketch.png"/></draw:frame></text:p>
+  <text:p>Keep a space  before the double space.</text:p>
+ </office:text></office:body>
+</office:document>

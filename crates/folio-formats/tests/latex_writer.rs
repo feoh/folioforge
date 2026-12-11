@@ -1,5 +1,7 @@
 use folio_core::resource::ResourceOptions;
-use folio_formats::registry::{BufferedOutput, ExtensionOverride, FormatOptions, Writer};
+use folio_formats::registry::{
+    BufferedOutput, ExtensionOverride, FormatOptions, SyntaxHighlighting, Writer,
+};
 use folio_formats::{ConversionContext, latex::LatexWriter};
 use std::path::PathBuf;
 
@@ -21,6 +23,47 @@ fn render(json: &[u8], options: &FormatOptions) -> String {
 }
 
 #[test]
+fn latex_code_blocks_use_native_tokens_and_listings_modes() {
+    let input = include_bytes!("compat/highlighting/rust-numbered.json");
+    let highlighted = render(input, &FormatOptions::default());
+    assert_eq!(
+        highlighted,
+        include_str!("compat/highlighting/rust-numbered.tex")
+    );
+
+    let listings = render(
+        input,
+        &FormatOptions {
+            syntax_highlighting: SyntaxHighlighting::Idiomatic,
+            ..FormatOptions::default()
+        },
+    );
+    assert!(listings.starts_with("\\begin{lstlisting}[numbers=left, firstnumber=12]\n"));
+    assert!(listings.contains("println!(\"answer={}\", answer);"));
+    assert!(listings.ends_with("\\end{lstlisting}\n"));
+
+    let plain = render(
+        input,
+        &FormatOptions {
+            syntax_highlighting: SyntaxHighlighting::None,
+            ..FormatOptions::default()
+        },
+    );
+    assert!(plain.contains("\\begin{verbatim}\nfn main()"));
+    assert!(!plain.contains("\\KeywordTok"));
+
+    let standalone = render(
+        input,
+        &FormatOptions {
+            standalone: true,
+            ..FormatOptions::default()
+        },
+    );
+    assert!(standalone.contains("\\usepackage{xcolor,fancyvrb}"));
+    assert!(standalone.contains("\\newenvironment{Highlighting}["));
+}
+
+#[test]
 fn latex_writer_renders_the_independent_ordinary_document_probe() {
     let output = render(
         include_bytes!("compat/latex/writer/independent-probe.json"),
@@ -31,8 +74,8 @@ fn latex_writer_renders_the_independent_ordinary_document_probe() {
         "Revenue rose 12\\% year-over-year.",
         "\\begin{itemize}\n\\tightlist\n\\item\n  Review \\emph{risk} and \\textbf{cash} flow.",
         "Review \\emph{risk} and \\textbf{cash} flow.",
-        "\\begin{verbatim}",
-        "SELECT total FROM orders WHERE total > 0;",
+        "\\begin{Highlighting}",
+        "\\KeywordTok{SELECT}\\NormalTok{ total }",
         "\\href{https://example.test/report?year=2025&view=full}{Source}",
     ] {
         assert!(

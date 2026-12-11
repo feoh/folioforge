@@ -134,6 +134,15 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
     }
     let layout_prefix = style.citation.layout.prefix.clone().unwrap_or_default();
     let layout_suffix = style.citation.layout.suffix.clone().unwrap_or_default();
+    let layout_delimiter = style.citation.layout.delimiter.clone().unwrap_or_default();
+    let author_date_style = style.info.category.iter().any(|category| {
+        matches!(
+            category,
+            hayagriva::citationberg::StyleCategory::CitationFormat {
+                format: hayagriva::citationberg::CitationFormat::AuthorDate
+            }
+        )
+    });
     let locale_files = locales_for_style(&mut style)?;
     let reference_values = super::references_json(document);
     let mut entries = Vec::new();
@@ -164,11 +173,17 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
         let mut items = Vec::new();
         let mut missing = Vec::new();
         for citation in citations {
-            if citation.mode != CitationMode::NormalCitation {
+            if citation.mode == CitationMode::AuthorInText {
                 return Err(format!(
                     "citation mode {:?} is unsupported by the bounded citeproc pass",
                     citation.mode
                 ));
+            }
+            if citation.mode == CitationMode::SuppressAuthor && !author_date_style {
+                return Err(
+                    "SuppressAuthor citations require a CSL style categorized as author-date"
+                        .into(),
+                );
             }
             let locator = citation_locator(citation)?;
             let Some(index) = ids.get(&citation.id).copied() else {
@@ -179,7 +194,12 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
                 ));
                 continue;
             };
-            items.push(CitationItem::with_locator(&entries[index], locator));
+            let item = CitationItem::with_locator(&entries[index], locator);
+            items.push(if citation.mode == CitationMode::SuppressAuthor {
+                item.kind(hayagriva::CitePurpose::Year)
+            } else {
+                item
+            });
         }
         if !missing.is_empty() && !items.is_empty() {
             return Err("citation groups mixing resolved and missing keys are unsupported".into());
@@ -235,10 +255,30 @@ pub fn process(document: &mut Document, style_xml: &str) -> Result<CiteprocRepor
             .first()
             .map(|citation| inlines_text(&citation.prefix))
             .unwrap_or_default();
-        result_by_group.insert(
-            source_index,
-            affix_prefix(rendered, &prefix, &layout_prefix, &layout_suffix),
-        );
+        let mut rendered = affix_prefix(rendered, &prefix, &layout_prefix, &layout_suffix);
+        let locator_suffixes = group
+            .iter()
+            .map(|citation| {
+                if citation.mode == CitationMode::SuppressAuthor {
+                    inlines_text(&citation.suffix)
+                } else {
+                    String::new()
+                }
+            })
+            .collect::<Vec<_>>();
+        if group
+            .iter()
+            .any(|citation| citation.mode == CitationMode::SuppressAuthor)
+        {
+            rendered = restore_suppress_author_locators(
+                rendered,
+                &locator_suffixes,
+                &layout_prefix,
+                &layout_suffix,
+                &layout_delimiter,
+            )?;
+        }
+        result_by_group.insert(source_index, rendered);
     }
     for (index, group) in groups.iter().enumerate() {
         result_by_group.entry(index).or_insert_with(|| {
@@ -316,11 +356,13 @@ fn collect_groups(blocks: &[Block], groups: &mut Vec<Vec<Citation>>) -> Result<(
                     }
                     if citations.len() > 1
                         && citations.iter().any(|citation| {
-                            !citation.prefix.is_empty() || !citation.suffix.is_empty()
+                            !citation.prefix.is_empty()
+                                || (!citation.suffix.is_empty()
+                                    && citation.mode != CitationMode::SuppressAuthor)
                         })
                     {
                         return Err(
-                            "prefixes/suffixes on multi-item citation groups are unsupported"
+                            "prefixes and non-suppress-author suffixes on multi-item citation groups are unsupported"
                                 .into(),
                         );
                     }
@@ -631,6 +673,50 @@ fn citation_locator(citation: &Citation) -> Result<Option<SpecificLocator<'_>>, 
         }
     }
     Err("only page locators written as p. N are supported in citation suffixes".into())
+}
+
+fn restore_suppress_author_locators(
+    rendered: String,
+    locator_suffixes: &[String],
+    layout_prefix: &str,
+    layout_suffix: &str,
+    layout_delimiter: &str,
+) -> Result<String, String> {
+    let mut citations = if locator_suffixes.len() == 1 {
+        vec![rendered]
+    } else if !layout_delimiter.is_empty() {
+        rendered
+            .split(layout_delimiter)
+            .map(str::to_owned)
+            .collect()
+    } else {
+        return Err("cannot restore locators in a citation group with no layout delimiter".into());
+    };
+    if citations.len() != locator_suffixes.len() {
+        return Err("cannot match rendered citations to their citation-group locators".into());
+    }
+    if let Some(first) = citations.first_mut() {
+        if !layout_prefix.is_empty() && !first.starts_with(layout_prefix) {
+            first.insert_str(0, layout_prefix);
+        }
+    }
+    for (citation, suffix) in citations.iter_mut().zip(locator_suffixes) {
+        if suffix.is_empty() {
+            continue;
+        }
+        if citation.ends_with(layout_suffix) && !layout_suffix.is_empty() {
+            let insertion = citation.len() - layout_suffix.len();
+            citation.insert_str(insertion, suffix);
+        } else {
+            citation.push_str(suffix);
+        }
+    }
+    if let Some(last) = citations.last_mut() {
+        if !layout_suffix.is_empty() && !last.ends_with(layout_suffix) {
+            last.push_str(layout_suffix);
+        }
+    }
+    Ok(citations.join(layout_delimiter))
 }
 
 fn affix_prefix(

@@ -1,0 +1,10 @@
+The trail was steep[1] and the view was wide[2]. A secondary note{1}
+and a missing one[9] stay distinct.
+
+[1] Roughly 400 metres of climbing.
+
+    A second paragraph of the same note, indented to the note text.
+
+[2] Clear skies, see also [1].
+
+{1} Secondary notes use braces.

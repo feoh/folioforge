@@ -1,0 +1,26 @@
+[
+  {
+    "id": "ansi-writer-field-notes",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": ["ansi-writer", "ansi-style-resets", "visible-text"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ansi-writer-raw-html-fallback",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/plain/writer/raw-html.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/raw-html.json",
+    "compare_as": "text",
+    "feature_ids": ["ansi-writer", "raw-inline-fallback", "raw-block-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

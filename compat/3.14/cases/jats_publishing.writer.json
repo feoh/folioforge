@@ -1,0 +1,23 @@
+[
+  {
+    "id": "jats-writer-publishing-standalone-probe",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "xml",
+    "feature_ids": ["jats-writer", "publishing-doctype", "standalone-article"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-publishing-profile-probe",
+    "reader": "json",
+    "writer": "jats_publishing",
+    "input": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/jats/writer/profile-probe.json",
+    "compare_as": "text",
+    "feature_ids": ["jats-writer", "publishing-profile"],
+    "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  }
+]

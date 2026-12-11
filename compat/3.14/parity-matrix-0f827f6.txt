@@ -1,0 +1,17 @@
+# Pandoc 3.14 compatibility matrix checkpoint
+
+Candidate source SHA: `0f827f6f432e0d401bc6e0525db0504fa8ae83a4`
+Candidate executable SHA-256: `5d4ce3e76e4e0f95b79db1c0db960981f3c86f50b0fe80b3f98990b65489cd9b`
+Pinned reference: Pandoc `3.14`, executable SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`.
+
+Candidate live inventory: 38 readers × 53 writers = 2,014 directed format pairs. The compatibility manifest contains 611 cases. The matrix runner selects only cases whose reader and writer are present in the live candidate registry: 596 cases were selected and all 596 passed; 15 manifest cases were not selected because at least one route is not registered. The selected set includes `citeproc-external-bibliography`, exercising repeated/missing citations with two bounded local bibliography files and a pinned style. This tests registered conformance cases, not every directed pair.
+
+Command:
+
+```sh
+CARGO_TARGET_DIR=/home/feoh/.cache/folioforge-target-parity-media-wave2 CARGO_BUILD_JOBS=1 cargo run -p xtask -- compat matrix --pandoc /tmp/pandoc-3.14/bin/pandoc --archive /tmp/pandoc-3.14-linux-amd64.tar.gz --folioforge /home/feoh/.cache/folioforge-target-parity-media-wave2/debug/folioforge --pdf-engine /usr/bin/pdflatex --pdf-tools-dir /usr/bin
+```
+
+Result: runner completed successfully with 596 passing cases and no mismatches. This includes all 16 registered RST reader cases; `rst-reader-targets` matches the pinned reference after the RST-specific implicit-section-link fix. PDF output was compared using `pdflatex` SHA-256 `c3af16757087054ba98aaabb2c763bcfd21c07cad3cb536616015c4204b3d584`, `pdftotext` SHA-256 `f85872f94fb67433d6fa411ea3a10c263205eada4622b48ccc700442ad29b13c`, and `pdfinfo` SHA-256 `3bdf68a79b9a3c221959c6278aa6f5db757e5b9a6c99fb39c3182d0ff1651ac3`.
+
+This is not full Pandoc parity: 15 manifest cases were not selected and the registered conformance suite does not cover all 2,014 directed pairs. No claim of complete Pandoc compatibility is made.

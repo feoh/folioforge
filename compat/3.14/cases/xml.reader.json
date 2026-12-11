@@ -1,0 +1,26 @@
+[
+  {
+    "id": "xml-reader-all-constructors",
+    "reader": "xml",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/fixtures/xmlast/all-constructors.xml",
+    "json_document": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
+    "compare_as": "json",
+    "feature_ids": ["xml-reader", "all-constructors", "standalone-metadata", "table-spans", "nested-note"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xml-reader-ordinary-ast",
+    "reader": "xml",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xmlast/reader/ordinary.xml",
+    "json_document": "crates/folio-formats/tests/compat/xmlast/reader/ordinary.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["xml-reader", "ordinary-ast", "metadata", "links", "block-quotes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "xwiki-field-notes",
+    "reader": "json",
+    "writer": "xwiki",
+    "input": "crates/folio-formats/tests/compat/xwiki/writer/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/xwiki/writer/field-notes.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "text",
+    "feature_ids": ["xwiki-writer", "standalone-fragment-equivalence", "heading", "emphasis", "labeled-link", "bullet-list"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xwiki-writer-raw-html-fallback",
+    "reader": "json",
+    "writer": "xwiki",
+    "input": "crates/folio-formats/tests/compat/xwiki/writer/raw-html.json",
+    "json_document": "crates/folio-formats/tests/compat/xwiki/writer/raw-html.json",
+    "compare_as": "text",
+    "feature_ids": ["xwiki-writer", "raw-inline-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

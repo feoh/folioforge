@@ -10,7 +10,7 @@ pandoc -s -f t2t -t json NAME.t2t > NAME.standalone.expected.json
 pandoc -f t2t+east_asian_line_breaks -t json east-asian.t2t > east-asian-breaks.expected.json
 ```
 
-The reference reads the txt2tags header and `%!` settings only in standalone mode (`-s`, Pandoc's `readerStandalone`), so the header probes exist in both modes. The differential runner (`compat reader t2t`) re-runs the reference for the cases in `compat/3.14/conformance-cases.json` (standalone cases pass `--standalone` to both programs); `tests/t2t_reader.rs` compares all snapshots offline, including the extension variant, which the runner cannot select.
+The reference reads the txt2tags header and `%!` settings only in standalone mode (`-s`, Pandoc's `readerStandalone`), so the header probes exist in both modes. The differential runner (`compat reader t2t`) re-runs the reference for the cases in `compat/3.14/cases/` (standalone cases pass `--standalone` to both programs); `tests/t2t_reader.rs` compares all snapshots offline, including the extension variant, which the runner cannot select.
 
 | Fixture | Mode | Probe | Reference outcome |
 | --- | --- | --- | --- |

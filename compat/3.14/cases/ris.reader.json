@@ -1,0 +1,64 @@
+[
+  {
+    "id": "ris-reader-independent",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/mixed-records.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/mixed-records.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "repeated-authors", "types-and-pages", "keywords", "unknown-fields"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ris-reader-recovery",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/recovery.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/recovery.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "unexpected-record-recovery"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ris-reader-empty",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/empty.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "empty-input", "nocite-wildcard"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ris-reader-truncated-record",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/malformed.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "truncated-record"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["unexpected '\\n'"],
+    "expected_warnings": []
+  },
+  {
+    "id": "ris-reader-continuation-line",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/continuation.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "continuation-rejected-by-reference"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["unexpected"],
+    "expected_warnings": []
+  }
+]

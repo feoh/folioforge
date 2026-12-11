@@ -12,7 +12,7 @@
 - `reader/resolve.rs`: placeholder resolution.
 - `reader/expand.rs`: bounded native expansion of RST `include` and Sphinx `toctree` source files before parsing.
 
-Like the reference, the reader resolves references after the whole document has been read. Hyperlink references, substitution references and footnote references are first read as placeholder links (`##REF##name`, `##SUBST##|name|`, `##NOTE##label`). Targets, substitution definitions and footnotes may be defined anywhere, including inside indented bodies. References and substitutions are then resolved bottom-up over the document and the citation list. Footnote placeholders are replaced last, so placeholders inside footnote bodies stay visible, as they do in Pandoc 3.14. Images stay references; nothing is fetched, so documents carry no embedded media.
+Like the reference, the reader resolves references after the whole document has been read. Hyperlink references, substitution references and footnote references are first read as placeholder links (`##REF##name`, `##SUBST##|name|`, `##NOTE##label`). Targets, substitution definitions and footnotes may be defined anywhere, including inside indented bodies. References and substitutions are then resolved bottom-up over the document and the citation list. Footnote placeholders are replaced last, so placeholders inside footnote bodies stay visible, as they do in Pandoc 3.14. Images keep their source URLs; embedded `data:` images are additionally resolved into the document media store and references, while relative/remote resources are never fetched.
 
 ## Source includes and Sphinx toctrees
 
@@ -47,13 +47,14 @@ cargo run --locked --offline -p xtask -- compat reader rst \
   --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-The extension cases run with `compat reader rst+east_asian_line_breaks`, `rst-auto_identifiers`, `rst+gfm_auto_identifiers` and `rst+ascii_identifiers`. All twenty cases match the reference AST exactly, metadata included. During development about 400 randomized token-soup inputs were also compared: none panicked and about two thirds matched the reference exactly. The rest exercise the constructs listed below.
+The extension cases run with `compat reader rst+east_asian_line_breaks`, `rst-auto_identifiers`, `rst+gfm_auto_identifiers` and `rst+ascii_identifiers`. All twenty-one cases match the reference AST exactly, metadata included. The embedded-image integration test also verifies that decoded `data:` bytes are retained in the document media store under the matching content digest; JSON itself continues to preserve the Pandoc-compatible data URI target. During development about 400 randomized token-soup inputs were also compared: none panicked and about two thirds matched the reference exactly. The rest exercise the constructs listed below.
 
 ## Known limitations
 
 - Only the probes above are claimed as parity. Unprobed corners of the grammar follow the port but may differ, for example interpreted text followed by `_word`, unusual enumerator/marker combinations and edge cases of the bare-URI scheme list.
 - Not implemented: `table`, `csv-table` and `list-table`, `date`, `role` and `default-role` (custom roles), `highlight`, `title`, `meta`, `sectnum`/`contents` semantics, and doctest blocks. Unknown directives become a classed `Div` as in the reference, so directives the reference interprets but Folioforge does not will differ.
 - Pandoc's warnings (unresolved references, skipped content) are not reported.
+- Relative and remote images remain references and are not fetched; only embedded `data:` images are copied into the media store.
 - Embedded-URI links register their label as a target only when that name is not already defined. The reference's ordering for a name defined both ways, inside a footnote, differs in a case observed during development.
 - Block and inline nesting is limited to 64 levels so the native stack stays bounded. Deeper input fails with a clear error, while the reference has no fixed limit.
 - Input that is not UTF-8 is rejected, while the reference falls back to Latin-1.

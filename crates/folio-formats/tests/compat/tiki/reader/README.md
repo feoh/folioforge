@@ -2,7 +2,7 @@
 
 Every `*.tiki` file here was written for Folioforge and is released under CC0-1.0; none is copied or adapted from TikiWiki, Pandoc, or another test corpus. Each `<name>.expected.json` is the unmodified `pandoc -f tikiwiki -t json <name>.tiki` output of the official Pandoc 3.14 binary from the checksum-pinned archive in `compat/3.14/manifest.json` (archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). `extensions.<extension>.expected.json` files are the same command with `-f tikiwiki+<extension>` (or `-f tikiwiki-auto_identifiers` for `no_auto_identifiers`).
 
-The cases are pinned in `compat/3.14/conformance-cases.json` (run with `xtask compat reader tikiwiki`) and in `crates/folio-formats/tests/tikiwiki_reader.rs`.
+The cases are pinned in `compat/3.14/cases/` (run with `xtask compat reader tikiwiki`) and in `crates/folio-formats/tests/tikiwiki_reader.rs`.
 
 | Fixture | What it isolates | Expected outcome |
 | --- | --- | --- |

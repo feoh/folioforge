@@ -1,0 +1,8 @@
+<p>Mixed <bold>content</bold></p>
+<p><xref alt="Figure 1" rid="station">Figure 1</xref></p>
+<fig id="station">
+  <caption><p>Station diagram</p></caption>
+  <graphic mimetype="image" mime-subtype="svg+xml" xlink:href="station.svg">
+    <alt-text>sensor</alt-text>
+  </graphic>
+</fig>

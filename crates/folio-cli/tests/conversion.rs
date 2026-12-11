@@ -1,11 +1,11 @@
+mod common;
+
+use common::{binary, isolated_command, run_with_stdin, temp_path};
 use serde_json::Value;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+use std::process::{Command, Stdio};
 const PANDOC_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json");
 const TEMPLATE_JSON: &[u8] =
@@ -20,6 +20,7 @@ const CITEPROC_INPUT: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/citeproc-slice.json");
 const CITEPROC_AUTHOR_DATE_OUTPUT: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/citeproc-author-date.expected.txt");
+const CITEPROC_EXTERNAL_OUTPUT: &[u8] = include_bytes!("fixtures/citeproc-external.expected.txt");
 const CITEPROC_AUTHOR_DATE_STYLE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../folio-formats/tests/fixtures/citeproc-author-date.csl"
@@ -42,36 +43,6 @@ const RST_EXPANSION_SOURCE_PATH: &str = concat!(
     "/../folio-formats/tests/compat/rst/reader/expansion/index.rst"
 );
 
-fn binary() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_folioforge"))
-}
-
-fn isolated_command(home: &std::path::Path) -> Command {
-    let mut command = Command::new(binary());
-    command.env_clear().env("HOME", home).env("PATH", "");
-    command
-}
-
-fn run_with_stdin(args: &[&str], input: &[u8], home: &std::path::Path) -> Output {
-    let mut child = isolated_command(home)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    child.wait_with_output().unwrap()
-}
-
-fn temp_path(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "folioforge-cli-{}-{}-{label}",
-        std::process::id(),
-        TEMP_ID.fetch_add(1, Ordering::Relaxed)
-    ))
-}
-
 #[test]
 fn stdin_and_stdout_default_to_markdown_and_html() {
     let home = temp_path("home");
@@ -87,6 +58,30 @@ fn stdin_and_stdout_default_to_markdown_and_html() {
         assert!(explicit.status.success());
         assert_eq!(implicit.stdout, explicit.stdout);
     }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn rst_explicit_header_anchor_preserves_implicit_section_link_target() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let output = run_with_stdin(
+        &["-f", "rst", "-t", "json"],
+        b"`Installing the tool`_\n\n.. _anchor:\n\nInstalling the tool\n-------------------\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][0]["c"][1][0]["c"], "Installing");
+    assert_eq!(
+        document["blocks"][0]["c"][0]["c"][2][0],
+        "#installing-the-tool"
+    );
+    assert_eq!(document["blocks"][1]["c"][1][0], "anchor");
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -263,7 +258,684 @@ fn citeproc_is_opt_in_and_requires_a_local_style() {
         String::from_utf8_lossy(&missing_style.stderr)
             .contains("--citeproc and --csl FILE must be used together")
     );
+    let bibliography_without_citeproc = run_with_stdin(
+        &["-f", "markdown", "-t", "plain", "--bibliography=refs.json"],
+        b"text\n",
+        &home,
+    );
+    assert!(!bibliography_without_citeproc.status.success());
+    assert!(
+        String::from_utf8_lossy(&bibliography_without_citeproc.stderr)
+            .contains("--bibliography requires --citeproc and --csl FILE")
+    );
     fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn syntax_highlighting_options_reject_writers_without_native_renderers() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let output = run_with_stdin(
+        &["-f", "markdown", "-t", "plain", "--no-highlight"],
+        b"text\n",
+        &home,
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("supported only for HTML and LaTeX"));
+    assert!(output.stdout.is_empty());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
+    let home = temp_path("home");
+    let config = temp_path("defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("before.txt"), "FIRST INCLUDE\n").unwrap();
+    fs::write(config.join("later.txt"), "SECOND INCLUDE\n").unwrap();
+    let first = config.join("first.yaml");
+    let second = config.join("second.yaml");
+    fs::write(
+        &first,
+        "to: plain\nstandalone: true\ncolumns: 50\nmetadata:\n  title: Earlier\ninclude-before-body: [before.txt]\n",
+    )
+    .unwrap();
+    fs::write(
+        &second,
+        "columns: 60\nmetadata:\n  title: Later\ninclude-before-body: [later.txt]\n",
+    )
+    .unwrap();
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            first.to_str().unwrap(),
+            "--defaults",
+            second.to_str().unwrap(),
+            "--metadata",
+            "title=CLI",
+            "--columns=20",
+            "-f",
+            "markdown",
+        ],
+        b"body text\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rendered = String::from_utf8(output.stdout).unwrap();
+    assert!(rendered.contains("CLI"), "{rendered}");
+    assert!(!rendered.contains("Later"), "{rendered}");
+    assert!(rendered.contains("FIRST INCLUDE"), "{rendered}");
+    assert!(rendered.contains("SECOND INCLUDE"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn explicit_cli_format_overrides_defaults_file_format() {
+    let home = temp_path("home");
+    let config = temp_path("format-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "to: plain\n").unwrap();
+
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+        ],
+        b"body text\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "<p>body text</p>\n"
+    );
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
+    let home = temp_path("home");
+    let config = temp_path("resource-defaults");
+    let input_dir = temp_path("resource-input");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(config.join("resources")).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    let output = input_dir.join("result.rtf");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    let mut png = vec![0_u8; 24];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    png[16..20].copy_from_slice(&2_u32.to_be_bytes());
+    png[20..24].copy_from_slice(&3_u32.to_be_bytes());
+    fs::write(config.join("resources/tiny.png"), png).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "resource-path: [resources]\n").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "rtf",
+            "-o",
+            output.to_str().unwrap(),
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rendered = fs::read_to_string(&output).unwrap();
+    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn malformed_and_cyclic_defaults_fail_before_creating_output() {
+    let home = temp_path("home");
+    let config = temp_path("bad-defaults");
+    let output_path = temp_path("output.html");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let malformed = config.join("malformed.yaml");
+    fs::write(&malformed, "to: [broken\n").unwrap();
+    let cyclic = config.join("cycle.yaml");
+    fs::write(&cyclic, "defaults: [cycle.yaml]\n").unwrap();
+    let unsupported = config.join("unsupported.yaml");
+    fs::write(&unsupported, "filters: [filter.lua]\n").unwrap();
+
+    for defaults in [&malformed, &cyclic, &unsupported] {
+        let result = run_with_stdin(
+            &[
+                "--defaults",
+                defaults.to_str().unwrap(),
+                "-f",
+                "markdown",
+                "-t",
+                "html",
+                "-o",
+                output_path.to_str().unwrap(),
+            ],
+            b"body\n",
+            &home,
+        );
+        assert!(!result.status.success());
+        assert!(!output_path.exists());
+        if defaults.as_path() == unsupported.as_path() {
+            assert!(
+                String::from_utf8_lossy(&result.stderr)
+                    .contains("unsupported defaults key \"filters\""),
+                "unsupported defaults key diagnostic was not specific: {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn resource_path_grants_offline_media_lookup_to_the_writer() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let resources = temp_path("resources");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&resources).unwrap();
+    let input = input_dir.join("source.md");
+    let image = resources.join("tiny.png");
+    let output = input_dir.join("result.rtf");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    let mut png = vec![0_u8; 24];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    png[16..20].copy_from_slice(&2_u32.to_be_bytes());
+    png[20..24].copy_from_slice(&3_u32.to_be_bytes());
+    fs::write(image, png).unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--resource-path",
+            resources.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "rtf",
+            "-o",
+            output.to_str().unwrap(),
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rendered = fs::read_to_string(&output).unwrap();
+    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(resources).unwrap();
+}
+
+#[test]
+fn extract_media_stages_files_and_rewrites_image_paths_and_self_contained_embeds() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = PathBuf::from("unicode-media");
+    let extracted_dir = input_dir.join(&extracted);
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    let image = input_dir.join("tiny.png");
+    let output = input_dir.join("result.html");
+    let bytes = b"media bytes";
+    let unicode_path = input_dir.join("café.png");
+    let unicode_bytes = b"unicode media bytes";
+    fs::write(
+        &input,
+        "![small](tiny.png) ![again](tiny.png)\n![unicode](café.png) ![unicode again](café.png)\n",
+    )
+    .unwrap();
+    fs::write(&image, bytes).unwrap();
+    fs::write(&unicode_path, unicode_bytes).unwrap();
+
+    let result = isolated_command(&home)
+        .current_dir(&input_dir)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rendered = fs::read_to_string(&output).unwrap();
+    assert!(rendered.contains("unicode-media/tiny.png"), "{rendered}");
+    assert_eq!(rendered.matches("unicode-media/tiny.png").count(), 2);
+    assert_eq!(rendered.matches("unicode-media/café.png").count(), 2);
+    assert_eq!(fs::read(extracted_dir.join("tiny.png")).unwrap(), bytes);
+    assert_eq!(
+        fs::read(extracted_dir.join("café.png")).unwrap(),
+        unicode_bytes
+    );
+
+    let embedded = isolated_command(&home)
+        .args(["--self-contained", "-f", "markdown", "-t", "html"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        embedded.status.success(),
+        "{}",
+        String::from_utf8_lossy(&embedded.stderr)
+    );
+    let rendered = String::from_utf8_lossy(&embedded.stdout);
+    assert!(
+        rendered.contains("<html"),
+        "--self-contained did not enable standalone output: {rendered}"
+    );
+    assert!(String::from_utf8_lossy(&embedded.stderr).contains("Deprecated: --self-contained"));
+    assert!(rendered.contains("data:image/png;base64,"), "{rendered}");
+    assert!(
+        rendered.matches("data:image/png;base64,").count() >= 2,
+        "{rendered}"
+    );
+    assert!(!rendered.contains("tiny.png"), "{rendered}");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn missing_media_matches_pandoc_warning_and_fallback_behavior() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("missing.md");
+    fs::write(&input, "![missing](does-not-exist.png)\n").unwrap();
+
+    let extraction = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        extraction.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extraction.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&extraction.stderr)
+            .contains("Could not fetch resource does-not-exist.png")
+    );
+    let extracted_html = String::from_utf8_lossy(&extraction.stdout);
+    assert!(extracted_html.contains("<figure>"), "{extracted_html}");
+    assert!(
+        extracted_html.contains("image placeholder"),
+        "{extracted_html}"
+    );
+    assert!(
+        extracted_html.contains("data-original-image-src=\"does-not-exist.png\""),
+        "{extracted_html}"
+    );
+    assert!(!extracted.exists());
+
+    let embedding = isolated_command(&home)
+        .args(["--embed-resources", "-f", "markdown", "-t", "html"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        embedding.status.success(),
+        "{}",
+        String::from_utf8_lossy(&embedding.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&embedding.stderr)
+            .contains("Could not fetch resource does-not-exist.png")
+    );
+    assert!(String::from_utf8_lossy(&embedding.stdout).contains("<img src=\"does-not-exist.png\""));
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn existing_extraction_destination_is_preserved_on_failure() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("existing-media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&extracted).unwrap();
+    let input = input_dir.join("source.md");
+    let output = input_dir.join("result.html");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+    let sentinel = extracted.join("sentinel.txt");
+    fs::write(&sentinel, b"keep this directory intact").unwrap();
+    fs::write(&output, b"preserve existing output").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert_eq!(fs::read(&sentinel).unwrap(), b"keep this directory intact");
+    assert_eq!(fs::read(&output).unwrap(), b"preserve existing output");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(extracted).unwrap();
+}
+
+#[test]
+fn stdout_stays_empty_when_extraction_destination_already_exists() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("existing-media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&extracted).unwrap();
+    let input = input_dir.join("source.md");
+    let sentinel = extracted.join("sentinel.txt");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+    fs::write(&sentinel, b"keep this directory intact").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+            "-",
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert_eq!(fs::read(&sentinel).unwrap(), b"keep this directory intact");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(extracted).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn dangling_extraction_symlink_is_not_treated_as_an_absent_destination() {
+    use std::os::unix::fs::symlink;
+
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("dangling-media-link");
+    let output = temp_path("output.html");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+    symlink(temp_path("missing-media-target"), &extracted).unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(
+        fs::symlink_metadata(&extracted)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(!output.exists());
+
+    fs::remove_file(extracted).unwrap();
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn extraction_rolls_back_media_when_atomic_output_installation_fails() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = temp_path("media");
+    let missing_output_dir = temp_path("missing-output-dir");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "-o",
+        ])
+        .arg(missing_output_dir.join("result.html"))
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(!extracted.exists(), "extracted media was not rolled back");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn extraction_rejects_distinct_assets_with_the_same_logical_name() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let resources = temp_path("resources");
+    let extracted = temp_path("media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    fs::create_dir_all(&resources).unwrap();
+    let input = input_dir.join("source.md");
+    let first = input_dir.join("same.png");
+    let second = resources.join("same.png");
+    fs::write(&first, b"first asset").unwrap();
+    fs::write(&second, b"second asset").unwrap();
+    fs::write(
+        &input,
+        format!(
+            "![first]({}) ![second]({})\n",
+            first.display(),
+            second.display()
+        ),
+    )
+    .unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--resource-path",
+            resources.to_str().unwrap(),
+            "--extract-media",
+            extracted.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("media extraction name collision"));
+    assert!(!extracted.exists());
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+    fs::remove_dir_all(resources).unwrap();
+}
+
+#[test]
+fn citeproc_loads_bounded_external_bibliographies_in_pandoc_order() {
+    let home = temp_path("citeproc-bibliography-home");
+    let dir = temp_path("citeproc-bibliography");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("input.md");
+    let first = dir.join("first.json");
+    let second = dir.join("second.yaml");
+    let metadata_input = dir.join("metadata.json");
+    fs::write(&input, "[@alpha; @beta; @alpha]\n\n[@missing]\n").unwrap();
+    fs::write(&metadata_input, CITEPROC_INPUT).unwrap();
+    fs::write(
+        &first,
+        include_bytes!("fixtures/citeproc-external-first.json"),
+    )
+    .unwrap();
+    fs::write(
+        &second,
+        include_bytes!("fixtures/citeproc-external-last.yaml"),
+    )
+    .unwrap();
+    let first_arg = format!("--bibliography={}", first.display());
+    let second_arg = format!("--bibliography={}", second.display());
+    let style_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/citeproc-external.csl"
+    );
+    let style_arg = format!("--csl={style_path}");
+    let output = isolated_command(&home)
+        .args([
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &first_arg,
+            &second_arg,
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, CITEPROC_EXTERNAL_OUTPUT);
+    assert!(String::from_utf8_lossy(&output.stderr).contains(r#"citation key "missing""#));
+
+    let style_arg = format!("--csl={CITEPROC_AUTHOR_DATE_STYLE}");
+    let metadata_priority = isolated_command(&home)
+        .args([
+            "-f",
+            "json",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &first_arg,
+            &second_arg,
+        ])
+        .arg(&metadata_input)
+        .output()
+        .unwrap();
+    assert!(
+        metadata_priority.status.success(),
+        "{}",
+        String::from_utf8_lossy(&metadata_priority.stderr)
+    );
+    assert_eq!(metadata_priority.stdout, CITEPROC_AUTHOR_DATE_OUTPUT);
+
+    let missing_arg = format!("--bibliography={}", dir.join("missing.json").display());
+    let missing = isolated_command(&home)
+        .args([
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &missing_arg,
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("bibliography"));
+    assert!(missing.stdout.is_empty());
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -271,15 +943,9 @@ fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
-        "--defaults=/tmp/defaults.yaml",
         "--reference-doc=reference.docx",
         "--track-changes=accept",
         "--tab-stop=8",
-        "--resource-path=/tmp",
-        "--extract-media=/tmp",
-        "--embed-resources",
-        "--self-contained",
-        "--bibliography=refs.bib",
         "--mathml",
         "--webtex=url",
         "--katex=url",
@@ -815,6 +1481,14 @@ fn explicit_formats_override_unrecognized_filename_suffixes() {
     fs::remove_file(output).unwrap();
 }
 
+/// What a list command prints for a registered-names file: sorted, one name per line.
+fn listing(names: &str) -> String {
+    let mut names: Vec<&str> = names.lines().filter(|name| !name.is_empty()).collect();
+    names.sort_unstable();
+    names.dedup();
+    names.iter().map(|name| format!("{name}\n")).collect()
+}
+
 #[test]
 fn list_commands_advertise_only_live_directional_adapters() {
     let input = Command::new(binary())
@@ -823,8 +1497,10 @@ fn list_commands_advertise_only_live_directional_adapters() {
         .unwrap();
     assert!(input.status.success());
     assert_eq!(
-        input.stdout,
-        b"biblatex\nbibtex\nbits\ncommonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndocbook\ndokuwiki\nendnotexml\nfb2\nfodt\ngfm\nhaddock\nhtml\njats\njira\njson\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmdoc\nmediawiki\nnative\nodt\nopendocument\nopml\npod\nris\nrst\nt2t\ntextile\ntikiwiki\ntsv\ntwiki\nvimwiki\nxml\n"
+        String::from_utf8(input.stdout).unwrap(),
+        listing(include_str!(
+            "../../folio-formats/tests/registered-readers.txt"
+        ))
     );
 
     let output = Command::new(binary())
@@ -833,9 +1509,29 @@ fn list_commands_advertise_only_live_directional_adapters() {
         .unwrap();
     assert!(output.status.success());
     assert_eq!(
-        output.stdout,
-        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndokuwiki\nfodt\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nipynb\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\nodt\nopendocument\nopml\norg\npdf\nplain\nrst\nrtf\nt2t\ntei\ntexinfo\ntextile\ntypst\nvimdoc\nxml\nxwiki\nzimwiki\n"
+        String::from_utf8(output.stdout).unwrap(),
+        listing(include_str!(
+            "../../folio-formats/tests/registered-writers.txt"
+        ))
     );
+}
+
+#[test]
+fn list_commands_reject_table_of_contents_conversion_options() {
+    for args in [
+        vec!["--list-output-formats", "--toc"],
+        vec!["--list-output-formats", "--table-of-contents"],
+        vec!["--list-output-formats", "--toc-depth", "2"],
+        vec!["--list-input-formats", "--toc-depth=2"],
+    ] {
+        let result = Command::new(binary()).args(args).output().unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&result.stderr)
+                .contains("--list-* cannot be combined with a conversion")
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -886,6 +1582,7 @@ fn unknown_formats_and_invalid_extensions_exit_nonzero() {
     for args in [
         vec!["-f", "unknown", "-t", "json"],
         vec!["-f", "json", "-t", "markdown"],
+        vec!["-f", "org+citations", "-t", "json"],
         vec!["-f", "json+not-real", "-t", "json"],
     ] {
         let result = Command::new(binary()).args(args).output().unwrap();

@@ -1,0 +1,39 @@
+[
+  {
+    "id": "biblatex-writer-field-notes",
+    "reader": "json",
+    "writer": "biblatex",
+    "input": "crates/folio-formats/tests/compat/bib/writer/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/bib/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": ["biblatex-writer", "particle-name", "literal-organization", "unicode-accent", "title-case-protection", "date-range-preservation", "crossref-omission", "body-ignored"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "biblatex-writer-standalone",
+    "reader": "json",
+    "writer": "biblatex",
+    "input": "crates/folio-formats/tests/compat/bib/writer/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/bib/writer/field-notes.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "text",
+    "feature_ids": ["biblatex-writer", "standalone-is-inert"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "biblatex-writer-empty",
+    "reader": "json",
+    "writer": "biblatex",
+    "input": "crates/folio-formats/tests/compat/bib/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/bib/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["biblatex-writer", "empty-bibliography"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]
