@@ -220,6 +220,33 @@ fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
 }
 
 #[test]
+fn relative_engine_path_is_resolved_before_entering_the_engine_directory() {
+    // Construct a relative path to a system-temp executable without changing
+    // process cwd or requiring the source checkout to be writable.
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    let cwd = std::env::current_dir().unwrap();
+    let mut relative = PathBuf::from(".");
+    for component in cwd.components() {
+        if matches!(component, std::path::Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    relative.push(executable.strip_prefix("/").unwrap());
+    let engine_workdir = Scratch::new();
+    fs::write(engine_workdir.0.join("document.tex"), "test").unwrap();
+    run_engine_with_timeout(
+        relative.to_str().unwrap(),
+        "pdflatex",
+        "document.tex",
+        &engine_workdir.0,
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    assert!(engine_workdir.0.join("document.pdf").exists());
+}
+
+#[test]
 fn empty_input_is_rendered_as_a_standalone_intermediate() {
     let scratch = Scratch::new();
     let executable = fake_engine(&scratch, "pdflatex", "success");
