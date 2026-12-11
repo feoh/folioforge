@@ -32,7 +32,15 @@ def xml_events(payload):
     parser.StartDoctypeDeclHandler=lambda name, system, public, subset: events.append(['doctype-start', name, system, public, subset])
     parser.EndDoctypeDeclHandler=lambda: events.append(['doctype-end'])
     parser.EntityDeclHandler=lambda *args: events.append(['entity-decl', *args])
-    parser.Parse(payload, True); return events
+    try: parser.Parse(payload, True)
+    except expat.ExpatError as error:
+        if 'junk after document element' not in str(error): raise
+        events.clear(); parser=expat.ParserCreate(); parser.ordered_attributes=True
+        parser.StartElementHandler=start; parser.EndElementHandler=end
+        parser.CharacterDataHandler=chars; parser.CommentHandler=lambda text: events.append(['comment', text])
+        parser.ProcessingInstructionHandler=lambda target, text: events.append(['pi', target, text])
+        parser.Parse(b'<fragment>'+payload+b'</fragment>', True)
+    return events
 if kind == 'html':
     class Parser(html.parser.HTMLParser):
         void={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
@@ -65,6 +73,60 @@ if kind == 'html':
     parser=Parser(); parser.feed(data.decode('utf-8')); parser.close(); result=parser.nodes
 elif kind == 'xml':
     result=xml_events(data)
+elif kind == 'icml':
+    result=[event for event in xml_events(data) if event[0] != 'comment' and (event[0] != 'text' or event[1].strip())]
+    from collections import Counter
+    definitions={}
+    sources=[]; hyperlinks=[]; hyperlink_ids=[]; destinations=[]; destination_keys={}; applied=[]
+    for event in result:
+        if event[0] != 'start': continue
+        tag=event[1]; attrs=dict(event[2])
+        if tag in ('CharacterStyle','ParagraphStyle'):
+            definitions.setdefault(tag, []).append(attrs.get('Self'))
+        if tag == 'HyperlinkTextDestination':
+            destinations.append(attrs.get('Self'))
+            destination_keys[attrs.get('Self')]=attrs.get('DestinationUniqueKey')
+        if tag == 'HyperlinkURLDestination':
+            destinations.append(attrs.get('Self'))
+            destination_keys[attrs.get('Self')]=attrs.get('DestinationUniqueKey')
+        if tag == 'HyperlinkTextSource': sources.append(attrs.get('Self'))
+        if tag == 'Hyperlink':
+            hyperlinks.append(attrs)
+            hyperlink_ids.append(attrs.get('Self'))
+        for name in ('AppliedCharacterStyle','AppliedParagraphStyle'):
+            if name in attrs: applied.append((name,attrs[name]))
+    for tag, ids in definitions.items():
+        duplicates=[name for name,count in Counter(ids).items() if count > 1]
+        if duplicates: raise ValueError('duplicate '+tag+' definitions: '+repr(duplicates))
+    if definitions:
+        defined={name for ids in definitions.values() for name in ids}
+        missing=[name for _,name in applied if name not in defined and name != 'ParagraphStyle/$ID/[No paragraph style]']
+        if missing: raise ValueError('unresolved style references: '+repr(missing))
+    if len(destinations) != len(set(destinations)): raise ValueError('duplicate hyperlink destination IDs')
+    if len(hyperlink_ids) != len(set(hyperlink_ids)): raise ValueError('duplicate hyperlink IDs')
+    if len(sources) != len(set(sources)):  raise ValueError('duplicate hyperlink source IDs')
+    by_source={item.get('Source'):item for item in hyperlinks}
+    if len(by_source) != len(hyperlinks): raise ValueError('duplicate hyperlink source associations')
+    missing_sources=[source for source in sources if source not in by_source]
+    if missing_sources: raise ValueError('hyperlink sources without a URL or cross-reference: '+repr(missing_sources))
+    for source, hyperlink in by_source.items():
+        if source not in sources: raise ValueError('hyperlink references unknown source: '+repr(source))
+    # The referenced destination object is checked from each Hyperlink's ordered
+    # Destination child text, using the exact ICML object references in the file.
+    current=None; reading_destination=False; destination_text={}
+    for event in result:
+        if event[0]=='start' and event[1]=='Hyperlink': current=dict(event[2]).get('Source')
+        elif current and event[0]=='start' and event[1]=='Destination': reading_destination=True
+        elif current and reading_destination and event[0]=='text': destination_text[current]=destination_text.get(current,'')+event[1]
+        elif current and event[0]=='end' and event[1]=='Destination': reading_destination=False
+        elif current and event[0]=='end' and event[1]=='Hyperlink': current=None
+    for source in sources:
+        target=destination_text.get(source,'')
+        if not target or target not in set(destinations): raise ValueError('hyperlink source does not resolve to a destination: '+repr(source)+' -> '+repr(target))
+        expected_type='HyperlinkTextDestination/' if by_source[source].get('Name','').startswith('#') else 'HyperlinkURLDestination/'
+        if not target.startswith(expected_type): raise ValueError('hyperlink source resolves to the wrong destination type: '+repr(source)+' -> '+repr(target))
+        if by_source[source].get('DestinationUniqueKey') != destination_keys.get(target): raise ValueError('hyperlink destination key does not match referenced Self: '+repr(source)+' -> '+repr(target))
+
 elif kind == 'zip':
     with zipfile.ZipFile(filename) as archive:
         names=archive.namelist()
@@ -685,7 +747,7 @@ fn compare(
         "json" => compare_json(expected, actual),
         "ipynb" => compare_ipynb(expected, actual),
         "text" => compare_text(expected, actual),
-        "html" | "xml" | "zip" => {
+        "html" | "xml" | "icml" | "zip" => {
             let left =
                 normalize_structural(kind, expected, scratch, &format!("{label}-reference"))?;
             let right =
