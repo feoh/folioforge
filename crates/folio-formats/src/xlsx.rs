@@ -363,9 +363,7 @@ fn excel_date(value: &str, date_1904: bool) -> Result<String, String> {
     if !serial.is_finite() || !(0.0..=2_958_465.0).contains(&serial) {
         return Err("Excel date value is outside supported range".into());
     }
-    if serial.fract() != 0.0 {
-        return Err("Excel date/time values with a time-of-day are not supported".into());
-    }
+    // Pandoc's XLSX reader projects date/time serials to whole calendar days.
     let days = serial.floor() as i64;
     if !date_1904 && (days == 0 || days == 60) {
         return Ok(value.to_owned());
@@ -637,11 +635,7 @@ mod tests {
         assert_eq!(excel_date("0", true).unwrap(), "1904-01-01");
         assert_eq!(excel_date("60", true).unwrap(), "1904-03-01");
         assert!(excel_date("not-a-number", false).is_err());
-        assert!(
-            excel_date("45292.5", false)
-                .unwrap_err()
-                .contains("time-of-day")
-        );
+        assert_eq!(excel_date("45292.5", false).unwrap(), "2024-01-01");
     }
 
     #[test]

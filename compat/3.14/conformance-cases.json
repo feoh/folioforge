@@ -7330,6 +7330,18 @@
       "expected_warnings": []
     },
     {
+      "id": "xlsx-reader-fractional-date-serial-pandoc-day-projection",
+      "reader": "xlsx",
+      "writer": "json",
+      "input": "crates/folio-formats/tests/compat/xlsx/reader/fractional-date.xlsx",
+      "json_document": "crates/folio-formats/tests/compat/xlsx/reader/fractional-date.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["xlsx-reader", "fractional-date-serial", "date-time-day-projection"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "xlsx-reader-merged-range-pandoc-projection",
       "reader": "xlsx",
       "writer": "json",
