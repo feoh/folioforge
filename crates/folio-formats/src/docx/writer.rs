@@ -208,7 +208,7 @@ pub(super) fn encode(document: &Document) -> Result<Vec<u8>, Error> {
         "word/_rels/footnotes.xml.rels".into(),
         format!(r#"<Relationships xmlns="{REL}"/>"#).into_bytes(),
     );
-    members.insert("docProps/app.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Folioforge</Application></Properties>"#.to_vec());
+    members.insert("docProps/app.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Microsoft Word 12.0.0</Application></Properties>"#.to_vec());
     members.insert("docProps/core.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"/>"#.to_vec());
     members.insert("docProps/custom.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>"#.to_vec());
     write_deterministic(&members).map_err(Error::from)

@@ -31,6 +31,8 @@ fn emits_a_valid_word_package_with_typed_text_and_styles() {
             "missing package part {part}"
         );
     }
+    let app_properties = String::from_utf8(package.read_part("docProps/app.xml").unwrap()).unwrap();
+    assert!(app_properties.contains("<Application>Microsoft Word 12.0.0</Application>"));
     let content_types =
         String::from_utf8(package.read_part("[Content_Types].xml").unwrap()).unwrap();
     assert!(content_types.contains("<Default Extension=\"xml\" ContentType=\"application/xml\"/>"));
