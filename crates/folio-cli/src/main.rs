@@ -303,6 +303,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.to.is_some()
             || cli.output.is_some()
             || cli.standalone
+            || cli.table_of_contents
+            || cli.toc_depth.is_some()
             || cli.citeproc
             || cli.csl.is_some()
             || cli.wrap.is_some()
