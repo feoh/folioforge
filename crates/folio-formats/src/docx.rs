@@ -33,6 +33,12 @@ impl Reader for DocxReader {
     }
 }
 
+fn is_word_parent(stack: &[(Vec<u8>, Vec<u8>, Vec<u8>)], local_name: &[u8]) -> bool {
+    stack.last().is_some_and(|(_, namespace, local)| {
+        namespace.as_slice() == WORD_NS && local.as_slice() == local_name
+    })
+}
+
 fn append_text(paragraph: &mut Vec<Inline>, text: &str) {
     let mut words = text.split_whitespace().peekable();
     while let Some(word) = words.next() {
@@ -85,7 +91,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
         .map_err(|error| FormatError::new("docx", error.to_string()))?;
     let max_xml_depth = context.max_xml_depth();
     let mut reader = NsReader::from_reader(xml.as_slice());
-    let mut element_stack: Vec<Vec<u8>> = Vec::new();
+    let mut element_stack: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
     let mut buffer = Vec::new();
     let mut document = Document {
         api_version: vec![1, 23, 1, 2],
@@ -113,16 +119,19 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 }
                 match element.local_name().as_ref() {
                     b"body" => {
-                        if !document_root || element_stack.len() != 1 {
+                        if !document_root
+                            || !is_word_parent(&element_stack, b"document")
+                            || saw_body
+                        {
                             return Err(FormatError::new(
                                 "docx",
-                                "Word body is outside document root",
+                                "Word body is outside document root or duplicated",
                             ));
                         }
                         saw_body = true;
                     }
                     b"p" => {
-                        if !saw_body || element_stack.len() != 2 {
+                        if !saw_body || !is_word_parent(&element_stack, b"body") {
                             return Err(FormatError::new("docx", "Word paragraph is outside body"));
                         }
                     }
@@ -157,7 +166,11 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                         "main Word document exceeds XML depth limit",
                     ));
                 }
-                element_stack.push(element.name().as_ref().to_vec());
+                element_stack.push((
+                    element.name().as_ref().to_vec(),
+                    namespace.as_ref().to_vec(),
+                    element.local_name().as_ref().to_vec(),
+                ));
                 let name = element.local_name();
                 match name.as_ref() {
                     b"document" => {
@@ -172,10 +185,16 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                         saw_document_root = true;
                     }
                     b"body" => {
-                        if !document_root || element_stack.len() != 2 {
+                        if !document_root
+                            || !is_word_parent(
+                                &element_stack[..element_stack.len() - 1],
+                                b"document",
+                            )
+                            || saw_body
+                        {
                             return Err(FormatError::new(
                                 "docx",
-                                "Word body is outside document root",
+                                "Word body is outside document root or duplicated",
                             ));
                         }
                         saw_body = true;
@@ -183,7 +202,9 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                     b"pPr" | b"rPr" => return Err(unsupported(name.as_ref())),
                     b"sectPr" => {}
                     b"p" => {
-                        if !saw_body || element_stack.len() != 3 {
+                        if !saw_body
+                            || !is_word_parent(&element_stack[..element_stack.len() - 1], b"body")
+                        {
                             return Err(FormatError::new("docx", "Word paragraph is outside body"));
                         }
                         if paragraph.is_some() {
@@ -225,7 +246,13 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                     .map_err(|error| FormatError::new("docx", error.to_string()))?;
                 text_content.push_str(&value);
             }
-            Ok((_, Event::GeneralRef(reference))) if text_depth > 0 => {
+            Ok((_, Event::GeneralRef(reference))) => {
+                if text_depth == 0 {
+                    return Err(FormatError::new(
+                        "docx",
+                        "XML reference is outside Word text",
+                    ));
+                }
                 let value = if let Some(character) = reference
                     .resolve_char_ref()
                     .map_err(|error| FormatError::new("docx", error.to_string()))?
@@ -250,7 +277,9 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 if namespace.as_ref() == WORD_NS =>
             {
                 let ended_name = element.name().as_ref().to_vec();
-                if element_stack.pop().as_deref() != Some(ended_name.as_slice()) {
+                if element_stack.pop().map(|entry| entry.0).as_deref()
+                    != Some(ended_name.as_slice())
+                {
                     return Err(FormatError::new(
                         "docx",
                         "mismatched XML closing element in main Word document",
@@ -286,7 +315,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                     _ => {}
                 }
             }
-            Ok((_, Event::Start(element))) => {
+            Ok((namespace, Event::Start(element))) => {
                 if element_stack.len().saturating_add(1) > max_xml_depth {
                     return Err(FormatError::new(
                         "docx",
@@ -296,7 +325,14 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 if paragraph.is_some() {
                     return Err(unsupported(element.local_name().as_ref()));
                 }
-                element_stack.push(element.name().as_ref().to_vec());
+                element_stack.push((
+                    element.name().as_ref().to_vec(),
+                    match namespace {
+                        ResolveResult::Bound(uri) => uri.as_ref().to_vec(),
+                        ResolveResult::Unbound | ResolveResult::Unknown(_) => Vec::new(),
+                    },
+                    element.local_name().as_ref().to_vec(),
+                ));
             }
             Ok((_, Event::Empty(element))) => {
                 if element_stack.len().saturating_add(1) > max_xml_depth {
@@ -310,7 +346,9 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 }
             }
             Ok((_, Event::End(element))) => {
-                if element_stack.pop().as_deref() != Some(element.name().as_ref()) {
+                if element_stack.pop().map(|entry| entry.0).as_deref()
+                    != Some(element.name().as_ref())
+                {
                     return Err(FormatError::new(
                         "docx",
                         "mismatched XML closing element in main Word document",
@@ -460,6 +498,59 @@ mod tests {
                 DocxReader
                     .read(&bytes, &FormatOptions::default(), &mut test_context())
                     .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_paragraphs_under_non_word_body_parents_for_empty_and_nonempty_events() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        for paragraph in ["<w:p/>", "<w:p><w:r><w:t>x</w:t></w:r></w:p>"] {
+            let xml = format!(
+                r#"<w:document xmlns:w="{}" xmlns:x="urn:wrong"><w:body><x:wrapper>{paragraph}</x:wrapper></w:body></w:document>"#,
+                std::str::from_utf8(WORD_NS).unwrap()
+            );
+            let bytes = test_package(&xml, relationship);
+            assert!(
+                DocxReader
+                    .read(&bytes, &FormatOptions::default(), &mut test_context())
+                    .is_err(),
+                "accepted paragraph under foreign parent: {paragraph}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_document_bodies_for_empty_and_nonempty_events() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        let namespace = std::str::from_utf8(WORD_NS).unwrap();
+        for second_body in ["<w:body/>", "<w:body></w:body>"] {
+            let xml =
+                format!(r#"<w:document xmlns:w="{namespace}"><w:body/>{second_body}</w:document>"#);
+            let bytes = test_package(&xml, relationship);
+            assert!(
+                DocxReader
+                    .read(&bytes, &FormatOptions::default(), &mut test_context())
+                    .is_err(),
+                "accepted duplicate body: {second_body}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_xml_references_outside_word_text() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        for reference in ["&amp;", "&unknown;"] {
+            let xml = format!(
+                r#"<w:document xmlns:w="{}"><w:body>{reference}</w:body></w:document>"#,
+                std::str::from_utf8(WORD_NS).unwrap()
+            );
+            let bytes = test_package(&xml, relationship);
+            assert!(
+                DocxReader
+                    .read(&bytes, &FormatOptions::default(), &mut test_context())
+                    .is_err(),
+                "accepted reference outside Word text: {reference}"
             );
         }
     }
