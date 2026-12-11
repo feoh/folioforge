@@ -4,10 +4,13 @@ The current bounded milestone verifies Folioforge's already-shared `office:text`
 serializer as well-formed flat XML, with namespace declarations, a styled heading,
 and recursive bullet-list structure; see
 `crates/folio-formats/tests/opendocument_reader.rs::fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping`.
-The FODT document root now matches the pinned oracle byte-for-byte for empty,
+The FODT document root matches the pinned oracle byte-for-byte for empty,
 minimal (`paragraph-inlines-probe.json`), and ordinary (`release-notes.json`) JSON
-probes, including `office:version="1.3"` and the full root namespace set. This is
-only root/profile parity, not general Pandoc 3.14 compatibility.
+probes, including `office:version="1.3"` and the full root namespace set. The
+exact opening tag is checked in `pandoc-3.14-opening-tag.txt` and enforced by
+`fodt_writer_matches_pinned_pandoc_314_opening_tag` in
+`crates/folio-formats/tests/opendocument_reader.rs`. This is only root/profile
+parity, not general Pandoc 3.14 compatibility.
 
 The pinned reference was checked locally before the probe:
 
@@ -19,11 +22,17 @@ The pinned reference was checked locally before the probe:
 - Minimal input: `paragraph-inlines-probe.json` SHA-256 `94e2f5c9d32009a2975f7cc9496b70730b71b6267d691d89b3c2c3171b69f8c1`
 - Ordinary input: `release-notes.json` SHA-256 `fe8f703b27ab312f17efd540a9a426ed43ff2ce64c959d6016442c0a85ec747b`
 
-For each input, the complete opening `<office:document ...>` tag from the
-checksum-pinned oracle and current CLI output was compared exactly; all three
-matched. No whole-document differential case is registered: the empty output
-still diverges immediately after the root. Pandoc emits `office:meta` (including
-run-dependent creation timestamps), font-face declarations, a large default style
+The exact tag expectation was established from all three oracle outputs, each
+invoked as `/tmp/pandoc-3.14/bin/pandoc --from=json --to=fodt <input.json>`;
+the three extracted tags were byte-identical. Extraction takes the bytes from
+the first `<office:document ` through (and including) its first `>` without
+normalization. The checked-in Rust test extracts the same byte range from
+Folioforge's empty-document FODT output and asserts exact string equality with
+the saved oracle tag (excluding only the fixture's final newline). This test is
+root-only and does not compare whole documents. No whole-document differential
+case is registered: the empty output still diverges immediately after the root.
+Pandoc emits `office:meta` (including run-dependent creation timestamps),
+font-face declarations, a large default style
 profile, and an empty body; Folioforge emits the shared writer's small custom
 `office:styles`/`office:automatic-styles` profile and empty body. These styles are
 intentionally not copied or inferred from this root-only evidence. Do not treat

@@ -1,5 +1,5 @@
 use folio_core::{
-    model::{Block, Inline},
+    model::{Block, Document, Inline},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
 use folio_formats::opendocument::{FodtWriter, OdtWriter, OpenDocumentReader, emit_content};
@@ -299,6 +299,31 @@ fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
                 && nested[0].len() == 1
                 && matches!(&nested[0][0], Block::Plain(inlines) if inlines == &[Inline::Str("nested".into())])
     ));
+}
+
+#[test]
+fn fodt_writer_matches_pinned_pandoc_314_opening_tag() {
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &Document::empty(),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    let start = xml.find("<office:document ").unwrap();
+    let end = xml[start..].find('>').unwrap() + start + 1;
+    let expected = include_str!("compat/fodt/writer/pandoc-3.14-opening-tag.txt")
+        .strip_suffix('\n')
+        .unwrap();
+    assert_eq!(
+        &xml[start..end],
+        expected,
+        "FODT opening root tag differs from the pinned Pandoc 3.14 profile"
+    );
 }
 
 #[test]
