@@ -1,3 +1,4 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
 use folio_core::{
     model::{Attr, Block, Document, Inline, Target},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
@@ -303,12 +304,21 @@ fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
 
 #[test]
 fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
+    const PNG_BYTES: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x04, 0x00, 0x00, 0x00, 0xb5,
+        0x1c, 0x0c, 0x02, 0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xfc,
+        0xff, 0x1f, 0x00, 0x03, 0x03, 0x02, 0x00, 0xef, 0xa3, 0xf3, 0xc7, 0x00, 0x00, 0x00, 0x00,
+        0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    assert!(PNG_BYTES.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let encoded_png = STANDARD.encode(PNG_BYTES);
     let mut document = Document::empty();
     document.blocks = vec![Block::Para(vec![Inline::Image(
         Attr::empty(),
         Vec::new(),
         Target {
-            url: "data:image/png;base64,aW1hZ2U=".into(),
+            url: format!("data:image/png;base64,{encoded_png}"),
             title: String::new(),
         },
     )])];
@@ -324,9 +334,9 @@ fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
         .unwrap();
 
     let xml = String::from_utf8(output.main).unwrap();
-    assert!(xml.contains(
-        "<draw:frame><draw:image draw:mime-type=\"image/png\"><office:binary-data>aW1hZ2U=</office:binary-data></draw:image></draw:frame>"
-    ));
+    assert!(xml.contains(&format!(
+        "<draw:frame><draw:image draw:mime-type=\"image/png\"><office:binary-data>{encoded_png}</office:binary-data></draw:image></draw:frame>"
+    )));
     assert!(!xml.contains("xlink:href=\"data:image/png"));
 }
 
