@@ -75,8 +75,8 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
-    "      --tab-stop N        Expand Markdown/CommonMark input tabs to N-column stops",
-    "      --preserve-tabs     Preserve Markdown/CommonMark input tabs",
+    "      --tab-stop N        Expand Markdown, CommonMark or AsciiDoc tabs to N-column stops",
+    "      --preserve-tabs     Preserve Markdown, CommonMark or AsciiDoc input tabs",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
@@ -96,9 +96,14 @@ fn parse_tab_stop(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "Argument of --tab-stop must be a number greater than 0".into())
 }
 
-fn normalize_tabbed_input(input: &[u8], tab_stop: Option<usize>) -> Result<Vec<u8>, String> {
+fn normalize_tabbed_input(
+    input: &[u8],
+    tab_stop: Option<usize>,
+    format: &str,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
     let source = std::str::from_utf8(input)
-        .map_err(|error| format!("Markdown input is not UTF-8: {error}"))?;
+        .map_err(|error| format!("{format} input is not UTF-8: {error}"))?;
     let mut result = String::new();
     let mut column = 0usize;
     for ch in source.chars() {
@@ -113,10 +118,10 @@ fn normalize_tabbed_input(input: &[u8], tab_stop: Option<usize>) -> Result<Vec<u
         if result
             .len()
             .checked_add(additional)
-            .is_none_or(|length| length as u64 > MAX_INPUT_BYTES)
+            .is_none_or(|length| length > limit)
         {
             return Err(format!(
-                "expanded Markdown input exceeds the {MAX_INPUT_BYTES} byte limit"
+                "expanded {format} input exceeds the {limit} byte limit"
             ));
         }
         if ch == '\t' && tab_stop.is_some() {
@@ -1297,18 +1302,27 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         "markdown" | "markdown_strict" | "markdown_mmd" | "markdown_phpextra" | "markdown_github"
     );
     let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
-    if tab_options_requested && !markdown_reader && !commonmark_reader {
+    let asciidoc_reader = from.0 == "asciidoc";
+    if tab_options_requested && !markdown_reader && !commonmark_reader && !asciidoc_reader {
         return Err(format!(
-            "--tab-stop and --preserve-tabs are currently supported only for Markdown and CommonMark readers, not {}",
+            "--tab-stop and --preserve-tabs are currently supported only for Markdown, CommonMark and AsciiDoc readers, not {}",
             from.0
         ));
     }
     let mut input_bytes = read_input(cli.input.as_deref())?;
-    if (markdown_reader || (commonmark_reader && tab_options_requested))
+    if asciidoc_reader && input_bytes.len() > folio_formats::asciidoc::MAX_SOURCE_BYTES {
+        return Err("asciidoc: source exceeds the 1 MiB reader limit".into());
+    }
+    if (markdown_reader || asciidoc_reader || (commonmark_reader && tab_options_requested))
         && input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r'))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
-        input_bytes = normalize_tabbed_input(&input_bytes, tab_stop)?;
+        let limit = if asciidoc_reader {
+            folio_formats::asciidoc::MAX_SOURCE_BYTES
+        } else {
+            MAX_INPUT_BYTES as usize
+        };
+        input_bytes = normalize_tabbed_input(&input_bytes, tab_stop, &from.0, limit)?;
     }
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
