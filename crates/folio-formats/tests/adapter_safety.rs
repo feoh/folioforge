@@ -2,6 +2,7 @@
 //! invoke external renderers (the PDF writer is intentionally excluded).
 use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 use folio_formats::registry::{BufferedOutput, Direction, FormatOptions, FormatRegistry};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -240,13 +241,20 @@ fn registered_native_writers_return_structured_results_without_filesystem_sinks(
     let registry = FormatRegistry::builtins();
     let scratch = Scratch::new();
     // Keep the generated document small and shallow: two nested Div blocks,
-    // short text, and one eight-byte media asset referenced by an Image. This
+    // short text, and one valid 1x1 PNG asset referenced by an Image. This
     // probes structured outcomes on representative model content only; it does
     // not establish preemptive limits, memory/time bounds, or OS isolation.
     let mut document = folio_core::model::Document::empty();
     let media_path = "probe.png".to_owned();
-    let media_digest = folio_core::model::ContentDigest([1; 32]);
-    let media_bytes: std::sync::Arc<[u8]> = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a].into();
+    let media_bytes: std::sync::Arc<[u8]> = [
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8,
+        0xcf, 0xc0, 0xf0, 0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ]
+    .into();
+    let media_digest = folio_core::model::ContentDigest(Sha256::digest(&media_bytes).into());
     document
         .media
         .insert(folio_core::model::MediaAsset {
