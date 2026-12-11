@@ -677,7 +677,7 @@ impl FormatRegistry {
                 &[],
                 &["fb2"],
                 Some(Box::new(crate::fb2::Fb2Reader)),
-                None,
+                Some(Box::new(crate::fb2::writer::Fb2Writer)),
             )
             .expect("built-in format names are unique");
         registry

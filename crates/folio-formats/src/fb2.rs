@@ -1,4 +1,5 @@
-//! FictionBook 2 (FB2) input reader.
+//! FictionBook 2 (FB2) reader and writer.
+pub mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
