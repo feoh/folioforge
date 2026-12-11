@@ -1040,6 +1040,10 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     if cli.columns.is_none() {
         cli.columns = defaults.columns;
     }
+    if cli.tab_stop.is_none() {
+        cli.tab_stop = defaults.tab_stop;
+    }
+    cli.preserve_tabs |= defaults.preserve_tabs.unwrap_or(false);
     if cli.pdf_engine.is_none() {
         cli.pdf_engine = defaults.pdf_engine;
     }

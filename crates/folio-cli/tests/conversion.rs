@@ -336,6 +336,108 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
 }
 
 #[test]
+fn tab_defaults_and_cli_overrides_match_pandoc_314() {
+    let home = temp_path("home");
+    let config = temp_path("tab-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let first = config.join("first.yaml");
+    let second = config.join("second.yaml");
+    let parent = config.join("parent.yaml");
+    fs::write(
+        &parent,
+        "defaults: first.yaml\npreserve-tabs: false\ntab-stop: 2\n",
+    )
+    .unwrap();
+    fs::write(
+        &first,
+        "from: markdown\nto: json\ntab-stop: 8\npreserve-tabs: true\n",
+    )
+    .unwrap();
+    fs::write(&second, "preserve-tabs: false\n").unwrap();
+    let input = b"```\na\tb\n```\n";
+    for (args, expected) in [
+        (vec!["--defaults", first.to_str().unwrap()], "a\tb"),
+        (vec!["--defaults", parent.to_str().unwrap()], "a b"),
+        (
+            vec!["--defaults", first.to_str().unwrap(), "--tab-stop=2"],
+            "a\tb",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--defaults",
+                second.to_str().unwrap(),
+            ],
+            "a       b",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--defaults",
+                second.to_str().unwrap(),
+                "--tab-stop=2",
+            ],
+            "a b",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--defaults",
+                second.to_str().unwrap(),
+                "--preserve-tabs",
+            ],
+            "a\tb",
+        ),
+    ] {
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    for (content, accepted) in [
+        ("tab-stop: 8\n", false),
+        ("preserve-tabs: true\n", false),
+        ("preserve-tabs: false\n", true),
+    ] {
+        fs::write(&second, content).unwrap();
+        let output = run_with_stdin(
+            &[
+                "--defaults",
+                second.to_str().unwrap(),
+                "-f",
+                "rst",
+                "-t",
+                "json",
+            ],
+            b"hello\n",
+            &home,
+        );
+        assert_eq!(
+            output.status.success(),
+            accepted,
+            "{content}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    for content in ["tab-stop: 0\n", "tab-stop: nope\n", "preserve-tabs: nope\n"] {
+        fs::write(&second, content).unwrap();
+        let output = run_with_stdin(&["--defaults", second.to_str().unwrap()], input, &home);
+        assert!(!output.status.success(), "accepted {content:?}");
+        assert!(output.stdout.is_empty());
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn explicit_cli_format_overrides_defaults_file_format() {
     let home = temp_path("home");
     let config = temp_path("format-defaults");
