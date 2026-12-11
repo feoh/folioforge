@@ -10,7 +10,7 @@ Every `*.expected.json` file here is the direct `-f <format> -t json` output of 
 | `extension-probe.md` | `extension-probe-<format>-flipped.expected.json` | The same input with every implemented extension inverted from the profile default (exact format strings are in `commonmark_reader.rs`), proving each switch is honored in both directions. These run in `cargo test`; the `xtask` reader route has no per-case reader extensions. |
 | `empty.md` | `empty.expected.json` | Empty input yields no blocks and no metadata for all three profiles. |
 | `truncated-link.md` | `truncated-link-{commonmark,commonmark_x,gfm}.expected.json` | Non-fatal recovery from an unterminated inline link. |
-| `malformed-yaml.md` | `malformed-yaml-commonmark.expected.json` | An unterminated YAML flow sequence. CommonMark treats it as text; `commonmark_x` and `gfm` fail (Pandoc exit 64, Folioforge exit 2) with `unterminated flow sequence`, recorded as error cases in `conformance-cases.json`. |
+| `malformed-yaml.md` | `malformed-yaml-commonmark.expected.json` | An unterminated YAML flow sequence. CommonMark treats it as text; `commonmark_x` and `gfm` fail (Pandoc exit 64, Folioforge exit 2) with `unterminated flow sequence`, recorded as error cases in `compat/3.14/cases/`. |
 
 Regenerate a snapshot only with the pinned binary, for example:
 

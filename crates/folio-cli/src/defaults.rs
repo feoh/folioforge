@@ -1,0 +1,308 @@
+use folio_formats::MetaValue;
+use serde_yaml::{Mapping, Value};
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+const MAX_BYTES: u64 = 1024 * 1024;
+const MAX_DEPTH: usize = 8;
+
+#[derive(Default)]
+pub struct Defaults {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub output: Option<PathBuf>,
+    pub input: Option<PathBuf>,
+    pub standalone: Option<bool>,
+    pub wrap: Option<String>,
+    pub columns: Option<usize>,
+    pub pdf_engine: Option<String>,
+    pub template: Option<PathBuf>,
+    pub data_dir: Option<PathBuf>,
+    pub language: Option<String>,
+    pub metadata: BTreeMap<String, MetaValue>,
+    pub variables: BTreeMap<String, String>,
+    pub before_body: Vec<PathBuf>,
+    pub after_body: Vec<PathBuf>,
+    pub resource_paths: Vec<PathBuf>,
+}
+
+impl Defaults {
+    pub fn load(files: &[PathBuf]) -> Result<Self, String> {
+        let mut merged = Self::default();
+        let mut stack = Vec::new();
+        for path in files {
+            load_one(path, &mut merged, &mut stack, 0)?;
+        }
+        Ok(merged)
+    }
+}
+
+fn load_one(
+    path: &Path,
+    merged: &mut Defaults,
+    stack: &mut Vec<PathBuf>,
+    depth: usize,
+) -> Result<(), String> {
+    if depth >= MAX_DEPTH {
+        return Err(format!("defaults nesting exceeds {MAX_DEPTH} files"));
+    }
+    let absolute = std::fs::canonicalize(path)
+        .map_err(|error| format!("cannot resolve defaults file {}: {error}", path.display()))?;
+    if stack.contains(&absolute) {
+        return Err(format!("cyclic defaults file: {}", path.display()));
+    }
+    let mut bytes = Vec::new();
+    File::open(&absolute)
+        .map_err(|error| format!("cannot open defaults file {}: {error}", path.display()))?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read defaults file {}: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(format!("defaults file exceeds the {MAX_BYTES} byte limit"));
+    }
+    let value: Value = serde_yaml::from_slice(&bytes)
+        .map_err(|error| format!("invalid defaults file {}: {error}", path.display()))?;
+    let mapping = value.as_mapping().ok_or_else(|| {
+        format!(
+            "defaults file {} must contain a YAML mapping",
+            path.display()
+        )
+    })?;
+    stack.push(absolute.clone());
+    let parent = absolute.parent().unwrap_or(Path::new("."));
+    if let Some(nested) = mapping.get(Value::String("defaults".into())) {
+        for nested_path in string_list(nested, "defaults")? {
+            load_one(&resolve_path(parent, nested_path), merged, stack, depth + 1)?;
+        }
+    }
+    apply_mapping(mapping, parent, merged, path)?;
+    stack.pop();
+    Ok(())
+}
+
+fn apply_mapping(
+    mapping: &Mapping,
+    parent: &Path,
+    merged: &mut Defaults,
+    source: &Path,
+) -> Result<(), String> {
+    let supported = [
+        "defaults",
+        "from",
+        "to",
+        "output-file",
+        "input-files",
+        "standalone",
+        "wrap",
+        "columns",
+        "pdf-engine",
+        "template",
+        "data-dir",
+        "metadata",
+        "variables",
+        "include-before-body",
+        "include-after-body",
+        "lang",
+        "resource-path",
+    ];
+    for key in mapping.keys() {
+        let Some(key) = key.as_str() else {
+            return Err(format!(
+                "defaults file {} has a non-string key",
+                source.display()
+            ));
+        };
+        if !supported.contains(&key) {
+            return Err(format!(
+                "unsupported defaults key {key:?} in {}",
+                source.display()
+            ));
+        }
+    }
+    assign_string(mapping, "from", &mut merged.from, source)?;
+    assign_string(mapping, "to", &mut merged.to, source)?;
+    assign_string(mapping, "pdf-engine", &mut merged.pdf_engine, source)?;
+    assign_string(mapping, "lang", &mut merged.language, source)?;
+    if let Some(value) = mapping.get(Value::String("standalone".into())) {
+        merged.standalone = Some(
+            value
+                .as_bool()
+                .ok_or_else(|| invalid(source, "standalone", "a boolean"))?,
+        );
+    }
+    if let Some(value) = mapping.get(Value::String("wrap".into())) {
+        merged.wrap = Some(
+            value
+                .as_str()
+                .ok_or_else(|| invalid(source, "wrap", "a string"))?
+                .to_owned(),
+        );
+    }
+    if let Some(value) = mapping.get(Value::String("columns".into())) {
+        merged.columns = Some(
+            value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| invalid(source, "columns", "a positive integer"))?,
+        );
+    }
+    for (key, field) in [
+        ("template", &mut merged.template),
+        ("data-dir", &mut merged.data_dir),
+        ("output-file", &mut merged.output),
+    ] {
+        if let Some(value) = mapping.get(Value::String(key.into())) {
+            let name = value
+                .as_str()
+                .ok_or_else(|| invalid(source, key, "a path string"))?;
+            *field = Some(resolve_path(parent, name));
+        }
+    }
+    if let Some(value) = mapping.get(Value::String("input-files".into())) {
+        let files = string_list(value, "input-files")?;
+        if files.len() > 1 {
+            return Err(format!(
+                "multiple input-files are not supported in {}",
+                source.display()
+            ));
+        }
+        if let Some(file) = files.first() {
+            merged.input = Some(resolve_path(parent, file));
+        }
+    }
+    if let Some(value) = mapping.get(Value::String("resource-path".into())) {
+        merged.resource_paths.extend(
+            string_list(value, "resource-path")?
+                .into_iter()
+                .map(|name| resolve_path(parent, name)),
+        );
+    }
+    for (key, target) in [
+        ("include-before-body", &mut merged.before_body),
+        ("include-after-body", &mut merged.after_body),
+    ] {
+        if let Some(value) = mapping.get(Value::String(key.into())) {
+            target.extend(
+                string_list(value, key)?
+                    .into_iter()
+                    .map(|name| resolve_path(parent, name)),
+            );
+        }
+    }
+    if let Some(value) = mapping.get(Value::String("metadata".into())) {
+        let values = value
+            .as_mapping()
+            .ok_or_else(|| invalid(source, "metadata", "a mapping"))?;
+        for (key, value) in values {
+            let key = key
+                .as_str()
+                .ok_or_else(|| invalid(source, "metadata", "string keys"))?;
+            merged
+                .metadata
+                .insert(key.to_owned(), metadata_value(value, source)?);
+        }
+    }
+    if let Some(value) = mapping.get(Value::String("variables".into())) {
+        let values = value
+            .as_mapping()
+            .ok_or_else(|| invalid(source, "variables", "a mapping"))?;
+        for (key, value) in values {
+            let key = key
+                .as_str()
+                .ok_or_else(|| invalid(source, "variables", "string keys"))?;
+            let value = scalar_string(value)
+                .ok_or_else(|| invalid(source, "variables", "scalar values"))?;
+            merged.variables.insert(key.to_owned(), value);
+        }
+    }
+    Ok(())
+}
+
+fn assign_string(
+    mapping: &Mapping,
+    key: &str,
+    target: &mut Option<String>,
+    source: &Path,
+) -> Result<(), String> {
+    if let Some(value) = mapping.get(Value::String(key.into())) {
+        *target = Some(
+            value
+                .as_str()
+                .ok_or_else(|| invalid(source, key, "a string"))?
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
+fn string_list(value: &Value, key: &str) -> Result<Vec<String>, String> {
+    let values = value
+        .as_sequence()
+        .map_or_else(|| vec![value], |seq| seq.iter().collect());
+    values
+        .into_iter()
+        .map(|value| {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| format!("defaults key {key:?} must contain string paths"))
+        })
+        .collect()
+}
+
+fn resolve_path(parent: &Path, path: impl AsRef<Path>) -> PathBuf {
+    let path = path.as_ref();
+    if path.is_absolute() {
+        path.to_owned()
+    } else {
+        parent.join(path)
+    }
+}
+
+fn scalar_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(value) => Some(value.clone()),
+        Value::Bool(value) => Some(value.to_string()),
+        Value::Number(value) => Some(value.to_string()),
+        Value::Null => Some(String::new()),
+        _ => None,
+    }
+}
+
+fn metadata_value(value: &Value, source: &Path) -> Result<MetaValue, String> {
+    match value {
+        Value::Bool(value) => Ok(MetaValue::Bool(*value)),
+        Value::Null => Ok(MetaValue::String(String::new())),
+        Value::String(value) => Ok(MetaValue::String(value.clone())),
+        Value::Number(value) => Ok(MetaValue::String(value.to_string())),
+        Value::Sequence(values) => values
+            .iter()
+            .map(|value| metadata_value(value, source))
+            .collect::<Result<Vec<_>, _>>()
+            .map(MetaValue::List),
+        Value::Mapping(values) => {
+            let mut result = BTreeMap::new();
+            for (key, value) in values {
+                let key = key
+                    .as_str()
+                    .ok_or_else(|| invalid(source, "metadata", "string mapping keys"))?;
+                result.insert(key.to_owned(), metadata_value(value, source)?);
+            }
+            Ok(MetaValue::Map(result))
+        }
+        _ => Err(format!(
+            "unsupported metadata value in defaults file {}",
+            source.display()
+        )),
+    }
+}
+
+fn invalid(source: &Path, key: &str, expected: &str) -> String {
+    format!(
+        "defaults key {key:?} in {} must be {expected}",
+        source.display()
+    )
+}

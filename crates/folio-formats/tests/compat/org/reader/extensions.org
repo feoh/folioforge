@@ -1,0 +1,6 @@
+Quotes: "field notes" and 'sensor'.
+
+Dashes: -- en, --- em, ... ellipsis, shy\-hyphen.
+
+- [ ] Inspect the enclosure
+- [X] Record the sensor ID

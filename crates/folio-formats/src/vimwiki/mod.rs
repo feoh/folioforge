@@ -267,6 +267,10 @@ pub(crate) fn east_asian_blocks(blocks: &mut [Block]) {
                 }
             }
             Block::Table(table) => {
+                if let Some(short) = &mut table.caption.short {
+                    east_asian_inlines(short);
+                }
+                east_asian_blocks(&mut table.caption.long);
                 let rows = table
                     .head
                     .rows

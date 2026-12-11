@@ -9,3 +9,8 @@ crates/folio-formats/tests/compat/csl/reader/whitespace.csljson -text whitespace
 
 # A trailing space after a Jira list marker is the empty-item probe itself.
 crates/folio-formats/tests/compat/jira/reader/*.jira whitespace=-trailing-space
+
+# One registered format name per line; the tests sort them. Keeping both sides'
+# lines lets two branches add adapters without a conflict.
+crates/folio-formats/tests/registered-readers.txt merge=union
+crates/folio-formats/tests/registered-writers.txt merge=union

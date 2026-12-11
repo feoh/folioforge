@@ -1,0 +1,63 @@
+[
+  {
+    "id": "haddock-writer-independent-probe",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/haddock/writer/independent-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/haddock/writer/independent-probe.json",
+    "compare_as": "text",
+    "feature_ids": ["haddock-writer", "qualified-identifier-link", "module-link", "bird-track-code", "description-list", "escaped-markup"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-empty-document",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/haddock/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/haddock/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["haddock-writer", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-minimal-document",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
+    "compare_as": "text",
+    "feature_ids": ["haddock-writer", "minimal-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-standalone-minimal-document",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/haddock/writer/minimal.json",
+    "compare_as": "text",
+    "feature_ids": ["haddock-writer", "standalone-output", "minimal-document"],
+    "writer_options": ["--standalone"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-writer-omits-unsupported-raw-block",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/haddock/writer/lossy.json",
+    "json_document": "crates/folio-formats/tests/compat/haddock/writer/lossy.json",
+    "compare_as": "text",
+    "feature_ids": ["haddock-writer", "unsupported-raw-html", "lossy-construct"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

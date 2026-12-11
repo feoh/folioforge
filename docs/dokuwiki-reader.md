@@ -42,7 +42,7 @@ Defaults match `pandoc --list-extensions=dokuwiki`: only `smart` is enabled.
 
 ## Differential evidence
 
-Every case is pinned in `compat/3.14/conformance-cases.json` with the oracle's
+Every case is pinned in `compat/3.14/cases/` with the oracle's
 complete `-t json` output beside its fixture in
 `crates/folio-formats/tests/compat/dokuwiki/reader/`, and is also compared
 in-process by `crates/folio-formats/tests/dokuwiki_reader.rs`. DokuWiki has no

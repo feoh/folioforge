@@ -57,6 +57,33 @@ jobs:
             sha256sum --check --status
           mkdir -p "$RUNNER_TEMP/pandoc"
           tar -xzf "$archive" --strip-components=1 -C "$RUNNER_TEMP/pandoc"
+      - name: Emit partial Pandoc feature-parity ledger
+        run: >-
+          target/debug/xtask compat ledger
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --folioforge target/debug/folioforge
+          > "$RUNNER_TEMP/parity-report.json"
+      - name: Accept partial Pandoc feature-parity ledger
+        run: |
+          report="$RUNNER_TEMP/parity-report.json"
+          jq -e '
+            .candidate.sha256 as $sha |
+            .schema_version == 1 and
+            .complete == false and
+            (any(.case_evidence[]; .status == "untested") or .ast_constructor_evidence.status == "untested") and
+            (.partial_reason | type == "string" and length > 0) and
+            ($sha | type == "string" and test("^[0-9a-f]{64}$")) and
+            ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .non_conversion_cli_features[], .ast_constructor_evidence]
+              | all(.candidate_sha256 == $sha))
+          ' "$report" > /dev/null
+      - name: Upload partial Pandoc feature-parity ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pandoc-3.14-parity-report
+          path: ${{ runner.temp }}/parity-report.json
+          if-no-files-found: warn
       - name: Differential PDF route with pdflatex
         run: >-
           target/debug/xtask compat writer pdf

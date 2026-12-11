@@ -170,7 +170,10 @@ fn parse_content_types(
                     let a = a.map_err(|e| PackageError::Xml(e.to_string()))?;
                     let key = a.key.local_name();
                     let value = a
-                        .decode_and_unescape_value(reader.decoder())
+                        .decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
                         .map_err(|e| PackageError::Xml(e.to_string()))?
                         .into_owned();
                     match key.as_ref() {
@@ -211,21 +214,53 @@ fn parse_content_types(
     Ok(out)
 }
 #[allow(deprecated)]
-fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError> {
+pub(crate) fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError> {
     let mut reader = quick_xml::Reader::from_reader(xml);
     let mut buf = Vec::new();
     let mut stack: Vec<Vec<u8>> = Vec::new();
+    let mut root_seen = false;
     loop {
         buf.clear();
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(element)) => {
+                if stack.is_empty() {
+                    if root_seen {
+                        return Err(PackageError::Xml("multiple XML root elements".into()));
+                    }
+                    root_seen = true;
+                }
                 stack.push(element.name().as_ref().to_vec());
                 if stack.len() > max_xml_depth {
                     return Err(PackageError::Limit("XML depth"));
                 }
             }
-            Ok(Event::Empty(_)) if stack.len().saturating_add(1) > max_xml_depth => {
-                return Err(PackageError::Limit("XML depth"));
+            Ok(Event::Empty(_)) => {
+                if stack.is_empty() {
+                    if root_seen {
+                        return Err(PackageError::Xml("multiple XML root elements".into()));
+                    }
+                    root_seen = true;
+                }
+                if stack.len().saturating_add(1) > max_xml_depth {
+                    return Err(PackageError::Limit("XML depth"));
+                }
+            }
+            Ok(Event::Text(text)) if stack.is_empty() => {
+                let text = text
+                    .decode()
+                    .map_err(|error| PackageError::Xml(error.to_string()))?;
+                if !text
+                    .bytes()
+                    .all(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+                {
+                    return Err(PackageError::Xml("text outside XML root element".into()));
+                }
+            }
+            Ok(Event::CData(_)) if stack.is_empty() => {
+                return Err(PackageError::Xml("text outside XML root element".into()));
+            }
+            Ok(Event::GeneralRef(_)) if stack.is_empty() => {
+                return Err(PackageError::Xml("text outside XML root element".into()));
             }
             Ok(Event::End(element)) => {
                 let expected = stack
@@ -247,6 +282,9 @@ fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError>
     }
     if !stack.is_empty() {
         return Err(PackageError::Xml("unclosed XML element".into()));
+    }
+    if !root_seen {
+        return Err(PackageError::Xml("missing XML root element".into()));
     }
     Ok(())
 }
@@ -392,7 +430,10 @@ fn parse_relationships(
                     let a = a.map_err(|e| PackageError::Xml(e.to_string()))?;
                     let key = a.key.local_name();
                     let v = a
-                        .decode_and_unescape_value(reader.decoder())
+                        .decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
                         .map_err(|e| PackageError::Xml(e.to_string()))?
                         .into_owned();
                     match key.as_ref() {
@@ -516,7 +557,10 @@ pub fn style_inheritance_with_max_depth(
                         if attribute.key.local_name().as_ref() == b"styleId" {
                             current = Some(
                                 attribute
-                                    .decode_and_unescape_value(reader.decoder())
+                                    .decoded_and_normalized_value(
+                                        quick_xml::XmlVersion::Implicit1_0,
+                                        reader.decoder(),
+                                    )
                                     .map_err(|error| PackageError::Xml(error.to_string()))?
                                     .into_owned(),
                             );
@@ -532,7 +576,10 @@ pub fn style_inheritance_with_max_depth(
                             if attribute.key.local_name().as_ref() == b"val" {
                                 parent = Some(
                                     attribute
-                                        .decode_and_unescape_value(reader.decoder())
+                                        .decoded_and_normalized_value(
+                                            quick_xml::XmlVersion::Implicit1_0,
+                                            reader.decoder(),
+                                        )
                                         .map_err(|error| PackageError::Xml(error.to_string()))?
                                         .into_owned(),
                                 );
@@ -566,6 +613,29 @@ pub fn style_inheritance_with_max_depth(
 mod tests {
     use super::*;
     use std::{collections::BTreeMap, io::Cursor};
+
+    #[test]
+    fn xml_depth_check_requires_one_root_and_rejects_outside_text() {
+        for xml in [
+            &b""[..],
+            &b"   <!-- comment --> <?instruction data?>"[..],
+            &b"<root/><other/>"[..],
+            &b"text<root/>"[..],
+            &b"<root/>text"[..],
+            &b"<root/>&#106;"[..],
+            &b"<root/><![CDATA[text]]>"[..],
+        ] {
+            assert!(check_xml_depth(xml, 8).is_err(), "accepted {xml:?}");
+        }
+
+        for xml in [
+            &b"<?xml version=\"1.0\"?><!-- before --><root/> <!-- after -->"[..],
+            &b"\t\r\n<root/>\r\n"[..],
+        ] {
+            assert!(check_xml_depth(xml, 8).is_ok(), "rejected {xml:?}");
+        }
+    }
+
     fn tiny() -> Vec<u8> {
         write_deterministic(&BTreeMap::from([
  ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/custom/book.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_vec()),

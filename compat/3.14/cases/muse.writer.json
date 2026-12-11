@@ -1,0 +1,63 @@
+[
+  {
+    "id": "muse-writer-independent-probe",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/muse/writer/independent-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/independent-probe.json",
+    "compare_as": "text",
+    "feature_ids": ["muse-writer", "directive", "indented-ordered-list", "second-paragraph-footnote", "delimiter-collision", "example-block", "table"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-writer-standalone-fragment-equivalence",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/muse/writer/independent-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/independent-probe.json",
+    "writer_options": ["--standalone"],
+    "compare_as": "text",
+    "feature_ids": ["muse-writer", "standalone-fragment-equivalence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-writer-lossy-unsupported-ast-probe",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/muse/writer/independent-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/independent-probe.json",
+    "compare_as": "text",
+    "feature_ids": ["muse-writer", "raw-tex-literal-fallback", "directive-attribute-loss", "raw-html-literal-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-writer-minimal-document",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/muse/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/minimal.json",
+    "compare_as": "text",
+    "feature_ids": ["muse-writer", "minimal-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-writer-empty-document",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/muse/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/muse/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["muse-writer", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

@@ -25,7 +25,7 @@ The reference lists only `east_asian_line_breaks` (off by default) for `csljson`
 
 ## Evidence
 
-The fixtures, the reference outcomes and their provenance are in `crates/folio-formats/tests/compat/csl/reader/README.md`. The pinned cases are the `csljson-reader-*` entries in `compat/3.14/conformance-cases.json`, and the command below runs all 18 of them:
+The fixtures, the reference outcomes and their provenance are in `crates/folio-formats/tests/compat/csl/reader/README.md`. The pinned cases are the `csljson-reader-*` entries in `compat/3.14/cases/`, and the command below runs all 18 of them:
 
 ```sh
 cargo run --locked --offline -p xtask -- compat reader csljson \

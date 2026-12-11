@@ -47,112 +47,43 @@ fn registered_readers_enforce_input_quota_at_exact_and_over_limit_sizes() {
         );
     }
 }
+/// The sorted, de-duplicated names in a registered-names file.
+fn registered(list: &'static str) -> Vec<&'static str> {
+    let mut names: Vec<&str> = list.lines().filter(|name| !name.is_empty()).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
 
 #[test]
 fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory() {
     let registry = FormatRegistry::builtins();
-    assert_eq!(
-        registry.names(Direction::Input),
-        [
-            "biblatex",
-            "bibtex",
-            "bits",
-            "commonmark",
-            "commonmark_x",
-            "creole",
-            "csljson",
-            "csv",
-            "docbook",
-            "dokuwiki",
-            "endnotexml",
-            "fb2",
-            "gfm",
-            "haddock",
-            "html",
-            "jats",
-            "jira",
-            "json",
-            "man",
-            "markdown",
-            "markdown_github",
-            "markdown_mmd",
-            "markdown_phpextra",
-            "markdown_strict",
-            "mdoc",
-            "mediawiki",
-            "native",
-            "opml",
-            "pod",
-            "ris",
-            "rst",
-            "t2t",
-            "textile",
-            "tikiwiki",
-            "tsv",
-            "twiki",
-            "vimwiki",
-            "xml",
-        ]
-    );
-    assert_eq!(
-        registry.names(Direction::Output),
-        [
-            "ansi",
-            "asciidoc",
-            "asciidoc_legacy",
-            "asciidoctor",
-            "bbcode",
-            "bbcode_fluxbb",
-            "bbcode_hubzilla",
-            "bbcode_phpbb",
-            "bbcode_steam",
-            "bbcode_xenforo",
-            "biblatex",
-            "bibtex",
-            "commonmark",
-            "commonmark_x",
-            "context",
-            "csljson",
-            "djot",
-            "dokuwiki",
-            "gfm",
-            "haddock",
-            "html",
-            "html4",
-            "html5",
-            "ipynb",
-            "jira",
-            "json",
-            "latex",
-            "man",
-            "markdown",
-            "markdown_github",
-            "markdown_mmd",
-            "markdown_phpextra",
-            "markdown_strict",
-            "markua",
-            "mediawiki",
-            "ms",
-            "muse",
-            "native",
-            "opml",
-            "org",
-            "pdf",
-            "plain",
-            "rst",
-            "rtf",
-            "t2t",
-            "tei",
-            "texinfo",
-            "textile",
-            "typst",
-            "vimdoc",
-            "xml",
-            "xwiki",
-            "zimwiki"
-        ]
-    );
+    // One name per line; adding an adapter adds a line to these files.
+    let readers = registered(include_str!("registered-readers.txt"));
+    let writers = registered(include_str!("registered-writers.txt"));
+    assert_eq!(registry.names(Direction::Input), readers);
+    assert_eq!(registry.names(Direction::Output), writers);
+
+    // Nothing may be registered that the pinned reference does not have.
+    let manifest: serde_json::Value =
+        serde_json::from_str(include_str!("../../../compat/3.14/manifest.json")).unwrap();
+    for (registered, inventory) in [(&readers, "reader_names"), (&writers, "writer_names")] {
+        let reference: Vec<&str> = manifest["inventory"][inventory]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        for name in registered {
+            assert!(
+                reference.contains(name),
+                "{name} is registered but is not in Pandoc 3.14's {inventory}"
+            );
+        }
+    }
     assert!(registry.reader("json").is_ok());
+    assert!(registry.reader("org").is_ok());
+    assert!(registry.writer("org").is_ok());
     assert!(registry.reader("jats").is_ok());
     assert!(registry.reader("bits").is_ok());
     assert_eq!(
@@ -160,20 +91,25 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
         Some("jats")
     );
     assert!(registry.writer("json").is_ok());
+    assert!(registry.reader("latex").is_ok());
+    assert!(registry.writer("latex").is_ok());
     assert_eq!(
         registry.output_kind("pdf").unwrap(),
         folio_formats::registry::OutputKind::Binary
     );
     for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
         assert!(registry.writer(name).is_ok());
+    }
+    assert!(registry.reader("asciidoc").is_ok());
+    for name in ["asciidoc_legacy", "asciidoctor"] {
         assert!(registry.reader(name).is_err());
     }
     assert!(registry.writer("csljson").is_ok());
     assert!(registry.reader("csljson").is_ok());
     assert!(registry.writer("ipynb").is_ok());
-    assert!(registry.reader("ipynb").is_err());
+    assert!(registry.reader("ipynb").is_ok());
     assert!(registry.writer("rtf").is_ok());
-    assert!(registry.reader("rtf").is_err());
+    assert!(registry.reader("rtf").is_ok());
     assert!(registry.writer("bibtex").is_ok());
     assert!(registry.reader("bibtex").is_ok());
     assert!(registry.writer("textile").is_ok());
@@ -201,13 +137,13 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.writer("markua").is_ok());
     assert!(registry.reader("markua").is_err());
     assert!(registry.writer("muse").is_ok());
-    assert!(registry.reader("muse").is_err());
+    assert!(registry.reader("muse").is_ok());
     assert!(registry.writer("org").is_ok());
-    assert!(registry.reader("org").is_err());
+    assert!(registry.reader("org").is_ok());
     assert!(registry.writer("texinfo").is_ok());
     assert!(registry.reader("texinfo").is_err());
     assert!(registry.writer("typst").is_ok());
-    assert!(registry.reader("typst").is_err());
+    assert!(registry.reader("typst").is_ok());
     assert!(registry.writer("vimdoc").is_ok());
     assert!(registry.reader("vimdoc").is_err());
     assert!(registry.writer("dokuwiki").is_ok());
@@ -261,10 +197,10 @@ impl Writer for TestWriter {
 }
 
 #[test]
-fn latex_writer_is_registered_with_only_its_tested_extension() {
+fn latex_writer_and_reader_are_registered_directionally() {
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("latex").is_ok());
-    assert!(registry.reader("latex").is_err());
+    assert!(registry.reader("latex").is_ok());
     assert!(
         registry
             .validate_options(
@@ -347,6 +283,9 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
+        table_of_contents: true,
+        toc_depth: 2,
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             variables: vec![("title".into(), "A test".into())],
@@ -369,10 +308,14 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert_eq!(writer.wrap, folio_formats::writer::WrapMode::Preserve);
     assert_eq!(writer.columns, 48);
     assert_eq!(writer.pdf_engine.as_deref(), Some("groff"));
+    assert!(writer.table_of_contents);
+    assert_eq!(writer.toc_depth, 2);
     let writer_adapter = FormatOptions::from(writer);
     assert_eq!(writer_adapter.wrap, shared.wrap);
     assert_eq!(writer_adapter.columns, shared.columns);
     assert_eq!(writer_adapter.pdf_engine, shared.pdf_engine);
+    assert!(writer_adapter.table_of_contents);
+    assert_eq!(writer_adapter.toc_depth, 2);
 
     let passes: PassOptions = shared.pass_options();
     assert_eq!(passes.template, shared.template);
@@ -388,6 +331,102 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert!(!FormatOptions::from(default_reader).standalone);
 }
 
+#[derive(Default)]
+struct TrackingMainSink {
+    bytes: Vec<u8>,
+    writes: Vec<usize>,
+}
+impl ArtifactSink for TrackingMainSink {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.writes.push(bytes.len());
+        self.bytes.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn write_named(&mut self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
+        unreachable!("JSON writes no named artifacts")
+    }
+}
+
+#[test]
+fn json_writer_streams_large_output_in_multiple_bounded_writes() {
+    let registry = FormatRegistry::builtins();
+    let writer = registry.writer("json").unwrap();
+    let mut document = folio_core::model::Document::empty();
+    document.api_version = vec![1, 23, 1, 2];
+    for index in 0..2_000 {
+        document.metadata.insert(
+            format!("field-{index:04}"),
+            folio_core::model::MetaValue::String("x".repeat(32)),
+        );
+    }
+    let mut context = folio_formats::ConversionContext::new(folio_formats::ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut sink = TrackingMainSink::default();
+    writer
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut sink,
+        )
+        .unwrap();
+
+    assert!(sink.bytes.len() > 100_000);
+    assert!(sink.writes.len() > 2, "writes: {:?}", sink.writes.len());
+    assert!(
+        sink.writes.iter().all(|size| *size <= 4_096),
+        "expected bounded chunks, largest write: {}",
+        sink.writes.iter().copied().max().unwrap_or_default()
+    );
+    assert!(sink.bytes.ends_with(b"\n"));
+}
+
+struct FailingMainSink;
+impl ArtifactSink for FailingMainSink {
+    fn write_main(&mut self, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::BrokenPipe,
+            "test sink failure",
+        ))
+    }
+
+    fn write_named(&mut self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
+        unreachable!("JSON writes no named artifacts")
+    }
+}
+
+#[test]
+fn json_writer_propagates_a_failed_output_sink() {
+    let registry = FormatRegistry::builtins();
+    let writer = registry.writer("json").unwrap();
+    let document = folio_core::model::Document::empty();
+    let mut context = folio_formats::ConversionContext::new(folio_formats::ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut sink = FailingMainSink;
+    let error = writer
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut sink,
+        )
+        .unwrap_err();
+    assert!(!error.message.is_empty());
+}
+
 #[test]
 fn named_artifact_sink_rejects_traversal_and_duplicate_paths() {
     let mut output = BufferedOutput::default();
@@ -397,6 +436,13 @@ fn named_artifact_sink_rejects_traversal_and_duplicate_paths() {
     assert_eq!(output.named["EPUB/text/chapter.xhtml"], b"chapter");
     assert_eq!(
         output.write_named("../escape", b"bad").unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
+    assert_eq!(
+        output
+            .write_named("C:/outside.txt", b"bad")
+            .unwrap_err()
+            .kind(),
         io::ErrorKind::InvalidInput
     );
     assert_eq!(

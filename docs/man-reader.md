@@ -36,7 +36,7 @@ Where the reference reports a parse error, Folioforge reports one at the same li
 
 ## Evidence
 
-The differential cases `man-reader-*` in `compat/3.14/conformance-cases.json` compare `-f man -t json` against the pinned reference; fixtures and provenance are in `crates/folio-formats/tests/compat/roff/reader/`. Run them with:
+The differential cases `man-reader-*` in `compat/3.14/cases/` compare `-f man -t json` against the pinned reference; fixtures and provenance are in `crates/folio-formats/tests/compat/roff/reader/`. Run them with:
 
 ```sh
 cargo run --locked --offline -p xtask -- compat reader man \

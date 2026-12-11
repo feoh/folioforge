@@ -1,0 +1,52 @@
+[
+  {
+    "id": "markdown-strict-writer-profile-probe",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
+    "writer_options": ["--wrap=none"],
+    "compare_as": "text",
+    "feature_ids": ["markdown-writer", "markdown-strict-html-tables", "markdown-strict-citations", "markdown-strict-footnotes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-writer-empty",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/md/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-strict-writer", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-writer-minimal",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/md/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/minimal.json",
+    "compare_as": "text",
+    "feature_ids": ["markdown-strict-writer", "minimal-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-writer-field-guide",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/md/writer/field-guide.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/field-guide.json",
+    "writer_options": ["--wrap=none"],
+    "compare_as": "text",
+    "feature_ids": ["markdown-writer", "independently-authored-field-guide"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

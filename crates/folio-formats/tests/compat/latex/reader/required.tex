@@ -1,0 +1,30 @@
+\section{A Safe Section}
+
+A percentage sign is escaped as \% and a macro argument is \textbf{bold}.
+
+\newcommand{\pair}[2]{#1 and #2}
+
+\pair{north}{south}.
+
+\begin{quote}
+Outer quotation.
+\begin{itemize}
+\item Nested item with \emph{emphasis}.
+\end{itemize}
+\end{quote}
+
+\begin{align}
+x &= y + 1 \\
+z &= x + 2
+\end{align}
+
+\begin{table}
+\caption{A small table}
+\begin{tabular}{ll}
+Name & Value \\
+Alpha & 1 \\
+Beta & 2
+\end{tabular}
+\end{table}
+
+\unknowncommand{literal argument}.

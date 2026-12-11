@@ -1,0 +1,75 @@
+[
+  {
+    "id": "commonmark-x-reader-independent-probe",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/independent-commonmark_x.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "nested-emphasis", "pipe-table", "escaped-table-pipe", "task-list", "strikeout"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-truncated-link",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/truncated-link.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/truncated-link-commonmark_x.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "truncated-link-recovery"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-empty-input",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/empty.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "empty-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-harborlight-readme",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/harborlight-readme.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/harborlight-readme-commonmark_x.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "real-world-fixture", "yaml-metadata", "smart-punctuation", "pipe-table", "footnote", "task-list", "gfm-auto-identifiers", "raw-html-block"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-extension-probe",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/extension-probe.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/extension-probe-commonmark_x.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "yaml-metadata", "smart-punctuation", "strikeout", "subscript", "superscript", "tex-math-dollars", "task-list", "pipe-table", "alerts", "footnote", "gfm-auto-identifiers", "raw-html", "embedded-media", "emoji", "attributes", "bracketed-spans", "fenced-divs", "raw-attribute", "definition-lists", "fancy-lists", "implicit-header-references"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-malformed-yaml",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/malformed-yaml.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "malformed-yaml-error"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["unterminated flow sequence"],
+    "expected_warnings": []
+  }
+]

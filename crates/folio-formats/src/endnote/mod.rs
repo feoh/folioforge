@@ -60,7 +60,10 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
                     })?;
                     let key = String::from_utf8_lossy(attr.key.local_name().as_ref()).into_owned();
                     let value = attr
-                        .decode_and_unescape_value(reader.decoder())
+                        .decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
                         .map_err(|e| {
                             FormatError::new(FORMAT, format!("invalid XML attribute value: {e}"))
                         })?;
@@ -80,14 +83,14 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
                     })?;
                     node.attrs.insert(
                         String::from_utf8_lossy(attr.key.local_name().as_ref()).into_owned(),
-                        attr.decode_and_unescape_value(reader.decoder())
-                            .map_err(|e| {
-                                FormatError::new(
-                                    FORMAT,
-                                    format!("invalid XML attribute value: {e}"),
-                                )
-                            })?
-                            .into_owned(),
+                        attr.decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
+                        .map_err(|e| {
+                            FormatError::new(FORMAT, format!("invalid XML attribute value: {e}"))
+                        })?
+                        .into_owned(),
                     );
                 }
                 let parent = stack.last_mut().expect("root node");
@@ -115,7 +118,7 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
                     .resolve_char_ref()
                     .map_err(|e| FormatError::new(FORMAT, format!("invalid XML reference: {e}")))?
                     .map(|c| c.to_string())
-                    .or_else(|| match reference.as_ref() {
+                    .or_else(|| match &*reference {
                         b"amp" => Some("&".into()),
                         b"lt" => Some("<".into()),
                         b"gt" => Some(">".into()),

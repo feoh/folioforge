@@ -91,9 +91,6 @@ impl Writer for MarkdownWriter {
                 "custom Markdown templates, variables, includes, and language are not implemented",
             ));
         }
-        if !document.media_references.is_empty() {
-            return Err(error(self.0, "media bundles are not implemented"));
-        }
         let notes = Rc::new(RefCell::new(Vec::new()));
         let mut renderer = Renderer {
             profile: self.0,

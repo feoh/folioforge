@@ -1,0 +1,1 @@
+A bounded included paragraph with *emphasis*.

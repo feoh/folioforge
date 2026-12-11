@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Embedded"},{"t":"Space"},{"t":"Str","c":"image:"},{"t":"Space"},{"t":"Image","c":[["",[],[]],[],["Pictures/image1.png",""]]}]}]}

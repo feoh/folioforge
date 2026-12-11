@@ -1,0 +1,72 @@
+#title Riverside Repair Café: Volunteer Handbook
+#author The Riverside Repair Café organising group
+#date Spring 2025
+
+* Welcome
+
+Thank you for volunteering! The Repair Café meets on the *first Saturday*
+of every month in the community hall on Mill Lane. Visitors bring broken
+household items and we try to fix them *together*, so that the visitor
+learns something too.[1]
+
+** What we repair
+
+ - Small electrical appliances: lamps, toasters, radios
+ - Bicycles (brakes, gears, punctures)
+ - Clothing and textiles
+   - buttons and zips
+   - simple hems
+ - Wooden furniture and toys
+
+We do *not* repair gas appliances, microwaves or anything containing
+a large battery pack.
+
+** A typical session
+
+ 1. Set up the tables and the registration desk by 9:30.
+ 2. Register each visitor and their item on the intake sheet.
+ 3. Match the item to a repairer with the right skills.
+ 4. After the repair, record the outcome.
+
+    Outcomes are reported to the national network once a quarter.
+ 5. Tidy up by 13:00.
+
+* Safety
+
+<quote>
+Safety comes before success. If a repair cannot be done safely, we
+explain why and stop.
+</quote>
+
+Every electrical item gets a portable appliance test after repair. The
+tester lives in the blue crate; its manual is at
+[[https://example.org/pat-guide][the PAT guide]].
+
+ Fuse rating :: Check the label on the appliance, never guess.
+ Cable damage :: Replace the whole cable rather than taping it.
+
+* Rota
+
+ Month    || Coordinator || Electrical
+ April    |  Priya       |  Tom
+ May      |  Jonas       |  Priya
+ June     |  Mei         |  Tom
+|+ Coordinators for the spring season +|
+
+* Useful commands
+
+The intake sheet is a spreadsheet; to export it for the quarterly report:
+
+{{{
+  export-intake --month 2025-04 --format csv
+}}}
+
+----
+
+Questions? Ask on the volunteers' list or speak to the coordinator on the
+day. See you at the hall!
+
+[1] The idea started in Amsterdam in 2009; there are now thousands of
+    Repair Cafés worldwide.
+
+    Ours opened in 2019.

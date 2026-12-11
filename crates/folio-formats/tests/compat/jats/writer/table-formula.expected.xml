@@ -1,0 +1,17 @@
+<table-wrap>
+  <table>
+    <thead>
+      <tr>
+        <th>Column heading</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Cell value</td>
+      </tr>
+    </tbody>
+  </table>
+</table-wrap>
+<p>Energy <inline-formula><alternatives>
+<tex-math><![CDATA[E=mc^2]]></tex-math>
+<mml:math display="inline" xmlns:mml="http://www.w3.org/1998/Math/MathML"><mml:mrow><mml:mi>E</mml:mi><mml:mo>=</mml:mo><mml:mi>m</mml:mi><mml:msup><mml:mi>c</mml:mi><mml:mn>2</mml:mn></mml:msup></mml:mrow></mml:math></alternatives></inline-formula></p>

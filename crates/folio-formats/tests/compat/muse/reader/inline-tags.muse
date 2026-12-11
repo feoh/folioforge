@@ -1,0 +1,5 @@
+Tags: <em>em</em>, <strong>strong</strong>, <sup>sup</sup>, <sub>sub</sub>,
+<del>deleted</del>, <code class="py" id="c1">print(1)</code>, <math>x^2</math>,
+<verbatim>*not emph*</verbatim>, <class name="kbd small">Ctrl</class>,
+<literal style="latex">\LaTeX{}</literal>, a<br>break, and a~~nbsp.
+Merged: <em>one</em><em>two</em>.

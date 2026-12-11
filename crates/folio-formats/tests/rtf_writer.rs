@@ -19,7 +19,7 @@ fn context() -> ConversionContext {
 fn rtf_writer_matches_pinned_fragment_and_standalone_outputs() {
     let registry = FormatRegistry::builtins();
     assert!(registry.names(Direction::Output).contains(&"rtf"));
-    assert!(registry.reader("rtf").is_err());
+    assert!(registry.reader("rtf").is_ok());
     assert_eq!(
         registry.writer("rtf").unwrap().output_kind(),
         OutputKind::Text

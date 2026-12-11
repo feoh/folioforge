@@ -14,6 +14,9 @@ fn asciidoc_probe_records_pandoc_314_dialect_difference_for_registered_writers()
     let registry = FormatRegistry::builtins();
     for name in ["asciidoc", "asciidoc_legacy", "asciidoctor"] {
         assert!(registry.writer(name).is_ok());
+    }
+    assert!(registry.reader("asciidoc").is_ok());
+    for name in ["asciidoc_legacy", "asciidoctor"] {
         assert!(registry.reader(name).is_err());
     }
 }
