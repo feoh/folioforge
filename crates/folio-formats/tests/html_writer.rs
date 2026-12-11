@@ -404,7 +404,7 @@ fn html_standalone_toc_matches_pinned_pandoc_shape_and_depth() {
     };
     let html = render_with_options("html5", &document, options.clone());
     assert!(
-        html.contains("<nav id=\"TOC\" role=\"doc-toc\"><ul><li><a href=\"#first\">First</a><ul><li><a href=\"#second\">Second</a><ul><li><a href=\"#third\">Third</a></li></ul></li></ul></li></ul></nav>"),
+        html.contains("<nav id=\"TOC\" role=\"doc-toc\"><ul><li><a href=\"#first\" id=\"toc-first\">First</a><ul><li><a href=\"#second\" id=\"toc-second\">Second</a><ul><li><a href=\"#third\" id=\"toc-third\">Third</a></li></ul></li></ul></li></ul></nav>"),
         "actual HTML: {html}"
     );
     assert!(html.find("href=\"#first\"").unwrap() < html.find("href=\"#second\"").unwrap());

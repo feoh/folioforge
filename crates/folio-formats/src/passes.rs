@@ -7,6 +7,9 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct IdentifierOptions {
     pub enabled: bool,
+    /// GitHub-style identifiers keep leading digits and marks the way
+    /// Pandoc's gfm_auto_identifiers does.
+    pub gfm: bool,
     pub ascii_only: bool,
 }
 
@@ -73,9 +76,14 @@ fn collect_heading_aliases(
         match block {
             Block::Header(_, attr, title) if !attr.identifier.is_empty() => {
                 identifiers.insert(attr.identifier.clone());
-                let mut text = String::new();
-                inline_text(title, &mut text);
-                let alias = slug(&text, false);
+                let alias = crate::tiki::identifiers::inline_list_to_identifier(
+                    crate::tiki::identifiers::IdentifierOptions {
+                        auto: true,
+                        gfm: false,
+                        ascii: false,
+                    },
+                    title,
+                );
                 if !alias.is_empty() {
                     aliases
                         .entry(alias)
@@ -208,7 +216,7 @@ fn resolve_inlines(
             Inline::Link(_, children, target) => {
                 if let Some(fragment) = target.url.strip_prefix('#')
                     && !identifiers.contains(fragment)
-                    && let Some(identifier) = aliases.get(&slug(fragment, false))
+                    && let Some(identifier) = aliases.get(&fragment_identifier(fragment))
                 {
                     target.url = format!("#{identifier}");
                 }
@@ -507,9 +515,14 @@ fn assign_blocks(blocks: &mut [Block], options: IdentifierOptions, used: &mut Ha
                 if !attr.identifier.is_empty() {
                     used.insert(attr.identifier.clone());
                 } else if options.enabled {
-                    let mut label = String::new();
-                    inline_text(inlines, &mut label);
-                    let base = slug(&label, options.ascii_only);
+                    let base = crate::tiki::identifiers::inline_list_to_identifier(
+                        crate::tiki::identifiers::IdentifierOptions {
+                            auto: true,
+                            gfm: options.gfm,
+                            ascii: options.ascii_only,
+                        },
+                        inlines,
+                    );
                     let base = if base.is_empty() { "section" } else { &base };
                     attr.identifier = unique_identifier(base, used);
                 }
@@ -604,32 +617,6 @@ fn assign_inlines(inlines: &mut [Inline], options: IdentifierOptions, used: &mut
     }
 }
 
-fn inline_text(inlines: &[Inline], output: &mut String) {
-    for inline in inlines {
-        match inline {
-            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
-                output.push_str(text);
-            }
-            Inline::Space => output.push(' '),
-            Inline::SoftBreak | Inline::LineBreak => output.push('\n'),
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Span(_, children)
-            | Inline::Link(_, children, _)
-            | Inline::Image(_, children, _)
-            | Inline::Cite(_, children) => inline_text(children, output),
-            Inline::RawInline(_, text) => output.push_str(text),
-            Inline::Note(_) => {}
-        }
-    }
-}
-
 fn unique_identifier(base: &str, used: &mut HashSet<String>) -> String {
     if used.insert(base.to_owned()) {
         return base.to_owned();
@@ -645,24 +632,17 @@ fn unique_identifier(base: &str, used: &mut HashSet<String>) -> String {
     }
 }
 
-fn slug(label: &str, ascii_only: bool) -> String {
-    let mut slug = String::new();
-    let mut pending_dash = false;
-    for character in label.chars() {
-        if ascii_only && !character.is_ascii() {
-            continue;
-        }
-        if character.is_alphanumeric() || character == '_' || character == '.' {
-            if pending_dash && !slug.is_empty() {
-                slug.push('-');
-            }
-            slug.extend(character.to_lowercase());
-            pending_dash = false;
-        } else if character.is_whitespace() || character == '-' {
-            pending_dash = true;
-        }
-    }
-    slug
+/// Slugify a link fragment the way Pandoc's auto identifiers do, so a
+/// title-like fragment can be matched against heading aliases.
+fn fragment_identifier(fragment: &str) -> String {
+    crate::tiki::identifiers::inline_list_to_identifier(
+        crate::tiki::identifiers::IdentifierOptions {
+            auto: true,
+            gfm: false,
+            ascii: false,
+        },
+        &[Inline::Str(fragment.to_owned())],
+    )
 }
 
 #[cfg(test)]
@@ -702,6 +682,7 @@ mod tests {
             &document,
             IdentifierOptions {
                 enabled: true,
+                gfm: false,
                 ascii_only: false,
             },
         );
@@ -747,6 +728,7 @@ mod tests {
             &document,
             IdentifierOptions {
                 enabled: true,
+                gfm: false,
                 ascii_only: true,
             },
         );
@@ -759,6 +741,51 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(ids, ["section", "section-1"]);
+    }
+
+    #[test]
+    fn default_identifiers_strip_to_the_first_letter_and_gfm_keeps_digits() {
+        // Pandoc 3.14 maps "42 Cats" to cats under auto_identifiers and to
+        // 42-cats under gfm_auto_identifiers, even when both are enabled.
+        let document = Document {
+            blocks: vec![Block::Header(
+                1,
+                Attr::empty(),
+                vec![
+                    Inline::Str("42".into()),
+                    Inline::Space,
+                    Inline::Str("Cats".into()),
+                ],
+            )],
+            ..Document::empty()
+        };
+        let id = |options: IdentifierOptions| {
+            assign_header_ids(&document, options)
+                .blocks
+                .iter()
+                .map(|block| match block {
+                    Block::Header(_, attr, _) => attr.identifier.as_str(),
+                    _ => unreachable!(),
+                })
+                .collect::<Vec<_>>()[0]
+                .to_owned()
+        };
+        assert_eq!(
+            id(IdentifierOptions {
+                enabled: true,
+                gfm: false,
+                ascii_only: false
+            }),
+            "cats"
+        );
+        assert_eq!(
+            id(IdentifierOptions {
+                enabled: true,
+                gfm: true,
+                ascii_only: false
+            }),
+            "42-cats"
+        );
     }
 
     #[test]
@@ -783,6 +810,7 @@ mod tests {
             &document,
             IdentifierOptions {
                 enabled: true,
+                gfm: false,
                 ascii_only: false,
             },
         );
