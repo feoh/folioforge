@@ -976,13 +976,17 @@ fn flat_xml(document: &Document) -> Vec<u8> {
 // Intrinsic dimensions are supported only for PNG data images. Other image
 // formats and non-embedded resources retain the historical bounded fallback.
 fn fodt_png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.get(12..16)? != b"IHDR" || bytes.len() < 24
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.get(8..12)? != 13_u32.to_be_bytes()
+        || bytes.get(12..16)? != b"IHDR"
+        || bytes.len() < 24
     {
         return None;
     }
     let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
     let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
-    (width > 0 && height > 0).then_some((width, height))
+    (width > 0 && width <= 0x7fff_ffff && height > 0 && height <= 0x7fff_ffff)
+        .then_some((width, height))
 }
 
 fn fodt_attr_dimension<'a>(attr: &'a Attr, key: &str) -> Option<&'a str> {
@@ -1028,24 +1032,24 @@ fn fodt_png_image_dimensions(attr: &Attr, bytes: &[u8]) -> Option<(String, Strin
             };
             let other_inches =
                 given_inches * f64::from(intrinsic_other) / f64::from(intrinsic_given);
-            let given_inches = format!("{given_inches:.5}");
+            let unrounded_given_inches = given_inches;
+            let rounded_given_inches = format!("{unrounded_given_inches:.5}");
+            let given_inches = rounded_given_inches
+                .trim_end_matches('0')
+                .trim_end_matches('.');
+            let given_inches = if given_inches
+                .parse::<f64>()
+                .is_ok_and(|rounded| rounded > 0.0)
+            {
+                given_inches.to_owned()
+            } else {
+                format!("{unrounded_given_inches:?}")
+            };
             let other_inches = format!("{other_inches:?}");
             if is_width {
-                Some((
-                    format!(
-                        "{}in",
-                        given_inches.trim_end_matches('0').trim_end_matches('.')
-                    ),
-                    format!("{other_inches}in"),
-                ))
+                Some((format!("{given_inches}in"), format!("{other_inches}in")))
             } else {
-                Some((
-                    format!("{other_inches}in"),
-                    format!(
-                        "{}in",
-                        given_inches.trim_end_matches('0').trim_end_matches('.')
-                    ),
-                ))
+                Some((format!("{other_inches}in"), format!("{given_inches}in")))
             }
         }
     }

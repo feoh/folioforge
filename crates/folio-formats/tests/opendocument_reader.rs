@@ -410,6 +410,66 @@ fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
 }
 
 #[test]
+fn fodt_writer_rejects_malformed_png_dimensions_and_preserves_tiny_lengths() {
+    let valid_png = STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
+        .unwrap();
+    let mut bad_ihdr_length = valid_png.clone();
+    bad_ihdr_length[11] = 12;
+    let mut oversized_width = valid_png.clone();
+    oversized_width[16..20].copy_from_slice(&0x8000_0000_u32.to_be_bytes());
+    let mut oversized_height = valid_png;
+    oversized_height[20..24].copy_from_slice(&0x8000_0000_u32.to_be_bytes());
+
+    let image = |bytes: &[u8], attr: Attr| {
+        Inline::Image(
+            attr,
+            Vec::new(),
+            Target {
+                url: format!("data:image/png;base64,{}", STANDARD.encode(bytes)),
+                title: String::new(),
+            },
+        )
+    };
+    let mut tiny_width = Attr::empty();
+    tiny_width.key_values = vec![("width".into(), "0.000001pt".into())];
+    let mut document = Document::empty();
+    document.blocks = vec![Block::Para(vec![
+        image(&bad_ihdr_length, Attr::empty()),
+        image(&oversized_width, Attr::empty()),
+        image(&oversized_height, Attr::empty()),
+        image(
+            &STANDARD
+                .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
+                .unwrap(),
+            tiny_width,
+        ),
+    ])];
+
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+    let xml = String::from_utf8(output.main).unwrap();
+    for name in ["img1", "img2", "img3"] {
+        let fallback = format!(
+            "<draw:frame draw:name=\"{name}\" text:anchor-type=\"as-char\" svg:width=\"1.0pt\" svg:height=\"1.0pt\">"
+        );
+        assert!(
+            xml.contains(&fallback),
+            "malformed PNG {name} did not use fallback"
+        );
+    }
+    assert!(xml.contains("svg:width=\"1.3888888888888889e-8in\""));
+    assert!(xml.contains("svg:height=\"2.0833333333333335e-8in\""));
+}
+
+#[test]
 fn fodt_writer_matches_pinned_pandoc_314_opening_tag() {
     let mut output = BufferedOutput::default();
     FodtWriter
