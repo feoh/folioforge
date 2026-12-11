@@ -1,0 +1,14 @@
+[
+  {
+    "id": "opml-writer-independent-outline",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/opml/writer/independent-probe.json",
+    "json_document": "crates/folio-formats/tests/compat/opml/writer/independent-probe.json",
+    "compare_as": "text",
+    "feature_ids": ["opml-writer", "outline-nesting", "outline-notes", "escaping"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

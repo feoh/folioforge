@@ -11,7 +11,7 @@ ordered and unordered lists, tables, image references, and ordinary `include::`
 directives. Escaped attribute references are protected from parser
 substitution. Selected Pandoc extensions for generated identifiers and
 East-Asian line breaks are accepted. Fixtures under
-`crates/folio-formats/tests/compat/asciidoc/reader/` and `compat/3.14/conformance-cases.json`
+`crates/folio-formats/tests/compat/asciidoc/reader/` and `compat/3.14/cases/`
 record the tested behavior.
 
 Local includes are read only through `ConversionContext::read_source_file` and

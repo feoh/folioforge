@@ -23,4 +23,4 @@ Each profile starts from the extension defaults recorded for its name in `compat
 
 ## Evidence
 
-Pinned differential cases live in `crates/folio-formats/tests/compat/common/reader/` (see its README) and are registered in `compat/3.14/conformance-cases.json`; `crates/folio-formats/tests/commonmark_reader.rs` runs the same snapshots plus extension-override, media, nesting and performance checks. Run `cargo run --locked --offline -p xtask -- compat reader <name> --pandoc … --archive …` for each of `commonmark`, `commonmark_x` and `gfm`.
+Pinned differential cases live in `crates/folio-formats/tests/compat/common/reader/` (see its README) and are registered in `compat/3.14/cases/`; `crates/folio-formats/tests/commonmark_reader.rs` runs the same snapshots plus extension-override, media, nesting and performance checks. Run `cargo run --locked --offline -p xtask -- compat reader <name> --pandoc … --archive …` for each of `commonmark`, `commonmark_x` and `gfm`.

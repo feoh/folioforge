@@ -1,0 +1,38 @@
+[
+  {
+    "id": "dokuwiki-writer-field-notes",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/dokuwiki/writer/field-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/dokuwiki/writer/field-notes.json",
+    "compare_as": "text",
+    "feature_ids": ["dokuwiki-writer", "headings", "links", "lists", "verbatim", "inline-formatting"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-empty-document",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["dokuwiki-writer", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-writer-raw-html-fallback",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/dokuwiki/writer/raw-html.json",
+    "json_document": "crates/folio-formats/tests/compat/dokuwiki/writer/raw-html.json",
+    "compare_as": "text",
+    "feature_ids": ["dokuwiki-writer", "raw-inline", "raw-block-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

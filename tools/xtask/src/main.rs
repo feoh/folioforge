@@ -12,7 +12,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 mod parity;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+/// Reference digests and normalization notes; the cases themselves live in `CASES_DIR`.
 const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
+const CASES_DIR: &str = "compat/3.14/cases";
 const STRUCTURAL_NORMALIZER: &str = r#"
 import html.parser, json, re, sys, zipfile, xml.parsers.expat as expat
 kind, filename = sys.argv[1:]
@@ -215,17 +217,61 @@ fn sha256(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+/// Every case row: one JSON array per `compat/3.14/cases/<format>.<direction>.json`,
+/// read in file-name order. Rows still listed under `cases` in the manifest come
+/// first, so a branch that predates the split keeps working until its cases move.
+fn case_rows(root: &Path) -> Result<Vec<Value>, String> {
+    let manifest: Value = serde_json::from_str(CASES)
+        .map_err(|error| format!("invalid conformance case manifest: {error}"))?;
+    let mut rows = match manifest.get("cases") {
+        None => Vec::new(),
+        Some(Value::Array(rows)) => rows.clone(),
+        Some(_) => return Err("conformance case manifest field 'cases' must be an array".into()),
+    };
+    let directory = root.join(CASES_DIR);
+    let mut files = fs::read_dir(&directory)
+        .map_err(|error| format!("cannot read {}: {error}", directory.display()))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("cannot read {}: {error}", directory.display()))?;
+    files.retain(|path| {
+        path.extension()
+            .is_some_and(|extension| extension == "json")
+    });
+    files.sort();
+    for file in files {
+        let text = fs::read_to_string(&file)
+            .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+        match serde_json::from_str(&text) {
+            Ok(Value::Array(file_rows)) => rows.extend(file_rows),
+            Ok(_) => {
+                return Err(format!(
+                    "{} must hold a JSON array of cases",
+                    file.display()
+                ));
+            }
+            Err(error) => return Err(format!("invalid case file {}: {error}", file.display())),
+        }
+    }
+    Ok(rows)
+}
+
 fn parse_cases() -> Result<Vec<Case>, String> {
     let root = Path::new(ROOT)
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| "cannot locate workspace root from xtask manifest".to_owned())?;
-    let raw: Value = serde_json::from_str(CASES)
-        .map_err(|error| format!("invalid conformance case manifest: {error}"))?;
-    let rows = raw
-        .get("cases")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "conformance case manifest lacks cases array".to_owned())?;
+    let rows = case_rows(root)?;
+    let mut seen = BTreeSet::new();
+    for row in &rows {
+        if let Some(id) = row.get("id").and_then(Value::as_str)
+            && !seen.insert(id)
+        {
+            return Err(format!(
+                "conformance case id {id:?} is defined more than once"
+            ));
+        }
+    }
     rows.iter()
         .map(|row| {
             let string = |key: &str| {

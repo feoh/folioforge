@@ -14,7 +14,7 @@ The tested subset includes:
 - inline/display math and same-format raw LaTeX passthrough;
 - a minimal standalone `article` wrapper with the packages needed by that subset.
 
-The exact-output cases live in [`tests/compat/latex/writer/README.md`](../crates/folio-formats/tests/compat/latex/writer/README.md) and are also registered in `compat/3.14/conformance-cases.json`. Run the pinned differential suite from the repository root:
+The exact-output cases live in [`tests/compat/latex/writer/README.md`](../crates/folio-formats/tests/compat/latex/writer/README.md) and are also registered in `compat/3.14/cases/`. Run the pinned differential suite from the repository root:
 
 ```sh
 cargo run --locked --offline -p xtask -- compat writer latex \

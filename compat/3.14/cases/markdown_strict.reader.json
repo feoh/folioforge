@@ -1,0 +1,14 @@
+[
+  {
+    "id": "markdown-strict-reader-release-checklist",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/release-checklist.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_strict.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-strict-reader", "raw-html", "profile-differences", "embedded-media"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

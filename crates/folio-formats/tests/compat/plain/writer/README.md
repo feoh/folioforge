@@ -2,7 +2,7 @@
 
 `field-notes.json` is an independently authored small operations note, not copied from Pandoc's source or test corpus. It exercises a heading, paragraph, nested emphasis, two list items, and a multiline code block. The JSON fixture is a hand-authored pandoc-types 1.23.1.2 document.
 
-`field-notes.plain.txt` records plain output observed with the checksum-pinned Pandoc 3.14 executable in `compat/3.14/manifest.json`. The same JSON fixture is registered as independent `plain` and `ansi` writer cases in `compat/3.14/conformance-cases.json` and both pass the differential runner. ANSI escape bytes and visible text are asserted separately in the writer tests.
+`field-notes.plain.txt` records plain output observed with the checksum-pinned Pandoc 3.14 executable in `compat/3.14/manifest.json`. The same JSON fixture is registered as independent `plain` and `ansi` writer cases in `compat/3.14/cases/` and both pass the differential runner. ANSI escape bytes and visible text are asserted separately in the writer tests.
 
 ## Feature results and limits
 

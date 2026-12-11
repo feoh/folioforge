@@ -9,6 +9,6 @@ behaviors.
 
 Each `*.expected.json` file records the observed Pandoc 3.14 JSON result for
 the matching source. The ordinary-document outcome is exercised by the
-`muse-reader-independent` case in `compat/3.14/conformance-cases.json` and can
+`muse-reader-independent` case in `compat/3.14/cases/` and can
 be rechecked using the checksum-pinned reference binary as described in
 `compat/3.14/README.md`.

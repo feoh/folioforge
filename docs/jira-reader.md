@@ -22,7 +22,7 @@ The only extension Pandoc 3.14 lists for `jira` is `east_asian_line_breaks` (off
 
 ## Differential results
 
-All 14 `jira-reader-*` cases in `compat/3.14/conformance-cases.json` pass `cargo run -p xtask -- compat reader jira` with full JSON-tree comparison:
+All 14 `jira-reader-*` cases in `compat/3.14/cases/` pass `cargo run -p xtask -- compat reader jira` with full JSON-tree comparison:
 
 | Feature | Case(s) | Result |
 | --- | --- | --- |

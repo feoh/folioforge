@@ -8,7 +8,7 @@ Each `NAME.expected.json` is the exact stdout of the checksum-pinned Pandoc 3.14
 pandoc -f rst -t json NAME.rst
 ```
 
-Variants: `NAME.standalone.expected.json` adds `--standalone`; `east-asian-on.expected.json` uses `-f rst+east_asian_line_breaks`; `identifiers-off`, `identifiers-gfm` and `identifiers-ascii` use `-f rst-auto_identifiers`, `-f rst+gfm_auto_identifiers` and `-f rst+ascii_identifiers` on `identifiers.rst`. The differential runner (`compat reader rst`, and `compat reader rst+east_asian_line_breaks` etc. for the extension cases) re-runs the reference for the cases in `compat/3.14/conformance-cases.json`. `tests/rst_reader.rs` compares all snapshots offline.
+Variants: `NAME.standalone.expected.json` adds `--standalone`; `east-asian-on.expected.json` uses `-f rst+east_asian_line_breaks`; `identifiers-off`, `identifiers-gfm` and `identifiers-ascii` use `-f rst-auto_identifiers`, `-f rst+gfm_auto_identifiers` and `-f rst+ascii_identifiers` on `identifiers.rst`. The differential runner (`compat reader rst`, and `compat reader rst+east_asian_line_breaks` etc. for the extension cases) re-runs the reference for the cases in `compat/3.14/cases/`. `tests/rst_reader.rs` compares all snapshots offline.
 
 | Fixture | Probe | Reference outcome |
 | --- | --- | --- |

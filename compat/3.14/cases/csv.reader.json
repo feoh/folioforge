@@ -1,0 +1,63 @@
+[
+  {
+    "id": "csv-reader-independent",
+    "reader": "csv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/independent.csv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/csv-3.14.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["csv-reader", "quoted-comma", "blank-cell", "trailing-delimiter", "multiline-field"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "csv-reader-minimal",
+    "reader": "csv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/minimal.csv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/minimal.csv.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["csv-reader", "header-only"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "csv-reader-empty",
+    "reader": "csv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/empty.csv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/empty.csv.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["csv-reader", "empty-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "csv-reader-whitespace-cell",
+    "reader": "csv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/whitespace.csv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/whitespace.csv.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["csv-reader", "significant-cell-whitespace"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "csv-reader-unclosed-quote",
+    "reader": "csv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/malformed.csv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/empty.csv.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["csv-reader", "malformed-quoted-field"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["unexpected end of input"],
+    "expected_warnings": []
+  }
+]

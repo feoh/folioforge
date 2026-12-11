@@ -8,7 +8,7 @@ Each `NAME.expected.json` is the exact stdout of the checksum-pinned Pandoc 3.14
 pandoc -f twiki -t json NAME.twiki
 ```
 
-`identifiers-no-auto.expected.json` and `identifiers-gfm.expected.json` were captured from `identifiers.twiki` with `-f twiki-auto_identifiers` and `-f twiki+gfm_auto_identifiers`. The differential runner (`compat reader twiki`) re-runs the reference for the cases in `compat/3.14/conformance-cases.json`; `tests/twiki_reader.rs` compares all snapshots, including the extension variants, offline.
+`identifiers-no-auto.expected.json` and `identifiers-gfm.expected.json` were captured from `identifiers.twiki` with `-f twiki-auto_identifiers` and `-f twiki+gfm_auto_identifiers`. The differential runner (`compat reader twiki`) re-runs the reference for the cases in `compat/3.14/cases/`; `tests/twiki_reader.rs` compares all snapshots, including the extension variants, offline.
 
 | Fixture | Probe | Reference outcome |
 | --- | --- | --- |

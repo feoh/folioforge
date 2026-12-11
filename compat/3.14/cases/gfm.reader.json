@@ -1,0 +1,75 @@
+[
+  {
+    "id": "gfm-reader-independent-probe",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/independent-commonmark.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/independent-gfm.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["gfm-reader", "bare-uri-autolink", "nested-emphasis", "pipe-table", "escaped-table-pipe", "task-list", "strikeout", "raw-html"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-truncated-link",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/truncated-link.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/truncated-link-gfm.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["gfm-reader", "truncated-link-recovery"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-empty-input",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/empty.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["gfm-reader", "empty-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-harborlight-readme",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/harborlight-readme.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/harborlight-readme-gfm.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["gfm-reader", "real-world-fixture", "yaml-metadata", "bare-uri-autolink", "pipe-table", "escaped-table-pipe", "footnote", "task-list", "gfm-auto-identifiers", "raw-html-block"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-extension-probe",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/extension-probe.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/extension-probe-gfm.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["gfm-reader", "yaml-metadata", "bare-uri-autolink", "strikeout", "tex-math-dollars", "tex-math-gfm", "task-list", "pipe-table", "alerts", "footnote", "gfm-auto-identifiers", "raw-html", "embedded-media", "emoji"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-malformed-yaml",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/malformed-yaml.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["gfm-reader", "malformed-yaml-error"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["unterminated flow sequence"],
+    "expected_warnings": []
+  }
+]
