@@ -54,6 +54,19 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
         .read_to_string(&mut content)
         .unwrap();
     assert!(content.contains("<style:font-face style:name=\"Courier New\""));
+    let mut styles = String::new();
+    archive
+        .by_name("styles.xml")
+        .unwrap()
+        .read_to_string(&mut styles)
+        .unwrap();
+    assert!(
+        styles.contains("xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\"")
+    );
+    assert!(styles.contains(
+        "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
+    ));
+    assert!(styles.find("xmlns:fo=").unwrap() < styles.find("xmlns:calcext=").unwrap());
     let mut metadata = String::new();
     archive
         .by_name("meta.xml")
