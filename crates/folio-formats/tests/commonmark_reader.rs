@@ -40,6 +40,25 @@ fn contains_constructor(document: &Value, constructor: &str) -> bool {
 }
 
 #[test]
+fn commonmark_reader_can_preserve_tabs_without_cli_preprocessing() {
+    for profile in ["commonmark", "commonmark_x", "gfm"] {
+        let source = "```\na\tb\n```\n";
+        let ordinary = read(profile, source).unwrap();
+        let preserved = read_with_options(
+            profile,
+            source,
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(ordinary["blocks"][0]["c"][1], "a   b", "{profile}");
+        assert_eq!(preserved["blocks"][0]["c"][1], "a\tb", "{profile}");
+    }
+}
+
+#[test]
 fn commonmark_family_readers_parse_core_and_profile_specific_syntax() {
     let source = "<https://example.test/guide>\n\n*outer **nested** emphasis*\n\n| left | right |\n| --- | --- |\n| A | B |\n\n- [x] verify output\n\n<kbd>Ctrl+S</kbd>\n";
     for name in ["commonmark", "commonmark_x", "gfm"] {

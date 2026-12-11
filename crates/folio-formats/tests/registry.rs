@@ -237,6 +237,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
             enabled: false,
         }],
         standalone: true,
+        preserve_tabs: true,
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
@@ -253,9 +254,11 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     let reader = shared.reader_options();
     assert_eq!(reader.adapter.extensions, shared.extensions);
     assert!(reader.standalone);
+    assert!(reader.preserve_tabs);
     let reader_adapter = FormatOptions::from(reader);
     assert_eq!(reader_adapter.extensions, shared.extensions);
     assert!(reader_adapter.standalone);
+    assert!(reader_adapter.preserve_tabs);
     assert_eq!(reader_adapter.wrap, folio_formats::writer::WrapMode::Auto);
     assert_eq!(reader_adapter.columns, 72);
 
@@ -281,6 +284,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
             extensions: Vec::new(),
         },
         standalone: false,
+        preserve_tabs: false,
     };
     let default_writer: WriterOptions = FormatOptions::default().writer_options();
     assert_eq!(default_writer.columns, 72);
