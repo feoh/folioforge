@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0" xml:lang="zh">
+<teiHeader>
+  <fileDesc>
+    <titleStmt>
+      <title>Field Notes &amp; Observations</title>
+      <author>Mina Chen</author>
+    </titleStmt>
+    <publicationStmt>
+    </publicationStmt>
+    <sourceDesc>
+      <p>Produced by pandoc.</p>
+    </sourceDesc>
+  </fileDesc>
+</teiHeader>
+<text>
+<body>
+<div type="level1" xml:id="arrival">
+  <head>抵达</head>
+  <p>The field team arrived. <ref target="#arrival">arrival</ref> <note>
+    <p>Recorded at dawn.</p>
+  </note> <figure>
+    <head>River specimen</head>
+    <graphic url="specimen.png" xml:id="specimen" />
+  </figure></p>
+</div>
+</body>
+</text>
+</TEI>

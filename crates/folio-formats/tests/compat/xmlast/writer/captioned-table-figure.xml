@@ -1,0 +1,43 @@
+<Table id="table-id" class="data-table" role="results">
+  <Caption>
+    <ShortCaption><Str content="Short table title" /></ShortCaption>
+    <Para><Str content="Long caption describing the results." /></Para>
+  </Caption>
+  <colspecs>
+    <ColSpec alignment="AlignDefault" col-width="0" />
+  </colspecs>
+  <TableHead id="head-id" data-section="heading">
+    <Row id="row-head" data-row="head">
+      <Cell id="cell-head" alignment="AlignDefault" data-cell="heading">
+        <Plain>Name</Plain>
+      </Cell>
+    </Row>
+  </TableHead>
+  <TableBody id="body-one" row-head-columns="0" data-body="first">
+    <header />
+    <body>
+      <Row id="row-one" data-row="first">
+        <Cell id="cell-one" alignment="AlignDefault" data-cell="first">
+          <Plain>Alpha</Plain>
+        </Cell>
+      </Row>
+    </body>
+  </TableBody>
+  <TableBody id="body-two" row-head-columns="0" data-body="second">
+    <header />
+    <body>
+      <Row id="row-two" data-row="second">
+        <Cell id="cell-two" alignment="AlignDefault" data-cell="second">
+          <Plain>Beta</Plain>
+        </Cell>
+      </Row>
+    </body>
+  </TableBody>
+  <TableFoot id="foot-id" data-section="footer" />
+</Table><Figure id="figure-id" class="illustration" data-figure="diagram">
+  <Caption>
+    <ShortCaption><Str content="Short figure title" /></ShortCaption>
+    <Para><Str content="Long caption describing the illustration." /></Para>
+  </Caption>
+  <Para><Str content="Figure content." /></Para>
+</Figure>

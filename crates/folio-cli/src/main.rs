@@ -989,6 +989,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let t2t_standalone = to.0 == "t2t" && cli.standalone && no_custom_template_inputs;
     let json_standalone = to.0 == "json" && cli.standalone && no_custom_template_inputs;
     let native_standalone = to.0 == "native" && cli.standalone && no_custom_template_inputs;
+    let xml_standalone = to.0 == "xml" && cli.standalone && no_custom_template_inputs;
     let latex_standalone = to.0 == "latex" && cli.standalone && no_custom_template_inputs;
     let markdown_standalone = matches!(to.0.as_str(), "markdown" | "markdown_mmd")
         && cli.standalone
@@ -1021,6 +1022,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !t2t_standalone
         && !json_standalone
         && !native_standalone
+        && !xml_standalone
         && !latex_standalone
         && !markdown_standalone
     {

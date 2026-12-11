@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>fantasy</genre>
+      <author><first-name>Ada</first-name><middle-name>M.</middle-name><last-name>Lovelace</last-name><nickname>Countess</nickname></author>
+      <author><first-name>Grace</first-name><last-name>Hopper</last-name></author>
+      <book-title>Engine of Difference</book-title>
+      <annotation><p>A <emphasis>bold</emphasis> annotation.</p></annotation>
+      <date value="1843-01-01">January 1843</date>
+      <lang>en</lang>
+      <coverpage><image l:href="#cover-image"/></coverpage>
+    </title-info>
+    <document-info><author><first-name>Translator</first-name><last-name>Person</last-name></author><date value="2024-01-02">2024</date><id>doc-7</id><version>1.2</version></document-info>
+  </description>
+  <body name="main">
+    <title><p>First Chapter</p></title>
+    <epigraph><p>Begin at the beginning.</p><text>Lewis Carroll</text></epigraph>
+    <section id="chapter-one"><title><p>Chapter One</p></title><p>See <a type="note" l:href="#n_1">a note</a>.</p><p><image l:href="#cover-image" alt="cover"/></p></section>
+    <section id="chapter-two"><title><p>Chapter Two</p></title><p>Second body text.</p></section>
+  </body>
+  <body name="notes">
+    <section id="n_1"><title><p>Note 1</p></title><p>Note body.</p></section>
+  </body>
+  <binary id="cover-image" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pL8AAAAASUVORK5CYII=</binary>
+</FictionBook>

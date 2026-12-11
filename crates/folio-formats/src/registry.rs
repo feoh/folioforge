@@ -364,6 +364,15 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "docbook",
+                &[],
+                &[],
+                Some(Box::new(crate::docbook::DocBookReader)),
+                None,
+            )
+            .expect("built-in DocBook reader name is unique");
+        registry
+            .register(
                 "bibtex",
                 &[],
                 &[],
@@ -439,6 +448,15 @@ impl FormatRegistry {
                 Some(Box::new(crate::asciidoc::AsciidoctorWriter)),
             )
             .expect("built-in Asciidoctor writer name is unique");
+        registry
+            .register(
+                "jats",
+                &["bits"],
+                &[],
+                Some(Box::new(crate::jats::JatsReader)),
+                None,
+            )
+            .expect("built-in JATS reader name is unique");
         for name in ["html", "html4", "html5"] {
             let reader: Option<Box<dyn Reader>> =
                 (name == "html").then(|| Box::new(crate::html::HtmlReader) as Box<dyn Reader>);
@@ -452,6 +470,15 @@ impl FormatRegistry {
                 )
                 .expect("built-in HTML adapter names are unique");
         }
+        registry
+            .register(
+                "tei",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::tei::TeiWriter)),
+            )
+            .expect("built-in TEI writer name is unique");
         registry
             .register("pdf", &[], &[], None, Some(Box::new(crate::pdf::PdfWriter)))
             .expect("built-in PDF writer name is unique");
@@ -622,6 +649,24 @@ impl FormatRegistry {
             .expect("built-in format names are unique");
         registry
             .register(
+                "fb2",
+                &[],
+                &["fb2"],
+                Some(Box::new(crate::fb2::Fb2Reader)),
+                None,
+            )
+            .expect("built-in format names are unique");
+        registry
+            .register(
+                "opml",
+                &[],
+                &[],
+                Some(Box::new(crate::opml::OpmlReader)),
+                Some(Box::new(crate::opml::OpmlWriter)),
+            )
+            .expect("built-in OPML reader and writer names are unique");
+        registry
+            .register(
                 "native",
                 &[],
                 &["east_asian_line_breaks"],
@@ -629,6 +674,15 @@ impl FormatRegistry {
                 Some(Box::new(crate::native::NativeWriter)),
             )
             .expect("built-in format names are unique");
+        registry
+            .register(
+                "xml",
+                &[],
+                &[],
+                Some(Box::new(crate::xmlast::reader::XmlAstReader)),
+                Some(Box::new(crate::xmlast::XmlAstWriter)),
+            )
+            .expect("built-in XML AST reader and writer names are unique");
         for name in [
             "bbcode",
             "bbcode_fluxbb",
@@ -748,6 +802,15 @@ impl FormatRegistry {
                 None,
             )
             .expect("built-in POD reader name is unique");
+        registry
+            .register(
+                "endnotexml",
+                &[],
+                &["xml"],
+                Some(Box::new(crate::endnote::EndNoteXmlReader)),
+                None,
+            )
+            .expect("built-in EndNote XML reader name is unique");
         registry
             .register(
                 "ris",

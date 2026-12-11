@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xml><records>
+  <record>
+    <ref-type name="Journal Article">17</ref-type>
+    <rec-number>alpha-1</rec-number>
+    <contributors><authors>
+      <author>Smith, Jane</author><author>Doe, John</author>
+    </authors></contributors>
+    <titles><title>Styled <style face="italic">title</style> &amp; design</title><secondary-title>Journal of Models</secondary-title></titles>
+    <dates><year>2022</year></dates>
+    <volume>8</volume><number>2</number><pages>10-19</pages>
+  </record>
+  <record>
+    <ref-type name="Book">6</ref-type>
+    <rec-number>beta-2</rec-number>
+    <contributors><authors><author>Roe, Richard</author></authors></contributors>
+    <titles><title>Missing date book</title></titles>
+  </record>
+</records></xml>

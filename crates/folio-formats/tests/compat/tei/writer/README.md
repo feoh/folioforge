@@ -1,0 +1,7 @@
+# TEI writer fixture
+
+`field-notes.json` is an independently authored Pandoc JSON AST for a short field report. It was not produced by a Folioforge reader or round-trip. The probe covers title escaping, an East Asian section heading, a fragment link, a note, and a graphic. Reference behavior was checked with the checksum-pinned Pandoc 3.14 executable using `pandoc -f json -t tei -s`; output is TEI Simple in the TEI namespace with a `<teiHeader>`, hierarchical body sections, refs, notes and graphics. The default extension inventory in `compat/3.14/manifest.json` lists only `east_asian_line_breaks` for this writer. The captured standalone oracle is stored as `field-notes.pandoc-3.14.expected.xml`; the differential runner checks the fragment output structurally. Automated assertions in `tei_writer.rs` check namespace/header-related standalone structure and the corresponding content features.
+
+`table-caption-spans.json` is an independently authored Pandoc JSON table containing both caption forms, a centered column, and a right-aligned cell with row/column spans. The pinned Pandoc 3.14 probe (`pandoc -f json -t tei`) omits both captions, column/cell alignment, and span attributes, emitting only the table/row/cell structure. `tei_writer.rs` locks that observed behavior; it does not invent TEI attributes absent from the reference output.
+
+Known limitations: TEI Simple mappings for every AST constructor are not claimed. Raw TEI blocks/inlines are passed through as authored, and XML 1.0 forbidden controls in escaped text/attributes are replaced with U+FFFD.

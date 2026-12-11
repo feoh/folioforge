@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article article-type="technical-report" xml:lang="en">
+  <front>
+    <journal-meta>
+      <journal-title-group><journal-title>Harbor Systems Field Notes</journal-title></journal-title-group>
+    </journal-meta>
+    <article-meta>
+      <title-group><article-title>Keeping Tide Sensors Reliable Through Winter</article-title></title-group>
+      <contrib-group>
+        <contrib contrib-type="author"><name><given-names>Mara</given-names><surname>Chen</surname></name></contrib>
+        <contrib contrib-type="author"><name><given-names>Jon</given-names><surname>Okafor</surname></name></contrib>
+      </contrib-group>
+      <abstract><p>A practical maintenance note for small coastal monitoring teams.</p></abstract>
+      <kwd-group><kwd>field operations</kwd><kwd>tide sensors</kwd></kwd-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="inspection">
+      <title>Before the storm season</title>
+      <p>Inspect each enclosure for salt deposits, loose glands, and cracked seals. Record the station identifier before opening the housing.</p>
+      <p>Check the pressure vent with a clean, dry cloth; do not push tools into the membrane.</p>
+    </sec>
+    <sec id="power">
+        <title>Power and telemetry</title>
+        <p>Replace a battery when its measured voltage is below <italic>3.4 V</italic>. A short radio test should report the expected station code.</p>
+        <list list-type="bullet">
+          <list-item><p>Carry a spare cell in a sealed pouch.</p></list-item>
+          <list-item><p>Log the replacement date and the technician's initials.</p></list-item>
+        </list>
+    </sec>
+    <sec id="after-deployment">
+      <title>After deployment</title>
+      <p>Compare the first reading with the nearby staff gauge and note any offset in the field log.</p>
+    </sec>
+  </body>
+  <back>
+    <ref-list>
+      <ref id="maintenance"><mixed-citation>Coastal Instruments Group. <italic>Low-power station maintenance</italic>. 2024.</mixed-citation></ref>
+    </ref-list>
+  </back>
+</article>

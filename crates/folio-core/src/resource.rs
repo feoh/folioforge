@@ -142,11 +142,20 @@ impl ConversionContext {
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
     }
+    /// Maximum size accepted for one input document or resolved resource.
+    pub fn max_input_bytes(&self) -> u64 {
+        self.quotas.max_resource_bytes
+    }
     pub fn resource_count(&self) -> usize {
         self.assets.len()
     }
     pub fn validation_limits(&self) -> ValidationLimits {
         self.validation_limits
+    }
+
+    /// Reject an input that exceeds the per-resource byte quota.
+    pub fn check_input_size(&self, size: usize) -> Result<(), Diagnostic> {
+        self.check_resource_size(size as u64)
     }
     /// Record a non-fatal conversion warning for the CLI or embedding caller.
     pub fn warn(

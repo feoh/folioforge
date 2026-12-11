@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>OPML notes</title>
+    <ownerName>Alice Bob</ownerName>
+    <dateModified>2024-01-02</dateModified>
+  </head>
+  <body>
+    <outline text="Don&apos;t stop -- look... &quot;now&quot;" _note="&lt;p&gt;A note with &lt;em&gt;HTML&lt;/em&gt;!&lt;/p&gt;">
+      <outline text="Child"/>
+    </outline>
+  </body>
+</opml>

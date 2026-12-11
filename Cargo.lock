@@ -404,7 +404,7 @@ dependencies = [
  "folio-formats",
  "serde_json",
  "serde_yaml",
- "zip",
+ "zip 2.6.1",
 ]
 
 [[package]]
@@ -420,6 +420,7 @@ name = "folio-formats"
 version = "0.1.0"
 dependencies = [
  "acdc-parser",
+ "base64",
  "csv",
  "ego-tree",
  "folio-core",
@@ -433,6 +434,7 @@ dependencies = [
  "two-face",
  "typst-syntax",
  "unicode-width",
+ "zip 6.0.0",
 ]
 
 [[package]]
@@ -1720,6 +1722,20 @@ dependencies = [
  "arbitrary",
  "crc32fast",
  "crossbeam-utils",
+ "flate2",
+ "indexmap",
+ "memchr",
+ "zopfli",
+]
+
+[[package]]
+name = "zip"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb2a05c7c36fde6c09b08576c9f7fb4cda705990f73b58fe011abf7dfb24168b"
+dependencies = [
+ "arbitrary",
+ "crc32fast",
  "flate2",
  "indexmap",
  "memchr",

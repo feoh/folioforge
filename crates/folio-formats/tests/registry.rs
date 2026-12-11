@@ -13,17 +13,22 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "asciidoc",
             "biblatex",
             "bibtex",
+            "bits",
             "commonmark",
             "commonmark_x",
             "creole",
             "csljson",
             "csv",
             "djot",
+            "docbook",
             "dokuwiki",
+            "endnotexml",
+            "fb2",
             "gfm",
             "haddock",
             "html",
             "ipynb",
+            "jats",
             "jira",
             "json",
             "latex",
@@ -37,6 +42,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "mediawiki",
             "muse",
             "native",
+            "opml",
             "org",
             "pod",
             "ris",
@@ -49,6 +55,7 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "twiki",
             "typst",
             "vimwiki",
+            "xml",
         ]
     );
     assert_eq!(
@@ -92,16 +99,19 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
             "ms",
             "muse",
             "native",
+            "opml",
             "org",
             "pdf",
             "plain",
             "rst",
             "rtf",
             "t2t",
+            "tei",
             "texinfo",
             "textile",
             "typst",
             "vimdoc",
+            "xml",
             "xwiki",
             "zimwiki"
         ]
@@ -109,6 +119,12 @@ fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory()
     assert!(registry.reader("json").is_ok());
     assert!(registry.reader("org").is_ok());
     assert!(registry.writer("org").is_ok());
+    assert!(registry.reader("jats").is_ok());
+    assert!(registry.reader("bits").is_ok());
+    assert_eq!(
+        registry.canonical_name(Direction::Input, "bits"),
+        Some("jats")
+    );
     assert!(registry.writer("json").is_ok());
     assert!(registry.reader("latex").is_ok());
     assert!(registry.writer("latex").is_ok());
