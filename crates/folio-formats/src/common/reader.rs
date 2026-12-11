@@ -80,6 +80,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Extensions {
+    pub preserve_tabs: bool,
     pub alerts: bool,
     pub attributes: bool,
     pub autolink_bare_uris: bool,
@@ -149,7 +150,10 @@ impl CommonMarkReader {
         let name = profile_name(self.0);
         let defaults = MarkdownOptions::for_format(name)
             .map_err(|error| FormatError::new(name, error.to_string()))?;
-        let mut extensions = Extensions::default();
+        let mut extensions = Extensions {
+            preserve_tabs: options.preserve_tabs,
+            ..Extensions::default()
+        };
         for extension in IMPLEMENTED_EXTENSIONS {
             extensions.set(extension, defaults.extension_enabled(extension));
         }
@@ -190,7 +194,10 @@ impl Reader for CommonMarkReader {
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new(name, format!("input is not valid UTF-8: {error}"))
         })?;
-        let source = normalize_source(source.strip_prefix('\u{feff}').unwrap_or(source));
+        let source = normalize_source(
+            source.strip_prefix('\u{feff}').unwrap_or(source),
+            options.preserve_tabs,
+        );
         let extensions = self.extensions(options)?;
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
@@ -309,16 +316,16 @@ fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
     inlines
 }
 
-/// Pandoc's input filters: drop carriage returns, expand tabs to 4-column stops and
-/// end every line with a newline.
-fn normalize_source(source: &str) -> String {
+/// Pandoc's input filters: drop carriage returns, expand tabs to 4-column stops
+/// unless preservation is requested, and end every line with a newline.
+fn normalize_source(source: &str, preserve_tabs: bool) -> String {
     let mut normalized = String::with_capacity(source.len() + 1);
     for line in source.split_terminator('\n') {
         let mut column = 0;
         for ch in line.chars() {
             match ch {
                 '\r' => {}
-                '\t' => {
+                '\t' if !preserve_tabs => {
                     let spaces = TAB_STOP - column % TAB_STOP;
                     normalized.extend(std::iter::repeat_n(' ', spaces));
                     column += spaces;
@@ -337,7 +344,7 @@ fn normalize_source(source: &str) -> String {
 const TAB_STOP: usize = 4;
 
 fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Block>, String> {
-    let source = normalize_source(source);
+    let source = normalize_source(source, extensions.preserve_tabs);
     let tree = parse_blocks(&source, extensions);
     if tree.depth_exceeded {
         return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));

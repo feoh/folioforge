@@ -48,6 +48,8 @@ pub struct ReaderOptions {
     pub adapter: AdapterOptions,
     /// Reader modes that depend on a standalone input document, such as a txt2tags header.
     pub standalone: bool,
+    /// Preserve literal input tabs in readers that support it.
+    pub preserve_tabs: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +104,8 @@ pub struct FormatOptions {
     pub extensions: Vec<ExtensionOverride>,
     /// Request standalone output where the format supports it.
     pub standalone: bool,
+    /// Preserve literal input tabs in readers that support it.
+    pub preserve_tabs: bool,
     /// Line wrapping policy for text writers.
     pub wrap: crate::writer::WrapMode,
     /// Target terminal width for automatic wrapping.
@@ -125,6 +129,7 @@ impl FormatOptions {
                 extensions: self.extensions.clone(),
             },
             standalone: self.standalone,
+            preserve_tabs: self.preserve_tabs,
         }
     }
 
@@ -158,6 +163,7 @@ impl From<ReaderOptions> for FormatOptions {
         Self {
             extensions: options.adapter.extensions,
             standalone: options.standalone,
+            preserve_tabs: options.preserve_tabs,
             ..Self::default()
         }
     }
@@ -184,6 +190,7 @@ impl Default for FormatOptions {
         Self {
             extensions: Vec::new(),
             standalone: false,
+            preserve_tabs: false,
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,

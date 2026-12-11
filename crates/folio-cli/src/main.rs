@@ -75,8 +75,8 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
-    "      --tab-stop N        Expand Markdown input tabs to N-column stops",
-    "      --preserve-tabs     Preserve Markdown input tabs",
+    "      --tab-stop N        Expand Markdown/CommonMark input tabs to N-column stops",
+    "      --preserve-tabs     Preserve Markdown/CommonMark input tabs",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
@@ -96,7 +96,7 @@ fn parse_tab_stop(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "Argument of --tab-stop must be a number greater than 0".into())
 }
 
-fn normalize_markdown_tabs(input: &[u8], tab_stop: Option<usize>) -> Result<Vec<u8>, String> {
+fn normalize_tabbed_input(input: &[u8], tab_stop: Option<usize>) -> Result<Vec<u8>, String> {
     let source = std::str::from_utf8(input)
         .map_err(|error| format!("Markdown input is not UTF-8: {error}"))?;
     let mut result = String::new();
@@ -1124,6 +1124,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     };
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     from.1.standalone = cli.standalone;
+    from.1.preserve_tabs = cli.preserve_tabs;
     to.1.standalone = cli.standalone;
     if cli.syntax_highlighting.is_some()
         && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
@@ -1295,16 +1296,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         from.0.as_str(),
         "markdown" | "markdown_strict" | "markdown_mmd" | "markdown_phpextra" | "markdown_github"
     );
-    if tab_options_requested && !markdown_reader {
+    let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
+    if tab_options_requested && !markdown_reader && !commonmark_reader {
         return Err(format!(
-            "--tab-stop and --preserve-tabs are currently supported only for Markdown readers, not {}",
+            "--tab-stop and --preserve-tabs are currently supported only for Markdown and CommonMark readers, not {}",
             from.0
         ));
     }
     let mut input_bytes = read_input(cli.input.as_deref())?;
-    if markdown_reader && input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')) {
+    if (markdown_reader || (commonmark_reader && tab_options_requested))
+        && input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r'))
+    {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
-        input_bytes = normalize_markdown_tabs(&input_bytes, tab_stop)?;
+        input_bytes = normalize_tabbed_input(&input_bytes, tab_stop)?;
     }
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {

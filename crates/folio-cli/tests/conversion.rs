@@ -1117,7 +1117,54 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
     let unsupported = run_with_stdin(&["-f", "rst", "--tab-stop=8"], input, &home);
     assert!(!unsupported.status.success());
-    assert!(String::from_utf8_lossy(&unsupported.stderr).contains("only for Markdown readers"));
+    assert!(
+        String::from_utf8_lossy(&unsupported.stderr)
+            .contains("only for Markdown and CommonMark readers")
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn commonmark_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for profile in ["commonmark", "commonmark_x", "gfm"] {
+        for (option, expected) in [
+            ("--tab-stop=4", "a   b\n12345   z"),
+            ("--tab-stop=8", "a       b\n12345   z"),
+            ("--preserve-tabs", "a\tb\n12345\tz"),
+        ] {
+            let output = run_with_stdin(
+                &["-f", profile, "-t", "json", option],
+                b"```\na\tb\n12345\tz\n```\n",
+                &home,
+            );
+            assert!(
+                output.status.success(),
+                "{profile} {option}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                document["blocks"][0]["c"][1], expected,
+                "{profile} {option}"
+            );
+        }
+    }
+    let defaults = home.join("tabs.yaml");
+    fs::write(&defaults, "from: commonmark_x\nto: json\ntab-stop: 8\n").unwrap();
+    for (extra, expected) in [(vec![], "a       b"), (vec!["--preserve-tabs"], "a\tb")] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra);
+        let output = run_with_stdin(&args, b"```\na\tb\n```\n", &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
     fs::remove_dir_all(home).unwrap();
 }
 
