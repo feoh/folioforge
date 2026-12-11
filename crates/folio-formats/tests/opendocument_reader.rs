@@ -323,16 +323,34 @@ fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
             },
         )
     };
+    let png_2x3 = STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
+        .unwrap();
+    assert_eq!(png_2x3.len(), 73);
+    let image_2x3 = |attr| {
+        Inline::Image(
+            attr,
+            Vec::new(),
+            Target {
+                url: format!("data:image/png;base64,{}", STANDARD.encode(&png_2x3)),
+                title: String::new(),
+            },
+        )
+    };
     let mut sized = Attr::empty();
     sized.key_values = vec![
         ("width".into(), "2in".into()),
         ("height".into(), "3in".into()),
     ];
+    let mut one_sided = Attr::empty();
+    one_sided.key_values = vec![("width".into(), "10pt".into())];
     let mut document = Document::empty();
     document.blocks = vec![Block::Para(vec![
         image(Attr::empty()),
         image(sized),
         image(Attr::empty()),
+        image_2x3(Attr::empty()),
+        image_2x3(one_sided),
     ])];
 
     let mut output = BufferedOutput::default();
@@ -350,14 +368,16 @@ fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
         ("img1", "1.0pt", "1.0pt"),
         ("img2", "2in", "3in"),
         ("img3", "1.0pt", "1.0pt"),
+        ("img4", "2.0pt", "3.0pt"),
+        ("img5", "0.13889in", "0.20833333333333334in"),
     ] {
         let frame = format!(
             "<draw:frame draw:name=\"{name}\" text:anchor-type=\"as-char\" svg:width=\"{width}\" svg:height=\"{height}\"><draw:image draw:mime-type=\"image/png\"><office:binary-data>"
         );
         assert!(xml.contains(&frame), "missing structural frame {name}");
     }
-    assert_eq!(xml.matches("draw:name=\"img").count(), 3);
-    assert_eq!(xml.matches("<office:binary-data>").count(), 3);
+    assert_eq!(xml.matches("draw:name=\"img").count(), 5);
+    assert_eq!(xml.matches("<office:binary-data>").count(), 5);
     assert!(!xml.contains("xlink:href=\"data:image/png"));
     let encoded_body = xml
         .split("<office:binary-data>")

@@ -973,11 +973,82 @@ fn emit_block(b: &Block, o: &mut String) {
 fn flat_xml(document: &Document) -> Vec<u8> {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"{XLINK}\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
 }
-fn fodt_dimension<'a>(attr: &'a Attr, key: &str) -> &'a str {
+// Intrinsic dimensions are supported only for PNG data images. Other image
+// formats and non-embedded resources retain the historical bounded fallback.
+fn fodt_png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.get(12..16)? != b"IHDR" || bytes.len() < 24
+    {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    (width > 0 && height > 0).then_some((width, height))
+}
+
+fn fodt_attr_dimension<'a>(attr: &'a Attr, key: &str) -> Option<&'a str> {
     attr.key_values
         .iter()
         .find(|(name, _)| name == key)
-        .map_or("1.0pt", |(_, value)| value)
+        .map(|(_, value)| value.as_str())
+}
+
+fn fodt_png_image_dimensions(attr: &Attr, bytes: &[u8]) -> Option<(String, String)> {
+    let (pixel_width, pixel_height) = fodt_png_dimensions(bytes)?;
+    match (
+        fodt_attr_dimension(attr, "width"),
+        fodt_attr_dimension(attr, "height"),
+    ) {
+        (Some(width), Some(height)) => Some((width.to_owned(), height.to_owned())),
+        (None, None) => Some((format!("{pixel_width}.0pt"), format!("{pixel_height}.0pt"))),
+        (width, height) => {
+            let (given, is_width) = match (width, height) {
+                (Some(value), None) => (value, true),
+                (None, Some(value)) => (value, false),
+                _ => return None,
+            };
+            let (value, unit) = ["pt", "in", "cm", "mm", "px"]
+                .iter()
+                .find_map(|unit| given.strip_suffix(unit).map(|number| (number, *unit)))?;
+            let value = value.trim().parse::<f64>().ok()?;
+            if !value.is_finite() || value <= 0.0 {
+                return None;
+            }
+            let given_inches = match unit {
+                "pt" => value / 72.0,
+                "in" => value,
+                "cm" => value / 2.54,
+                "mm" => value / 25.4,
+                "px" => value / 96.0,
+                _ => unreachable!(),
+            };
+            let (intrinsic_given, intrinsic_other) = if is_width {
+                (pixel_width, pixel_height)
+            } else {
+                (pixel_height, pixel_width)
+            };
+            let other_inches =
+                given_inches * f64::from(intrinsic_other) / f64::from(intrinsic_given);
+            let given_inches = format!("{given_inches:.5}");
+            let other_inches = format!("{other_inches:?}");
+            if is_width {
+                Some((
+                    format!(
+                        "{}in",
+                        given_inches.trim_end_matches('0').trim_end_matches('.')
+                    ),
+                    format!("{other_inches}in"),
+                ))
+            } else {
+                Some((
+                    format!("{other_inches}in"),
+                    format!(
+                        "{}in",
+                        given_inches.trim_end_matches('0').trim_end_matches('.')
+                    ),
+                ))
+            }
+        }
+    }
 }
 fn fodt_inlines(
     inlines: &[Inline],
@@ -989,8 +1060,7 @@ fn fodt_inlines(
         match inline {
             Inline::Image(attr, _, target) => {
                 *image_number += 1;
-                out.push_str(&format!("<draw:frame draw:name=\"img{}\" text:anchor-type=\"as-char\" svg:width=\"{}\" svg:height=\"{}\">", image_number, esc(fodt_dimension(attr, "width")), esc(fodt_dimension(attr, "height"))));
-                if target
+                let data_asset = if target
                     .url
                     .get(..5)
                     .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
@@ -1004,6 +1074,25 @@ fn fodt_inlines(
                             "data image did not resolve to embedded bytes",
                         ));
                     };
+                    Some(asset)
+                } else {
+                    None
+                };
+                let (width, height) = data_asset
+                    .as_ref()
+                    .and_then(|asset| fodt_png_image_dimensions(attr, &asset.bytes))
+                    .unwrap_or_else(|| {
+                        (
+                            fodt_attr_dimension(attr, "width")
+                                .unwrap_or("1.0pt")
+                                .to_owned(),
+                            fodt_attr_dimension(attr, "height")
+                                .unwrap_or("1.0pt")
+                                .to_owned(),
+                        )
+                    });
+                out.push_str(&format!("<draw:frame draw:name=\"img{}\" text:anchor-type=\"as-char\" svg:width=\"{}\" svg:height=\"{}\">", image_number, esc(&width), esc(&height)));
+                if let Some(asset) = data_asset {
                     let mime = asset
                         .media_type
                         .as_deref()

@@ -32,25 +32,34 @@ the saved oracle tag (excluding only the fixture's final newline). This test is
 root-only and does not compare whole documents. No whole-document differential
 case is registered: the empty output still diverges immediately after the root.
 Pandoc emits `office:meta` (including run-dependent creation timestamps),
-font-face declarations, a large default style
-profile, and an empty body; Folioforge emits the shared writer's small custom
-`office:styles`/`office:automatic-styles` profile and empty body. These styles are
-intentionally not copied or inferred from this root-only evidence. Do not treat
-the in-process XML validity test as a compatibility case or as proof of full
-Pandoc compatibility. One bounded image-mapping increment is grounded in the
-pinned Pandoc 3.14 oracle probe captured at `/tmp/folioforge-fodt-frame-probe.json`
+font-face declarations, a large default style profile, and an empty body;
+Folioforge emits the shared writer's small custom `office:styles`/`office:automatic-styles`
+profile and empty body. These styles are intentionally not copied or inferred
+from this root-only evidence. Do not treat the in-process XML validity test as a
+compatibility case or as proof of full Pandoc compatibility.
+
+The bounded FODT image sizing increment is grounded in pinned Pandoc 3.14
+probes. The existing frame probe at `/tmp/folioforge-fodt-frame-probe.json`
 (SHA-256 `01088f42ff0d20e99cf6b18a63d788151dc986e79c01a9efd93f155fa3eb1cc9`)
-and output `/tmp/folioforge-fodt-frame-probe.fodt` (SHA-256
-`4e4e607413a4875ee15917ceba87c06b65efe03dd89c25d1389ff778d2146c12`). With
-three repeated valid 1x1 PNG data-URI images, Pandoc emitted sequential frame
-names `img1`–`img3`, `text:anchor-type="as-char"`, default `1.0pt` dimensions,
-explicit `2in`/`3in` dimensions from image Attr keyvals, `image/png`, and Base64
-wrapped at 76 characters. Alt and title are absent in these probe frame snippets.
-Folioforge implements these observed frame and payload mappings and resolves data
-URIs through `ConversionContext` quotas; it does not fetch remote resources.
-Non-data sources remain external `xlink:href` references. This is one image
-probe only—not whole-document or full-FODT parity. Remaining unverified areas
-include the style profile, metadata, broader image URI/MIME/format handling,
-text, lists, tables, and unsupported/lossy shapes. Do not copy opaque styles,
-normalize runtime metadata, claim full parity, or change ODT as part of this
-increment.
+shows sequential frame names, `text:anchor-type="as-char"`, explicit `2in`/`3in`
+Attr dimensions, PNG MIME type, and Base64 wrapped at 76 characters. The
+non-square size probe `/tmp/folioforge-fodt-size-probe.json` (SHA-256
+`3582b0e5964c005b5cdb8b920d876e900ab2b880467f6a4f6610d754ff6d1910`) uses a
+73-byte 2x3 RGBA PNG (SHA-256
+`fbfdf857e4bc30a0f1548ec6135a84595828423fc82765975be476d7504e0230`) and
+produces default `2.0pt` by `3.0pt`. One-sided 10pt probes also showed Pandoc
+converting the provided edge to inches and preserving the PNG aspect ratio.
+Folioforge derives intrinsic defaults and proportional one-sided dimensions
+only for valid PNG bytes resolved as embedded data images through
+`ConversionContext`; its existing resource quotas still apply. Explicit paired
+Attr dimensions are preserved. One-sided dimensional arithmetic recognizes
+`pt`, `in`, `cm`, `mm`, and `px`; unrecognized units retain the legacy fallback
+for the missing dimension. It does not fetch remote resources. GIF, JPEG, SVG,
+other image formats, malformed PNG data, and PNG dimensions requiring metadata
+beyond the IHDR are not covered by this bounded implementation; those retain
+the legacy fallback where no explicit dimension was supplied. Non-data
+sources remain external `xlink:href` references. This is not whole-document or
+full-FODT parity. Remaining unverified areas include the style profile, metadata,
+broader image URI/MIME/format handling, text, lists, tables, and unsupported or
+lossy shapes. Do not copy opaque styles, normalize runtime metadata, claim full
+parity, or change ODT as part of this increment.
