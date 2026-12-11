@@ -74,6 +74,9 @@ jobs:
             (any(.case_evidence[]; .status == "untested") or .ast_constructor_evidence.status == "untested") and
             (.partial_reason | type == "string" and length > 0) and
             ($sha | type == "string" and test("^[0-9a-f]{64}$")) and
+            ((.routes | length) == .inventory.directed_pair_count) and
+            ((.directions | length) == (.inventory.reader_count + .inventory.writer_count)) and
+            ((.features | length) > 0) and
             ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .non_conversion_cli_features[], .ast_constructor_evidence]
               | all(.candidate_sha256 == $sha)) and
             ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .ast_constructor_evidence]

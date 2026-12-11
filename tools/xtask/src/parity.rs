@@ -725,12 +725,21 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         .difference(&known_writers)
         .cloned()
         .collect();
+    let constructor_case = cases
+        .iter()
+        .find(|case| case.id == REQUIRED_CASE_IDS[0])
+        .expect("require_case_references validated the required case is present");
+    let constructor_tasks = case_task_slugs(
+        constructor_case,
+        base_format(&constructor_case.reader, &reader_name_set).expect("validated reader case"),
+        base_format(&constructor_case.writer, &writer_name_set).expect("validated writer case"),
+    )?;
     let ast_constructor_evidence = json!({
         "candidate_sha256": candidate_sha,
         "case_id": REQUIRED_CASE_IDS[0],
         "status": "untested",
         "check": "every_pandoc_12312_constructor_round_trips",
-        "task_slugs": [TASK_XML_FAMILY],
+        "task_slugs": constructor_tasks,
     });
     let complete = Completeness {
         routes: &routes,
