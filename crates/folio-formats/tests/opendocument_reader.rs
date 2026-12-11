@@ -1,5 +1,5 @@
 use folio_core::{
-    model::{Block, Document, Inline},
+    model::{Attr, Block, Document, Inline, Target},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
 use folio_formats::opendocument::{FodtWriter, OdtWriter, OpenDocumentReader, emit_content};
@@ -299,6 +299,35 @@ fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
                 && nested[0].len() == 1
                 && matches!(&nested[0][0], Block::Plain(inlines) if inlines == &[Inline::Str("nested".into())])
     ));
+}
+
+#[test]
+fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
+    let mut document = Document::empty();
+    document.blocks = vec![Block::Para(vec![Inline::Image(
+        Attr::empty(),
+        Vec::new(),
+        Target {
+            url: "data:image/png;base64,aW1hZ2U=".into(),
+            title: String::new(),
+        },
+    )])];
+
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    assert!(xml.contains(
+        "<draw:frame><draw:image draw:mime-type=\"image/png\"><office:binary-data>aW1hZ2U=</office:binary-data></draw:image></draw:frame>"
+    ));
+    assert!(!xml.contains("xlink:href=\"data:image/png"));
 }
 
 #[test]

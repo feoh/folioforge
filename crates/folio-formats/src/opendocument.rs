@@ -3,6 +3,7 @@
 //! Mapping is intentionally bounded: page layout, fields, drawings other than
 //! images, tracked changes, and complex list restart semantics are not modeled.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Reader, Writer};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use folio_core::{
     model::*,
     resource::{ConversionContext, ResolvedResource},
@@ -972,10 +973,49 @@ fn emit_block(b: &Block, o: &mut String) {
 fn flat_xml(document: &Document) -> Vec<u8> {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"{XLINK}\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
 }
+fn fodt_image_data(content: String) -> String {
+    let mut output = String::with_capacity(content.len());
+    let mut rest = content.as_str();
+    while let Some(start) = rest.find("<draw:image xlink:href=\"data:") {
+        let (before, image) = rest.split_at(start);
+        output.push_str(before);
+        let Some(end) = image.find("\"/>") else {
+            output.push_str(image);
+            return output;
+        };
+        let element_end = end + 3;
+        let element = &image[..element_end];
+        let Some(uri) = element
+            .strip_prefix("<draw:image xlink:href=\"data:")
+            .and_then(|uri| uri.strip_suffix("\"/>"))
+        else {
+            output.push_str(element);
+            rest = &image[element_end..];
+            continue;
+        };
+        let (metadata, encoded) = uri.split_once(',').unwrap_or(("", ""));
+        let mime_type = metadata.split(';').next().unwrap_or("");
+        if !metadata.ends_with(";base64") || mime_type.is_empty() {
+            output.push_str(element);
+        } else if let Ok(bytes) = STANDARD.decode(encoded) {
+            output.push_str(&format!(
+                "<draw:image draw:mime-type=\"{}\"><office:binary-data>{}</office:binary-data></draw:image>",
+                esc(mime_type),
+                STANDARD.encode(bytes)
+            ));
+        } else {
+            output.push_str(element);
+        }
+        rest = &image[element_end..];
+    }
+    output.push_str(rest);
+    output
+}
 fn fodt_xml(document: &Document) -> Vec<u8> {
+    let content = fodt_image_data(emit_content(document));
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document office:mimetype=\"application/vnd.oasis.opendocument.text\" office:version=\"1.3\" xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:draw=\"{DRAW}\" xmlns:drawooo=\"http://openoffice.org/2010/draw\" xmlns:fo=\"{FO}\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" xmlns:office=\"{OFFICE}\" xmlns:officeooo=\"http://openoffice.org/2009/office\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:rpt=\"http://openoffice.org/2005/report\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:style=\"{STYLE}\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"{TABLE}\" xmlns:tableooo=\"http://openoffice.org/2009/table\" xmlns:text=\"{TEXT}\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:xlink=\"{XLINK}\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",
-        emit_content(document)
+        content
     )
     .into_bytes()
 }
