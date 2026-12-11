@@ -67,6 +67,7 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
         "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
     ));
     assert!(styles.find("xmlns:fo=").unwrap() < styles.find("xmlns:calcext=").unwrap());
+    assert!(styles.contains("office:version=\"1.3\">\n  <office:styles>"));
     let mut metadata = String::new();
     archive
         .by_name("meta.xml")
