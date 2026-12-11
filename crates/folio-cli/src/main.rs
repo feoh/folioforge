@@ -30,6 +30,8 @@ struct Cli {
     bibliographies: Vec<PathBuf>,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
+    tab_stop: Option<usize>,
+    preserve_tabs: bool,
     pdf_engine: Option<String>,
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
@@ -73,6 +75,8 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
+    "      --tab-stop N        Expand Markdown input tabs to N-column stops",
+    "      --preserve-tabs     Preserve Markdown input tabs",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
@@ -83,6 +87,51 @@ const OPTION_HELP: &[&str] = &[
     "  -h, --help              Print help",
     "  -v, --version           Print version",
 ];
+
+fn parse_tab_stop(value: &str) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| "Argument of --tab-stop must be a number greater than 0".into())
+}
+
+fn expand_markdown_tabs(input: &[u8], tab_stop: usize) -> Result<Vec<u8>, String> {
+    let source = std::str::from_utf8(input)
+        .map_err(|error| format!("Markdown input is not UTF-8: {error}"))?;
+    let mut result = String::new();
+    let mut column = 0usize;
+    for ch in source.chars() {
+        let additional = if ch == '\t' {
+            tab_stop - column % tab_stop
+        } else {
+            ch.len_utf8()
+        };
+        if result
+            .len()
+            .checked_add(additional)
+            .is_none_or(|length| length as u64 > MAX_INPUT_BYTES)
+        {
+            return Err(format!(
+                "expanded Markdown input exceeds the {MAX_INPUT_BYTES} byte limit"
+            ));
+        }
+        if ch == '\t' {
+            result.extend(std::iter::repeat_n(' ', additional));
+            column = column
+                .checked_add(additional)
+                .ok_or("tab column exceeds supported size")?;
+        } else {
+            result.push(ch);
+            if ch == '\n' || ch == '\r' {
+                column = 0;
+            } else {
+                column += 1;
+            }
+        }
+    }
+    Ok(result.into_bytes())
+}
 
 fn usage() -> String {
     format!(
@@ -116,6 +165,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         bibliographies: Vec::new(),
         wrap: None,
         columns: None,
+        tab_stop: None,
+        preserve_tabs: false,
         pdf_engine: None,
         shift_heading_level_by: None,
         template: None,
@@ -227,6 +278,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
             cli.columns = Some(parse_columns(&arg_value(&args, &mut index, "--columns")?)?);
+        } else if !positional_only && raw == "--tab-stop" {
+            cli.tab_stop = Some(parse_tab_stop(&arg_value(
+                &args,
+                &mut index,
+                "--tab-stop",
+            )?)?);
+        } else if !positional_only && raw == "--preserve-tabs" {
+            cli.preserve_tabs = true;
         } else if !positional_only && raw == "--pdf-engine" {
             let value = arg_value(&args, &mut index, "--pdf-engine")?;
             if cli.pdf_engine.replace(value).is_some() {
@@ -372,6 +431,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--columns="))
         {
             cli.columns = Some(parse_columns(value)?);
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--tab-stop="))
+        {
+            cli.tab_stop = Some(parse_tab_stop(value)?);
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
@@ -1220,7 +1283,25 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             "--extract-media cannot be combined with --embed-resources/--self-contained".into(),
         );
     }
-    let input_bytes = read_input(cli.input.as_deref())?;
+    let mut input_bytes = read_input(cli.input.as_deref())?;
+    if cli.tab_stop.is_some() || cli.preserve_tabs {
+        if !matches!(
+            from.0.as_str(),
+            "markdown"
+                | "markdown_strict"
+                | "markdown_mmd"
+                | "markdown_phpextra"
+                | "markdown_github"
+        ) {
+            return Err(format!(
+                "--tab-stop and --preserve-tabs are currently supported only for Markdown readers, not {}",
+                from.0
+            ));
+        }
+        if !cli.preserve_tabs {
+            input_bytes = expand_markdown_tabs(&input_bytes, cli.tab_stop.unwrap_or(4))?;
+        }
+    }
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
         input_base: input_base.clone(),
