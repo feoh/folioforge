@@ -65,7 +65,7 @@ fn write_blocks(blocks: &[Block], out: &mut String) {
                     .is_some_and(|(open_level, _)| open_level >= level)
                 {
                     let (_, name) = sections.pop().expect("section exists");
-                    out.push_str(&format!("\n\\stop{name}"));
+                    out.push_str(&format!("\\stop{name}\n\n"));
                 }
                 let title = inline_text(xs);
                 let section = match level {
@@ -76,8 +76,13 @@ fn write_blocks(blocks: &[Block], out: &mut String) {
                     5 => "subsubsubsubsection",
                     _ => "subsubsubsubsubsection",
                 };
+                let number_options = if attr.classes.iter().any(|class| class == "unnumbered") {
+                    ",number=no,incrementnumber=no"
+                } else {
+                    ""
+                };
                 out.push_str(&format!(
-                    "\\start{section}[title={{{}}},number=no{}]\n\n",
+                    "\\start{section}[title={{{}}}{}{number_options}]\n\n",
                     title,
                     attr_ref(attr)
                 ));
