@@ -1625,10 +1625,25 @@ fn install_media_directory(
     result
 }
 
+/// Readers and writers recurse once per nesting level, up to the 512-level quota, and
+/// an unoptimized build uses several kilobytes of stack per level. Linux and macOS give
+/// the main thread 8 MiB but Windows gives it 1 MiB, so every conversion runs on a thread
+/// of this size instead of whatever the platform happens to provide.
+const CONVERSION_STACK_BYTES: usize = 8 * 1024 * 1024;
+
 fn main() {
-    if let Err(error) = run(env::args_os().skip(1)) {
-        eprintln!("folioforge: {error}\n\n{}", usage());
-        std::process::exit(2);
+    let conversion = std::thread::Builder::new()
+        .name("conversion".into())
+        .stack_size(CONVERSION_STACK_BYTES)
+        .spawn(|| run(env::args_os().skip(1)))
+        .expect("the conversion thread starts");
+    match conversion.join() {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            eprintln!("folioforge: {error}\n\n{}", usage());
+            std::process::exit(2);
+        }
+        Err(panic) => std::panic::resume_unwind(panic),
     }
 }
 

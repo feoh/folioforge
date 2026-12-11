@@ -1,1 +1,3 @@
 /target/
+# Core dumps from a crashed test binary (the kernel writes them to the crate directory).
+core.[0-9]*

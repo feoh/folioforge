@@ -167,7 +167,11 @@ fn source_files_resolve_only_under_granted_roots_and_share_byte_quotas() {
     let (path, bytes) = ctx
         .read_source_file(allowed.path(), Path::new("included.rst"))
         .unwrap();
-    assert_eq!(path, allowed.path().join("included.rst"));
+    // The resolved path is canonical; on macOS the temporary directory is a symlink.
+    assert_eq!(
+        path,
+        allowed.path().canonicalize().unwrap().join("included.rst")
+    );
     assert_eq!(bytes, b"included text");
     assert_eq!(
         ctx.read_source_file(allowed.path(), &outside.path().join("secret.rst"))
