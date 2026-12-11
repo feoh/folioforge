@@ -134,6 +134,32 @@ fn registered_readers_handle_bounded_malformed_and_generated_inputs() {
 }
 
 #[test]
+fn every_registered_reader_rejects_input_over_its_byte_quota_before_dispatch() {
+    let registry = FormatRegistry::builtins();
+    let scratch = Scratch::new();
+    let input = b"x";
+    let quotas = ResourceQuotas {
+        max_resource_bytes: 0,
+        ..ResourceQuotas::default()
+    };
+
+    for name in registry.names(Direction::Input) {
+        let reader = registry.reader(name).expect("listed reader is registered");
+        let error = reader
+            .read(
+                input,
+                &FormatOptions::default(),
+                &mut scratch.context_with_quotas(quotas),
+            )
+            .unwrap_err();
+        assert!(
+            error.message.contains("resource byte limit exceeded"),
+            "registered reader {name} did not reject over-quota input before dispatch: {error}"
+        );
+    }
+}
+
+#[test]
 fn registered_xml_reader_enforces_input_and_embedded_resource_byte_boundaries() {
     let registry = FormatRegistry::builtins();
     let reader = registry.reader("xml").expect("XML reader is registered");
