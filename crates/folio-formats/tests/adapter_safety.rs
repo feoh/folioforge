@@ -239,7 +239,49 @@ fn scratch_directory_is_removed_when_safety_probe_finishes() {
 fn registered_native_writers_return_structured_results_without_filesystem_sinks() {
     let registry = FormatRegistry::builtins();
     let scratch = Scratch::new();
-    let document = folio_core::model::Document::empty();
+    // Keep the generated document small and shallow: two nested Div blocks,
+    // short text, and one eight-byte media asset referenced by an Image. This
+    // probes structured outcomes on representative model content only; it does
+    // not establish preemptive limits, memory/time bounds, or OS isolation.
+    let mut document = folio_core::model::Document::empty();
+    let media_path = "probe.png".to_owned();
+    let media_digest = folio_core::model::ContentDigest([1; 32]);
+    let media_bytes: std::sync::Arc<[u8]> = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a].into();
+    document
+        .media
+        .insert(folio_core::model::MediaAsset {
+            logical_paths: vec![media_path.clone()],
+            digest: media_digest,
+            media_type: Some("image/png".to_owned()),
+            bytes: media_bytes,
+        })
+        .expect("generated media asset fits the document media store");
+    document
+        .media_references
+        .push(folio_core::model::MediaReference {
+            logical_path: media_path.clone(),
+            digest: media_digest,
+        });
+    let image = folio_core::model::Inline::Image(
+        folio_core::model::Attr::empty(),
+        vec![folio_core::model::Inline::Str("tiny image".to_owned())],
+        folio_core::model::Target {
+            url: media_path,
+            title: String::new(),
+        },
+    );
+    let nested_content = folio_core::model::Block::Para(vec![
+        folio_core::model::Inline::Str("bounded probe".to_owned()),
+        folio_core::model::Inline::Space,
+        image,
+    ]);
+    document.blocks.push(folio_core::model::Block::Div(
+        folio_core::model::Attr::empty(),
+        vec![folio_core::model::Block::Div(
+            folio_core::model::Attr::empty(),
+            vec![nested_content],
+        )],
+    ));
     let mut failures = Vec::new();
     let mut outcomes = Vec::new();
     for name in registry.names(Direction::Output) {
