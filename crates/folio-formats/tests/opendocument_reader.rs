@@ -283,9 +283,16 @@ fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
         roundtrip.blocks.first(),
         Some(Block::Header(2, _, _))
     ));
+    let Some(Block::BulletList(items)) = roundtrip.blocks.get(1) else {
+        panic!("expected an outer bullet list");
+    };
+    assert_eq!(items.len(), 2);
     assert!(matches!(
-        roundtrip.blocks.get(1),
-        Some(Block::BulletList(_))
+        items.get(1).and_then(|item| item.get(1)),
+        Some(Block::BulletList(nested))
+            if nested.len() == 1
+                && nested[0].len() == 1
+                && matches!(&nested[0][0], Block::Plain(inlines) if inlines == &[Inline::Str("nested".into())])
     ));
 }
 
