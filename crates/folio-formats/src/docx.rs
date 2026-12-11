@@ -56,7 +56,7 @@ fn append_text(paragraph: &mut Vec<Inline>, text: &str) {
 fn reject_attribute_references(element: &BytesStart<'_>) -> Result<(), FormatError> {
     for attribute in element.attributes() {
         let attribute = attribute.map_err(|error| FormatError::new("docx", error.to_string()))?;
-        if attribute.value.iter().any(|byte| *byte == b'&') {
+        if attribute.value.contains(&b'&') {
             return Err(FormatError::new(
                 "docx",
                 "XML references in attributes are not accepted",
