@@ -73,14 +73,16 @@ fn includes_are_resolved_with_granted_source_access() {
     let included = &json["blocks"][1];
     assert_eq!(included["t"], "Div");
     assert_eq!(included["c"][0][1], serde_json::json!(["included"]));
+    let included_path = source_path
+        .parent()
+        .unwrap()
+        .join("fragments/paragraph.adoc");
+    // The reader records the include's resolved path, which is canonical; on
+    // Windows canonical paths carry the \\?\ verbatim prefix.
+    let included_path = included_path.canonicalize().unwrap_or(included_path);
     assert_eq!(
         included["c"][0][2][0][1],
-        source_path
-            .parent()
-            .unwrap()
-            .join("fragments/paragraph.adoc")
-            .display()
-            .to_string()
+        serde_json::json!(included_path.display().to_string())
     );
 }
 
