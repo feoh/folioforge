@@ -313,15 +313,27 @@ fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
     ];
     assert!(PNG_BYTES.starts_with(b"\x89PNG\r\n\x1a\n"));
     let encoded_png = STANDARD.encode(PNG_BYTES);
+    let image = |attr| {
+        Inline::Image(
+            attr,
+            Vec::new(),
+            Target {
+                url: format!("data:image/png;base64,{encoded_png}"),
+                title: String::new(),
+            },
+        )
+    };
+    let mut sized = Attr::empty();
+    sized.key_values = vec![
+        ("width".into(), "2in".into()),
+        ("height".into(), "3in".into()),
+    ];
     let mut document = Document::empty();
-    document.blocks = vec![Block::Para(vec![Inline::Image(
-        Attr::empty(),
-        Vec::new(),
-        Target {
-            url: format!("data:image/png;base64,{encoded_png}"),
-            title: String::new(),
-        },
-    )])];
+    document.blocks = vec![Block::Para(vec![
+        image(Attr::empty()),
+        image(sized),
+        image(Attr::empty()),
+    ])];
 
     let mut output = BufferedOutput::default();
     FodtWriter
@@ -334,10 +346,47 @@ fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
         .unwrap();
 
     let xml = String::from_utf8(output.main).unwrap();
-    assert!(xml.contains(&format!(
-        "<draw:frame><draw:image draw:mime-type=\"image/png\"><office:binary-data>{encoded_png}</office:binary-data></draw:image></draw:frame>"
-    )));
+    for (name, width, height) in [
+        ("img1", "1.0pt", "1.0pt"),
+        ("img2", "2in", "3in"),
+        ("img3", "1.0pt", "1.0pt"),
+    ] {
+        let frame = format!(
+            "<draw:frame draw:name=\"{name}\" text:anchor-type=\"as-char\" svg:width=\"{width}\" svg:height=\"{height}\"><draw:image draw:mime-type=\"image/png\"><office:binary-data>"
+        );
+        assert!(xml.contains(&frame), "missing structural frame {name}");
+    }
+    assert_eq!(xml.matches("draw:name=\"img").count(), 3);
+    assert_eq!(xml.matches("<office:binary-data>").count(), 3);
     assert!(!xml.contains("xlink:href=\"data:image/png"));
+    let encoded_body = xml
+        .split("<office:binary-data>")
+        .nth(1)
+        .unwrap()
+        .split("</office:binary-data>")
+        .next()
+        .unwrap();
+    assert_eq!(
+        encoded_body.lines().map(str::len).collect::<Vec<_>>(),
+        vec![76, 16]
+    );
+    assert_eq!(encoded_body.lines().collect::<String>(), encoded_png);
+
+    let quotas = ResourceQuotas {
+        max_resource_bytes: 1,
+        ..ResourceQuotas::default()
+    };
+    let mut rejected = BufferedOutput::default();
+    let result = FodtWriter.write(
+        &document,
+        &FormatOptions::default(),
+        &mut context(quotas),
+        &mut rejected,
+    );
+    assert!(
+        result.is_err(),
+        "oversized embedded image must be quota rejected"
+    );
 }
 
 #[test]

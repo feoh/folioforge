@@ -36,8 +36,21 @@ font-face declarations, a large default style
 profile, and an empty body; Folioforge emits the shared writer's small custom
 `office:styles`/`office:automatic-styles` profile and empty body. These styles are
 intentionally not copied or inferred from this root-only evidence. Do not treat
-the in-process XML validity test as a compatibility case or as proof of Pandoc-
-equivalent image embedding. Before registering `fodt` (or `opendocument`) writer
-cases, complete and oracle-check the document style profile, image bytes/URI
-behavior, styled text, nested lists, tables, and explicit unsupported/lossy-shape
-behavior. Keep ODT package-writing work out of this FODT milestone.
+the in-process XML validity test as a compatibility case or as proof of full
+Pandoc compatibility. One bounded image-mapping increment is grounded in the
+pinned Pandoc 3.14 oracle probe captured at `/tmp/folioforge-fodt-frame-probe.json`
+(SHA-256 `01088f42ff0d20e99cf6b18a63d788151dc986e79c01a9efd93f155fa3eb1cc9`)
+and output `/tmp/folioforge-fodt-frame-probe.fodt` (SHA-256
+`4e4e607413a4875ee15917ceba87c06b65efe03dd89c25d1389ff778d2146c12`). With
+three repeated valid 1x1 PNG data-URI images, Pandoc emitted sequential frame
+names `img1`–`img3`, `text:anchor-type="as-char"`, default `1.0pt` dimensions,
+explicit `2in`/`3in` dimensions from image Attr keyvals, `image/png`, and Base64
+wrapped at 76 characters. Alt and title are absent in these probe frame snippets.
+Folioforge implements these observed frame and payload mappings and resolves data
+URIs through `ConversionContext` quotas; it does not fetch remote resources.
+Non-data sources remain external `xlink:href` references. This is one image
+probe only—not whole-document or full-FODT parity. Remaining unverified areas
+include the style profile, metadata, broader image URI/MIME/format handling,
+text, lists, tables, and unsupported/lossy shapes. Do not copy opaque styles,
+normalize runtime metadata, claim full parity, or change ODT as part of this
+increment.

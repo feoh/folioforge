@@ -973,51 +973,162 @@ fn emit_block(b: &Block, o: &mut String) {
 fn flat_xml(document: &Document) -> Vec<u8> {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"{XLINK}\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
 }
-fn fodt_image_data(content: String) -> String {
-    let mut output = String::with_capacity(content.len());
-    let mut rest = content.as_str();
-    while let Some(start) = rest.find("<draw:image xlink:href=\"data:") {
-        let (before, image) = rest.split_at(start);
-        output.push_str(before);
-        let Some(end) = image.find("\"/>") else {
-            output.push_str(image);
-            return output;
-        };
-        let element_end = end + 3;
-        let element = &image[..element_end];
-        let Some(uri) = element
-            .strip_prefix("<draw:image xlink:href=\"data:")
-            .and_then(|uri| uri.strip_suffix("\"/>"))
-        else {
-            output.push_str(element);
-            rest = &image[element_end..];
-            continue;
-        };
-        let (metadata, encoded) = uri.split_once(',').unwrap_or(("", ""));
-        let mime_type = metadata.split(';').next().unwrap_or("");
-        if !metadata.ends_with(";base64") || mime_type.is_empty() {
-            output.push_str(element);
-        } else if let Ok(bytes) = STANDARD.decode(encoded) {
-            output.push_str(&format!(
-                "<draw:image draw:mime-type=\"{}\"><office:binary-data>{}</office:binary-data></draw:image>",
-                esc(mime_type),
-                STANDARD.encode(bytes)
-            ));
-        } else {
-            output.push_str(element);
-        }
-        rest = &image[element_end..];
-    }
-    output.push_str(rest);
-    output
+fn fodt_dimension<'a>(attr: &'a Attr, key: &str) -> &'a str {
+    attr.key_values
+        .iter()
+        .find(|(name, _)| name == key)
+        .map_or("1.0pt", |(_, value)| value)
 }
-fn fodt_xml(document: &Document) -> Vec<u8> {
-    let content = fodt_image_data(emit_content(document));
-    format!(
+fn fodt_inlines(
+    inlines: &[Inline],
+    out: &mut String,
+    context: &mut ConversionContext,
+    image_number: &mut usize,
+) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Image(attr, _, target) => {
+                *image_number += 1;
+                out.push_str(&format!("<draw:frame draw:name=\"img{}\" text:anchor-type=\"as-char\" svg:width=\"{}\" svg:height=\"{}\">", image_number, esc(fodt_dimension(attr, "width")), esc(fodt_dimension(attr, "height"))));
+                if target
+                    .url
+                    .get(..5)
+                    .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+                {
+                    let resolved = context
+                        .resolve(&target.url)
+                        .map_err(|error| FormatError::new("fodt", error.to_string()))?;
+                    let ResolvedResource::Embedded { asset, .. } = resolved else {
+                        return Err(FormatError::new(
+                            "fodt",
+                            "data image did not resolve to embedded bytes",
+                        ));
+                    };
+                    let mime = asset
+                        .media_type
+                        .as_deref()
+                        .unwrap_or("application/octet-stream");
+                    let encoded = STANDARD.encode(&asset.bytes);
+                    let wrapped = encoded
+                        .as_bytes()
+                        .chunks(76)
+                        .map(std::str::from_utf8)
+                        .collect::<Result<Vec<_>, _>>()
+                        .map_err(|error| FormatError::new("fodt", error.to_string()))?
+                        .join("\n");
+                    out.push_str(&format!("<draw:image draw:mime-type=\"{}\"><office:binary-data>{}</office:binary-data></draw:image></draw:frame>", esc(mime), wrapped));
+                } else {
+                    out.push_str(&format!(
+                        "<draw:image xlink:href=\"{}\"/></draw:frame>",
+                        esc(&target.url)
+                    ));
+                }
+            }
+            Inline::Emph(children) => {
+                out.push_str("<text:span text:style-name=\"Italic\">");
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:span>");
+            }
+            Inline::Strong(children) => {
+                out.push_str("<text:span text:style-name=\"Bold\">");
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:span>");
+            }
+            Inline::Underline(children) => {
+                out.push_str("<text:span text:style-name=\"Underline\">");
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:span>");
+            }
+            Inline::Code(_, text) => out.push_str(&format!(
+                "<text:span text:style-name=\"Code\">{}</text:span>",
+                esc(text)
+            )),
+            Inline::Link(_, children, target) => {
+                out.push_str(&format!("<text:a xlink:href=\"{}\">", esc(&target.url)));
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:a>");
+            }
+            Inline::Str(text) => out.push_str(&esc(text)),
+            Inline::Space => out.push(' '),
+            Inline::SoftBreak | Inline::LineBreak => out.push_str("<text:line-break/>"),
+            Inline::Note(blocks) => {
+                out.push_str("<text:note><text:note-body>");
+                for block in blocks {
+                    emit_fodt_block(block, out, context, image_number)?;
+                }
+                out.push_str("</text:note-body></text:note>");
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+fn emit_fodt_block(
+    block: &Block,
+    out: &mut String,
+    context: &mut ConversionContext,
+    image_number: &mut usize,
+) -> Result<(), FormatError> {
+    match block {
+        Block::Para(inlines) | Block::Plain(inlines) => {
+            out.push_str("<text:p>");
+            fodt_inlines(inlines, out, context, image_number)?;
+            out.push_str("</text:p>");
+        }
+        Block::Header(level, _, inlines) => {
+            out.push_str(&format!(
+                "<text:h text:outline-level=\"{}\">",
+                level.clamp(&1, &6)
+            ));
+            fodt_inlines(inlines, out, context, image_number)?;
+            out.push_str("</text:h>");
+        }
+        Block::BulletList(items) => {
+            out.push_str("<text:list>");
+            for item in items {
+                out.push_str("<text:list-item>");
+                for block in item {
+                    emit_fodt_block(block, out, context, image_number)?;
+                }
+                out.push_str("</text:list-item>");
+            }
+            out.push_str("</text:list>");
+        }
+        Block::Table(table) => {
+            out.push_str("<table:table>");
+            for row in table
+                .head
+                .rows
+                .iter()
+                .chain(table.bodies.iter().flat_map(|body| body.body_rows.iter()))
+            {
+                out.push_str("<table:table-row>");
+                for cell in &row.cells {
+                    out.push_str(&format!("<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">", cell.column_span, cell.row_span));
+                    for block in &cell.blocks {
+                        emit_fodt_block(block, out, context, image_number)?;
+                    }
+                    out.push_str("</table:table-cell>");
+                }
+                out.push_str("</table:table-row>");
+            }
+            out.push_str("</table:table>");
+        }
+        _ => {}
+    }
+    Ok(())
+}
+fn fodt_xml(document: &Document, context: &mut ConversionContext) -> Result<Vec<u8>, FormatError> {
+    let mut content = String::new();
+    let mut image_number = 0usize;
+    for block in &document.blocks {
+        emit_fodt_block(block, &mut content, context, &mut image_number)?;
+    }
+    Ok(format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document office:mimetype=\"application/vnd.oasis.opendocument.text\" office:version=\"1.3\" xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:draw=\"{DRAW}\" xmlns:drawooo=\"http://openoffice.org/2010/draw\" xmlns:fo=\"{FO}\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" xmlns:office=\"{OFFICE}\" xmlns:officeooo=\"http://openoffice.org/2009/office\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:rpt=\"http://openoffice.org/2005/report\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:style=\"{STYLE}\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"{TABLE}\" xmlns:tableooo=\"http://openoffice.org/2009/table\" xmlns:text=\"{TEXT}\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:xlink=\"{XLINK}\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",
         content
     )
-    .into_bytes()
+    .into_bytes())
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OpenDocumentWriter;
@@ -1123,7 +1234,7 @@ impl Writer for FodtWriter {
         &self,
         d: &Document,
         _: &FormatOptions,
-        _: &mut ConversionContext,
+        context: &mut ConversionContext,
         s: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         if contains_ordered_list(&d.blocks) {
@@ -1131,7 +1242,8 @@ impl Writer for FodtWriter {
                 "fodt writer does not support ordered-list numbering metadata",
             ));
         }
-        s.write_main(&fodt_xml(d))
+        let xml = fodt_xml(d, context)?;
+        s.write_main(&xml)
             .map_err(|e| fail(format!("write fodt: {e}")))
     }
 }
