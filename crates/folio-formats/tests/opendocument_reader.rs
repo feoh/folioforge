@@ -4,6 +4,7 @@ use folio_core::{
 };
 use folio_formats::opendocument::{OdtWriter, OpenDocumentReader, emit_content};
 use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
+use sha2::{Digest, Sha256};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -109,6 +110,84 @@ fn odt_manifest_registers_only_referenced_media_without_filesystem_access() {
         &document.blocks[0],
         Block::Para(inlines) if matches!(&inlines[0], Inline::Image(_, _, target) if target.url == "Pictures/image.bin")
     ));
+}
+
+#[test]
+fn odt_repeated_picture_references_share_one_hashed_asset() {
+    let content = IMAGE_CONTENT.replace(
+        "</text:p>",
+        "<draw:frame><draw:image xlink:href=\"Pictures/image.bin\"/></draw:frame></text:p>",
+    );
+    let package = odt_package(MANIFEST, &content, b"pixels");
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+
+    assert_eq!(document.media.len(), 1);
+    assert_eq!(document.media_references.len(), 2);
+    assert_eq!(
+        document.media_references[0].logical_path,
+        "Pictures/image.bin"
+    );
+    assert_eq!(
+        document.media_references[1].logical_path,
+        "Pictures/image.bin"
+    );
+    assert_eq!(
+        document.media_references[0].digest,
+        document.media_references[1].digest
+    );
+    let asset = document
+        .media
+        .get(&document.media_references[0].digest)
+        .expect("referenced image bytes are stored");
+    assert_eq!(asset.bytes.as_ref(), b"pixels");
+    assert_eq!(
+        asset.digest,
+        folio_core::model::ContentDigest(Sha256::digest(b"pixels").into())
+    );
+}
+
+#[test]
+fn odt_minimal_empty_document_reads_and_truncated_packages_fail() {
+    let empty_content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"><office:body><office:text/></office:body></office:document-content>"#;
+    let package = odt_package(MANIFEST, empty_content, b"");
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert!(document.blocks.is_empty());
+    assert!(document.media.is_empty());
+    assert!(document.media_references.is_empty());
+
+    let truncated = &package[..package.len() - 8];
+    assert!(
+        OpenDocumentReader
+            .read(
+                truncated,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+            )
+            .is_err()
+    );
+
+    let malformed = odt_package(MANIFEST, "<office:document-content>", b"");
+    assert!(
+        OpenDocumentReader
+            .read(
+                &malformed,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+            )
+            .is_err()
+    );
 }
 
 #[test]
