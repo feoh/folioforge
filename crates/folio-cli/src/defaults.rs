@@ -17,6 +17,8 @@ pub struct Defaults {
     pub standalone: Option<bool>,
     pub wrap: Option<String>,
     pub columns: Option<usize>,
+    pub tab_stop: Option<usize>,
+    pub preserve_tabs: Option<bool>,
     pub pdf_engine: Option<String>,
     pub template: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
@@ -97,6 +99,8 @@ fn apply_mapping(
         "standalone",
         "wrap",
         "columns",
+        "tab-stop",
+        "preserve-tabs",
         "pdf-engine",
         "template",
         "data-dir",
@@ -147,6 +151,22 @@ fn apply_mapping(
                 .and_then(|n| usize::try_from(n).ok())
                 .filter(|n| *n > 0)
                 .ok_or_else(|| invalid(source, "columns", "a positive integer"))?,
+        );
+    }
+    if let Some(value) = mapping.get(Value::String("tab-stop".into())) {
+        merged.tab_stop = Some(
+            value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| invalid(source, "tab-stop", "a positive integer"))?,
+        );
+    }
+    if let Some(value) = mapping.get(Value::String("preserve-tabs".into())) {
+        merged.preserve_tabs = Some(
+            value
+                .as_bool()
+                .ok_or_else(|| invalid(source, "preserve-tabs", "a boolean"))?,
         );
     }
     for (key, field) in [
