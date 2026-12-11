@@ -1,11 +1,11 @@
+mod common;
+
+use common::{binary, isolated_command, run_with_stdin, temp_path};
 use serde_json::Value;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+use std::process::{Command, Stdio};
 const PANDOC_JSON: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json");
 const TEMPLATE_JSON: &[u8] =
@@ -42,36 +42,6 @@ const RST_EXPANSION_SOURCE_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../folio-formats/tests/compat/rst/reader/expansion/index.rst"
 );
-
-fn binary() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_folioforge"))
-}
-
-fn isolated_command(home: &std::path::Path) -> Command {
-    let mut command = Command::new(binary());
-    command.env_clear().env("HOME", home).env("PATH", "");
-    command
-}
-
-fn run_with_stdin(args: &[&str], input: &[u8], home: &std::path::Path) -> Output {
-    let mut child = isolated_command(home)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    child.wait_with_output().unwrap()
-}
-
-fn temp_path(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "folioforge-cli-{}-{}-{label}",
-        std::process::id(),
-        TEMP_ID.fetch_add(1, Ordering::Relaxed)
-    ))
-}
 
 #[test]
 fn stdin_and_stdout_default_to_markdown_and_html() {

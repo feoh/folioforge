@@ -23,3 +23,16 @@ First executable slice: Markdown → JSON, JSON → HTML, then Markdown → HTML
 Keep the GPL reference binary in test infrastructure only. Do not copy code, fixtures, templates, fonts, or slide assets without compatible terms and provenance. Normal builds and conversions must not require Pandoc or engines on PATH.
 
 Performance acceptance compares the same optimized host/tool versions/inputs, separately measuring cold process time, throughput, peak RSS, stripped download/install sizes, and engine overhead. Targets are ≥2× geometric-mean throughput and ≤60% reference peak RSS on a frozen native workload. These are targets, not results; no speed claim without reproducible measurements.
+
+## Adding an adapter without colliding with other branches
+
+Adapter work runs on parallel branches, so an adapter keeps to its own files wherever the layout allows:
+
+- **Conformance cases:** `compat/3.14/cases/<format>.reader.json` or `<format>.writer.json` (see `compat/3.14/CONFORMANCE.md`).
+- **Registered names:** one line in `crates/folio-formats/tests/registered-readers.txt` or `registered-writers.txt`. Both are marked `merge=union`, and the tests sort them.
+- **CLI tests:** a new `crates/folio-cli/tests/<format>.rs` that starts with `mod common;`. `conversion.rs` is for behavior that is not specific to one format.
+- **`--help`:** one entry in `OPTION_HELP` per new option.
+
+Three shared files still take an edit per adapter: the `register` call in `crates/folio-formats/src/registry.rs`, the `pub mod` line in `crates/folio-formats/src/lib.rs`, and `Cargo.lock` when a dependency is added. When two branches collide there, keep both sides' lines. For `Cargo.lock`, take either side and run `cargo check --workspace --all-targets --offline`, which adds what the other side needs, then confirm with `--locked`.
+
+A branch merges into the release line only when `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` and `cargo test --workspace --locked --offline` pass on the merge result. A task closes once its commit is on the release line.
