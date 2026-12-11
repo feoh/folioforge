@@ -4,6 +4,7 @@ use folio_core::{
 };
 use folio_formats::opendocument::{OdtWriter, OpenDocumentReader, emit_content};
 use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
+use sha2::{Digest, Sha256};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -195,6 +196,26 @@ fn fodt_data_images_are_registered_through_conversion_context() {
         )
         .unwrap();
     assert_eq!(document.media_references.len(), 1);
+}
+
+#[test]
+fn fodt_embedded_binary_image_registers_exact_media_bytes() {
+    let document = OpenDocumentReader
+        .read(
+            include_bytes!("../../../tests/compat/flatodf/reader/embedded-image.fodt"),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert_eq!(document.media_references.len(), 1);
+    let reference = &document.media_references[0];
+    assert_eq!(reference.logical_path, "Pictures/image1.png");
+    let asset = document.media.get(&reference.digest).unwrap();
+    assert_eq!(asset.media_type.as_deref(), Some("image/png"));
+    assert_eq!(
+        format!("{:x}", Sha256::digest(asset.bytes.as_ref())),
+        "9fa1e2e06c89da2a74e1ade84d8cf583d642351086b0d06f644d879a985b5bd1"
+    );
 }
 
 #[test]

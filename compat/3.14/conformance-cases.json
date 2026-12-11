@@ -39,6 +39,18 @@
       "expected_warnings": []
     },
     {
+      "id": "fodt-reader-embedded-binary-image",
+      "reader": "fodt",
+      "writer": "json",
+      "input": "tests/compat/flatodf/reader/embedded-image.fodt",
+      "json_document": "tests/compat/flatodf/reader/embedded-image.expected.json",
+      "compare_as": "json",
+      "feature_ids": ["fodt-reader", "embedded-binary-image", "registered-media"],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": []
+    },
+    {
       "id": "fodt-reader-minimal-empty-document",
       "reader": "fodt",
       "writer": "json",

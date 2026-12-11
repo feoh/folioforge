@@ -3,6 +3,7 @@
 //! Mapping is intentionally bounded: page layout, fields, drawings other than
 //! images, tracked changes, and complex list restart semantics are not modeled.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Reader, Writer};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use folio_core::{
     model::*,
     resource::{ConversionContext, ResolvedResource},
@@ -679,7 +680,7 @@ impl Reader for OpenDocumentReader {
     ) -> Result<Document, FormatError> {
         let mut package_media = HashMap::new();
         let is_package = src.starts_with(b"PK");
-        let (root, supplementary_styles) = if is_package {
+        let (mut root, supplementary_styles) = if is_package {
             let mut package = crate::package::Package::open(
                 Cursor::new(src),
                 crate::package::PackageLimits::default(),
@@ -726,6 +727,9 @@ impl Reader for OpenDocumentReader {
         } else {
             (parse(src).map_err(fail)?, None)
         };
+        if !is_package {
+            register_flat_binary_images(&mut root, ctx, &mut package_media).map_err(fail)?;
+        }
         let content = content_root(&root)
             .ok_or_else(|| fail("missing office:body/office:text content subtree"))?;
         let (mut styles, mut list_styles) = supplementary_styles
@@ -749,6 +753,58 @@ impl Reader for OpenDocumentReader {
         Ok(d)
     }
 }
+fn register_flat_binary_images(
+    root: &mut Node,
+    ctx: &mut ConversionContext,
+    media: &mut HashMap<String, MediaAsset>,
+) -> Result<(), String> {
+    fn visit(
+        node: &mut Node,
+        ctx: &mut ConversionContext,
+        media: &mut HashMap<String, MediaAsset>,
+        next: &mut usize,
+    ) -> Result<(), String> {
+        if node.ns == DRAW && node.name == "image" {
+            if let Some(binary) = node.child(OFFICE, "binary-data") {
+                let encoded = binary
+                    .parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        NodePart::Text(text) => Some(text.as_str()),
+                        NodePart::Child(_) => None,
+                    })
+                    .collect::<String>();
+                let bytes = STANDARD
+                    .decode(encoded.split_whitespace().collect::<String>())
+                    .map_err(|error| format!("invalid embedded OpenDocument image: {error}"))?;
+                let (extension, media_type) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                    ("png", "image/png")
+                } else {
+                    return Err("unsupported embedded OpenDocument image format".into());
+                };
+                *next += 1;
+                let path = format!("Pictures/image{}.{}", *next, extension);
+                let asset = ctx
+                    .register_internal(path.clone(), Some(media_type.into()), bytes)
+                    .map_err(|error| error.to_string())?;
+                if let Some((_, href)) =
+                    node.attrs.iter_mut().find(|(name, _)| name == "xlink:href")
+                {
+                    *href = path.clone();
+                } else {
+                    node.attrs.push(("xlink:href".into(), path.clone()));
+                }
+                media.insert(path, asset);
+            }
+        }
+        for child in &mut node.children {
+            visit(child, ctx, media, next)?;
+        }
+        Ok(())
+    }
+    visit(root, ctx, media, &mut 0)
+}
+
 fn parse_manifest(xml: &[u8]) -> Result<BTreeMap<String, String>, String> {
     let root = parse(xml)?;
     if root.ns != MANIFEST || root.name != "manifest" {
