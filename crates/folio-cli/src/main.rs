@@ -48,10 +48,47 @@ struct Cli {
     list: Option<Direction>,
 }
 
+/// One entry per option line of `--help`, in display order. A new option adds a line here.
+const OPTION_HELP: &[&str] = &[
+    "  -f, --from FORMAT       Input format (overrides filename suffix)",
+    "  -t, --to FORMAT         Output format (overrides output suffix)",
+    "  -o, --output FILE       Output file; '-' means stdout",
+    "  -s, --standalone        Produce standalone output where supported",
+    "      --toc, --table-of-contents  Include a table of contents",
+    "      --toc-depth N        Heading depth for the table of contents (default: 3)",
+    "      --template FILE     Use a custom standalone template",
+    "      --data-dir DIR      Search this Pandoc data directory",
+    "      --citeproc          Resolve ordinary citations using an explicit CSL style",
+    "      --csl FILE          Local CSL style XML (requires --citeproc)",
+    "      --defaults FILE     Load YAML conversion defaults (repeatable)",
+    "      --resource-path DIR Add an offline resource search path (repeatable)",
+    "      --extract-media DIR Extract referenced media and rewrite paths",
+    "      --embed-resources    Embed referenced media as data URIs",
+    "      --self-contained     Alias for --embed-resources",
+    "      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)",
+    "  -M, --metadata KEY[=V] Set a metadata value (repeatable)",
+    "  -V, --variable KEY[=V] Set a template variable (repeatable)",
+    "  -B, --include-before-body FILE",
+    "  -A, --include-after-body FILE",
+    "      --lang LANG         Set the template language",
+    "      --wrap MODE         Text wrapping: auto, none, or preserve",
+    "      --columns N         Text output width (default: 72)",
+    "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
+    "      --shift-heading-level-by N  Shift heading levels by N after reading",
+    "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
+    "      --no-highlight      Disable code highlighting",
+    "      --listings          Use idiomatic code rendering where supported",
+    "      --list-input-formats",
+    "      --list-output-formats",
+    "  -h, --help              Print help",
+    "  -v, --version           Print version",
+];
+
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --toc, --table-of-contents  Include a table of contents\n      --toc-depth N        Heading depth for the table of contents (default: 3)\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n      --extract-media DIR Extract referenced media and rewrite paths\n      --embed-resources    Embed referenced media as data URIs\n      --self-contained     Alias for --embed-resources\n      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
-        env!("CARGO_PKG_VERSION")
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n{}",
+        env!("CARGO_PKG_VERSION"),
+        OPTION_HELP.join("\n")
     )
 }
 
