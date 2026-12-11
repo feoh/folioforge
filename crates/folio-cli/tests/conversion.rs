@@ -91,6 +91,30 @@ fn stdin_and_stdout_default_to_markdown_and_html() {
 }
 
 #[test]
+fn rst_explicit_header_anchor_preserves_implicit_section_link_target() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let output = run_with_stdin(
+        &["-f", "rst", "-t", "json"],
+        b"`Installing the tool`_\n\n.. _anchor:\n\nInstalling the tool\n-------------------\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][0]["c"][1][0]["c"], "Installing");
+    assert_eq!(
+        document["blocks"][0]["c"][0]["c"][2][0],
+        "#installing-the-tool"
+    );
+    assert_eq!(document["blocks"][1]["c"][1][0], "anchor");
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn cli_grants_the_input_directory_for_bounded_rst_expansion() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
