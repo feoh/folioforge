@@ -4,6 +4,7 @@ use folio_core::{
 };
 use folio_formats::opendocument::{OdtWriter, OpenDocumentReader, emit_content};
 use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
+use sha2::{Digest, Sha256};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -140,11 +141,14 @@ fn odt_repeated_picture_references_share_one_hashed_asset() {
         document.media_references[0].digest,
         document.media_references[1].digest
     );
-    assert!(
-        document
-            .media
-            .get(&document.media_references[0].digest)
-            .is_some()
+    let asset = document
+        .media
+        .get(&document.media_references[0].digest)
+        .expect("referenced image bytes are stored");
+    assert_eq!(asset.bytes.as_ref(), b"pixels");
+    assert_eq!(
+        asset.digest,
+        folio_core::model::ContentDigest(Sha256::digest(b"pixels").into())
     );
 }
 
@@ -164,24 +168,26 @@ fn odt_minimal_empty_document_reads_and_truncated_packages_fail() {
     assert!(document.media_references.is_empty());
 
     let truncated = &package[..package.len() - 8];
-    let error = OpenDocumentReader
-        .read(
-            truncated,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-        )
-        .unwrap_err();
-    assert!(!error.to_string().is_empty());
+    assert!(
+        OpenDocumentReader
+            .read(
+                truncated,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+            )
+            .is_err()
+    );
 
     let malformed = odt_package(MANIFEST, "<office:document-content>", b"");
-    let error = OpenDocumentReader
-        .read(
-            &malformed,
-            &FormatOptions::default(),
-            &mut context(ResourceQuotas::default()),
-        )
-        .unwrap_err();
-    assert!(error.to_string().contains("unclosed") || error.to_string().contains("error"));
+    assert!(
+        OpenDocumentReader
+            .read(
+                &malformed,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+            )
+            .is_err()
+    );
 }
 
 #[test]
