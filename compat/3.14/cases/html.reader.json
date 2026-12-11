@@ -1,0 +1,110 @@
+[
+  {
+    "id": "html-reader-empty",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/empty.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-minimal",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/minimal.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/minimal.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "paragraph", "heading", "auto-identifiers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-pre-code-whitespace",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/pre-code-whitespace.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/pre-code-whitespace.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "preformatted-code", "whitespace"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-figure-caption",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/figure-caption.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/figure-caption.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "figure", "caption", "image"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-table-rowspan",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/table-rowspan.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/table-rowspan.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "table", "rowspan", "colspan"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-note-backreference",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/note-backreference.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/note-backreference.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "footnote", "backreference"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-escaped-attributes",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/escaped-attributes.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/escaped-attributes.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "attributes", "character-references"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-malformed-truncated",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/malformed-truncated.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/malformed-truncated.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "html5-tree-recovery", "truncated-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-ordinary-independent",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/ordinary.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/ordinary.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["html-reader", "ordinary-document", "metadata", "lists", "links"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

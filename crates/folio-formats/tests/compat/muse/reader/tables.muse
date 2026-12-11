@@ -1,0 +1,15 @@
+ Name  || Role     || Since
+ Ada   |  Lead     |  2019
+ Ben   |  Support  |  2021
+ Total ||| two ||| people
+|+ Team *roster* +|
+
+Ragged | rows
+pad | the | short ones |
+
++-------+--------------+
+| Cell  | Spans two    |
+| one   | lines here   |
++-------+--------------+
+|  - a  | *emphasis*   |
++-------+--------------+

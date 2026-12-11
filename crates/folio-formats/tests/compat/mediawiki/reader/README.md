@@ -8,7 +8,7 @@ pandoc -f mediawiki-auto_identifiers -t json headings.mediawiki > headings-no-id
 pandoc -f mediawiki+gfm_auto_identifiers -t json headings.mediawiki > headings-gfm-identifiers.expected.json
 ```
 
-The differential cases in `compat/3.14/conformance-cases.json` (`mediawiki-reader-*`) compare the full AST, including metadata. `tests/mediawiki_reader.rs` checks the same snapshots in-process, together with the extension on/off variants.
+The differential cases in `compat/3.14/cases/` (`mediawiki-reader-*`) compare the full AST, including metadata. `tests/mediawiki_reader.rs` checks the same snapshots in-process, together with the extension on/off variants.
 
 | Fixture | What it isolates | Expected outcome |
 | --- | --- | --- |

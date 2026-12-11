@@ -1,0 +1,38 @@
+[
+  {
+    "id": "context-writer-independent-probe",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/context/writer/probe.json",
+    "json_document": "crates/folio-formats/tests/compat/context/writer/probe.json",
+    "compare_as": "text",
+    "feature_ids": ["context-writer", "section", "url-escaping", "ordered-list", "table", "literal-code", "display-math", "unsupported-raw-html"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "context-writer-empty-document",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/context/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/context/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["context-writer", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "context-writer-minimal-document",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/context/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/context/writer/minimal.json",
+    "compare_as": "text",
+    "feature_ids": ["context-writer", "minimal-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

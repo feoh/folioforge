@@ -1,8 +1,11 @@
-//! Partial RTF writer for the typed document model.
+//! Partial RTF reader and writer for the typed document model.
 //!
 //! The writer emits fragments by default. Standalone output adds a small RTF
 //! document shell; it does not attempt to reproduce every Pandoc template
 //! variable or destination.
+
+mod reader;
+pub use reader::RtfReader;
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{

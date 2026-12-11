@@ -1,0 +1,15 @@
+<table-wrap>
+  <caption>
+    <p>Long caption</p>
+  </caption>
+  <table>
+    <colgroup>
+      <col width="25%" />
+    </colgroup>
+    <tbody>
+      <tr>
+        <td align="right"><p>span</p></td>
+      </tr>
+    </tbody>
+  </table>
+</table-wrap>

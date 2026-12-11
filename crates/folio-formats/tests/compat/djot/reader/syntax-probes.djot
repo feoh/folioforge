@@ -1,0 +1,14 @@
+## Planting notes
+
+Adjacent spans: [mulch]{.material}[compost]{.amendment}.
+
+Literal braces stay visible: \{literal\}, and a closing brace alone is text }.
+
+A soft break joins
+these words; a hard break forces\
+a new line.
+
+- Top-level list item
+  - Nested item follows [the care guide][care].
+
+[care]: https://example.test/care "Plant care"

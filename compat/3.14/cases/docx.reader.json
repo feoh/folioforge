@@ -1,0 +1,14 @@
+[
+  {
+    "id": "docx-reader-independent-ordinary-paragraphs",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/ordinary-probe.docx",
+    "json_document": "tests/compat/docx/reader/ordinary-probe.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "ordinary-paragraphs", "empty-paragraph", "tab", "line-break"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

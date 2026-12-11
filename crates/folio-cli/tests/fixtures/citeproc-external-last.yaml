@@ -1,0 +1,8 @@
+- id: alpha
+  type: book
+  title: Last title
+  author:
+    - family: Last
+  issued:
+    date-parts:
+      - [2003]

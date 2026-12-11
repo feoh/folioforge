@@ -1,0 +1,50 @@
+[
+  {
+    "id": "textile-writer-independent-probe",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/textile/writer/probe.json",
+    "json_document": "crates/folio-formats/tests/compat/textile/writer/probe.json",
+    "compare_as": "text",
+    "feature_ids": ["textile-writer", "attributes", "inline-markup", "links", "images", "nested-list", "numbered-list", "raw-html"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-table-cell-paragraphs",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/textile/writer/table.json",
+    "json_document": "crates/folio-formats/tests/compat/textile/writer/table.json",
+    "compare_as": "text",
+    "feature_ids": ["textile-writer", "table", "escaped-cell-text", "paragraph-boundaries"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-minimal-document",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/textile/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/textile/writer/minimal.json",
+    "compare_as": "text",
+    "feature_ids": ["textile-writer", "minimal-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-empty-document",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/textile/writer/empty.json",
+    "json_document": "crates/folio-formats/tests/compat/textile/writer/empty.json",
+    "compare_as": "text",
+    "feature_ids": ["textile-writer", "empty-document"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

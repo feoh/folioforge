@@ -5,7 +5,7 @@
 //! `LICENSES.md`.
 
 /// Sorted by alias bytes so lookups can binary-search.
-pub(super) static EMOJI: &[(&str, &str)] = &[
+pub(crate) static EMOJI: &[(&str, &str)] = &[
     ("+1", "\u{1f44d}"),
     ("-1", "\u{1f44e}"),
     ("100", "\u{1f4af}"),

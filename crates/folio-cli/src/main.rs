@@ -1,5 +1,10 @@
+mod defaults;
+
+use base64::Engine;
+use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
+use folio_core::resource::ResolvedResource;
 use folio_formats::registry::{
-    BufferedOutput, Direction, FormatOptions, FormatRegistry, OutputKind,
+    ArtifactSink, Direction, FormatOptions, FormatRegistry, OutputKind, SyntaxHighlighting,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -18,8 +23,11 @@ struct Cli {
     to: Option<String>,
     output: Option<PathBuf>,
     standalone: bool,
+    table_of_contents: bool,
+    toc_depth: Option<usize>,
     citeproc: bool,
     csl: Option<PathBuf>,
+    bibliographies: Vec<PathBuf>,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
     pdf_engine: Option<String>,
@@ -31,13 +39,56 @@ struct Cli {
     include_before_body: Vec<PathBuf>,
     include_after_body: Vec<PathBuf>,
     language: Option<String>,
+    syntax_highlighting: Option<SyntaxHighlighting>,
+    defaults: Vec<PathBuf>,
+    resource_paths: Vec<PathBuf>,
+    extract_media: Option<PathBuf>,
+    embed_resources: bool,
+    self_contained: bool,
     list: Option<Direction>,
 }
 
+/// One entry per option line of `--help`, in display order. A new option adds a line here.
+const OPTION_HELP: &[&str] = &[
+    "  -f, --from FORMAT       Input format (overrides filename suffix)",
+    "  -t, --to FORMAT         Output format (overrides output suffix)",
+    "  -o, --output FILE       Output file; '-' means stdout",
+    "  -s, --standalone        Produce standalone output where supported",
+    "      --toc, --table-of-contents  Include a table of contents",
+    "      --toc-depth N        Heading depth for the table of contents (default: 3)",
+    "      --template FILE     Use a custom standalone template",
+    "      --data-dir DIR      Search this Pandoc data directory",
+    "      --citeproc          Resolve ordinary citations using an explicit CSL style",
+    "      --csl FILE          Local CSL style XML (requires --citeproc)",
+    "      --defaults FILE     Load YAML conversion defaults (repeatable)",
+    "      --resource-path DIR Add an offline resource search path (repeatable)",
+    "      --extract-media DIR Extract referenced media and rewrite paths",
+    "      --embed-resources    Embed referenced media as data URIs",
+    "      --self-contained     Alias for --embed-resources",
+    "      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)",
+    "  -M, --metadata KEY[=V] Set a metadata value (repeatable)",
+    "  -V, --variable KEY[=V] Set a template variable (repeatable)",
+    "  -B, --include-before-body FILE",
+    "  -A, --include-after-body FILE",
+    "      --lang LANG         Set the template language",
+    "      --wrap MODE         Text wrapping: auto, none, or preserve",
+    "      --columns N         Text output width (default: 72)",
+    "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
+    "      --shift-heading-level-by N  Shift heading levels by N after reading",
+    "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
+    "      --no-highlight      Disable code highlighting",
+    "      --listings          Use idiomatic code rendering where supported",
+    "      --list-input-formats",
+    "      --list-output-formats",
+    "  -h, --help              Print help",
+    "  -v, --version           Print version",
+];
+
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
-        env!("CARGO_PKG_VERSION")
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n{}",
+        env!("CARGO_PKG_VERSION"),
+        OPTION_HELP.join("\n")
     )
 }
 
@@ -58,8 +109,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         to: None,
         output: None,
         standalone: false,
+        table_of_contents: false,
+        toc_depth: None,
         citeproc: false,
         csl: None,
+        bibliographies: Vec::new(),
         wrap: None,
         columns: None,
         pdf_engine: None,
@@ -71,6 +125,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         include_before_body: Vec::new(),
         include_after_body: Vec::new(),
         language: None,
+        syntax_highlighting: None,
+        defaults: Vec::new(),
+        resource_paths: Vec::new(),
+        extract_media: None,
+        embed_resources: false,
+        self_contained: false,
         list: None,
     };
     let mut index = 0;
@@ -127,6 +187,20 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             }
         } else if !positional_only && (raw == "-s" || raw == "--standalone") {
             cli.standalone = true;
+        } else if !positional_only && (raw == "--toc" || raw == "--table-of-contents") {
+            cli.table_of_contents = true;
+        } else if !positional_only && raw == "--toc-depth" {
+            cli.toc_depth = Some(parse_toc_depth(&arg_value(
+                &args,
+                &mut index,
+                "--toc-depth",
+            )?)?);
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--toc-depth="))
+        {
+            cli.toc_depth = Some(parse_toc_depth(value)?);
         } else if !positional_only && raw == "--citeproc" {
             cli.citeproc = true;
         } else if !positional_only && raw == "--csl" {
@@ -137,6 +211,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--csl may be specified only once".into());
             }
+        } else if !positional_only && raw == "--bibliography" {
+            cli.bibliographies.push(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--bibliography",
+            )?));
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--bibliography="))
+        {
+            cli.bibliographies.push(PathBuf::from(value));
         } else if !positional_only && raw == "--wrap" {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
@@ -158,6 +244,72 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--shift-heading-level-by may be specified only once".into());
             }
+        } else if !positional_only && raw == "--syntax-highlighting" {
+            let mode =
+                parse_syntax_highlighting(&arg_value(&args, &mut index, "--syntax-highlighting")?)?;
+            if cli.syntax_highlighting.replace(mode).is_some() {
+                return Err("--syntax-highlighting may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--no-highlight" {
+            if cli
+                .syntax_highlighting
+                .replace(SyntaxHighlighting::None)
+                .is_some()
+            {
+                return Err(
+                    "--syntax-highlighting/--no-highlight may be specified only once".into(),
+                );
+            }
+        } else if !positional_only && raw == "--listings" {
+            if cli
+                .syntax_highlighting
+                .replace(SyntaxHighlighting::Idiomatic)
+                .is_some()
+            {
+                return Err("--listings/--syntax-highlighting may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--defaults" {
+            cli.defaults
+                .push(PathBuf::from(arg_value(&args, &mut index, "--defaults")?));
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--defaults="))
+        {
+            cli.defaults.push(PathBuf::from(value));
+        } else if !positional_only && raw == "--resource-path" {
+            let value = arg_value(&args, &mut index, "--resource-path")?;
+            cli.resource_paths.extend(parse_resource_paths(&value)?);
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--resource-path="))
+        {
+            cli.resource_paths.extend(parse_resource_paths(value)?);
+        } else if !positional_only && raw == "--extract-media" {
+            if cli
+                .extract_media
+                .replace(PathBuf::from(arg_value(
+                    &args,
+                    &mut index,
+                    "--extract-media",
+                )?))
+                .is_some()
+            {
+                return Err("--extract-media may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--extract-media="))
+        {
+            if cli.extract_media.replace(PathBuf::from(value)).is_some() {
+                return Err("--extract-media may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--embed-resources" {
+            cli.embed_resources = true;
+        } else if !positional_only && raw == "--self-contained" {
+            cli.embed_resources = true;
+            cli.standalone = true;
+            cli.self_contained = true;
         } else if !positional_only && raw == "--template" {
             if cli
                 .template
@@ -247,6 +399,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--shift-heading-level-by may be specified only once".into());
             }
         } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--syntax-highlighting="))
+        {
+            if cli
+                .syntax_highlighting
+                .replace(parse_syntax_highlighting(value)?)
+                .is_some()
+            {
+                return Err("--syntax-highlighting may be specified only once".into());
+            }
+        } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
         {
             if cli.template.replace(PathBuf::from(value)).is_some() {
@@ -285,8 +449,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.to.is_some()
             || cli.output.is_some()
             || cli.standalone
+            || cli.table_of_contents
+            || cli.toc_depth.is_some()
             || cli.citeproc
             || cli.csl.is_some()
+            || !cli.bibliographies.is_empty()
             || cli.wrap.is_some()
             || cli.columns.is_some()
             || cli.pdf_engine.is_some()
@@ -297,14 +464,33 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || !cli.variables.is_empty()
             || !cli.include_before_body.is_empty()
             || !cli.include_after_body.is_empty()
-            || cli.language.is_some())
+            || cli.language.is_some()
+            || cli.syntax_highlighting.is_some()
+            || !cli.resource_paths.is_empty()
+            || cli.extract_media.is_some()
+            || cli.embed_resources
+            || cli.self_contained)
     {
         return Err("--list-* cannot be combined with a conversion".into());
     }
     if cli.citeproc != cli.csl.is_some() {
         return Err("--citeproc and --csl FILE must be used together".into());
     }
+    if !cli.bibliographies.is_empty() && !cli.citeproc {
+        return Err("--bibliography requires --citeproc and --csl FILE".into());
+    }
     Ok(cli)
+}
+
+fn parse_resource_paths(value: &str) -> Result<Vec<PathBuf>, String> {
+    if value.is_empty() {
+        return Err("--resource-path requires at least one path".into());
+    }
+    let paths = env::split_paths(std::ffi::OsStr::new(value)).collect::<Vec<_>>();
+    if paths.is_empty() || paths.iter().any(|path| path.as_os_str().is_empty()) {
+        return Err("--resource-path contains an empty path".into());
+    }
+    Ok(paths)
 }
 
 fn parse_wrap_mode(value: &str) -> Result<folio_formats::writer::WrapMode, String> {
@@ -318,12 +504,34 @@ fn parse_wrap_mode(value: &str) -> Result<folio_formats::writer::WrapMode, Strin
     }
 }
 
+fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, String> {
+    match value.to_ascii_lowercase().as_str() {
+        "default" => Ok(SyntaxHighlighting::Default),
+        "none" => Ok(SyntaxHighlighting::None),
+        "idiomatic" => Ok(SyntaxHighlighting::Idiomatic),
+        style if folio_formats::highlight::is_supported_style(style) => {
+            Ok(SyntaxHighlighting::Style(style.to_owned()))
+        }
+        _ => Err(format!(
+            "unsupported syntax-highlighting mode or built-in style {value:?}"
+        )),
+    }
+}
+
 fn parse_columns(value: &str) -> Result<usize, String> {
     value
         .parse::<usize>()
         .ok()
         .filter(|columns| *columns > 0)
         .ok_or_else(|| "--columns must be a positive integer".to_owned())
+}
+
+fn parse_toc_depth(value: &str) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|depth| *depth > 0)
+        .ok_or_else(|| "--toc-depth must be a positive integer".to_owned())
 }
 
 fn parse_heading_shift(value: &str) -> Result<i64, String> {
@@ -449,59 +657,354 @@ fn read_input(input: Option<&Path>) -> Result<Vec<u8>, String> {
     }
 }
 
-fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let name = path
-        .file_name()
-        .ok_or_else(|| format!("invalid output path {}", path.display()))?;
-    let mut temporary = None;
-    for _ in 0..100 {
-        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let mut temp_name = name.to_os_string();
-        temp_name.push(format!(
-            ".folioforge.{}.{}.tmp",
-            std::process::id(),
-            sequence
-        ));
-        let candidate = parent.join(temp_name);
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => {
-                temporary = Some((candidate, file));
-                break;
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => {
-                return Err(format!(
-                    "cannot create output beside {}: {error}",
-                    path.display()
-                ));
-            }
+fn bibliography_format(path: &Path) -> Result<&'static str, String> {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("bib" | "bibtex") => Ok("bibtex"),
+        Some("biblatex") => Ok("biblatex"),
+        Some("json" | "yaml" | "yml") => Ok("csljson"),
+        Some("ris") => Ok("ris"),
+        _ => Err(format!(
+            "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
+            path.display()
+        )),
+    }
+}
+
+fn load_bibliographies(
+    paths: &[PathBuf],
+    registry: &FormatRegistry,
+    document: &mut folio_core::model::Document,
+    context: &mut ConversionContext,
+) -> Result<(), String> {
+    use folio_formats::MetaValue;
+
+    let base = context.input_base().to_path_buf();
+    let mut external_references = Vec::new();
+    // Pandoc gives a duplicate key from a later bibliography file precedence.
+    // citeproc retains the first item for each id, so visit files in reverse.
+    for path in paths.iter().rev() {
+        let format = bibliography_format(path)?;
+        let (resolved, bytes) = context
+            .read_source_file(&base, path)
+            .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
+        let normalized_bytes = if matches!(
+            path.extension().and_then(|extension| extension.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            let value: serde_json::Value = serde_yaml::from_slice(&bytes).map_err(|error| {
+                format!("bibliography {}: invalid YAML: {error}", resolved.display())
+            })?;
+            serde_json::to_vec(&value).map_err(|error| {
+                format!(
+                    "bibliography {}: invalid CSL YAML: {error}",
+                    resolved.display()
+                )
+            })?
+        } else {
+            bytes
+        };
+        let reader = registry.reader(format).map_err(|error| error.to_string())?;
+        let parsed = reader
+            .read(&normalized_bytes, &FormatOptions::default(), context)
+            .map_err(|error| format!("bibliography {}: {error}", resolved.display()))?;
+        if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
+            external_references.extend(references.iter().cloned());
         }
     }
-    let (temporary_path, mut file) =
-        temporary.ok_or_else(|| "could not allocate a temporary output file".to_owned())?;
-    let result = file.write_all(bytes).and_then(|()| file.flush());
-    drop(file);
-    if let Err(error) = result {
-        let _ = fs::remove_file(&temporary_path);
-        return Err(format!("failed writing output: {error}"));
-    }
-    if let Err(error) = fs::rename(&temporary_path, path) {
-        let _ = fs::remove_file(&temporary_path);
-        return Err(format!("cannot install output {}: {error}", path.display()));
+    if !external_references.is_empty() {
+        let mut references = match document.metadata.get("references") {
+            Some(MetaValue::List(references)) => references.clone(),
+            _ => Vec::new(),
+        };
+        references.extend(external_references);
+        document
+            .metadata
+            .insert("references".into(), MetaValue::List(references));
     }
     Ok(())
 }
 
+struct StagedOutputSink {
+    destination: PathBuf,
+    staging_dir: PathBuf,
+    main_path: PathBuf,
+    main_file: Option<File>,
+    named: std::collections::BTreeSet<String>,
+    archive: bool,
+    committed: bool,
+}
+
+impl StagedOutputSink {
+    fn new(path: &Path, format: &str) -> Result<Self, String> {
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let name = path
+            .file_name()
+            .ok_or_else(|| format!("invalid output path {}", path.display()))?;
+        for _ in 0..100 {
+            let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let mut temp_name = name.to_os_string();
+            temp_name.push(format!(
+                ".folioforge.{}.{}.tmpdir",
+                std::process::id(),
+                sequence
+            ));
+            let staging_dir = parent.join(temp_name);
+            match fs::create_dir(&staging_dir) {
+                Ok(()) => {
+                    let main_path = staging_dir.join(format!("index.{format}"));
+                    let main_file = OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&main_path)
+                        .map_err(|error| {
+                            let _ = fs::remove_dir_all(&staging_dir);
+                            format!("cannot create staged output: {error}")
+                        })?;
+                    return Ok(Self {
+                        destination: path.to_owned(),
+                        staging_dir,
+                        main_path,
+                        main_file: Some(main_file),
+                        named: std::collections::BTreeSet::new(),
+                        archive: path
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip")),
+                        committed: false,
+                    });
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => {
+                    return Err(format!(
+                        "cannot stage output beside {}: {error}",
+                        path.display()
+                    ));
+                }
+            }
+        }
+        Err("could not allocate a temporary output directory".to_owned())
+    }
+
+    fn commit(mut self) -> Result<(), String> {
+        self.main_file
+            .as_mut()
+            .expect("uncommitted output owns a file")
+            .flush()
+            .map_err(|error| format!("failed writing output: {error}"))?;
+        drop(self.main_file.take());
+        if self.named.is_empty() {
+            fs::rename(&self.main_path, &self.destination).map_err(|error| {
+                format!(
+                    "cannot install output {}: {error}",
+                    self.destination.display()
+                )
+            })?;
+            self.committed = true;
+            let _ = fs::remove_dir(&self.staging_dir);
+        } else if self.archive {
+            let archive_path = self.staging_dir.join("bundle.zip");
+            let archive = File::create(&archive_path)
+                .map_err(|error| format!("cannot create staged bundle archive: {error}"))?;
+            let mut zip = zip::ZipWriter::new(archive);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            let mut entries = vec![(
+                format!(
+                    "index.{}",
+                    self.main_path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .unwrap_or("bin")
+                ),
+                self.main_path.clone(),
+            )];
+            entries.extend(
+                self.named
+                    .iter()
+                    .map(|name| (name.clone(), self.staging_dir.join(name))),
+            );
+            for (name, path) in entries {
+                zip.start_file(name, options)
+                    .map_err(|error| format!("cannot package bundle entry: {error}"))?;
+                let mut file = File::open(path)
+                    .map_err(|error| format!("cannot read staged bundle entry: {error}"))?;
+                io::copy(&mut file, &mut zip)
+                    .map_err(|error| format!("cannot package bundle entry: {error}"))?;
+            }
+            zip.finish()
+                .map_err(|error| format!("cannot finish bundle archive: {error}"))?;
+            if fs::symlink_metadata(&self.destination).is_ok() {
+                return Err(format!(
+                    "bundle destination already exists: {}",
+                    self.destination.display()
+                ));
+            }
+            fs::hard_link(&archive_path, &self.destination).map_err(|error| {
+                format!(
+                    "cannot install bundle archive {}: {error}",
+                    self.destination.display()
+                )
+            })?;
+            let _ = fs::remove_dir_all(&self.staging_dir);
+        } else {
+            if fs::symlink_metadata(&self.destination).is_ok() {
+                return Err(format!(
+                    "bundle destination already exists: {}",
+                    self.destination.display()
+                ));
+            }
+            fs::rename(&self.staging_dir, &self.destination).map_err(|error| {
+                format!(
+                    "cannot install bundle {}: {error}",
+                    self.destination.display()
+                )
+            })?;
+        }
+        self.committed = true;
+        Ok(())
+    }
+}
+
+impl ArtifactSink for StagedOutputSink {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.main_file
+            .as_mut()
+            .expect("uncommitted output owns a file")
+            .write_all(bytes)
+    }
+
+    fn write_named(&mut self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let relative = Path::new(name);
+        if name.is_empty()
+            || name.contains('\\')
+            || (name.as_bytes().get(1) == Some(&b':')
+                && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic))
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("unsafe named artifact path {name:?}"),
+            ));
+        }
+        if !self.named.insert(name.to_owned()) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("duplicate named artifact {name:?}"),
+            ));
+        }
+        let destination = self.staging_dir.join(relative);
+        let mut cursor = self.staging_dir.clone();
+        for component in relative.parent().unwrap_or(Path::new("")).components() {
+            cursor.push(component);
+            match fs::symlink_metadata(&cursor) {
+                Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!("named artifact path traverses a non-directory: {name:?}"),
+                    ));
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    fs::create_dir(&cursor)?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(destination)?;
+        file.write_all(bytes)
+    }
+}
+
+impl Drop for StagedOutputSink {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = fs::remove_dir_all(&self.staging_dir);
+        }
+    }
+}
+
+struct StdoutSink<W>(W);
+
+impl<W: Write> ArtifactSink for StdoutSink<W> {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.0.write_all(bytes)
+    }
+
+    fn write_named(&mut self, name: &str, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("named artifact {name:?} cannot be written to stdout"),
+        ))
+    }
+}
+
+fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
+    let defaults = defaults::Defaults::load(&cli.defaults)?;
+    let cli_resource_paths = std::mem::take(&mut cli.resource_paths);
+    if cli.from.is_none() {
+        cli.from = defaults.from;
+    }
+    if cli.to.is_none() {
+        cli.to = defaults.to;
+    }
+    if cli.output.is_none() {
+        cli.output = defaults.output;
+    }
+    if cli.input.is_none() {
+        cli.input = defaults.input;
+    }
+    if !cli.standalone {
+        cli.standalone = defaults.standalone.unwrap_or(false);
+    }
+    if cli.wrap.is_none() {
+        cli.wrap = defaults
+            .wrap
+            .map(|value| parse_wrap_mode(&value))
+            .transpose()?;
+    }
+    if cli.columns.is_none() {
+        cli.columns = defaults.columns;
+    }
+    if cli.pdf_engine.is_none() {
+        cli.pdf_engine = defaults.pdf_engine;
+    }
+    if cli.template.is_none() {
+        cli.template = defaults.template;
+    }
+    if cli.data_dir.is_none() {
+        cli.data_dir = defaults.data_dir;
+    }
+    if cli.language.is_none() {
+        cli.language = defaults.language;
+    }
+    let mut metadata = defaults.metadata;
+    for (key, value) in std::mem::take(&mut cli.metadata) {
+        metadata.insert(key, value);
+    }
+    cli.metadata = metadata.into_iter().collect();
+    let mut variables = defaults.variables;
+    for (key, value) in std::mem::take(&mut cli.variables) {
+        variables.insert(key, value);
+    }
+    cli.variables = variables.into_iter().collect();
+    cli.resource_paths = defaults.resource_paths;
+    cli.resource_paths.extend(cli_resource_paths);
+    cli.include_before_body.splice(0..0, defaults.before_body);
+    cli.include_after_body.splice(0..0, defaults.after_body);
+    Ok(())
+}
+
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
-    let cli = parse_args(args)?;
+    let mut cli = parse_args(args)?;
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {
@@ -509,6 +1012,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         }
         return Ok(());
     }
+    apply_defaults(&mut cli)?;
     let from_spec = cli
         .from
         .as_deref()
@@ -551,6 +1055,21 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     from.1.standalone = cli.standalone;
     to.1.standalone = cli.standalone;
+    if cli.syntax_highlighting.is_some()
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
+    {
+        return Err(format!(
+            "syntax-highlighting options are currently supported only for HTML and LaTeX writers, not {}",
+            to.0
+        ));
+    }
+    if let Some(highlighting) = cli.syntax_highlighting {
+        to.1.syntax_highlighting = highlighting;
+    }
+    to.1.table_of_contents = cli.table_of_contents;
+    if let Some(depth) = cli.toc_depth {
+        to.1.toc_depth = depth;
+    }
     if let Some(engine) = cli.pdf_engine {
         let engine_name = std::path::Path::new(&engine)
             .file_name()
@@ -611,6 +1130,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && cli.include_after_body.is_empty()
         && cli.language.is_none();
     let xwiki_standalone = to.0 == "xwiki" && cli.standalone && no_custom_template_inputs;
+    let docbook_standalone = matches!(to.0.as_str(), "docbook" | "docbook4" | "docbook5")
+        && cli.standalone
+        && no_custom_template_inputs;
     let html_standalone = matches!(to.0.as_str(), "html" | "html4" | "html5")
         && cli.standalone
         && no_custom_template_inputs;
@@ -625,7 +1147,13 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let json_standalone = to.0 == "json" && cli.standalone && no_custom_template_inputs;
     let native_standalone = to.0 == "native" && cli.standalone && no_custom_template_inputs;
     let xml_standalone = to.0 == "xml" && cli.standalone && no_custom_template_inputs;
+    let icml_standalone = to.0 == "icml" && cli.standalone && no_custom_template_inputs;
     let latex_standalone = to.0 == "latex" && cli.standalone && no_custom_template_inputs;
+    let jats_standalone = matches!(
+        to.0.as_str(),
+        "jats" | "jats_archiving" | "jats_articleauthoring" | "jats_publishing"
+    ) && cli.standalone
+        && no_custom_template_inputs;
     let markdown_standalone = matches!(to.0.as_str(), "markdown" | "markdown_mmd")
         && cli.standalone
         && cli.template.is_none()
@@ -648,6 +1176,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
                 | "asciidoctor"
         )
         && !xwiki_standalone
+        && !docbook_standalone
         && !html_standalone
         && !ms_standalone
         && !csljson_standalone
@@ -658,7 +1187,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !json_standalone
         && !native_standalone
         && !xml_standalone
+        && !icml_standalone
         && !latex_standalone
+        && !jats_standalone
         && !markdown_standalone
     {
         return Err(format!(
@@ -684,14 +1215,21 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut writer_adapter_options = FormatOptions::from(writer_options);
     writer_adapter_options.template = pass_options.template;
 
+    if cli.embed_resources && cli.extract_media.is_some() {
+        return Err(
+            "--extract-media cannot be combined with --embed-resources/--self-contained".into(),
+        );
+    }
     let input_bytes = read_input(cli.input.as_deref())?;
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
         input_base: input_base.clone(),
         // The source's directory is the default capability root for local
         // resources and bounded source expansion.
-        allowed_roots: vec![input_base],
-        search_paths: Vec::new(),
+        allowed_roots: std::iter::once(input_base.clone())
+            .chain(cli.resource_paths.iter().cloned())
+            .collect(),
+        search_paths: cli.resource_paths.clone(),
         quotas: Default::default(),
         source: cli
             .input
@@ -699,12 +1237,18 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             .map(|path| path.to_string_lossy().into_owned()),
     })
     .map_err(|error| error.to_string())?;
+    if cli.self_contained {
+        eprintln!(
+            "folioforge: warning: Deprecated: --self-contained. Use --embed-resources --standalone instead."
+        );
+    }
     let mut document = registry
         .reader(&from.0)
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
     if let Some(style_path) = cli.csl.as_deref() {
+        load_bibliographies(&cli.bibliographies, &registry, &mut document, &mut context)?;
         let style = fs::read_to_string(style_path).map_err(|error| {
             format!("failed reading CSL style {}: {error}", style_path.display())
         })?;
@@ -714,12 +1258,49 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             eprintln!("folioforge: warning: {warning}");
         }
     }
-    document = folio_formats::passes::resolve_internal_links(&document);
+    // The RST reader resolves implicit section targets itself. Its generated
+    // section target can intentionally differ from an explicit Header ID, so
+    // the generic alias pass must not rewrite those links to the explicit ID.
+    if from.0 != "rst" {
+        document = folio_formats::passes::resolve_internal_links(&document);
+    }
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
             &document,
             pass_options.shift_heading_level_by,
         );
+    }
+    let mut extracted_media = Vec::new();
+    if cli.embed_resources {
+        rewrite_media(
+            &mut document,
+            &mut context,
+            MediaMode::Embed,
+            &mut extracted_media,
+        )?;
+    } else if let Some(directory) = cli.extract_media.as_deref() {
+        rewrite_media(
+            &mut document,
+            &mut context,
+            MediaMode::Extract(directory),
+            &mut extracted_media,
+        )?;
+        for (name, _, asset) in &extracted_media {
+            let logical_path = directory.join(name).to_string_lossy().replace('\\', "/");
+            let digest = asset.digest;
+            let mut stored_asset = asset.clone();
+            stored_asset.logical_paths.push(logical_path.clone());
+            document
+                .media
+                .insert(stored_asset)
+                .map_err(|e| e.to_string())?;
+            document
+                .media_references
+                .push(folio_core::model::MediaReference {
+                    logical_path,
+                    digest,
+                });
+        }
     }
     let diagnostics = context.validate_document(&document);
     if !diagnostics.is_empty() {
@@ -729,24 +1310,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             .collect::<Vec<_>>()
             .join("\n"));
     }
-    let mut output = BufferedOutput::default();
-    registry
-        .writer(&to.0)
-        .map_err(|error| error.to_string())?
-        .write(
-            &document,
-            &writer_adapter_options,
-            &mut context,
-            &mut output,
-        )
-        .map_err(|error| error.to_string())?;
-    for warning in context.take_warnings() {
-        eprintln!("folioforge: warning: {warning}");
-    }
-    if !output.named.is_empty() {
-        return Err("this CLI build does not yet install named artifact bundles".into());
-    }
-
+    let writer = registry.writer(&to.0).map_err(|error| error.to_string())?;
     if cli
         .output
         .as_deref()
@@ -759,14 +1323,306 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             io::stdout().is_terminal(),
         )
         .map_err(|error| format!("{error}: {}", to.0))?;
-        io::stdout()
-            .lock()
-            .write_all(&output.main)
-            .map_err(|error| format!("failed writing stdout: {error}"))?;
+        let mut sink = StdoutSink(io::stdout().lock());
+        with_extracted_media(cli.extract_media.as_deref(), &extracted_media, || {
+            writer
+                .write(&document, &writer_adapter_options, &mut context, &mut sink)
+                .map_err(|error| format!("failed writing stdout: {error}"))
+        })?;
     } else if let Some(path) = cli.output.as_deref() {
-        write_file_atomically(path, &output.main)?;
+        let mut sink = StagedOutputSink::new(path, &to.0)?;
+        writer
+            .write(&document, &writer_adapter_options, &mut context, &mut sink)
+            .map_err(|error| error.to_string())?;
+        with_extracted_media(cli.extract_media.as_deref(), &extracted_media, || {
+            sink.commit()
+        })?;
+    }
+    for warning in context.take_warnings() {
+        eprintln!("folioforge: warning: {warning}");
     }
     Ok(())
+}
+
+enum MediaMode<'a> {
+    Embed,
+    Extract(&'a Path),
+}
+
+fn rewrite_media(
+    document: &mut folio_core::model::Document,
+    context: &mut ConversionContext,
+    mode: MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    let mut blocks = std::mem::take(&mut document.blocks);
+    rewrite_blocks(&mut blocks, context, &mode, extracted)?;
+    document.blocks = blocks;
+    for value in document.metadata.values_mut() {
+        rewrite_metadata(value, context, &mode, extracted)?;
+    }
+    Ok(())
+}
+
+fn rewrite_metadata(
+    value: &mut MetaValue,
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    match value {
+        MetaValue::Map(values) => {
+            for value in values.values_mut() {
+                rewrite_metadata(value, context, mode, extracted)?;
+            }
+        }
+        MetaValue::List(values) => {
+            for value in values {
+                rewrite_metadata(value, context, mode, extracted)?;
+            }
+        }
+        MetaValue::Inlines(inlines) => rewrite_inlines(inlines, context, mode, extracted)?,
+        MetaValue::Blocks(blocks) => rewrite_blocks(blocks, context, mode, extracted)?,
+        MetaValue::Bool(_) | MetaValue::String(_) => {}
+    }
+    Ok(())
+}
+
+fn rewrite_blocks(
+    blocks: &mut [Block],
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                rewrite_inlines(inlines, context, mode, extracted)?
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    rewrite_inlines(line, context, mode, extracted)?;
+                }
+            }
+            Block::BlockQuote(inner) | Block::Div(_, inner) => {
+                rewrite_blocks(inner, context, mode, extracted)?
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    rewrite_blocks(item, context, mode, extracted)?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, defs) in items {
+                    rewrite_inlines(term, context, mode, extracted)?;
+                    for def in defs {
+                        rewrite_blocks(def, context, mode, extracted)?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                rewrite_caption(&mut table.caption, context, mode, extracted)?;
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        rewrite_blocks(&mut cell.blocks, context, mode, extracted)?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, inner) => {
+                rewrite_caption(caption, context, mode, extracted)?;
+                rewrite_blocks(inner, context, mode, extracted)?;
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+    Ok(())
+}
+
+fn rewrite_caption(
+    caption: &mut folio_core::model::Caption,
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    if let Some(short) = &mut caption.short {
+        rewrite_inlines(short, context, mode, extracted)?;
+    }
+    rewrite_blocks(&mut caption.long, context, mode, extracted)
+}
+
+fn rewrite_inlines(
+    inlines: &mut [Inline],
+    context: &mut ConversionContext,
+    mode: &MediaMode<'_>,
+    extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
+) -> Result<(), String> {
+    for inline in inlines {
+        match inline {
+            Inline::Image(_, children, target) => {
+                rewrite_inlines(children, context, mode, extracted)?;
+                let asset = match context.resolve(&target.url) {
+                    Ok(ResolvedResource::Embedded { asset, .. }) => asset,
+                    Ok(ResolvedResource::Remote(_)) => continue,
+                    Err(error) if error.code == DiagnosticCode::ResourceNotFound => {
+                        let message = match mode {
+                            MediaMode::Embed => format!("Could not fetch resource {}", target.url),
+                            MediaMode::Extract(_) => format!(
+                                "Could not fetch resource {}: replacing image with description",
+                                target.url
+                            ),
+                        };
+                        context.warn(DiagnosticCode::ResourceNotFound, message, error.cause);
+                        if matches!(mode, MediaMode::Extract(_)) {
+                            *inline = Inline::Span(
+                                Attr {
+                                    identifier: String::new(),
+                                    classes: vec!["image".into(), "placeholder".into()],
+                                    key_values: vec![
+                                        ("data-original-image-src".into(), target.url.clone()),
+                                        ("data-original-image-title".into(), target.title.clone()),
+                                    ],
+                                },
+                                children.clone(),
+                            );
+                        }
+                        continue;
+                    }
+                    Err(error) => return Err(error.to_string()),
+                };
+                let name = asset
+                    .logical_paths
+                    .first()
+                    .cloned()
+                    .ok_or("resolved media has no logical path")?;
+                match mode {
+                    MediaMode::Embed => {
+                        let mime = asset
+                            .media_type
+                            .as_deref()
+                            .unwrap_or("application/octet-stream");
+                        target.url = format!(
+                            "data:{mime};base64,{}",
+                            base64::engine::general_purpose::STANDARD.encode(&asset.bytes)
+                        );
+                    }
+                    MediaMode::Extract(directory) => {
+                        if let Some((_, _, existing)) =
+                            extracted.iter().find(|(path, _, _)| path == &name)
+                        {
+                            if existing.digest != asset.digest {
+                                return Err(format!(
+                                    "media extraction name collision for {name:?}: distinct assets resolve to the same path"
+                                ));
+                            }
+                        } else {
+                            extracted.push((name.clone(), asset.bytes.to_vec(), asset.clone()));
+                        }
+                        target.url = directory.join(&name).to_string_lossy().replace('\\', "/");
+                    }
+                }
+            }
+            Inline::Emph(v)
+            | Inline::Underline(v)
+            | Inline::Strong(v)
+            | Inline::Strikeout(v)
+            | Inline::Superscript(v)
+            | Inline::Subscript(v)
+            | Inline::SmallCaps(v)
+            | Inline::Quoted(_, v)
+            | Inline::Link(_, v, _) => rewrite_inlines(v, context, mode, extracted)?,
+            Inline::Cite(citations, children) => {
+                rewrite_inlines(children, context, mode, extracted)?;
+                for c in citations {
+                    rewrite_inlines(&mut c.prefix, context, mode, extracted)?;
+                    rewrite_inlines(&mut c.suffix, context, mode, extracted)?;
+                }
+            }
+            Inline::Note(blocks) => rewrite_blocks(blocks, context, mode, extracted)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Installs extracted media, runs `write`, and removes the newly installed
+/// directory again when `write` fails, so a failed conversion leaves nothing behind.
+fn with_extracted_media(
+    directory: Option<&Path>,
+    assets: &[(String, Vec<u8>, folio_core::model::MediaAsset)],
+    write: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let installed_directory = match directory {
+        Some(directory) if !assets.is_empty() => {
+            install_media_directory(directory, assets)?;
+            Some(directory)
+        }
+        _ => None,
+    };
+    let result = write();
+    if result.is_err()
+        && let Some(directory) = installed_directory
+    {
+        let _ = fs::remove_dir_all(directory);
+    }
+    result
+}
+
+fn install_media_directory(
+    directory: &Path,
+    assets: &[(String, Vec<u8>, folio_core::model::MediaAsset)],
+) -> Result<(), String> {
+    match fs::symlink_metadata(directory) {
+        Ok(_) => {
+            return Err(format!(
+                "media extraction directory already exists: {}",
+                directory.display()
+            ));
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect media extraction directory {}: {error}",
+                directory.display()
+            ));
+        }
+    }
+    let parent = directory
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("cannot create media extraction parent: {e}"))?;
+    let staging = parent.join(format!(
+        ".folioforge-media-{}-{}",
+        std::process::id(),
+        TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir(&staging).map_err(|e| format!("cannot stage extracted media: {e}"))?;
+    let result = (|| {
+        for (name, bytes, _) in assets {
+            let path = staging.join(name);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("cannot create media directory: {e}"))?;
+            }
+            fs::write(path, bytes).map_err(|e| format!("cannot stage media {name}: {e}"))?;
+        }
+        fs::rename(&staging, directory).map_err(|e| format!("cannot install extracted media: {e}"))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
 }
 
 fn main() {
@@ -778,8 +1634,170 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutputKind, parse_args, parse_metadata, validate_stdout_kind};
+    use super::{
+        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE, parse_args,
+        parse_metadata, parse_resource_paths, validate_stdout_kind, with_extracted_media,
+    };
+    use folio_core::model::{ContentDigest, MediaAsset};
+    use folio_formats::registry::ArtifactSink;
     use std::ffi::OsString;
+    use std::fs;
+    use std::io::{self, Read, Write};
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed output"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn failed_stdout_write_removes_newly_installed_media() {
+        let directory = std::env::temp_dir().join(format!(
+            "folioforge-cli-stdout-media-{}-{}",
+            std::process::id(),
+            TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let asset = MediaAsset {
+            logical_paths: vec!["image.png".into()],
+            digest: ContentDigest([0; 32]),
+            media_type: Some("image/png".into()),
+            bytes: Arc::from(&b"image bytes"[..]),
+        };
+        let assets = [("image.png".into(), b"image bytes".to_vec(), asset)];
+        let result = with_extracted_media(Some(&directory), &assets, || {
+            FailingWriter
+                .write_all(b"html")
+                .map_err(|error| format!("failed writing stdout: {error}"))
+        });
+
+        assert!(result.unwrap_err().contains("failed writing stdout"));
+        assert!(!directory.exists());
+    }
+
+    static OUTPUT_TEST_ID: AtomicU64 = AtomicU64::new(0);
+
+    fn output_test_path() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "folioforge-atomic-output-{}-{}",
+            std::process::id(),
+            OUTPUT_TEST_ID.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+
+    #[test]
+    fn atomic_file_sink_streams_chunks_and_installs_on_commit() {
+        let destination = output_test_path();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        let first = vec![b'a'; 1024 * 1024];
+        let second = vec![b'b'; 1024 * 1024];
+        sink.write_main(&first).unwrap();
+        sink.write_main(&second).unwrap();
+        assert!(!destination.exists());
+        sink.commit().unwrap();
+        let installed = fs::read(&destination).unwrap();
+        assert_eq!(installed.len(), 2 * 1024 * 1024);
+        assert!(installed[..1024 * 1024].iter().all(|byte| *byte == b'a'));
+        assert!(installed[1024 * 1024..].iter().all(|byte| *byte == b'b'));
+        fs::remove_file(destination).unwrap();
+    }
+
+    #[test]
+    fn dropping_staged_output_sink_removes_uncommitted_output() {
+        let destination = output_test_path();
+        let staging_dir = {
+            let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+            sink.write_main(b"partial").unwrap();
+            sink.staging_dir.clone()
+        };
+        assert!(!destination.exists());
+        assert!(!staging_dir.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn named_artifacts_cannot_escape_staging_through_a_symlink() {
+        let destination = output_test_path();
+        let outside = destination.with_extension("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        std::os::unix::fs::symlink(&outside, sink.staging_dir.join("media")).unwrap();
+        assert!(
+            sink.write_named("media/escape.txt", b"must not escape")
+                .is_err()
+        );
+        assert!(!outside.join("escape.txt").exists());
+        drop(sink);
+        fs::remove_dir_all(outside).unwrap();
+    }
+
+    #[test]
+    fn named_artifacts_install_as_one_directory_bundle() {
+        let destination = output_test_path();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"<p>main</p>").unwrap();
+        sink.write_named("media/image.png", b"image bytes").unwrap();
+        assert!(sink.write_named("../escape", b"bad").is_err());
+        assert!(sink.write_named("C:/outside.txt", b"bad").is_err());
+        assert!(sink.write_named("media/image.png", b"duplicate").is_err());
+        assert!(!destination.exists());
+        sink.commit().unwrap();
+        assert_eq!(
+            fs::read(destination.join("index.html")).unwrap(),
+            b"<p>main</p>"
+        );
+        assert_eq!(
+            fs::read(destination.join("media/image.png")).unwrap(),
+            b"image bytes"
+        );
+        fs::remove_dir_all(destination).unwrap();
+    }
+
+    #[test]
+    fn named_artifacts_install_as_zip_archive_with_bundle_entries() {
+        let destination = output_test_path().with_extension("ZIP");
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"<p>main</p>").unwrap();
+        sink.write_named("media/image.png", b"image bytes").unwrap();
+        sink.commit().unwrap();
+        let file = File::open(&destination).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut main = String::new();
+        archive
+            .by_name("index.html")
+            .unwrap()
+            .read_to_string(&mut main)
+            .unwrap();
+        assert_eq!(main, "<p>main</p>");
+        let mut image = Vec::new();
+        archive
+            .by_name("media/image.png")
+            .unwrap()
+            .read_to_end(&mut image)
+            .unwrap();
+        assert_eq!(image, b"image bytes");
+        fs::remove_file(destination).unwrap();
+    }
+
+    #[test]
+    fn failed_archive_install_preserves_existing_destination() {
+        let destination = output_test_path().with_extension("zip");
+        fs::write(&destination, b"existing").unwrap();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"main").unwrap();
+        sink.write_named("media/image.png", b"image").unwrap();
+        assert!(sink.commit().is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"existing");
+        fs::remove_file(destination).unwrap();
+    }
 
     #[test]
     fn binary_output_is_rejected_on_a_terminal() {
@@ -813,6 +1831,76 @@ mod tests {
             parse_metadata("tilde=~").unwrap(),
             ("tilde".into(), folio_formats::MetaValue::String("~".into()))
         );
+    }
+
+    #[test]
+    fn syntax_highlighting_options_parse_and_reject_unknown_styles() {
+        let style = parse_args(
+            ["--syntax-highlighting=zenburn"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            style.syntax_highlighting,
+            Some(SyntaxHighlighting::Style("zenburn".into()))
+        );
+        let disabled = parse_args(["--no-highlight"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(disabled.syntax_highlighting, Some(SyntaxHighlighting::None));
+        let listings = parse_args(["--listings"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            listings.syntax_highlighting,
+            Some(SyntaxHighlighting::Idiomatic)
+        );
+        assert!(
+            parse_args(
+                ["--syntax-highlighting=custom"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
+        );
+        assert!(
+            parse_args(
+                ["--listings", "--no-highlight"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn resource_paths_are_split_by_the_platform_path_separator() {
+        let separator = if cfg!(windows) { ';' } else { ':' };
+        let value = format!("first{separator}second");
+        assert_eq!(
+            parse_resource_paths(&value).unwrap(),
+            [PathBuf::from("first"), PathBuf::from("second")]
+        );
+        assert!(parse_resource_paths("").is_err());
+        assert!(parse_resource_paths(&format!("first{separator}")).is_err());
+    }
+
+    #[test]
+    fn pandoc_toc_options_parse_with_alias_and_depth_forms() {
+        let cli = parse_args(
+            ["--table-of-contents", "--toc-depth=2"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert!(cli.table_of_contents);
+        assert_eq!(cli.toc_depth, Some(2));
+        let depth = parse_args(
+            ["--toc", "--toc-depth", "3"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert!(depth.table_of_contents);
+        assert_eq!(depth.toc_depth, Some(3));
+        assert!(parse_args(["--toc-depth=0"].into_iter().map(OsString::from)).is_err());
     }
 
     #[test]

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "fodt-reader-rich-shared-content",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/rich.fodt",
+    "json_document": "compat/3.14/odf-readers/rich.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["heading", "paragraph", "lists", "table-spans", "notes", "images", "shared-content"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-baseline",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/comprehensive.fodt",
+    "json_document": "compat/3.14/odf-readers/comprehensive.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["fodt-reader", "office-text-subtree"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-field-notes-nested-structures",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "tests/compat/flatodf/reader/field-notes.fodt",
+    "json_document": "tests/compat/flatodf/reader/field-notes.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["fodt-reader", "styled-text", "nested-lists", "tables", "image-targets", "whitespace", "metadata-reference-limit"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-embedded-binary-image",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "tests/compat/flatodf/reader/embedded-image.fodt",
+    "json_document": "tests/compat/flatodf/reader/embedded-image.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["fodt-reader", "embedded-binary-image", "registered-media"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-minimal-empty-document",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "tests/compat/flatodf/reader/minimal.fodt",
+    "json_document": "tests/compat/flatodf/reader/minimal.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["fodt-reader", "minimal-document", "empty-office-text"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

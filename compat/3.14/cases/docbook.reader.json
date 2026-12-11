@@ -1,0 +1,26 @@
+[
+  {
+    "id": "docbook-reader-unnamespaced-v4",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "tests/compat/docbook/reader/unnamespaced-v4.xml",
+    "json_document": "tests/compat/docbook/reader/unnamespaced-v4.json",
+    "compare_as": "json",
+    "feature_ids": ["docbook-reader", "docbook-v4", "metadata", "sections", "links", "code", "images"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook-reader-media-targets-3-14",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/fixtures/docbook/media-resources.xml",
+    "json_document": "tests/compat/docbook/reader/media-resources-3.14.json",
+    "compare_as": "json",
+    "feature_ids": ["docbook-reader", "images", "media-targets"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

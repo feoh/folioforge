@@ -1,0 +1,87 @@
+[
+  {
+    "id": "rtf-reader-field-guide",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/field-guide.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/field-guide.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "metadata", "nested-group-formatting", "escaped-braces", "non-bmp-unicode", "hyperlink-field", "footnote", "embedded-picture"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-minimal",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/minimal.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/minimal.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "minimal-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-empty",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/empty.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "empty-input"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-truncated-group",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/truncated.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "truncated-group-error"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["unexpected end of input"],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-structures",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/structures.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/structures.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "table-rows-and-cells", "bullet-lists"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-east-asian-off",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/east-asian.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/east-asian.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "east_asian_line_breaks-off"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-east-asian-on",
+    "reader": "rtf+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/east-asian.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/east-asian.extension-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "east_asian_line_breaks-on"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

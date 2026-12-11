@@ -28,7 +28,7 @@ fn attribute(
         let item = item.map_err(xml_error)?;
         if item.key.local_name().as_ref() == name {
             return item
-                .decode_and_unescape_value(reader.decoder())
+                .decoded_and_normalized_value(quick_xml::XmlVersion::Implicit1_0, reader.decoder())
                 .map(|v| Some(v.into_owned()))
                 .map_err(xml_error);
         }
@@ -589,8 +589,11 @@ pub fn read_notes(xml: &[u8]) -> Result<WordNotes, WordPartError> {
                         " {}=\"{}\"",
                         String::from_utf8_lossy(a.key.as_ref()),
                         escape_xml(
-                            &a.decode_and_unescape_value(reader.decoder())
-                                .map_err(xml_error)?
+                            &a.decoded_and_normalized_value(
+                                quick_xml::XmlVersion::Implicit1_0,
+                                reader.decoder()
+                            )
+                            .map_err(xml_error)?
                         )
                     ));
                 }
@@ -613,8 +616,11 @@ pub fn read_notes(xml: &[u8]) -> Result<WordNotes, WordPartError> {
                         " {}=\"{}\"",
                         String::from_utf8_lossy(a.key.as_ref()),
                         escape_xml(
-                            &a.decode_and_unescape_value(reader.decoder())
-                                .map_err(xml_error)?
+                            &a.decoded_and_normalized_value(
+                                quick_xml::XmlVersion::Implicit1_0,
+                                reader.decoder()
+                            )
+                            .map_err(xml_error)?
                         )
                     ));
                 }

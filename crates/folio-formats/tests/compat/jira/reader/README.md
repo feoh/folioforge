@@ -1,6 +1,6 @@
 # Jira reader fixtures
 
-Every `*.jira` file here is independently authored for Folioforge (CC0-1.0); none is copied or adapted from Pandoc, `jira-wiki-markup`, Atlassian documentation or any test corpus. Each `NAME.expected.json` is the exact `pandoc -f jira -t json NAME.jira` output of the checksum-pinned Pandoc 3.14 binary named in `compat/3.14/manifest.json`, run from this directory. `east-asian.on.expected.json` is the same for `-f jira+east_asian_line_breaks`. The reader never invokes Pandoc; the files are compared by `tests/jira_reader.rs` and by `xtask compat reader jira` (cases `jira-reader-*` in `compat/3.14/conformance-cases.json`).
+Every `*.jira` file here is independently authored for Folioforge (CC0-1.0); none is copied or adapted from Pandoc, `jira-wiki-markup`, Atlassian documentation or any test corpus. Each `NAME.expected.json` is the exact `pandoc -f jira -t json NAME.jira` output of the checksum-pinned Pandoc 3.14 binary named in `compat/3.14/manifest.json`, run from this directory. `east-asian.on.expected.json` is the same for `-f jira+east_asian_line_breaks`. The reader never invokes Pandoc; the files are compared by `tests/jira_reader.rs` and by `xtask compat reader jira` (cases `jira-reader-*` in `compat/3.14/cases/`).
 
 | Fixture | Probe | Expected outcome |
 | --- | --- | --- |
