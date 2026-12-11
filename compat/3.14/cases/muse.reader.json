@@ -1,12 +1,5 @@
 [
   {
-    "id": "djot-reader-independent-field-guide",
-    "reader": "djot",
-    "writer": "json",
-    "input": "crates/folio-formats/tests/compat/djot/reader/field-guide.djot",
-    "json_document": "crates/folio-formats/tests/compat/djot/reader/field-guide.expected.json",
-    "compare_as": "json",
-    "feature_ids": ["djot-reader", "ordinary-independent-document", "headings", "lists", "links"],
     "id": "muse-reader-empty",
     "reader": "muse",
     "writer": "json",
@@ -197,6 +190,18 @@
     "expected_exit": 64,
     "candidate_exit": 2,
     "expected_errors": ["unexpected"],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-reader-independent",
+    "reader": "muse",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/muse/reader/ordinary.muse",
+    "json_document": "crates/folio-formats/tests/compat/muse/reader/ordinary.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["muse-reader", "independent-real-world-fixture", "directives", "sections", "indented-bullet-lists", "ordered-list-styles", "numbered-footnotes", "note-second-paragraph", "quote", "definition-lists", "tables", "table-caption", "example-blocks", "links"],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": []
   }
 ]

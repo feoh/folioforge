@@ -1,0 +1,14 @@
+[
+  {
+    "id": "pdf-writer-ordinary-release-summary",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "compare_as": "pdf",
+    "feature_ids": ["pdf-writer", "ordinary-document", "document-text", "hyperlinks", "page-metrics"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

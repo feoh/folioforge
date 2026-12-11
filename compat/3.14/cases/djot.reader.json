@@ -1,12 +1,5 @@
 [
   {
-    "id": "pdf-writer-ordinary-release-summary",
-    "reader": "json",
-    "writer": "pdf",
-    "input": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
-    "json_document": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
-    "compare_as": "pdf",
-    "feature_ids": ["pdf-writer", "ordinary-document", "document-text", "hyperlinks", "page-metrics"],
     "id": "djot-reader-empty",
     "reader": "djot",
     "writer": "json",
@@ -74,6 +67,18 @@
     "json_document": "crates/folio-formats/tests/compat/djot/reader/truncated.expected.json",
     "compare_as": "json",
     "feature_ids": ["djot-reader", "truncated-input-recovery"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-independent-field-guide",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/djot/reader/field-guide.djot",
+    "json_document": "crates/folio-formats/tests/compat/djot/reader/field-guide.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["djot-reader", "ordinary-independent-document", "headings", "lists", "links"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

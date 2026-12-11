@@ -46,5 +46,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-empty",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/empty.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["asciidoc-reader-empty"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

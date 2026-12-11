@@ -1,12 +1,5 @@
 [
   {
-    "id": "muse-reader-independent",
-    "reader": "muse",
-    "writer": "json",
-    "input": "crates/folio-formats/tests/compat/muse/reader/ordinary.muse",
-    "json_document": "crates/folio-formats/tests/compat/muse/reader/ordinary.expected.json",
-    "compare_as": "json",
-    "feature_ids": ["muse-reader", "independent-real-world-fixture", "directives", "sections", "indented-bullet-lists", "ordered-list-styles", "numbered-footnotes", "note-second-paragraph", "quote", "definition-lists", "tables", "table-caption", "example-blocks", "links"],
     "id": "org-reader-field-guide",
     "reader": "org",
     "writer": "json",

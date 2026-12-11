@@ -217,11 +217,76 @@ fn sha256(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+/// A JSON value that refuses an object with a repeated key. `serde_json::Value`
+/// keeps the last one, which once hid four cases that a textual merge had spliced
+/// into their neighbours.
+struct Strict(Value);
+
+impl<'de> serde::Deserialize<'de> for Strict {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct StrictVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for StrictVisitor {
+            type Value = Strict;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a JSON value")
+            }
+            fn visit_bool<E>(self, value: bool) -> Result<Strict, E> {
+                Ok(Strict(Value::Bool(value)))
+            }
+            fn visit_i64<E>(self, value: i64) -> Result<Strict, E> {
+                Ok(Strict(Value::from(value)))
+            }
+            fn visit_u64<E>(self, value: u64) -> Result<Strict, E> {
+                Ok(Strict(Value::from(value)))
+            }
+            fn visit_f64<E>(self, value: f64) -> Result<Strict, E> {
+                Ok(Strict(Value::from(value)))
+            }
+            fn visit_str<E>(self, value: &str) -> Result<Strict, E> {
+                Ok(Strict(Value::String(value.to_owned())))
+            }
+            fn visit_unit<E>(self) -> Result<Strict, E> {
+                Ok(Strict(Value::Null))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut sequence: A,
+            ) -> Result<Strict, A::Error> {
+                let mut items = Vec::new();
+                while let Some(Strict(item)) = sequence.next_element()? {
+                    items.push(item);
+                }
+                Ok(Strict(Value::Array(items)))
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut entries: A,
+            ) -> Result<Strict, A::Error> {
+                let mut object = Map::new();
+                while let Some(key) = entries.next_key::<String>()? {
+                    let Strict(value) = entries.next_value()?;
+                    if object.contains_key(&key) {
+                        return Err(serde::de::Error::custom(format!(
+                            "key {key:?} appears twice in one object"
+                        )));
+                    }
+                    object.insert(key, value);
+                }
+                Ok(Strict(Value::Object(object)))
+            }
+        }
+
+        deserializer.deserialize_any(StrictVisitor)
+    }
+}
+
 /// Every case row: one JSON array per `compat/3.14/cases/<format>.<direction>.json`,
 /// read in file-name order. Rows still listed under `cases` in the manifest come
 /// first, so a branch that predates the split keeps working until its cases move.
 fn case_rows(root: &Path) -> Result<Vec<Value>, String> {
-    let manifest: Value = serde_json::from_str(CASES)
+    let Strict(manifest) = serde_json::from_str(CASES)
         .map_err(|error| format!("invalid conformance case manifest: {error}"))?;
     let mut rows = match manifest.get("cases") {
         None => Vec::new(),
@@ -242,7 +307,7 @@ fn case_rows(root: &Path) -> Result<Vec<Value>, String> {
     for file in files {
         let text = fs::read_to_string(&file)
             .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
-        match serde_json::from_str(&text) {
+        match serde_json::from_str::<Strict>(&text).map(|Strict(value)| value) {
             Ok(Value::Array(file_rows)) => rows.extend(file_rows),
             Ok(_) => {
                 return Err(format!(
@@ -1109,11 +1174,22 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        Config, Scratch, Value, base_format, compare, compare_json, compare_text, json_difference,
-        spec_matches,
+        Config, Scratch, Strict, Value, base_format, compare, compare_json, compare_text,
+        json_difference, spec_matches,
     };
     use std::path::PathBuf;
     use std::process::Command;
+
+    #[test]
+    fn a_case_object_with_a_repeated_key_is_rejected() {
+        let spliced =
+            r#"[{"id": "pdf-writer", "writer": "pdf", "id": "djot-reader", "writer": "json"}]"#;
+        let error = serde_json::from_str::<Strict>(spliced)
+            .err()
+            .expect("a repeated key must not parse");
+        assert!(error.to_string().contains(r#"key "id" appears twice"#));
+        assert!(serde_json::from_str::<Strict>(r#"[{"id": "one"}, {"id": "two"}]"#).is_ok());
+    }
 
     #[test]
     fn extension_override_cases_are_selected_with_their_format() {
