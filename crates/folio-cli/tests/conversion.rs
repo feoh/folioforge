@@ -948,6 +948,7 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
         (vec!["--tab-stop=4"], "a   b\n12345   z"),
         (vec!["--tab-stop", "8"], "a       b\n12345   z"),
         (vec!["--preserve-tabs", "--tab-stop=8"], "a\tb\n12345\tz"),
+        (vec!["--tab-stop=8", "--preserve-tabs"], "a\tb\n12345\tz"),
         (vec!["--tab-stop=2", "--tab-stop=8"], "a       b\n12345   z"),
     ] {
         let mut args = vec!["-f", "markdown", "-t", "json"];
@@ -966,12 +967,57 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
         assert!(!invalid.status.success());
         assert!(String::from_utf8_lossy(&invalid.stderr).contains("greater than 0"));
     }
+    for (option, expected) in [("--tab-stop=8", "a       b"), ("--preserve-tabs", "a\tb")] {
+        let output = run_with_stdin(
+            &["-f", "markdown", "-t", "json", option],
+            b"```\na\r\tb\n```\n",
+            &home,
+        );
+        assert!(output.status.success());
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    let unicode = run_with_stdin(
+        &["-f", "markdown", "-t", "json", "--tab-stop=8"],
+        "```\nÉ\tb\n```\n".as_bytes(),
+        &home,
+    );
+    assert!(unicode.status.success());
+    let document: Value = serde_json::from_slice(&unicode.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "É       b");
     let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
     assert!(!oversized.status.success());
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
     let unsupported = run_with_stdin(&["-f", "rst", "--tab-stop=8"], input, &home);
     assert!(!unsupported.status.success());
     assert!(String::from_utf8_lossy(&unsupported.stderr).contains("only for Markdown readers"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn unsupported_tab_options_fail_without_waiting_for_input() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let mut child = isolated_command(&home)
+        .args(["-f", "rst", "--preserve-tabs"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(!status.success());
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("unsupported tab option waited for stdin EOF");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     fs::remove_dir_all(home).unwrap();
 }
 

@@ -96,14 +96,17 @@ fn parse_tab_stop(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "Argument of --tab-stop must be a number greater than 0".into())
 }
 
-fn expand_markdown_tabs(input: &[u8], tab_stop: usize) -> Result<Vec<u8>, String> {
+fn normalize_markdown_tabs(input: &[u8], tab_stop: Option<usize>) -> Result<Vec<u8>, String> {
     let source = std::str::from_utf8(input)
         .map_err(|error| format!("Markdown input is not UTF-8: {error}"))?;
     let mut result = String::new();
     let mut column = 0usize;
     for ch in source.chars() {
-        let additional = if ch == '\t' {
-            tab_stop - column % tab_stop
+        if ch == '\r' {
+            continue;
+        }
+        let additional = if let ('\t', Some(stop)) = (ch, tab_stop) {
+            stop - column % stop
         } else {
             ch.len_utf8()
         };
@@ -116,14 +119,14 @@ fn expand_markdown_tabs(input: &[u8], tab_stop: usize) -> Result<Vec<u8>, String
                 "expanded Markdown input exceeds the {MAX_INPUT_BYTES} byte limit"
             ));
         }
-        if ch == '\t' {
+        if ch == '\t' && tab_stop.is_some() {
             result.extend(std::iter::repeat_n(' ', additional));
             column = column
                 .checked_add(additional)
                 .ok_or("tab column exceeds supported size")?;
         } else {
             result.push(ch);
-            if ch == '\n' || ch == '\r' {
+            if ch == '\n' {
                 column = 0;
             } else {
                 column += 1;
@@ -1283,24 +1286,26 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             "--extract-media cannot be combined with --embed-resources/--self-contained".into(),
         );
     }
-    let mut input_bytes = read_input(cli.input.as_deref())?;
-    if cli.tab_stop.is_some() || cli.preserve_tabs {
-        if !matches!(
+    let tab_options_requested = cli.tab_stop.is_some() || cli.preserve_tabs;
+    if tab_options_requested
+        && !matches!(
             from.0.as_str(),
             "markdown"
                 | "markdown_strict"
                 | "markdown_mmd"
                 | "markdown_phpextra"
                 | "markdown_github"
-        ) {
-            return Err(format!(
-                "--tab-stop and --preserve-tabs are currently supported only for Markdown readers, not {}",
-                from.0
-            ));
-        }
-        if !cli.preserve_tabs {
-            input_bytes = expand_markdown_tabs(&input_bytes, cli.tab_stop.unwrap_or(4))?;
-        }
+        )
+    {
+        return Err(format!(
+            "--tab-stop and --preserve-tabs are currently supported only for Markdown readers, not {}",
+            from.0
+        ));
+    }
+    let mut input_bytes = read_input(cli.input.as_deref())?;
+    if tab_options_requested {
+        let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
+        input_bytes = normalize_markdown_tabs(&input_bytes, tab_stop)?;
     }
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
