@@ -75,7 +75,13 @@ jobs:
             (.partial_reason | type == "string" and length > 0) and
             ($sha | type == "string" and test("^[0-9a-f]{64}$")) and
             ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .non_conversion_cli_features[], .ast_constructor_evidence]
-              | all(.candidate_sha256 == $sha))
+              | all(.candidate_sha256 == $sha)) and
+            ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .ast_constructor_evidence]
+              | all(
+                  .task_slugs |
+                  type == "array" and length > 0 and
+                  all(.[]; type == "string" and test("^tk-[0-9a-z-]+$"))
+                ))
           ' "$report" > /dev/null
       - name: Upload partial Pandoc feature-parity ledger
         if: always()
