@@ -76,14 +76,9 @@ fn collect_heading_aliases(
         match block {
             Block::Header(_, attr, title) if !attr.identifier.is_empty() => {
                 identifiers.insert(attr.identifier.clone());
-                let alias = crate::tiki::identifiers::inline_list_to_identifier(
-                    crate::tiki::identifiers::IdentifierOptions {
-                        auto: true,
-                        gfm: false,
-                        ascii: false,
-                    },
-                    title,
-                );
+                let mut text = String::new();
+                inline_text(title, &mut text);
+                let alias = slug(&text, false);
                 if !alias.is_empty() {
                     aliases
                         .entry(alias)
@@ -216,7 +211,7 @@ fn resolve_inlines(
             Inline::Link(_, children, target) => {
                 if let Some(fragment) = target.url.strip_prefix('#')
                     && !identifiers.contains(fragment)
-                    && let Some(identifier) = aliases.get(&fragment_identifier(fragment))
+                    && let Some(identifier) = aliases.get(&slug(fragment, false))
                 {
                     target.url = format!("#{identifier}");
                 }
@@ -617,6 +612,32 @@ fn assign_inlines(inlines: &mut [Inline], options: IdentifierOptions, used: &mut
     }
 }
 
+fn inline_text(inlines: &[Inline], output: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
+                output.push_str(text)
+            }
+            Inline::Space => output.push(' '),
+            Inline::SoftBreak | Inline::LineBreak => output.push('\n'),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Cite(_, children) => inline_text(children, output),
+            Inline::RawInline(_, text) => output.push_str(text),
+            Inline::Note(_) => {}
+        }
+    }
+}
+
 fn unique_identifier(base: &str, used: &mut HashSet<String>) -> String {
     if used.insert(base.to_owned()) {
         return base.to_owned();
@@ -632,17 +653,24 @@ fn unique_identifier(base: &str, used: &mut HashSet<String>) -> String {
     }
 }
 
-/// Slugify a link fragment the way Pandoc's auto identifiers do, so a
-/// title-like fragment can be matched against heading aliases.
-fn fragment_identifier(fragment: &str) -> String {
-    crate::tiki::identifiers::inline_list_to_identifier(
-        crate::tiki::identifiers::IdentifierOptions {
-            auto: true,
-            gfm: false,
-            ascii: false,
-        },
-        &[Inline::Str(fragment.to_owned())],
-    )
+fn slug(label: &str, ascii_only: bool) -> String {
+    let mut slug = String::new();
+    let mut pending_dash = false;
+    for character in label.chars() {
+        if ascii_only && !character.is_ascii() {
+            continue;
+        }
+        if character.is_alphanumeric() || character == '_' || character == '.' {
+            if pending_dash && !slug.is_empty() {
+                slug.push('-');
+            }
+            slug.extend(character.to_lowercase());
+            pending_dash = false;
+        } else if character.is_whitespace() || character == '-' {
+            pending_dash = true;
+        }
+    }
+    slug
 }
 
 #[cfg(test)]
@@ -1025,6 +1053,46 @@ mod tests {
         assert!(matches!(&inlines[6], Inline::Link(_, _, target) if target.url == "#not-found"));
         assert!(matches!(&document.blocks[2], Block::Para(original)
             if matches!(&original[0], Inline::Link(_, _, target) if target.url == "#Cross References")));
+    }
+
+    #[test]
+    fn encoded_fragment_is_not_confused_with_a_digit_leading_heading() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(
+                    1,
+                    Attr {
+                        identifier: "cats".into(),
+                        ..Attr::empty()
+                    },
+                    vec![Inline::Str("Cats".into())],
+                ),
+                Block::Header(
+                    1,
+                    Attr {
+                        identifier: "42-cats".into(),
+                        ..Attr::empty()
+                    },
+                    vec![
+                        Inline::Str("42".into()),
+                        Inline::Space,
+                        Inline::Str("Cats".into()),
+                    ],
+                ),
+                Block::Para(vec![Inline::Link(
+                    Attr::empty(),
+                    vec![Inline::Str("link".into())],
+                    folio_core::model::Target {
+                        url: "#42%20Cats".into(),
+                        title: String::new(),
+                    },
+                )]),
+            ],
+            ..Document::empty()
+        };
+        let resolved = resolve_internal_links(&document);
+        assert!(matches!(&resolved.blocks[2], Block::Para(inlines)
+            if matches!(&inlines[0], Inline::Link(_, _, target) if target.url == "#42%20Cats")));
     }
 
     #[test]
