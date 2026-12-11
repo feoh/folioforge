@@ -207,10 +207,11 @@ fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
             "intermediate extension for {engine}"
         );
         let cwd = fs::read_to_string(scratch.0.join("cwd.log")).unwrap();
-        assert!(
-            cwd.trim()
-                .starts_with(std::env::temp_dir().to_string_lossy().as_ref())
-        );
+        // The engine stub prints the physical working directory; on macOS the
+        // temporary directory is a symlink into /private/var, so compare
+        // against its canonical form.
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        assert!(cwd.trim().starts_with(temp.to_string_lossy().as_ref()));
         assert!(
             !Path::new(cwd.trim()).exists(),
             "successful cwd was not cleaned"
