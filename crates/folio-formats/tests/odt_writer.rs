@@ -67,7 +67,11 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
         "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
     ));
     assert!(styles.find("xmlns:fo=").unwrap() < styles.find("xmlns:calcext=").unwrap());
-    assert!(styles.contains("office:version=\"1.3\">\n  <office:styles>"));
+    assert!(styles.contains("office:version=\"1.3\">\n  <office:font-face-decls><style:font-face style:name=\"Courier New\" svg:font-family=\"&apos;Courier New&apos;\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\" /></office:font-face-decls>\n  <office:styles>"));
+    assert_eq!(styles.matches("<style:font-face ").count(), 1);
+    assert!(
+        styles.find("<office:font-face-decls>").unwrap() < styles.find("<office:styles>").unwrap()
+    );
     let mut metadata = String::new();
     archive
         .by_name("meta.xml")
