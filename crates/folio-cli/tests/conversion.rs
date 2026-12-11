@@ -282,11 +282,182 @@ fn syntax_highlighting_options_reject_writers_without_native_renderers() {
 }
 
 #[test]
+fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
+    let home = temp_path("home");
+    let config = temp_path("defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("before.txt"), "FIRST INCLUDE\n").unwrap();
+    fs::write(config.join("later.txt"), "SECOND INCLUDE\n").unwrap();
+    let first = config.join("first.yaml");
+    let second = config.join("second.yaml");
+    fs::write(
+        &first,
+        "to: plain\nstandalone: true\ncolumns: 50\nmetadata:\n  title: Earlier\ninclude-before-body: [before.txt]\n",
+    )
+    .unwrap();
+    fs::write(
+        &second,
+        "columns: 60\nmetadata:\n  title: Later\ninclude-before-body: [later.txt]\n",
+    )
+    .unwrap();
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            first.to_str().unwrap(),
+            "--defaults",
+            second.to_str().unwrap(),
+            "--metadata",
+            "title=CLI",
+            "--columns=20",
+            "-f",
+            "markdown",
+        ],
+        b"body text\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rendered = String::from_utf8(output.stdout).unwrap();
+    assert!(rendered.contains("CLI"), "{rendered}");
+    assert!(!rendered.contains("Later"), "{rendered}");
+    assert!(rendered.contains("FIRST INCLUDE"), "{rendered}");
+    assert!(rendered.contains("SECOND INCLUDE"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn explicit_cli_format_overrides_defaults_file_format() {
+    let home = temp_path("home");
+    let config = temp_path("format-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "to: plain\n").unwrap();
+
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+        ],
+        b"body text\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "<p>body text</p>\n"
+    );
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
+    let home = temp_path("home");
+    let config = temp_path("resource-defaults");
+    let input_dir = temp_path("resource-input");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(config.join("resources")).unwrap();
+    fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("source.md");
+    let output = input_dir.join("result.rtf");
+    fs::write(&input, "![small](tiny.png)\n").unwrap();
+    let mut png = vec![0_u8; 24];
+    png[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+    png[16..20].copy_from_slice(&2_u32.to_be_bytes());
+    png[20..24].copy_from_slice(&3_u32.to_be_bytes());
+    fs::write(config.join("resources/tiny.png"), png).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "resource-path: [resources]\n").unwrap();
+
+    let result = isolated_command(&home)
+        .args([
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "rtf",
+            "-o",
+            output.to_str().unwrap(),
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rendered = fs::read_to_string(&output).unwrap();
+    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[test]
+fn malformed_and_cyclic_defaults_fail_before_creating_output() {
+    let home = temp_path("home");
+    let config = temp_path("bad-defaults");
+    let output_path = temp_path("output.html");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let malformed = config.join("malformed.yaml");
+    fs::write(&malformed, "to: [broken\n").unwrap();
+    let cyclic = config.join("cycle.yaml");
+    fs::write(&cyclic, "defaults: [cycle.yaml]\n").unwrap();
+    let unsupported = config.join("unsupported.yaml");
+    fs::write(&unsupported, "filters: [filter.lua]\n").unwrap();
+
+    for defaults in [&malformed, &cyclic, &unsupported] {
+        let result = run_with_stdin(
+            &[
+                "--defaults",
+                defaults.to_str().unwrap(),
+                "-f",
+                "markdown",
+                "-t",
+                "html",
+                "-o",
+                output_path.to_str().unwrap(),
+            ],
+            b"body\n",
+            &home,
+        );
+        assert!(!result.status.success());
+        assert!(!output_path.exists());
+        if defaults.as_path() == unsupported.as_path() {
+            assert!(
+                String::from_utf8_lossy(&result.stderr)
+                    .contains("unsupported defaults key \"filters\""),
+                "unsupported defaults key diagnostic was not specific: {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
-        "--defaults=/tmp/defaults.yaml",
         "--reference-doc=reference.docx",
         "--track-changes=accept",
         "--tab-stop=8",

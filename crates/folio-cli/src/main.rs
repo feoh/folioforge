@@ -1,3 +1,5 @@
+mod defaults;
+
 use folio_formats::registry::{
     BufferedOutput, Direction, FormatOptions, FormatRegistry, OutputKind, SyntaxHighlighting,
 };
@@ -32,12 +34,14 @@ struct Cli {
     include_after_body: Vec<PathBuf>,
     language: Option<String>,
     syntax_highlighting: Option<SyntaxHighlighting>,
+    defaults: Vec<PathBuf>,
+    resource_paths: Vec<PathBuf>,
     list: Option<Direction>,
 }
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -73,6 +77,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         include_after_body: Vec::new(),
         language: None,
         syntax_highlighting: None,
+        defaults: Vec::new(),
+        resource_paths: Vec::new(),
         list: None,
     };
     let mut index = 0;
@@ -184,6 +190,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--listings/--syntax-highlighting may be specified only once".into());
             }
+        } else if !positional_only && raw == "--defaults" {
+            cli.defaults
+                .push(PathBuf::from(arg_value(&args, &mut index, "--defaults")?));
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--defaults="))
+        {
+            cli.defaults.push(PathBuf::from(value));
         } else if !positional_only && raw == "--template" {
             if cli
                 .template
@@ -553,8 +566,62 @@ fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
+    let defaults = defaults::Defaults::load(&cli.defaults)?;
+    if cli.from.is_none() {
+        cli.from = defaults.from;
+    }
+    if cli.to.is_none() {
+        cli.to = defaults.to;
+    }
+    if cli.output.is_none() {
+        cli.output = defaults.output;
+    }
+    if cli.input.is_none() {
+        cli.input = defaults.input;
+    }
+    if !cli.standalone {
+        cli.standalone = defaults.standalone.unwrap_or(false);
+    }
+    if cli.wrap.is_none() {
+        cli.wrap = defaults
+            .wrap
+            .map(|value| parse_wrap_mode(&value))
+            .transpose()?;
+    }
+    if cli.columns.is_none() {
+        cli.columns = defaults.columns;
+    }
+    if cli.pdf_engine.is_none() {
+        cli.pdf_engine = defaults.pdf_engine;
+    }
+    if cli.template.is_none() {
+        cli.template = defaults.template;
+    }
+    if cli.data_dir.is_none() {
+        cli.data_dir = defaults.data_dir;
+    }
+    if cli.language.is_none() {
+        cli.language = defaults.language;
+    }
+    let mut metadata = defaults.metadata;
+    for (key, value) in std::mem::take(&mut cli.metadata) {
+        metadata.insert(key, value);
+    }
+    cli.metadata = metadata.into_iter().collect();
+    let mut variables = defaults.variables;
+    for (key, value) in std::mem::take(&mut cli.variables) {
+        variables.insert(key, value);
+    }
+    cli.variables = variables.into_iter().collect();
+    cli.resource_paths = defaults.resource_paths;
+    cli.include_before_body.splice(0..0, defaults.before_body);
+    cli.include_after_body.splice(0..0, defaults.after_body);
+    Ok(())
+}
+
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
-    let cli = parse_args(args)?;
+    let mut cli = parse_args(args)?;
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {
@@ -562,6 +629,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         }
         return Ok(());
     }
+    apply_defaults(&mut cli)?;
     let from_spec = cli
         .from
         .as_deref()
@@ -752,8 +820,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         input_base: input_base.clone(),
         // The source's directory is the default capability root for local
         // resources and bounded source expansion.
-        allowed_roots: vec![input_base],
-        search_paths: Vec::new(),
+        allowed_roots: std::iter::once(input_base.clone())
+            .chain(cli.resource_paths.iter().cloned())
+            .collect(),
+        search_paths: cli.resource_paths.clone(),
         quotas: Default::default(),
         source: cli
             .input
