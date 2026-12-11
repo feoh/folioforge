@@ -945,6 +945,7 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let input = b"```\na\tb\n12345\tz\n```\n";
     // Oracle: Pandoc 3.14 -f markdown -t json with the same input and flags.
     for (options, expected) in [
+        (vec![], "a   b\n12345   z"),
         (vec!["--tab-stop=4"], "a   b\n12345   z"),
         (vec!["--tab-stop", "8"], "a       b\n12345   z"),
         (vec!["--preserve-tabs", "--tab-stop=8"], "a\tb\n12345\tz"),
@@ -977,6 +978,30 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
         let document: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(document["blocks"][0]["c"][1], expected);
     }
+    for profile in [
+        "markdown",
+        "markdown_strict",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_github",
+    ] {
+        let output = run_with_stdin(&["-f", profile, "-t", "json"], b"    a\tb\n", &home);
+        assert!(
+            output.status.success(),
+            "{profile}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], "a   b", "{profile}");
+    }
+    let default_cr = run_with_stdin(
+        &["-f", "markdown", "-t", "json"],
+        b"```\na\r\tb\n```\n",
+        &home,
+    );
+    assert!(default_cr.status.success());
+    let document: Value = serde_json::from_slice(&default_cr.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a   b");
     let unicode = run_with_stdin(
         &["-f", "markdown", "-t", "json", "--tab-stop=8"],
         "```\nÉ\tb\n```\n".as_bytes(),

@@ -1287,23 +1287,18 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         );
     }
     let tab_options_requested = cli.tab_stop.is_some() || cli.preserve_tabs;
-    if tab_options_requested
-        && !matches!(
-            from.0.as_str(),
-            "markdown"
-                | "markdown_strict"
-                | "markdown_mmd"
-                | "markdown_phpextra"
-                | "markdown_github"
-        )
-    {
+    let markdown_reader = matches!(
+        from.0.as_str(),
+        "markdown" | "markdown_strict" | "markdown_mmd" | "markdown_phpextra" | "markdown_github"
+    );
+    if tab_options_requested && !markdown_reader {
         return Err(format!(
             "--tab-stop and --preserve-tabs are currently supported only for Markdown readers, not {}",
             from.0
         ));
     }
     let mut input_bytes = read_input(cli.input.as_deref())?;
-    if tab_options_requested {
+    if markdown_reader && input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')) {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
         input_bytes = normalize_markdown_tabs(&input_bytes, tab_stop)?;
     }
