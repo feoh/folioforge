@@ -186,6 +186,9 @@ impl From<JsonCodecError> for FormatError {
     }
 }
 
+/// A format reader. Calling an adapter's `read` method directly does not
+/// enforce the source-byte quota; callers should use `FormatRegistry::reader`
+/// (which returns a quota-enforcing wrapper) or call `check_input_size` first.
 pub trait Reader: Send + Sync {
     fn supports_extension(&self, _name: &str) -> bool {
         false
@@ -279,6 +282,28 @@ impl Writer for JsonAdapter {
         sink.write_main(&bytes)
             .and_then(|()| sink.write_main(ending))
             .map_err(|error| FormatError::new("json", format!("failed writing output: {error}")))
+    }
+}
+
+struct QuotaReader {
+    name: &'static str,
+    inner: Box<dyn Reader>,
+}
+impl Reader for QuotaReader {
+    fn supports_extension(&self, name: &str) -> bool {
+        self.inner.supports_extension(name)
+    }
+
+    fn read(
+        &self,
+        source: &[u8],
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+    ) -> Result<Document, FormatError> {
+        context
+            .check_input_size(source.len())
+            .map_err(|error| FormatError::new(self.name, error.to_string()))?;
+        self.inner.read(source, options, context)
     }
 }
 
@@ -877,7 +902,7 @@ impl FormatRegistry {
             name,
             aliases,
             extensions,
-            reader,
+            reader: reader.map(|inner| Box::new(QuotaReader { name, inner }) as Box<dyn Reader>),
             writer,
         });
         Ok(())

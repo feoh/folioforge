@@ -1,8 +1,52 @@
+use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 use folio_formats::registry::{
     AdapterOptions, ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError,
     FormatOptions, FormatRegistry, PassOptions, ReaderOptions, Writer, WriterOptions,
 };
 use std::io;
+
+fn input_context(max_resource_bytes: u64) -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: ResourceQuotas {
+            max_resource_bytes,
+            ..ResourceQuotas::default()
+        },
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn registered_readers_enforce_input_quota_at_exact_and_over_limit_sizes() {
+    let registry = FormatRegistry::builtins();
+    let cases: [(&str, &[u8]); 2] = [
+        ("endnotexml", b"<xml><records><record/></records></xml>"),
+        ("docbook", b"<book/>"),
+    ];
+
+    for (format, source) in cases {
+        let exact_context = &mut input_context(source.len() as u64);
+        registry
+            .reader(format)
+            .unwrap()
+            .read(source, &FormatOptions::default(), exact_context)
+            .unwrap_or_else(|error| panic!("{format} exact-limit input rejected: {error}"));
+
+        let over_context = &mut input_context(source.len() as u64 - 1);
+        let error = registry
+            .reader(format)
+            .unwrap()
+            .read(source, &FormatOptions::default(), over_context)
+            .unwrap_err();
+        assert!(
+            error.message.contains("resource byte limit exceeded"),
+            "{format} over-limit error was {error}"
+        );
+    }
+}
 
 #[test]
 fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory() {
