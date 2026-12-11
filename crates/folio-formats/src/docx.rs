@@ -8,7 +8,11 @@ use folio_core::{
     model::{Block, Document, Inline},
     resource::ConversionContext,
 };
-use quick_xml::{NsReader, events::Event, name::ResolveResult};
+use quick_xml::{
+    NsReader,
+    events::{BytesStart, Event},
+    name::ResolveResult,
+};
 use std::io::Cursor;
 
 const WORD_NS: &[u8] = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -47,6 +51,19 @@ fn append_text(paragraph: &mut Vec<Inline>, text: &str) {
             paragraph.push(Inline::Space);
         }
     }
+}
+
+fn reject_attribute_references(element: &BytesStart<'_>) -> Result<(), FormatError> {
+    for attribute in element.attributes() {
+        let attribute = attribute.map_err(|error| FormatError::new("docx", error.to_string()))?;
+        if attribute.value.iter().any(|byte| *byte == b'&') {
+            return Err(FormatError::new(
+                "docx",
+                "XML references in attributes are not accepted",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn unsupported(name: &[u8]) -> FormatError {
@@ -111,6 +128,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
             Ok((ResolveResult::Bound(namespace), Event::Empty(element)))
                 if namespace.as_ref() == WORD_NS =>
             {
+                reject_attribute_references(&element)?;
                 if element_stack.len().saturating_add(1) > max_xml_depth {
                     return Err(FormatError::new(
                         "docx",
@@ -160,6 +178,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
             Ok((ResolveResult::Bound(namespace), Event::Start(element)))
                 if namespace.as_ref() == WORD_NS =>
             {
+                reject_attribute_references(&element)?;
                 if element_stack.len().saturating_add(1) > max_xml_depth {
                     return Err(FormatError::new(
                         "docx",
@@ -246,6 +265,12 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                     .map_err(|error| FormatError::new("docx", error.to_string()))?;
                 text_content.push_str(&value);
             }
+            Ok((_, Event::CData(text))) if text_depth > 0 => {
+                let value = text
+                    .decode()
+                    .map_err(|error| FormatError::new("docx", error.to_string()))?;
+                text_content.push_str(&value);
+            }
             Ok((_, Event::GeneralRef(reference))) => {
                 if text_depth == 0 {
                     return Err(FormatError::new(
@@ -316,6 +341,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 }
             }
             Ok((namespace, Event::Start(element))) => {
+                reject_attribute_references(&element)?;
                 if element_stack.len().saturating_add(1) > max_xml_depth {
                     return Err(FormatError::new(
                         "docx",
@@ -335,6 +361,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 ));
             }
             Ok((_, Event::Empty(element))) => {
+                reject_attribute_references(&element)?;
                 if element_stack.len().saturating_add(1) > max_xml_depth {
                     return Err(FormatError::new(
                         "docx",
@@ -553,6 +580,48 @@ mod tests {
                 "accepted reference outside Word text: {reference}"
             );
         }
+    }
+
+    #[test]
+    fn preserves_cdata_inside_word_text() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        let xml = format!(
+            r#"<w:document xmlns:w="{}"><w:body><w:p><w:r><w:t>before<![CDATA[inside & literal]]>after</w:t></w:r></w:p></w:body></w:document>"#,
+            std::str::from_utf8(WORD_NS).unwrap()
+        );
+        let bytes = test_package(&xml, relationship);
+        let document = DocxReader
+            .read(&bytes, &FormatOptions::default(), &mut test_context())
+            .unwrap();
+        assert!(matches!(
+            &document.blocks[0],
+            Block::Para(inlines)
+                if inlines == &[
+                    Inline::Str("beforeinside".into()),
+                    Inline::Space,
+                    Inline::Str("&".into()),
+                    Inline::Space,
+                    Inline::Str("literalafter".into()),
+                ]
+        ));
+    }
+
+    #[test]
+    fn rejects_predefined_references_in_attributes_before_decoding() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        let xml = format!(
+            r#"<w:document xmlns:w="{}" data="&amp;"><w:body/></w:document>"#,
+            std::str::from_utf8(WORD_NS).unwrap()
+        );
+        let bytes = test_package(&xml, relationship);
+        let error = DocxReader
+            .read(&bytes, &FormatOptions::default(), &mut test_context())
+            .unwrap_err();
+        assert!(
+            error
+                .message
+                .contains("XML references in attributes are not accepted")
+        );
     }
 
     #[test]
