@@ -272,7 +272,12 @@ fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
     assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
     assert!(xml.contains("<office:document "));
     assert!(xml.contains("xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""));
+    assert!(xml.contains("office:version=\"1.3\""));
     assert!(xml.contains("xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""));
+    assert!(xml.contains(
+        "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
+    ));
+    assert!(xml.contains("xmlns:xhtml=\"http://www.w3.org/1999/xhtml\""));
     assert!(
         xml.contains("<text:h text:outline-level=\"2\"><text:span text:style-name=\"Bold\">styled")
     );
