@@ -112,9 +112,24 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                     ));
                 }
                 match element.local_name().as_ref() {
-                    b"body" => saw_body = true,
-                    b"p" => {}
+                    b"body" => {
+                        if !document_root || element_stack.len() != 1 {
+                            return Err(FormatError::new(
+                                "docx",
+                                "Word body is outside document root",
+                            ));
+                        }
+                        saw_body = true;
+                    }
+                    b"p" => {
+                        if !saw_body || element_stack.len() != 2 {
+                            return Err(FormatError::new("docx", "Word paragraph is outside body"));
+                        }
+                    }
                     b"pPr" | b"rPr" => return Err(unsupported(element.local_name().as_ref())),
+                    b"r" if paragraph.is_none() || run => {
+                        return Err(FormatError::new("docx", "invalid Word run nesting"));
+                    }
                     b"r" | b"sectPr" => {}
                     b"tab" | b"br" if paragraph.is_some() => paragraph
                         .as_mut()
@@ -397,6 +412,56 @@ mod tests {
             .read(&bytes, &FormatOptions::default(), &mut test_context())
             .unwrap_err();
         assert!(error.message.contains("no document body"));
+    }
+
+    #[test]
+    fn accepts_empty_body_and_paragraph_in_valid_contexts() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        for (xml, expected_blocks) in [
+            (
+                format!(
+                    r#"<w:document xmlns:w="{}"><w:body/></w:document>"#,
+                    std::str::from_utf8(WORD_NS).unwrap()
+                ),
+                0,
+            ),
+            (
+                format!(
+                    r#"<w:document xmlns:w="{}"><w:body><w:p/></w:body></w:document>"#,
+                    std::str::from_utf8(WORD_NS).unwrap()
+                ),
+                0,
+            ),
+        ] {
+            let bytes = test_package(&xml, relationship);
+            let document = DocxReader
+                .read(&bytes, &FormatOptions::default(), &mut test_context())
+                .unwrap();
+            assert_eq!(document.blocks.len(), expected_blocks);
+        }
+    }
+
+    #[test]
+    fn rejects_empty_body_and_paragraph_outside_their_structural_context() {
+        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+        let malformed = [
+            format!(
+                r#"<w:document xmlns:w="{}"><w:body><w:p><w:body/></w:p></w:body></w:document>"#,
+                std::str::from_utf8(WORD_NS).unwrap()
+            ),
+            format!(
+                r#"<w:document xmlns:w="{}"><w:p/></w:document>"#,
+                std::str::from_utf8(WORD_NS).unwrap()
+            ),
+        ];
+        for xml in malformed {
+            let bytes = test_package(&xml, relationship);
+            assert!(
+                DocxReader
+                    .read(&bytes, &FormatOptions::default(), &mut test_context())
+                    .is_err()
+            );
+        }
     }
 
     #[test]
