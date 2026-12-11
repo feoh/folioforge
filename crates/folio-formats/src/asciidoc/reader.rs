@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const MAX_SOURCE_BYTES: usize = 1024 * 1024;
+/// Maximum size of a primary AsciiDoc source, before reader expansion.
+pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_INCLUDE_DEPTH: usize = 16;
 const MAX_EXPANDED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_DEPTH: usize = 64;

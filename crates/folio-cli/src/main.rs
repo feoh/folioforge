@@ -96,9 +96,14 @@ fn parse_tab_stop(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "Argument of --tab-stop must be a number greater than 0".into())
 }
 
-fn normalize_tabbed_input(input: &[u8], tab_stop: Option<usize>) -> Result<Vec<u8>, String> {
+fn normalize_tabbed_input(
+    input: &[u8],
+    tab_stop: Option<usize>,
+    format: &str,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
     let source = std::str::from_utf8(input)
-        .map_err(|error| format!("Markdown input is not UTF-8: {error}"))?;
+        .map_err(|error| format!("{format} input is not UTF-8: {error}"))?;
     let mut result = String::new();
     let mut column = 0usize;
     for ch in source.chars() {
@@ -113,10 +118,10 @@ fn normalize_tabbed_input(input: &[u8], tab_stop: Option<usize>) -> Result<Vec<u
         if result
             .len()
             .checked_add(additional)
-            .is_none_or(|length| length as u64 > MAX_INPUT_BYTES)
+            .is_none_or(|length| length > limit)
         {
             return Err(format!(
-                "expanded Markdown input exceeds the {MAX_INPUT_BYTES} byte limit"
+                "expanded {format} input exceeds the {limit} byte limit"
             ));
         }
         if ch == '\t' && tab_stop.is_some() {
@@ -1305,11 +1310,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         ));
     }
     let mut input_bytes = read_input(cli.input.as_deref())?;
+    if asciidoc_reader && input_bytes.len() > folio_formats::asciidoc::MAX_SOURCE_BYTES {
+        return Err("asciidoc: source exceeds the 1 MiB reader limit".into());
+    }
     if (markdown_reader || asciidoc_reader || (commonmark_reader && tab_options_requested))
         && input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r'))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
-        input_bytes = normalize_tabbed_input(&input_bytes, tab_stop)?;
+        let limit = if asciidoc_reader {
+            folio_formats::asciidoc::MAX_SOURCE_BYTES
+        } else {
+            MAX_INPUT_BYTES as usize
+        };
+        input_bytes = normalize_tabbed_input(&input_bytes, tab_stop, &from.0, limit)?;
     }
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
