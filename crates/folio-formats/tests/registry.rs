@@ -4,134 +4,40 @@ use folio_formats::registry::{
 };
 use std::io;
 
+/// The sorted, de-duplicated names in a registered-names file.
+fn registered(list: &'static str) -> Vec<&'static str> {
+    let mut names: Vec<&str> = list.lines().filter(|name| !name.is_empty()).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 #[test]
 fn live_registry_is_directional_and_does_not_advertise_the_reference_inventory() {
     let registry = FormatRegistry::builtins();
-    assert_eq!(
-        registry.names(Direction::Input),
-        [
-            "asciidoc",
-            "biblatex",
-            "bibtex",
-            "bits",
-            "commonmark",
-            "commonmark_x",
-            "creole",
-            "csljson",
-            "csv",
-            "djot",
-            "docbook",
-            "docx",
-            "dokuwiki",
-            "endnotexml",
-            "fb2",
-            "fodt",
-            "gfm",
-            "haddock",
-            "html",
-            "ipynb",
-            "jats",
-            "jira",
-            "json",
-            "latex",
-            "man",
-            "markdown",
-            "markdown_github",
-            "markdown_mmd",
-            "markdown_phpextra",
-            "markdown_strict",
-            "mdoc",
-            "mediawiki",
-            "muse",
-            "native",
-            "odt",
-            "opml",
-            "org",
-            "pod",
-            "ris",
-            "rst",
-            "rtf",
-            "t2t",
-            "textile",
-            "tikiwiki",
-            "tsv",
-            "twiki",
-            "typst",
-            "vimwiki",
-            "xlsx",
-            "xml",
-        ]
-    );
-    assert_eq!(
-        registry.names(Direction::Output),
-        [
-            "ansi",
-            "asciidoc",
-            "asciidoc_legacy",
-            "asciidoctor",
-            "bbcode",
-            "bbcode_fluxbb",
-            "bbcode_hubzilla",
-            "bbcode_phpbb",
-            "bbcode_steam",
-            "bbcode_xenforo",
-            "biblatex",
-            "bibtex",
-            "commonmark",
-            "commonmark_x",
-            "context",
-            "csljson",
-            "djot",
-            "docbook",
-            "docbook4",
-            "docbook5",
-            "dokuwiki",
-            "fb2",
-            "fodt",
-            "gfm",
-            "haddock",
-            "html",
-            "html4",
-            "html5",
-            "icml",
-            "ipynb",
-            "jats",
-            "jats_archiving",
-            "jats_articleauthoring",
-            "jats_publishing",
-            "jira",
-            "json",
-            "latex",
-            "man",
-            "markdown",
-            "markdown_github",
-            "markdown_mmd",
-            "markdown_phpextra",
-            "markdown_strict",
-            "markua",
-            "mediawiki",
-            "ms",
-            "muse",
-            "native",
-            "odt",
-            "opendocument",
-            "opml",
-            "org",
-            "pdf",
-            "plain",
-            "rst",
-            "rtf",
-            "t2t",
-            "tei",
-            "texinfo",
-            "textile",
-            "typst",
-            "vimdoc",
-            "xml",
-            "xwiki",
-            "zimwiki"
-        ]
-    );
+    // One name per line; adding an adapter adds a line to these files.
+    let readers = registered(include_str!("registered-readers.txt"));
+    let writers = registered(include_str!("registered-writers.txt"));
+    assert_eq!(registry.names(Direction::Input), readers);
+    assert_eq!(registry.names(Direction::Output), writers);
+
+    // Nothing may be registered that the pinned reference does not have.
+    let manifest: serde_json::Value =
+        serde_json::from_str(include_str!("../../../compat/3.14/manifest.json")).unwrap();
+    for (registered, inventory) in [(&readers, "reader_names"), (&writers, "writer_names")] {
+        let reference: Vec<&str> = manifest["inventory"][inventory]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        for name in registered {
+            assert!(
+                reference.contains(name),
+                "{name} is registered but is not in Pandoc 3.14's {inventory}"
+            );
+        }
+    }
     assert!(registry.reader("json").is_ok());
     assert!(registry.reader("org").is_ok());
     assert!(registry.writer("org").is_ok());

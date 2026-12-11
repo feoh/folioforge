@@ -1511,6 +1511,14 @@ fn explicit_formats_override_unrecognized_filename_suffixes() {
     fs::remove_file(output).unwrap();
 }
 
+/// What a list command prints for a registered-names file: sorted, one name per line.
+fn listing(names: &str) -> String {
+    let mut names: Vec<&str> = names.lines().filter(|name| !name.is_empty()).collect();
+    names.sort_unstable();
+    names.dedup();
+    names.iter().map(|name| format!("{name}\n")).collect()
+}
+
 #[test]
 fn list_commands_advertise_only_live_directional_adapters() {
     let input = Command::new(binary())
@@ -1519,8 +1527,10 @@ fn list_commands_advertise_only_live_directional_adapters() {
         .unwrap();
     assert!(input.status.success());
     assert_eq!(
-        input.stdout,
-        b"asciidoc\nbiblatex\nbibtex\nbits\ncommonmark\ncommonmark_x\ncreole\ncsljson\ncsv\ndjot\ndocbook\ndocx\ndokuwiki\nendnotexml\nfb2\nfodt\ngfm\nhaddock\nhtml\nipynb\njats\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmdoc\nmediawiki\nmuse\nnative\nodt\nopml\norg\npod\nris\nrst\nrtf\nt2t\ntextile\ntikiwiki\ntsv\ntwiki\ntypst\nvimwiki\nxlsx\nxml\n"
+        String::from_utf8(input.stdout).unwrap(),
+        listing(include_str!(
+            "../../folio-formats/tests/registered-readers.txt"
+        ))
     );
 
     let output = Command::new(binary())
@@ -1529,8 +1539,10 @@ fn list_commands_advertise_only_live_directional_adapters() {
         .unwrap();
     assert!(output.status.success());
     assert_eq!(
-        output.stdout,
-        b"ansi\nasciidoc\nasciidoc_legacy\nasciidoctor\nbbcode\nbbcode_fluxbb\nbbcode_hubzilla\nbbcode_phpbb\nbbcode_steam\nbbcode_xenforo\nbiblatex\nbibtex\ncommonmark\ncommonmark_x\ncontext\ncsljson\ndjot\ndocbook\ndocbook4\ndocbook5\ndokuwiki\nfb2\nfodt\ngfm\nhaddock\nhtml\nhtml4\nhtml5\nicml\nipynb\njats\njats_archiving\njats_articleauthoring\njats_publishing\njira\njson\nlatex\nman\nmarkdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\nmarkua\nmediawiki\nms\nmuse\nnative\nodt\nopendocument\nopml\norg\npdf\nplain\nrst\nrtf\nt2t\ntei\ntexinfo\ntextile\ntypst\nvimdoc\nxml\nxwiki\nzimwiki\n"
+        String::from_utf8(output.stdout).unwrap(),
+        listing(include_str!(
+            "../../folio-formats/tests/registered-writers.txt"
+        ))
     );
 }
 
