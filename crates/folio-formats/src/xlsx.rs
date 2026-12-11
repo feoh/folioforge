@@ -1,5 +1,5 @@
 //! Bounded reader for ordinary SpreadsheetML workbooks.
-use crate::office_package::{OfficePackage, RelationshipTarget};
+use crate::office_package::{OfficePackage, RelationshipTarget, check_xml_depth};
 use crate::package::PackageLimits;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
@@ -66,6 +66,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         max_total_bytes: max_bytes,
         ..PackageLimits::default()
     };
+    let max_xml_depth = limits.max_xml_depth;
     let mut package =
         OfficePackage::open(Cursor::new(source), limits).map_err(|e| e.to_string())?;
     let workbook = package
@@ -73,6 +74,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         .map_err(|e| e.to_string())?
         .to_owned();
     let workbook_xml = package.read_part(&workbook).map_err(|e| e.to_string())?;
+    check_xml_depth(&workbook_xml, max_xml_depth).map_err(|e| e.to_string())?;
     let mut budget = AllocationBudget {
         limit: max_nodes,
         used: 0,
@@ -147,10 +149,9 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
             _ => None,
         });
     let shared = if let Some(part) = shared_part {
-        parse_shared(
-            &package.read_part(&part).map_err(|e| e.to_string())?,
-            &mut budget,
-        )?
+        let bytes = package.read_part(&part).map_err(|e| e.to_string())?;
+        check_xml_depth(&bytes, max_xml_depth).map_err(|e| e.to_string())?;
+        parse_shared(&bytes, &mut budget)?
     } else {
         Vec::new()
     };
@@ -161,7 +162,11 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
             RelationshipTarget::Internal(p) => Some(p.clone()),
             _ => None,
         })
-        .map(|part| package.read_part(&part).map_err(|e| e.to_string()))
+        .map(|part| {
+            let bytes = package.read_part(&part).map_err(|e| e.to_string())?;
+            check_xml_depth(&bytes, max_xml_depth).map_err(|e| e.to_string())?;
+            Ok::<_, String>(bytes)
+        })
         .transpose()?
         .map(|bytes| parse_styles(&bytes, &mut budget))
         .transpose()?
@@ -181,6 +186,7 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
             }
         };
         let bytes = package.read_part(&part).map_err(|e| e.to_string())?;
+        check_xml_depth(&bytes, max_xml_depth).map_err(|e| e.to_string())?;
         let rows = parse_sheet(&bytes, &shared, &styles, date_1904, &mut budget)?;
         if !rows.is_empty() {
             blocks.push(Block::Header(
@@ -515,7 +521,12 @@ fn parse_sheet(
                         let (col, reference_row) = cell_index(&c.reference)
                             .ok_or_else(|| format!("invalid cell reference {}", c.reference))?;
                         if *row_index != reference_row {
-                            *row_index = reference_row;
+                            return Err(format!(
+                                "cell reference {} row {} does not match worksheet row {}",
+                                c.reference,
+                                reference_row + 1,
+                                *row_index + 1
+                            ));
                         }
                         let text = match c.kind.as_str() {
                             "s" => shared
@@ -659,6 +670,38 @@ mod tests {
         assert!(XlsxReader.supports_extension("xlsx"));
         assert!(!XlsxReader.supports_extension("east_asian_line_breaks"));
     }
+    #[test]
+    fn worksheet_xml_depth_accepts_256_and_rejects_257() {
+        let max_depth = PackageLimits::default().max_xml_depth;
+        let accepted = format!(
+            "{}<sheetData/>{}",
+            "<x>".repeat(max_depth - 1),
+            "</x>".repeat(max_depth - 1)
+        );
+        let rejected = format!(
+            "{}<sheetData/>{}",
+            "<x>".repeat(max_depth),
+            "</x>".repeat(max_depth)
+        );
+        assert_eq!(max_depth, 256);
+        check_xml_depth(accepted.as_bytes(), max_depth).unwrap();
+        assert!(check_xml_depth(rejected.as_bytes(), max_depth).is_err());
+    }
+
+    #[test]
+    fn worksheet_cell_row_must_match_containing_row() {
+        let xml = b"<worksheet><sheetData><row r=\"1\"><c r=\"A2\"><v>misplaced</v></c></row></sheetData></worksheet>";
+        let error = parse_sheet(
+            xml,
+            &[],
+            &[],
+            false,
+            &mut AllocationBudget { limit: 10, used: 0 },
+        )
+        .unwrap_err();
+        assert!(error.contains("cell reference A2 row 2 does not match worksheet row 1"));
+    }
+
     #[test]
     fn sparse_cell_row_reference_preserves_empty_rows() {
         let xml = b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>top</v></c></row><row r=\"4\"><c r=\"C4\"><v>bottom</v></c></row></sheetData></worksheet>";

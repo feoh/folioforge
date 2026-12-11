@@ -211,7 +211,7 @@ fn parse_content_types(
     Ok(out)
 }
 #[allow(deprecated)]
-fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError> {
+pub(crate) fn check_xml_depth(xml: &[u8], max_xml_depth: usize) -> Result<(), PackageError> {
     let mut reader = quick_xml::Reader::from_reader(xml);
     let mut buf = Vec::new();
     let mut stack: Vec<Vec<u8>> = Vec::new();
