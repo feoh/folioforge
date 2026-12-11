@@ -371,6 +371,24 @@ fn html_standalone_toc_matches_pinned_pandoc_shape_and_depth() {
     assert!(depth_two.contains("href=\"#second\""));
     assert!(!depth_two.contains("href=\"#third\""));
     assert!(!depth_two.contains("href=\"#fourth\""));
+
+    let html4 = render_with_options(
+        "html4",
+        &document,
+        FormatOptions {
+            standalone: true,
+            table_of_contents: true,
+            ..FormatOptions::default()
+        },
+    );
+    assert!(
+        html4.contains(
+            "<div id=\"TOC\"><ul><li><a href=\"#first\" id=\"toc-first\">First</a><ul><li><a href=\"#second\" id=\"toc-second\">Second</a><ul><li><a href=\"#third\" id=\"toc-third\">Third</a></li></ul></li></ul></li></ul></div>"
+        ),
+        "actual HTML4: {html4}"
+    );
+    assert!(!html4.contains("<nav"));
+    assert!(html4.contains("<h4 id=\"fourth\">Fourth</h4>"));
 }
 
 #[test]
@@ -395,7 +413,16 @@ fn html_toc_is_standalone_only_and_does_not_mutate_or_change_other_writers() {
             ..FormatOptions::default()
         },
     );
+    let html4_fragment_with = render_with_options(
+        "html4",
+        &document,
+        FormatOptions {
+            table_of_contents: true,
+            ..FormatOptions::default()
+        },
+    );
     assert_eq!(fragment_with, fragment_without);
+    assert_eq!(html4_fragment_with, render("html4", &document, false));
 
     let json_without = render("json", &document, false);
     let toc_options = FormatOptions {

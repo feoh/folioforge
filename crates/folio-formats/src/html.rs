@@ -249,9 +249,13 @@ fn toc_list(
         let label = if entry.identifier.is_empty() {
             inline(&entry.title, notes, html5)
         } else {
+            let mut attrs = vec![("href".into(), format!("#{}", entry.identifier))];
+            if !html5 {
+                attrs.push(("id".into(), format!("toc-{}", entry.identifier)));
+            }
             vec![Node::element(
                 "a",
-                vec![("href".into(), format!("#{}", entry.identifier))],
+                attrs,
                 inline(&entry.title, notes, html5),
             )]
         };
@@ -563,15 +567,19 @@ impl Writer for HtmlWriter {
                 })
                 .collect::<Vec<_>>();
             if let Some(list) = toc_list(&entries, &mut Vec::new(), html5) {
-                Node::element(
-                    "nav",
-                    vec![
-                        ("id".into(), "TOC".into()),
-                        ("role".into(), "doc-toc".into()),
-                    ],
-                    vec![list],
-                )
-                .serialize(&mut root, html5);
+                let toc = if html5 {
+                    Node::element(
+                        "nav",
+                        vec![
+                            ("id".into(), "TOC".into()),
+                            ("role".into(), "doc-toc".into()),
+                        ],
+                        vec![list],
+                    )
+                } else {
+                    Node::element("div", vec![("id".into(), "TOC".into())], vec![list])
+                };
+                toc.serialize(&mut root, html5);
             }
         }
         for node in &nodes {
