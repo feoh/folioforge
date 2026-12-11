@@ -945,6 +945,7 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let input = b"```\na\tb\n12345\tz\n```\n";
     // Oracle: Pandoc 3.14 -f markdown -t json with the same input and flags.
     for (options, expected) in [
+        (vec![], "a   b\n12345   z"),
         (vec!["--tab-stop=4"], "a   b\n12345   z"),
         (vec!["--tab-stop", "8"], "a       b\n12345   z"),
         (vec!["--preserve-tabs", "--tab-stop=8"], "a\tb\n12345\tz"),
