@@ -221,20 +221,18 @@ fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
 
 #[test]
 fn relative_engine_path_is_resolved_before_entering_the_engine_directory() {
-    // Keep the executable under the original working directory without changing
-    // process cwd, which would race other tests.
-    let path = std::env::current_dir().unwrap().join(format!(
-        "folioforge-relative-pdf-test-{}-{}",
-        std::process::id(),
-        SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir(&path).unwrap();
-    let scratch = Scratch(path);
+    // Construct a relative path to a system-temp executable without changing
+    // process cwd or requiring the source checkout to be writable.
+    let scratch = Scratch::new();
     let executable = fake_engine(&scratch, "pdflatex", "success");
-    let relative = executable
-        .strip_prefix(std::env::current_dir().unwrap())
-        .unwrap();
-    let relative = Path::new(".").join(relative);
+    let cwd = std::env::current_dir().unwrap();
+    let mut relative = PathBuf::from(".");
+    for component in cwd.components() {
+        if matches!(component, std::path::Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    relative.push(executable.strip_prefix("/").unwrap());
     let engine_workdir = Scratch::new();
     fs::write(engine_workdir.0.join("document.tex"), "test").unwrap();
     run_engine_with_timeout(
