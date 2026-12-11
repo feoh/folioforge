@@ -368,9 +368,33 @@ impl FormatRegistry {
                 &[],
                 &[],
                 Some(Box::new(crate::docbook::DocBookReader)),
-                None,
+                Some(Box::new(crate::docbook::writer::DocBookWriter(
+                    crate::docbook::writer::DocBookVersion::V5,
+                ))),
             )
-            .expect("built-in DocBook reader name is unique");
+            .expect("built-in DocBook reader and writer name is unique");
+        registry
+            .register(
+                "docbook4",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::docbook::writer::DocBookWriter(
+                    crate::docbook::writer::DocBookVersion::V4,
+                ))),
+            )
+            .expect("built-in DocBook 4 writer name is unique");
+        registry
+            .register(
+                "docbook5",
+                &[],
+                &["east_asian_line_breaks"],
+                None,
+                Some(Box::new(crate::docbook::writer::DocBookWriter(
+                    crate::docbook::writer::DocBookVersion::V5,
+                ))),
+            )
+            .expect("built-in DocBook 5 writer name is unique");
         registry
             .register(
                 "bibtex",
