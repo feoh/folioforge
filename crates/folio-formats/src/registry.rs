@@ -497,6 +497,15 @@ impl FormatRegistry {
             .expect("built-in Asciidoctor writer name is unique");
         registry
             .register(
+                "xlsx",
+                &[],
+                &["east_asian_line_breaks"],
+                Some(Box::new(crate::xlsx::XlsxReader)),
+                None,
+            )
+            .expect("built-in XLSX reader name is unique");
+        registry
+            .register(
                 "jats",
                 &[],
                 &[],

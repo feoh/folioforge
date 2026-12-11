@@ -68,6 +68,7 @@ pub mod vimdoc;
 pub mod vimwiki;
 pub mod word_parts;
 pub mod writer;
+pub mod xlsx;
 pub mod xmlast;
 pub mod xwiki;
 pub mod zimwiki;
