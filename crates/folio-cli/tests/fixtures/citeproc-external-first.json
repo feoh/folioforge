@@ -1,0 +1,1 @@
+[{"id":"alpha","type":"book","title":"First title","author":[{"family":"First"}],"issued":{"date-parts":[[2001]]}},{"id":"beta","type":"book","title":"Beta title","author":[{"family":"Beta"}],"issued":{"date-parts":[[2002]]}}]

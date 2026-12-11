@@ -25,6 +25,7 @@ struct Cli {
     standalone: bool,
     citeproc: bool,
     csl: Option<PathBuf>,
+    bibliographies: Vec<PathBuf>,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
     pdf_engine: Option<String>,
@@ -47,7 +48,7 @@ struct Cli {
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n      --extract-media DIR Extract referenced media and rewrite paths\n      --embed-resources    Embed referenced media as data URIs\n      --self-contained     Alias for --embed-resources\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n      --extract-media DIR Extract referenced media and rewrite paths\n      --embed-resources    Embed referenced media as data URIs\n      --self-contained     Alias for --embed-resources\n      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -71,6 +72,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         standalone: false,
         citeproc: false,
         csl: None,
+        bibliographies: Vec::new(),
         wrap: None,
         columns: None,
         pdf_engine: None,
@@ -154,6 +156,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--csl may be specified only once".into());
             }
+        } else if !positional_only && raw == "--bibliography" {
+            cli.bibliographies.push(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--bibliography",
+            )?));
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--bibliography="))
+        {
+            cli.bibliographies.push(PathBuf::from(value));
         } else if !positional_only && raw == "--wrap" {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
@@ -382,6 +396,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.standalone
             || cli.citeproc
             || cli.csl.is_some()
+            || !cli.bibliographies.is_empty()
             || cli.wrap.is_some()
             || cli.columns.is_some()
             || cli.pdf_engine.is_some()
@@ -403,6 +418,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
     }
     if cli.citeproc != cli.csl.is_some() {
         return Err("--citeproc and --csl FILE must be used together".into());
+    }
+    if !cli.bibliographies.is_empty() && !cli.citeproc {
+        return Err("--bibliography requires --citeproc and --csl FILE".into());
     }
     Ok(cli)
 }
@@ -572,6 +590,73 @@ fn read_input(input: Option<&Path>) -> Result<Vec<u8>, String> {
         Some(_) | None if !io::stdin().is_terminal() => read_bounded(io::stdin().lock()),
         Some(_) | None => Err("stdin is a terminal; provide an input file or pipe bytes".into()),
     }
+}
+
+fn bibliography_format(path: &Path) -> Result<&'static str, String> {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("bib" | "bibtex") => Ok("bibtex"),
+        Some("biblatex") => Ok("biblatex"),
+        Some("json" | "yaml" | "yml") => Ok("csljson"),
+        Some("ris") => Ok("ris"),
+        _ => Err(format!(
+            "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
+            path.display()
+        )),
+    }
+}
+
+fn load_bibliographies(
+    paths: &[PathBuf],
+    registry: &FormatRegistry,
+    document: &mut folio_core::model::Document,
+    context: &mut ConversionContext,
+) -> Result<(), String> {
+    use folio_formats::MetaValue;
+
+    let base = context.input_base().to_path_buf();
+    let mut external_references = Vec::new();
+    // Pandoc gives a duplicate key from a later bibliography file precedence.
+    // citeproc retains the first item for each id, so visit files in reverse.
+    for path in paths.iter().rev() {
+        let format = bibliography_format(path)?;
+        let (resolved, bytes) = context
+            .read_source_file(&base, path)
+            .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
+        let normalized_bytes = if matches!(
+            path.extension().and_then(|extension| extension.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            let value: serde_json::Value = serde_yaml::from_slice(&bytes).map_err(|error| {
+                format!("bibliography {}: invalid YAML: {error}", resolved.display())
+            })?;
+            serde_json::to_vec(&value).map_err(|error| {
+                format!(
+                    "bibliography {}: invalid CSL YAML: {error}",
+                    resolved.display()
+                )
+            })?
+        } else {
+            bytes
+        };
+        let reader = registry.reader(format).map_err(|error| error.to_string())?;
+        let parsed = reader
+            .read(&normalized_bytes, &FormatOptions::default(), context)
+            .map_err(|error| format!("bibliography {}: {error}", resolved.display()))?;
+        if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
+            external_references.extend(references.iter().cloned());
+        }
+    }
+    if !external_references.is_empty() {
+        let mut references = match document.metadata.get("references") {
+            Some(MetaValue::List(references)) => references.clone(),
+            _ => Vec::new(),
+        };
+        references.extend(external_references);
+        document
+            .metadata
+            .insert("references".into(), MetaValue::List(references));
+    }
+    Ok(())
 }
 
 struct StagedOutputSink {
@@ -1094,6 +1179,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
     if let Some(style_path) = cli.csl.as_deref() {
+        load_bibliographies(&cli.bibliographies, &registry, &mut document, &mut context)?;
         let style = fs::read_to_string(style_path).map_err(|error| {
             format!("failed reading CSL style {}: {error}", style_path.display())
         })?;

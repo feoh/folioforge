@@ -20,6 +20,7 @@ const CITEPROC_INPUT: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/citeproc-slice.json");
 const CITEPROC_AUTHOR_DATE_OUTPUT: &[u8] =
     include_bytes!("../../folio-formats/tests/fixtures/citeproc-author-date.expected.txt");
+const CITEPROC_EXTERNAL_OUTPUT: &[u8] = include_bytes!("fixtures/citeproc-external.expected.txt");
 const CITEPROC_AUTHOR_DATE_STYLE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../folio-formats/tests/fixtures/citeproc-author-date.csl"
@@ -286,6 +287,16 @@ fn citeproc_is_opt_in_and_requires_a_local_style() {
     assert!(
         String::from_utf8_lossy(&missing_style.stderr)
             .contains("--citeproc and --csl FILE must be used together")
+    );
+    let bibliography_without_citeproc = run_with_stdin(
+        &["-f", "markdown", "-t", "plain", "--bibliography=refs.json"],
+        b"text\n",
+        &home,
+    );
+    assert!(!bibliography_without_citeproc.status.success());
+    assert!(
+        String::from_utf8_lossy(&bibliography_without_citeproc.stderr)
+            .contains("--bibliography requires --citeproc and --csl FILE")
     );
     fs::remove_dir_all(home).unwrap();
 }
@@ -864,6 +875,100 @@ fn extraction_rejects_distinct_assets_with_the_same_logical_name() {
 }
 
 #[test]
+fn citeproc_loads_bounded_external_bibliographies_in_pandoc_order() {
+    let home = temp_path("citeproc-bibliography-home");
+    let dir = temp_path("citeproc-bibliography");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("input.md");
+    let first = dir.join("first.json");
+    let second = dir.join("second.yaml");
+    let metadata_input = dir.join("metadata.json");
+    fs::write(&input, "[@alpha; @beta; @alpha]\n\n[@missing]\n").unwrap();
+    fs::write(&metadata_input, CITEPROC_INPUT).unwrap();
+    fs::write(
+        &first,
+        include_bytes!("fixtures/citeproc-external-first.json"),
+    )
+    .unwrap();
+    fs::write(
+        &second,
+        include_bytes!("fixtures/citeproc-external-last.yaml"),
+    )
+    .unwrap();
+    let first_arg = format!("--bibliography={}", first.display());
+    let second_arg = format!("--bibliography={}", second.display());
+    let style_path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/citeproc-external.csl"
+    );
+    let style_arg = format!("--csl={style_path}");
+    let output = isolated_command(&home)
+        .args([
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &first_arg,
+            &second_arg,
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, CITEPROC_EXTERNAL_OUTPUT);
+    assert!(String::from_utf8_lossy(&output.stderr).contains(r#"citation key "missing""#));
+
+    let style_arg = format!("--csl={CITEPROC_AUTHOR_DATE_STYLE}");
+    let metadata_priority = isolated_command(&home)
+        .args([
+            "-f",
+            "json",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &first_arg,
+            &second_arg,
+        ])
+        .arg(&metadata_input)
+        .output()
+        .unwrap();
+    assert!(
+        metadata_priority.status.success(),
+        "{}",
+        String::from_utf8_lossy(&metadata_priority.stderr)
+    );
+    assert_eq!(metadata_priority.stdout, CITEPROC_AUTHOR_DATE_OUTPUT);
+
+    let missing_arg = format!("--bibliography={}", dir.join("missing.json").display());
+    let missing = isolated_command(&home)
+        .args([
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--citeproc",
+            &style_arg,
+            &missing_arg,
+        ])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("bibliography"));
+    assert!(missing.stdout.is_empty());
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
@@ -871,7 +976,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--reference-doc=reference.docx",
         "--track-changes=accept",
         "--tab-stop=8",
-        "--bibliography=refs.bib",
         "--mathml",
         "--webtex=url",
         "--katex=url",

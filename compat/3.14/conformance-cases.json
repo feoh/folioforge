@@ -2030,6 +2030,24 @@
       "expected_warnings": []
     },
     {
+      "id": "citeproc-external-bibliography",
+      "reader": "json",
+      "writer": "plain",
+      "input": "crates/folio-cli/tests/fixtures/citeproc-external-input.json",
+      "json_document": "crates/folio-cli/tests/fixtures/citeproc-external-input.json",
+      "compare_as": "text",
+      "feature_ids": ["citeproc", "external-bibliography", "repeated-and-missing-citations"],
+      "writer_options": [
+        "--citeproc",
+        "--csl=citeproc-external.csl",
+        "--bibliography=citeproc-external-first.json",
+        "--bibliography=citeproc-external-last.yaml"
+      ],
+      "expected_exit": 0,
+      "expected_errors": [],
+      "expected_warnings": ["citation", "missing"]
+    },
+    {
       "id": "ansi-writer-field-notes",
       "reader": "json",
       "writer": "ansi",
