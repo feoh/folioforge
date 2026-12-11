@@ -195,24 +195,29 @@ fn evidence_complete(entries: &[Value]) -> bool {
     })
 }
 
-fn complete(
-    routes: &[Value],
-    directions: &[Value],
-    features: &[Value],
-    options: &[Value],
-    case_evidence: &[Value],
-    ast_constructor_evidence: &Value,
-    unmapped_candidate_readers: &[String],
-    unmapped_candidate_writers: &[String],
-) -> bool {
-    evidence_complete(routes)
-        && evidence_complete(directions)
-        && evidence_complete(features)
-        && evidence_complete(options)
-        && evidence_complete(case_evidence)
-        && evidence_complete(std::slice::from_ref(ast_constructor_evidence))
-        && unmapped_candidate_readers.is_empty()
-        && unmapped_candidate_writers.is_empty()
+/// Everything the ledger must account for before a report may call itself complete.
+struct Completeness<'a> {
+    routes: &'a [Value],
+    directions: &'a [Value],
+    features: &'a [Value],
+    options: &'a [Value],
+    case_evidence: &'a [Value],
+    ast_constructor_evidence: &'a Value,
+    unmapped_candidate_readers: &'a [String],
+    unmapped_candidate_writers: &'a [String],
+}
+
+impl Completeness<'_> {
+    fn is_complete(&self) -> bool {
+        evidence_complete(self.routes)
+            && evidence_complete(self.directions)
+            && evidence_complete(self.features)
+            && evidence_complete(self.options)
+            && evidence_complete(self.case_evidence)
+            && evidence_complete(std::slice::from_ref(self.ast_constructor_evidence))
+            && self.unmapped_candidate_readers.is_empty()
+            && self.unmapped_candidate_writers.is_empty()
+    }
 }
 
 pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Value, String> {
@@ -578,16 +583,17 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         "status": "untested",
         "check": "every_pandoc_12312_constructor_round_trips",
     });
-    let complete = complete(
-        &routes,
-        &directions,
-        &features,
-        &options,
-        &case_evidence,
-        &ast_constructor_evidence,
-        &unmapped_candidate_readers,
-        &unmapped_candidate_writers,
-    );
+    let complete = Completeness {
+        routes: &routes,
+        directions: &directions,
+        features: &features,
+        options: &options,
+        case_evidence: &case_evidence,
+        ast_constructor_evidence: &ast_constructor_evidence,
+        unmapped_candidate_readers: &unmapped_candidate_readers,
+        unmapped_candidate_writers: &unmapped_candidate_writers,
+    }
+    .is_complete();
 
     Ok(json!({
         "schema_version": 1,
@@ -639,7 +645,7 @@ pub(super) fn run(config: &Config, home: &Path, cases: &[Case]) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::{
-        REQUIRED_CASE_IDS, complete, direction_owner, feature_task, option_status,
+        Completeness, REQUIRED_CASE_IDS, direction_owner, feature_task, option_status,
         require_case_references,
     };
     use crate::parse_cases;
@@ -653,16 +659,17 @@ mod tests {
         let constructor = serde_json::json!({"status": "matched"});
         let complete_with_tested_evidence =
             |case_evidence: &[Value], constructor_evidence: &Value| {
-                complete(
-                    &matched,
-                    &matched,
-                    &matched,
-                    &matched,
+                Completeness {
+                    routes: &matched,
+                    directions: &matched,
+                    features: &matched,
+                    options: &matched,
                     case_evidence,
-                    constructor_evidence,
-                    &[],
-                    &[],
-                )
+                    ast_constructor_evidence: constructor_evidence,
+                    unmapped_candidate_readers: &[],
+                    unmapped_candidate_writers: &[],
+                }
+                .is_complete()
             };
 
         assert!(complete_with_tested_evidence(&matched, &constructor));
