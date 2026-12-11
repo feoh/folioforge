@@ -112,6 +112,79 @@ fn odt_manifest_registers_only_referenced_media_without_filesystem_access() {
 }
 
 #[test]
+fn odt_repeated_picture_references_share_one_hashed_asset() {
+    let content = IMAGE_CONTENT.replace(
+        "</text:p>",
+        "<draw:frame><draw:image xlink:href=\"Pictures/image.bin\"/></draw:frame></text:p>",
+    );
+    let package = odt_package(MANIFEST, &content, b"pixels");
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+
+    assert_eq!(document.media.len(), 1);
+    assert_eq!(document.media_references.len(), 2);
+    assert_eq!(
+        document.media_references[0].logical_path,
+        "Pictures/image.bin"
+    );
+    assert_eq!(
+        document.media_references[1].logical_path,
+        "Pictures/image.bin"
+    );
+    assert_eq!(
+        document.media_references[0].digest,
+        document.media_references[1].digest
+    );
+    assert!(
+        document
+            .media
+            .get(&document.media_references[0].digest)
+            .is_some()
+    );
+}
+
+#[test]
+fn odt_minimal_empty_document_reads_and_truncated_packages_fail() {
+    let empty_content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"><office:body><office:text/></office:body></office:document-content>"#;
+    let package = odt_package(MANIFEST, empty_content, b"");
+    let document = OpenDocumentReader
+        .read(
+            &package,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert!(document.blocks.is_empty());
+    assert!(document.media.is_empty());
+    assert!(document.media_references.is_empty());
+
+    let truncated = &package[..package.len() - 8];
+    let error = OpenDocumentReader
+        .read(
+            truncated,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap_err();
+    assert!(!error.to_string().is_empty());
+
+    let malformed = odt_package(MANIFEST, "<office:document-content>", b"");
+    let error = OpenDocumentReader
+        .read(
+            &malformed,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("unclosed") || error.to_string().contains("error"));
+}
+
+#[test]
 fn odt_unmanifested_relative_images_do_not_fall_back_to_filesystem() {
     let directory = std::env::temp_dir().join(format!(
         "folioforge-opendocument-package-image-{}",
