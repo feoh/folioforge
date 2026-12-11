@@ -62,6 +62,10 @@ pub struct WriterOptions {
     pub columns: usize,
     /// Engine-specific output behavior for adapters that support it.
     pub pdf_engine: Option<String>,
+    /// Include a table of contents where supported by the writer.
+    pub table_of_contents: bool,
+    /// Maximum heading level included in a writer-generated table of contents.
+    pub toc_depth: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +93,10 @@ pub struct FormatOptions {
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Include a table of contents where supported by the writer.
+    pub table_of_contents: bool,
+    /// Maximum heading level included in a writer-generated table of contents.
+    pub toc_depth: usize,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -113,6 +121,8 @@ impl FormatOptions {
             wrap: self.wrap,
             columns: self.columns,
             pdf_engine: self.pdf_engine.clone(),
+            table_of_contents: self.table_of_contents,
+            toc_depth: self.toc_depth,
         }
     }
 
@@ -143,6 +153,8 @@ impl From<WriterOptions> for FormatOptions {
             wrap: options.wrap,
             columns: options.columns,
             pdf_engine: options.pdf_engine,
+            table_of_contents: options.table_of_contents,
+            toc_depth: options.toc_depth,
             ..Self::default()
         }
     }
@@ -156,6 +168,8 @@ impl Default for FormatOptions {
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            table_of_contents: false,
+            toc_depth: 3,
             template: crate::template::TemplateOptions::default(),
         }
     }

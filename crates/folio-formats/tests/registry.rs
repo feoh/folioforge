@@ -287,6 +287,8 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        table_of_contents: true,
+        toc_depth: 2,
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             variables: vec![("title".into(), "A test".into())],
@@ -309,10 +311,14 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert_eq!(writer.wrap, folio_formats::writer::WrapMode::Preserve);
     assert_eq!(writer.columns, 48);
     assert_eq!(writer.pdf_engine.as_deref(), Some("groff"));
+    assert!(writer.table_of_contents);
+    assert_eq!(writer.toc_depth, 2);
     let writer_adapter = FormatOptions::from(writer);
     assert_eq!(writer_adapter.wrap, shared.wrap);
     assert_eq!(writer_adapter.columns, shared.columns);
     assert_eq!(writer_adapter.pdf_engine, shared.pdf_engine);
+    assert!(writer_adapter.table_of_contents);
+    assert_eq!(writer_adapter.toc_depth, 2);
 
     let passes: PassOptions = shared.pass_options();
     assert_eq!(passes.template, shared.template);

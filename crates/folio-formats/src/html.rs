@@ -229,6 +229,41 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
 fn wrap(name: &'static str, children: Vec<Node>) -> Vec<Node> {
     vec![Node::element(name, vec![], children)]
 }
+
+fn toc_list(
+    entries: &[crate::passes::SectionEntry],
+    notes: &mut Vec<Vec<Block>>,
+    html5: bool,
+) -> Option<Node> {
+    if entries.is_empty() {
+        return None;
+    }
+    let mut items = Vec::new();
+    let mut index = 0;
+    while index < entries.len() {
+        let entry = &entries[index];
+        let mut end = index + 1;
+        while end < entries.len() && entries[end].level > entry.level {
+            end += 1;
+        }
+        let label = if entry.identifier.is_empty() {
+            inline(&entry.title, notes, html5)
+        } else {
+            vec![Node::element(
+                "a",
+                vec![("href".into(), format!("#{}", entry.identifier))],
+                inline(&entry.title, notes, html5),
+            )]
+        };
+        let mut children = label;
+        if let Some(nested) = toc_list(&entries[index + 1..end], notes, html5) {
+            children.push(nested);
+        }
+        items.push(Node::element("li", vec![], children));
+        index = end;
+    }
+    Some(Node::element("ul", vec![], items))
+}
 fn metadata_plain(value: &MetaValue) -> String {
     match value {
         MetaValue::String(value) => value.clone(),
@@ -520,6 +555,25 @@ impl Writer for HtmlWriter {
             );
         }
         let mut root = String::new();
+        if options.standalone && options.table_of_contents {
+            let entries = crate::passes::build_section_outline(doc, false)
+                .into_iter()
+                .filter(|entry| {
+                    usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
+                })
+                .collect::<Vec<_>>();
+            if let Some(list) = toc_list(&entries, &mut Vec::new(), html5) {
+                Node::element(
+                    "nav",
+                    vec![
+                        ("id".into(), "TOC".into()),
+                        ("role".into(), "doc-toc".into()),
+                    ],
+                    vec![list],
+                )
+                .serialize(&mut root, html5);
+            }
+        }
         for node in &nodes {
             node.serialize(&mut root, html5);
         }
