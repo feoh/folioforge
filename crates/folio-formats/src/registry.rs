@@ -750,7 +750,8 @@ impl FormatRegistry {
                 "opendocument",
                 &[],
                 &["fodt"],
-                Some(Box::new(crate::opendocument::OpenDocumentReader)),
+                // Pandoc 3.14 has no `opendocument` reader; only `odt` and `fodt` read.
+                None,
                 Some(Box::new(crate::opendocument::OpenDocumentWriter)),
             )
             .expect("built-in OpenDocument adapter names are unique");
