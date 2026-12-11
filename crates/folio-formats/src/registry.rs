@@ -64,6 +64,10 @@ pub struct WriterOptions {
     pub pdf_engine: Option<String>,
     /// Syntax-highlighting policy shared by code-rendering writers.
     pub syntax_highlighting: SyntaxHighlighting,
+    /// Include a table of contents where supported by the writer.
+    pub table_of_contents: bool,
+    /// Maximum heading level included in a writer-generated table of contents.
+    pub toc_depth: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +110,10 @@ pub struct FormatOptions {
     pub pdf_engine: Option<String>,
     /// Syntax-highlighting policy shared by code-rendering writers.
     pub syntax_highlighting: SyntaxHighlighting,
+    /// Include a table of contents where supported by the writer.
+    pub table_of_contents: bool,
+    /// Maximum heading level included in a writer-generated table of contents.
+    pub toc_depth: usize,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -131,6 +139,8 @@ impl FormatOptions {
             columns: self.columns,
             pdf_engine: self.pdf_engine.clone(),
             syntax_highlighting: self.syntax_highlighting.clone(),
+            table_of_contents: self.table_of_contents,
+            toc_depth: self.toc_depth,
         }
     }
 
@@ -162,6 +172,8 @@ impl From<WriterOptions> for FormatOptions {
             columns: options.columns,
             pdf_engine: options.pdf_engine,
             syntax_highlighting: options.syntax_highlighting,
+            table_of_contents: options.table_of_contents,
+            toc_depth: options.toc_depth,
             ..Self::default()
         }
     }
@@ -176,6 +188,8 @@ impl Default for FormatOptions {
             columns: 72,
             pdf_engine: None,
             syntax_highlighting: SyntaxHighlighting::default(),
+            table_of_contents: false,
+            toc_depth: 3,
             template: crate::template::TemplateOptions::default(),
         }
     }

@@ -361,6 +361,142 @@ fn html_writer_preserves_semantics_in_the_field_notes_fixture() {
 }
 
 #[test]
+fn html_standalone_toc_matches_pinned_pandoc_shape_and_depth() {
+    let mut document = Document::empty();
+    document.blocks.extend([
+        Block::Header(
+            1,
+            Attr {
+                identifier: "first".into(),
+                ..Attr::empty()
+            },
+            vec![Inline::Str("First".into())],
+        ),
+        Block::Header(
+            2,
+            Attr {
+                identifier: "second".into(),
+                ..Attr::empty()
+            },
+            vec![Inline::Str("Second".into())],
+        ),
+        Block::Header(
+            3,
+            Attr {
+                identifier: "third".into(),
+                ..Attr::empty()
+            },
+            vec![Inline::Str("Third".into())],
+        ),
+        Block::Header(
+            4,
+            Attr {
+                identifier: "fourth".into(),
+                ..Attr::empty()
+            },
+            vec![Inline::Str("Fourth".into())],
+        ),
+    ]);
+    let options = FormatOptions {
+        standalone: true,
+        table_of_contents: true,
+        ..FormatOptions::default()
+    };
+    let html = render_with_options("html5", &document, options.clone());
+    assert!(
+        html.contains("<nav id=\"TOC\" role=\"doc-toc\"><ul><li><a href=\"#first\">First</a><ul><li><a href=\"#second\">Second</a><ul><li><a href=\"#third\">Third</a></li></ul></li></ul></li></ul></nav>"),
+        "actual HTML: {html}"
+    );
+    assert!(html.find("href=\"#first\"").unwrap() < html.find("href=\"#second\"").unwrap());
+    assert!(html.find("href=\"#second\"").unwrap() < html.find("href=\"#third\"").unwrap());
+    assert!(html.contains("<h4 id=\"fourth\">Fourth</h4>"));
+    assert!(!html.contains("href=\"#fourth\""));
+
+    let depth_two = render_with_options(
+        "html5",
+        &document,
+        FormatOptions {
+            toc_depth: 2,
+            ..options
+        },
+    );
+    assert!(depth_two.contains("href=\"#first\""));
+    assert!(depth_two.contains("href=\"#second\""));
+    assert!(!depth_two.contains("href=\"#third\""));
+    assert!(!depth_two.contains("href=\"#fourth\""));
+
+    let html4 = render_with_options(
+        "html4",
+        &document,
+        FormatOptions {
+            standalone: true,
+            table_of_contents: true,
+            ..FormatOptions::default()
+        },
+    );
+    assert!(
+        html4.contains(
+            "<div id=\"TOC\"><ul><li><a href=\"#first\" id=\"toc-first\">First</a><ul><li><a href=\"#second\" id=\"toc-second\">Second</a><ul><li><a href=\"#third\" id=\"toc-third\">Third</a></li></ul></li></ul></li></ul></div>"
+        ),
+        "actual HTML4: {html4}"
+    );
+    assert!(!html4.contains("<nav"));
+    assert!(html4.contains("<h4 id=\"fourth\">Fourth</h4>"));
+}
+
+#[test]
+fn html_toc_is_standalone_only_and_does_not_mutate_or_change_other_writers() {
+    let mut document = Document::empty();
+    document.api_version = vec![1, 23, 1, 2];
+    document.blocks.push(Block::Header(
+        1,
+        Attr {
+            identifier: "section".into(),
+            ..Attr::empty()
+        },
+        vec![Inline::Str("Section".into())],
+    ));
+    let original = document.clone();
+    let fragment_without = render("html5", &document, false);
+    let fragment_with = render_with_options(
+        "html5",
+        &document,
+        FormatOptions {
+            table_of_contents: true,
+            ..FormatOptions::default()
+        },
+    );
+    let html4_fragment_with = render_with_options(
+        "html4",
+        &document,
+        FormatOptions {
+            table_of_contents: true,
+            ..FormatOptions::default()
+        },
+    );
+    assert_eq!(fragment_with, fragment_without);
+    assert_eq!(html4_fragment_with, render("html4", &document, false));
+
+    let json_without = render("json", &document, false);
+    let toc_options = FormatOptions {
+        standalone: true,
+        table_of_contents: true,
+        ..FormatOptions::default()
+    };
+    let _html_with_toc = render_with_options("html5", &document, toc_options.clone());
+    let json_with_toc = render_with_options(
+        "json",
+        &document,
+        FormatOptions {
+            table_of_contents: true,
+            ..FormatOptions::default()
+        },
+    );
+    assert_eq!(json_with_toc, json_without);
+    assert_eq!(document, original);
+}
+
+#[test]
 fn html_table_rowspan_and_unsupported_raw_construct() {
     let mut doc = Document::empty();
     doc.blocks.push(Block::Table(Box::new(Table {

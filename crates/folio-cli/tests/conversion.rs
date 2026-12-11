@@ -1534,6 +1534,24 @@ fn list_commands_advertise_only_live_directional_adapters() {
     );
 }
 
+#[test]
+fn list_commands_reject_table_of_contents_conversion_options() {
+    for args in [
+        vec!["--list-output-formats", "--toc"],
+        vec!["--list-output-formats", "--table-of-contents"],
+        vec!["--list-output-formats", "--toc-depth", "2"],
+        vec!["--list-input-formats", "--toc-depth=2"],
+    ] {
+        let result = Command::new(binary()).args(args).output().unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&result.stderr)
+                .contains("--list-* cannot be combined with a conversion")
+        );
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn pdf_suffix_inference_runs_the_selected_engine_and_writes_binary_output() {

@@ -23,6 +23,8 @@ struct Cli {
     to: Option<String>,
     output: Option<PathBuf>,
     standalone: bool,
+    table_of_contents: bool,
+    toc_depth: Option<usize>,
     citeproc: bool,
     csl: Option<PathBuf>,
     bibliographies: Vec<PathBuf>,
@@ -48,7 +50,7 @@ struct Cli {
 
 fn usage() -> String {
     format!(
-        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n      --extract-media DIR Extract referenced media and rewrite paths\n      --embed-resources    Embed referenced media as data URIs\n      --self-contained     Alias for --embed-resources\n      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
+        "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n  -f, --from FORMAT       Input format (overrides filename suffix)\n  -t, --to FORMAT         Output format (overrides output suffix)\n  -o, --output FILE       Output file; '-' means stdout\n  -s, --standalone        Produce standalone output where supported\n      --toc, --table-of-contents  Include a table of contents\n      --toc-depth N        Heading depth for the table of contents (default: 3)\n      --template FILE     Use a custom standalone template\n      --data-dir DIR      Search this Pandoc data directory\n      --citeproc          Resolve ordinary citations using an explicit CSL style\n      --csl FILE          Local CSL style XML (requires --citeproc)\n      --defaults FILE     Load YAML conversion defaults (repeatable)\n      --resource-path DIR Add an offline resource search path (repeatable)\n      --extract-media DIR Extract referenced media and rewrite paths\n      --embed-resources    Embed referenced media as data URIs\n      --self-contained     Alias for --embed-resources\n      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)\n  -M, --metadata KEY[=V] Set a metadata value (repeatable)\n  -V, --variable KEY[=V] Set a template variable (repeatable)\n  -B, --include-before-body FILE\n  -A, --include-after-body FILE\n      --lang LANG         Set the template language\n      --wrap MODE         Text wrapping: auto, none, or preserve\n      --columns N         Text output width (default: 72)\n      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)\n      --shift-heading-level-by N  Shift heading levels by N after reading\n      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)\n      --no-highlight      Disable code highlighting\n      --listings          Use idiomatic code rendering where supported\n      --list-input-formats\n      --list-output-formats\n  -h, --help              Print help\n  -v, --version           Print version",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -70,6 +72,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         to: None,
         output: None,
         standalone: false,
+        table_of_contents: false,
+        toc_depth: None,
         citeproc: false,
         csl: None,
         bibliographies: Vec::new(),
@@ -146,6 +150,20 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             }
         } else if !positional_only && (raw == "-s" || raw == "--standalone") {
             cli.standalone = true;
+        } else if !positional_only && (raw == "--toc" || raw == "--table-of-contents") {
+            cli.table_of_contents = true;
+        } else if !positional_only && raw == "--toc-depth" {
+            cli.toc_depth = Some(parse_toc_depth(&arg_value(
+                &args,
+                &mut index,
+                "--toc-depth",
+            )?)?);
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--toc-depth="))
+        {
+            cli.toc_depth = Some(parse_toc_depth(value)?);
         } else if !positional_only && raw == "--citeproc" {
             cli.citeproc = true;
         } else if !positional_only && raw == "--csl" {
@@ -394,6 +412,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.to.is_some()
             || cli.output.is_some()
             || cli.standalone
+            || cli.table_of_contents
+            || cli.toc_depth.is_some()
             || cli.citeproc
             || cli.csl.is_some()
             || !cli.bibliographies.is_empty()
@@ -467,6 +487,14 @@ fn parse_columns(value: &str) -> Result<usize, String> {
         .ok()
         .filter(|columns| *columns > 0)
         .ok_or_else(|| "--columns must be a positive integer".to_owned())
+}
+
+fn parse_toc_depth(value: &str) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|depth| *depth > 0)
+        .ok_or_else(|| "--toc-depth must be a positive integer".to_owned())
 }
 
 fn parse_heading_shift(value: &str) -> Result<i64, String> {
@@ -1000,6 +1028,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     }
     if let Some(highlighting) = cli.syntax_highlighting {
         to.1.syntax_highlighting = highlighting;
+    }
+    to.1.table_of_contents = cli.table_of_contents;
+    if let Some(depth) = cli.toc_depth {
+        to.1.toc_depth = depth;
     }
     if let Some(engine) = cli.pdf_engine {
         let engine_name = std::path::Path::new(&engine)
@@ -1811,6 +1843,27 @@ mod tests {
         );
         assert!(parse_resource_paths("").is_err());
         assert!(parse_resource_paths(&format!("first{separator}")).is_err());
+    }
+
+    #[test]
+    fn pandoc_toc_options_parse_with_alias_and_depth_forms() {
+        let cli = parse_args(
+            ["--table-of-contents", "--toc-depth=2"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert!(cli.table_of_contents);
+        assert_eq!(cli.toc_depth, Some(2));
+        let depth = parse_args(
+            ["--toc", "--toc-depth", "3"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert!(depth.table_of_contents);
+        assert_eq!(depth.toc_depth, Some(3));
+        assert!(parse_args(["--toc-depth=0"].into_iter().map(OsString::from)).is_err());
     }
 
     #[test]
