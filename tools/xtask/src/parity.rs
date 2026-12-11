@@ -186,6 +186,35 @@ fn option_status(declared: &str) -> &'static str {
     }
 }
 
+fn evidence_complete(entries: &[Value]) -> bool {
+    entries.iter().all(|entry| {
+        matches!(
+            entry["status"].as_str(),
+            Some("matched" | "reference_loss" | "inapplicable")
+        )
+    })
+}
+
+fn complete(
+    routes: &[Value],
+    directions: &[Value],
+    features: &[Value],
+    options: &[Value],
+    case_evidence: &[Value],
+    ast_constructor_evidence: &Value,
+    unmapped_candidate_readers: &[String],
+    unmapped_candidate_writers: &[String],
+) -> bool {
+    evidence_complete(routes)
+        && evidence_complete(directions)
+        && evidence_complete(features)
+        && evidence_complete(options)
+        && evidence_complete(case_evidence)
+        && evidence_complete(std::slice::from_ref(ast_constructor_evidence))
+        && unmapped_candidate_readers.is_empty()
+        && unmapped_candidate_writers.is_empty()
+}
+
 pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Value, String> {
     let root = workspace_root()?;
     let manifest_path = root.join("compat/3.14/manifest.json");
@@ -543,28 +572,22 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         .difference(&known_writers)
         .cloned()
         .collect();
-    let complete = routes.iter().all(|route| {
-        matches!(
-            route["status"].as_str(),
-            Some("matched" | "reference_loss" | "inapplicable")
-        )
-    }) && directions.iter().all(|direction| {
-        matches!(
-            direction["status"].as_str(),
-            Some("matched" | "reference_loss" | "inapplicable")
-        )
-    }) && features.iter().all(|feature| {
-        matches!(
-            feature["status"].as_str(),
-            Some("matched" | "reference_loss" | "inapplicable")
-        )
-    }) && options.iter().all(|option| {
-        matches!(
-            option["status"].as_str(),
-            Some("matched" | "reference_loss" | "inapplicable")
-        )
-    }) && unmapped_candidate_readers.is_empty()
-        && unmapped_candidate_writers.is_empty();
+    let ast_constructor_evidence = json!({
+        "candidate_sha256": candidate_sha,
+        "case_id": REQUIRED_CASE_IDS[0],
+        "status": "untested",
+        "check": "every_pandoc_12312_constructor_round_trips",
+    });
+    let complete = complete(
+        &routes,
+        &directions,
+        &features,
+        &options,
+        &case_evidence,
+        &ast_constructor_evidence,
+        &unmapped_candidate_readers,
+        &unmapped_candidate_writers,
+    );
 
     Ok(json!({
         "schema_version": 1,
@@ -599,12 +622,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         "non_conversion_cli_features": excluded_cli,
         "output_shapes": manifest["output_shapes"],
         "pdf_engine_routes": manifest["pdf_engine_routes"],
-        "ast_constructor_evidence": {
-            "candidate_sha256": candidate_sha,
-            "case_id": REQUIRED_CASE_IDS[0],
-            "status": "untested",
-            "check": "every_pandoc_12312_constructor_round_trips",
-        },
+        "ast_constructor_evidence": ast_constructor_evidence,
         "routes": routes,
     }))
 }
@@ -621,12 +639,41 @@ pub(super) fn run(config: &Config, home: &Path, cases: &[Case]) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::{
-        REQUIRED_CASE_IDS, direction_owner, feature_task, option_status, require_case_references,
+        REQUIRED_CASE_IDS, complete, direction_owner, feature_task, option_status,
+        require_case_references,
     };
     use crate::parse_cases;
     use serde_json::Value;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn untested_case_or_constructor_evidence_prevents_complete() {
+        let matched = vec![serde_json::json!({"status": "matched"})];
+        let constructor = serde_json::json!({"status": "matched"});
+        let complete_with_tested_evidence =
+            |case_evidence: &[Value], constructor_evidence: &Value| {
+                complete(
+                    &matched,
+                    &matched,
+                    &matched,
+                    &matched,
+                    case_evidence,
+                    constructor_evidence,
+                    &[],
+                    &[],
+                )
+            };
+
+        assert!(complete_with_tested_evidence(&matched, &constructor));
+
+        let untested_case = vec![serde_json::json!({"status": "untested"})];
+        assert!(!complete_with_tested_evidence(&untested_case, &constructor));
+        assert!(!complete_with_tested_evidence(
+            &matched,
+            &serde_json::json!({"status": "untested"})
+        ));
+    }
 
     #[test]
     fn embedded_media_gap_is_assigned_to_the_resource_cli_task() {

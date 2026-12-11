@@ -71,6 +71,7 @@ jobs:
             .candidate.sha256 as $sha |
             .schema_version == 1 and
             .complete == false and
+            (any(.case_evidence[]; .status == "untested") or .ast_constructor_evidence.status == "untested") and
             (.partial_reason | type == "string" and length > 0) and
             ($sha | type == "string" and test("^[0-9a-f]{64}$")) and
             ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .non_conversion_cli_features[], .ast_constructor_evidence]
