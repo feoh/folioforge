@@ -1119,7 +1119,7 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     assert!(!unsupported.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported.stderr)
-            .contains("only for Markdown and CommonMark readers")
+            .contains("only for Markdown, CommonMark and AsciiDoc readers")
     );
     fs::remove_dir_all(home).unwrap();
 }
@@ -1157,6 +1157,30 @@ fn commonmark_tab_options_match_pandoc_314() {
         let mut args = vec!["--defaults", defaults.to_str().unwrap()];
         args.extend(extra);
         let output = run_with_stdin(&args, b"```\na\tb\n```\n", &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn asciidoc_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"----\na\tb\n12345\tz\n----\n";
+    for (args, expected) in [
+        (vec![], "a   b\n12345   z"),
+        (vec!["--tab-stop=8"], "a       b\n12345   z"),
+        (vec!["--preserve-tabs"], "a\tb\n12345\tz"),
+    ] {
+        let mut command = vec!["-f", "asciidoc", "-t", "json"];
+        command.extend(args);
+        let output = run_with_stdin(&command, input, &home);
         assert!(
             output.status.success(),
             "{}",

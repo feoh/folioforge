@@ -75,8 +75,8 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
-    "      --tab-stop N        Expand Markdown/CommonMark input tabs to N-column stops",
-    "      --preserve-tabs     Preserve Markdown/CommonMark input tabs",
+    "      --tab-stop N        Expand Markdown, CommonMark or AsciiDoc tabs to N-column stops",
+    "      --preserve-tabs     Preserve Markdown, CommonMark or AsciiDoc input tabs",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
@@ -1297,14 +1297,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         "markdown" | "markdown_strict" | "markdown_mmd" | "markdown_phpextra" | "markdown_github"
     );
     let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
-    if tab_options_requested && !markdown_reader && !commonmark_reader {
+    let asciidoc_reader = from.0 == "asciidoc";
+    if tab_options_requested && !markdown_reader && !commonmark_reader && !asciidoc_reader {
         return Err(format!(
-            "--tab-stop and --preserve-tabs are currently supported only for Markdown and CommonMark readers, not {}",
+            "--tab-stop and --preserve-tabs are currently supported only for Markdown, CommonMark and AsciiDoc readers, not {}",
             from.0
         ));
     }
     let mut input_bytes = read_input(cli.input.as_deref())?;
-    if (markdown_reader || (commonmark_reader && tab_options_requested))
+    if (markdown_reader || asciidoc_reader || (commonmark_reader && tab_options_requested))
         && input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r'))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
