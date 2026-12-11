@@ -953,13 +953,28 @@ fn native_names(
         .collect())
 }
 
+/// The format name of a reader or writer spec, without its `+ext`/`-ext` overrides.
+/// Format names never contain `+` or `-`.
+fn base_format(spec: &str) -> &str {
+    spec.split(['+', '-']).next().unwrap_or(spec)
+}
+
+/// A case belongs to NAME when its spec is NAME itself or NAME with extension
+/// overrides, so `reader rst` also runs the `rst+ascii_identifiers` cases. A NAME
+/// that carries overrides selects only that exact spec.
+fn spec_matches(spec: &str, name: &str) -> bool {
+    spec == name || (base_format(name) == name && base_format(spec) == name)
+}
+
 fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&'a Case> {
     cases
         .iter()
         .filter(|case| match command {
-            "reader" => case.reader == names[0],
-            "writer" => case.reader == "json" && case.writer == names[0],
-            "pair" => case.reader == names[0] && case.writer == names[1],
+            "reader" => spec_matches(&case.reader, &names[0]),
+            "writer" => case.reader == "json" && spec_matches(&case.writer, &names[0]),
+            "pair" => {
+                spec_matches(&case.reader, &names[0]) && spec_matches(&case.writer, &names[1])
+            }
             _ => true,
         })
         .collect()
@@ -1001,7 +1016,10 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         )?;
         cases
             .iter()
-            .filter(|case| readers.contains(&case.reader) && writers.contains(&case.writer))
+            .filter(|case| {
+                readers.iter().any(|name| name == base_format(&case.reader))
+                    && writers.iter().any(|name| name == base_format(&case.writer))
+            })
             .collect::<Vec<_>>()
     } else {
         select_cases(&cases, command, names)
@@ -1044,9 +1062,32 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, Scratch, Value, compare, compare_json, compare_text, json_difference};
+    use super::{
+        Config, Scratch, Value, base_format, compare, compare_json, compare_text, json_difference,
+        spec_matches,
+    };
     use std::path::PathBuf;
     use std::process::Command;
+
+    #[test]
+    fn extension_override_cases_are_selected_with_their_format() {
+        assert_eq!(base_format("rst+ascii_identifiers"), "rst");
+        assert_eq!(base_format("dokuwiki-smart"), "dokuwiki");
+        assert_eq!(base_format("commonmark_x"), "commonmark_x");
+        assert!(spec_matches("rst+ascii_identifiers", "rst"));
+        assert!(spec_matches("rst", "rst"));
+        assert!(!spec_matches("rst", "rtf"));
+        // An explicit spec selects only itself.
+        assert!(spec_matches(
+            "rst+ascii_identifiers",
+            "rst+ascii_identifiers"
+        ));
+        assert!(!spec_matches("rst", "rst+ascii_identifiers"));
+        assert!(!spec_matches(
+            "rst-auto_identifiers",
+            "rst+ascii_identifiers"
+        ));
+    }
 
     fn config() -> Config {
         Config {
