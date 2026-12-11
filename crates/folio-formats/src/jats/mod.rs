@@ -1,4 +1,5 @@
-//! JATS article and BITS book readers.
+//! JATS article and BITS book adapters.
+mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
@@ -8,6 +9,7 @@ use folio_core::model::{
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use quick_xml::events::Event;
 use std::collections::BTreeMap;
+pub use writer::{JatsProfile, JatsWriter};
 
 const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
 

@@ -995,6 +995,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let xml_standalone = to.0 == "xml" && cli.standalone && no_custom_template_inputs;
     let icml_standalone = to.0 == "icml" && cli.standalone && no_custom_template_inputs;
     let latex_standalone = to.0 == "latex" && cli.standalone && no_custom_template_inputs;
+    let jats_standalone = matches!(
+        to.0.as_str(),
+        "jats" | "jats_archiving" | "jats_articleauthoring" | "jats_publishing"
+    ) && cli.standalone
+        && no_custom_template_inputs;
     let markdown_standalone = matches!(to.0.as_str(), "markdown" | "markdown_mmd")
         && cli.standalone
         && cli.template.is_none()
@@ -1030,6 +1035,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !xml_standalone
         && !icml_standalone
         && !latex_standalone
+        && !jats_standalone
         && !markdown_standalone
     {
         return Err(format!(

@@ -475,12 +475,45 @@ impl FormatRegistry {
         registry
             .register(
                 "jats",
-                &["bits"],
+                &[],
+                &[],
+                Some(Box::new(crate::jats::JatsReader)),
+                Some(Box::new(crate::jats::JatsWriter {
+                    profile: crate::jats::JatsProfile::Archiving,
+                })),
+            )
+            .expect("built-in JATS profile name is unique");
+        registry
+            .register(
+                "bits",
+                &[],
                 &[],
                 Some(Box::new(crate::jats::JatsReader)),
                 None,
             )
-            .expect("built-in JATS reader name is unique");
+            .expect("built-in BITS reader name is unique");
+        for (name, profile) in [
+            ("jats_archiving", crate::jats::JatsProfile::Archiving),
+            (
+                "jats_articleauthoring",
+                crate::jats::JatsProfile::ArticleAuthoring,
+            ),
+            ("jats_publishing", crate::jats::JatsProfile::Publishing),
+        ] {
+            registry
+                .register(
+                    name,
+                    &[],
+                    &[
+                        "auto_identifiers",
+                        "east_asian_line_breaks",
+                        "element_citations",
+                    ],
+                    None,
+                    Some(Box::new(crate::jats::JatsWriter { profile })),
+                )
+                .expect("built-in JATS profile name is unique");
+        }
         for name in ["html", "html4", "html5"] {
             let reader: Option<Box<dyn Reader>> =
                 (name == "html").then(|| Box::new(crate::html::HtmlReader) as Box<dyn Reader>);
@@ -1001,6 +1034,15 @@ impl FormatRegistry {
     }
 
     pub fn canonical_name(&self, direction: Direction, requested: &str) -> Option<&'static str> {
+        if direction == Direction::Input
+            && requested == "bits"
+            && self
+                .registrations
+                .iter()
+                .any(|registration| registration.name == "jats" && registration.reader.is_some())
+        {
+            return Some("jats");
+        }
         self.registrations.iter().find_map(|registration| {
             let implemented = match direction {
                 Direction::Input => registration.reader.is_some(),
