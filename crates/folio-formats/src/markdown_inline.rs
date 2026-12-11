@@ -22,6 +22,9 @@ pub(super) fn resolve_document(
         crate::passes::IdentifierOptions {
             enabled: options.extension_enabled("auto_identifiers")
                 || options.extension_enabled("gfm_auto_identifiers"),
+            // Pandoc resolves gfm_auto_identifiers to GitHub-style slugs even
+            // when auto_identifiers is also enabled.
+            gfm: options.extension_enabled("gfm_auto_identifiers"),
             ascii_only: options.extension_enabled("ascii_identifiers"),
         },
     );

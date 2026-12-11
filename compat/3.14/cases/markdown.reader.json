@@ -1,5 +1,29 @@
 [
   {
+    "id": "markdown-reader-nested-section-ids",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "nested-sections", "skipped-levels", "auto-identifiers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-shared-heading-ids",
+    "reader": "markdown-smart",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/heading-ids.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/heading-ids-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "repeated-headings", "duplicate-heading-ids", "unicode-heading", "smart-extension-off", "auto-identifiers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-reader-release-checklist",
     "reader": "markdown",
     "writer": "json",

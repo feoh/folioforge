@@ -7,6 +7,9 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct IdentifierOptions {
     pub enabled: bool,
+    /// GitHub-style identifiers keep leading digits and marks the way
+    /// Pandoc's gfm_auto_identifiers does.
+    pub gfm: bool,
     pub ascii_only: bool,
 }
 
@@ -507,9 +510,14 @@ fn assign_blocks(blocks: &mut [Block], options: IdentifierOptions, used: &mut Ha
                 if !attr.identifier.is_empty() {
                     used.insert(attr.identifier.clone());
                 } else if options.enabled {
-                    let mut label = String::new();
-                    inline_text(inlines, &mut label);
-                    let base = slug(&label, options.ascii_only);
+                    let base = crate::tiki::identifiers::inline_list_to_identifier(
+                        crate::tiki::identifiers::IdentifierOptions {
+                            auto: true,
+                            gfm: options.gfm,
+                            ascii: options.ascii_only,
+                        },
+                        inlines,
+                    );
                     let base = if base.is_empty() { "section" } else { &base };
                     attr.identifier = unique_identifier(base, used);
                 }
@@ -608,7 +616,7 @@ fn inline_text(inlines: &[Inline], output: &mut String) {
     for inline in inlines {
         match inline {
             Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
-                output.push_str(text);
+                output.push_str(text)
             }
             Inline::Space => output.push(' '),
             Inline::SoftBreak | Inline::LineBreak => output.push('\n'),
@@ -702,6 +710,7 @@ mod tests {
             &document,
             IdentifierOptions {
                 enabled: true,
+                gfm: false,
                 ascii_only: false,
             },
         );
@@ -747,6 +756,7 @@ mod tests {
             &document,
             IdentifierOptions {
                 enabled: true,
+                gfm: false,
                 ascii_only: true,
             },
         );
@@ -759,6 +769,51 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(ids, ["section", "section-1"]);
+    }
+
+    #[test]
+    fn default_identifiers_strip_to_the_first_letter_and_gfm_keeps_digits() {
+        // Pandoc 3.14 maps "42 Cats" to cats under auto_identifiers and to
+        // 42-cats under gfm_auto_identifiers, even when both are enabled.
+        let document = Document {
+            blocks: vec![Block::Header(
+                1,
+                Attr::empty(),
+                vec![
+                    Inline::Str("42".into()),
+                    Inline::Space,
+                    Inline::Str("Cats".into()),
+                ],
+            )],
+            ..Document::empty()
+        };
+        let id = |options: IdentifierOptions| {
+            assign_header_ids(&document, options)
+                .blocks
+                .iter()
+                .map(|block| match block {
+                    Block::Header(_, attr, _) => attr.identifier.as_str(),
+                    _ => unreachable!(),
+                })
+                .collect::<Vec<_>>()[0]
+                .to_owned()
+        };
+        assert_eq!(
+            id(IdentifierOptions {
+                enabled: true,
+                gfm: false,
+                ascii_only: false
+            }),
+            "cats"
+        );
+        assert_eq!(
+            id(IdentifierOptions {
+                enabled: true,
+                gfm: true,
+                ascii_only: false
+            }),
+            "42-cats"
+        );
     }
 
     #[test]
@@ -783,6 +838,7 @@ mod tests {
             &document,
             IdentifierOptions {
                 enabled: true,
+                gfm: false,
                 ascii_only: false,
             },
         );
@@ -997,6 +1053,46 @@ mod tests {
         assert!(matches!(&inlines[6], Inline::Link(_, _, target) if target.url == "#not-found"));
         assert!(matches!(&document.blocks[2], Block::Para(original)
             if matches!(&original[0], Inline::Link(_, _, target) if target.url == "#Cross References")));
+    }
+
+    #[test]
+    fn encoded_fragment_is_not_confused_with_a_digit_leading_heading() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(
+                    1,
+                    Attr {
+                        identifier: "cats".into(),
+                        ..Attr::empty()
+                    },
+                    vec![Inline::Str("Cats".into())],
+                ),
+                Block::Header(
+                    1,
+                    Attr {
+                        identifier: "42-cats".into(),
+                        ..Attr::empty()
+                    },
+                    vec![
+                        Inline::Str("42".into()),
+                        Inline::Space,
+                        Inline::Str("Cats".into()),
+                    ],
+                ),
+                Block::Para(vec![Inline::Link(
+                    Attr::empty(),
+                    vec![Inline::Str("link".into())],
+                    folio_core::model::Target {
+                        url: "#42%20Cats".into(),
+                        title: String::new(),
+                    },
+                )]),
+            ],
+            ..Document::empty()
+        };
+        let resolved = resolve_internal_links(&document);
+        assert!(matches!(&resolved.blocks[2], Block::Para(inlines)
+            if matches!(&inlines[0], Inline::Link(_, _, target) if target.url == "#42%20Cats")));
     }
 
     #[test]
