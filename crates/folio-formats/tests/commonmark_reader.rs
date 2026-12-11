@@ -59,6 +59,17 @@ fn commonmark_reader_can_preserve_tabs_without_cli_preprocessing() {
 }
 
 #[test]
+fn commonmark_preserve_tabs_reaches_yaml_metadata_blocks() {
+    let source = "---\nexample: |\n  ```\n  a\tb\n  ```\n---\n\nbody\n";
+    let options = FormatOptions {
+        preserve_tabs: true,
+        ..FormatOptions::default()
+    };
+    let document = read_with_options("commonmark_x", source, options).unwrap();
+    assert_eq!(document["meta"]["example"]["c"][0]["c"][1], "a\tb");
+}
+
+#[test]
 fn commonmark_family_readers_parse_core_and_profile_specific_syntax() {
     let source = "<https://example.test/guide>\n\n*outer **nested** emphasis*\n\n| left | right |\n| --- | --- |\n| A | B |\n\n- [x] verify output\n\n<kbd>Ctrl+S</kbd>\n";
     for name in ["commonmark", "commonmark_x", "gfm"] {

@@ -1151,6 +1151,20 @@ fn commonmark_tab_options_match_pandoc_314() {
             );
         }
     }
+    let defaults = home.join("tabs.yaml");
+    fs::write(&defaults, "from: commonmark_x\nto: json\ntab-stop: 8\n").unwrap();
+    for (extra, expected) in [(vec![], "a       b"), (vec!["--preserve-tabs"], "a\tb")] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra);
+        let output = run_with_stdin(&args, b"```\na\tb\n```\n", &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
     fs::remove_dir_all(home).unwrap();
 }
 
