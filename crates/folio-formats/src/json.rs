@@ -518,6 +518,12 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
     })
 }
 pub fn encode(doc: &Document) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    encode_to_writer(doc, &mut bytes)?;
+    Ok(bytes)
+}
+
+pub fn encode_to_writer(doc: &Document, writer: &mut impl std::io::Write) -> Result<()> {
     validate_api_version(&doc.api_version)?;
     let mut m = serde_json::Map::new();
     for (k, v) in &doc.metadata {
@@ -528,8 +534,11 @@ pub fn encode(doc: &Document) -> Result<Vec<u8>> {
         .iter()
         .map(block_out)
         .collect::<Result<Vec<_>>>()?;
-    serde_json::to_vec(&json!({"pandoc-api-version":doc.api_version,"meta":m,"blocks":blocks}))
-        .map_err(|e| error("", e.to_string()))
+    serde_json::to_writer(
+        writer,
+        &json!({"pandoc-api-version":doc.api_version,"meta":m,"blocks":blocks}),
+    )
+    .map_err(|e| error("", e.to_string()))
 }
 fn tag(t: &str, c: Value) -> Value {
     json!({"t":t,"c":c})

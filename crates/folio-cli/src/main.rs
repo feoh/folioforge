@@ -4,7 +4,7 @@ use base64::Engine;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::ResolvedResource;
 use folio_formats::registry::{
-    BufferedOutput, Direction, FormatOptions, FormatRegistry, OutputKind, SyntaxHighlighting,
+    ArtifactSink, Direction, FormatOptions, FormatRegistry, OutputKind, SyntaxHighlighting,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -574,55 +574,227 @@ fn read_input(input: Option<&Path>) -> Result<Vec<u8>, String> {
     }
 }
 
-fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let name = path
-        .file_name()
-        .ok_or_else(|| format!("invalid output path {}", path.display()))?;
-    let mut temporary = None;
-    for _ in 0..100 {
-        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let mut temp_name = name.to_os_string();
-        temp_name.push(format!(
-            ".folioforge.{}.{}.tmp",
-            std::process::id(),
-            sequence
-        ));
-        let candidate = parent.join(temp_name);
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => {
-                temporary = Some((candidate, file));
-                break;
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => {
-                return Err(format!(
-                    "cannot create output beside {}: {error}",
-                    path.display()
-                ));
+struct StagedOutputSink {
+    destination: PathBuf,
+    staging_dir: PathBuf,
+    main_path: PathBuf,
+    main_file: Option<File>,
+    named: std::collections::BTreeSet<String>,
+    archive: bool,
+    committed: bool,
+}
+
+impl StagedOutputSink {
+    fn new(path: &Path, format: &str) -> Result<Self, String> {
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let name = path
+            .file_name()
+            .ok_or_else(|| format!("invalid output path {}", path.display()))?;
+        for _ in 0..100 {
+            let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let mut temp_name = name.to_os_string();
+            temp_name.push(format!(
+                ".folioforge.{}.{}.tmpdir",
+                std::process::id(),
+                sequence
+            ));
+            let staging_dir = parent.join(temp_name);
+            match fs::create_dir(&staging_dir) {
+                Ok(()) => {
+                    let main_path = staging_dir.join(format!("index.{format}"));
+                    let main_file = OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&main_path)
+                        .map_err(|error| {
+                            let _ = fs::remove_dir_all(&staging_dir);
+                            format!("cannot create staged output: {error}")
+                        })?;
+                    return Ok(Self {
+                        destination: path.to_owned(),
+                        staging_dir,
+                        main_path,
+                        main_file: Some(main_file),
+                        named: std::collections::BTreeSet::new(),
+                        archive: path
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip")),
+                        committed: false,
+                    });
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => {
+                    return Err(format!(
+                        "cannot stage output beside {}: {error}",
+                        path.display()
+                    ));
+                }
             }
         }
+        Err("could not allocate a temporary output directory".to_owned())
     }
-    let (temporary_path, mut file) =
-        temporary.ok_or_else(|| "could not allocate a temporary output file".to_owned())?;
-    let result = file.write_all(bytes).and_then(|()| file.flush());
-    drop(file);
-    if let Err(error) = result {
-        let _ = fs::remove_file(&temporary_path);
-        return Err(format!("failed writing output: {error}"));
+
+    fn commit(mut self) -> Result<(), String> {
+        self.main_file
+            .as_mut()
+            .expect("uncommitted output owns a file")
+            .flush()
+            .map_err(|error| format!("failed writing output: {error}"))?;
+        drop(self.main_file.take());
+        if self.named.is_empty() {
+            fs::rename(&self.main_path, &self.destination).map_err(|error| {
+                format!(
+                    "cannot install output {}: {error}",
+                    self.destination.display()
+                )
+            })?;
+            self.committed = true;
+            let _ = fs::remove_dir(&self.staging_dir);
+        } else if self.archive {
+            let archive_path = self.staging_dir.join("bundle.zip");
+            let archive = File::create(&archive_path)
+                .map_err(|error| format!("cannot create staged bundle archive: {error}"))?;
+            let mut zip = zip::ZipWriter::new(archive);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            let mut entries = vec![(
+                format!(
+                    "index.{}",
+                    self.main_path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .unwrap_or("bin")
+                ),
+                self.main_path.clone(),
+            )];
+            entries.extend(
+                self.named
+                    .iter()
+                    .map(|name| (name.clone(), self.staging_dir.join(name))),
+            );
+            for (name, path) in entries {
+                zip.start_file(name, options)
+                    .map_err(|error| format!("cannot package bundle entry: {error}"))?;
+                let mut file = File::open(path)
+                    .map_err(|error| format!("cannot read staged bundle entry: {error}"))?;
+                io::copy(&mut file, &mut zip)
+                    .map_err(|error| format!("cannot package bundle entry: {error}"))?;
+            }
+            zip.finish()
+                .map_err(|error| format!("cannot finish bundle archive: {error}"))?;
+            if fs::symlink_metadata(&self.destination).is_ok() {
+                return Err(format!(
+                    "bundle destination already exists: {}",
+                    self.destination.display()
+                ));
+            }
+            fs::hard_link(&archive_path, &self.destination).map_err(|error| {
+                format!(
+                    "cannot install bundle archive {}: {error}",
+                    self.destination.display()
+                )
+            })?;
+            let _ = fs::remove_dir_all(&self.staging_dir);
+        } else {
+            if fs::symlink_metadata(&self.destination).is_ok() {
+                return Err(format!(
+                    "bundle destination already exists: {}",
+                    self.destination.display()
+                ));
+            }
+            fs::rename(&self.staging_dir, &self.destination).map_err(|error| {
+                format!(
+                    "cannot install bundle {}: {error}",
+                    self.destination.display()
+                )
+            })?;
+        }
+        self.committed = true;
+        Ok(())
     }
-    if let Err(error) = fs::rename(&temporary_path, path) {
-        let _ = fs::remove_file(&temporary_path);
-        return Err(format!("cannot install output {}: {error}", path.display()));
+}
+
+impl ArtifactSink for StagedOutputSink {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.main_file
+            .as_mut()
+            .expect("uncommitted output owns a file")
+            .write_all(bytes)
     }
-    Ok(())
+
+    fn write_named(&mut self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let relative = Path::new(name);
+        if name.is_empty()
+            || name.contains('\\')
+            || (name.as_bytes().get(1) == Some(&b':')
+                && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic))
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("unsafe named artifact path {name:?}"),
+            ));
+        }
+        if !self.named.insert(name.to_owned()) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("duplicate named artifact {name:?}"),
+            ));
+        }
+        let destination = self.staging_dir.join(relative);
+        let mut cursor = self.staging_dir.clone();
+        for component in relative.parent().unwrap_or(Path::new("")).components() {
+            cursor.push(component);
+            match fs::symlink_metadata(&cursor) {
+                Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!("named artifact path traverses a non-directory: {name:?}"),
+                    ));
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    fs::create_dir(&cursor)?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(destination)?;
+        file.write_all(bytes)
+    }
+}
+
+impl Drop for StagedOutputSink {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = fs::remove_dir_all(&self.staging_dir);
+        }
+    }
+}
+
+struct StdoutSink<W>(W);
+
+impl<W: Write> ArtifactSink for StdoutSink<W> {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.0.write_all(bytes)
+    }
+
+    fn write_named(&mut self, name: &str, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("named artifact {name:?} cannot be written to stdout"),
+        ))
+    }
 }
 
 fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
@@ -964,23 +1136,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             .collect::<Vec<_>>()
             .join("\n"));
     }
-    let mut output = BufferedOutput::default();
-    registry
-        .writer(&to.0)
-        .map_err(|error| error.to_string())?
-        .write(
-            &document,
-            &writer_adapter_options,
-            &mut context,
-            &mut output,
-        )
-        .map_err(|error| error.to_string())?;
-    for warning in context.take_warnings() {
-        eprintln!("folioforge: warning: {warning}");
-    }
-    if !output.named.is_empty() {
-        return Err("this CLI build does not yet install named artifact bundles".into());
-    }
+    let writer = registry.writer(&to.0).map_err(|error| error.to_string())?;
     if cli
         .output
         .as_deref()
@@ -993,25 +1149,23 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             io::stdout().is_terminal(),
         )
         .map_err(|error| format!("{error}: {}", to.0))?;
-        let mut stdout = io::stdout().lock();
-        write_stdout_with_media(
-            &mut stdout,
-            &output.main,
-            cli.extract_media.as_deref(),
-            &extracted_media,
-        )?;
+        let mut sink = StdoutSink(io::stdout().lock());
+        with_extracted_media(cli.extract_media.as_deref(), &extracted_media, || {
+            writer
+                .write(&document, &writer_adapter_options, &mut context, &mut sink)
+                .map_err(|error| format!("failed writing stdout: {error}"))
+        })?;
     } else if let Some(path) = cli.output.as_deref() {
-        if !extracted_media.is_empty()
-            && let Some(directory) = cli.extract_media.as_deref()
-        {
-            install_media_directory(directory, &extracted_media)?;
-            if let Err(error) = write_file_atomically(path, &output.main) {
-                let _ = fs::remove_dir_all(directory);
-                return Err(error);
-            }
-        } else {
-            write_file_atomically(path, &output.main)?;
-        }
+        let mut sink = StagedOutputSink::new(path, &to.0)?;
+        writer
+            .write(&document, &writer_adapter_options, &mut context, &mut sink)
+            .map_err(|error| error.to_string())?;
+        with_extracted_media(cli.extract_media.as_deref(), &extracted_media, || {
+            sink.commit()
+        })?;
+    }
+    for warning in context.take_warnings() {
+        eprintln!("folioforge: warning: {warning}");
     }
     Ok(())
 }
@@ -1226,28 +1380,27 @@ fn rewrite_inlines(
     Ok(())
 }
 
-fn write_stdout_with_media<W: Write>(
-    writer: &mut W,
-    bytes: &[u8],
+/// Installs extracted media, runs `write`, and removes the newly installed
+/// directory again when `write` fails, so a failed conversion leaves nothing behind.
+fn with_extracted_media(
     directory: Option<&Path>,
     assets: &[(String, Vec<u8>, folio_core::model::MediaAsset)],
+    write: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    let installed_directory = if assets.is_empty() {
-        None
-    } else if let Some(directory) = directory {
-        install_media_directory(directory, assets)?;
-        Some(directory)
-    } else {
-        None
-    };
-
-    if let Err(error) = writer.write_all(bytes) {
-        if let Some(directory) = installed_directory {
-            let _ = fs::remove_dir_all(directory);
+    let installed_directory = match directory {
+        Some(directory) if !assets.is_empty() => {
+            install_media_directory(directory, assets)?;
+            Some(directory)
         }
-        return Err(format!("failed writing stdout: {error}"));
+        _ => None,
+    };
+    let result = write();
+    if result.is_err()
+        && let Some(directory) = installed_directory
+    {
+        let _ = fs::remove_dir_all(directory);
     }
-    Ok(())
+    result
 }
 
 fn install_media_directory(
@@ -1308,15 +1461,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        OutputKind, SyntaxHighlighting, TEMP_SEQUENCE, parse_args, parse_metadata,
-        parse_resource_paths, validate_stdout_kind, write_stdout_with_media,
+        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE, parse_args,
+        parse_metadata, parse_resource_paths, validate_stdout_kind, with_extracted_media,
     };
     use folio_core::model::{ContentDigest, MediaAsset};
+    use folio_formats::registry::ArtifactSink;
     use std::ffi::OsString;
-    use std::io::{self, Write};
+    use std::fs;
+    use std::io::{self, Read, Write};
     use std::path::PathBuf;
     use std::sync::Arc;
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     struct FailingWriter;
 
@@ -1344,11 +1499,130 @@ mod tests {
             bytes: Arc::from(&b"image bytes"[..]),
         };
         let assets = [("image.png".into(), b"image bytes".to_vec(), asset)];
-        let result =
-            write_stdout_with_media(&mut FailingWriter, b"html", Some(&directory), &assets);
+        let result = with_extracted_media(Some(&directory), &assets, || {
+            FailingWriter
+                .write_all(b"html")
+                .map_err(|error| format!("failed writing stdout: {error}"))
+        });
 
         assert!(result.unwrap_err().contains("failed writing stdout"));
         assert!(!directory.exists());
+    }
+
+    static OUTPUT_TEST_ID: AtomicU64 = AtomicU64::new(0);
+
+    fn output_test_path() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "folioforge-atomic-output-{}-{}",
+            std::process::id(),
+            OUTPUT_TEST_ID.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+
+    #[test]
+    fn atomic_file_sink_streams_chunks_and_installs_on_commit() {
+        let destination = output_test_path();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        let first = vec![b'a'; 1024 * 1024];
+        let second = vec![b'b'; 1024 * 1024];
+        sink.write_main(&first).unwrap();
+        sink.write_main(&second).unwrap();
+        assert!(!destination.exists());
+        sink.commit().unwrap();
+        let installed = fs::read(&destination).unwrap();
+        assert_eq!(installed.len(), 2 * 1024 * 1024);
+        assert!(installed[..1024 * 1024].iter().all(|byte| *byte == b'a'));
+        assert!(installed[1024 * 1024..].iter().all(|byte| *byte == b'b'));
+        fs::remove_file(destination).unwrap();
+    }
+
+    #[test]
+    fn dropping_staged_output_sink_removes_uncommitted_output() {
+        let destination = output_test_path();
+        let staging_dir = {
+            let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+            sink.write_main(b"partial").unwrap();
+            sink.staging_dir.clone()
+        };
+        assert!(!destination.exists());
+        assert!(!staging_dir.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn named_artifacts_cannot_escape_staging_through_a_symlink() {
+        let destination = output_test_path();
+        let outside = destination.with_extension("outside");
+        fs::create_dir_all(&outside).unwrap();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        std::os::unix::fs::symlink(&outside, sink.staging_dir.join("media")).unwrap();
+        assert!(
+            sink.write_named("media/escape.txt", b"must not escape")
+                .is_err()
+        );
+        assert!(!outside.join("escape.txt").exists());
+        drop(sink);
+        fs::remove_dir_all(outside).unwrap();
+    }
+
+    #[test]
+    fn named_artifacts_install_as_one_directory_bundle() {
+        let destination = output_test_path();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"<p>main</p>").unwrap();
+        sink.write_named("media/image.png", b"image bytes").unwrap();
+        assert!(sink.write_named("../escape", b"bad").is_err());
+        assert!(sink.write_named("C:/outside.txt", b"bad").is_err());
+        assert!(sink.write_named("media/image.png", b"duplicate").is_err());
+        assert!(!destination.exists());
+        sink.commit().unwrap();
+        assert_eq!(
+            fs::read(destination.join("index.html")).unwrap(),
+            b"<p>main</p>"
+        );
+        assert_eq!(
+            fs::read(destination.join("media/image.png")).unwrap(),
+            b"image bytes"
+        );
+        fs::remove_dir_all(destination).unwrap();
+    }
+
+    #[test]
+    fn named_artifacts_install_as_zip_archive_with_bundle_entries() {
+        let destination = output_test_path().with_extension("ZIP");
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"<p>main</p>").unwrap();
+        sink.write_named("media/image.png", b"image bytes").unwrap();
+        sink.commit().unwrap();
+        let file = File::open(&destination).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut main = String::new();
+        archive
+            .by_name("index.html")
+            .unwrap()
+            .read_to_string(&mut main)
+            .unwrap();
+        assert_eq!(main, "<p>main</p>");
+        let mut image = Vec::new();
+        archive
+            .by_name("media/image.png")
+            .unwrap()
+            .read_to_end(&mut image)
+            .unwrap();
+        assert_eq!(image, b"image bytes");
+        fs::remove_file(destination).unwrap();
+    }
+
+    #[test]
+    fn failed_archive_install_preserves_existing_destination() {
+        let destination = output_test_path().with_extension("zip");
+        fs::write(&destination, b"existing").unwrap();
+        let mut sink = StagedOutputSink::new(&destination, "html").unwrap();
+        sink.write_main(b"main").unwrap();
+        sink.write_named("media/image.png", b"image").unwrap();
+        assert!(sink.commit().is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"existing");
+        fs::remove_file(destination).unwrap();
     }
 
     #[test]
