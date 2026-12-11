@@ -60,6 +60,11 @@ impl Node {
     fn child(&self, ns: &str, name: &str) -> Option<&Node> {
         self.children.iter().find(|n| n.ns == ns && n.name == name)
     }
+    fn child_mut(&mut self, ns: &str, name: &str) -> Option<&mut Node> {
+        self.children
+            .iter_mut()
+            .find(|n| n.ns == ns && n.name == name)
+    }
     fn children_named<'a>(
         &'a self,
         ns: &'a str,
@@ -666,6 +671,13 @@ fn content_root(root: &Node) -> Option<&Node> {
         None
     }
 }
+fn content_root_mut(root: &mut Node) -> Option<&mut Node> {
+    if root.ns == OFFICE && matches!(root.name.as_str(), "document-content" | "document") {
+        root.child_mut(OFFICE, "body")?.child_mut(OFFICE, "text")
+    } else {
+        None
+    }
+}
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OpenDocumentReader;
 impl Reader for OpenDocumentReader {
@@ -728,7 +740,9 @@ impl Reader for OpenDocumentReader {
             (parse(src).map_err(fail)?, None)
         };
         if !is_package {
-            register_flat_binary_images(&mut root, ctx, &mut package_media).map_err(fail)?;
+            let content = content_root_mut(&mut root)
+                .ok_or_else(|| fail("missing office:body/office:text content subtree"))?;
+            register_flat_binary_images(content, ctx, &mut package_media).map_err(fail)?;
         }
         let content = content_root(&root)
             .ok_or_else(|| fail("missing office:body/office:text content subtree"))?;

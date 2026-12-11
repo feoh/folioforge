@@ -219,6 +219,31 @@ fn fodt_embedded_binary_image_registers_exact_media_bytes() {
 }
 
 #[test]
+fn fodt_ignores_malformed_binary_image_outside_office_text() {
+    let xml = include_str!("../../../tests/compat/flatodf/reader/embedded-image.fodt")
+        .replace(
+            "<office:automatic-styles/>",
+            "<office:meta><draw:image><office:binary-data>not-base64!</office:binary-data></draw:image></office:meta><office:automatic-styles/>",
+        );
+    let document = OpenDocumentReader
+        .read(
+            xml.as_bytes(),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+        )
+        .unwrap();
+    assert_eq!(document.media_references.len(), 1);
+    let reference = &document.media_references[0];
+    assert_eq!(reference.logical_path, "Pictures/image1.png");
+    let asset = document.media.get(&reference.digest).unwrap();
+    assert_eq!(asset.media_type.as_deref(), Some("image/png"));
+    assert_eq!(
+        format!("{:x}", Sha256::digest(asset.bytes.as_ref())),
+        "9fa1e2e06c89da2a74e1ade84d8cf583d642351086b0d06f644d879a985b5bd1"
+    );
+}
+
+#[test]
 fn text_links_read_xlink_href_in_fodt_and_odt() {
     let linked = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p><text:a xlink:href="https://example.org/map">map</text:a></text:p></office:text></office:body></office:document-content>"#;
     let expected = vec![Block::Para(vec![Inline::Link(
