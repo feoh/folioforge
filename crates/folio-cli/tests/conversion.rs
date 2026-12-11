@@ -1223,6 +1223,33 @@ fn asciidoc_tab_options_match_pandoc_314() {
 }
 
 #[test]
+fn tabbed_text_ignores_leading_utf8_bom() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (format, extra, input) in [
+        ("markdown", vec![], "\tX\n"),
+        ("commonmark", vec!["--tab-stop=8"], "\tX\n"),
+        ("asciidoc", vec!["--tab-stop=8"], "----\na\tb\n----\n"),
+        ("markdown", vec![], "plain text\n"),
+    ] {
+        let mut args = vec!["-f", format, "-t", "json"];
+        args.extend(extra);
+        let plain = run_with_stdin(&args, input.as_bytes(), &home);
+        let with_bom = run_with_stdin(&args, format!("\u{feff}{input}").as_bytes(), &home);
+        assert!(plain.status.success());
+        assert!(
+            with_bom.status.success(),
+            "{}",
+            String::from_utf8_lossy(&with_bom.stderr)
+        );
+        let plain: Value = serde_json::from_slice(&plain.stdout).unwrap();
+        let with_bom: Value = serde_json::from_slice(&with_bom.stdout).unwrap();
+        assert_eq!(plain, with_bom, "{format}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
