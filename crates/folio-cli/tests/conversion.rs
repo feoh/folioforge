@@ -1228,6 +1228,8 @@ fn tabbed_text_ignores_leading_utf8_bom() {
     fs::create_dir_all(&home).unwrap();
     for (format, extra, input) in [
         ("markdown", vec![], "\tX\n"),
+        ("commonmark", vec![], "\tX\n"),
+        ("commonmark", vec!["--preserve-tabs"], "\tX\n"),
         ("commonmark", vec!["--tab-stop=8"], "\tX\n"),
         ("asciidoc", vec!["--tab-stop=8"], "----\na\tb\n----\n"),
         ("markdown", vec![], "plain text\n"),
@@ -1246,6 +1248,26 @@ fn tabbed_text_ignores_leading_utf8_bom() {
         let with_bom: Value = serde_json::from_slice(&with_bom.stdout).unwrap();
         assert_eq!(plain, with_bom, "{format}");
     }
+    for format in ["markdown", "commonmark", "asciidoc"] {
+        let output = run_with_stdin(
+            &["-f", format, "-t", "json"],
+            "\u{feff}\u{feff}# heading\n".as_bytes(),
+            &home,
+        );
+        assert!(output.status.success());
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["t"], "Para", "{format}");
+        assert_eq!(document["blocks"][0]["c"][0]["c"], "\u{feff}#", "{format}");
+        let invalid = run_with_stdin(&["-f", format, "-t", "json"], b"\xef\xbb\xbf\xff", &home);
+        assert!(!invalid.status.success(), "{format}");
+    }
+    let oversized = run_with_stdin(
+        &["-f", "commonmark", "-t", "json", "--tab-stop=134217729"],
+        b"\xef\xbb\xbf\t",
+        &home,
+    );
+    assert!(!oversized.status.success());
+    assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
     fs::remove_dir_all(home).unwrap();
 }
 

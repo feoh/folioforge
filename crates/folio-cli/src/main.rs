@@ -104,8 +104,16 @@ fn normalize_tabbed_input(
 ) -> Result<Vec<u8>, String> {
     let source = std::str::from_utf8(input)
         .map_err(|error| format!("{format} input is not UTF-8: {error}"))?;
+    let has_bom = source.starts_with('\u{feff}');
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let mut result = String::new();
+    // Markdown and CommonMark readers remove a leading BOM themselves. Keep
+    // exactly that marker for them, without counting it as a tab column, so
+    // a second U+FEFF remains document content.
+    let mut result = if has_bom && format != "asciidoc" {
+        String::from('\u{feff}')
+    } else {
+        String::new()
+    };
     let mut column = 0usize;
     for ch in source.chars() {
         if ch == '\r' {
