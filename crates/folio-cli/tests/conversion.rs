@@ -1166,6 +1166,18 @@ fn commonmark_tab_options_match_pandoc_314() {
 }
 
 #[test]
+fn commonmark_default_tab_expansion_obeys_input_limit() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    // Four spaces per tab exceed the 128 MiB expansion limit by one stop.
+    let input = vec![b'\t'; (128 * 1024 * 1024 / 4) + 1];
+    let output = run_with_stdin(&["-f", "commonmark", "-t", "json"], &input, &home);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("byte limit"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn asciidoc_tab_options_match_pandoc_314() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
