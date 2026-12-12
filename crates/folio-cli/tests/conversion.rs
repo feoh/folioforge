@@ -403,7 +403,7 @@ fn tab_defaults_and_cli_overrides_match_pandoc_314() {
         assert_eq!(document["blocks"][0]["c"][1], expected);
     }
     for (content, accepted) in [
-        ("tab-stop: 8\n", false),
+        ("tab-stop: 8\n", true),
         ("preserve-tabs: true\n", false),
         ("preserve-tabs: false\n", true),
     ] {
@@ -1115,12 +1115,9 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
     assert!(!oversized.status.success());
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
-    let unsupported = run_with_stdin(&["-f", "rst", "--tab-stop=8"], input, &home);
+    let unsupported = run_with_stdin(&["-f", "html", "--tab-stop=8"], input, &home);
     assert!(!unsupported.status.success());
-    assert!(
-        String::from_utf8_lossy(&unsupported.stderr)
-            .contains("only for Markdown, CommonMark and AsciiDoc readers")
-    );
+    assert!(String::from_utf8_lossy(&unsupported.stderr).contains("--tab-stop also supports RST"));
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -1264,6 +1261,52 @@ fn tabbed_text_ignores_leading_utf8_bom() {
     let oversized = run_with_stdin(
         &["-f", "commonmark", "-t", "json", "--tab-stop=134217729"],
         b"\xef\xbb\xbf\t",
+        &home,
+    );
+    assert!(!oversized.status.success());
+    assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn rst_tab_width_matches_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"::\n\n\ta\tb\n";
+    for (extra, expected) in [
+        (vec![], "a   b"),
+        (vec!["--tab-stop=8"], "a       b"),
+        (vec!["--tab-stop=8", "--tab-stop=4"], "a   b"),
+    ] {
+        let mut args = vec!["-f", "rst", "-t", "json"];
+        args.extend(extra);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    let defaults = home.join("tabs.yaml");
+    fs::write(&defaults, "from: rst\nto: json\ntab-stop: 8\n").unwrap();
+    let output = run_with_stdin(&["--defaults", defaults.to_str().unwrap()], input, &home);
+    assert!(output.status.success());
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a       b");
+    let preserve = run_with_stdin(
+        &["-f", "rst", "-t", "json", "--preserve-tabs"],
+        input,
+        &home,
+    );
+    assert!(!preserve.status.success());
+    assert!(
+        String::from_utf8_lossy(&preserve.stderr).contains("not yet supported for the RST reader")
+    );
+    let oversized = run_with_stdin(
+        &["-f", "rst", "-t", "json", "--tab-stop=67108865"],
+        b"\t",
         &home,
     );
     assert!(!oversized.status.success());
