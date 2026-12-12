@@ -1315,6 +1315,17 @@ fn rst_tab_width_matches_pandoc_314() {
 }
 
 #[test]
+fn rejected_options_can_close_stdin_before_all_input_is_written() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = vec![b'x'; 1024 * 1024];
+    let output = run_with_stdin(&["-f", "html", "--tab-stop=8"], &input, &home);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--tab-stop"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

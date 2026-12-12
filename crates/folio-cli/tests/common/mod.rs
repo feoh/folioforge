@@ -7,7 +7,7 @@
 // Every test binary compiles this module and uses a different subset of it.
 #![allow(dead_code)]
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,8 +35,16 @@ pub fn run_with_stdin(args: &[&str], input: &[u8], home: &Path) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    child.wait_with_output().unwrap()
+    let write_result = child.stdin.take().unwrap().write_all(input);
+    let output = child.wait_with_output().unwrap();
+    if let Err(error) = write_result {
+        assert!(
+            error.kind() == ErrorKind::BrokenPipe && !output.status.success(),
+            "feeding test stdin failed: {error}; child status: {}",
+            output.status
+        );
+    }
+    output
 }
 
 /// A path under the system temporary directory that no other test uses.
