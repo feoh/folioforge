@@ -7,7 +7,7 @@
 // Every test binary compiles this module and uses a different subset of it.
 #![allow(dead_code)]
 
-use std::io::{ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -37,14 +37,20 @@ pub fn run_with_stdin(args: &[&str], input: &[u8], home: &Path) -> Output {
         .unwrap();
     let write_result = child.stdin.take().unwrap().write_all(input);
     let output = child.wait_with_output().unwrap();
-    if let Err(error) = write_result {
-        assert!(
-            error.kind() == ErrorKind::BrokenPipe && !output.status.success(),
+    check_stdin_write(write_result, output.status.success()).unwrap_or_else(|error| {
+        panic!(
             "feeding test stdin failed: {error}; child status: {}",
             output.status
-        );
-    }
+        )
+    });
     output
+}
+
+fn check_stdin_write(result: io::Result<()>, child_succeeded: bool) -> io::Result<()> {
+    match result {
+        Err(error) if error.kind() == ErrorKind::BrokenPipe && !child_succeeded => Ok(()),
+        other => other,
+    }
 }
 
 /// A path under the system temporary directory that no other test uses.
@@ -54,4 +60,19 @@ pub fn temp_path(label: &str) -> PathBuf {
         std::process::id(),
         TEMP_ID.fetch_add(1, Ordering::Relaxed)
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stdin_write_policy_only_allows_broken_pipe_after_failure() {
+        assert!(check_stdin_write(Ok(()), true).is_ok());
+        assert!(check_stdin_write(Ok(()), false).is_ok());
+        assert!(check_stdin_write(Err(ErrorKind::BrokenPipe.into()), false).is_ok());
+        assert!(check_stdin_write(Err(ErrorKind::BrokenPipe.into()), true).is_err());
+        assert!(check_stdin_write(Err(ErrorKind::PermissionDenied.into()), false).is_err());
+        assert!(check_stdin_write(Err(ErrorKind::PermissionDenied.into()), true).is_err());
+    }
 }
