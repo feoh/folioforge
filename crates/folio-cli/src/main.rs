@@ -114,6 +114,7 @@ fn normalize_tabbed_input(
     } else {
         String::new()
     };
+    let retained_bom_bytes = result.len();
     let mut column = 0usize;
     for ch in source.chars() {
         if ch == '\r' {
@@ -126,6 +127,7 @@ fn normalize_tabbed_input(
         };
         if result
             .len()
+            .saturating_sub(retained_bom_bytes)
             .checked_add(additional)
             .is_none_or(|length| length > limit)
         {
@@ -1777,8 +1779,9 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE, parse_args,
-        parse_metadata, parse_resource_paths, validate_stdout_kind, with_extracted_media,
+        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE,
+        normalize_tabbed_input, parse_args, parse_metadata, parse_resource_paths,
+        validate_stdout_kind, with_extracted_media,
     };
     use folio_core::model::{ContentDigest, MediaAsset};
     use folio_formats::registry::ArtifactSink;
@@ -1788,6 +1791,21 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn tab_normalization_excludes_reader_bom_from_limit() {
+        let input = "\u{feff}\t\r".as_bytes();
+        for format in ["rst", "markdown", "commonmark", "asciidoc"] {
+            assert!(
+                normalize_tabbed_input(input, Some(4), format, 4).is_ok(),
+                "{format}"
+            );
+            assert!(
+                normalize_tabbed_input(input, Some(4), format, 3).is_err(),
+                "{format}"
+            );
+        }
+    }
 
     struct FailingWriter;
 
