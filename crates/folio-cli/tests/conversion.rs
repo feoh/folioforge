@@ -1126,6 +1126,17 @@ fn commonmark_tab_options_match_pandoc_314() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for profile in ["commonmark", "commonmark_x", "gfm"] {
+        for input in [
+            b"```\na\r\tb\n```\n".as_slice(),
+            "\u{feff}```\na\tb\n```\n".as_bytes(),
+        ] {
+            let default = run_with_stdin(&["-f", profile, "-t", "json"], input, &home);
+            let explicit =
+                run_with_stdin(&["-f", profile, "-t", "json", "--tab-stop=4"], input, &home);
+            assert!(default.status.success());
+            assert!(explicit.status.success());
+            assert_eq!(default.stdout, explicit.stdout, "{profile}");
+        }
         for (option, expected) in [
             ("--tab-stop=4", "a   b\n12345   z"),
             ("--tab-stop=8", "a       b\n12345   z"),
@@ -1148,6 +1159,16 @@ fn commonmark_tab_options_match_pandoc_314() {
             );
         }
     }
+    let yaml_input = b"---\ntitle: \"a\tb\"\n---\n\nBody\n";
+    let default = run_with_stdin(&["-f", "commonmark_x", "-t", "json"], yaml_input, &home);
+    let explicit = run_with_stdin(
+        &["-f", "commonmark_x", "-t", "json", "--tab-stop=4"],
+        yaml_input,
+        &home,
+    );
+    assert!(default.status.success());
+    assert!(explicit.status.success());
+    assert_eq!(default.stdout, explicit.stdout);
     let defaults = home.join("tabs.yaml");
     fs::write(&defaults, "from: commonmark_x\nto: json\ntab-stop: 8\n").unwrap();
     for (extra, expected) in [(vec![], "a       b"), (vec!["--preserve-tabs"], "a\tb")] {
