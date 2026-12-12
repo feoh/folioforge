@@ -7,7 +7,7 @@ use crate::registry::{BufferedOutput, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, MathType};
 use folio_core::resource::ResourceOptions;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -32,28 +32,19 @@ impl Drop for Scratch {
     }
 }
 
-fn shell_quote(path: &Path) -> String {
-    format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
-}
-
 fn fake_engine(scratch: &Scratch, engine: &str, mode: &str) -> PathBuf {
     let executable = scratch.0.join(engine);
-    let args_log = shell_quote(&scratch.0.join("args.log"));
-    let input_log = shell_quote(&scratch.0.join("input.log"));
-    let cwd_log = shell_quote(&scratch.0.join("cwd.log"));
-    let script = match mode {
-        "success" => format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > {args_log}\npwd > {cwd_log}\nfor arg in \"$@\"; do case \"$arg\" in *.tex|*.html|*.ms|*.typ) printf '%s\\n' \"$arg\" > {input_log}.name; cp \"$arg\" {input_log} ;; esac; done\nprintf '%%PDF-test\\n' > document.pdf\n"
-        ),
-        "timeout" => format!("#!/bin/sh\npwd > {cwd_log}\nwhile :; do :; done\n"),
-        "failure" => format!("#!/bin/sh\npwd > {cwd_log}\necho engine-failed >&2\nexit 3\n"),
-        "empty_pdf" => format!("#!/bin/sh\npwd > {cwd_log}\n: > document.pdf\n"),
-        _ => unreachable!(),
-    };
-    fs::write(&executable, script).unwrap();
-    let mut permissions = fs::metadata(&executable).unwrap().permissions();
-    permissions.set_mode(0o700);
-    fs::set_permissions(&executable, permissions).unwrap();
+    assert!(matches!(
+        mode,
+        "success" | "timeout" | "failure" | "empty_pdf"
+    ));
+    // Link to a checked-in executable rather than writing an executable while
+    // other tests spawn processes: an inherited write descriptor can make a
+    // concurrently executed temporary script fail with ETXTBSY.
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/compat/pdf/writer")
+        .join(format!("engine-{mode}.sh"));
+    symlink(fixture, &executable).unwrap();
     executable
 }
 
