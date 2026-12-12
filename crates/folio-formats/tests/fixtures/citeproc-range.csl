@@ -1,0 +1,5 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text">
+  <info><title>Folioforge authored citation range test style</title><id>https://folioforge.test/csl/range</id><link href="https://folioforge.test/csl/range" rel="self"/></info>
+  <citation collapse="citation-number"><layout prefix="[" suffix="]" delimiter=", "><text variable="citation-number"/></layout></citation>
+  <bibliography><sort><key variable="citation-number"/></sort><layout><text variable="citation-number" prefix="[" suffix="] "/><text variable="title"/></layout></bibliography>
+</style>
