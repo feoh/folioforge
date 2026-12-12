@@ -1337,7 +1337,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if (markdown_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
-        || (commonmark_reader && (tab_options_requested || starts_with_bom)))
+        || commonmark_reader)
         && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
