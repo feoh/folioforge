@@ -1438,6 +1438,12 @@ fn conversion_option_ledger_records_owner_behavior_and_check() {
             );
         }
     }
+    let ipynb = options
+        .iter()
+        .find(|option| option["option"] == "--ipynb-output")
+        .unwrap();
+    assert!(ipynb["owner"].as_str().unwrap().contains("reader::ipynb"));
+    assert!(ipynb["default"].as_str().unwrap().contains("target format"));
     for feature in manifest["non_conversion_cli_features"].as_array().unwrap() {
         for field in ["option", "owner", "behavior", "check"] {
             assert!(
