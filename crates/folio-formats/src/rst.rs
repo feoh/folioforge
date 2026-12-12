@@ -4,7 +4,7 @@
 //! collected and emitted as document-level definitions.
 mod reader;
 
-pub use reader::RstReader;
+pub use reader::{MAX_EXPANDED_BYTES, RstReader};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{

@@ -75,7 +75,7 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
-    "      --tab-stop N        Expand Markdown, CommonMark or AsciiDoc tabs to N-column stops",
+    "      --tab-stop N        Expand Markdown, CommonMark, AsciiDoc or RST tabs to N-column stops",
     "      --preserve-tabs     Preserve Markdown, CommonMark or AsciiDoc input tabs",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
@@ -1312,9 +1312,18 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     );
     let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
     let asciidoc_reader = from.0 == "asciidoc";
-    if tab_options_requested && !markdown_reader && !commonmark_reader && !asciidoc_reader {
+    let rst_reader = from.0 == "rst";
+    if rst_reader && cli.preserve_tabs {
+        return Err("--preserve-tabs is not yet supported for the RST reader".into());
+    }
+    if tab_options_requested
+        && !markdown_reader
+        && !commonmark_reader
+        && !asciidoc_reader
+        && !rst_reader
+    {
         return Err(format!(
-            "--tab-stop and --preserve-tabs are currently supported only for Markdown, CommonMark and AsciiDoc readers, not {}",
+            "--tab-stop and --preserve-tabs are supported for Markdown, CommonMark and AsciiDoc readers; --tab-stop also supports RST, not {}",
             from.0
         ));
     }
@@ -1325,12 +1334,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let starts_with_bom = input_bytes.starts_with(b"\xef\xbb\xbf");
     if (markdown_reader
         || asciidoc_reader
+        || (rst_reader && cli.tab_stop.is_some())
         || (commonmark_reader && (tab_options_requested || starts_with_bom)))
         && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {
             folio_formats::asciidoc::MAX_SOURCE_BYTES
+        } else if rst_reader {
+            folio_formats::rst::MAX_EXPANDED_BYTES
         } else {
             MAX_INPUT_BYTES as usize
         };
