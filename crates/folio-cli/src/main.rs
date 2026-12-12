@@ -104,7 +104,16 @@ fn normalize_tabbed_input(
 ) -> Result<Vec<u8>, String> {
     let source = std::str::from_utf8(input)
         .map_err(|error| format!("{format} input is not UTF-8: {error}"))?;
-    let mut result = String::new();
+    let has_bom = source.starts_with('\u{feff}');
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    // Markdown and CommonMark readers remove a leading BOM themselves. Keep
+    // exactly that marker for them, without counting it as a tab column, so
+    // a second U+FEFF remains document content.
+    let mut result = if has_bom && format != "asciidoc" {
+        String::from('\u{feff}')
+    } else {
+        String::new()
+    };
     let mut column = 0usize;
     for ch in source.chars() {
         if ch == '\r' {
@@ -1313,8 +1322,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if asciidoc_reader && input_bytes.len() > folio_formats::asciidoc::MAX_SOURCE_BYTES {
         return Err("asciidoc: source exceeds the 1 MiB reader limit".into());
     }
-    if (markdown_reader || asciidoc_reader || (commonmark_reader && tab_options_requested))
-        && input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r'))
+    let starts_with_bom = input_bytes.starts_with(b"\xef\xbb\xbf");
+    if (markdown_reader
+        || asciidoc_reader
+        || (commonmark_reader && (tab_options_requested || starts_with_bom)))
+        && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {
