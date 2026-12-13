@@ -763,16 +763,25 @@ impl Parser<'_, '_> {
             if quote {
                 let quote_start = cursor;
                 let mut quoted = Vec::new();
+                let mut lazy_continuation = false;
                 while cursor < end {
                     let line = self.lines[cursor];
                     if let Some(stripped) = line.trim_start().strip_prefix('>') {
                         quoted.push(stripped.strip_prefix(' ').unwrap_or(stripped));
+                        lazy_continuation = false;
                         cursor += 1;
-                    } else if line.trim().is_empty()
+                    } else if !lazy_continuation
+                        && line.trim().is_empty()
                         && cursor + 1 < end
                         && self.lines[cursor + 1].trim_start().starts_with('>')
                     {
                         quoted.push("");
+                        cursor += 1;
+                    } else if !line.trim().is_empty()
+                        && !lazy_continuation_starts_block(line, self.options)
+                    {
+                        quoted.push(line);
+                        lazy_continuation = true;
                         cursor += 1;
                     } else {
                         break;
@@ -1163,7 +1172,9 @@ impl Parser<'_, '_> {
                     break;
                 }
                 let indent = leading_spaces(self.lines[cursor]);
-                if indent <= first.indent {
+                if indent <= first.indent
+                    && lazy_continuation_starts_block(self.lines[cursor], self.options)
+                {
                     break;
                 }
                 let strip = (first.indent + first.marker_width).min(indent);
@@ -2451,6 +2462,14 @@ fn is_pipe_table_separator(line: &str) -> bool {
         .is_some_and(|cells| !cells.is_empty() && cells.iter().all(|cell| is_table_separator(cell)))
 }
 
+fn lazy_continuation_starts_block(line: &str, options: &MarkdownOptions) -> bool {
+    fence_open(line).is_some_and(|(marker, _, _)| code_fence_enabled(options, marker))
+        || (options.extension_enabled("fenced_divs") && div_open(line).is_some())
+        || (leading_spaces(line) <= 3
+            && line.trim_start().starts_with('>')
+            && !options.extension_enabled("blank_before_blockquote"))
+}
+
 fn is_block_start(
     lines: &[&str],
     cursor: usize,
@@ -2460,8 +2479,7 @@ fn is_block_start(
 ) -> bool {
     let line = lines[cursor];
     (atx_heading(line, options.extension_enabled("space_in_atx_header")).is_some()
-        && (depth > 0
-            || !options.extension_enabled("blank_before_header")
+        && (!options.extension_enabled("blank_before_header")
             || cursor == 0
             || lines[cursor - 1].trim().is_empty()))
         || fence_open(line).is_some_and(|(marker, _, _)| code_fence_enabled(options, marker))
@@ -2753,6 +2771,31 @@ mod tests {
             matches!(&parsed[0], Block::BulletList(items)
             if matches!(items[0].as_slice(), [Block::Para(_), Block::Table(_)])),
             "{parsed:#?}"
+        );
+    }
+
+    #[test]
+    fn lazy_list_and_blockquote_continuations_stop_at_container_boundaries() {
+        let parsed = blocks(
+            "- item\ncontinued\n\noutside\n\n- text\n# unprefixed heading\n\n> quote\ncontinued\n\n> fenced\n```\ncode\n```\n",
+        );
+        assert!(matches!(&parsed[0], Block::BulletList(items)
+            if matches!(items[0].as_slice(), [Block::Plain(inlines)]
+                if inlines.iter().any(|inline| inline == &Inline::SoftBreak))));
+        assert!(matches!(parsed[1], Block::Para(_)));
+        assert!(matches!(&parsed[2], Block::BulletList(items)
+            if matches!(items[0].as_slice(), [Block::Plain(inlines)]
+                if inlines.iter().any(|inline| inline == &Inline::Str("#".into())))));
+        assert!(
+            matches!(&parsed[3], Block::BlockQuote(inner)
+            if matches!(inner.first(), Some(Block::Para(inlines))
+                if inlines.iter().any(|inline| inline == &Inline::SoftBreak))),
+            "{parsed:#?}"
+        );
+        assert!(
+            parsed
+                .iter()
+                .any(|block| matches!(block, Block::CodeBlock(_, _)))
         );
     }
 
