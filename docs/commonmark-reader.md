@@ -17,7 +17,8 @@ Each profile starts from the extension defaults recorded for its name in `compat
 
 ## Limitations
 
-- Not implemented (all default-off, so they can be disabled but enabling them is an error): `rebase_relative_paths`, `sourcepos`.
+- Not implemented (default-off, so it can be disabled but enabling it is an error): `sourcepos`.
+- `rebase_relative_paths` rebases relative links and image destinations against the input filename's directory as passed, without opening the target or canonicalizing `..`. Stdin, metadata links, wikilinks, fragment-only targets, and recognized URI schemes stay unchanged. The URI scheme list is a verified subset; uncommon registered schemes may be classified differently.
 - `east_asian_line_breaks` is off by default. When enabled, it removes soft breaks between East Asian wide characters after parsing, so generated heading identifiers are derived before the rewrite; hard line breaks remain intact.
 - Attribute syntax is matched to Pandoc's observed rules (`#id` allows `:` and `.`; `.class` does not; keys start with a letter or `_`; values are bare or double-quoted with entities decoded). Fenced-div openers and attribute lines whose `{…}` spans several lines are not recognized. An attribute line followed by an indented code block is a parse error in Pandoc; Folioforge wraps the code block instead.
 - Block nesting deeper than 512 and inline wrapper nesting deeper than 512 are rejected with a `nesting limit` error; Pandoc accepts such input. This bounds stack use.

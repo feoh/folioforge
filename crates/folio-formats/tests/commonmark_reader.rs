@@ -7,6 +7,15 @@ fn read(name: &str, source: &str) -> Result<Value, String> {
 }
 
 fn read_with_options(name: &str, source: &str, options: FormatOptions) -> Result<Value, String> {
+    read_with_source_name(name, source, options, None)
+}
+
+fn read_with_source_name(
+    name: &str,
+    source: &str,
+    options: FormatOptions,
+    source_name: Option<&str>,
+) -> Result<Value, String> {
     let registry = FormatRegistry::builtins();
     let reader = registry.reader(name).map_err(|error| error.to_string())?;
     let mut context = ConversionContext::new(ResourceOptions {
@@ -14,7 +23,7 @@ fn read_with_options(name: &str, source: &str, options: FormatOptions) -> Result
         allowed_roots: Vec::new(),
         search_paths: Vec::new(),
         quotas: folio_core::resource::ResourceQuotas::default(),
-        source: None,
+        source: source_name.map(str::to_owned),
     })
     .map_err(|error| error.to_string())?;
     let document = reader
@@ -194,6 +203,35 @@ fn strikeout_extension_override_matches_each_profile_default() {
             "{name} override: {overridden}"
         );
     }
+}
+
+#[test]
+fn commonmark_relative_path_rebasing_uses_the_supplied_source_name() {
+    let (name, options) =
+        format_with_overrides("commonmark_x+wikilinks_title_after_pipe+rebase_relative_paths");
+    let source = include_str!("compat/common/reader/rebase-paths.md");
+    let off: Value = serde_json::from_str(include_str!(
+        "compat/common/reader/rebase-paths-off.expected.json"
+    ))
+    .unwrap();
+    let on: Value = serde_json::from_str(include_str!(
+        "compat/common/reader/rebase-paths-on.expected.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        read_with_options(name, source, options.clone()).unwrap(),
+        off
+    );
+    assert_eq!(
+        read_with_source_name(
+            name,
+            source,
+            options,
+            Some("crates/folio-formats/tests/compat/common/reader/rebase-paths.md")
+        )
+        .unwrap(),
+        on
+    );
 }
 
 #[test]

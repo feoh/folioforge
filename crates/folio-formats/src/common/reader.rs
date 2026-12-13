@@ -72,6 +72,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "pipe_tables",
     "raw_attribute",
     "raw_html",
+    "rebase_relative_paths",
     "smart",
     "strikeout",
     "subscript",
@@ -104,6 +105,7 @@ pub(super) struct Extensions {
     pub implicit_header_references: bool,
     pub pipe_tables: bool,
     pub raw_attribute: bool,
+    pub rebase_relative_paths: bool,
     pub smart: bool,
     pub strikeout: bool,
     pub subscript: bool,
@@ -136,6 +138,7 @@ impl Extensions {
             "implicit_figures" => &mut self.implicit_figures,
             "implicit_header_references" => &mut self.implicit_header_references,
             "pipe_tables" => &mut self.pipe_tables,
+            "rebase_relative_paths" => &mut self.rebase_relative_paths,
             "smart" => &mut self.smart,
             "strikeout" => &mut self.strikeout,
             "subscript" => &mut self.subscript,
@@ -240,7 +243,18 @@ impl Reader for CommonMarkReader {
                 _ => {}
             }
         }
-        document.blocks = parse_document_blocks(body, &extensions)
+        let link_base = if extensions.rebase_relative_paths {
+            // Use the input spelling, not the canonicalized resource root.
+            // Pandoc retains relative directories and does not resolve `..`.
+            context
+                .source()
+                .and_then(|source| source.rsplit_once('/'))
+                .map(|(directory, _)| directory)
+                .filter(|directory| *directory != ".")
+        } else {
+            None
+        };
+        document.blocks = parse_document_blocks(body, &extensions, link_base)
             .map_err(|error| FormatError::new(name, error))?;
         crate::md::media::resolve_embedded_images(&mut document, context, name)?;
         if extensions.east_asian_line_breaks {
@@ -303,7 +317,7 @@ fn meta_value(value: Yaml, extensions: &Extensions) -> Result<MetaValue, String>
                 .collect::<Result<BTreeMap<_, _>, String>>()?,
         ),
         Yaml::Text(text) => {
-            let blocks = parse_document_blocks(&text, extensions)?;
+            let blocks = parse_document_blocks(&text, extensions, None)?;
             if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                 MetaValue::Blocks(blocks)
             } else {
@@ -364,13 +378,17 @@ fn normalize_source(source: &str, preserve_tabs: bool) -> String {
 
 const TAB_STOP: usize = 4;
 
-fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Block>, String> {
+fn parse_document_blocks(
+    source: &str,
+    extensions: &Extensions,
+    link_base: Option<&str>,
+) -> Result<Vec<Block>, String> {
     let source = normalize_source(source, extensions.preserve_tabs);
     let tree = parse_blocks(&source, extensions);
     if tree.depth_exceeded {
         return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));
     }
-    let mut blocks = convert_tree(&tree, extensions, &tree.references)?;
+    let mut blocks = convert_tree(&tree, extensions, &tree.references, link_base)?;
     if !extensions.implicit_header_references {
         return Ok(blocks);
     }
@@ -403,7 +421,7 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
         added = true;
     }
     if added {
-        convert_tree(&tree, extensions, &references)
+        convert_tree(&tree, extensions, &references, link_base)
     } else {
         Ok(blocks)
     }
@@ -437,6 +455,7 @@ fn convert_tree(
     tree: &BlockTree,
     extensions: &Extensions,
     references: &HashMap<String, LinkRefDefinition>,
+    link_base: Option<&str>,
 ) -> Result<Vec<Block>, String> {
     let no_footnotes = HashMap::new();
     let mut footnotes = HashMap::new();
@@ -444,6 +463,7 @@ fn convert_tree(
         ext: extensions,
         references,
         footnotes: &no_footnotes,
+        link_base,
         depth_exceeded: std::cell::Cell::new(false),
     };
     let footnote_converter = Converter {
@@ -465,6 +485,7 @@ fn convert_tree(
             ext: extensions,
             references,
             footnotes: &footnotes,
+            link_base,
             depth_exceeded: std::cell::Cell::new(false),
         },
         attribute_ids: Default::default(),

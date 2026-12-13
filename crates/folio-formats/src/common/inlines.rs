@@ -18,6 +18,7 @@ pub(super) struct InlineContext<'a> {
     pub ext: &'a Extensions,
     pub references: &'a HashMap<String, LinkRefDefinition>,
     pub footnotes: &'a HashMap<String, Vec<Block>>,
+    pub link_base: Option<&'a str>,
     /// Set when inline wrappers nest deeper than [`MAX_INLINE_DEPTH`].
     pub depth_exceeded: Cell<bool>,
 }
@@ -419,7 +420,7 @@ impl InlineParser<'_, '_> {
             self.pos = after + consumed;
             return;
         }
-        let Some((target, end)) =
+        let Some((mut target, end)) =
             inline_target.or_else(|| self.reference_target(bracket.text_start))
         else {
             self.brackets.pop();
@@ -431,6 +432,9 @@ impl InlineParser<'_, '_> {
         let content = self.pieces.split_off(bracket.piece + 1);
         self.pieces.pop();
         let (inlines, depth) = resolve_pieces(content, self.ctx);
+        if let Some(directory) = self.ctx.link_base {
+            super::scan::rebase_target(directory, &mut target.url);
+        }
         self.pieces.push(self.nested(
             if bracket.image {
                 Inline::Image(Attr::empty(), inlines, target)

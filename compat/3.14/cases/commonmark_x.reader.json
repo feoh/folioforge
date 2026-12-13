@@ -144,6 +144,30 @@
     "expected_warnings": []
   },
   {
+    "id": "commonmark-x-reader-relative-paths-default",
+    "reader": "commonmark_x+wikilinks_title_after_pipe",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/rebase-paths.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/rebase-paths-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "relative-paths", "rebase-relative-paths-off"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-relative-paths-rebased",
+    "reader": "commonmark_x+wikilinks_title_after_pipe+rebase_relative_paths",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/rebase-paths.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/rebase-paths-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "rebase-relative-paths-on", "link-references", "image-targets"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-x-reader-malformed-yaml",
     "reader": "commonmark_x",
     "writer": "json",
