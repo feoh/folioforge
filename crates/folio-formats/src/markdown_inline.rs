@@ -1114,20 +1114,25 @@ fn flush_plain(plain: &mut String, out: &mut Vec<Inline>, options: &MarkdownOpti
     if plain.is_empty() {
         return;
     }
-    let transformed = if options.extension_enabled("smart") {
+    let smart = options.extension_enabled("smart");
+    let transformed = if smart {
         plain
             .replace("---", "—")
             .replace("--", "–")
             .replace("...", "…")
-            .replace("pp. ", "pp.\u{00a0}")
-            .replace("p. ", "p.\u{00a0}")
     } else {
-        plain.clone()
+        std::mem::take(plain)
     };
     let mut current = String::new();
     let mut pending_space = false;
-    for ch in transformed.chars() {
-        if ch.is_whitespace() && ch != '\u{00a0}' {
+    let mut chars = transformed.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if smart && matches!(ch, ' ' | '\t') && ends_with_abbreviation(&current) {
+            current.push('\u{00a0}');
+            while matches!(chars.peek(), Some(' ' | '\t')) {
+                chars.next();
+            }
+        } else if ch.is_whitespace() && ch != '\u{00a0}' {
             if !current.is_empty() {
                 push_string(out, std::mem::take(&mut current));
             }
@@ -1156,6 +1161,39 @@ fn flush_plain(plain: &mut String, out: &mut Vec<Inline>, options: &MarkdownOpti
         out.push(Inline::Space);
     }
     plain.clear();
+}
+
+fn ends_with_abbreviation(text: &str) -> bool {
+    // Periods can occur inside an abbreviation, but a suffix of a word
+    // (e.g. `stop.` or `app.`) must not bind to the following word.
+    if !text.ends_with('.') {
+        return false;
+    }
+    matches!(
+        text.rsplit(|ch: char| !ch.is_alphanumeric() && ch != '.')
+            .next()
+            .unwrap_or_default(),
+        "Mr."
+            | "Mrs."
+            | "Ms."
+            | "Dr."
+            | "Prof."
+            | "St."
+            | "Sr."
+            | "Jr."
+            | "Rev."
+            | "Hon."
+            | "e.g."
+            | "i.e."
+            | "cf."
+            | "vs."
+            | "No."
+            | "ff."
+            | "p."
+            | "pp."
+            | "ed."
+            | "al."
+    )
 }
 
 fn push_string(out: &mut Vec<Inline>, value: String) {
