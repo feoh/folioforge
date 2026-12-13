@@ -201,11 +201,12 @@ impl InlineParser<'_, '_> {
             hard = text.len() - trimmed >= 2;
             text.truncate(trimmed);
         }
-        self.pieces.push(Piece::Node(if hard {
-            Inline::LineBreak
-        } else {
-            Inline::SoftBreak
-        }));
+        self.pieces
+            .push(Piece::Node(if hard || self.ctx.ext.hard_line_breaks {
+                Inline::LineBreak
+            } else {
+                Inline::SoftBreak
+            }));
         self.pos += 1;
         self.skip_line_start_spaces();
     }

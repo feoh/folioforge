@@ -55,6 +55,7 @@ const PROFILE_EXTENSIONS: &[&str] = &[
 /// `raw_html` is accepted but, as in Pandoc 3.14, raw HTML is always parsed.
 const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "alerts",
+    "ascii_identifiers",
     "attributes",
     "autolink_bare_uris",
     "bracketed_spans",
@@ -64,6 +65,8 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "fenced_divs",
     "footnotes",
     "gfm_auto_identifiers",
+    "hard_line_breaks",
+    "implicit_figures",
     "implicit_header_references",
     "pipe_tables",
     "raw_attribute",
@@ -82,6 +85,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
 pub(super) struct Extensions {
     pub preserve_tabs: bool,
     pub alerts: bool,
+    pub ascii_identifiers: bool,
     pub attributes: bool,
     pub autolink_bare_uris: bool,
     pub bracketed_spans: bool,
@@ -91,6 +95,8 @@ pub(super) struct Extensions {
     pub fenced_divs: bool,
     pub footnotes: bool,
     pub gfm_auto_identifiers: bool,
+    pub hard_line_breaks: bool,
+    pub implicit_figures: bool,
     pub implicit_header_references: bool,
     pub pipe_tables: bool,
     pub raw_attribute: bool,
@@ -108,6 +114,7 @@ impl Extensions {
     fn set(&mut self, name: &str, enabled: bool) {
         let flag = match name {
             "alerts" => &mut self.alerts,
+            "ascii_identifiers" => &mut self.ascii_identifiers,
             "attributes" => &mut self.attributes,
             "bracketed_spans" => &mut self.bracketed_spans,
             "definition_lists" => &mut self.definition_lists,
@@ -118,6 +125,8 @@ impl Extensions {
             "emoji" => &mut self.emoji,
             "footnotes" => &mut self.footnotes,
             "gfm_auto_identifiers" => &mut self.gfm_auto_identifiers,
+            "hard_line_breaks" => &mut self.hard_line_breaks,
+            "implicit_figures" => &mut self.implicit_figures,
             "implicit_header_references" => &mut self.implicit_header_references,
             "pipe_tables" => &mut self.pipe_tables,
             "smart" => &mut self.smart,
@@ -455,7 +464,7 @@ fn convert_tree(
     if extensions.gfm_auto_identifiers {
         let mut reserved = footnote_converter.attribute_ids.take();
         reserved.extend(converter.attribute_ids.take());
-        assign_identifiers(&mut blocks, reserved);
+        assign_identifiers(&mut blocks, reserved, extensions.ascii_identifiers);
     }
     Ok(blocks)
 }
@@ -514,9 +523,24 @@ impl Converter<'_> {
             | Kind::DefinitionTerm
             | Kind::Definition(..) => return None,
             Kind::Paragraph => {
-                let inlines = self.inlines(&node.content);
+                let mut inlines = self.inlines(&node.content);
                 if tight {
                     Block::Plain(inlines)
+                } else if self.ctx.ext.implicit_figures
+                    && let [Inline::Image(attr, alt, _)] = inlines.as_mut_slice()
+                    && !alt.is_empty()
+                {
+                    Block::Figure(
+                        Attr {
+                            identifier: std::mem::take(&mut attr.identifier),
+                            ..Attr::empty()
+                        },
+                        Caption {
+                            short: None,
+                            long: vec![Block::Plain(alt.clone())],
+                        },
+                        vec![Block::Plain(inlines)],
+                    )
                 } else {
                     Block::Para(inlines)
                 }
@@ -765,7 +789,7 @@ fn split_code_attributes(info: &str) -> (&str, Attr) {
 /// GitHub-style identifiers: lowercase, drop punctuation, spaces become `-`.
 /// Explicit heading and attribute-line identifiers are reserved first, so a later `{#h}` still pushes an
 /// earlier automatic `h` to `h-1`; suffixed candidates are not rechecked, as in Pandoc.
-fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>) {
+fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>, ascii_only: bool) {
     let mut used: HashMap<String, usize> = HashMap::new();
     let mut headers = Vec::new();
     visit_headers(blocks, &mut |attr, _| headers.push(attr.identifier.clone()));
@@ -776,7 +800,20 @@ fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>) {
     }
     visit_headers(blocks, &mut |attr, inlines| {
         if attr.identifier.is_empty() {
-            let base = gfm_identifier(&plain_text(inlines));
+            let text = plain_text(inlines);
+            let base = if ascii_only {
+                use crate::tiki::identifiers::{IdentifierOptions, inline_list_to_identifier};
+                inline_list_to_identifier(
+                    IdentifierOptions {
+                        auto: true,
+                        gfm: true,
+                        ascii: true,
+                    },
+                    &[Inline::Str(text)],
+                )
+            } else {
+                gfm_identifier(&text)
+            };
             let count = used.entry(base.clone()).or_insert(0);
             attr.identifier = if *count == 0 {
                 base

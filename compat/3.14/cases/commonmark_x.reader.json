@@ -60,6 +60,30 @@
     "expected_warnings": []
   },
   {
+    "id": "commonmark-x-reader-layout-defaults",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/layout-overrides.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/layout-overrides-default.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "unicode-identifiers", "soft-breaks", "image-paragraphs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-layout-overrides",
+    "reader": "commonmark_x+ascii_identifiers+hard_line_breaks+implicit_figures",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/layout-overrides.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/layout-overrides-enabled.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "ascii-identifiers", "hard-line-breaks", "implicit-figures", "nested-inlines"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-x-reader-malformed-yaml",
     "reader": "commonmark_x",
     "writer": "json",
