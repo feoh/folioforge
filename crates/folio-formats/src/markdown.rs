@@ -628,14 +628,17 @@ impl Parser<'_, '_> {
                 }
                 continue;
             }
+            // A block-level ATX heading always starts a heading. The
+            // `blank_before_header` extension only suppresses a heading that would
+            // interrupt an *open paragraph*; that case is handled in `is_block_start`
+            // (used by `parse_paragraph`), so a `#` line that follows paragraph text is
+            // absorbed into the paragraph before this branch is ever reached. Headings
+            // that follow another heading, fence, list, blockquote, or rule are normal
+            // blocks and must parse as headings.
             if let Some((level, body)) = atx_heading(
                 self.lines[cursor],
                 self.options.extension_enabled("space_in_atx_header"),
-            ) && (depth > 0
-                || !self.options.extension_enabled("blank_before_header")
-                || cursor == start
-                || self.lines[cursor - 1].trim().is_empty())
-            {
+            ) {
                 let (body, attr) = if self.options.extension_enabled("header_attributes") {
                     split_trailing_attr(body)
                 } else {
@@ -2501,6 +2504,23 @@ mod tests {
             matches!(&parsed.document.blocks[0], Block::Header(1, attr, _) if attr.identifier == "intro" && attr.classes == ["lead"])
         );
         assert!(matches!(&parsed.document.blocks[1], Block::Para(_)));
+    }
+
+    #[test]
+    fn adjacent_atx_headings_each_start_a_new_heading() {
+        // `blank_before_header` only suppresses a heading that would interrupt an
+        // *open paragraph*; a `#` line that follows another heading, fence, list,
+        // blockquote, or rule is a normal block and must parse as a heading.
+        let parsed = blocks("# One\n# Two\n### Three\n");
+        assert_eq!(parsed.len(), 3);
+        assert!(matches!(parsed[0], Block::Header(1, _, _)));
+        assert!(matches!(parsed[1], Block::Header(1, _, _)));
+        assert!(matches!(parsed[2], Block::Header(3, _, _)));
+
+        // A heading immediately after a fenced code block is still a heading.
+        let parsed = blocks("```\ncode\n```\n# After fence\n");
+        assert!(matches!(parsed[0], Block::CodeBlock(_, _)));
+        assert!(matches!(parsed[1], Block::Header(1, _, _)));
     }
 
     #[test]
