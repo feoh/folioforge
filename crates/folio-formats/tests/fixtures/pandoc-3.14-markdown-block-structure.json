@@ -1,0 +1,342 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "HorizontalRule"
+    },
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "title",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Title"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "subtitle",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Subtitle"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Paragraph"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "after"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "adjacent"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "headings."
+        }
+      ]
+    },
+    {
+      "t": "CodeBlock",
+      "c": [
+        [
+          "",
+          [
+            "toml"
+          ],
+          []
+        ],
+        "key = \"value\""
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "heading-after-fence",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Heading"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "after"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "fence"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "BlockQuote",
+      "c": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "Quote"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "after"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "heading."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "heading-then-list",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Heading"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "then"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "list"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "BulletList",
+      "c": [
+        [
+          {
+            "t": "Plain",
+            "c": [
+              {
+                "t": "Str",
+                "c": "list"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "right"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "after"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "heading"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "heading-then-quote",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Heading"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "then"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "quote"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "BlockQuote",
+      "c": [
+        {
+          "t": "Para",
+          "c": [
+            {
+              "t": "Str",
+              "c": "quote"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "right"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "after"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "heading"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": "HorizontalRule"
+    },
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "heading-after-rule",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Heading"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "after"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "rule"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        5,
+        [
+          "deep-heading",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Deep"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "heading"
+          }
+        ]
+      ]
+    }
+  ]
+}

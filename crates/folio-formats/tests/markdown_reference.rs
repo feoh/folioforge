@@ -402,3 +402,25 @@ fn core_blocks_match_the_pandoc_3_14_reference_fixture() {
         first_diff(&actual, &expected, "").unwrap_or_default()
     );
 }
+
+#[test]
+fn block_structure_matches_the_pandoc_3_14_reference_fixture() {
+    // Pins the block-structure parity gaps closed against Pandoc 3.14: an
+    // unterminated `---` fence is a thematic break (not metadata), adjacent
+    // ATX headings stay separate, and a heading, fenced block, list item, or
+    // blockquote on the line after a heading/rule starts a fresh block instead
+    // of being absorbed into the preceding block's text.
+    let source = include_str!("fixtures/pandoc-3.14-markdown-block-structure.md");
+    let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+    let actual: Value = serde_json::from_slice(&json::encode(&parsed.document).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(include_str!(
+        "fixtures/pandoc-3.14-markdown-block-structure.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        actual,
+        expected,
+        "{}",
+        first_diff(&actual, &expected, "").unwrap_or_default()
+    );
+}
