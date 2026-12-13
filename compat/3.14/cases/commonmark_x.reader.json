@@ -84,6 +84,18 @@
     "expected_warnings": []
   },
   {
+    "id": "commonmark-x-reader-east-asian-metadata-and-quotes",
+    "reader": "commonmark_x+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/east-asian-metadata.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/east-asian-metadata.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "east-asian-line-breaks", "yaml-metadata", "smart-punctuation"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-x-reader-wikilinks-default",
     "reader": "commonmark_x",
     "writer": "json",

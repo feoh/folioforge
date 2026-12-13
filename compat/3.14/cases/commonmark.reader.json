@@ -61,7 +61,7 @@
   },
   {
     "id": "commonmark-reader-east-asian-breaks-off",
-    "reader": "commonmark_x",
+    "reader": "commonmark",
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks.md",
     "json_document": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks-off.expected.json",
@@ -73,7 +73,7 @@
   },
   {
     "id": "commonmark-reader-east-asian-breaks-on",
-    "reader": "commonmark_x+east_asian_line_breaks",
+    "reader": "commonmark+east_asian_line_breaks",
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks.md",
     "json_document": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks-on.expected.json",

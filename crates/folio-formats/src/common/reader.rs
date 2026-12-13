@@ -244,7 +244,7 @@ impl Reader for CommonMarkReader {
             .map_err(|error| FormatError::new(name, error))?;
         crate::md::media::resolve_embedded_images(&mut document, context, name)?;
         if extensions.east_asian_line_breaks {
-            super::east_asian::remove_soft_breaks(&mut document.blocks);
+            super::east_asian::remove_soft_breaks(&mut document);
         }
         Ok(document)
     }

@@ -1,24 +1,39 @@
 //! CommonMark-family `east_asian_line_breaks` post-processing.
-use folio_core::model::{Block, Inline};
+use folio_core::model::{Block, Document, Inline, MetaValue};
 use unicode_width::UnicodeWidthChar;
 
-pub(super) fn remove_soft_breaks(blocks: &mut [Block]) {
+pub(super) fn remove_soft_breaks(document: &mut Document) {
+    document.metadata.values_mut().for_each(filter_meta);
+    filter_blocks(&mut document.blocks);
+}
+
+fn filter_meta(value: &mut MetaValue) {
+    match value {
+        MetaValue::Inlines(inlines) => filter_inlines(inlines),
+        MetaValue::Blocks(blocks) => filter_blocks(blocks),
+        MetaValue::List(values) => values.iter_mut().for_each(filter_meta),
+        MetaValue::Map(values) => values.values_mut().for_each(filter_meta),
+        MetaValue::Bool(_) | MetaValue::String(_) => {}
+    }
+}
+
+fn filter_blocks(blocks: &mut [Block]) {
     for block in blocks {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
                 filter_inlines(inlines)
             }
-            Block::BlockQuote(children) | Block::Div(_, children) => remove_soft_breaks(children),
+            Block::BlockQuote(children) | Block::Div(_, children) => filter_blocks(children),
             Block::BulletList(items) | Block::OrderedList(_, items) => {
                 for item in items {
-                    remove_soft_breaks(item);
+                    filter_blocks(item);
                 }
             }
             Block::DefinitionList(items) => {
                 for (term, definitions) in items {
                     filter_inlines(term);
                     for definition in definitions {
-                        remove_soft_breaks(definition);
+                        filter_blocks(definition);
                     }
                 }
             }
@@ -26,15 +41,15 @@ pub(super) fn remove_soft_breaks(blocks: &mut [Block]) {
                 if let Some(short) = &mut caption.short {
                     filter_inlines(short);
                 }
-                remove_soft_breaks(&mut caption.long);
-                remove_soft_breaks(children);
+                filter_blocks(&mut caption.long);
+                filter_blocks(children);
             }
             Block::LineBlock(lines) => lines.iter_mut().for_each(filter_inlines),
             Block::Table(table) => {
                 if let Some(short) = &mut table.caption.short {
                     filter_inlines(short);
                 }
-                remove_soft_breaks(&mut table.caption.long);
+                filter_blocks(&mut table.caption.long);
                 for row in table
                     .head
                     .rows
@@ -47,7 +62,7 @@ pub(super) fn remove_soft_breaks(blocks: &mut [Block]) {
                     .chain(table.foot.rows.iter_mut())
                 {
                     for cell in &mut row.cells {
-                        remove_soft_breaks(&mut cell.blocks);
+                        filter_blocks(&mut cell.blocks);
                     }
                 }
             }
@@ -71,28 +86,38 @@ fn filter_inlines(inlines: &mut Vec<Inline>) {
             | Inline::Link(_, children, _)
             | Inline::Image(_, children, _) => filter_inlines(children),
             Inline::Cite(_, children) => filter_inlines(children),
-            Inline::Note(blocks) => remove_soft_breaks(blocks),
+            Inline::Note(blocks) => filter_blocks(blocks),
             _ => {}
         }
     }
-    let mut output = Vec::with_capacity(inlines.len());
-    for (index, inline) in inlines.iter().enumerate() {
-        let remove = matches!(inline, Inline::SoftBreak)
-            && index > 0
-            && index + 1 < inlines.len()
-            && last_char(&inlines[index - 1]).is_some_and(is_wide)
-            && first_char(&inlines[index + 1]).is_some_and(is_wide);
-        if !remove {
-            output.push(inline.clone());
-        }
+    let mut removed = inlines
+        .windows(3)
+        .enumerate()
+        .filter_map(|(index, triple)| {
+            (matches!(triple[1], Inline::SoftBreak)
+                && last_char(&triple[0]).is_some_and(is_wide)
+                && first_char(&triple[2]).is_some_and(is_wide))
+            .then_some(index + 1)
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .peekable();
+    if removed.peek().is_some() {
+        let mut index = 0;
+        inlines.retain(|_| {
+            let keep = removed.next_if_eq(&index).is_none();
+            index += 1;
+            keep
+        });
     }
-    *inlines = output;
 }
 
 fn is_wide(character: char) -> bool {
     character.width() == Some(2)
 }
 
+// Quoted inlines are deliberately opaque at the boundary: stringify's
+// curly quote is narrow even when the content starts or ends with CJK.
 fn last_char(inline: &Inline) -> Option<char> {
     match inline {
         Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
