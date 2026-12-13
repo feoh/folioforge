@@ -8,6 +8,8 @@ The adjacent `release-checklist-<format>.json` files are reference outcomes capt
 
 `smart-quotes.md` pins smart punctuation in heading text and prose, including contractions, unmatched double quotes, nested pairs, escapes, and literal code. Its adjacent JSON files were captured with `-f markdown -t json` (default smart punctuation) and `-f markdown-smart -t json` (disabled).
 
+`fence-markers.md` distinguishes backtick and tilde fences with `markdown_phpextra` and `markdown_phpextra+backtick_code_blocks`. Its adjacent JSON files pin whether the backtick sample is inline or block code while the tilde sample remains a code block in both modes.
+
 ## Recorded profile results
 
 | Reader | YAML metadata | Nested pipe table | Citation | Footnote | Fenced Div | Raw HTML | Data-URI media |

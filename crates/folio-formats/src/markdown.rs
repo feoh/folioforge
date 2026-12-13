@@ -1644,8 +1644,11 @@ fn atx_heading(line: &str, require_space: bool) -> Option<(i64, &str)> {
 }
 
 fn code_fence_enabled(options: &MarkdownOptions, marker: char) -> bool {
-    options.extension_enabled("fenced_code_blocks")
-        || (marker == '`' && options.extension_enabled("backtick_code_blocks"))
+    match marker {
+        '`' => options.extension_enabled("backtick_code_blocks"),
+        '~' => options.extension_enabled("fenced_code_blocks"),
+        _ => false,
+    }
 }
 
 fn fence_open(line: &str) -> Option<(char, usize, &str)> {

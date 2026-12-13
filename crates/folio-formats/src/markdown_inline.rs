@@ -528,12 +528,12 @@ impl InlineParser<'_> {
         let Some(close) = find_code_span_close(self.source, content_start, run) else {
             return Ok(None);
         };
-        let raw = &self.source[self.cursor + run..close];
-        let mut text = raw.replace('\n', " ");
-        if text.starts_with(' ') && text.ends_with(' ') && !text.chars().all(|ch| ch == ' ') {
-            text.remove(0);
-            text.pop();
-        }
+        let raw = &self.source[content_start..close];
+        // Unlike CommonMark, Pandoc's Markdown trims all ASCII whitespace
+        // at the edges, including a newline before a closing backtick run.
+        let text = raw
+            .trim_matches(|ch: char| ch.is_ascii_whitespace())
+            .replace('\n', " ");
         let consumed = close + run - self.cursor;
         let (attr, suffix) = if self.options.extension_enabled("inline_code_attributes") {
             parse_inline_attr_suffix(&self.source[self.cursor + consumed..])
