@@ -197,6 +197,35 @@ fn strikeout_extension_override_matches_each_profile_default() {
 }
 
 #[test]
+fn commonmark_east_asian_line_break_extension_is_off_by_default_and_filters_soft_breaks() {
+    let source = "東京\n入口\n=====\n\n*東京*\n入口\n\n東京\nA\n\n東京  \n入口\n";
+    let default = read("commonmark_x", source).unwrap();
+    assert_eq!(default["blocks"][0]["c"][2][1]["t"], "SoftBreak");
+    let enabled = read_with_options(
+        "commonmark_x",
+        source,
+        FormatOptions {
+            extensions: vec![folio_formats::registry::ExtensionOverride {
+                name: "east_asian_line_breaks".into(),
+                enabled: true,
+            }],
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(enabled["blocks"][0]["c"][1][0], "東京-入口");
+    assert_eq!(
+        enabled["blocks"][0]["c"][2],
+        serde_json::json!([
+            {"t":"Str","c":"東京"}, {"t":"Str","c":"入口"}
+        ])
+    );
+    assert_eq!(enabled["blocks"][1]["c"][1]["t"], "Str");
+    assert_eq!(enabled["blocks"][2]["c"][1]["t"], "SoftBreak");
+    assert_eq!(enabled["blocks"][3]["c"][1]["t"], "LineBreak");
+}
+
+#[test]
 fn commonmark_family_readers_handle_empty_and_truncated_input_without_panicking() {
     for name in ["commonmark", "commonmark_x", "gfm"] {
         let empty = read(name, "").unwrap();

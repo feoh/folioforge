@@ -17,7 +17,8 @@ Each profile starts from the extension defaults recorded for its name in `compat
 
 ## Limitations
 
-- Not implemented (all default-off, so they can be disabled but enabling them is an error): `east_asian_line_breaks`, `rebase_relative_paths`, `sourcepos`.
+- Not implemented (all default-off, so they can be disabled but enabling them is an error): `rebase_relative_paths`, `sourcepos`.
+- `east_asian_line_breaks` is off by default. When enabled, it removes soft breaks between East Asian wide characters after parsing, so generated heading identifiers are derived before the rewrite; hard line breaks remain intact.
 - Attribute syntax is matched to Pandoc's observed rules (`#id` allows `:` and `.`; `.class` does not; keys start with a letter or `_`; values are bare or double-quoted with entities decoded). Fenced-div openers and attribute lines whose `{…}` spans several lines are not recognized. An attribute line followed by an indented code block is a parse error in Pandoc; Folioforge wraps the code block instead.
 - Block nesting deeper than 512 and inline wrapper nesting deeper than 512 are rejected with a `nesting limit` error; Pandoc accepts such input. This bounds stack use.
 - Unicode punctuation for emphasis flanking is approximated (non-alphanumeric, non-space, non-control) instead of using general-category tables.

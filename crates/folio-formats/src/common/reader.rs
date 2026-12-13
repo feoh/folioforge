@@ -60,6 +60,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "autolink_bare_uris",
     "bracketed_spans",
     "definition_lists",
+    "east_asian_line_breaks",
     "emoji",
     "fancy_lists",
     "fenced_divs",
@@ -92,6 +93,7 @@ pub(super) struct Extensions {
     pub autolink_bare_uris: bool,
     pub bracketed_spans: bool,
     pub definition_lists: bool,
+    pub east_asian_line_breaks: bool,
     pub emoji: bool,
     pub fancy_lists: bool,
     pub fenced_divs: bool,
@@ -122,6 +124,7 @@ impl Extensions {
             "attributes" => &mut self.attributes,
             "bracketed_spans" => &mut self.bracketed_spans,
             "definition_lists" => &mut self.definition_lists,
+            "east_asian_line_breaks" => &mut self.east_asian_line_breaks,
             "fenced_divs" => &mut self.fenced_divs,
             "fancy_lists" => &mut self.fancy_lists,
             "raw_attribute" => &mut self.raw_attribute,
@@ -240,6 +243,9 @@ impl Reader for CommonMarkReader {
         document.blocks = parse_document_blocks(body, &extensions)
             .map_err(|error| FormatError::new(name, error))?;
         crate::md::media::resolve_embedded_images(&mut document, context, name)?;
+        if extensions.east_asian_line_breaks {
+            super::east_asian::remove_soft_breaks(&mut document.blocks);
+        }
         Ok(document)
     }
 }
