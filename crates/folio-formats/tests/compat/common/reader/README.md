@@ -16,8 +16,15 @@ Every `*.expected.json` file here is the direct `-f <format> -t json` output of 
 | `empty.md` | `empty.expected.json` | Empty input yields no blocks and no metadata for all three profiles. |
 | `truncated-link.md` | `truncated-link-{commonmark,commonmark_x,gfm}.expected.json` | Non-fatal recovery from an unterminated inline link. |
 | `malformed-yaml.md` | `malformed-yaml-commonmark.expected.json` | An unterminated YAML flow sequence. CommonMark treats it as text; `commonmark_x` and `gfm` fail (Pandoc exit 64, Folioforge exit 2) with `unterminated flow sequence`, recorded as error cases in `compat/3.14/cases/`. |
+| `sourcepos-probe.md` | `sourcepos-probe.expected.json` | Focused Pandoc 3.14 oracle for `commonmark_x+sourcepos`: a named input path, attributed heading and image, nested inline formatting/link, quoted multiline soft break, and blank-terminated blocks. It records file-prefixed half-open ranges, per-token `wrapper` spans, native attribute placement, and the empty position on the soft break. This oracle is intentionally not registered as a passing Folioforge case while the extension remains unsupported. |
 
-Regenerate a snapshot only with the pinned binary, for example:
+The source-position oracle was generated with the named fixture path, so its `data-pos` values include `sourcepos-probe.md@`; stdin has no filename prefix. Regenerate it only with the pinned binary, for example:
+
+```sh
+/path/to/pandoc-3.14/bin/pandoc -f commonmark_x+sourcepos -t json sourcepos-probe.md > sourcepos-probe.expected.json
+```
+
+Regenerate another snapshot only with the pinned binary, for example:
 
 ```sh
 /path/to/pandoc-3.14/bin/pandoc -f gfm -t json harborlight-readme.md > harborlight-readme-gfm.expected.json
