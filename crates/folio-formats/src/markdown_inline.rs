@@ -358,6 +358,7 @@ impl InlineResolver<'_> {
         let mut parser = InlineParser {
             source,
             cursor: 0,
+            no_single_quote_closer: false,
             options: self.options,
             definitions: self.definitions,
             depth,
@@ -383,6 +384,7 @@ impl InlineResolver<'_> {
 struct InlineParser<'a> {
     source: &'a str,
     cursor: usize,
+    no_single_quote_closer: bool,
     options: &'a MarkdownOptions,
     definitions: &'a DeferredDefinitions,
     depth: usize,
@@ -496,7 +498,17 @@ impl InlineParser<'_> {
                 self.cursor += 1 + next.len_utf8();
                 continue;
             }
-            plain.push(ch);
+            // Escaped quotes take the literal path above.
+            plain.push(if self.options.extension_enabled("smart") {
+                match ch {
+                    '\'' => '’',
+                    '"' if can_open_quote(self.source, self.cursor) => '“',
+                    '"' => '”',
+                    _ => ch,
+                }
+            } else {
+                ch
+            });
             self.cursor += ch.len_utf8();
         }
         flush_plain(&mut plain, &mut out, self.options);
@@ -1029,39 +1041,35 @@ impl InlineParser<'_> {
     }
 
     fn try_quote(
-        &self,
+        &mut self,
         resolver: &mut InlineResolver<'_>,
     ) -> Result<Option<(usize, Inline)>, MarkdownError> {
         if !self.options.extension_enabled("smart") {
             return Ok(None);
         }
         let ch = self.source[self.cursor..].chars().next().unwrap();
-        let (close, kind) = match ch {
-            '"' => ('"', QuoteType::DoubleQuote),
-            '\'' => ('\'', QuoteType::SingleQuote),
+        let kind = match ch {
+            '"' => QuoteType::DoubleQuote,
+            '\'' => QuoteType::SingleQuote,
             _ => return Ok(None),
         };
-        if ch == '\''
-            && self.source[..self.cursor]
-                .chars()
-                .next_back()
-                .is_some_and(char::is_alphanumeric)
+        if (ch == '\'' && self.no_single_quote_closer) || !can_open_quote(self.source, self.cursor)
         {
             return Ok(None);
         }
-        let Some(offset) = find_closing_quote(self.source, self.cursor + ch.len_utf8(), close)
-        else {
+        let content_start = self.cursor + 1;
+        let Some(offset) = find_closing_quote(self.source, content_start, ch) else {
+            // The cursor only moves forward. Don't repeatedly scan a suffix
+            // where every remaining apostrophe is followed by a word.
+            if ch == '\'' {
+                self.no_single_quote_closer = true;
+            }
             return Ok(None);
         };
-        let content_start = self.cursor + ch.len_utf8();
-        let content = &self.source[content_start..offset];
-        if content.is_empty()
-            || content.starts_with(char::is_whitespace)
-            || content.ends_with(char::is_whitespace)
-        {
-            return Ok(None);
-        }
-        let children = resolver.parse(content, self.depth + 1)?;
+        let children = resolver.parse(
+            self.source[content_start..offset].trim_end(),
+            self.depth + 1,
+        )?;
         Ok(Some((
             offset + 1 - self.cursor,
             Inline::Quoted(kind, children),
@@ -1333,9 +1341,31 @@ fn find_closing_delimiter(
     None
 }
 
+fn can_open_quote(source: &str, at: usize) -> bool {
+    !source[..at]
+        .chars()
+        .next_back()
+        .is_some_and(char::is_alphanumeric)
+        && source[at + 1..]
+            .chars()
+            .next()
+            .is_some_and(|ch| !ch.is_whitespace())
+}
+
 fn find_closing_quote(source: &str, start: usize, quote: char) -> Option<usize> {
+    let mut escaped = false;
     for (offset, ch) in source[start..].char_indices() {
-        if ch == quote && !source[..start + offset].ends_with('\\') {
+        if escaped {
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == quote
+            && offset > 0
+            // An apostrophe followed by a letter or digit is part of the
+            // quoted text (e.g. 'don't'), not its closing delimiter.
+            && !(quote == '\''
+                && source[start + offset + 1..].chars().next().is_some_and(char::is_alphanumeric))
+        {
             return Some(start + offset);
         }
     }
