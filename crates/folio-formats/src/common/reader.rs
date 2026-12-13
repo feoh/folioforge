@@ -78,6 +78,8 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "task_lists",
     "tex_math_dollars",
     "tex_math_gfm",
+    "wikilinks_title_after_pipe",
+    "wikilinks_title_before_pipe",
     "yaml_metadata_block",
 ];
 
@@ -107,6 +109,8 @@ pub(super) struct Extensions {
     pub task_lists: bool,
     pub tex_math_dollars: bool,
     pub tex_math_gfm: bool,
+    pub wikilinks_title_after_pipe: bool,
+    pub wikilinks_title_before_pipe: bool,
     pub yaml_metadata_block: bool,
 }
 
@@ -136,6 +140,8 @@ impl Extensions {
             "task_lists" => &mut self.task_lists,
             "tex_math_dollars" => &mut self.tex_math_dollars,
             "tex_math_gfm" => &mut self.tex_math_gfm,
+            "wikilinks_title_after_pipe" => &mut self.wikilinks_title_after_pipe,
+            "wikilinks_title_before_pipe" => &mut self.wikilinks_title_before_pipe,
             "yaml_metadata_block" => &mut self.yaml_metadata_block,
             _ => return,
         };

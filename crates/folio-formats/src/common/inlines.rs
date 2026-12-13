@@ -62,6 +62,7 @@ struct InlineParser<'a, 'c> {
     next_sequence: usize,
     /// Terminators (`-->`, `?>`, `]]>`) known to be absent from the rest of the text.
     missing_html_terminators: [bool; 3],
+    next_wikilink_bracket: usize,
 }
 
 pub(super) fn parse_inlines(text: &str, ctx: &InlineContext<'_>) -> Vec<Inline> {
@@ -76,6 +77,7 @@ pub(super) fn parse_inlines(text: &str, ctx: &InlineContext<'_>) -> Vec<Inline> 
         brackets: Vec::new(),
         next_sequence: 0,
         missing_html_terminators: [false; 3],
+        next_wikilink_bracket: 0,
     };
     parser.run();
     resolve_pieces(parser.pieces, ctx).0
@@ -121,6 +123,7 @@ impl InlineParser<'_, '_> {
                 }
                 '^' if self.ctx.ext.superscript => self.delimiter_run(ch),
                 '\'' | '"' if self.ctx.ext.smart => self.delimiter_run(ch),
+                '[' | '!' if self.try_wikilink() => {}
                 '[' => self.open_bracket(),
                 '{' if self.ctx.ext.attributes => {
                     if let Some((attr, consumed)) = parse_attributes(self.rest()) {
@@ -306,6 +309,57 @@ impl InlineParser<'_, '_> {
             sequence: self.next_sequence,
         }));
         self.next_sequence += 1;
+    }
+
+    fn try_wikilink(&mut self) -> bool {
+        let ext = self.ctx.ext;
+        if !ext.wikilinks_title_after_pipe && !ext.wikilinks_title_before_pipe {
+            return false;
+        }
+        let bang = self.rest().starts_with('!');
+        let start = self.pos + usize::from(bang);
+        let Some(body) = self.src[start..].strip_prefix("[[") else {
+            return false;
+        };
+        if body.starts_with('[') {
+            return false;
+        }
+        let start = start + 2;
+        // Cache the first closing bracket, including a failed search, so
+        // overlapping unclosed openers don't repeatedly scan the suffix.
+        if self.next_wikilink_bracket < start {
+            self.next_wikilink_bracket = body.find(']').map_or(self.src.len(), |n| start + n);
+        }
+        let end = self.next_wikilink_bracket;
+        if !self.src[end..].starts_with("]]") {
+            return false;
+        }
+        let content = &self.src[start..end];
+        let (target, label) = match content.split_once('|') {
+            Some((left, right)) if ext.wikilinks_title_after_pipe => (left, right),
+            Some((left, right)) => (right, left),
+            None => (content, content),
+        };
+        let target = decode_wikilink_entities(target);
+        let label = decode_wikilink_entities(label);
+        let mut inlines = Vec::new();
+        push_text_inlines(&mut inlines, label.trim());
+        if bang {
+            self.push_text("!");
+        }
+        self.pieces.push(Piece::Node(Inline::Link(
+            Attr {
+                classes: vec!["wikilink".into()],
+                ..Attr::empty()
+            },
+            inlines,
+            Target {
+                url: target.trim().to_owned(),
+                title: String::new(),
+            },
+        )));
+        self.pos = end + 2;
+        true
     }
 
     fn open_bracket(&mut self) {
@@ -1089,6 +1143,25 @@ fn push_text_with_emails(out: &mut Vec<Inline>, text: &str) {
         search = end;
     }
     push_text_inlines(out, &text[emitted..].replace(SEGMENT, ""));
+}
+
+/// Wikilinks decode entities but keep backslashes and inline markup literal.
+fn decode_wikilink_entities(text: &str) -> String {
+    let mut decoded = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        decoded.push_str(&rest[..start]);
+        rest = &rest[start..];
+        if let Some((entity, consumed)) = decode_entity(rest) {
+            decoded.push_str(&entity);
+            rest = &rest[consumed..];
+        } else {
+            decoded.push('&');
+            rest = &rest[1..];
+        }
+    }
+    decoded.push_str(rest);
+    decoded
 }
 
 /// Pandoc's `Builder.text`: whitespace runs become `Space`, or `SoftBreak` with a newline.

@@ -84,6 +84,54 @@
     "expected_warnings": []
   },
   {
+    "id": "commonmark-x-reader-wikilinks-default",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/wikilinks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/wikilinks-default.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "wikilinks-off"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-wikilinks-after-pipe",
+    "reader": "commonmark_x+wikilinks_title_after_pipe",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/wikilinks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/wikilinks-after.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "wikilinks-title-after-pipe", "unclosed-wikilink", "multiline-wikilink"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-wikilinks-before-pipe",
+    "reader": "commonmark_x+wikilinks_title_before_pipe",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/wikilinks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/wikilinks-before.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "wikilinks-title-before-pipe", "unclosed-wikilink", "multiline-wikilink"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-wikilinks-both-modes",
+    "reader": "commonmark_x+wikilinks_title_after_pipe+wikilinks_title_before_pipe",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/wikilinks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/wikilinks-after.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-x-reader", "wikilinks-mode-precedence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-x-reader-malformed-yaml",
     "reader": "commonmark_x",
     "writer": "json",
