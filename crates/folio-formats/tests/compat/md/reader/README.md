@@ -10,6 +10,8 @@ The adjacent `release-checklist-<format>.json` files are reference outcomes capt
 
 `fence-markers.md` distinguishes backtick and tilde fences with `markdown_phpextra` and `markdown_phpextra+backtick_code_blocks`. Its adjacent JSON files pin whether the backtick sample is inline or block code while the tilde sample remains a code block in both modes.
 
+`setext-priority.md` pins Pandoc's interpretation when a setext underline follows a line with an ATX or quote marker. Blank-separated rules still form separate blocks.
+
 ## Recorded profile results
 
 | Reader | YAML metadata | Nested pipe table | Citation | Footnote | Fenced Div | Raw HTML | Data-URI media |

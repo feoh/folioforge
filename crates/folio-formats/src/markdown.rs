@@ -637,17 +637,24 @@ impl Parser<'_, '_> {
                 }
                 continue;
             }
-            // A block-level ATX heading always starts a heading. The
-            // `blank_before_header` extension only suppresses a heading that would
-            // interrupt an *open paragraph*; that case is handled in `is_block_start`
-            // (used by `parse_paragraph`), so a `#` line that follows paragraph text is
-            // absorbed into the paragraph before this branch is ever reached. Headings
-            // that follow another heading, fence, list, blockquote, or rule are normal
-            // blocks and must parse as headings.
-            if let Some((level, body)) = atx_heading(
+            let atx = atx_heading(
                 self.lines[cursor],
                 self.options.extension_enabled("space_in_atx_header"),
-            ) {
+            );
+            let quote = leading_spaces(self.lines[cursor]) <= 3
+                && self.lines[cursor].trim_start().starts_with('>');
+            // Pandoc recognizes a setext underline before an ATX or quote
+            // marker. The marker is literal text in the resulting heading.
+            if (atx.is_some() || quote)
+                && let Some(heading) = self.setext_heading(cursor, end)
+            {
+                blocks.push(heading);
+                cursor += 2;
+                continue;
+            }
+            // `blank_before_header` only restricts interruption of an open
+            // paragraph (see `is_block_start`), not a new block here.
+            if let Some((level, body)) = atx {
                 let (body, attr) = if self.options.extension_enabled("header_attributes") {
                     split_trailing_attr(body)
                 } else {
@@ -753,9 +760,7 @@ impl Parser<'_, '_> {
             // *interrupt a paragraph*, which `is_block_start` enforces in
             // `parse_paragraph`. Requiring a blank line here wrongly swallowed
             // quotes that followed a heading or other completed block.
-            if leading_spaces(self.lines[cursor]) <= 3
-                && self.lines[cursor].trim_start().starts_with('>')
-            {
+            if quote {
                 let quote_start = cursor;
                 let mut quoted = Vec::new();
                 while cursor < end {
@@ -872,19 +877,8 @@ impl Parser<'_, '_> {
                 cursor = next;
                 continue;
             }
-            if cursor + 1 < end && is_setext(self.lines[cursor + 1]) {
-                let level = if self.lines[cursor + 1].trim_start().starts_with('=') {
-                    1
-                } else {
-                    2
-                };
-                let (body, attr) = if self.options.extension_enabled("header_attributes") {
-                    split_trailing_attr(self.lines[cursor].trim())
-                } else {
-                    (self.lines[cursor].trim(), Attr::empty())
-                };
-                let inlines = plain_inlines(body);
-                blocks.push(Block::Header(level, attr, inlines));
+            if let Some(heading) = self.setext_heading(cursor, end) {
+                blocks.push(heading);
                 cursor += 2;
                 continue;
             }
@@ -1100,6 +1094,24 @@ impl Parser<'_, '_> {
             cursor = next;
         }
         Ok(blocks)
+    }
+
+    fn setext_heading(&self, cursor: usize, end: usize) -> Option<Block> {
+        if cursor + 1 >= end || !is_setext(self.lines[cursor + 1]) {
+            return None;
+        }
+        let level = if self.lines[cursor + 1].trim_start().starts_with('=') {
+            1
+        } else {
+            2
+        };
+        let text = self.lines[cursor].trim();
+        let (body, attr) = if self.options.extension_enabled("header_attributes") {
+            split_trailing_attr(text)
+        } else {
+            (text, Attr::empty())
+        };
+        Some(Block::Header(level, attr, plain_inlines(body)))
     }
 
     fn parse_list(

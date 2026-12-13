@@ -24,6 +24,18 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-reader-setext-priority",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/setext-priority.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/setext-priority-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "setext-headings", "atx-headings", "blockquotes", "thematic-breaks"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-reader-smart-quotes-default",
     "reader": "markdown",
     "writer": "json",
