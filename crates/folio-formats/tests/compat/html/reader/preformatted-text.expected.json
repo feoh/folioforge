@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a  b"},{"t":"LineBreak"},{"t":"Emph","c":[{"t":"Str","c":"marked up"}]},{"t":"Str","c":"  text\tend"},{"t":"LineBreak"}]},{"t":"Para","c":[{"t":"Str","c":"label "},{"t":"Code","c":[["",[],[]],"item"]}]},{"t":"CodeBlock","c":[["snippet",["text"],[]],"a b"]}]}
