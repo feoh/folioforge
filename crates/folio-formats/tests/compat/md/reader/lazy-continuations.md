@@ -24,3 +24,18 @@ code
 
 > - parent
 >   - child
+
+> Nested
+> > nested quote marker stays literal
+> continuation
+
+> Nested quote at block start:
+>
+> > nested block
+
+> A separate quote
+>
+> with another paragraph
+
+- Item text
+    > literal quote marker

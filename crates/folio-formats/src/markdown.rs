@@ -763,29 +763,20 @@ impl Parser<'_, '_> {
             if quote {
                 let quote_start = cursor;
                 let mut quoted = Vec::new();
-                let mut lazy_continuation = false;
                 while cursor < end {
                     let line = self.lines[cursor];
                     if let Some(stripped) = line.trim_start().strip_prefix('>') {
                         quoted.push(stripped.strip_prefix(' ').unwrap_or(stripped));
-                        lazy_continuation = false;
-                        cursor += 1;
-                    } else if !lazy_continuation
-                        && line.trim().is_empty()
-                        && cursor + 1 < end
-                        && self.lines[cursor + 1].trim_start().starts_with('>')
-                    {
-                        quoted.push("");
-                        cursor += 1;
                     } else if !line.trim().is_empty()
                         && !lazy_continuation_starts_block(line, self.options)
                     {
                         quoted.push(line);
-                        lazy_continuation = true;
-                        cursor += 1;
                     } else {
+                        // A blank without a quote marker ends this quote. Use
+                        // a line containing `>` for a blank within the quote.
                         break;
                     }
+                    cursor += 1;
                 }
                 let inner =
                     self.parse_owned_lines(&quoted, depth + 1, false)
@@ -2486,8 +2477,7 @@ fn is_block_start(
         || (options.extension_enabled("fenced_divs") && div_open(line).is_some())
         || (leading_spaces(line) <= 3
             && line.trim_start().starts_with('>')
-            && (depth > 0
-                || !options.extension_enabled("blank_before_blockquote")
+            && (!options.extension_enabled("blank_before_blockquote")
                 || cursor == 0
                 || lines[cursor - 1].trim().is_empty()))
         || (list_marker(line, options).is_some_and(|marker| depth > 0 || marker.indent <= 3)
