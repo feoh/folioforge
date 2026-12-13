@@ -1,5 +1,6 @@
 //! Native writer for Markua syntax.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::writer::WrapMode;
 use folio_core::model::{Alignment, Attr, Block, Document, Inline, ListAttributes, Table, Target};
 use folio_core::resource::ConversionContext;
 
@@ -8,18 +9,23 @@ pub struct MarkuaWriter;
 #[derive(Default)]
 struct RenderState {
     notes: Vec<Vec<Block>>,
+    preserve_soft_breaks: bool,
 }
 
 impl Writer for MarkuaWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut output = String::new();
-        let mut state = RenderState::default();
+        let preserve_soft_breaks = options.wrap == WrapMode::Preserve;
+        let mut state = RenderState {
+            preserve_soft_breaks,
+            ..RenderState::default()
+        };
         write_blocks(&document.blocks, &mut output, 0, &mut state);
         for (index, blocks) in state.notes.iter().enumerate() {
             if index == 0 {
@@ -29,7 +35,15 @@ impl Writer for MarkuaWriter {
             }
             output.push_str(&format!("[^{}]: ", index + 1));
             let mut note = String::new();
-            write_blocks(blocks, &mut note, 0, &mut RenderState::default());
+            write_blocks(
+                blocks,
+                &mut note,
+                0,
+                &mut RenderState {
+                    preserve_soft_breaks,
+                    ..RenderState::default()
+                },
+            );
             let mut lines = note.lines();
             if let Some(first) = lines.next() {
                 output.push_str(first);
@@ -39,7 +53,9 @@ impl Writer for MarkuaWriter {
                 output.push_str(line);
             }
         }
-        output = wrap_text(&output, 72);
+        if options.wrap == WrapMode::Auto {
+            output = wrap_text(&output, options.columns);
+        }
         while output.ends_with("\n\n") {
             output.pop();
         }
@@ -292,8 +308,12 @@ fn write_inlines(inlines: &[Inline], out: &mut String, state: &mut RenderState) 
         match inline {
             Inline::Str(text) => out.push_str(text),
             Inline::Space => out.push(' '),
-            Inline::SoftBreak => out.push('\n'),
-            Inline::LineBreak => out.push_str("\\\n"),
+            Inline::SoftBreak => out.push(if state.preserve_soft_breaks {
+                '\n'
+            } else {
+                ' '
+            }),
+            Inline::LineBreak => out.push('\n'),
             Inline::Emph(children) | Inline::Underline(children) => wrap(children, "*", out, state),
             Inline::Strong(children) => wrap(children, "**", out, state),
             Inline::Strikeout(children) => wrap(children, "~~", out, state),
