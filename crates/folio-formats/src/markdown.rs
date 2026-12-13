@@ -335,7 +335,12 @@ pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, 
         .first()
         .is_some_and(|line| line.trim() == "---");
     if options.extension_enabled("yaml_metadata_block") && yaml_fence_at_start {
-        start = parser.parse_yaml_metadata()?;
+        // A leading `---` only opens a metadata block when a closing
+        // `---`/`...` fence exists; otherwise it is a thematic break and the
+        // document parses from the top (matching the reference).
+        if let Some(next) = parser.parse_yaml_metadata()? {
+            start = next;
+        }
     }
     if options.extension_enabled("pandoc_title_block") {
         start = parser.parse_pandoc_title_block(start);
@@ -452,9 +457,20 @@ impl Parser<'_, '_> {
         cursor
     }
 
-    fn parse_yaml_metadata(&mut self) -> Result<usize, MarkdownError> {
+    fn parse_yaml_metadata(&mut self) -> Result<Option<usize>, MarkdownError> {
+        // Scan for the closing fence before consuming any content. Without a
+        // closing `---`/`...` the opening `---` is not a metadata block at all,
+        // so report `None` and let the ordinary block parser render it as a
+        // thematic break (the reference implementation does the same).
+        let mut closing = 1;
+        while closing < self.lines.len() && !matches!(self.lines[closing].trim(), "---" | "...") {
+            closing += 1;
+        }
+        if closing == self.lines.len() {
+            return Ok(None);
+        }
         let mut end = 1;
-        while end < self.lines.len() && !matches!(self.lines[end].trim(), "---" | "...") {
+        while end < closing {
             let line = self.lines[end];
             if line.trim().is_empty() || line.trim_start().starts_with('#') {
                 end += 1;
@@ -483,7 +499,7 @@ impl Parser<'_, '_> {
             if scalar.is_empty() {
                 let mut items = Vec::new();
                 let mut next = end + 1;
-                while next < self.lines.len() {
+                while next < closing {
                     let item = self.lines[next].trim();
                     if item.is_empty() {
                         next += 1;
@@ -497,8 +513,7 @@ impl Parser<'_, '_> {
                     ))));
                     next += 1;
                 }
-                if !items.is_empty() || (next < self.lines.len() && self.lines[next].trim() == "-")
-                {
+                if !items.is_empty() || (next < closing && self.lines[next].trim() == "-") {
                     self.metadata.insert(key.to_owned(), MetaValue::List(items));
                     end = next;
                     continue;
@@ -512,13 +527,7 @@ impl Parser<'_, '_> {
             self.metadata.insert(key.to_owned(), parsed);
             end += 1;
         }
-        if end == self.lines.len() {
-            return Err(MarkdownError {
-                line: 1,
-                message: "unterminated YAML metadata block".into(),
-            });
-        }
-        Ok(end + 1)
+        Ok(Some(closing + 1))
     }
 
     fn parse_blocks(
@@ -739,12 +748,13 @@ impl Parser<'_, '_> {
                 blocks.push(Block::Div(attr, inner));
                 continue;
             }
+            // A block quote always starts a fresh block at a block boundary; the
+            // `blank_before_blockquote` extension only controls whether a quote may
+            // *interrupt a paragraph*, which `is_block_start` enforces in
+            // `parse_paragraph`. Requiring a blank line here wrongly swallowed
+            // quotes that followed a heading or other completed block.
             if leading_spaces(self.lines[cursor]) <= 3
                 && self.lines[cursor].trim_start().starts_with('>')
-                && (depth > 0
-                    || !self.options.extension_enabled("blank_before_blockquote")
-                    || cursor == start
-                    || self.lines[cursor - 1].trim().is_empty())
             {
                 let quote_start = cursor;
                 let mut quoted = Vec::new();
@@ -774,14 +784,13 @@ impl Parser<'_, '_> {
                 blocks.push(Block::BlockQuote(inner));
                 continue;
             }
+            // As with block quotes, a list marker always opens a list at a block
+            // boundary; `lists_without_preceding_blankline` only governs whether a
+            // list may interrupt a paragraph (handled by `is_block_start`). The old
+            // blank-line requirement here turned `# Heading\n- item` into a heading
+            // followed by a paragraph instead of a list.
             if let Some(marker) = list_marker(self.lines[cursor], self.options)
                 && (depth > 0 || marker.indent <= 3)
-                && (depth > 0
-                    || self
-                        .options
-                        .extension_enabled("lists_without_preceding_blankline")
-                    || cursor == start
-                    || self.lines[cursor - 1].trim().is_empty())
             {
                 let (list, next) = self.parse_list(cursor, end, depth, marker)?;
                 blocks.push(list);
@@ -2521,6 +2530,54 @@ mod tests {
         let parsed = blocks("```\ncode\n```\n# After fence\n");
         assert!(matches!(parsed[0], Block::CodeBlock(_, _)));
         assert!(matches!(parsed[1], Block::Header(1, _, _)));
+    }
+
+    #[test]
+    fn list_and_quote_start_a_new_block_after_a_heading() {
+        // A `- ` item or `> ` quote on the line after a heading is a fresh block,
+        // not a continuation of the heading text. The reference parser produces a
+        // heading followed by a list/quote; the old blank-line requirement in the
+        // block dispatcher collapsed both into a trailing paragraph.
+        let parsed = blocks("# A\n- b\n");
+        assert_eq!(parsed.len(), 2);
+        assert!(matches!(parsed[0], Block::Header(1, _, _)));
+        assert!(matches!(parsed[1], Block::BulletList(_)));
+
+        let parsed = blocks("# A\n> b\n");
+        assert_eq!(parsed.len(), 2);
+        assert!(matches!(parsed[0], Block::Header(1, _, _)));
+        assert!(matches!(parsed[1], Block::BlockQuote(_)));
+
+        // The same holds after a fenced code block and a thematic break.
+        let parsed = blocks("```\ncode\n```\n- b\n");
+        assert!(matches!(parsed[0], Block::CodeBlock(_, _)));
+        assert!(matches!(parsed[1], Block::BulletList(_)));
+
+        let parsed = blocks("---\n- b\n");
+        assert!(matches!(parsed[0], Block::HorizontalRule));
+        assert!(matches!(parsed[1], Block::BulletList(_)));
+    }
+
+    #[test]
+    fn unterminated_yaml_fence_is_a_thematic_break() {
+        // A leading `---` with no closing fence is not metadata; it is a thematic
+        // break and the rest of the document parses normally (matching the
+        // reference). A closed fence still parses as metadata.
+        let parsed = blocks("---\n# B\n");
+        assert!(matches!(parsed[0], Block::HorizontalRule));
+        assert!(matches!(parsed[1], Block::Header(1, _, _)));
+
+        let parsed = blocks("---\ntitle: x\n");
+        assert!(matches!(parsed[0], Block::HorizontalRule));
+        assert!(matches!(parsed[1], Block::Para(_)));
+
+        // A closed fence still parses as metadata.
+        let parsed = parse("---\ntitle: x\n---\n# B\n", &MarkdownOptions::default()).unwrap();
+        assert_eq!(
+            parsed.document.metadata["title"],
+            MetaValue::Inlines(vec![Inline::Str("x".into())])
+        );
+        assert!(matches!(parsed.document.blocks[0], Block::Header(1, _, _)));
     }
 
     #[test]
