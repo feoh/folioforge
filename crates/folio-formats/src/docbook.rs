@@ -374,6 +374,26 @@ fn blocks(
                 out.extend(blocks(c, depth + 1, titles, table_column_budget));
             }
             "para" | "simpara" => out.push(Block::Para(inlines(c, titles))),
+            "note" | "tip" | "important" | "warning" | "caution" => {
+                let mut content = Vec::new();
+                let title_attr = Attr {
+                    identifier: String::new(),
+                    classes: vec!["title".into()],
+                    key_values: Vec::new(),
+                };
+                if let Some(title) = c.child("title") {
+                    content.push(Block::Div(
+                        title_attr,
+                        vec![Block::Plain(inlines(title, titles))],
+                    ));
+                } else {
+                    content.push(Block::Div(title_attr, Vec::new()));
+                }
+                content.extend(blocks(c, depth + 1, titles, table_column_budget));
+                let mut admonition_attr = Attr::empty();
+                admonition_attr.classes.push(c.name.clone());
+                out.push(Block::Div(admonition_attr, content));
+            }
             "programlisting" | "screen" | "literallayout" => {
                 let mut a = Attr::empty();
                 if let Some(l) = c.attr("language") {
