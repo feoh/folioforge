@@ -198,7 +198,15 @@ fn is_runtime_dependency(dependency: &Value) -> bool {
 
 fn add_license(component: &mut Value, package: &Value) {
     if let Some(license) = package["license"].as_str() {
-        component["licenses"] = json!([{"expression":license}]);
+        // Some older Cargo manifests use `/` to mean either license even
+        // though SPDX expressions use the explicit `OR` operator.
+        let expression = license
+            .split('/')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        component["licenses"] = json!([{"expression":expression}]);
     }
 }
 
@@ -257,6 +265,13 @@ mod tests {
         assert!(!super::is_runtime_dependency(
             &json!({"dep_kinds":[{"kind":"dev"}]})
         ));
+    }
+
+    #[test]
+    fn legacy_cargo_slash_separators_become_spdx_or_expressions() {
+        let mut component = json!({});
+        super::add_license(&mut component, &json!({"license":"Apache-2.0 / MIT"}));
+        assert_eq!(component["licenses"][0]["expression"], "Apache-2.0 OR MIT");
     }
 
     #[test]
