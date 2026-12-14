@@ -1,0 +1,17 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {"title": {"t": "MetaInlines", "c": [{"t": "Str", "c": "OpenDocument writer probe"}]}},
+  "blocks": [
+    {"t": "Para", "c": [{"t": "Span", "c": [["", ["highlight"], []], [{"t": "Str", "c": "Styled text"}]]}]},
+    {"t": "OrderedList", "c": [[4, {"t": "LowerRoman"}, {"t": "OneParen"}], [[{"t": "Plain", "c": [{"t": "Str", "c": "First item"}]}], [{"t": "Plain", "c": [{"t": "Str", "c": "Second item"}]}]]]},
+    {"t": "Para", "c": [{"t": "Str", "c": "A note"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "Footnote body"}]}]}]},
+    {"t": "Table", "c": [
+      ["", [], []],
+      [null, []],
+      [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}], [{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
+      [["", [], []], []],
+      [[["", [], []], 0, [], [[["", [], []], [[ ["", [], []], {"t": "AlignDefault"}, 1, 2, [{"t": "Plain", "c": [{"t": "Str", "c": "spanning cell"}]}] ]]]]]],
+      [["", [], []], []]
+    ]}
+  ]
+}

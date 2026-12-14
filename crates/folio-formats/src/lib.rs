@@ -42,6 +42,7 @@ pub mod mediawiki;
 pub mod ms;
 pub mod muse;
 pub mod native;
+pub mod odt;
 pub mod office_package;
 pub mod opendocument;
 pub mod opml;
