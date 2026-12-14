@@ -14,3 +14,6 @@ crates/folio-formats/tests/compat/jira/reader/*.jira whitespace=-trailing-space
 # lines lets two branches add adapters without a conflict.
 crates/folio-formats/tests/registered-readers.txt merge=union
 crates/folio-formats/tests/registered-writers.txt merge=union
+
+# Per-adapter registration modules and table entries combine without conflicts.
+crates/folio-formats/src/registry/registration_entries.rs merge=union
