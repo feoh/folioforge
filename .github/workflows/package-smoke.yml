@@ -112,6 +112,41 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # Avoid PowerShell's native-command error-stream and $LASTEXITCODE behavior;
+          # capture output and exit status explicitly through ProcessStartInfo.
+          function Invoke-Folioforge {
+            param(
+              [Parameter(Mandatory)] [string[]] $Arguments,
+              [Parameter(Mandatory)] [string] $StdoutPath,
+              [Parameter(Mandatory)] [string] $StderrPath
+            )
+
+            $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+            $startInfo.FileName = $binary
+            $startInfo.UseShellExecute = $false
+            $startInfo.RedirectStandardOutput = $true
+            $startInfo.RedirectStandardError = $true
+            foreach ($argument in $Arguments) {
+              [void] $startInfo.ArgumentList.Add($argument)
+            }
+
+            $process = [System.Diagnostics.Process]::new()
+            $process.StartInfo = $startInfo
+            try {
+              if (-not $process.Start()) { throw "Could not start $binary" }
+              $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+              $stderrTask = $process.StandardError.ReadToEndAsync()
+              $process.WaitForExit()
+              $utf8 = [System.Text.UTF8Encoding]::new($false)
+              [System.IO.File]::WriteAllText($StdoutPath, $stdoutTask.GetAwaiter().GetResult(), $utf8)
+              [System.IO.File]::WriteAllText($StderrPath, $stderrTask.GetAwaiter().GetResult(), $utf8)
+              return $process.ExitCode
+            }
+            finally {
+              $process.Dispose()
+            }
+          }
+
           $archive = "folioforge-${{ matrix.name }}.zip"
           $sbom = "folioforge-${{ matrix.name }}.cdx.json"
           $expectedSbomHash = (Get-Content "$sbom.sha256").Split(' ')[0]
@@ -127,22 +162,29 @@ jobs:
             Expand-Archive -Path $archive -DestinationPath $smokeDir
             if ((Get-FileHash $sbom -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $smokeDir 'folioforge.cdx.json') -Algorithm SHA256).Hash) { throw "Packaged SBOM does not match the published SBOM" }
             $binary = Join-Path $smokeDir "${{ matrix.binary }}"
-            & $binary --version
-            if ($LASTEXITCODE -ne 0) { throw "Packaged --version failed" }
-            & $binary --help | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Packaged --help failed" }
+            $versionOut = Join-Path $smokeDir 'version.txt'
+            $versionErr = Join-Path $smokeDir 'version.err'
+            if ((Invoke-Folioforge -Arguments @('--version') -StdoutPath $versionOut -StderrPath $versionErr) -ne 0) { throw "Packaged --version failed: $(Get-Content -LiteralPath $versionErr -Raw)" }
+            if (-not (Select-String -Path $versionOut -SimpleMatch 'folioforge')) { throw "Packaged --version output was unexpected" }
+            $helpOut = Join-Path $smokeDir 'help.txt'
+            $helpErr = Join-Path $smokeDir 'help.err'
+            if ((Invoke-Folioforge -Arguments @('--help') -StdoutPath $helpOut -StderrPath $helpErr) -ne 0) { throw "Packaged --help failed: $(Get-Content -LiteralPath $helpErr -Raw)" }
+            if (-not (Select-String -Path $helpOut -SimpleMatch '--from FORMAT')) { throw "Packaged --help output was unexpected" }
             Set-Content (Join-Path $smokeDir 'input.md') "# Package smoke`n`nHello from the extracted package."
-            & $binary --from markdown --to html (Join-Path $smokeDir 'input.md') | Set-Content (Join-Path $smokeDir 'output.html')
-            if ($LASTEXITCODE -ne 0) { throw "Packaged conversion failed" }
-            if (-not (Select-String -Path (Join-Path $smokeDir 'output.html') -SimpleMatch 'Hello from the extracted package.')) { throw "Packaged conversion output was unexpected" }
-            & $binary --from docx --to json tests/compat/docx/reader/ordinary-probe.docx | Set-Content (Join-Path $smokeDir 'docx.json')
-            if ($LASTEXITCODE -ne 0) { throw "Packaged DOCX-to-JSON conversion failed" }
-            if (-not (Select-String -Path (Join-Path $smokeDir 'docx.json') -SimpleMatch '"First"')) { throw "Packaged DOCX conversion output was unexpected" }
+            $htmlOut = Join-Path $smokeDir 'output.html'
+            $htmlErr = Join-Path $smokeDir 'output.err'
+            $inputPath = Join-Path $smokeDir 'input.md'
+            if ((Invoke-Folioforge -Arguments @('--from', 'markdown', '--to', 'html', $inputPath) -StdoutPath $htmlOut -StderrPath $htmlErr) -ne 0) { throw "Packaged Markdown-to-HTML conversion failed: $(Get-Content -LiteralPath $htmlErr -Raw)" }
+            if (-not (Select-String -Path $htmlOut -SimpleMatch 'Hello from the extracted package.')) { throw "Packaged conversion output was unexpected" }
+            $docxOut = Join-Path $smokeDir 'docx.json'
+            $docxErr = Join-Path $smokeDir 'docx.err'
+            if ((Invoke-Folioforge -Arguments @('--from', 'docx', '--to', 'json', 'tests/compat/docx/reader/ordinary-probe.docx') -StdoutPath $docxOut -StderrPath $docxErr) -ne 0) { throw "Packaged DOCX-to-JSON conversion failed: $(Get-Content -LiteralPath $docxErr -Raw)" }
+            if (-not (Select-String -Path $docxOut -SimpleMatch '"First"')) { throw "Packaged DOCX conversion output was unexpected" }
             $missingEngine = Join-Path $smokeDir 'no-tools/pdflatex.exe'
-            $pdfErrorPath = Join-Path $smokeDir 'pdf-error.txt'
-            & $binary --pdf-engine $missingEngine --from markdown --to pdf (Join-Path $smokeDir 'input.md') 2> $pdfErrorPath | Out-Null
-            if ($LASTEXITCODE -eq 0) { throw "PDF conversion unexpectedly succeeded without an engine" }
-            $pdfError = Get-Content -LiteralPath $pdfErrorPath -Raw
+            $pdfOut = Join-Path $smokeDir 'pdf.out'
+            $pdfErr = Join-Path $smokeDir 'pdf-error.txt'
+            if ((Invoke-Folioforge -Arguments @('--pdf-engine', $missingEngine, '--from', 'markdown', '--to', 'pdf', $inputPath) -StdoutPath $pdfOut -StderrPath $pdfErr) -eq 0) { throw "PDF conversion unexpectedly succeeded without an engine" }
+            $pdfError = Get-Content -LiteralPath $pdfErr -Raw
             if ($pdfError -notmatch 'unavailable or could not start') { throw "Missing-engine diagnostic was not helpful. Captured stderr: $pdfError" }
           }
           finally {
