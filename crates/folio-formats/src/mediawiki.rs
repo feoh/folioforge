@@ -389,10 +389,26 @@ fn simple_link_label(inlines: &[Inline]) -> Option<String> {
     Some(label)
 }
 fn is_external_url(url: &str) -> bool {
-    ["http://", "https://"].iter().any(|scheme| {
-        url.get(..scheme.len())
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
-    })
+    let Some((scheme, remainder)) = url.split_once(':') else {
+        return false;
+    };
+    let mut characters = scheme.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic()
+        || !characters.all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')
+        })
+    {
+        return false;
+    }
+
+    remainder.starts_with("//")
+        || matches!(
+            scheme.to_ascii_lowercase().as_str(),
+            "mailto" | "news" | "nntp" | "tel"
+        )
 }
 fn write_mediawiki_text(text: &str, out: &mut String) {
     for (open, _) in text.match_indices('[') {
