@@ -139,9 +139,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Packaged DOCX-to-JSON conversion failed" }
             if (-not (Select-String -Path (Join-Path $smokeDir 'docx.json') -SimpleMatch '"First"')) { throw "Packaged DOCX conversion output was unexpected" }
             $missingEngine = Join-Path $smokeDir 'no-tools/pdflatex.exe'
-            & $binary --pdf-engine $missingEngine --from markdown --to pdf (Join-Path $smokeDir 'input.md') 2> (Join-Path $smokeDir 'pdf-error.txt') | Out-Null
+            $pdfErrorPath = Join-Path $smokeDir 'pdf-error.txt'
+            & $binary --pdf-engine $missingEngine --from markdown --to pdf (Join-Path $smokeDir 'input.md') 2> $pdfErrorPath | Out-Null
             if ($LASTEXITCODE -eq 0) { throw "PDF conversion unexpectedly succeeded without an engine" }
-            if (-not (Select-String -Path (Join-Path $smokeDir 'pdf-error.txt') -SimpleMatch 'unavailable or could not start')) { throw "Missing-engine diagnostic was not helpful" }
+            $pdfError = Get-Content -LiteralPath $pdfErrorPath -Raw
+            if ($pdfError -notmatch 'unavailable or could not start') { throw "Missing-engine diagnostic was not helpful. Captured stderr: $pdfError" }
           }
           finally {
             if (Test-Path -LiteralPath $smokeDir) {
