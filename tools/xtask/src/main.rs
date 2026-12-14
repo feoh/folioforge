@@ -14,6 +14,7 @@ mod parity;
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// Reference digests and normalization notes; the cases themselves live in `CASES_DIR`.
 const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
+const REFERENCE_INVENTORY: &str = include_str!("../../../compat/3.14/manifest.json");
 const CASES_DIR: &str = "compat/3.14/cases";
 const STRUCTURAL_NORMALIZER: &str = r#"
 import html.parser, json, re, sys, zipfile, xml.parsers.expat as expat
@@ -169,6 +170,45 @@ struct Config {
     folioforge: PathBuf,
     pdf_engine: Option<PathBuf>,
     pdf_tools_dir: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shard {
+    index: usize,
+    count: usize,
+}
+
+fn shard_for(index: usize, shard: Shard) -> bool {
+    index % shard.count == shard.index
+}
+
+fn reference_pairs() -> Result<Vec<(String, String)>, String> {
+    let manifest: Value = serde_json::from_str(REFERENCE_INVENTORY)
+        .map_err(|error| format!("invalid reference inventory: {error}"))?;
+    let names = |key: &str| -> Result<Vec<String>, String> {
+        manifest["inventory"][key]
+            .as_array()
+            .ok_or_else(|| format!("reference inventory lacks {key}"))?
+            .iter()
+            .map(|value| {
+                value
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("reference inventory {key} contains a non-name"))
+            })
+            .collect()
+    };
+    let readers = names("reader_names")?;
+    let writers = names("writer_names")?;
+    Ok(readers
+        .into_iter()
+        .flat_map(|reader| {
+            writers
+                .iter()
+                .cloned()
+                .map(move |writer| (reader.clone(), writer))
+        })
+        .collect())
 }
 
 struct Scratch(PathBuf);
@@ -959,6 +999,26 @@ fn command_args(route: &str, reader: &str, writer: &str) -> Vec<String> {
     }
 }
 
+fn pdf_engine_ready(config: &Config) -> bool {
+    config
+        .pdf_engine
+        .as_ref()
+        .is_some_and(|path| path.is_file())
+        && config.pdf_tools_dir.as_ref().is_some_and(|directory| {
+            ["pdftotext", "pdfinfo"]
+                .iter()
+                .all(|tool| directory.join(tool).is_file())
+        })
+}
+
+fn ensure_matrix_gate(failed: usize) -> Result<(), String> {
+    if failed == 0 {
+        Ok(())
+    } else {
+        Err(format!("{failed} matrix conformance case(s) failed"))
+    }
+}
+
 fn run_case(
     config: &Config,
     home: &Path,
@@ -1092,7 +1152,52 @@ fn select_cases<'a>(cases: &'a [Case], command: &str, names: &[String]) -> Vec<&
 }
 
 fn run_compat(args: &[OsString]) -> Result<(), String> {
-    let (config, positionals) = parse_config(args)?;
+    let mut filtered = Vec::new();
+    let mut shard_index = None;
+    let mut shard_count = None;
+    let mut report_path = None;
+    let mut cursor = 0;
+    while cursor < args.len() {
+        let arg = args[cursor]
+            .to_str()
+            .ok_or_else(|| "arguments must be UTF-8".to_owned())?;
+        if matches!(arg, "--shard-index" | "--shard-count" | "--report") {
+            cursor += 1;
+            let value = args
+                .get(cursor)
+                .and_then(|value| value.to_str())
+                .ok_or_else(|| format!("{arg} requires a value"))?;
+            match arg {
+                "--shard-index" => {
+                    shard_index =
+                        Some(value.parse::<usize>().map_err(|_| {
+                            "--shard-index must be a nonnegative integer".to_owned()
+                        })?)
+                }
+                "--shard-count" => {
+                    shard_count = Some(
+                        value
+                            .parse::<usize>()
+                            .map_err(|_| "--shard-count must be a positive integer".to_owned())?,
+                    )
+                }
+                _ => report_path = Some(PathBuf::from(value)),
+            }
+        } else {
+            filtered.push(args[cursor].clone());
+        }
+        cursor += 1;
+    }
+    let shard = match (shard_index, shard_count) {
+        (None, None) => Shard { index: 0, count: 1 },
+        (Some(index), Some(count)) if count > 0 && index < count => Shard { index, count },
+        _ => {
+            return Err(
+                "use --shard-index N and --shard-count M together, with M > 0 and N < M".into(),
+            );
+        }
+    };
+    let (config, positionals) = parse_config(&filtered)?;
     if positionals.is_empty() {
         return Err("usage: compat {reader NAME|writer NAME|pair FROM TO|matrix|ledger} [--pandoc PATH --archive TAR --folioforge BIN]".into());
     }
@@ -1111,39 +1216,100 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         return parity::run(&config, &home, &cases);
     }
 
-    let selected = if command == "matrix" {
-        let extra_paths = config.execution_paths();
-        let readers = native_names(
-            &config.folioforge,
-            &home,
-            &extra_paths,
-            "--list-input-formats",
-        )?;
-        let writers = native_names(
-            &config.folioforge,
-            &home,
-            &extra_paths,
-            "--list-output-formats",
-        )?;
-        cases
-            .iter()
-            .filter(|case| {
-                readers.iter().any(|name| name == base_format(&case.reader))
-                    && writers.iter().any(|name| name == base_format(&case.writer))
+    if command != "matrix" {
+        let selected = select_cases(&cases, command, names);
+        if selected.is_empty() {
+            return Err(format!(
+                "no conformance cases registered for {command} {names:?}"
+            ));
+        }
+        for case in selected {
+            run_case(&config, &home, &scratch, case, command)?;
+        }
+        return Ok(());
+    }
+
+    let pairs = reference_pairs()?;
+    let selected_pairs = pairs
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| shard_for(*index, shard))
+        .map(|(_, pair)| pair.clone())
+        .collect::<Vec<_>>();
+    let selected_cases = cases
+        .iter()
+        .filter(|case| {
+            selected_pairs.iter().any(|(reader, writer)| {
+                reader == base_format(&case.reader) && writer == base_format(&case.writer)
             })
-            .collect::<Vec<_>>()
-    } else {
-        select_cases(&cases, command, names)
-    };
-    if selected.is_empty() {
-        return Err(format!(
-            "no conformance cases registered for {command} {names:?}; the runner never substitutes an unimplemented adapter"
-        ));
+        })
+        .collect::<Vec<_>>();
+    let represented_pairs = selected_cases
+        .iter()
+        .map(|case| {
+            (
+                base_format(&case.reader).to_owned(),
+                base_format(&case.writer).to_owned(),
+            )
+        })
+        .collect::<BTreeSet<_>>();
+    let unrepresented_pairs = selected_pairs
+        .iter()
+        .filter(|pair| !represented_pairs.contains(*pair))
+        .cloned()
+        .collect::<Vec<_>>();
+    let unrepresented = unrepresented_pairs.len();
+    let mut results = Vec::new();
+    for case in selected_cases {
+        let (status, detail) = if base_format(&case.writer) == "pdf" && !pdf_engine_ready(&config) {
+            (
+                "conditional_unavailable",
+                Some("PDF engine and inspection tools must be selected".to_owned()),
+            )
+        } else if let Err(error) = run_case(&config, &home, &scratch, case, command) {
+            eprintln!("FAIL {}: {error}", case.id);
+            ("failed", Some(error))
+        } else {
+            ("passed", None)
+        };
+        results.push(serde_json::json!({"case_id": case.id, "reader": base_format(&case.reader), "writer": base_format(&case.writer), "status": status, "detail": detail}));
     }
-    for case in selected {
-        run_case(&config, &home, &scratch, case, command)?;
+    let passed = results
+        .iter()
+        .filter(|row| row["status"] == "passed")
+        .count();
+    let failed = results
+        .iter()
+        .filter(|row| row["status"] == "failed")
+        .count();
+    let conditional = results
+        .iter()
+        .filter(|row| row["status"] == "conditional_unavailable")
+        .count();
+    let report = serde_json::json!({
+        "schema_version": 1, "status": if shard.count == 1 && failed == 0 && conditional == 0 && unrepresented == 0 { "complete" } else { "partial" },
+        "partial_reason": if shard.count > 1 || failed + conditional > 0 || unrepresented > 0 { serde_json::json!("shard is incomplete, failures or unavailable conditional engines remain, or reference pairs are unrepresented") } else { Value::Null },
+        "reference_pair_count": pairs.len(), "shard": {"index": shard.index, "count": shard.count, "pair_count": selected_pairs.len()},
+        "case_count": results.len(), "represented_pair_count": represented_pairs.len(), "passed": passed, "failed": failed, "conditional_unavailable": conditional,
+        "unrepresented_pair_count": unrepresented, "unrepresented_pairs": unrepresented_pairs, "cases": results
+    });
+    println!(
+        "Matrix shard {}/{}: {} reference pairs; {} cases ({} passed, {} failed, {} conditional unavailable); partial status: {}",
+        shard.index,
+        shard.count,
+        selected_pairs.len(),
+        results.len(),
+        passed,
+        failed,
+        conditional,
+        report["status"]
+    );
+    if let Some(path) = report_path {
+        let encoded = serde_json::to_vec_pretty(&report).map_err(|error| error.to_string())?;
+        fs::write(&path, encoded)
+            .map_err(|error| format!("cannot write report {}: {error}", path.display()))?;
     }
-    Ok(())
+    ensure_matrix_gate(failed)
 }
 
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
@@ -1156,7 +1322,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         Some("compat") => run_compat(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN]\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. It never writes or updates expected files."
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH]\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
             );
             Ok(())
         }
@@ -1174,11 +1340,57 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        Config, Scratch, Strict, Value, base_format, compare, compare_json, compare_text,
-        json_difference, spec_matches,
+        Config, Scratch, Shard, Strict, Value, base_format, compare, compare_json, compare_text,
+        ensure_matrix_gate, json_difference, pdf_engine_ready, reference_pairs, shard_for,
+        spec_matches,
     };
     use std::path::PathBuf;
     use std::process::Command;
+
+    #[test]
+    fn missing_conditional_pdf_engine_or_tools_are_not_ready() {
+        let scratch = Scratch::new().unwrap();
+        let mut config = config();
+        assert!(!pdf_engine_ready(&config));
+        let engine = scratch.0.join("engine");
+        std::fs::write(&engine, b"engine").unwrap();
+        let tools = scratch.0.join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        config.pdf_engine = Some(engine);
+        config.pdf_tools_dir = Some(tools.clone());
+        assert!(!pdf_engine_ready(&config));
+        std::fs::write(tools.join("pdftotext"), b"tool").unwrap();
+        std::fs::write(tools.join("pdfinfo"), b"tool").unwrap();
+        assert!(pdf_engine_ready(&config));
+    }
+
+    #[test]
+    fn matrix_gate_fails_on_any_conformance_mismatch() {
+        assert!(ensure_matrix_gate(0).is_ok());
+        assert_eq!(
+            ensure_matrix_gate(1).unwrap_err(),
+            "1 matrix conformance case(s) failed"
+        );
+    }
+
+    #[test]
+    fn reference_inventory_is_4004_pairs_and_shards_partition_it_exactly() {
+        let pairs = reference_pairs().unwrap();
+        assert_eq!(pairs.len(), 4004);
+        for count in [1, 2, 7, 64, 4004, 4005] {
+            let shard = |index| Shard { index, count };
+            let all = (0..count)
+                .flat_map(|index| {
+                    (0..pairs.len()).filter(move |pair_index| shard_for(*pair_index, shard(index)))
+                })
+                .collect::<Vec<_>>();
+            let mut all = all;
+            all.sort_unstable();
+            assert_eq!(all, (0..pairs.len()).collect::<Vec<_>>());
+        }
+        assert!(!shard_for(0, Shard { index: 1, count: 2 }));
+        assert!(shard_for(1, Shard { index: 1, count: 2 }));
+    }
 
     #[test]
     fn a_case_object_with_a_repeated_key_is_rejected() {
