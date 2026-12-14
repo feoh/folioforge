@@ -54,6 +54,22 @@ jobs:
           "$tar_cmd" --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
             -cf - -C package . | gzip -n > "folioforge-${{ matrix.name }}.tar.gz"
           shasum -a 256 "folioforge-${{ matrix.name }}.tar.gz" > "folioforge-${{ matrix.name }}.tar.gz.sha256"
+      - name: Smoke-test assembled package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="folioforge-${{ matrix.name }}.tar.gz"
+          shasum -a 256 -c "$archive.sha256"
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf "$smoke_dir"' EXIT
+          tar -xzf "$archive" -C "$smoke_dir"
+          binary="$smoke_dir/${{ matrix.binary }}"
+          "$binary" --version
+          "$binary" --help >/dev/null
+          printf '# Package smoke\n\nHello from the extracted package.\n' > "$smoke_dir/input.md"
+          "$binary" --from markdown --to html "$smoke_dir/input.md" > "$smoke_dir/output.html"
+          grep -q 'Hello from the extracted package\.' "$smoke_dir/output.html"
       - name: Assemble package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -63,6 +79,32 @@ jobs:
           Compress-Archive -Path package/* -DestinationPath "folioforge-${{ matrix.name }}.zip"
           $hash = (Get-FileHash "folioforge-${{ matrix.name }}.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  folioforge-${{ matrix.name }}.zip" | Set-Content "folioforge-${{ matrix.name }}.zip.sha256"
+      - name: Smoke-test assembled package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = "folioforge-${{ matrix.name }}.zip"
+          $expectedHash = (Get-Content "$archive.sha256").Split(' ')[0]
+          $actualHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          if ($actualHash -ne $expectedHash) { throw "SHA-256 mismatch for $archive" }
+          $smokeDir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          try {
+            Expand-Archive -Path $archive -DestinationPath $smokeDir
+            $binary = Join-Path $smokeDir "${{ matrix.binary }}"
+            & $binary --version
+            if ($LASTEXITCODE -ne 0) { throw "Packaged --version failed" }
+            & $binary --help | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Packaged --help failed" }
+            Set-Content (Join-Path $smokeDir 'input.md') "# Package smoke`n`nHello from the extracted package."
+            & $binary --from markdown --to html (Join-Path $smokeDir 'input.md') | Set-Content (Join-Path $smokeDir 'output.html')
+            if ($LASTEXITCODE -ne 0) { throw "Packaged conversion failed" }
+            if (-not (Select-String -Path (Join-Path $smokeDir 'output.html') -SimpleMatch 'Hello from the extracted package.')) { throw "Packaged conversion output was unexpected" }
+          }
+          finally {
+            if (Test-Path -LiteralPath $smokeDir) {
+              Remove-Item -LiteralPath $smokeDir -Recurse -Force
+            }
+          }
       - name: Upload staged package
         uses: actions/upload-artifact@v4
         with:
