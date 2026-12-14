@@ -12,6 +12,7 @@
 mod blocks;
 mod directives;
 mod expand;
+pub use expand::MAX_EXPANDED_BYTES;
 mod inlines;
 mod resolve;
 mod tables;

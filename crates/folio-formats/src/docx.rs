@@ -413,11 +413,10 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
 mod tests {
     use super::*;
     use folio_core::resource::ResourceOptions;
-    use std::path::PathBuf;
 
     fn test_context() -> ConversionContext {
         ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
+            input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
             quotas: Default::default(),
@@ -670,7 +669,7 @@ mod tests {
             ..Default::default()
         };
         let mut context = ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
+            input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
             quotas,
@@ -683,7 +682,7 @@ mod tests {
                 .is_ok()
         );
         context = ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
+            input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
             quotas: folio_core::resource::ResourceQuotas {
@@ -731,7 +730,7 @@ mod tests {
     fn rejects_tracked_changes_instead_of_dropping_them() {
         let bytes = include_bytes!("../../../tests/compat/docx/reader/revision-policy.docx");
         let mut context = ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
+            input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
             quotas: Default::default(),

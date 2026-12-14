@@ -9,7 +9,7 @@ use folio_core::model::{
 use folio_core::resource::ConversionContext;
 
 mod reader;
-pub use reader::AsciiDocReader;
+pub use reader::{AsciiDocReader, MAX_SOURCE_BYTES};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AsciiDocWriter;

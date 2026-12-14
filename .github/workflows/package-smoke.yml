@@ -1,0 +1,201 @@
+name: Package smoke
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      RUSTUP_TOOLCHAIN: 1.92.0
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            binary: folioforge
+            archive: tar.gz
+          - name: macos-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            binary: folioforge
+            archive: tar.gz
+          - name: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary: folioforge.exe
+            archive: zip
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.92.0
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Install GNU tar (macOS)
+        if: runner.os == 'macOS'
+        run: brew install gnu-tar
+      - name: Build release SBOM
+        run: cargo run --locked --offline -p xtask -- sbom --output package/folioforge.cdx.json --target ${{ matrix.target }}
+      - name: Build release binary
+        run: cargo build --release --locked --offline -p folio-cli
+      - name: Smoke-test CLI without external engines
+        shell: bash
+        run: |
+          ./target/release/${{ matrix.binary }} --version
+          ./target/release/${{ matrix.binary }} --help
+      - name: Assemble package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p package
+          cp "target/release/${{ matrix.binary }}" package/
+          cp README.md LICENSE-APACHE LICENSE-MIT LICENSES.md package/
+          cp -R docs benchmarks package/
+          mkdir -p package/compat/3.14
+          cp compat/3.14/CONFORMANCE.md package/compat/3.14/
+          if command -v gtar >/dev/null 2>&1; then tar_cmd=gtar; else tar_cmd=tar; fi
+          "$tar_cmd" --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
+            -cf - -C package . | gzip -n > "folioforge-${{ matrix.name }}.tar.gz"
+          cp package/folioforge.cdx.json "folioforge-${{ matrix.name }}.cdx.json"
+          shasum -a 256 "folioforge-${{ matrix.name }}.cdx.json" > "folioforge-${{ matrix.name }}.cdx.json.sha256"
+          shasum -a 256 "folioforge-${{ matrix.name }}.tar.gz" > "folioforge-${{ matrix.name }}.tar.gz.sha256"
+      - name: Smoke-test assembled package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="folioforge-${{ matrix.name }}.tar.gz"
+          sbom="folioforge-${{ matrix.name }}.cdx.json"
+          shasum -a 256 -c "$archive.sha256"
+          shasum -a 256 -c "$sbom.sha256"
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.6" and (.components | length > 0)' "$sbom" >/dev/null
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf "$smoke_dir"' EXIT
+          tar -xzf "$archive" -C "$smoke_dir"
+          cmp "$sbom" "$smoke_dir/folioforge.cdx.json"
+          binary="$smoke_dir/${{ matrix.binary }}"
+          "$binary" --version
+          "$binary" --help >/dev/null
+          printf '# Package smoke\n\nHello from the extracted package.\n' > "$smoke_dir/input.md"
+          "$binary" --from markdown --to html "$smoke_dir/input.md" > "$smoke_dir/output.html"
+          grep -q 'Hello from the extracted package\.' "$smoke_dir/output.html"
+          "$binary" --from docx --to json tests/compat/docx/reader/ordinary-probe.docx > "$smoke_dir/docx.json"
+          grep -q '"First"' "$smoke_dir/docx.json"
+          if "$binary" --pdf-engine "$smoke_dir/no-tools/pdflatex" --from markdown --to pdf "$smoke_dir/input.md" > /dev/null 2> "$smoke_dir/pdf-error.txt"; then
+            echo 'PDF conversion unexpectedly succeeded without an engine' >&2
+            exit 1
+          fi
+          grep -q 'unavailable or could not start' "$smoke_dir/pdf-error.txt"
+      - name: Assemble package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item "target/release/${{ matrix.binary }}", README.md, LICENSE-APACHE, LICENSE-MIT, LICENSES.md package/
+          Copy-Item docs, benchmarks package -Recurse
+          New-Item -ItemType Directory -Force package/compat/3.14 | Out-Null
+          Copy-Item compat/3.14/CONFORMANCE.md package/compat/3.14/
+          cargo run --locked --offline -p xtask -- package-zip --input-dir package --output "folioforge-${{ matrix.name }}.zip"
+          Copy-Item package/folioforge.cdx.json "folioforge-${{ matrix.name }}.cdx.json"
+          $sbomHash = (Get-FileHash "folioforge-${{ matrix.name }}.cdx.json" -Algorithm SHA256).Hash.ToLower()
+          "$sbomHash  folioforge-${{ matrix.name }}.cdx.json" | Set-Content "folioforge-${{ matrix.name }}.cdx.json.sha256"
+          $hash = (Get-FileHash "folioforge-${{ matrix.name }}.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  folioforge-${{ matrix.name }}.zip" | Set-Content "folioforge-${{ matrix.name }}.zip.sha256"
+      - name: Smoke-test assembled package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Avoid PowerShell's native-command error-stream and $LASTEXITCODE behavior;
+          # capture output and exit status explicitly through ProcessStartInfo.
+          function Invoke-Folioforge {
+            param(
+              [Parameter(Mandatory)] [string[]] $Arguments,
+              [Parameter(Mandatory)] [string] $StdoutPath,
+              [Parameter(Mandatory)] [string] $StderrPath
+            )
+
+            $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+            $startInfo.FileName = $binary
+            $startInfo.UseShellExecute = $false
+            $startInfo.RedirectStandardOutput = $true
+            $startInfo.RedirectStandardError = $true
+            foreach ($argument in $Arguments) {
+              [void] $startInfo.ArgumentList.Add($argument)
+            }
+
+            $process = [System.Diagnostics.Process]::new()
+            $process.StartInfo = $startInfo
+            try {
+              if (-not $process.Start()) { throw "Could not start $binary" }
+              $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+              $stderrTask = $process.StandardError.ReadToEndAsync()
+              $process.WaitForExit()
+              $utf8 = [System.Text.UTF8Encoding]::new($false)
+              [System.IO.File]::WriteAllText($StdoutPath, $stdoutTask.GetAwaiter().GetResult(), $utf8)
+              [System.IO.File]::WriteAllText($StderrPath, $stderrTask.GetAwaiter().GetResult(), $utf8)
+              return $process.ExitCode
+            }
+            finally {
+              $process.Dispose()
+            }
+          }
+
+          $archive = "folioforge-${{ matrix.name }}.zip"
+          $sbom = "folioforge-${{ matrix.name }}.cdx.json"
+          $expectedSbomHash = (Get-Content "$sbom.sha256").Split(' ')[0]
+          $actualSbomHash = (Get-FileHash $sbom -Algorithm SHA256).Hash.ToLower()
+          if ($actualSbomHash -ne $expectedSbomHash) { throw "SHA-256 mismatch for $sbom" }
+          $sbomDocument = Get-Content $sbom -Raw | ConvertFrom-Json
+          if ($sbomDocument.bomFormat -ne 'CycloneDX' -or $sbomDocument.specVersion -ne '1.6' -or $sbomDocument.components.Count -eq 0) { throw "Invalid CycloneDX SBOM" }
+          $expectedHash = (Get-Content "$archive.sha256").Split(' ')[0]
+          $actualHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          if ($actualHash -ne $expectedHash) { throw "SHA-256 mismatch for $archive" }
+          $smokeDir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          try {
+            Expand-Archive -Path $archive -DestinationPath $smokeDir
+            if ((Get-FileHash $sbom -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $smokeDir 'folioforge.cdx.json') -Algorithm SHA256).Hash) { throw "Packaged SBOM does not match the published SBOM" }
+            $binary = Join-Path $smokeDir "${{ matrix.binary }}"
+            $versionOut = Join-Path $smokeDir 'version.txt'
+            $versionErr = Join-Path $smokeDir 'version.err'
+            if ((Invoke-Folioforge -Arguments @('--version') -StdoutPath $versionOut -StderrPath $versionErr) -ne 0) { throw "Packaged --version failed: $(Get-Content -LiteralPath $versionErr -Raw)" }
+            if (-not (Select-String -Path $versionOut -SimpleMatch 'folioforge')) { throw "Packaged --version output was unexpected" }
+            $helpOut = Join-Path $smokeDir 'help.txt'
+            $helpErr = Join-Path $smokeDir 'help.err'
+            if ((Invoke-Folioforge -Arguments @('--help') -StdoutPath $helpOut -StderrPath $helpErr) -ne 0) { throw "Packaged --help failed: $(Get-Content -LiteralPath $helpErr -Raw)" }
+            if (-not (Select-String -Path $helpOut -SimpleMatch '--from FORMAT')) { throw "Packaged --help output was unexpected" }
+            Set-Content (Join-Path $smokeDir 'input.md') "# Package smoke`n`nHello from the extracted package."
+            $htmlOut = Join-Path $smokeDir 'output.html'
+            $htmlErr = Join-Path $smokeDir 'output.err'
+            $inputPath = Join-Path $smokeDir 'input.md'
+            if ((Invoke-Folioforge -Arguments @('--from', 'markdown', '--to', 'html', $inputPath) -StdoutPath $htmlOut -StderrPath $htmlErr) -ne 0) { throw "Packaged Markdown-to-HTML conversion failed: $(Get-Content -LiteralPath $htmlErr -Raw)" }
+            if (-not (Select-String -Path $htmlOut -SimpleMatch 'Hello from the extracted package.')) { throw "Packaged conversion output was unexpected" }
+            $docxOut = Join-Path $smokeDir 'docx.json'
+            $docxErr = Join-Path $smokeDir 'docx.err'
+            if ((Invoke-Folioforge -Arguments @('--from', 'docx', '--to', 'json', 'tests/compat/docx/reader/ordinary-probe.docx') -StdoutPath $docxOut -StderrPath $docxErr) -ne 0) { throw "Packaged DOCX-to-JSON conversion failed: $(Get-Content -LiteralPath $docxErr -Raw)" }
+            if (-not (Select-String -Path $docxOut -SimpleMatch '"First"')) { throw "Packaged DOCX conversion output was unexpected" }
+            $missingEngine = Join-Path $smokeDir 'no-tools/pdflatex.exe'
+            $pdfOut = Join-Path $smokeDir 'pdf.out'
+            $pdfErr = Join-Path $smokeDir 'pdf-error.txt'
+            if ((Invoke-Folioforge -Arguments @('--pdf-engine', $missingEngine, '--from', 'markdown', '--to', 'pdf', $inputPath) -StdoutPath $pdfOut -StderrPath $pdfErr) -eq 0) { throw "PDF conversion unexpectedly succeeded without an engine" }
+            $pdfError = Get-Content -LiteralPath $pdfErr -Raw
+            if ($pdfError -notmatch 'unavailable or could not start') { throw "Missing-engine diagnostic was not helpful. Captured stderr: $pdfError" }
+          }
+          finally {
+            if (Test-Path -LiteralPath $smokeDir) {
+              Remove-Item -LiteralPath $smokeDir -Recurse -Force
+            }
+          }
+      - name: Upload staged package
+        uses: actions/upload-artifact@v4
+        with:
+          name: folioforge-${{ matrix.name }}
+          path: |
+            folioforge-${{ matrix.name }}.*
+          if-no-files-found: error

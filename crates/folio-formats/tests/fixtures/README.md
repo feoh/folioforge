@@ -12,6 +12,8 @@ The normalized JSON parses to the same value as the authored fixture (JSON objec
 
 `pandoc-3.14-markdown-block-basics.json` is the direct JSON output of the pinned Pandoc 3.14 reader for the source embedded in `tests/markdown_reference.rs`. It covers YAML scalar metadata, attributed headings and fenced code, nested blockquotes/lists, and an aligned pipe table. It was generated using the archive above with `pandoc --from=markdown --to=json`; the fixture is compared semantically (without deleting or normalizing AST content).
 
+`pandoc-3.14-markdown-block-structure.md` and `.json` are a source fixture and direct Pandoc 3.14 JSON result pinning the block-structure parity gaps closed against the reference: an unterminated `---` fence is a thematic break rather than metadata, adjacent ATX headings remain separate blocks, and a heading, fenced code block, list item, or blockquote on the line immediately after a heading or thematic break starts a fresh block instead of being absorbed into the preceding block. The source avoids a second `---` so the leading unterminated fence is never re-entered as YAML metadata.
+
 `pandoc-3.14-markdown-div-caption.json` is another direct Pandoc 3.14 Markdown-reader output. It covers native HTML Div parsing, table caption parsing, and table attributes; the source is embedded in `tests/markdown_reference.rs`.
 
 `pandoc-3.14-markdown-metadata-definition.json` is a direct Markdown-reader result for typed YAML scalar/list metadata plus a tight definition list. Its source is also embedded in `tests/markdown_reference.rs`.

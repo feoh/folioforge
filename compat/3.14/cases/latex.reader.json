@@ -1,12 +1,5 @@
 [
   {
-    "id": "asciidoc-reader-empty",
-    "reader": "asciidoc",
-    "writer": "json",
-    "input": "crates/folio-formats/tests/compat/asciidoc/reader/empty.adoc",
-    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/empty.expected.json",
-    "compare_as": "json",
-    "feature_ids": ["asciidoc-reader-empty"],
     "id": "latex-reader-ordinary-field-notes",
     "reader": "latex",
     "writer": "json",

@@ -57,6 +57,7 @@ fn reference_probes_match_pandoc_314() {
         ("empty.ipynb", "empty.expected.json"),
         ("minimal.ipynb", "minimal.expected.json"),
         ("field-notes.ipynb", "field-notes.expected.json"),
+        ("mime-priority.ipynb", "mime-priority.expected.json"),
         ("extensions.ipynb", "extensions.expected.json"),
     ] {
         assert_eq!(

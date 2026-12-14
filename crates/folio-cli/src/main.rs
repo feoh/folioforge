@@ -30,6 +30,8 @@ struct Cli {
     bibliographies: Vec<PathBuf>,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
+    tab_stop: Option<usize>,
+    preserve_tabs: bool,
     pdf_engine: Option<String>,
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
@@ -73,6 +75,8 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
+    "      --tab-stop N        Expand Markdown, CommonMark, AsciiDoc or RST tabs to N-column stops",
+    "      --preserve-tabs     Preserve Markdown, CommonMark or AsciiDoc input tabs",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
@@ -83,6 +87,70 @@ const OPTION_HELP: &[&str] = &[
     "  -h, --help              Print help",
     "  -v, --version           Print version",
 ];
+
+fn parse_tab_stop(value: &str) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| "Argument of --tab-stop must be a number greater than 0".into())
+}
+
+fn normalize_tabbed_input(
+    input: &[u8],
+    tab_stop: Option<usize>,
+    format: &str,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
+    let source = std::str::from_utf8(input)
+        .map_err(|error| format!("{format} input is not UTF-8: {error}"))?;
+    let has_bom = source.starts_with('\u{feff}');
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    // Markdown and CommonMark readers remove a leading BOM themselves. Keep
+    // exactly that marker for them, without counting it as a tab column, so
+    // a second U+FEFF remains document content.
+    let mut result = if has_bom && format != "asciidoc" {
+        String::from('\u{feff}')
+    } else {
+        String::new()
+    };
+    let retained_bom_bytes = result.len();
+    let mut column = 0usize;
+    for ch in source.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        let additional = if let ('\t', Some(stop)) = (ch, tab_stop) {
+            stop - column % stop
+        } else {
+            ch.len_utf8()
+        };
+        if result
+            .len()
+            .saturating_sub(retained_bom_bytes)
+            .checked_add(additional)
+            .is_none_or(|length| length > limit)
+        {
+            return Err(format!(
+                "expanded {format} input exceeds the {limit} byte limit"
+            ));
+        }
+        if ch == '\t' && tab_stop.is_some() {
+            result.extend(std::iter::repeat_n(' ', additional));
+            column = column
+                .checked_add(additional)
+                .ok_or("tab column exceeds supported size")?;
+        } else {
+            result.push(ch);
+            if ch == '\n' {
+                column = 0;
+            } else {
+                column += 1;
+            }
+        }
+    }
+    Ok(result.into_bytes())
+}
 
 fn usage() -> String {
     format!(
@@ -116,6 +184,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         bibliographies: Vec::new(),
         wrap: None,
         columns: None,
+        tab_stop: None,
+        preserve_tabs: false,
         pdf_engine: None,
         shift_heading_level_by: None,
         template: None,
@@ -227,6 +297,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
             cli.columns = Some(parse_columns(&arg_value(&args, &mut index, "--columns")?)?);
+        } else if !positional_only && raw == "--tab-stop" {
+            cli.tab_stop = Some(parse_tab_stop(&arg_value(
+                &args,
+                &mut index,
+                "--tab-stop",
+            )?)?);
+        } else if !positional_only && raw == "--preserve-tabs" {
+            cli.preserve_tabs = true;
         } else if !positional_only && raw == "--pdf-engine" {
             let value = arg_value(&args, &mut index, "--pdf-engine")?;
             if cli.pdf_engine.replace(value).is_some() {
@@ -372,6 +450,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--columns="))
         {
             cli.columns = Some(parse_columns(value)?);
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--tab-stop="))
+        {
+            cli.tab_stop = Some(parse_tab_stop(value)?);
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
@@ -974,6 +1056,10 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     if cli.columns.is_none() {
         cli.columns = defaults.columns;
     }
+    if cli.tab_stop.is_none() {
+        cli.tab_stop = defaults.tab_stop;
+    }
+    cli.preserve_tabs |= defaults.preserve_tabs.unwrap_or(false);
     if cli.pdf_engine.is_none() {
         cli.pdf_engine = defaults.pdf_engine;
     }
@@ -1054,6 +1140,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     };
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     from.1.standalone = cli.standalone;
+    from.1.preserve_tabs = cli.preserve_tabs;
     to.1.standalone = cli.standalone;
     if cli.syntax_highlighting.is_some()
         && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
@@ -1220,7 +1307,49 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             "--extract-media cannot be combined with --embed-resources/--self-contained".into(),
         );
     }
-    let input_bytes = read_input(cli.input.as_deref())?;
+    let tab_options_requested = cli.tab_stop.is_some() || cli.preserve_tabs;
+    let markdown_reader = matches!(
+        from.0.as_str(),
+        "markdown" | "markdown_strict" | "markdown_mmd" | "markdown_phpextra" | "markdown_github"
+    );
+    let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
+    let asciidoc_reader = from.0 == "asciidoc";
+    let rst_reader = from.0 == "rst";
+    if rst_reader && cli.preserve_tabs {
+        return Err("--preserve-tabs is not yet supported for the RST reader".into());
+    }
+    if tab_options_requested
+        && !markdown_reader
+        && !commonmark_reader
+        && !asciidoc_reader
+        && !rst_reader
+    {
+        return Err(format!(
+            "--tab-stop and --preserve-tabs are supported for Markdown, CommonMark and AsciiDoc readers; --tab-stop also supports RST, not {}",
+            from.0
+        ));
+    }
+    let mut input_bytes = read_input(cli.input.as_deref())?;
+    if asciidoc_reader && input_bytes.len() > folio_formats::asciidoc::MAX_SOURCE_BYTES {
+        return Err("asciidoc: source exceeds the 1 MiB reader limit".into());
+    }
+    let starts_with_bom = input_bytes.starts_with(b"\xef\xbb\xbf");
+    if (markdown_reader
+        || asciidoc_reader
+        || (rst_reader && cli.tab_stop.is_some())
+        || commonmark_reader)
+        && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
+    {
+        let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
+        let limit = if asciidoc_reader {
+            folio_formats::asciidoc::MAX_SOURCE_BYTES
+        } else if rst_reader {
+            folio_formats::rst::MAX_EXPANDED_BYTES
+        } else {
+            MAX_INPUT_BYTES as usize
+        };
+        input_bytes = normalize_tabbed_input(&input_bytes, tab_stop, &from.0, limit)?;
+    }
     let input_base = input_base(cli.input.as_deref())?;
     let mut context = ConversionContext::new(ResourceOptions {
         input_base: input_base.clone(),
@@ -1625,18 +1754,34 @@ fn install_media_directory(
     result
 }
 
+/// Readers and writers recurse once per nesting level, up to the 512-level quota, and
+/// an unoptimized build uses several kilobytes of stack per level. Linux and macOS give
+/// the main thread 8 MiB but Windows gives it 1 MiB, so every conversion runs on a thread
+/// of this size instead of whatever the platform happens to provide.
+const CONVERSION_STACK_BYTES: usize = 8 * 1024 * 1024;
+
 fn main() {
-    if let Err(error) = run(env::args_os().skip(1)) {
-        eprintln!("folioforge: {error}\n\n{}", usage());
-        std::process::exit(2);
+    let conversion = std::thread::Builder::new()
+        .name("conversion".into())
+        .stack_size(CONVERSION_STACK_BYTES)
+        .spawn(|| run(env::args_os().skip(1)))
+        .expect("the conversion thread starts");
+    match conversion.join() {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            eprintln!("folioforge: {error}\n\n{}", usage());
+            std::process::exit(2);
+        }
+        Err(panic) => std::panic::resume_unwind(panic),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE, parse_args,
-        parse_metadata, parse_resource_paths, validate_stdout_kind, with_extracted_media,
+        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE,
+        normalize_tabbed_input, parse_args, parse_metadata, parse_resource_paths,
+        validate_stdout_kind, with_extracted_media,
     };
     use folio_core::model::{ContentDigest, MediaAsset};
     use folio_formats::registry::ArtifactSink;
@@ -1646,6 +1791,21 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn tab_normalization_excludes_reader_bom_from_limit() {
+        let input = "\u{feff}\t\r".as_bytes();
+        for format in ["rst", "markdown", "commonmark", "asciidoc"] {
+            assert!(
+                normalize_tabbed_input(input, Some(4), format, 4).is_ok(),
+                "{format}"
+            );
+            assert!(
+                normalize_tabbed_input(input, Some(4), format, 3).is_err(),
+                "{format}"
+            );
+        }
+    }
 
     struct FailingWriter;
 

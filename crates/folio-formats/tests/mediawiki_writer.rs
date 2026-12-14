@@ -61,6 +61,14 @@ fn mediawiki_writer_separates_link_markup_and_preserves_template_text() {
 }
 
 #[test]
+fn mediawiki_writer_renders_external_uri_schemes_and_internal_namespaces() {
+    assert_eq!(
+        render_json(include_bytes!("compat/mediawiki/writer/uri-schemes.json")),
+        "[mailto:help@example.org mail] [ftp://example.org/file ftp] [tel:+1234567 phone] [news:example.org news] [nntp://example.org/group group] [irc://example.org/#help irc] [ssh://example.org/ ssh] [[Category:Help|category]]\n"
+    );
+}
+
+#[test]
 fn mediawiki_writer_preserves_raw_html_as_reference_does() {
     assert_eq!(
         render_json(include_bytes!("compat/mediawiki/writer/raw-html.json")),

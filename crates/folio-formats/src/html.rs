@@ -249,10 +249,12 @@ fn toc_list(
         let label = if entry.identifier.is_empty() {
             inline(&entry.title, notes, html5)
         } else {
-            let mut attrs = vec![("href".into(), format!("#{}", entry.identifier))];
-            if !html5 {
-                attrs.push(("id".into(), format!("toc-{}", entry.identifier)));
-            }
+            // Pandoc 3.14's html, html4 and html5 writers all stamp the TOC
+            // anchor with its own toc- identifier.
+            let attrs = vec![
+                ("href".into(), format!("#{}", entry.identifier)),
+                ("id".into(), format!("toc-{}", entry.identifier)),
+            ];
             vec![Node::element(
                 "a",
                 attrs,

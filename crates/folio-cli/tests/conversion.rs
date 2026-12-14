@@ -370,6 +370,108 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
 }
 
 #[test]
+fn tab_defaults_and_cli_overrides_match_pandoc_314() {
+    let home = temp_path("home");
+    let config = temp_path("tab-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let first = config.join("first.yaml");
+    let second = config.join("second.yaml");
+    let parent = config.join("parent.yaml");
+    fs::write(
+        &parent,
+        "defaults: first.yaml\npreserve-tabs: false\ntab-stop: 2\n",
+    )
+    .unwrap();
+    fs::write(
+        &first,
+        "from: markdown\nto: json\ntab-stop: 8\npreserve-tabs: true\n",
+    )
+    .unwrap();
+    fs::write(&second, "preserve-tabs: false\n").unwrap();
+    let input = b"```\na\tb\n```\n";
+    for (args, expected) in [
+        (vec!["--defaults", first.to_str().unwrap()], "a\tb"),
+        (vec!["--defaults", parent.to_str().unwrap()], "a b"),
+        (
+            vec!["--defaults", first.to_str().unwrap(), "--tab-stop=2"],
+            "a\tb",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--defaults",
+                second.to_str().unwrap(),
+            ],
+            "a       b",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--defaults",
+                second.to_str().unwrap(),
+                "--tab-stop=2",
+            ],
+            "a b",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--defaults",
+                second.to_str().unwrap(),
+                "--preserve-tabs",
+            ],
+            "a\tb",
+        ),
+    ] {
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    for (content, accepted) in [
+        ("tab-stop: 8\n", true),
+        ("preserve-tabs: true\n", false),
+        ("preserve-tabs: false\n", true),
+    ] {
+        fs::write(&second, content).unwrap();
+        let output = run_with_stdin(
+            &[
+                "--defaults",
+                second.to_str().unwrap(),
+                "-f",
+                "rst",
+                "-t",
+                "json",
+            ],
+            b"hello\n",
+            &home,
+        );
+        assert_eq!(
+            output.status.success(),
+            accepted,
+            "{content}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    for content in ["tab-stop: 0\n", "tab-stop: nope\n", "preserve-tabs: nope\n"] {
+        fs::write(&second, content).unwrap();
+        let output = run_with_stdin(&["--defaults", second.to_str().unwrap()], input, &home);
+        assert!(!output.status.success(), "accepted {content:?}");
+        assert!(output.stdout.is_empty());
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn explicit_cli_format_overrides_defaults_file_format() {
     let home = temp_path("home");
     let config = temp_path("format-defaults");
@@ -973,13 +1075,357 @@ fn citeproc_loads_bounded_external_bibliographies_in_pandoc_order() {
 }
 
 #[test]
+fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"```\na\tb\n12345\tz\n```\n";
+    // Oracle: Pandoc 3.14 -f markdown -t json with the same input and flags.
+    for (options, expected) in [
+        (vec![], "a   b\n12345   z"),
+        (vec!["--tab-stop=4"], "a   b\n12345   z"),
+        (vec!["--tab-stop", "8"], "a       b\n12345   z"),
+        (vec!["--preserve-tabs", "--tab-stop=8"], "a\tb\n12345\tz"),
+        (vec!["--tab-stop=8", "--preserve-tabs"], "a\tb\n12345\tz"),
+        (vec!["--tab-stop=2", "--tab-stop=8"], "a       b\n12345   z"),
+    ] {
+        let mut args = vec!["-f", "markdown", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    for option in ["--tab-stop=0", "--tab-stop=-1", "--tab-stop=not-a-number"] {
+        let invalid = run_with_stdin(&["-f", "markdown", option], input, &home);
+        assert!(!invalid.status.success());
+        assert!(String::from_utf8_lossy(&invalid.stderr).contains("greater than 0"));
+    }
+    for (option, expected) in [("--tab-stop=8", "a       b"), ("--preserve-tabs", "a\tb")] {
+        let output = run_with_stdin(
+            &["-f", "markdown", "-t", "json", option],
+            b"```\na\r\tb\n```\n",
+            &home,
+        );
+        assert!(output.status.success());
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    for profile in [
+        "markdown",
+        "markdown_strict",
+        "markdown_mmd",
+        "markdown_phpextra",
+        "markdown_github",
+    ] {
+        let output = run_with_stdin(&["-f", profile, "-t", "json"], b"    a\tb\n", &home);
+        assert!(
+            output.status.success(),
+            "{profile}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], "a   b", "{profile}");
+    }
+    let default_cr = run_with_stdin(
+        &["-f", "markdown", "-t", "json"],
+        b"```\na\r\tb\n```\n",
+        &home,
+    );
+    assert!(default_cr.status.success());
+    let document: Value = serde_json::from_slice(&default_cr.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a   b");
+    let unicode = run_with_stdin(
+        &["-f", "markdown", "-t", "json", "--tab-stop=8"],
+        "```\nÉ\tb\n```\n".as_bytes(),
+        &home,
+    );
+    assert!(unicode.status.success());
+    let document: Value = serde_json::from_slice(&unicode.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "É       b");
+    let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
+    assert!(!oversized.status.success());
+    assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
+    let unsupported = run_with_stdin(&["-f", "html", "--tab-stop=8"], input, &home);
+    assert!(!unsupported.status.success());
+    assert!(String::from_utf8_lossy(&unsupported.stderr).contains("--tab-stop also supports RST"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn commonmark_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for profile in ["commonmark", "commonmark_x", "gfm"] {
+        for input in [
+            b"```\na\r\tb\n```\n".as_slice(),
+            "\u{feff}```\na\tb\n```\n".as_bytes(),
+        ] {
+            let default = run_with_stdin(&["-f", profile, "-t", "json"], input, &home);
+            let explicit =
+                run_with_stdin(&["-f", profile, "-t", "json", "--tab-stop=4"], input, &home);
+            assert!(default.status.success());
+            assert!(explicit.status.success());
+            assert_eq!(default.stdout, explicit.stdout, "{profile}");
+        }
+        for (option, expected) in [
+            ("--tab-stop=4", "a   b\n12345   z"),
+            ("--tab-stop=8", "a       b\n12345   z"),
+            ("--preserve-tabs", "a\tb\n12345\tz"),
+        ] {
+            let output = run_with_stdin(
+                &["-f", profile, "-t", "json", option],
+                b"```\na\tb\n12345\tz\n```\n",
+                &home,
+            );
+            assert!(
+                output.status.success(),
+                "{profile} {option}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                document["blocks"][0]["c"][1], expected,
+                "{profile} {option}"
+            );
+        }
+    }
+    let yaml_input = b"---\ntitle: \"a\tb\"\n---\n\nBody\n";
+    let default = run_with_stdin(&["-f", "commonmark_x", "-t", "json"], yaml_input, &home);
+    let explicit = run_with_stdin(
+        &["-f", "commonmark_x", "-t", "json", "--tab-stop=4"],
+        yaml_input,
+        &home,
+    );
+    assert!(default.status.success());
+    assert!(explicit.status.success());
+    assert_eq!(default.stdout, explicit.stdout);
+    let defaults = home.join("tabs.yaml");
+    fs::write(&defaults, "from: commonmark_x\nto: json\ntab-stop: 8\n").unwrap();
+    for (extra, expected) in [(vec![], "a       b"), (vec!["--preserve-tabs"], "a\tb")] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra);
+        let output = run_with_stdin(&args, b"```\na\tb\n```\n", &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn commonmark_default_tab_expansion_obeys_input_limit() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    // Four spaces per tab exceed the 128 MiB expansion limit by one stop.
+    let input = vec![b'\t'; (128 * 1024 * 1024 / 4) + 1];
+    let output = run_with_stdin(&["-f", "commonmark", "-t", "json"], &input, &home);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("byte limit"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn asciidoc_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"----\na\tb\n12345\tz\n----\n";
+    for (args, expected) in [
+        (vec![], "a   b\n12345   z"),
+        (vec!["--tab-stop=8"], "a       b\n12345   z"),
+        (vec!["--preserve-tabs"], "a\tb\n12345\tz"),
+    ] {
+        let mut command = vec!["-f", "asciidoc", "-t", "json"];
+        command.extend(args);
+        let output = run_with_stdin(&command, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    for invalid in [b"\xff".as_slice(), b"\xff\t".as_slice()] {
+        let output = run_with_stdin(&["-f", "asciidoc", "-t", "json"], invalid, &home);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("asciidoc"));
+    }
+    let too_large = vec![b'\r'; folio_formats::asciidoc::MAX_SOURCE_BYTES + 1];
+    let output = run_with_stdin(&["-f", "asciidoc", "-t", "json"], &too_large, &home);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("1 MiB"));
+    let output = run_with_stdin(
+        &["-f", "asciidoc", "-t", "json", "--tab-stop=1048577"],
+        b"\t",
+        &home,
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("byte limit"));
+    let defaults = home.join("tabs.yaml");
+    fs::write(&defaults, "from: asciidoc\nto: json\ntab-stop: 8\n").unwrap();
+    for (extra, expected) in [(vec![], "a       b"), (vec!["--preserve-tabs"], "a\tb")] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra);
+        let output = run_with_stdin(&args, b"----\na\tb\n----\n", &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn tabbed_text_ignores_leading_utf8_bom() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (format, extra, input) in [
+        ("markdown", vec![], "\tX\n"),
+        ("commonmark", vec![], "\tX\n"),
+        ("commonmark", vec!["--preserve-tabs"], "\tX\n"),
+        ("commonmark", vec!["--tab-stop=8"], "\tX\n"),
+        ("asciidoc", vec!["--tab-stop=8"], "----\na\tb\n----\n"),
+        ("markdown", vec![], "plain text\n"),
+    ] {
+        let mut args = vec!["-f", format, "-t", "json"];
+        args.extend(extra);
+        let plain = run_with_stdin(&args, input.as_bytes(), &home);
+        let with_bom = run_with_stdin(&args, format!("\u{feff}{input}").as_bytes(), &home);
+        assert!(plain.status.success());
+        assert!(
+            with_bom.status.success(),
+            "{}",
+            String::from_utf8_lossy(&with_bom.stderr)
+        );
+        let plain: Value = serde_json::from_slice(&plain.stdout).unwrap();
+        let with_bom: Value = serde_json::from_slice(&with_bom.stdout).unwrap();
+        assert_eq!(plain, with_bom, "{format}");
+    }
+    for format in ["markdown", "commonmark", "asciidoc"] {
+        let output = run_with_stdin(
+            &["-f", format, "-t", "json"],
+            "\u{feff}\u{feff}# heading\n".as_bytes(),
+            &home,
+        );
+        assert!(output.status.success());
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["t"], "Para", "{format}");
+        assert_eq!(document["blocks"][0]["c"][0]["c"], "\u{feff}#", "{format}");
+        let invalid = run_with_stdin(&["-f", format, "-t", "json"], b"\xef\xbb\xbf\xff", &home);
+        assert!(!invalid.status.success(), "{format}");
+    }
+    let oversized = run_with_stdin(
+        &["-f", "commonmark", "-t", "json", "--tab-stop=134217729"],
+        b"\xef\xbb\xbf\t",
+        &home,
+    );
+    assert!(!oversized.status.success());
+    assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn rst_tab_width_matches_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"::\n\n\ta\tb\n";
+    for (extra, expected) in [
+        (vec![], "a   b"),
+        (vec!["--tab-stop=8"], "a       b"),
+        (vec!["--tab-stop=8", "--tab-stop=4"], "a   b"),
+    ] {
+        let mut args = vec!["-f", "rst", "-t", "json"];
+        args.extend(extra);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    let defaults = home.join("tabs.yaml");
+    fs::write(&defaults, "from: rst\nto: json\ntab-stop: 8\n").unwrap();
+    let output = run_with_stdin(&["--defaults", defaults.to_str().unwrap()], input, &home);
+    assert!(output.status.success());
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a       b");
+    let preserve = run_with_stdin(
+        &["-f", "rst", "-t", "json", "--preserve-tabs"],
+        input,
+        &home,
+    );
+    assert!(!preserve.status.success());
+    assert!(
+        String::from_utf8_lossy(&preserve.stderr).contains("not yet supported for the RST reader")
+    );
+    let oversized = run_with_stdin(
+        &["-f", "rst", "-t", "json", "--tab-stop=67108865"],
+        b"\t",
+        &home,
+    );
+    assert!(!oversized.status.success());
+    assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn rejected_options_can_close_stdin_before_all_input_is_written() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = vec![b'x'; 1024 * 1024];
+    let output = run_with_stdin(&["-f", "html", "--tab-stop=8"], &input, &home);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--tab-stop"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn unsupported_tab_options_fail_without_waiting_for_input() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let mut child = isolated_command(&home)
+        .args(["-f", "rst", "--preserve-tabs"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(!status.success());
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("unsupported tab option waited for stdin EOF");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
         "--reference-doc=reference.docx",
         "--track-changes=accept",
-        "--tab-stop=8",
         "--mathml",
         "--webtex=url",
         "--katex=url",
@@ -1026,6 +1472,23 @@ fn conversion_option_ledger_records_owner_behavior_and_check() {
             );
         }
     }
+    let ipynb = options
+        .iter()
+        .find(|option| option["option"] == "--ipynb-output")
+        .unwrap();
+    assert!(
+        ipynb["owner"]
+            .as_str()
+            .unwrap()
+            .contains("folio-cli (unsupported option)")
+    );
+    assert!(ipynb["owner"].as_str().unwrap().contains("reader::ipynb"));
+    assert!(
+        ipynb["default"]
+            .as_str()
+            .unwrap()
+            .contains("does not implement")
+    );
     for feature in manifest["non_conversion_cli_features"].as_array().unwrap() {
         for field in ["option", "owner", "behavior", "check"] {
             assert!(

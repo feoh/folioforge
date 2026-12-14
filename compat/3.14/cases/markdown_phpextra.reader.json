@@ -10,5 +10,29 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-fence-markers-default",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/fence-markers.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/fence-markers-markdown_phpextra.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-phpextra-reader", "fenced-code-blocks", "backtick-code-blocks-off", "tab-expansion"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-phpextra-reader-fence-markers-backticks",
+    "reader": "markdown_phpextra+backtick_code_blocks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/fence-markers.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/fence-markers-markdown_phpextra+backtick_code_blocks.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-phpextra-reader", "fenced-code-blocks", "backtick-code-blocks-on", "tab-expansion"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "pptx-reader-ordered-slides-and-paragraphs",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/fixtures/pptx/ordered-slides.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/ordered-slides.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pptx-reader", "presentation-slide-order", "ordered-paragraphs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

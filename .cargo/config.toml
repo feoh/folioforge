@@ -1,0 +1,7 @@
+# Nesting limits are 512 levels and an unoptimized build uses several kilobytes of
+# stack per level, which does not fit the 2 MiB default of a test thread on every
+# toolchain. Give test threads the 8 MiB that the CLI gives a conversion
+# (CONVERSION_STACK_BYTES in crates/folio-cli/src/main.rs). An exported
+# RUST_MIN_STACK still wins.
+[env]
+RUST_MIN_STACK = "8388608"

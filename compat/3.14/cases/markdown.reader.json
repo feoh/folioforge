@@ -1,5 +1,77 @@
 [
   {
+    "id": "markdown-reader-lazy-container-continuations",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/lazy-continuations.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "lazy-list-continuations", "lazy-blockquote-continuations", "blank-boundaries", "heading-text", "list-marker-changes", "fenced-code", "indented-continuations", "nested-containers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-nested-section-ids",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/toc-nested-sections-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "nested-sections", "skipped-levels", "auto-identifiers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-shared-heading-ids",
+    "reader": "markdown-smart",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/heading-ids.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/heading-ids-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "repeated-headings", "duplicate-heading-ids", "unicode-heading", "smart-extension-off", "auto-identifiers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-setext-priority",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/setext-priority.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/setext-priority-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "setext-headings", "atx-headings", "blockquotes", "thematic-breaks"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-smart-quotes-default",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/smart-quotes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/smart-quotes-markdown.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "smart-extension-on", "apostrophes", "nested-quotes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-smart-quotes-disabled",
+    "reader": "markdown-smart",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/smart-quotes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/smart-quotes-markdown-smart.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "smart-extension-off", "apostrophes", "nested-quotes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-reader-release-checklist",
     "reader": "markdown",
     "writer": "json",

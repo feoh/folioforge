@@ -9,7 +9,8 @@ use folio_core::resource::ConversionContext;
 use std::path::{Path, PathBuf};
 
 const MAX_EXPANSION_DEPTH: usize = 32;
-const MAX_EXPANDED_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum source size after RST include expansion.
+pub const MAX_EXPANDED_BYTES: usize = 64 * 1024 * 1024;
 
 pub(super) fn expand(source: &str, context: &mut ConversionContext) -> Result<String, FormatError> {
     let mut expander = Expander {

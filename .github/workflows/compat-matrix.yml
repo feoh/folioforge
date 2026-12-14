@@ -1,0 +1,96 @@
+name: Partial compatibility matrix
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matrix-shard:
+    name: Matrix shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Build Folioforge and compatibility runner
+        run: cargo build --locked --offline -p folio-cli -p xtask
+      - name: Download pinned Pandoc 3.14
+        run: >-
+          curl --fail --location --retry 3
+          https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-amd64.tar.gz
+          --output "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+      - name: Verify and extract Pandoc 3.14
+        run: |
+          archive="$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          checksum=c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8
+          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/pandoc"
+          tar -xzf "$archive" --strip-components=1 -C "$RUNNER_TEMP/pandoc"
+          binary="$RUNNER_TEMP/pandoc/bin/pandoc"
+          binary_checksum=c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899
+          printf '%s  %s\n' "$binary_checksum" "$binary" | sha256sum --check --status
+          test "$("$binary" --version | head -n 1)" = "pandoc 3.14"
+      - name: Run pinned matrix shard
+        run: >-
+          target/debug/xtask compat matrix
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --folioforge target/debug/folioforge
+          --shard-index ${{ matrix.shard }}
+          --shard-count 4
+          --report "$RUNNER_TEMP/matrix-shard-${{ matrix.shard }}.json"
+      - name: Upload shard report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compatibility-matrix-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/matrix-shard-${{ matrix.shard }}.json
+          if-no-files-found: warn
+
+  aggregate-report:
+    name: Aggregate partial compatibility report
+    if: always()
+    needs: matrix-shard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Build report aggregator
+        run: cargo build --locked --offline -p xtask
+      - name: Download shard reports
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: compatibility-matrix-shard-*
+          path: ${{ runner.temp }}/matrix-shards
+          merge-multiple: true
+      - name: Emit compat/report.json and human-readable table
+        if: always()
+        run: >-
+          target/debug/xtask compat matrix-report
+          --reports-dir "$RUNNER_TEMP/matrix-shards"
+          --report compat/report.json
+          --markdown compat/report.md
+      - name: Upload partial compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: folioforge-compatibility-report
+          path: |
+            compat/report.json
+            compat/report.md
+          if-no-files-found: warn

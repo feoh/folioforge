@@ -12,6 +12,18 @@
     "expected_warnings": []
   },
   {
+    "id": "docbook-reader-admonitions",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "tests/compat/docbook/reader/admonitions.xml",
+    "json_document": "tests/compat/docbook/reader/admonitions.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["docbook-reader", "docbook-admonitions", "nested-blocks"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "docbook-reader-media-targets-3-14",
     "reader": "docbook",
     "writer": "json",

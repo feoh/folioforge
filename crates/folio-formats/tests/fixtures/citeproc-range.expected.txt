@@ -1,0 +1,9 @@
+Consecutive [1–4].
+
+[1] First paper
+
+[2] Second paper
+
+[3] Third paper
+
+[4] Fourth paper

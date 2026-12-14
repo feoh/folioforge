@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{"summary":{"t":"MetaInlines","c":[{"t":"Str","c":"東京"},{"t":"Str","c":"入口"}]}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"東京"},{"t":"SoftBreak"},{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"入口"}]]}]},{"t":"Para","c":[{"t":"Quoted","c":[{"t":"DoubleQuote"},[{"t":"Str","c":"東京"}]]},{"t":"SoftBreak"},{"t":"Str","c":"入口"}]}]}

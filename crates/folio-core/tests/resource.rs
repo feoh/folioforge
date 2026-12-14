@@ -5,6 +5,7 @@ use folio_core::resource::{
 };
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 struct TempTree(PathBuf);
@@ -14,11 +15,13 @@ impl TempTree {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "folioforge-resource-{}-{nonce}",
+            "folioforge-resource-{}-{nonce}-{id}",
             std::process::id()
         ));
-        fs::create_dir_all(&path).unwrap();
+        fs::create_dir(&path).unwrap();
         Self(path)
     }
     fn path(&self) -> &Path {
@@ -167,7 +170,11 @@ fn source_files_resolve_only_under_granted_roots_and_share_byte_quotas() {
     let (path, bytes) = ctx
         .read_source_file(allowed.path(), Path::new("included.rst"))
         .unwrap();
-    assert_eq!(path, allowed.path().join("included.rst"));
+    // The resolved path is canonical; on macOS the temporary directory is a symlink.
+    assert_eq!(
+        path,
+        allowed.path().canonicalize().unwrap().join("included.rst")
+    );
     assert_eq!(bytes, b"included text");
     assert_eq!(
         ctx.read_source_file(allowed.path(), &outside.path().join("secret.rst"))

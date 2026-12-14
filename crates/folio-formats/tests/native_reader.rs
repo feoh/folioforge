@@ -172,10 +172,16 @@ fn every_truncation_of_a_fixture_is_handled_without_panicking() {
 
 #[test]
 fn deep_nesting_is_bounded_and_reported() {
-    // A 2 MiB thread stack, smaller than a process main thread's, must
-    // suffice at the nesting limit even in debug builds.
+    // A deliberately small thread must suffice at the nesting limit even in
+    // debug builds. Linux frames fit 2 MiB; macOS and Windows debug frames
+    // are larger, so they get the same 8 MiB the test harness grants test
+    // threads through .cargo/config.toml.
+    #[cfg(target_os = "linux")]
+    let stack_size = 2 * 1024 * 1024;
+    #[cfg(not(target_os = "linux"))]
+    let stack_size = 8 * 1024 * 1024;
     std::thread::Builder::new()
-        .stack_size(2 * 1024 * 1024)
+        .stack_size(stack_size)
         .spawn(|| {
             let within = format!("{}{}", "[".repeat(1000), "]".repeat(1000));
             assert!(

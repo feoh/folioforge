@@ -84,6 +84,30 @@ fn numeric_matches_pandoc_314_fixture_for_repeats_missing_affixes_and_nocite() {
 }
 
 #[test]
+fn citation_number_range_collapse_matches_pandoc_314_oracle() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-range.json")).unwrap();
+    citeproc::process(&mut document, include_str!("fixtures/citeproc-range.csl")).unwrap();
+    assert_eq!(
+        rendered_text(&document.blocks),
+        include_str!("fixtures/citeproc-range.expected.txt").trim_end()
+    );
+}
+
+#[test]
+fn author_date_year_suffix_disambiguation_matches_pandoc_314_oracle() {
+    let mut document = json::decode(include_bytes!("fixtures/citeproc-year-suffix.json")).unwrap();
+    citeproc::process(
+        &mut document,
+        include_str!("fixtures/citeproc-year-suffix.csl"),
+    )
+    .unwrap();
+    assert_eq!(
+        rendered_text(&document.blocks),
+        include_str!("fixtures/citeproc-year-suffix.expected.txt").trim_end()
+    );
+}
+
+#[test]
 fn archived_custom_locale_is_loaded_offline_for_style_default_locale() {
     let (actual, warnings) = render(include_str!("fixtures/citeproc-locale-de.csl"));
     assert!(actual.contains("S. 7"), "{actual}");

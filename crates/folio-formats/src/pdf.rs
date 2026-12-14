@@ -411,7 +411,24 @@ fn run_engine_with_timeout(
     timeout: Duration,
 ) -> Result<(), FormatError> {
     let output = "document.pdf";
-    let mut command = Command::new(executable);
+    let path = Path::new(executable);
+    // A path containing a directory is relative to the caller, not the private
+    // engine directory. Bare engine names must remain subject to PATH lookup.
+    let command_path = if !path.is_absolute()
+        && path
+            .parent()
+            .is_some_and(|parent| !parent.as_os_str().is_empty())
+    {
+        std::path::absolute(path).map_err(|error| {
+            FormatError::new(
+                "pdf",
+                format!("cannot resolve PDF engine path {executable:?}: {error}"),
+            )
+        })?
+    } else {
+        path.to_path_buf()
+    };
+    let mut command = Command::new(command_path);
     command.current_dir(cwd).stdin(Stdio::null());
     match engine {
         "pdflatex" | "xelatex" | "lualatex" => {
@@ -587,12 +604,15 @@ impl TempDir {
         for _ in 0..100 {
             let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let path = root.join(format!("folioforge-pdf-{}-{sequence}", std::process::id()));
-            let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
-            {
+            let builder = {
                 use std::os::unix::fs::DirBuilderExt;
+                let mut builder = fs::DirBuilder::new();
                 builder.mode(0o700);
-            }
+                builder
+            };
+            #[cfg(not(unix))]
+            let builder = fs::DirBuilder::new();
             match builder.create(&path) {
                 Ok(()) => return Ok(Self { path }),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

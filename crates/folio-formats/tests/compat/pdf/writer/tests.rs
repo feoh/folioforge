@@ -7,7 +7,7 @@ use crate::registry::{BufferedOutput, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, MathType};
 use folio_core::resource::ResourceOptions;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -32,28 +32,19 @@ impl Drop for Scratch {
     }
 }
 
-fn shell_quote(path: &Path) -> String {
-    format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
-}
-
 fn fake_engine(scratch: &Scratch, engine: &str, mode: &str) -> PathBuf {
     let executable = scratch.0.join(engine);
-    let args_log = shell_quote(&scratch.0.join("args.log"));
-    let input_log = shell_quote(&scratch.0.join("input.log"));
-    let cwd_log = shell_quote(&scratch.0.join("cwd.log"));
-    let script = match mode {
-        "success" => format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > {args_log}\npwd > {cwd_log}\nfor arg in \"$@\"; do case \"$arg\" in *.tex|*.html|*.ms|*.typ) printf '%s\\n' \"$arg\" > {input_log}.name; cp \"$arg\" {input_log} ;; esac; done\nprintf '%%PDF-test\\n' > document.pdf\n"
-        ),
-        "timeout" => format!("#!/bin/sh\npwd > {cwd_log}\nwhile :; do :; done\n"),
-        "failure" => format!("#!/bin/sh\npwd > {cwd_log}\necho engine-failed >&2\nexit 3\n"),
-        "empty_pdf" => format!("#!/bin/sh\npwd > {cwd_log}\n: > document.pdf\n"),
-        _ => unreachable!(),
-    };
-    fs::write(&executable, script).unwrap();
-    let mut permissions = fs::metadata(&executable).unwrap().permissions();
-    permissions.set_mode(0o700);
-    fs::set_permissions(&executable, permissions).unwrap();
+    assert!(matches!(
+        mode,
+        "success" | "timeout" | "failure" | "empty_pdf"
+    ));
+    // Link to a checked-in executable rather than writing an executable while
+    // other tests spawn processes: an inherited write descriptor can make a
+    // concurrently executed temporary script fail with ETXTBSY.
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/compat/pdf/writer")
+        .join(format!("engine-{mode}.sh"));
+    symlink(fixture, &executable).unwrap();
     executable
 }
 
@@ -207,15 +198,43 @@ fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
             "intermediate extension for {engine}"
         );
         let cwd = fs::read_to_string(scratch.0.join("cwd.log")).unwrap();
-        assert!(
-            cwd.trim()
-                .starts_with(std::env::temp_dir().to_string_lossy().as_ref())
-        );
+        // The engine stub prints the physical working directory; on macOS the
+        // temporary directory is a symlink into /private/var, so compare
+        // against its canonical form.
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        assert!(cwd.trim().starts_with(temp.to_string_lossy().as_ref()));
         assert!(
             !Path::new(cwd.trim()).exists(),
             "successful cwd was not cleaned"
         );
     }
+}
+
+#[test]
+fn relative_engine_path_is_resolved_before_entering_the_engine_directory() {
+    // Construct a relative path to a system-temp executable without changing
+    // process cwd or requiring the source checkout to be writable.
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    let cwd = std::env::current_dir().unwrap();
+    let mut relative = PathBuf::from(".");
+    for component in cwd.components() {
+        if matches!(component, std::path::Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    relative.push(executable.strip_prefix("/").unwrap());
+    let engine_workdir = Scratch::new();
+    fs::write(engine_workdir.0.join("document.tex"), "test").unwrap();
+    run_engine_with_timeout(
+        relative.to_str().unwrap(),
+        "pdflatex",
+        "document.tex",
+        &engine_workdir.0,
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    assert!(engine_workdir.0.join("document.pdf").exists());
 }
 
 #[test]

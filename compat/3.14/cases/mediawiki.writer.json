@@ -12,6 +12,18 @@
     "expected_warnings": []
   },
   {
+    "id": "mediawiki-writer-uri-schemes",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/mediawiki/writer/uri-schemes.json",
+    "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/uri-schemes.json",
+    "compare_as": "text",
+    "feature_ids": ["mediawiki-writer", "external-uri-schemes", "internal-wiki-namespace"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "mediawiki-writer-empty-document",
     "reader": "json",
     "writer": "mediawiki",

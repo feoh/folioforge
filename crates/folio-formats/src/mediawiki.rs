@@ -294,7 +294,7 @@ fn write_table(table: &Table, out: &mut String) {
 fn write_inlines(inlines: &[Inline], out: &mut String) {
     for inline in inlines {
         match inline {
-            Inline::Str(s) => out.push_str(&escape_text(s)),
+            Inline::Str(s) => write_mediawiki_text(s, out),
             Inline::Space => out.push(' '),
             Inline::SoftBreak => out.push(' '),
             Inline::LineBreak => out.push_str("<br />\n"),
@@ -333,13 +333,30 @@ fn write_inlines(inlines: &[Inline], out: &mut String) {
             }
             Inline::RawInline(_, text) => out.push_str(text),
             Inline::Link(_, label, target) => {
-                out.push_str("[[");
-                out.push_str(&target.url);
-                if !label.is_empty() {
-                    out.push('|');
-                    write_inlines(label, out);
+                if is_external_url(&target.url) {
+                    let plain_label = simple_link_label(label);
+                    if label.is_empty() || plain_label.as_deref() == Some(target.url.as_str()) {
+                        out.push_str(&target.url);
+                    } else {
+                        out.push('[');
+                        out.push_str(&target.url);
+                        if !label.is_empty() {
+                            out.push(' ');
+                            write_inlines(label, out);
+                        }
+                        out.push(']');
+                    }
+                } else {
+                    out.push_str("[[");
+                    out.push_str(&target.url);
+                    if !label.is_empty()
+                        && simple_link_label(label).as_deref() != Some(target.url.as_str())
+                    {
+                        out.push('|');
+                        write_inlines(label, out);
+                    }
+                    out.push_str("]]");
                 }
-                out.push_str("]]");
             }
             Inline::Image(_, label, target) => {
                 out.push_str("[[File:");
@@ -359,6 +376,53 @@ fn wrap(xs: &[Inline], marker: &str, out: &mut String) {
     out.push_str(marker);
     write_inlines(xs, out);
     out.push_str(marker);
+}
+fn simple_link_label(inlines: &[Inline]) -> Option<String> {
+    let mut label = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => label.push_str(text),
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => label.push(' '),
+            _ => return None,
+        }
+    }
+    Some(label)
+}
+fn is_external_url(url: &str) -> bool {
+    let Some((scheme, remainder)) = url.split_once(':') else {
+        return false;
+    };
+    let mut characters = scheme.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic()
+        || !characters.all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')
+        })
+    {
+        return false;
+    }
+
+    remainder.starts_with("//")
+        || matches!(
+            scheme.to_ascii_lowercase().as_str(),
+            "mailto" | "news" | "nntp" | "tel"
+        )
+}
+fn write_mediawiki_text(text: &str, out: &mut String) {
+    for (open, _) in text.match_indices('[') {
+        let tail = &text[open + 1..];
+        if let Some(close) = tail.find(']') {
+            if is_external_url(&tail[..close]) {
+                out.push_str("<nowiki>");
+                out.push_str(text);
+                out.push_str("</nowiki>");
+                return;
+            }
+        }
+    }
+    out.push_str(text);
 }
 fn escape_text(text: &str) -> String {
     let mut escaped = String::new();
