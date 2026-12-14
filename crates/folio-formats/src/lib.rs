@@ -52,6 +52,7 @@ pub mod passes;
 pub mod pdf;
 pub mod plain;
 pub mod pod;
+pub mod pptx;
 pub mod registry;
 pub mod ris;
 pub mod roff;
