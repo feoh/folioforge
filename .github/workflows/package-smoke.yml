@@ -1,0 +1,68 @@
+name: Package smoke
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            runner: ubuntu-24.04
+            binary: folioforge
+            archive: tar.gz
+          - name: macos-arm64
+            runner: macos-14
+            binary: folioforge
+            archive: tar.gz
+          - name: windows-x64
+            runner: windows-latest
+            binary: folioforge.exe
+            archive: zip
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Build release binary
+        run: cargo build --release --locked --offline -p folio-cli
+      - name: Smoke-test CLI without external engines
+        shell: bash
+        run: |
+          ./target/release/${{ matrix.binary }} --version
+          ./target/release/${{ matrix.binary }} --help
+      - name: Assemble package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p package
+          cp "target/release/${{ matrix.binary }}" package/
+          cp README.md LICENSE-APACHE LICENSE-MIT LICENSES.md package/
+          tar --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
+            -czf "folioforge-${{ matrix.name }}.tar.gz" -C package .
+          shasum -a 256 "folioforge-${{ matrix.name }}.tar.gz" > "folioforge-${{ matrix.name }}.tar.gz.sha256"
+      - name: Assemble package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item "target/release/${{ matrix.binary }}", README.md, LICENSE-APACHE, LICENSE-MIT, LICENSES.md package/
+          Compress-Archive -Path package/* -DestinationPath "folioforge-${{ matrix.name }}.zip"
+          $hash = (Get-FileHash "folioforge-${{ matrix.name }}.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  folioforge-${{ matrix.name }}.zip" | Set-Content "folioforge-${{ matrix.name }}.zip.sha256"
+      - name: Upload staged package
+        uses: actions/upload-artifact@v4
+        with:
+          name: folioforge-${{ matrix.name }}
+          path: |
+            folioforge-${{ matrix.name }}.*
+          if-no-files-found: error
