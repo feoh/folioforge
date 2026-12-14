@@ -221,10 +221,10 @@ fn mime_blocks(
         "image/jpeg",
         "image/gif",
         "image/svg+xml",
+        "text/plain",
         "text/html",
         "text/markdown",
         "text/latex",
-        "text/plain",
     ] {
         let Some(value) = data.get(mime) else {
             continue;
