@@ -36,6 +36,7 @@ odt
 opml
 org
 pod
+pptx
 ris
 rst
 rtf

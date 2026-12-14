@@ -11,31 +11,38 @@ jobs:
   package:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
+    env:
+      RUSTUP_TOOLCHAIN: 1.92.0
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: linux-x86_64
             runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
             binary: folioforge
             archive: tar.gz
           - name: macos-arm64
-            runner: macos-14
+            runner: macos-15
+            target: aarch64-apple-darwin
             binary: folioforge
             archive: tar.gz
           - name: windows-x64
             runner: windows-latest
+            target: x86_64-pc-windows-msvc
             binary: folioforge.exe
             archive: zip
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.92.0
       - name: Fetch locked dependencies
         run: cargo fetch --locked
       - name: Install GNU tar (macOS)
         if: runner.os == 'macOS'
         run: brew install gnu-tar
+      - name: Build release SBOM
+        run: cargo run --locked --offline -p xtask -- sbom --output package/folioforge.cdx.json --target ${{ matrix.target }}
       - name: Build release binary
         run: cargo build --release --locked --offline -p folio-cli
       - name: Smoke-test CLI without external engines
@@ -50,9 +57,14 @@ jobs:
           mkdir -p package
           cp "target/release/${{ matrix.binary }}" package/
           cp README.md LICENSE-APACHE LICENSE-MIT LICENSES.md package/
+          cp -R docs benchmarks package/
+          mkdir -p package/compat/3.14
+          cp compat/3.14/CONFORMANCE.md package/compat/3.14/
           if command -v gtar >/dev/null 2>&1; then tar_cmd=gtar; else tar_cmd=tar; fi
           "$tar_cmd" --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
             -cf - -C package . | gzip -n > "folioforge-${{ matrix.name }}.tar.gz"
+          cp package/folioforge.cdx.json "folioforge-${{ matrix.name }}.cdx.json"
+          shasum -a 256 "folioforge-${{ matrix.name }}.cdx.json" > "folioforge-${{ matrix.name }}.cdx.json.sha256"
           shasum -a 256 "folioforge-${{ matrix.name }}.tar.gz" > "folioforge-${{ matrix.name }}.tar.gz.sha256"
       - name: Smoke-test assembled package (Unix)
         if: runner.os != 'Windows'
@@ -60,23 +72,40 @@ jobs:
         run: |
           set -euo pipefail
           archive="folioforge-${{ matrix.name }}.tar.gz"
+          sbom="folioforge-${{ matrix.name }}.cdx.json"
           shasum -a 256 -c "$archive.sha256"
+          shasum -a 256 -c "$sbom.sha256"
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.6" and (.components | length > 0)' "$sbom" >/dev/null
           smoke_dir="$(mktemp -d)"
           trap 'rm -rf "$smoke_dir"' EXIT
           tar -xzf "$archive" -C "$smoke_dir"
+          cmp "$sbom" "$smoke_dir/folioforge.cdx.json"
           binary="$smoke_dir/${{ matrix.binary }}"
           "$binary" --version
           "$binary" --help >/dev/null
           printf '# Package smoke\n\nHello from the extracted package.\n' > "$smoke_dir/input.md"
           "$binary" --from markdown --to html "$smoke_dir/input.md" > "$smoke_dir/output.html"
           grep -q 'Hello from the extracted package\.' "$smoke_dir/output.html"
+          "$binary" --from docx --to json tests/compat/docx/reader/ordinary-probe.docx > "$smoke_dir/docx.json"
+          grep -q '"First"' "$smoke_dir/docx.json"
+          if "$binary" --pdf-engine "$smoke_dir/no-tools/pdflatex" --from markdown --to pdf "$smoke_dir/input.md" > /dev/null 2> "$smoke_dir/pdf-error.txt"; then
+            echo 'PDF conversion unexpectedly succeeded without an engine' >&2
+            exit 1
+          fi
+          grep -q 'unavailable or could not start' "$smoke_dir/pdf-error.txt"
       - name: Assemble package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
           Copy-Item "target/release/${{ matrix.binary }}", README.md, LICENSE-APACHE, LICENSE-MIT, LICENSES.md package/
-          Compress-Archive -Path package/* -DestinationPath "folioforge-${{ matrix.name }}.zip"
+          Copy-Item docs, benchmarks package -Recurse
+          New-Item -ItemType Directory -Force package/compat/3.14 | Out-Null
+          Copy-Item compat/3.14/CONFORMANCE.md package/compat/3.14/
+          cargo run --locked --offline -p xtask -- package-zip --input-dir package --output "folioforge-${{ matrix.name }}.zip"
+          Copy-Item package/folioforge.cdx.json "folioforge-${{ matrix.name }}.cdx.json"
+          $sbomHash = (Get-FileHash "folioforge-${{ matrix.name }}.cdx.json" -Algorithm SHA256).Hash.ToLower()
+          "$sbomHash  folioforge-${{ matrix.name }}.cdx.json" | Set-Content "folioforge-${{ matrix.name }}.cdx.json.sha256"
           $hash = (Get-FileHash "folioforge-${{ matrix.name }}.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  folioforge-${{ matrix.name }}.zip" | Set-Content "folioforge-${{ matrix.name }}.zip.sha256"
       - name: Smoke-test assembled package (Windows)
@@ -84,12 +113,19 @@ jobs:
         shell: pwsh
         run: |
           $archive = "folioforge-${{ matrix.name }}.zip"
+          $sbom = "folioforge-${{ matrix.name }}.cdx.json"
+          $expectedSbomHash = (Get-Content "$sbom.sha256").Split(' ')[0]
+          $actualSbomHash = (Get-FileHash $sbom -Algorithm SHA256).Hash.ToLower()
+          if ($actualSbomHash -ne $expectedSbomHash) { throw "SHA-256 mismatch for $sbom" }
+          $sbomDocument = Get-Content $sbom -Raw | ConvertFrom-Json
+          if ($sbomDocument.bomFormat -ne 'CycloneDX' -or $sbomDocument.specVersion -ne '1.6' -or $sbomDocument.components.Count -eq 0) { throw "Invalid CycloneDX SBOM" }
           $expectedHash = (Get-Content "$archive.sha256").Split(' ')[0]
           $actualHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
           if ($actualHash -ne $expectedHash) { throw "SHA-256 mismatch for $archive" }
           $smokeDir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           try {
             Expand-Archive -Path $archive -DestinationPath $smokeDir
+            if ((Get-FileHash $sbom -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $smokeDir 'folioforge.cdx.json') -Algorithm SHA256).Hash) { throw "Packaged SBOM does not match the published SBOM" }
             $binary = Join-Path $smokeDir "${{ matrix.binary }}"
             & $binary --version
             if ($LASTEXITCODE -ne 0) { throw "Packaged --version failed" }
@@ -99,6 +135,15 @@ jobs:
             & $binary --from markdown --to html (Join-Path $smokeDir 'input.md') | Set-Content (Join-Path $smokeDir 'output.html')
             if ($LASTEXITCODE -ne 0) { throw "Packaged conversion failed" }
             if (-not (Select-String -Path (Join-Path $smokeDir 'output.html') -SimpleMatch 'Hello from the extracted package.')) { throw "Packaged conversion output was unexpected" }
+            & $binary --from docx --to json tests/compat/docx/reader/ordinary-probe.docx | Set-Content (Join-Path $smokeDir 'docx.json')
+            if ($LASTEXITCODE -ne 0) { throw "Packaged DOCX-to-JSON conversion failed" }
+            if (-not (Select-String -Path (Join-Path $smokeDir 'docx.json') -SimpleMatch '"First"')) { throw "Packaged DOCX conversion output was unexpected" }
+            $missingEngine = Join-Path $smokeDir 'no-tools/pdflatex.exe'
+            $pdfErrorPath = Join-Path $smokeDir 'pdf-error.txt'
+            & $binary --pdf-engine $missingEngine --from markdown --to pdf (Join-Path $smokeDir 'input.md') 2> $pdfErrorPath | Out-Null
+            if ($LASTEXITCODE -eq 0) { throw "PDF conversion unexpectedly succeeded without an engine" }
+            $pdfError = Get-Content -LiteralPath $pdfErrorPath -Raw
+            if ($pdfError -notmatch 'unavailable or could not start') { throw "Missing-engine diagnostic was not helpful. Captured stderr: $pdfError" }
           }
           finally {
             if (Test-Path -LiteralPath $smokeDir) {
