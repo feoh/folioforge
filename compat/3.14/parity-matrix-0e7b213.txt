@@ -1,0 +1,9 @@
+Source commit: 0e7b21321d0419ede9717f216ed3a21be57c63fb (verified origin/task/bootstrap-rust-workspace HEAD after fetch)
+Candidate worktree: clean detached worktree at that commit (/tmp/folioforge-candidate-0e7b213)
+Candidate executable: /tmp/folioforge-candidate-0e7b213/target/debug/folioforge
+Candidate executable SHA-256: 6fa4effec3414738c99697442071676cff5c0e9e0c34d94ce40753d46403bb02
+Pandoc reference: 3.14; archive SHA-256 c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8
+Result: INCOMPLETE (matrix command exited 2 on first failing case)
+Matrix cases completed: 28 passed; next (29th) case failed: markdown-reader-release-checklist (expected exit 0, candidate exit 2: folioforge: markdown: media bundles are not implemented). Remaining matrix cases were not run.
+Route-count scope: the matrix log records 31 passing conformance cases across the observed json→markdown/profile routes, ipynb, djot, and json→json. This is a case count, not a count of all format-pair routes. Full live route inventory is in parity-report-0e7b213.json: 52 readers × 77 writers = 4,004 directed pairs; candidate_gap 2,454, conditional_unmeasured 31, untested 1,519. Ledger complete=false; no claim of full matrix parity.
+Raw matrix runner output preserved temporarily at /tmp/parity-matrix-0e7b213.raw.
