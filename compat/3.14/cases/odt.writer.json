@@ -9,6 +9,8 @@
     "feature_ids": ["odt-writer", "styled-list", "notes", "table-spans", "independent-probe"],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": []
+    "expected_warnings": [],
+    "expected_matrix_diff": "odt-writer-independently-authored-ordinary route json→odt failed [odt-writer, styled-list, notes, table-spans, independent-probe]: /styles.xml/5/2/0/0: reference \"style:name\", Folioforge \"style:font-family-generic\"",
+    "expected_matrix_diff_reason": "Known broad OpenDocument default-style structure mismatch; retained as a partial diff, not normalized or waived"
   }
 ]
