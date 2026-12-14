@@ -48,6 +48,30 @@
     "expected_warnings": []
   },
   {
+    "id": "tikiwiki-to-mediawiki-labeled-link",
+    "reader": "tikiwiki",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/mediawiki-pair.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/mediawiki-pair.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["tikiwiki-reader", "mediawiki-writer", "internal-link", "explicit-label"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tikiwiki-to-mediawiki-wiki-links",
+    "reader": "tikiwiki",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/wiki-links.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/wiki-links.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["tikiwiki-reader", "mediawiki-writer", "internal-links", "external-links", "formatted-labels", "literal-link-markup"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "tikiwiki-reader-numbered-lists",
     "reader": "tikiwiki",
     "writer": "json",

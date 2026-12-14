@@ -62,6 +62,7 @@ fn tikiwiki_fixtures_match_pandoc_314_snapshots() {
         fixture!("minimal"),
         fixture!("headings"),
         fixture!("wiki-links"),
+        fixture!("mediawiki-pair"),
         fixture!("numbered-lists"),
         fixture!("table-delimiters"),
         fixture!("nested-document"),
