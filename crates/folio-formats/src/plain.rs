@@ -1,5 +1,6 @@
 //! Plain-text and ANSI terminal writers.
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::highlight::{self, TokenKind};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
 use crate::writer::{self, InlineEnd, InlineEvent, InlineStart, OrderedListCounter, WrapWriter};
 use folio_core::model::{Block, Document, Inline, QuoteType};
 use folio_core::resource::ConversionContext;
@@ -11,6 +12,15 @@ const UNDERLINE: &str = "\x1b[22m\x1b[23m\x1b[39m\x1b[49m\x1b[4m\x1b[29m";
 const STRIKE: &str = "\x1b[22m\x1b[23m\x1b[39m\x1b[49m\x1b[24m\x1b[9m";
 const CODE: &str = "\x1b[22m\x1b[23m\x1b[31m\x1b[49m\x1b[24m\x1b[29m";
 const RESET: &str = "\x1b[0m";
+
+fn ansi_token_style(kind: TokenKind) -> &'static str {
+    match kind {
+        TokenKind::Keyword | TokenKind::ControlFlow => "\x1b[32;1;23;24m",
+        TokenKind::Number => "\x1b[36;22;23;24m",
+        TokenKind::Operator => "\x1b[90;22;23;24m",
+        _ => "\x1b[0m\x1b[22;23;24m",
+    }
+}
 
 fn inline_text(inlines: &[Inline]) -> String {
     let mut text = String::new();
@@ -56,7 +66,12 @@ impl Writer for PlainWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut renderer = Renderer::new(options.columns, options.wrap, self.ansi);
+        let mut renderer = Renderer::new(
+            options.columns,
+            options.wrap,
+            self.ansi,
+            self.ansi && matches!(options.syntax_highlighting, SyntaxHighlighting::Default),
+        );
         renderer.notes = writer::collect_notes(document)
             .iter()
             .map(|blocks| blocks.to_vec())
@@ -80,6 +95,7 @@ impl Writer for PlainWriter {
 struct Renderer {
     output: WrapWriter,
     ansi: bool,
+    highlight_code: bool,
     styles: Vec<&'static str>,
     notes: Vec<Vec<Block>>,
     note_cursor: usize,
@@ -87,10 +103,16 @@ struct Renderer {
     quote_types: Vec<QuoteType>,
 }
 impl Renderer {
-    fn new(columns: usize, wrap: crate::writer::WrapMode, ansi: bool) -> Self {
+    fn new(
+        columns: usize,
+        wrap: crate::writer::WrapMode,
+        ansi: bool,
+        highlight_code: bool,
+    ) -> Self {
         Self {
             output: WrapWriter::new(columns, wrap),
             ansi,
+            highlight_code,
             styles: Vec::new(),
             notes: Vec::new(),
             note_cursor: 0,
@@ -130,15 +152,29 @@ impl Renderer {
                         self.inlines(line)?;
                     }
                 }
-                Block::CodeBlock(_, code) => {
-                    for (line_index, line) in code.lines().enumerate() {
-                        if line_index > 0 {
-                            self.output.hard_break();
+                Block::CodeBlock(attr, code) => {
+                    let tokens = if self.highlight_code {
+                        attr.classes
+                            .first()
+                            .map(|language| highlight::tokenize(language, code))
+                            .transpose()
+                            .map_err(|error| FormatError::new(target_format, error))?
+                            .flatten()
+                    } else {
+                        None
+                    };
+                    if let Some(tokens) = tokens {
+                        self.highlighted_code(&tokens);
+                    } else {
+                        for (line_index, line) in code.lines().enumerate() {
+                            if line_index > 0 {
+                                self.output.hard_break();
+                            }
+                            self.output.raw("    ");
+                            self.style_start(CODE);
+                            self.output.raw_text(line);
+                            self.style_end(CODE);
                         }
-                        self.output.raw("    ");
-                        self.style_start(CODE);
-                        self.output.raw_text(line);
-                        self.style_end(CODE);
                     }
                 }
                 Block::RawBlock(format, text)
@@ -315,6 +351,43 @@ impl Renderer {
         }
         let _ = style;
     }
+    fn highlighted_code(&mut self, tokens: &[crate::highlight::Token]) {
+        self.output.raw("    ");
+        self.output.control("\x1b[0m\x1b[0m\x1b[22;23;24m");
+        let mut at_line_start = false;
+        let trailing_newline = tokens
+            .last()
+            .is_some_and(|token| token.text.ends_with('\n'));
+        for (token_index, token) in tokens.iter().enumerate() {
+            let mut parts = token.text.split_inclusive('\n').peekable();
+            while let Some(part) = parts.next() {
+                let (text, newline) = part
+                    .strip_suffix('\n')
+                    .map_or((part, false), |text| (text, true));
+                if !text.is_empty() {
+                    if at_line_start {
+                        self.output.raw("    ");
+                        at_line_start = false;
+                    }
+                    self.output.control(ansi_token_style(token.kind));
+                    self.output.raw_text(text);
+                    self.output.control("\x1b[0m\x1b[22;23;24m");
+                }
+                if newline {
+                    let final_source_newline = trailing_newline
+                        && token_index + 1 == tokens.len()
+                        && parts.peek().is_none();
+                    if !final_source_newline {
+                        self.output.hard_break();
+                        at_line_start = true;
+                    }
+                }
+            }
+        }
+        self.output.control(RESET);
+        self.output.control(RESET);
+    }
+
     fn paragraph_break(&mut self) {
         self.output.hard_break();
         self.output.hard_break();
@@ -323,7 +396,12 @@ impl Renderer {
         for (index, blocks) in self.notes.clone().into_iter().enumerate() {
             self.paragraph_break();
             self.output.text(&format!("[{}] ", index + 1));
-            let mut nested = Renderer::new(usize::MAX, crate::writer::WrapMode::None, self.ansi);
+            let mut nested = Renderer::new(
+                usize::MAX,
+                crate::writer::WrapMode::None,
+                self.ansi,
+                self.highlight_code,
+            );
             let _ = nested.blocks(&blocks, 0);
             self.output.text(&nested.output.finish());
         }
@@ -359,7 +437,8 @@ impl Renderer {
         {
             let mut cells = Vec::new();
             for cell in &row.cells {
-                let mut nested = Renderer::new(usize::MAX, crate::writer::WrapMode::None, false);
+                let mut nested =
+                    Renderer::new(usize::MAX, crate::writer::WrapMode::None, false, false);
                 nested.blocks(&cell.blocks, 0)?;
                 cells.push(nested.output.finish().replace('\n', " "));
             }
@@ -537,6 +616,38 @@ mod tests {
             assert!(output.contains("東京"));
             assert!(output.contains("京都"));
         }
+    }
+
+    #[test]
+    fn ansi_highlights_supported_code_blocks_and_respects_disabled_mode() {
+        let mut document = Document::empty();
+        document.blocks.push(Block::CodeBlock(
+            Attr {
+                classes: vec!["rust".into()],
+                ..Attr::empty()
+            },
+            "fn answer() { 42 }".into(),
+        ));
+
+        let default_output = convert("ansi", &document, FormatOptions::default());
+        assert!(default_output.contains("\x1b[32;1;23;24mfn"));
+        assert!(default_output.contains("\x1b[36;22;23;24m42"));
+
+        let disabled_output = convert(
+            "ansi",
+            &document,
+            FormatOptions {
+                syntax_highlighting: SyntaxHighlighting::None,
+                ..Default::default()
+            },
+        );
+        assert!(disabled_output.contains(&format!("{CODE}fn answer() {{ 42 }}")));
+        assert!(!disabled_output.contains("\x1b[32;1;23;24m"));
+        assert!(!disabled_output.contains("\x1b[36;22;23;24m"));
+
+        let plain_output = convert("plain", &document, FormatOptions::default());
+        assert!(!plain_output.contains('\u{001b}'));
+        assert!(plain_output.contains("fn answer() { 42 }"));
     }
 
     #[test]
