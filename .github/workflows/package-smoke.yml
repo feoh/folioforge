@@ -33,6 +33,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Fetch locked dependencies
         run: cargo fetch --locked
+      - name: Install GNU tar (macOS)
+        if: runner.os == 'macOS'
+        run: brew install gnu-tar
       - name: Build release binary
         run: cargo build --release --locked --offline -p folio-cli
       - name: Smoke-test CLI without external engines
@@ -47,8 +50,9 @@ jobs:
           mkdir -p package
           cp "target/release/${{ matrix.binary }}" package/
           cp README.md LICENSE-APACHE LICENSE-MIT LICENSES.md package/
-          tar --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
-            -czf "folioforge-${{ matrix.name }}.tar.gz" -C package .
+          if command -v gtar >/dev/null 2>&1; then tar_cmd=gtar; else tar_cmd=tar; fi
+          "$tar_cmd" --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
+            -cf - -C package . | gzip -n > "folioforge-${{ matrix.name }}.tar.gz"
           shasum -a 256 "folioforge-${{ matrix.name }}.tar.gz" > "folioforge-${{ matrix.name }}.tar.gz.sha256"
       - name: Assemble package (Windows)
         if: runner.os == 'Windows'
