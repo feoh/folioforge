@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod archive;
 mod parity;
+mod sbom;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// Reference digests and normalization notes; the cases themselves live in `CASES_DIR`.
@@ -1840,6 +1842,62 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
     ensure_matrix_gate(failed)
 }
 
+fn run_sbom(args: &[OsString]) -> Result<(), String> {
+    let mut output = None;
+    let mut target = None;
+    let mut args = args.iter();
+    while let Some(argument) = args.next() {
+        if argument == "--output" {
+            let path = args
+                .next()
+                .ok_or_else(|| "--output requires a path".to_owned())?;
+            output = Some(PathBuf::from(path));
+        } else if argument == "--target" {
+            target = Some(
+                args.next()
+                    .ok_or_else(|| "--target requires a Rust target triple".to_owned())?
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        } else {
+            return Err(format!("unknown sbom argument {argument:?}"));
+        }
+    }
+    let output =
+        output.ok_or_else(|| "usage: xtask sbom --output PATH [--target TRIPLE]".to_owned())?;
+    sbom::write(&output, target.as_deref())?;
+    println!("Wrote CycloneDX SBOM to {}", output.display());
+    Ok(())
+}
+
+fn run_package_zip(args: &[OsString]) -> Result<(), String> {
+    let mut input_dir = None;
+    let mut output = None;
+    let mut args = args.iter();
+    while let Some(argument) = args.next() {
+        if argument == "--input-dir" {
+            input_dir =
+                Some(PathBuf::from(args.next().ok_or_else(|| {
+                    "--input-dir requires a directory".to_owned()
+                })?));
+        } else if argument == "--output" {
+            output = Some(PathBuf::from(
+                args.next()
+                    .ok_or_else(|| "--output requires a path".to_owned())?,
+            ));
+        } else {
+            return Err(format!("unknown package-zip argument {argument:?}"));
+        }
+    }
+    let input_dir = input_dir
+        .ok_or_else(|| "usage: xtask package-zip --input-dir DIR --output PATH".to_owned())?;
+    let output = output
+        .ok_or_else(|| "usage: xtask package-zip --input-dir DIR --output PATH".to_owned())?;
+    archive::write_zip(&input_dir, &output)?;
+    println!("Wrote deterministic ZIP package to {}", output.display());
+    Ok(())
+}
+
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut args = args.into_iter();
     match args
@@ -1848,9 +1906,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .as_deref()
     {
         Some("compat") => run_compat(&args.collect::<Vec<_>>()),
+        Some("sbom") => run_sbom(&args.collect::<Vec<_>>()),
+        Some("package-zip") => run_package_zip(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH]\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH]\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
             );
             Ok(())
         }
