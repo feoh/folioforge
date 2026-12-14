@@ -215,7 +215,8 @@ fn mime_blocks(
     markdown_options: &MarkdownOptions,
 ) -> Result<Vec<Block>, FormatError> {
     let data = as_object(value, "MIME bundle")?;
-    // Match Pandoc's preferred rich representations before falling back to text/plain.
+    // Match Pandoc's MIME preference order: images first, then text/plain, HTML,
+    // Markdown, and LaTeX.
     for mime in [
         "image/png",
         "image/jpeg",
