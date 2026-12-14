@@ -24,6 +24,155 @@ pub struct SectionEntry {
     pub number: Option<Vec<u64>>,
 }
 
+/// Why a writer-facing slide exists in the source outline.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SlideKind {
+    /// The first heading above the effective slide level starts the title slide.
+    Title,
+    /// Later headings above the effective slide level start section slides.
+    Section,
+    /// A heading at the effective slide level starts a titled content slide.
+    Content,
+    /// Content or a horizontal rule starts a slide without its own heading.
+    Untitled,
+}
+
+/// Writer-facing view of one slide; source blocks and the document stay intact.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slide {
+    pub kind: SlideKind,
+    /// Header blocks above the slide level that contain this slide.
+    pub section_path: Vec<Block>,
+    /// Original header block for a section or content slide.
+    pub title: Option<Block>,
+    /// Body blocks, excluding speaker-note Divs.
+    pub blocks: Vec<Block>,
+    /// Contents of top-level Divs with the `notes` class, in source order.
+    pub notes: Vec<Block>,
+}
+
+/// Determine Pandoc's implicit slide level: the shallowest header level that
+/// is followed by a non-header content block. Defaults to level 1 if no such
+/// header exists. An explicit level, including zero, takes precedence.
+pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
+    explicit.unwrap_or_else(|| {
+        let mut level = None;
+        for (index, block) in document.blocks.iter().enumerate() {
+            let Block::Header(candidate, _, _) = block else {
+                continue;
+            };
+            if !(1..=6).contains(candidate) {
+                continue;
+            }
+            let followed_by_content = document.blocks.get(index + 1).is_some_and(|next| {
+                !matches!(next, Block::Header(_, _, _) | Block::HorizontalRule)
+            });
+            if followed_by_content {
+                level = Some(level.map_or(*candidate, |current: i64| current.min(*candidate)));
+            }
+        }
+        level.unwrap_or(1) as u8
+    })
+}
+
+/// Split top-level AST blocks into writer-facing slides without mutating the
+/// document. Horizontal rules and headers at the effective level start slides;
+/// shallower headers start section/title slides and deeper headers remain body
+/// content. A `Div` carrying the `notes` class contributes its children to the
+/// current slide's notes instead of its body.
+pub fn split_into_slides(document: &Document, slide_level: u8) -> Vec<Slide> {
+    let mut slides = Vec::new();
+    let mut sections: Vec<(i64, Block)> = Vec::new();
+    let mut has_title_slide = false;
+    let mut current: Option<Slide> = None;
+
+    for block in &document.blocks {
+        match block {
+            Block::Header(level, attr, title)
+                if slide_level > 0 && *level < i64::from(slide_level) =>
+            {
+                flush_slide(&mut current, &mut slides);
+                sections.retain(|(section_level, _)| *section_level < *level);
+                let header = Block::Header(*level, attr.clone(), title.clone());
+                let section_path = sections
+                    .iter()
+                    .map(|(_, heading)| heading.clone())
+                    .collect();
+                sections.push((*level, header.clone()));
+                let kind = if has_title_slide {
+                    SlideKind::Section
+                } else {
+                    has_title_slide = true;
+                    SlideKind::Title
+                };
+                current = Some(Slide {
+                    kind,
+                    section_path,
+                    title: Some(header),
+                    blocks: Vec::new(),
+                    notes: Vec::new(),
+                });
+            }
+            Block::Header(level, attr, title)
+                if slide_level > 0 && *level == i64::from(slide_level) =>
+            {
+                flush_slide(&mut current, &mut slides);
+                current = Some(Slide {
+                    kind: SlideKind::Content,
+                    section_path: sections
+                        .iter()
+                        .map(|(_, heading)| heading.clone())
+                        .collect(),
+                    title: Some(Block::Header(*level, attr.clone(), title.clone())),
+                    blocks: Vec::new(),
+                    notes: Vec::new(),
+                });
+            }
+            Block::HorizontalRule => flush_slide(&mut current, &mut slides),
+            Block::Div(attr, notes) if attr.classes.iter().any(|class| class == "notes") => {
+                current
+                    .get_or_insert_with(|| Slide {
+                        kind: SlideKind::Untitled,
+                        section_path: sections
+                            .iter()
+                            .map(|(_, heading)| heading.clone())
+                            .collect(),
+                        title: None,
+                        blocks: Vec::new(),
+                        notes: Vec::new(),
+                    })
+                    .notes
+                    .extend(notes.iter().cloned());
+            }
+            other => {
+                current
+                    .get_or_insert_with(|| Slide {
+                        kind: SlideKind::Untitled,
+                        section_path: sections
+                            .iter()
+                            .map(|(_, heading)| heading.clone())
+                            .collect(),
+                        title: None,
+                        blocks: Vec::new(),
+                        notes: Vec::new(),
+                    })
+                    .blocks
+                    .push(other.clone());
+            }
+        }
+    }
+    flush_slide(&mut current, &mut slides);
+    slides
+}
+
+fn flush_slide(current: &mut Option<Slide>, slides: &mut Vec<Slide>) {
+    if let Some(slide) = current.take()
+        && (slide.title.is_some() || !slide.blocks.is_empty() || !slide.notes.is_empty())
+    {
+        slides.push(slide);
+    }
+}
+
 /// Build an ordered section outline without changing the document.
 ///
 /// Numbering follows encountered header levels: skipped levels contribute zero
@@ -676,10 +825,127 @@ fn slug(label: &str, ascii_only: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        IdentifierOptions, assign_header_ids, build_section_outline, outline_to_toc,
-        resolve_internal_links, shift_header_levels,
+        IdentifierOptions, SlideKind, assign_header_ids, build_section_outline,
+        effective_slide_level, outline_to_toc, resolve_internal_links, shift_header_levels,
+        split_into_slides,
     };
     use folio_core::model::{Attr, Block, Document, Inline};
+
+    #[test]
+    fn implicit_slide_level_uses_the_shallowest_heading_followed_by_content() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Section".into())]),
+                Block::Header(2, Attr::empty(), vec![Inline::Str("Slide".into())]),
+                Block::Para(vec![Inline::Str("Content".into())]),
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Next section".into())]),
+                Block::Header(2, Attr::empty(), vec![Inline::Str("Next slide".into())]),
+                Block::Para(vec![Inline::Str("Section body".into())]),
+            ],
+            ..Document::empty()
+        };
+        assert_eq!(effective_slide_level(&document, None), 2);
+        assert_eq!(effective_slide_level(&document, Some(0)), 0);
+        assert_eq!(effective_slide_level(&Document::empty(), None), 1);
+    }
+
+    #[test]
+    fn slide_split_keeps_sections_notes_nested_headings_and_cross_slide_links() {
+        let notes = Block::Div(
+            Attr {
+                classes: vec!["notes".into()],
+                ..Attr::empty()
+            },
+            vec![Block::Para(vec![Inline::Str("Presenter note".into())])],
+        );
+        let link = Inline::Link(
+            Attr::empty(),
+            vec![Inline::Str("next".into())],
+            folio_core::model::Target {
+                url: "#second".into(),
+                title: String::new(),
+            },
+        );
+        let document = Document {
+            blocks: vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Course".into())]),
+                Block::Para(vec![Inline::Str("Introduction".into())]),
+                Block::Header(
+                    2,
+                    Attr {
+                        identifier: "first".into(),
+                        ..Attr::empty()
+                    },
+                    vec![Inline::Str("First".into())],
+                ),
+                Block::Para(vec![Inline::Str("See".into()), Inline::Space, link]),
+                notes.clone(),
+                Block::Header(3, Attr::empty(), vec![Inline::Str("Nested".into())]),
+                Block::HorizontalRule,
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Next section".into())]),
+                Block::Header(
+                    2,
+                    Attr {
+                        identifier: "second".into(),
+                        ..Attr::empty()
+                    },
+                    vec![Inline::Str("Second".into())],
+                ),
+                Block::Para(vec![Inline::Str("Last slide".into())]),
+            ],
+            ..Document::empty()
+        };
+        let original = document.clone();
+        let slides = split_into_slides(&document, 2);
+        assert_eq!(document, original);
+        assert_eq!(slides.len(), 4);
+        assert_eq!(slides[0].kind, SlideKind::Title);
+        assert!(matches!(&slides[0].title, Some(Block::Header(1, _, _))));
+        assert_eq!(slides[0].blocks.len(), 1);
+        assert_eq!(slides[1].kind, SlideKind::Content);
+        assert!(matches!(
+            &slides[1].title,
+            Some(Block::Header(2, attr, _)) if attr.identifier == "first"
+        ));
+        assert_eq!(slides[1].section_path.len(), 1);
+        assert_eq!(
+            slides[1].notes,
+            match notes {
+                Block::Div(_, children) => children,
+                _ => unreachable!(),
+            }
+        );
+        assert_eq!(slides[1].blocks.len(), 2);
+        assert!(matches!(&slides[1].blocks[0], Block::Para(inlines)
+            if matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#second")));
+        assert!(matches!(&slides[1].blocks[1], Block::Header(3, _, _)));
+        assert_eq!(slides[2].kind, SlideKind::Section);
+        assert!(matches!(&slides[2].title, Some(Block::Header(1, _, _))));
+        assert_eq!(slides[3].kind, SlideKind::Content);
+        assert!(matches!(
+            &slides[3].title,
+            Some(Block::Header(2, attr, _)) if attr.identifier == "second"
+        ));
+        assert_eq!(slides[3].notes, Vec::<Block>::new());
+    }
+
+    #[test]
+    fn level_zero_disables_header_splits_but_horizontal_rules_still_split() {
+        let document = Document {
+            blocks: vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("One".into())]),
+                Block::Para(vec![Inline::Str("Body".into())]),
+                Block::HorizontalRule,
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Two".into())]),
+            ],
+            ..Document::empty()
+        };
+        let slides = split_into_slides(&document, 0);
+        assert_eq!(slides.len(), 2);
+        assert_eq!(slides[0].kind, SlideKind::Untitled);
+        assert_eq!(slides[0].blocks.len(), 2);
+        assert_eq!(slides[1].blocks.len(), 1);
+    }
 
     #[test]
     fn generated_header_ids_are_ordered_nested_unicode_and_non_mutating() {
