@@ -394,6 +394,15 @@ impl FormatRegistry {
             .expect("built-in DOCX reader name is unique");
         registry
             .register(
+                "pptx",
+                &[],
+                &["pptx"],
+                Some(Box::new(crate::pptx::PptxReader)),
+                None,
+            )
+            .expect("built-in PPTX reader name is unique");
+        registry
+            .register(
                 "docbook",
                 &[],
                 &[],
