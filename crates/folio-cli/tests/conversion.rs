@@ -604,7 +604,7 @@ fn tab_defaults_and_cli_overrides_match_pandoc_314() {
     }
     for (content, accepted) in [
         ("tab-stop: 8\n", true),
-        ("preserve-tabs: true\n", false),
+        ("preserve-tabs: true\n", true),
         ("preserve-tabs: false\n", true),
     ] {
         fs::write(&second, content).unwrap();
@@ -1528,15 +1528,28 @@ fn rst_tab_width_matches_pandoc_314() {
     assert!(output.status.success());
     let document: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(document["blocks"][0]["c"][1], "a       b");
+    fs::write(&defaults, "from: rst\nto: json\npreserve-tabs: true\n").unwrap();
+    let preserve_from_defaults =
+        run_with_stdin(&["--defaults", defaults.to_str().unwrap()], input, &home);
+    assert!(
+        preserve_from_defaults.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preserve_from_defaults.stderr)
+    );
+    let document: Value = serde_json::from_slice(&preserve_from_defaults.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a\tb");
     let preserve = run_with_stdin(
         &["-f", "rst", "-t", "json", "--preserve-tabs"],
         input,
         &home,
     );
-    assert!(!preserve.status.success());
     assert!(
-        String::from_utf8_lossy(&preserve.stderr).contains("not yet supported for the RST reader")
+        preserve.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preserve.stderr)
     );
+    let document: Value = serde_json::from_slice(&preserve.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a\tb");
     let oversized = run_with_stdin(
         &["-f", "rst", "-t", "json", "--tab-stop=67108865"],
         b"\t",
@@ -1563,7 +1576,7 @@ fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let mut child = isolated_command(&home)
-        .args(["-f", "rst", "--preserve-tabs"])
+        .args(["-f", "html", "--preserve-tabs"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

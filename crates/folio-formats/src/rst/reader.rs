@@ -85,7 +85,7 @@ impl Reader for RstReader {
         let text = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("rst", format!("input is not valid UTF-8: {error}"))
         })?;
-        let text = normalize(text);
+        let text = normalize(text, options.preserve_tabs);
         let text = expand::expand(&text, context)?;
         let mut state = State::new(identifiers);
         let mut blocks = {
@@ -407,13 +407,18 @@ fn stringify_into(inlines: &[Inline], out: &mut String) {
 }
 
 /// The reference CLI's text preparation plus `readRST`'s trailing newlines.
-fn normalize(text: &str) -> String {
+fn normalize(text: &str, preserve_tabs: bool) -> String {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out = String::with_capacity(text.len() + 2);
     let mut column = 0;
+    let mut line_has_content = false;
     for ch in text.chars() {
         match ch {
             '\r' => {}
+            '\t' if preserve_tabs && line_has_content => {
+                out.push('\t');
+                column += 1;
+            }
             '\t' => {
                 let width = 4 - column % 4;
                 out.extend(std::iter::repeat_n(' ', width));
@@ -422,10 +427,12 @@ fn normalize(text: &str) -> String {
             '\n' => {
                 out.push('\n');
                 column = 0;
+                line_has_content = false;
             }
             _ => {
                 out.push(ch);
                 column += 1;
+                line_has_content |= ch != ' ';
             }
         }
     }
@@ -543,8 +550,9 @@ mod tests {
 
     #[test]
     fn normalization_matches_reference_cli() {
-        assert_eq!(normalize("\u{feff}a\tb\r\n"), "a   b\n\n\n");
-        assert_eq!(normalize(""), "\n\n");
+        assert_eq!(normalize("\u{feff}a\tb\r\n", false), "a   b\n\n\n");
+        assert_eq!(normalize("a\tb", true), "a\tb\n\n");
+        assert_eq!(normalize("", false), "\n\n");
     }
 
     #[test]
