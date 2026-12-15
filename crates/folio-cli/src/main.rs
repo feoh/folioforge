@@ -78,7 +78,7 @@ const OPTION_HELP: &[&str] = &[
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
     "      --tab-stop N        Expand Markdown, CommonMark, AsciiDoc or RST tabs to N-column stops",
-    "      --preserve-tabs     Preserve Markdown, CommonMark, AsciiDoc or RST input tabs",
+    "      --preserve-tabs     Preserve Markdown, CommonMark, AsciiDoc, HTML or RST input tabs",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
@@ -1340,14 +1340,16 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
     let asciidoc_reader = from.0 == "asciidoc";
     let rst_reader = from.0 == "rst";
+    let html_reader = from.0 == "html";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
         && !asciidoc_reader
         && !rst_reader
+        && !html_reader
     {
         return Err(format!(
-            "--tab-stop and --preserve-tabs are supported for Markdown, CommonMark and AsciiDoc readers; --tab-stop also supports RST, not {}",
+            "--tab-stop and --preserve-tabs are not supported for input format {}",
             from.0
         ));
     }
