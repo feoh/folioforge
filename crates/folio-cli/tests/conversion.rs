@@ -1641,7 +1641,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--citation-abbreviations=abbrev.yaml",
         "--natbib",
         "--biblatex",
-        "--pdf-engine-opt=-shell-escape",
     ] {
         let output = run_with_stdin(&["-f", "markdown", "-t", "html", option], b"text\n", &home);
         assert!(!output.status.success(), "{option} unexpectedly succeeded");
@@ -1669,6 +1668,60 @@ fn unsupported_conversion_options_fail_explicitly() {
         );
         assert!(other_target.stdout.is_empty());
     }
+    let unsafe_engine_option = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "pdf",
+            "--pdf-engine-opt=-shell-escape",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsafe_engine_option.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsafe_engine_option.stderr)
+            .contains("unsupported --pdf-engine-opt")
+    );
+    assert!(unsafe_engine_option.stdout.is_empty());
+
+    let wrong_engine_option_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "--pdf-engine-opt=-file-line-error",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!wrong_engine_option_target.status.success());
+    assert!(
+        String::from_utf8_lossy(&wrong_engine_option_target.stderr).contains("only for PDF output")
+    );
+    assert!(wrong_engine_option_target.stdout.is_empty());
+
+    let unsupported_engine_option = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "pdf",
+            "--pdf-engine=weasyprint",
+            "--pdf-engine-opt=-file-line-error",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_engine_option.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_engine_option.stderr)
+            .contains("supported only for pdflatex, xelatex, and lualatex")
+    );
+    assert!(unsupported_engine_option.stdout.is_empty());
+
     let network_math = run_with_stdin(
         &["-f", "markdown", "-t", "html", "--math-method=webtex"],
         b"text\n",

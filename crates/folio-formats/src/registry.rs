@@ -82,7 +82,13 @@ pub struct PassOptions {
     pub shift_heading_level_by: i64,
 }
 
-/// Shared syntax-highlighting mode requested for code blocks.
+/// Explicit PDF-engine options supported by a typed, non-shell allowlist.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PdfEngineOption {
+    FileLineError,
+    Synctex(bool),
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TopLevelDivision {
     Default,
@@ -91,6 +97,7 @@ pub enum TopLevelDivision {
     Section,
 }
 
+/// Shared syntax-highlighting mode requested for code blocks.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum SyntaxHighlighting {
     /// Use the native token highlighter and the target's native code renderer.
@@ -142,6 +149,8 @@ pub struct FormatOptions {
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Explicit safe options for supported PDF engine routes.
+    pub pdf_engine_options: Vec<PdfEngineOption>,
     /// Syntax-highlighting policy shared by code-rendering writers.
     pub syntax_highlighting: SyntaxHighlighting,
     /// Include a table of contents where supported by the writer.
@@ -230,6 +239,7 @@ impl Default for FormatOptions {
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            pdf_engine_options: Vec::new(),
             syntax_highlighting: SyntaxHighlighting::default(),
             table_of_contents: false,
             toc_depth: 3,

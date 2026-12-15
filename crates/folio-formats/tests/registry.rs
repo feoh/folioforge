@@ -1,8 +1,8 @@
 use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 use folio_formats::registry::{
     AdapterOptions, ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError,
-    FormatOptions, FormatRegistry, PassOptions, ReaderOptions, TopLevelDivision, Writer,
-    WriterOptions,
+    FormatOptions, FormatRegistry, PassOptions, PdfEngineOption, ReaderOptions, TopLevelDivision,
+    Writer, WriterOptions,
 };
 use std::io;
 
@@ -291,6 +291,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        pdf_engine_options: vec![PdfEngineOption::FileLineError],
         syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
         table_of_contents: true,
         toc_depth: 2,

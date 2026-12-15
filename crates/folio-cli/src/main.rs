@@ -5,7 +5,7 @@ use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::ResolvedResource;
 use folio_formats::registry::{
     ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, OutputKind,
-    SyntaxHighlighting, TopLevelDivision,
+    PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -48,6 +48,7 @@ struct Cli {
     base_header_level: Option<i64>,
     deprecated_base_header_level: bool,
     pdf_engine: Option<String>,
+    pdf_engine_options: Vec<PdfEngineOption>,
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
     data_dir: Option<PathBuf>,
@@ -104,6 +105,7 @@ const OPTION_HELP: &[&str] = &[
     "      --number-offset N[,N...] Set signed section number offset (enables numbering)",
     "      --base-header-level N Deprecated alias for a heading-level shift",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
+    "      --pdf-engine-opt OPT  Allowlisted PDF engine option (repeatable)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
     "      --highlight-style STYLE Deprecated alias for --syntax-highlighting",
@@ -114,6 +116,17 @@ const OPTION_HELP: &[&str] = &[
     "  -h, --help              Print help",
     "  -v, --version           Print version",
 ];
+
+fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, String> {
+    match value {
+        "-file-line-error" => Ok(PdfEngineOption::FileLineError),
+        "-synctex=0" => Ok(PdfEngineOption::Synctex(false)),
+        "-synctex=1" => Ok(PdfEngineOption::Synctex(true)),
+        _ => Err(format!(
+            "unsupported --pdf-engine-opt {value:?}; allowed options are -file-line-error, -synctex=0, and -synctex=1"
+        )),
+    }
+}
 
 fn parse_top_level_division(value: &str) -> Result<TopLevelDivision, String> {
     match value {
@@ -274,6 +287,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         base_header_level: None,
         deprecated_base_header_level: false,
         pdf_engine: None,
+        pdf_engine_options: Vec::new(),
         shift_heading_level_by: None,
         template: None,
         data_dir: None,
@@ -462,6 +476,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             if cli.pdf_engine.replace(value).is_some() {
                 return Err("--pdf-engine may be specified only once".into());
             }
+        } else if !positional_only && raw == "--pdf-engine-opt" {
+            let value = arg_value(&args, &mut index, "--pdf-engine-opt")?;
+            cli.pdf_engine_options
+                .push(parse_pdf_engine_option(&value)?);
         } else if !positional_only && raw == "--shift-heading-level-by" {
             if cli
                 .shift_heading_level_by
@@ -675,6 +693,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--pdf-engine may be specified only once".into());
             }
         } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--pdf-engine-opt="))
+        {
+            cli.pdf_engine_options.push(parse_pdf_engine_option(value)?);
+        } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--csl="))
         {
             if cli.csl.replace(PathBuf::from(value)).is_some() {
@@ -766,6 +790,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.wrap.is_some()
             || cli.columns.is_some()
             || cli.pdf_engine.is_some()
+            || !cli.pdf_engine_options.is_empty()
             || cli.shift_heading_level_by.is_some()
             || cli.template.is_some()
             || cli.data_dir.is_some()
@@ -1419,6 +1444,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if let Some(depth) = cli.toc_depth {
         to.1.toc_depth = depth;
     }
+    if !cli.pdf_engine_options.is_empty() && to.0 != "pdf" {
+        return Err("--pdf-engine-opt is currently supported only for PDF output".into());
+    }
     if let Some(engine) = cli.pdf_engine {
         let engine_name = std::path::Path::new(&engine)
             .file_name()
@@ -1566,6 +1594,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     reader_adapter_options.ipynb_output = cli.ipynb_output.unwrap_or_default();
     reader_adapter_options.ipynb_target_format = Some(to.0.clone());
     let mut writer_adapter_options = FormatOptions::from(writer_options);
+    writer_adapter_options.pdf_engine_options = cli.pdf_engine_options.clone();
     writer_adapter_options.number_sections = cli.number_sections || cli.number_offset.is_some();
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
     writer_adapter_options.section_divs = cli.section_divs;
@@ -2064,9 +2093,9 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE, TopLevelDivision,
-        normalize_tabbed_input, parse_args, parse_metadata, parse_number_offset,
-        parse_resource_paths, validate_stdout_kind, with_extracted_media,
+        File, OutputKind, PdfEngineOption, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE,
+        TopLevelDivision, normalize_tabbed_input, parse_args, parse_metadata, parse_number_offset,
+        parse_pdf_engine_option, parse_resource_paths, validate_stdout_kind, with_extracted_media,
     };
     use folio_core::model::{ContentDigest, MediaAsset};
     use folio_formats::registry::ArtifactSink;
@@ -2276,6 +2305,20 @@ mod tests {
             parse_metadata("tilde=~").unwrap(),
             ("tilde".into(), folio_formats::MetaValue::String("~".into()))
         );
+    }
+
+    #[test]
+    fn pdf_engine_option_parser_accepts_only_explicit_safe_values() {
+        assert_eq!(
+            parse_pdf_engine_option("-file-line-error").unwrap(),
+            PdfEngineOption::FileLineError
+        );
+        assert_eq!(
+            parse_pdf_engine_option("-synctex=1").unwrap(),
+            PdfEngineOption::Synctex(true)
+        );
+        assert!(parse_pdf_engine_option("-shell-escape").is_err());
+        assert!(parse_pdf_engine_option("--output-directory=/tmp").is_err());
     }
 
     #[test]
