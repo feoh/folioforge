@@ -281,6 +281,8 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         }],
         standalone: true,
         preserve_tabs: true,
+        ipynb_output: folio_formats::registry::IpynbOutput::All,
+        ipynb_target_format: Some("html".into()),
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),

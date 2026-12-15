@@ -4,7 +4,8 @@ use base64::Engine;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::ResolvedResource;
 use folio_formats::registry::{
-    ArtifactSink, Direction, FormatOptions, FormatRegistry, OutputKind, SyntaxHighlighting,
+    ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, OutputKind,
+    SyntaxHighlighting,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -32,6 +33,7 @@ struct Cli {
     columns: Option<usize>,
     tab_stop: Option<usize>,
     preserve_tabs: bool,
+    ipynb_output: Option<IpynbOutput>,
     pdf_engine: Option<String>,
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
@@ -79,6 +81,7 @@ const OPTION_HELP: &[&str] = &[
     "      --columns N         Text output width (default: 72)",
     "      --tab-stop N        Expand Markdown, CommonMark, AsciiDoc or RST tabs to N-column stops",
     "      --preserve-tabs     Preserve Markdown, CommonMark, AsciiDoc, HTML or RST input tabs",
+    "      --ipynb-output MODE Select notebook output: best, all, or none",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
@@ -89,6 +92,17 @@ const OPTION_HELP: &[&str] = &[
     "  -h, --help              Print help",
     "  -v, --version           Print version",
 ];
+
+fn parse_ipynb_output(value: &str) -> Result<IpynbOutput, String> {
+    match value {
+        "best" => Ok(IpynbOutput::Best),
+        "all" => Ok(IpynbOutput::All),
+        "none" => Ok(IpynbOutput::None),
+        _ => Err(format!(
+            "invalid --ipynb-output value {value:?}; expected best, all, or none"
+        )),
+    }
+}
 
 fn parse_tab_stop(value: &str) -> Result<usize, String> {
     value
@@ -188,6 +202,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         columns: None,
         tab_stop: None,
         preserve_tabs: false,
+        ipynb_output: None,
         pdf_engine: None,
         shift_heading_level_by: None,
         template: None,
@@ -308,6 +323,30 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             )?)?);
         } else if !positional_only && raw == "--preserve-tabs" {
             cli.preserve_tabs = true;
+        } else if !positional_only && raw == "--ipynb-output" {
+            if cli
+                .ipynb_output
+                .replace(parse_ipynb_output(&arg_value(
+                    &args,
+                    &mut index,
+                    "--ipynb-output",
+                )?)?)
+                .is_some()
+            {
+                return Err("--ipynb-output may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--ipynb-output="))
+        {
+            if cli
+                .ipynb_output
+                .replace(parse_ipynb_output(value)?)
+                .is_some()
+            {
+                return Err("--ipynb-output may be specified only once".into());
+            }
         } else if !positional_only && raw == "--pdf-engine" {
             let value = arg_value(&args, &mut index, "--pdf-engine")?;
             if cli.pdf_engine.replace(value).is_some() {
@@ -1323,7 +1362,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let writer_options = to.1.writer_options();
     let mut pass_options = to.1.pass_options();
     pass_options.shift_heading_level_by = cli.shift_heading_level_by.unwrap_or_default();
-    let reader_adapter_options = FormatOptions::from(reader_options);
+    let mut reader_adapter_options = FormatOptions::from(reader_options);
+    reader_adapter_options.ipynb_output = cli.ipynb_output.unwrap_or_default();
+    reader_adapter_options.ipynb_target_format = Some(to.0.clone());
     let mut writer_adapter_options = FormatOptions::from(writer_options);
     writer_adapter_options.template = pass_options.template;
 
@@ -2018,6 +2059,21 @@ mod tests {
             parse_metadata("tilde=~").unwrap(),
             ("tilde".into(), folio_formats::MetaValue::String("~".into()))
         );
+    }
+
+    #[test]
+    fn ipynb_output_options_parse_and_reject_unknown_modes() {
+        let all = parse_args(["--ipynb-output=all"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            all.ipynb_output,
+            Some(folio_formats::registry::IpynbOutput::All)
+        );
+        let none = parse_args(["--ipynb-output", "none"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            none.ipynb_output,
+            Some(folio_formats::registry::IpynbOutput::None)
+        );
+        assert!(parse_args(["--ipynb-output=invalid"].into_iter().map(OsString::from)).is_err());
     }
 
     #[test]

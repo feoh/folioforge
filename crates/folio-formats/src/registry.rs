@@ -100,6 +100,14 @@ pub enum SyntaxHighlighting {
 /// The CLI keeps effective settings separated as [`ReaderOptions`],
 /// [`WriterOptions`] and [`PassOptions`] and projects them into this envelope
 /// only at the existing adapter boundary.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum IpynbOutput {
+    #[default]
+    Best,
+    All,
+    None,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormatOptions {
     /// Overrides are retained in the order supplied by the user.
@@ -108,6 +116,10 @@ pub struct FormatOptions {
     pub standalone: bool,
     /// Preserve literal input tabs in readers that support it.
     pub preserve_tabs: bool,
+    /// Jupyter notebook output MIME selection.
+    pub ipynb_output: IpynbOutput,
+    /// Target format used by the notebook reader's `best` MIME selection.
+    pub ipynb_target_format: Option<String>,
     /// Line wrapping policy for text writers.
     pub wrap: crate::writer::WrapMode,
     /// Target terminal width for automatic wrapping.
@@ -193,6 +205,8 @@ impl Default for FormatOptions {
             extensions: Vec::new(),
             standalone: false,
             preserve_tabs: false,
+            ipynb_output: IpynbOutput::default(),
+            ipynb_target_format: None,
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,

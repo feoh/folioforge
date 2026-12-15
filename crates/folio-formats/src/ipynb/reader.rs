@@ -1,7 +1,7 @@
 //! Bounded reader for Jupyter's nbformat JSON representation.
 use super::json::{self, JsonValue};
 use crate::markdown::{MarkdownOptions, parse as parse_markdown};
-use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::registry::{FormatError, FormatOptions, IpynbOutput, Reader};
 use folio_core::model::{Attr, Block, Document, Inline, MediaReference, MetaValue, Target};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use sha1::{Digest, Sha1};
@@ -118,6 +118,7 @@ impl Reader for IpynbReader {
                                 context,
                                 &mut document,
                                 &markdown_options,
+                                options,
                             )?);
                         }
                     }
@@ -140,6 +141,7 @@ fn output_blocks(
     context: &mut ConversionContext,
     document: &mut Document,
     markdown_options: &MarkdownOptions,
+    options: &FormatOptions,
 ) -> Result<Vec<Block>, FormatError> {
     let output = as_object(value, "cell output")?;
     let output_type = required_string(output, "output_type")?;
@@ -156,10 +158,12 @@ fn output_blocks(
                 .unwrap_or_default();
             let mut attr = Attr::empty();
             attr.classes = vec!["output".into(), "stream".into(), name.into()];
-            Ok(vec![Block::Div(
-                attr,
-                vec![Block::CodeBlock(Attr::empty(), text)],
-            )])
+            let body = if options.ipynb_output == IpynbOutput::None {
+                Vec::new()
+            } else {
+                vec![Block::CodeBlock(Attr::empty(), text)]
+            };
+            Ok(vec![Block::Div(attr, body)])
         }
         "execute_result" | "display_data" => {
             let mut attr = Attr::empty();
@@ -173,7 +177,16 @@ fn output_blocks(
             }
             let body = output
                 .get("data")
-                .map(|data| mime_blocks(data, context, document, markdown_options))
+                .map(|data| {
+                    mime_blocks(
+                        data,
+                        context,
+                        document,
+                        markdown_options,
+                        options.ipynb_output,
+                        options.ipynb_target_format.as_deref(),
+                    )
+                })
                 .transpose()?
                 .unwrap_or_default();
             Ok(vec![Block::Div(attr, body)])
@@ -199,10 +212,12 @@ fn output_blocks(
             };
             let mut attr = Attr::empty();
             attr.classes = vec!["output".into(), "error".into()];
-            Ok(vec![Block::Div(
-                attr,
-                vec![Block::CodeBlock(Attr::empty(), text)],
-            )])
+            let body = if options.ipynb_output == IpynbOutput::None {
+                Vec::new()
+            } else {
+                vec![Block::CodeBlock(Attr::empty(), text)]
+            };
+            Ok(vec![Block::Div(attr, body)])
         }
         _ => Err(invalid(format!("unsupported output_type {output_type:?}"))),
     }
@@ -213,59 +228,110 @@ fn mime_blocks(
     context: &mut ConversionContext,
     document: &mut Document,
     markdown_options: &MarkdownOptions,
+    selection: IpynbOutput,
+    target_format: Option<&str>,
 ) -> Result<Vec<Block>, FormatError> {
+    if selection == IpynbOutput::None {
+        return Ok(Vec::new());
+    }
     let data = as_object(value, "MIME bundle")?;
-    // Match Pandoc's MIME preference order: images first, then text/plain, HTML,
-    // Markdown, and LaTeX.
-    for mime in [
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/svg+xml",
-        "text/plain",
-        "text/html",
-        "text/markdown",
-        "text/latex",
-    ] {
-        let Some(value) = data.get(mime) else {
+    // Pandoc's `all` mode emits HTML before text/plain, independent of JSON key order.
+    // Its default selection prefers HTML for HTML/Markdown targets and text/plain otherwise.
+    let order: &[&str] = if selection == IpynbOutput::All {
+        &[
+            "text/html",
+            "text/markdown",
+            "text/latex",
+            "text/plain",
+            "image/png",
+            "image/jpeg",
+            "image/gif",
+            "image/svg+xml",
+        ]
+    } else if matches!(target_format, Some("html" | "markdown")) {
+        &[
+            "image/png",
+            "image/jpeg",
+            "image/gif",
+            "image/svg+xml",
+            "text/html",
+            "text/markdown",
+            "text/latex",
+            "text/plain",
+        ]
+    } else {
+        &[
+            "image/png",
+            "image/jpeg",
+            "image/gif",
+            "image/svg+xml",
+            "text/plain",
+            "text/html",
+            "text/markdown",
+            "text/latex",
+        ]
+    };
+    let mut blocks = Vec::new();
+    for mime in order {
+        let Some(value) = data.get(*mime) else {
             continue;
         };
-        if mime.starts_with("image/") {
-            let encoded = value
-                .as_str()
-                .ok_or_else(|| invalid(format!("{mime} payload must be a base64 string")))?;
-            let extension = mime_extension(mime)?;
-            let data_uri = format!("data:{mime};base64,{encoded}");
-            let asset = embedded_asset(context, &data_uri)?;
-            let digest = format!("{:x}", Sha1::digest(asset.bytes.as_ref()));
-            let logical_path = format!("{digest}.{extension}");
-            add_media(
-                context,
-                document,
-                asset.bytes.as_ref().to_vec(),
-                mime,
-                &logical_path,
-            )?;
-            return Ok(vec![Block::Para(vec![Inline::Image(
-                Attr::empty(),
-                Vec::new(),
-                Target {
-                    url: logical_path,
-                    title: String::new(),
-                },
-            )])]);
+        blocks.extend(mime_value_blocks(
+            mime,
+            value,
+            context,
+            document,
+            markdown_options,
+        )?);
+        if selection == IpynbOutput::Best {
+            break;
         }
-        let text = source_text(value)?;
-        return match mime {
-            "text/html" => Ok(vec![Block::RawBlock("html".into(), text)]),
-            "text/markdown" => parse_markdown(&text, markdown_options)
-                .map(|parsed| parsed.document.blocks)
-                .map_err(|error| FormatError::new(FORMAT, error.to_string())),
-            "text/latex" => Ok(vec![Block::RawBlock("tex".into(), text)]),
-            _ => Ok(vec![Block::CodeBlock(Attr::empty(), text)]),
-        };
     }
-    Ok(Vec::new())
+    Ok(blocks)
+}
+
+fn mime_value_blocks(
+    mime: &str,
+    value: &JsonValue,
+    context: &mut ConversionContext,
+    document: &mut Document,
+    markdown_options: &MarkdownOptions,
+) -> Result<Vec<Block>, FormatError> {
+    if mime.starts_with("image/") {
+        let encoded = value
+            .as_str()
+            .ok_or_else(|| invalid(format!("{mime} payload must be a base64 string")))?;
+        let extension = mime_extension(mime)?;
+        let data_uri = format!("data:{mime};base64,{encoded}");
+        let asset = embedded_asset(context, &data_uri)?;
+        let digest = format!("{:x}", Sha1::digest(asset.bytes.as_ref()));
+        let logical_path = format!("{digest}.{extension}");
+        add_media(
+            context,
+            document,
+            asset.bytes.as_ref().to_vec(),
+            mime,
+            &logical_path,
+        )?;
+        return Ok(vec![Block::Para(vec![Inline::Image(
+            Attr::empty(),
+            Vec::new(),
+            Target {
+                url: logical_path,
+                title: String::new(),
+            },
+        )])]);
+    }
+    let text = source_text(value)?;
+    match mime {
+        "text/html" => Ok(vec![Block::RawBlock("html".into(), text)]),
+        "text/markdown" => parse_markdown(&text, markdown_options)
+            .map(|parsed| parsed.document.blocks)
+            .map_err(|error| FormatError::new(FORMAT, error.to_string())),
+        "text/latex" => Ok(vec![Block::RawBlock("tex".into(), text)]),
+        "text/plain" => Ok(vec![Block::CodeBlock(Attr::empty(), text)]),
+        _ => Ok(Vec::new()),
+    }
 }
 
 fn rewrite_attachments(

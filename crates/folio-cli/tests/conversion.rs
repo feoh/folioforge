@@ -42,6 +42,8 @@ const RST_EXPANSION_SOURCE_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../folio-formats/tests/compat/rst/reader/expansion/index.rst"
 );
+const IPYNB_MIME_PRIORITY: &[u8] =
+    include_bytes!("../../folio-formats/tests/compat/ipynb/reader/mime-priority.ipynb");
 
 #[test]
 fn native_cli_probe_with_empty_home_and_renderer_path_writes_no_files() {
@@ -92,6 +94,25 @@ fn stdin_and_stdout_default_to_markdown_and_html() {
         assert!(explicit.status.success());
         assert_eq!(implicit.stdout, explicit.stdout);
     }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn ipynb_best_output_selection_uses_the_requested_writer_target() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let output = run_with_stdin(
+        &["-f", "ipynb", "-t", "html", "--ipynb-output=best"],
+        IPYNB_MIME_PRIORITY,
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rendered = String::from_utf8_lossy(&output.stdout);
+    assert!(rendered.contains("<b>one</b>"), "{rendered}");
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -1614,7 +1635,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--katex=url",
         "--mathjax=url",
         "--gladtex",
-        "--ipynb-output=all",
         "--number-sections",
         "--number-offset=1",
         "--top-level-division=chapter",
@@ -1676,19 +1696,9 @@ fn conversion_option_ledger_records_owner_behavior_and_check() {
         .iter()
         .find(|option| option["option"] == "--ipynb-output")
         .unwrap();
-    assert!(
-        ipynb["owner"]
-            .as_str()
-            .unwrap()
-            .contains("folio-cli (unsupported option)")
-    );
+    assert!(ipynb["owner"].as_str().unwrap().contains("folio-cli"));
     assert!(ipynb["owner"].as_str().unwrap().contains("reader::ipynb"));
-    assert!(
-        ipynb["default"]
-            .as_str()
-            .unwrap()
-            .contains("does not implement")
-    );
+    assert!(ipynb["default"].as_str().unwrap().contains("best"));
     for feature in manifest["non_conversion_cli_features"].as_array().unwrap() {
         for field in ["option", "owner", "behavior", "check"] {
             assert!(
