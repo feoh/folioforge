@@ -12,8 +12,9 @@ use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 
-/// Tab stop used by the reference when expanding tabs in text input.
+/// Default tab stop used by the reference when expanding tabs in text input.
 const TAB_STOP: usize = 4;
+const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
 pub struct CreoleReader;
 
@@ -27,18 +28,44 @@ impl Reader for CreoleReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("creole", format!("input is not UTF-8: {error}")))?;
-        read(source)
+        read_with_options(
+            source,
+            options.tab_stop.unwrap_or(TAB_STOP),
+            options.preserve_tabs,
+        )
     }
 }
 
 /// Parse Creole source into a document.
 pub fn read(source: &str) -> Result<Document, FormatError> {
-    let text: Vec<char> = normalize_source(source).chars().collect();
+    read_with_options(source, TAB_STOP, false)
+}
+
+fn read_with_options(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Document, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "creole",
+            "tab stop must be greater than zero",
+        ));
+    }
+    if source.len() > MAX_NORMALIZED_SOURCE_BYTES {
+        return Err(FormatError::new(
+            "creole",
+            "source exceeds the 128 MiB reader limit",
+        ));
+    }
+    let text: Vec<char> = normalize_source(source, tab_stop, preserve_tabs)?
+        .chars()
+        .collect();
     let blocks = dialect::Parser::new(&text)
         .document()
         .map_err(|error| match error {
@@ -57,7 +84,11 @@ pub fn read(source: &str) -> Result<Document, FormatError> {
     })
 }
 
-fn normalize_source(source: &str) -> String {
+fn normalize_source(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<String, FormatError> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let mut normalized = String::with_capacity(source.len() + 1);
     for line in source.split_inclusive('\n') {
@@ -67,7 +98,18 @@ fn normalize_source(source: &str) -> String {
             match c {
                 '\r' => {}
                 '\t' => {
-                    let width = TAB_STOP - column % TAB_STOP;
+                    if preserve_tabs {
+                        normalized.push('\t');
+                        column += 1;
+                        continue;
+                    }
+                    let width = tab_stop - column % tab_stop;
+                    if normalized.len().saturating_add(width) > MAX_NORMALIZED_SOURCE_BYTES {
+                        return Err(FormatError::new(
+                            "creole",
+                            "normalized source exceeds the 128 MiB reader limit",
+                        ));
+                    }
                     normalized.extend(std::iter::repeat_n(' ', width));
                     column += width;
                 }
@@ -79,7 +121,7 @@ fn normalize_source(source: &str) -> String {
         }
         normalized.push('\n');
     }
-    normalized
+    Ok(normalized)
 }
 
 /// Format a syntax error with the reference's line/column convention.
@@ -108,9 +150,19 @@ mod tests {
 
     #[test]
     fn normalizes_line_endings_tabs_and_final_newline() {
-        assert_eq!(normalize_source(""), "");
-        assert_eq!(normalize_source("\u{feff}a\r\nb"), "a\nb\n");
-        assert_eq!(normalize_source("a\tbc\td\n\tx"), "a   bc  d\n    x\n");
-        assert_eq!(normalize_source("a\rb\n\n"), "ab\n\n");
+        assert_eq!(normalize_source("", TAB_STOP, false).unwrap(), "");
+        assert_eq!(
+            normalize_source("\u{feff}a\r\nb", TAB_STOP, false).unwrap(),
+            "a\nb\n"
+        );
+        assert_eq!(
+            normalize_source("a\tbc\td\n\tx", TAB_STOP, false).unwrap(),
+            "a   bc  d\n    x\n"
+        );
+        assert_eq!(
+            normalize_source("a\rb\n\n", TAB_STOP, false).unwrap(),
+            "ab\n\n"
+        );
+        assert!(normalize_source("\t", usize::MAX, false).is_err());
     }
 }

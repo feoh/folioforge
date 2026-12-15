@@ -53,6 +53,26 @@ fn every_pinned_probe_matches_the_reference_document() {
 }
 
 #[test]
+fn tab_stop_and_preserve_tabs_match_pandoc_3_14() {
+    let source = "{{{\na\tb\n}}}\n";
+    for (tab_stop, preserve_tabs, code) in [
+        (Some(2), false, "a b"),
+        (Some(8), false, "a       b"),
+        (None, true, "a\tb"),
+    ] {
+        let options = FormatOptions {
+            tab_stop,
+            preserve_tabs,
+            ..FormatOptions::default()
+        };
+        let document = read_through_registry(source, &options);
+        assert!(
+            matches!(document.blocks.as_slice(), [Block::CodeBlock(_, actual)] if actual == code)
+        );
+    }
+}
+
+#[test]
 fn link_targets_stay_separate_from_visible_labels() {
     let document = creole::read("[[Two Words|label]] http://a.com/{x}\n").unwrap();
     let [Block::Para(inlines)] = document.blocks.as_slice() else {

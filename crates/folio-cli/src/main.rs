@@ -1620,6 +1620,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let tikiwiki_reader = from.0 == "tikiwiki";
     let haddock_reader = from.0 == "haddock";
     let textile_reader = from.0 == "textile";
+    let creole_reader = from.0 == "creole";
+    let twiki_reader = from.0 == "twiki";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1630,6 +1632,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !tikiwiki_reader
         && !haddock_reader
         && !textile_reader
+        && !creole_reader
+        && !twiki_reader
     {
         return Err(format!(
             "--tab-stop and --preserve-tabs are not supported for input format {}",
