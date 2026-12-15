@@ -20,6 +20,7 @@ use unicode_width::UnicodeWidthChar;
 
 /// The only extension Pandoc 3.14 lists for `haddock` input (off by default).
 const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
+const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
 pub struct HaddockReader;
 
@@ -46,15 +47,31 @@ impl Reader for HaddockReader {
                 }
             }
         }
+        if source.len() > MAX_NORMALIZED_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "haddock",
+                "source exceeds the 128 MiB reader limit",
+            ));
+        }
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                "haddock",
+                "tab stop must be greater than zero",
+            ));
+        }
         let text = match std::str::from_utf8(source) {
-            Ok(text) => normalize(text),
+            Ok(text) => normalize(text, tab_stop, options.preserve_tabs),
             Err(_) => normalize(
                 &source
                     .iter()
                     .map(|byte| char::from(*byte))
                     .collect::<String>(),
+                tab_stop,
+                options.preserve_tabs,
             ),
-        };
+        }
+        .map_err(|message| FormatError::new("haddock", message))?;
         let mut blocks =
             read_text(&text).map_err(|failure| FormatError::new("haddock", failure.message()))?;
         if east_asian_line_breaks {
@@ -107,15 +124,22 @@ fn read_text(text: &str) -> Result<Vec<Block>, Failure> {
 }
 
 /// The reference CLI's text preparation for this reader.
-fn normalize(text: &str) -> String {
+fn normalize(text: &str, tab_stop: usize, preserve_tabs: bool) -> Result<String, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out = String::with_capacity(text.len() + 1);
     let mut column = 0;
     for ch in text.chars() {
         match ch {
             '\r' => {}
+            '\t' if preserve_tabs => {
+                out.push('\t');
+                column += 1;
+            }
             '\t' => {
-                let width = 4 - column % 4;
+                let width = tab_stop - column % tab_stop;
+                if out.len().saturating_add(width) > MAX_NORMALIZED_SOURCE_BYTES {
+                    return Err("normalized source exceeds the 128 MiB reader limit".to_owned());
+                }
                 out.extend(std::iter::repeat_n(' ', width));
                 column += width;
             }
@@ -132,7 +156,7 @@ fn normalize(text: &str) -> String {
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
-    out
+    Ok(out)
 }
 
 /// Haskell's `isSpace`.
@@ -265,9 +289,13 @@ mod tests {
 
     #[test]
     fn normalization_matches_reference_cli() {
-        assert_eq!(normalize("\u{feff}>\ta\tb\r\n"), ">   a   b\n");
-        assert_eq!(normalize("foo\n   "), "foo\n   \n");
-        assert_eq!(normalize(""), "");
+        assert_eq!(
+            normalize("\u{feff}>\ta\tb\r\n", 4, false).unwrap(),
+            ">   a   b\n"
+        );
+        assert_eq!(normalize("foo\n   ", 4, false).unwrap(), "foo\n   \n");
+        assert_eq!(normalize("", 4, false).unwrap(), "");
+        assert!(normalize("\t", usize::MAX, false).is_err());
     }
 
     #[test]

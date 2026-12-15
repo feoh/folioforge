@@ -94,8 +94,8 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
-    "      --tab-stop N        Expand Markdown, CommonMark, AsciiDoc or RST tabs to N-column stops",
-    "      --preserve-tabs     Preserve Markdown, CommonMark, AsciiDoc, HTML or RST input tabs",
+    "      --tab-stop N        Set tab expansion width for supported input readers",
+    "      --preserve-tabs     Preserve input tabs for supported readers",
     "      --ipynb-output MODE Select notebook output: best, all, or none",
     "      --math-method MODE Select an offline math rendering method (mathml)",
     "      --mathml            Deprecated alias for --math-method=mathml",
@@ -1618,6 +1618,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let html_reader = from.0 == "html";
     let org_reader = from.0 == "org";
     let tikiwiki_reader = from.0 == "tikiwiki";
+    let haddock_reader = from.0 == "haddock";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1626,6 +1627,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !html_reader
         && !org_reader
         && !tikiwiki_reader
+        && !haddock_reader
     {
         return Err(format!(
             "--tab-stop and --preserve-tabs are not supported for input format {}",
