@@ -1658,14 +1658,14 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--top-level-division=chapter",
     ] {
         let other_target = run_with_stdin(
-            &["-f", "markdown", "-t", "json", option],
+            &["-f", "markdown", "-t", "latex", option],
             b"# Heading\n",
             &home,
         );
         assert!(!other_target.status.success());
         assert!(
             String::from_utf8_lossy(&other_target.stderr)
-                .contains("supported only for HTML writers")
+                .contains("supported only for HTML and JSON writers")
         );
         assert!(other_target.stdout.is_empty());
     }

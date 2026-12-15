@@ -5,7 +5,7 @@ use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::ResolvedResource;
 use folio_formats::registry::{
     ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, OutputKind,
-    SyntaxHighlighting,
+    SyntaxHighlighting, TopLevelDivision,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -17,14 +17,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum TopLevelDivision {
-    Default,
-    Part,
-    Chapter,
-    Section,
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum MathMethod {
@@ -1405,10 +1397,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || cli.number_offset.is_some()
         || cli.section_divs
         || cli.top_level_division.is_some())
-        && !matches!(to.0.as_str(), "html" | "html4" | "html5")
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "json")
     {
         return Err(format!(
-            "--number-sections/--number-offset/--section-divs/--top-level-division are currently supported only for HTML writers, not {}",
+            "--number-sections/--number-offset/--section-divs/--top-level-division are currently supported only for HTML and JSON writers, not {}",
             to.0
         ));
     }
@@ -1577,6 +1569,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     writer_adapter_options.number_sections = cli.number_sections || cli.number_offset.is_some();
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
     writer_adapter_options.section_divs = cli.section_divs;
+    writer_adapter_options.top_level_division = cli.top_level_division;
     writer_adapter_options.template = pass_options.template;
 
     if cli.embed_resources && cli.extract_media.is_some() {

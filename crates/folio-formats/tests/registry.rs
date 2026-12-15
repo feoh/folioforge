@@ -1,7 +1,8 @@
 use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 use folio_formats::registry::{
     AdapterOptions, ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError,
-    FormatOptions, FormatRegistry, PassOptions, ReaderOptions, Writer, WriterOptions,
+    FormatOptions, FormatRegistry, PassOptions, ReaderOptions, TopLevelDivision, Writer,
+    WriterOptions,
 };
 use std::io;
 
@@ -282,6 +283,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         standalone: true,
         preserve_tabs: true,
         section_divs: true,
+        top_level_division: Some(TopLevelDivision::Chapter),
         number_sections: true,
         number_offset: vec![-2, 4],
         ipynb_output: folio_formats::registry::IpynbOutput::All,

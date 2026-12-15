@@ -83,6 +83,14 @@ pub struct PassOptions {
 }
 
 /// Shared syntax-highlighting mode requested for code blocks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TopLevelDivision {
+    Default,
+    Part,
+    Chapter,
+    Section,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum SyntaxHighlighting {
     /// Use the native token highlighter and the target's native code renderer.
@@ -118,6 +126,8 @@ pub struct FormatOptions {
     pub preserve_tabs: bool,
     /// Wrap HTML headings and following blocks in nested section elements.
     pub section_divs: bool,
+    /// Top-level division style requested for supporting writers.
+    pub top_level_division: Option<TopLevelDivision>,
     /// Request Pandoc-style section numbering from supporting writers.
     pub number_sections: bool,
     /// Signed number offset components; the first component offsets the document counter.
@@ -212,6 +222,7 @@ impl Default for FormatOptions {
             standalone: false,
             preserve_tabs: false,
             section_divs: false,
+            top_level_division: None,
             number_sections: false,
             number_offset: Vec::new(),
             ipynb_output: IpynbOutput::default(),
