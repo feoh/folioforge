@@ -128,5 +128,18 @@
     "candidate_exit": 2,
     "expected_errors": ["invalid-metadata.yaml"],
     "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-block-scalar",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=block-metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "block-scalar", "multiline-block-content"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

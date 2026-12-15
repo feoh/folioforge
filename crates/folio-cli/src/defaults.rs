@@ -297,6 +297,9 @@ fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<Met
     match value {
         Value::Bool(value) => Ok(MetaValue::Bool(*value)),
         Value::Null => Ok(MetaValue::Inlines(Vec::new())),
+        Value::String(value) if value.contains('\n') => {
+            Ok(MetaValue::Blocks(metadata_blocks(value, source)?))
+        }
         Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value, source)?)),
         Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(
             &value.to_string(),
@@ -328,6 +331,13 @@ fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<Met
             source.display()
         )),
     }
+}
+
+fn metadata_blocks(value: &str, source: &Path) -> Result<Vec<Block>, String> {
+    let options = folio_formats::markdown::MarkdownOptions::default();
+    folio_formats::markdown::parse(value, &options)
+        .map(|parsed| parsed.document.blocks)
+        .map_err(|error| format!("invalid block metadata in {}: {error}", source.display()))
 }
 
 fn metadata_inlines(value: &str, source: &Path) -> Result<Vec<Inline>, String> {
