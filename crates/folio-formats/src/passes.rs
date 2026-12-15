@@ -526,7 +526,14 @@ fn collect_outline(
             Block::Header(level, attr, title) => {
                 let number = if numbered {
                     if advance_section_number(*level, previous_level, counters) {
-                        Some(counters.clone())
+                        if attr.classes.iter().any(|class| class == "unnumbered") {
+                            if let Some(last) = counters.last_mut() {
+                                *last = 0;
+                            }
+                            None
+                        } else {
+                            Some(counters.clone())
+                        }
                     } else {
                         counters.clear();
                         *previous_level = None;

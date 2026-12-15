@@ -85,6 +85,32 @@
     "expected_warnings": []
   },
   {
+    "id": "html-writer-number-sections-unnumbered-heading",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
+    "writer_options": ["--number-sections"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "number-sections", "unnumbered-heading"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-number-offset-unnumbered-heading",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
+    "writer_options": ["--number-offset=-2"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "number-offset", "unnumbered-heading", "signed-offset"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html-writer-top-level-division-section",
     "reader": "json",
     "writer": "html",
