@@ -5,22 +5,29 @@ use folio_formats::registry::{BufferedOutput, Direction, FormatOptions, FormatRe
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+static SCRATCH_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock after epoch")
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "folioforge-adapter-safety-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&path).expect("create scratch directory");
-        Self(path)
+        let root = std::env::temp_dir();
+        for _ in 0..100 {
+            let sequence = SCRATCH_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let path = root.join(format!(
+                "folioforge-adapter-safety-{}-{sequence}",
+                std::process::id()
+            ));
+            match fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("create scratch directory: {error}"),
+            }
+        }
+        panic!("could not allocate unique scratch directory");
     }
 
     fn context(&self) -> ConversionContext {
