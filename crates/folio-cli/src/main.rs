@@ -37,6 +37,7 @@ struct Cli {
     template: Option<PathBuf>,
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
+    metadata_files: Vec<PathBuf>,
     variables: Vec<(String, String)>,
     include_before_body: Vec<PathBuf>,
     include_after_body: Vec<PathBuf>,
@@ -63,6 +64,7 @@ const OPTION_HELP: &[&str] = &[
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
     "      --csl FILE          Local CSL style XML (requires --citeproc)",
     "      --defaults FILE     Load YAML conversion defaults (repeatable)",
+    "      --metadata-file FILE Load local YAML metadata (repeatable)",
     "      --resource-path DIR Add an offline resource search path (repeatable)",
     "      --extract-media DIR Extract referenced media and rewrite paths",
     "      --embed-resources    Embed referenced media as data URIs",
@@ -191,6 +193,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         template: None,
         data_dir: None,
         metadata: Vec::new(),
+        metadata_files: Vec::new(),
         variables: Vec::new(),
         include_before_body: Vec::new(),
         include_after_body: Vec::new(),
@@ -416,6 +419,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 &mut index,
                 "--metadata",
             )?)?);
+        } else if !positional_only && raw == "--metadata-file" {
+            cli.metadata_files.push(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--metadata-file",
+            )?));
         } else if !positional_only && (raw == "-B" || raw == "--include-before-body") {
             cli.include_before_body.push(PathBuf::from(arg_value(
                 &args,
@@ -513,6 +522,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         {
             cli.metadata.push(parse_metadata(value)?);
         } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--metadata-file="))
+        {
+            cli.metadata_files.push(PathBuf::from(value));
+        } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--lang="))
         {
             if cli.language.replace(value.to_owned()).is_some() {
@@ -543,6 +558,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.template.is_some()
             || cli.data_dir.is_some()
             || !cli.metadata.is_empty()
+            || !cli.metadata_files.is_empty()
             || !cli.variables.is_empty()
             || !cli.include_before_body.is_empty()
             || !cli.include_after_body.is_empty()
@@ -1072,7 +1088,17 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     if cli.language.is_none() {
         cli.language = defaults.language;
     }
-    let mut metadata = defaults.metadata;
+    let mut metadata = std::collections::BTreeMap::new();
+    for path in defaults
+        .metadata_files
+        .iter()
+        .chain(cli.metadata_files.iter())
+    {
+        for (key, value) in defaults::load_metadata_file(path)? {
+            metadata.insert(key, value);
+        }
+    }
+    metadata.extend(defaults.metadata);
     for (key, value) in std::mem::take(&mut cli.metadata) {
         metadata.insert(key, value);
     }
@@ -1204,14 +1230,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let template_requested = cli.standalone
         || cli.template.is_some()
         || cli.data_dir.is_some()
-        || !cli.metadata.is_empty()
         || !cli.variables.is_empty()
         || !cli.include_before_body.is_empty()
         || !cli.include_after_body.is_empty()
         || cli.language.is_some();
     let no_custom_template_inputs = cli.template.is_none()
         && cli.data_dir.is_none()
-        && cli.metadata.is_empty()
         && cli.variables.is_empty()
         && cli.include_before_body.is_empty()
         && cli.include_after_body.is_empty()
@@ -1284,6 +1308,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
+    let document_metadata = cli.metadata.clone();
     to.1.template.template = cli.template;
     to.1.template.data_dir = cli.data_dir;
     to.1.template.metadata = cli.metadata;
@@ -1376,6 +1401,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
+    for (key, value) in document_metadata {
+        document.metadata.insert(key, value);
+    }
     if let Some(style_path) = cli.csl.as_deref() {
         load_bibliographies(&cli.bibliographies, &registry, &mut document, &mut context)?;
         let style = fs::read_to_string(style_path).map_err(|error| {

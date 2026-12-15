@@ -1,3 +1,4 @@
+use folio_core::model::Inline;
 use folio_formats::MetaValue;
 use serde_yaml::{Mapping, Value};
 use std::collections::BTreeMap;
@@ -24,6 +25,7 @@ pub struct Defaults {
     pub data_dir: Option<PathBuf>,
     pub language: Option<String>,
     pub metadata: BTreeMap<String, MetaValue>,
+    pub metadata_files: Vec<PathBuf>,
     pub variables: BTreeMap<String, String>,
     pub before_body: Vec<PathBuf>,
     pub after_body: Vec<PathBuf>,
@@ -105,6 +107,7 @@ fn apply_mapping(
         "template",
         "data-dir",
         "metadata",
+        "metadata-files",
         "variables",
         "include-before-body",
         "include-after-body",
@@ -225,6 +228,16 @@ fn apply_mapping(
                 .insert(key.to_owned(), metadata_value(value, source)?);
         }
     }
+    if let Some(value) = mapping.get(Value::String("metadata-files".into())) {
+        if !value.is_sequence() {
+            return Err(invalid(source, "metadata-files", "a list of path strings"));
+        }
+        merged.metadata_files.extend(
+            string_list(value, "metadata-files")?
+                .into_iter()
+                .map(|name| resolve_path(parent, name)),
+        );
+    }
     if let Some(value) = mapping.get(Value::String("variables".into())) {
         let values = value
             .as_mapping()
@@ -239,6 +252,94 @@ fn apply_mapping(
         }
     }
     Ok(())
+}
+
+pub fn load_metadata_file(path: &Path) -> Result<BTreeMap<String, MetaValue>, String> {
+    let absolute = std::fs::canonicalize(path)
+        .map_err(|error| format!("cannot resolve metadata file {}: {error}", path.display()))?;
+    let mut bytes = Vec::new();
+    File::open(&absolute)
+        .map_err(|error| format!("cannot open metadata file {}: {error}", path.display()))?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read metadata file {}: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(format!("metadata file exceeds the {MAX_BYTES} byte limit"));
+    }
+    let value: Value = serde_yaml::from_slice(&bytes)
+        .map_err(|error| format!("invalid metadata file {}: {error}", path.display()))?;
+    let Some(mapping) = value.as_mapping() else {
+        if value.is_null() {
+            return Ok(BTreeMap::new());
+        }
+        return Err(format!(
+            "metadata file {} must contain a YAML mapping",
+            path.display()
+        ));
+    };
+    let mut metadata = BTreeMap::new();
+    for (key, value) in mapping {
+        let key = key
+            .as_str()
+            .ok_or_else(|| format!("metadata file {} has a non-string key", path.display()))?;
+        metadata.insert(key.to_owned(), metadata_file_value(value, path, 0)?);
+    }
+    Ok(metadata)
+}
+
+fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<MetaValue, String> {
+    if depth > MAX_DEPTH {
+        return Err(format!(
+            "metadata file nesting exceeds {MAX_DEPTH} levels in {}",
+            source.display()
+        ));
+    }
+    match value {
+        Value::Bool(value) => Ok(MetaValue::Bool(*value)),
+        Value::Null => Ok(MetaValue::Inlines(Vec::new())),
+        Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value))),
+        Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(&value.to_string()))),
+        Value::Sequence(values) => values
+            .iter()
+            .map(|value| metadata_file_value(value, source, depth + 1))
+            .collect::<Result<Vec<_>, _>>()
+            .map(MetaValue::List),
+        Value::Mapping(values) => {
+            let mut result = BTreeMap::new();
+            for (key, value) in values {
+                let key = key.as_str().ok_or_else(|| {
+                    format!(
+                        "metadata file {} has a non-string mapping key",
+                        source.display()
+                    )
+                })?;
+                result.insert(
+                    key.to_owned(),
+                    metadata_file_value(value, source, depth + 1)?,
+                );
+            }
+            Ok(MetaValue::Map(result))
+        }
+        Value::Tagged(_) => Err(format!(
+            "tagged YAML values are not supported in metadata file {}",
+            source.display()
+        )),
+    }
+}
+
+fn metadata_inlines(value: &str) -> Vec<Inline> {
+    value
+        .split_whitespace()
+        .enumerate()
+        .flat_map(|(index, word)| {
+            let mut result = Vec::with_capacity(if index == 0 { 1 } else { 2 });
+            if index > 0 {
+                result.push(Inline::Space);
+            }
+            result.push(Inline::Str(word.to_owned()));
+            result
+        })
+        .collect()
 }
 
 fn assign_string(

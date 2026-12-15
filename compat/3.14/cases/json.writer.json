@@ -36,5 +36,83 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-values",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "nested-values"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-cli-override-later",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=metadata.yaml", "-M", "title=CLI"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "cli-precedence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-cli-override-earlier",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["-M", "title=CLI", "--metadata-file=metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "order-independent-cli-precedence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-through-defaults",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--defaults=defaults-metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "defaults-file-relative-path"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-default-metadata-overrides-metadata-file",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=metadata.yaml", "--defaults=defaults-title.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "defaults-metadata-precedence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-default-metadata-precedence-independent-of-order",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--defaults=defaults-title.yaml", "--metadata-file=metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "order-independent-defaults-precedence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

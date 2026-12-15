@@ -370,6 +370,167 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
 }
 
 #[test]
+fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
+    let home = temp_path("home");
+    let config = temp_path("metadata-files");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let metadata = config.join("metadata.yaml");
+    let defaults = config.join("defaults.yaml");
+    fs::write(
+        &metadata,
+        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\n",
+    )
+    .unwrap();
+    fs::write(&defaults, "metadata-files: [metadata.yaml]\n").unwrap();
+
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["meta"]["title"]["t"], "MetaInlines");
+    assert_eq!(document["meta"]["title"]["c"][0]["c"], "External");
+    assert_eq!(document["meta"]["author"]["t"], "MetaList");
+    assert_eq!(document["meta"]["custom"]["c"]["reviewed"]["c"], true);
+    assert_eq!(document["meta"]["custom"]["c"]["count"]["t"], "MetaInlines");
+
+    let cli_override = run_with_stdin(
+        &[
+            "--metadata-file",
+            metadata.to_str().unwrap(),
+            "-M",
+            "title=CLI",
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(
+        cli_override.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cli_override.stderr)
+    );
+    let document: Value = serde_json::from_slice(&cli_override.stdout).unwrap();
+    assert_eq!(document["meta"]["title"]["t"], "MetaString");
+    assert_eq!(document["meta"]["title"]["c"], "CLI");
+    assert_eq!(document["meta"]["author"]["t"], "MetaList");
+
+    let title_defaults = config.join("title-defaults.yaml");
+    fs::write(&title_defaults, "metadata:\n  title: Defaults title\n").unwrap();
+    let defaults_override = run_with_stdin(
+        &[
+            "--metadata-file",
+            metadata.to_str().unwrap(),
+            "--defaults",
+            title_defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(
+        defaults_override.status.success(),
+        "{}",
+        String::from_utf8_lossy(&defaults_override.stderr)
+    );
+    let document: Value = serde_json::from_slice(&defaults_override.stdout).unwrap();
+    assert_eq!(document["meta"]["title"]["c"], "Defaults title");
+    assert_eq!(document["meta"]["author"]["t"], "MetaList");
+
+    let invalid = config.join("invalid.yaml");
+    fs::write(&invalid, "- not a mapping\n").unwrap();
+    let invalid_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            invalid.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!invalid_output.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid_output.stderr).contains("must contain a YAML mapping")
+    );
+    assert!(invalid_output.stdout.is_empty());
+
+    let nested = config.join("nested.yaml");
+    let mut nested_source = String::from("root:\n");
+    for depth in 1..=10 {
+        nested_source.push_str(&"  ".repeat(depth));
+        nested_source.push_str(if depth == 10 {
+            "leaf: value\n"
+        } else {
+            "child:\n"
+        });
+    }
+    fs::write(&nested, nested_source).unwrap();
+    let nested_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            nested.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!nested_output.status.success());
+    assert!(String::from_utf8_lossy(&nested_output.stderr).contains("nesting exceeds 8 levels"));
+    assert!(nested_output.stdout.is_empty());
+
+    let oversized = config.join("oversized.yaml");
+    fs::write(&oversized, vec![b'a'; 1024 * 1024 + 1]).unwrap();
+    let oversized_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            oversized.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!oversized_output.status.success());
+    assert!(
+        String::from_utf8_lossy(&oversized_output.stderr).contains("byte limit"),
+        "{}",
+        String::from_utf8_lossy(&oversized_output.stderr)
+    );
+    assert!(oversized_output.stdout.is_empty());
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn tab_defaults_and_cli_overrides_match_pandoc_314() {
     let home = temp_path("home");
     let config = temp_path("tab-defaults");
@@ -1426,7 +1587,6 @@ fn unsupported_conversion_options_fail_explicitly() {
     for option in [
         "--reference-doc=reference.docx",
         "--track-changes=accept",
-        "--metadata-file=metadata.yaml",
         "--math-method=mathml",
         "--mathml",
         "--webtex=url",
@@ -1466,7 +1626,9 @@ fn unsupported_conversion_options_fail_explicitly() {
 fn help_and_version_are_process_level_commands() {
     let help = Command::new(binary()).arg("--help").output().unwrap();
     assert!(help.status.success());
-    assert!(String::from_utf8_lossy(&help.stdout).contains("Usage: folioforge"));
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("Usage: folioforge"));
+    assert!(help_text.contains("--metadata-file FILE"));
 
     let version = Command::new(binary()).arg("--version").output().unwrap();
     assert!(version.status.success());
