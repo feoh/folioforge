@@ -24,6 +24,32 @@
     "expected_warnings": []
   },
   {
+    "id": "ipynb-reader-output-all-mime-order",
+    "reader": "ipynb",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ipynb/reader/mime-options.ipynb",
+    "json_document": "crates/folio-formats/tests/compat/ipynb/reader/mime-options-all.expected.json",
+    "writer_options": ["--ipynb-output=all"],
+    "compare_as": "json",
+    "feature_ids": ["ipynb-reader", "ipynb-output-all", "mime-order-html-latex-markdown-plain"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ipynb-reader-output-best-json-target",
+    "reader": "ipynb",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ipynb/reader/mime-options.ipynb",
+    "json_document": "crates/folio-formats/tests/compat/ipynb/reader/mime-options-best.expected.json",
+    "writer_options": ["--ipynb-output=best"],
+    "compare_as": "json",
+    "feature_ids": ["ipynb-reader", "ipynb-output-best", "json-target-plain"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "ipynb-reader-output-all",
     "reader": "ipynb",
     "writer": "json",

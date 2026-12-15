@@ -113,13 +113,7 @@ impl Reader for IpynbReader {
                             .as_array()
                             .ok_or_else(|| invalid("code cell outputs must be an array"))?;
                         for output in outputs {
-                            blocks.extend(output_blocks(
-                                output,
-                                context,
-                                &mut document,
-                                &markdown_options,
-                                options,
-                            )?);
+                            blocks.extend(output_blocks(output, context, &mut document, options)?);
                         }
                     }
                     blocks
@@ -140,7 +134,6 @@ fn output_blocks(
     value: &JsonValue,
     context: &mut ConversionContext,
     document: &mut Document,
-    markdown_options: &MarkdownOptions,
     options: &FormatOptions,
 ) -> Result<Vec<Block>, FormatError> {
     let output = as_object(value, "cell output")?;
@@ -182,7 +175,6 @@ fn output_blocks(
                         data,
                         context,
                         document,
-                        markdown_options,
                         options.ipynb_output,
                         options.ipynb_target_format.as_deref(),
                     )
@@ -227,7 +219,6 @@ fn mime_blocks(
     value: &JsonValue,
     context: &mut ConversionContext,
     document: &mut Document,
-    markdown_options: &MarkdownOptions,
     selection: IpynbOutput,
     target_format: Option<&str>,
 ) -> Result<Vec<Block>, FormatError> {
@@ -235,13 +226,13 @@ fn mime_blocks(
         return Ok(Vec::new());
     }
     let data = as_object(value, "MIME bundle")?;
-    // Pandoc's `all` mode emits HTML before text/plain, independent of JSON key order.
+    // Pandoc's `all` mode uses a fixed display order, independent of JSON key order.
     // Its default selection prefers HTML for HTML/Markdown targets and text/plain otherwise.
     let order: &[&str] = if selection == IpynbOutput::All {
         &[
             "text/html",
-            "text/markdown",
             "text/latex",
+            "text/markdown",
             "text/plain",
             "image/png",
             "image/jpeg",
@@ -276,13 +267,7 @@ fn mime_blocks(
         let Some(value) = data.get(*mime) else {
             continue;
         };
-        blocks.extend(mime_value_blocks(
-            mime,
-            value,
-            context,
-            document,
-            markdown_options,
-        )?);
+        blocks.extend(mime_value_blocks(mime, value, context, document)?);
         if selection == IpynbOutput::Best {
             break;
         }
@@ -295,7 +280,6 @@ fn mime_value_blocks(
     value: &JsonValue,
     context: &mut ConversionContext,
     document: &mut Document,
-    markdown_options: &MarkdownOptions,
 ) -> Result<Vec<Block>, FormatError> {
     if mime.starts_with("image/") {
         let encoded = value
@@ -325,10 +309,8 @@ fn mime_value_blocks(
     let text = source_text(value)?;
     match mime {
         "text/html" => Ok(vec![Block::RawBlock("html".into(), text)]),
-        "text/markdown" => parse_markdown(&text, markdown_options)
-            .map(|parsed| parsed.document.blocks)
-            .map_err(|error| FormatError::new(FORMAT, error.to_string())),
-        "text/latex" => Ok(vec![Block::RawBlock("tex".into(), text)]),
+        "text/markdown" => Ok(vec![Block::RawBlock("markdown".into(), text)]),
+        "text/latex" => Ok(vec![Block::RawBlock("latex".into(), text)]),
         "text/plain" => Ok(vec![Block::CodeBlock(Attr::empty(), text)]),
         _ => Ok(Vec::new()),
     }
