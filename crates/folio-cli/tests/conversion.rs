@@ -1629,22 +1629,14 @@ fn unsupported_conversion_options_fail_explicitly() {
     for option in [
         "--reference-doc=reference.docx",
         "--track-changes=accept",
-        "--math-method=mathml",
-        "--mathml",
         "--webtex=url",
         "--katex=url",
         "--mathjax=url",
         "--gladtex",
-        "--number-sections",
-        "--number-offset=1",
-        "--top-level-division=chapter",
-        "--base-header-level=1",
-        "--section-divs",
         "--slide-level=2",
         "--incremental",
         "--lof",
         "--lot",
-        "--highlight-style=espresso",
         "--syntax-definition=custom.syntax",
         "--citation-abbreviations=abbrev.yaml",
         "--natbib",
@@ -1660,6 +1652,33 @@ fn unsupported_conversion_options_fail_explicitly() {
         );
         assert!(output.stdout.is_empty(), "{option} wrote partial output");
     }
+    for option in [
+        "--number-sections",
+        "--section-divs",
+        "--top-level-division=chapter",
+    ] {
+        let other_target = run_with_stdin(
+            &["-f", "markdown", "-t", "json", option],
+            b"# Heading\n",
+            &home,
+        );
+        assert!(!other_target.status.success());
+        assert!(
+            String::from_utf8_lossy(&other_target.stderr)
+                .contains("supported only for HTML writers")
+        );
+        assert!(other_target.stdout.is_empty());
+    }
+    let network_math = run_with_stdin(
+        &["-f", "markdown", "-t", "html", "--math-method=webtex"],
+        b"text\n",
+        &home,
+    );
+    assert!(!network_math.status.success());
+    assert!(
+        String::from_utf8_lossy(&network_math.stderr).contains("unsupported offline math method")
+    );
+    assert!(network_math.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 

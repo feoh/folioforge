@@ -21,7 +21,7 @@ pub struct SectionEntry {
     pub title: Vec<Inline>,
     /// Number components are present only when requested and within the
     /// bounded section-depth budget.
-    pub number: Option<Vec<u64>>,
+    pub number: Option<Vec<i64>>,
 }
 
 /// Why a writer-facing slide exists in the source outline.
@@ -180,6 +180,15 @@ fn flush_slide(current: &mut Option<Slide>, slides: &mut Vec<Slide>) {
 /// starts with `1` rather than `0.1`. To bound untrusted levels, paths deeper
 /// than 1024 components are unnumbered and numbering restarts at the next header.
 pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<SectionEntry> {
+    build_section_outline_with_offset(document, numbered, 0)
+}
+
+/// Build a section outline and apply a signed offset to its first counter.
+pub fn build_section_outline_with_offset(
+    document: &Document,
+    numbered: bool,
+    number_offset: i64,
+) -> Vec<SectionEntry> {
     let mut entries = Vec::new();
     let mut counters = Vec::new();
     let mut previous_level = None;
@@ -190,7 +199,72 @@ pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<Section
         &mut counters,
         &mut entries,
     );
+    if numbered && number_offset != 0 {
+        for entry in &mut entries {
+            if let Some(first) = entry.number.as_mut().and_then(|number| number.first_mut()) {
+                *first = first.saturating_add(number_offset);
+            }
+        }
+    }
     entries
+}
+
+/// Add Pandoc-style section-number spans to numbered headings without mutating
+/// the input document. The same bounded outline traversal drives the TOC.
+pub fn number_sections(document: &Document) -> Document {
+    number_sections_with_offset(document, 0)
+}
+
+/// Add numbered heading spans using Pandoc's signed document-number offset.
+pub fn number_sections_with_offset(document: &Document, number_offset: i64) -> Document {
+    let entries = build_section_outline_with_offset(document, true, number_offset);
+    let mut output = document.clone();
+    let mut index = 0;
+    number_blocks(&mut output.blocks, &entries, &mut index);
+    output
+}
+
+fn number_blocks(blocks: &mut [Block], entries: &[SectionEntry], index: &mut usize) {
+    for block in blocks {
+        match block {
+            Block::Header(_, header_attr, title) => {
+                if let Some(entry) = entries.get(*index)
+                    && let Some(number) = &entry.number
+                    && !number.is_empty()
+                {
+                    let number_text = number
+                        .iter()
+                        .map(i64::to_string)
+                        .collect::<Vec<_>>()
+                        .join(".");
+                    header_attr
+                        .key_values
+                        .push(("data-number".into(), number_text.clone()));
+                    let mut span_attr = folio_core::model::Attr::empty();
+                    span_attr.classes.push("header-section-number".into());
+                    title.insert(0, Inline::Space);
+                    title.insert(0, Inline::Span(span_attr, vec![Inline::Str(number_text)]));
+                }
+                *index = index.saturating_add(1);
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                number_blocks(children, entries, index);
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    number_blocks(item, entries, index);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, definitions) in items {
+                    for definition in definitions {
+                        number_blocks(definition, entries, index);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Render the outline as nested document-model lists for a writer to project.
@@ -411,7 +485,7 @@ fn toc_items(entries: &[SectionEntry]) -> Vec<Vec<Block>> {
             label.push(Inline::Str(
                 number
                     .iter()
-                    .map(u64::to_string)
+                    .map(i64::to_string)
                     .collect::<Vec<_>>()
                     .join("."),
             ));
@@ -444,7 +518,7 @@ fn collect_outline(
     blocks: &[Block],
     numbered: bool,
     previous_level: &mut Option<i64>,
-    counters: &mut Vec<u64>,
+    counters: &mut Vec<i64>,
     entries: &mut Vec<SectionEntry>,
 ) {
     for block in blocks {
@@ -500,7 +574,7 @@ const MAX_SECTION_NUMBER_DEPTH: usize = 1024;
 fn advance_section_number(
     level: i64,
     previous_level: &mut Option<i64>,
-    counters: &mut Vec<u64>,
+    counters: &mut Vec<i64>,
 ) -> bool {
     let level = level.max(1);
     if counters.is_empty() {

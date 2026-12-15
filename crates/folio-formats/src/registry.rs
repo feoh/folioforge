@@ -116,6 +116,12 @@ pub struct FormatOptions {
     pub standalone: bool,
     /// Preserve literal input tabs in readers that support it.
     pub preserve_tabs: bool,
+    /// Wrap HTML headings and following blocks in nested section elements.
+    pub section_divs: bool,
+    /// Request Pandoc-style section numbering from supporting writers.
+    pub number_sections: bool,
+    /// Signed number offset components; the first component offsets the document counter.
+    pub number_offset: Vec<i64>,
     /// Jupyter notebook output MIME selection.
     pub ipynb_output: IpynbOutput,
     /// Target format used by the notebook reader's `best` MIME selection.
@@ -205,6 +211,9 @@ impl Default for FormatOptions {
             extensions: Vec::new(),
             standalone: false,
             preserve_tabs: false,
+            section_divs: false,
+            number_sections: false,
+            number_offset: Vec::new(),
             ipynb_output: IpynbOutput::default(),
             ipynb_target_format: None,
             wrap: crate::writer::WrapMode::Auto,

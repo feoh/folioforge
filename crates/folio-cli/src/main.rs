@@ -18,6 +18,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TopLevelDivision {
+    Default,
+    Part,
+    Chapter,
+    Section,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MathMethod {
+    MathML,
+}
+
 struct Cli {
     input: Option<PathBuf>,
     from: Option<String>,
@@ -34,6 +47,14 @@ struct Cli {
     tab_stop: Option<usize>,
     preserve_tabs: bool,
     ipynb_output: Option<IpynbOutput>,
+    math_method: Option<MathMethod>,
+    deprecated_mathml: bool,
+    number_sections: bool,
+    number_offset: Option<Vec<i64>>,
+    section_divs: bool,
+    top_level_division: Option<TopLevelDivision>,
+    base_header_level: Option<i64>,
+    deprecated_base_header_level: bool,
     pdf_engine: Option<String>,
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
@@ -45,6 +66,7 @@ struct Cli {
     include_after_body: Vec<PathBuf>,
     language: Option<String>,
     syntax_highlighting: Option<SyntaxHighlighting>,
+    deprecated_highlight_style: bool,
     defaults: Vec<PathBuf>,
     resource_paths: Vec<PathBuf>,
     extract_media: Option<PathBuf>,
@@ -82,9 +104,17 @@ const OPTION_HELP: &[&str] = &[
     "      --tab-stop N        Expand Markdown, CommonMark, AsciiDoc or RST tabs to N-column stops",
     "      --preserve-tabs     Preserve Markdown, CommonMark, AsciiDoc, HTML or RST input tabs",
     "      --ipynb-output MODE Select notebook output: best, all, or none",
+    "      --math-method MODE Select an offline math rendering method (mathml)",
+    "      --mathml            Deprecated alias for --math-method=mathml",
+    "      --number-sections   Number sections in supported writers",
+    "      --section-divs      Wrap HTML sections in section elements",
+    "      --top-level-division NAME  Select HTML division style (currently neutral)",
+    "      --number-offset N[,N...] Set signed section number offset (enables numbering)",
+    "      --base-header-level N Deprecated alias for a heading-level shift",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
+    "      --highlight-style STYLE Deprecated alias for --syntax-highlighting",
     "      --no-highlight      Disable code highlighting",
     "      --listings          Use idiomatic code rendering where supported",
     "      --list-input-formats",
@@ -92,6 +122,46 @@ const OPTION_HELP: &[&str] = &[
     "  -h, --help              Print help",
     "  -v, --version           Print version",
 ];
+
+fn parse_top_level_division(value: &str) -> Result<TopLevelDivision, String> {
+    match value {
+        "default" => Ok(TopLevelDivision::Default),
+        "part" => Ok(TopLevelDivision::Part),
+        "chapter" => Ok(TopLevelDivision::Chapter),
+        "section" => Ok(TopLevelDivision::Section),
+        _ => Err(
+            "Argument of --top-level-division must be section, chapter, part, or default".into(),
+        ),
+    }
+}
+
+fn parse_base_header_level(value: &str) -> Result<i64, String> {
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|level| *level > 0)
+        .ok_or_else(|| "Argument of --base-header-level must be a positive integer".into())
+}
+
+fn parse_number_offset(value: &str) -> Result<Vec<i64>, String> {
+    value
+        .split(',')
+        .map(|part| {
+            part.parse::<i64>().map_err(|_| {
+                format!("invalid --number-offset component {part:?}; expected integers")
+            })
+        })
+        .collect()
+}
+
+fn parse_math_method(value: &str) -> Result<MathMethod, String> {
+    match value {
+        "mathml" => Ok(MathMethod::MathML),
+        _ => Err(format!(
+            "unsupported offline math method {value:?}; only mathml is supported"
+        )),
+    }
+}
 
 fn parse_ipynb_output(value: &str) -> Result<IpynbOutput, String> {
     match value {
@@ -203,6 +273,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         tab_stop: None,
         preserve_tabs: false,
         ipynb_output: None,
+        math_method: None,
+        deprecated_mathml: false,
+        number_sections: false,
+        number_offset: None,
+        section_divs: false,
+        top_level_division: None,
+        base_header_level: None,
+        deprecated_base_header_level: false,
         pdf_engine: None,
         shift_heading_level_by: None,
         template: None,
@@ -214,6 +292,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         include_after_body: Vec::new(),
         language: None,
         syntax_highlighting: None,
+        deprecated_highlight_style: false,
         defaults: Vec::new(),
         resource_paths: Vec::new(),
         extract_media: None,
@@ -347,6 +426,45 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--ipynb-output may be specified only once".into());
             }
+        } else if !positional_only && raw == "--number-sections" {
+            cli.number_sections = true;
+        } else if !positional_only && raw == "--section-divs" {
+            cli.section_divs = true;
+        } else if !positional_only && raw == "--top-level-division" {
+            let division =
+                parse_top_level_division(&arg_value(&args, &mut index, "--top-level-division")?)?;
+            if cli.top_level_division.replace(division).is_some() {
+                return Err("--top-level-division may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--base-header-level" {
+            let level =
+                parse_base_header_level(&arg_value(&args, &mut index, "--base-header-level")?)?;
+            if cli.base_header_level.replace(level).is_some() {
+                return Err("--base-header-level may be specified only once".into());
+            }
+            cli.deprecated_base_header_level = true;
+        } else if !positional_only && raw == "--number-offset" {
+            if cli
+                .number_offset
+                .replace(parse_number_offset(&arg_value(
+                    &args,
+                    &mut index,
+                    "--number-offset",
+                )?)?)
+                .is_some()
+            {
+                return Err("--number-offset may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--mathml" {
+            if cli.math_method.replace(MathMethod::MathML).is_some() {
+                return Err("--mathml/--math-method may be specified only once".into());
+            }
+            cli.deprecated_mathml = true;
+        } else if !positional_only && raw == "--math-method" {
+            let mode = parse_math_method(&arg_value(&args, &mut index, "--math-method")?)?;
+            if cli.math_method.replace(mode).is_some() {
+                return Err("--mathml/--math-method may be specified only once".into());
+            }
         } else if !positional_only && raw == "--pdf-engine" {
             let value = arg_value(&args, &mut index, "--pdf-engine")?;
             if cli.pdf_engine.replace(value).is_some() {
@@ -364,11 +482,20 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--shift-heading-level-by may be specified only once".into());
             }
-        } else if !positional_only && raw == "--syntax-highlighting" {
-            let mode =
-                parse_syntax_highlighting(&arg_value(&args, &mut index, "--syntax-highlighting")?)?;
+        } else if !positional_only && (raw == "--syntax-highlighting" || raw == "--highlight-style")
+        {
+            let option = raw.to_string_lossy();
+            let value = arg_value(&args, &mut index, &option)?;
+            let mode = if option == "--highlight-style" {
+                cli.deprecated_highlight_style = true;
+                parse_highlight_style(&value)?
+            } else {
+                parse_syntax_highlighting(&value)?
+            };
             if cli.syntax_highlighting.replace(mode).is_some() {
-                return Err("--syntax-highlighting may be specified only once".into());
+                return Err(
+                    "--highlight-style/--syntax-highlighting may be specified only once".into(),
+                );
             }
         } else if !positional_only && raw == "--no-highlight" {
             if cli
@@ -505,6 +632,51 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
+                .and_then(|arg| arg.strip_prefix("--top-level-division="))
+        {
+            if cli
+                .top_level_division
+                .replace(parse_top_level_division(value)?)
+                .is_some()
+            {
+                return Err("--top-level-division may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--base-header-level="))
+        {
+            if cli
+                .base_header_level
+                .replace(parse_base_header_level(value)?)
+                .is_some()
+            {
+                return Err("--base-header-level may be specified only once".into());
+            }
+            cli.deprecated_base_header_level = true;
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--number-offset="))
+        {
+            if cli
+                .number_offset
+                .replace(parse_number_offset(value)?)
+                .is_some()
+            {
+                return Err("--number-offset may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--math-method="))
+        {
+            if cli.math_method.replace(parse_math_method(value)?).is_some() {
+                return Err("--mathml/--math-method may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
                 .and_then(|arg| arg.strip_prefix("--pdf-engine="))
         {
             if cli.pdf_engine.replace(value.to_owned()).is_some() {
@@ -529,16 +701,25 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--shift-heading-level-by may be specified only once".into());
             }
         } else if !positional_only
-            && let Some(value) = raw
-                .to_str()
-                .and_then(|arg| arg.strip_prefix("--syntax-highlighting="))
+            && let Some((style_option, value)) = raw.to_str().and_then(|arg| {
+                arg.strip_prefix("--highlight-style=")
+                    .map(|value| (true, value))
+                    .or_else(|| {
+                        arg.strip_prefix("--syntax-highlighting=")
+                            .map(|value| (false, value))
+                    })
+            })
         {
-            if cli
-                .syntax_highlighting
-                .replace(parse_syntax_highlighting(value)?)
-                .is_some()
-            {
-                return Err("--syntax-highlighting may be specified only once".into());
+            let mode = if style_option {
+                cli.deprecated_highlight_style = true;
+                parse_highlight_style(value)?
+            } else {
+                parse_syntax_highlighting(value)?
+            };
+            if cli.syntax_highlighting.replace(mode).is_some() {
+                return Err(
+                    "--highlight-style/--syntax-highlighting may be specified only once".into(),
+                );
             }
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
@@ -637,6 +818,17 @@ fn parse_wrap_mode(value: &str) -> Result<folio_formats::writer::WrapMode, Strin
         "preserve" => Ok(folio_formats::writer::WrapMode::Preserve),
         _ => Err(format!(
             "invalid --wrap mode {value:?}; expected auto, none, or preserve"
+        )),
+    }
+}
+
+fn parse_highlight_style(value: &str) -> Result<SyntaxHighlighting, String> {
+    match parse_syntax_highlighting(value)? {
+        mode @ (SyntaxHighlighting::Default
+        | SyntaxHighlighting::None
+        | SyntaxHighlighting::Style(_)) => Ok(mode),
+        _ => Err(format!(
+            "unsupported --highlight-style {value:?}; expected default or a built-in style"
         )),
     }
 }
@@ -1156,6 +1348,8 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
 
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut cli = parse_args(args)?;
+    // MathML is the only available local renderer and is also the default HTML behavior.
+    let _effective_math_method = cli.math_method.unwrap_or(MathMethod::MathML);
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {
@@ -1207,6 +1401,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     from.1.standalone = cli.standalone;
     from.1.preserve_tabs = cli.preserve_tabs;
     to.1.standalone = cli.standalone;
+    if (cli.number_sections
+        || cli.number_offset.is_some()
+        || cli.section_divs
+        || cli.top_level_division.is_some())
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5")
+    {
+        return Err(format!(
+            "--number-sections/--number-offset/--section-divs/--top-level-division are currently supported only for HTML writers, not {}",
+            to.0
+        ));
+    }
     if cli.syntax_highlighting.is_some()
         && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
     {
@@ -1361,11 +1566,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let reader_options = from.1.reader_options();
     let writer_options = to.1.writer_options();
     let mut pass_options = to.1.pass_options();
-    pass_options.shift_heading_level_by = cli.shift_heading_level_by.unwrap_or_default();
+    pass_options.shift_heading_level_by = cli
+        .shift_heading_level_by
+        .or_else(|| cli.base_header_level.map(|level| level.saturating_sub(1)))
+        .unwrap_or_default();
     let mut reader_adapter_options = FormatOptions::from(reader_options);
     reader_adapter_options.ipynb_output = cli.ipynb_output.unwrap_or_default();
     reader_adapter_options.ipynb_target_format = Some(to.0.clone());
     let mut writer_adapter_options = FormatOptions::from(writer_options);
+    writer_adapter_options.number_sections = cli.number_sections || cli.number_offset.is_some();
+    writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
+    writer_adapter_options.section_divs = cli.section_divs;
     writer_adapter_options.template = pass_options.template;
 
     if cli.embed_resources && cli.extract_media.is_some() {
@@ -1434,6 +1645,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if cli.self_contained {
         eprintln!(
             "folioforge: warning: Deprecated: --self-contained. Use --embed-resources --standalone instead."
+        );
+    }
+    if cli.deprecated_highlight_style {
+        eprintln!(
+            "folioforge: warning: Deprecated: --highlight-style. Use --syntax-highlighting instead."
+        );
+    }
+    if cli.deprecated_mathml {
+        eprintln!("folioforge: warning: Deprecated: --mathml. Use --math-method=mathml instead.");
+    }
+    if cli.deprecated_base_header_level {
+        eprintln!(
+            "folioforge: warning: Deprecated: --base-header-level. Use --shift-heading-level-by instead."
         );
     }
     let mut document = registry
@@ -1847,9 +2071,9 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE,
-        normalize_tabbed_input, parse_args, parse_metadata, parse_resource_paths,
-        validate_stdout_kind, with_extracted_media,
+        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE, TopLevelDivision,
+        normalize_tabbed_input, parse_args, parse_metadata, parse_number_offset,
+        parse_resource_paths, validate_stdout_kind, with_extracted_media,
     };
     use folio_core::model::{ContentDigest, MediaAsset};
     use folio_formats::registry::ArtifactSink;
@@ -2062,6 +2286,50 @@ mod tests {
     }
 
     #[test]
+    fn top_level_division_accepts_only_pandoc_values() {
+        let cli = parse_args(
+            ["--top-level-division=chapter"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(cli.top_level_division, Some(TopLevelDivision::Chapter));
+        assert!(
+            parse_args(
+                ["--top-level-division=invalid"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn base_header_level_parses_and_requires_a_positive_value() {
+        let cli = parse_args(["--base-header-level=2"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(cli.base_header_level, Some(2));
+        assert!(cli.deprecated_base_header_level);
+        assert!(parse_args(["--base-header-level=0"].into_iter().map(OsString::from)).is_err());
+    }
+
+    #[test]
+    fn number_offset_parses_signed_comma_separated_components() {
+        assert_eq!(parse_number_offset("-2,4").unwrap(), [-2, 4]);
+        assert!(parse_number_offset("").is_err());
+        assert!(parse_number_offset("1,nope").is_err());
+    }
+
+    #[test]
+    fn math_method_options_parse_mathml_and_reject_offline_network_modes() {
+        let method = parse_args(["--math-method=mathml"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(method.math_method, Some(super::MathMethod::MathML));
+        let legacy = parse_args(["--mathml"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(legacy.math_method, Some(super::MathMethod::MathML));
+        assert!(legacy.deprecated_mathml);
+        assert!(parse_args(["--math-method=webtex"].into_iter().map(OsString::from)).is_err());
+    }
+
+    #[test]
     fn ipynb_output_options_parse_and_reject_unknown_modes() {
         let all = parse_args(["--ipynb-output=all"].into_iter().map(OsString::from)).unwrap();
         assert_eq!(
@@ -2087,6 +2355,23 @@ mod tests {
         assert_eq!(
             style.syntax_highlighting,
             Some(SyntaxHighlighting::Style("zenburn".into()))
+        );
+        let alias = parse_args(
+            ["--highlight-style=zenburn"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            alias.syntax_highlighting,
+            Some(SyntaxHighlighting::Style("zenburn".into()))
+        );
+        assert!(alias.deprecated_highlight_style);
+        let disabled_alias =
+            parse_args(["--highlight-style=none"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            disabled_alias.syntax_highlighting,
+            Some(SyntaxHighlighting::None)
         );
         let disabled = parse_args(["--no-highlight"].into_iter().map(OsString::from)).unwrap();
         assert_eq!(disabled.syntax_highlighting, Some(SyntaxHighlighting::None));
