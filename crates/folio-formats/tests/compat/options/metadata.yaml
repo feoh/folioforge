@@ -5,3 +5,5 @@ author:
 custom:
   reviewed: true
   count: 3
+rich: A *very* fine [title](https://example.org)
+leading: "- item"

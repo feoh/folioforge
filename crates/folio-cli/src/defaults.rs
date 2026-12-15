@@ -1,4 +1,4 @@
-use folio_core::model::Inline;
+use folio_core::model::{Block, Inline};
 use folio_formats::MetaValue;
 use serde_yaml::{Mapping, Value};
 use std::collections::BTreeMap;
@@ -297,8 +297,11 @@ fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<Met
     match value {
         Value::Bool(value) => Ok(MetaValue::Bool(*value)),
         Value::Null => Ok(MetaValue::Inlines(Vec::new())),
-        Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value))),
-        Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(&value.to_string()))),
+        Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value, source)?)),
+        Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(
+            &value.to_string(),
+            source,
+        )?)),
         Value::Sequence(values) => values
             .iter()
             .map(|value| metadata_file_value(value, source, depth + 1))
@@ -327,19 +330,34 @@ fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<Met
     }
 }
 
-fn metadata_inlines(value: &str) -> Vec<Inline> {
-    value
-        .split_whitespace()
-        .enumerate()
-        .flat_map(|(index, word)| {
-            let mut result = Vec::with_capacity(if index == 0 { 1 } else { 2 });
-            if index > 0 {
-                result.push(Inline::Space);
-            }
-            result.push(Inline::Str(word.to_owned()));
-            result
-        })
-        .collect()
+fn metadata_inlines(value: &str, source: &Path) -> Result<Vec<Inline>, String> {
+    // Prevent paragraph-leading Markdown constructs (for example `---` or
+    // `- item`) from being parsed as blocks rather than as metadata inlines.
+    const SENTINEL: &str = "FOLIOFORGE-METADATA-SENTINEL";
+    let source_text = format!("{SENTINEL} {value}");
+    let options = folio_formats::markdown::MarkdownOptions::default();
+    let parsed = folio_formats::markdown::parse(&source_text, &options)
+        .map_err(|error| format!("invalid inline metadata in {}: {error}", source.display()))?;
+    let mut inlines = match parsed.document.blocks.as_slice() {
+        [Block::Para(inlines) | Block::Plain(inlines)] => inlines.clone(),
+        _ => {
+            return Err(format!(
+                "metadata scalar must contain inline content in {}",
+                source.display()
+            ));
+        }
+    };
+    if !matches!(inlines.first(), Some(Inline::Str(text)) if text == SENTINEL) {
+        return Err(format!(
+            "metadata scalar could not be parsed as inline content in {}",
+            source.display()
+        ));
+    }
+    inlines.remove(0);
+    if matches!(inlines.first(), Some(Inline::Space)) {
+        inlines.remove(0);
+    }
+    Ok(inlines)
 }
 
 fn assign_string(

@@ -45,7 +45,7 @@
     "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
     "writer_options": ["--metadata-file=metadata.yaml"],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "metadata-file", "nested-values"],
+    "feature_ids": ["conversion-options", "metadata-file", "nested-values", "markdown-inline-values"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -113,6 +113,20 @@
     "feature_ids": ["conversion-options", "metadata-file", "order-independent-defaults-precedence"],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-invalid-root-diagnostic",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=invalid-metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "invalid-root-diagnostic"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["invalid-metadata.yaml"],
     "expected_warnings": []
   }
 ]

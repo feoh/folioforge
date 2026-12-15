@@ -379,7 +379,7 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     let defaults = config.join("defaults.yaml");
     fs::write(
         &metadata,
-        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\n",
+        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\nrich: A *very* fine [title](https://example.org)\nleading: \"- item\"\n",
     )
     .unwrap();
     fs::write(&defaults, "metadata-files: [metadata.yaml]\n").unwrap();
@@ -407,6 +407,9 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     assert_eq!(document["meta"]["author"]["t"], "MetaList");
     assert_eq!(document["meta"]["custom"]["c"]["reviewed"]["c"], true);
     assert_eq!(document["meta"]["custom"]["c"]["count"]["t"], "MetaInlines");
+    assert_eq!(document["meta"]["rich"]["c"][2]["t"], "Emph");
+    assert_eq!(document["meta"]["rich"]["c"][6]["t"], "Link");
+    assert_eq!(document["meta"]["leading"]["t"], "MetaInlines");
 
     let cli_override = run_with_stdin(
         &[
