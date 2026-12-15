@@ -4,7 +4,7 @@ mod reader;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, Table};
 use folio_core::resource::ConversionContext;
-pub use reader::OrgReader;
+pub use reader::{MAX_INPUT_BYTES, OrgReader};
 use std::cell::RefCell;
 
 thread_local! {

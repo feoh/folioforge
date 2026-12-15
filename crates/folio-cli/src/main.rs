@@ -1616,12 +1616,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let asciidoc_reader = from.0 == "asciidoc";
     let rst_reader = from.0 == "rst";
     let html_reader = from.0 == "html";
+    let org_reader = from.0 == "org";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
         && !asciidoc_reader
         && !rst_reader
         && !html_reader
+        && !org_reader
     {
         return Err(format!(
             "--tab-stop and --preserve-tabs are not supported for input format {}",
@@ -1632,16 +1634,22 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if asciidoc_reader && input_bytes.len() > folio_formats::asciidoc::MAX_SOURCE_BYTES {
         return Err("asciidoc: source exceeds the 1 MiB reader limit".into());
     }
+    if org_reader && input_bytes.len() > folio_formats::org::MAX_INPUT_BYTES {
+        return Err("org: input exceeds 8 MiB limit".into());
+    }
     let starts_with_bom = input_bytes.starts_with(b"\xef\xbb\xbf");
     if (markdown_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
-        || commonmark_reader)
+        || commonmark_reader
+        || org_reader)
         && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {
             folio_formats::asciidoc::MAX_SOURCE_BYTES
+        } else if org_reader {
+            folio_formats::org::MAX_INPUT_BYTES
         } else if rst_reader {
             folio_formats::rst::MAX_EXPANDED_BYTES
         } else {

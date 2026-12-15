@@ -19,6 +19,58 @@ fn org_is_registered_as_an_input_adapter() {
 }
 
 #[test]
+fn direct_reader_tab_options_match_pandoc_and_are_bounded() {
+    let source = b"#+begin_src text\na\tb\n#+end_src\n";
+    for (tab_stop, expected) in [(2, "a b\n"), (8, "a       b\n")] {
+        let document = OrgReader
+            .read(
+                source,
+                &FormatOptions {
+                    tab_stop: Some(tab_stop),
+                    ..FormatOptions::default()
+                },
+                &mut context(),
+            )
+            .unwrap();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&folio_formats::json::encode(&document).unwrap()).unwrap();
+        assert_eq!(actual["blocks"][0]["c"][1], expected);
+    }
+
+    let document = OrgReader
+        .read(
+            source,
+            &FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            &mut context(),
+        )
+        .unwrap();
+    let actual: serde_json::Value =
+        serde_json::from_slice(&folio_formats::json::encode(&document).unwrap()).unwrap();
+    assert_eq!(actual["blocks"][0]["c"][1], "a\tb\n");
+
+    for tab_stop in [0, usize::MAX] {
+        let error = OrgReader
+            .read(
+                b"\t",
+                &FormatOptions {
+                    tab_stop: Some(tab_stop),
+                    ..FormatOptions::default()
+                },
+                &mut context(),
+            )
+            .unwrap_err();
+        assert!(error.message.contains(if tab_stop == 0 {
+            "greater than zero"
+        } else {
+            "8 MiB reader limit"
+        }));
+    }
+}
+
+#[test]
 fn reader_resolves_local_images_through_the_conversion_context() {
     let source = b"See [[file:tests/compat/org/reader/equipment.gif]].";
     let document = OrgReader
