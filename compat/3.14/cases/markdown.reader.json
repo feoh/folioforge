@@ -97,6 +97,58 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-reader-indented-tab-stop-2",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-tab-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
+    "writer_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "narrow-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-indented-tab-stop-8",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-tab-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
+    "writer_options": ["--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "wide-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-space-indentation-tab-stop-2",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-space-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
+    "writer_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "narrow-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-space-indentation-tab-stop-8",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-space-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
+    "writer_options": ["--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "conversion-options", "tab-stop", "indented-code", "wide-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-html-first-native-conversion",
     "reader": "markdown",
     "writer": "html",

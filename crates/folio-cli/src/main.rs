@@ -197,10 +197,10 @@ fn normalize_tabbed_input(
         .map_err(|error| format!("{format} input is not UTF-8: {error}"))?;
     let has_bom = source.starts_with('\u{feff}');
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    // Markdown and CommonMark readers remove a leading BOM themselves. Keep
-    // exactly that marker for them, without counting it as a tab column, so
-    // a second U+FEFF remains document content.
-    let mut result = if has_bom && format != "asciidoc" {
+    // Reader adapters remove a leading BOM themselves. Keep exactly that
+    // marker without counting it as a tab column, so a second U+FEFF remains
+    // document content.
+    let mut result = if has_bom {
         String::from('\u{feff}')
     } else {
         String::new()
@@ -1417,6 +1417,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     from.1.standalone = cli.standalone;
     from.1.preserve_tabs = cli.preserve_tabs;
+    from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
     if (cli.number_sections
         || cli.number_offset.is_some()

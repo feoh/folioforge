@@ -59,6 +59,56 @@ fn extension(name: &str, enabled: bool) -> FormatOptions {
 }
 
 #[test]
+fn custom_tab_options_are_available_through_the_direct_rst_reader_api() {
+    let source = fixture("tabs.rst");
+    assert_eq!(
+        read_with(
+            &source,
+            &FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap(),
+        expected("tabs-width-8")
+    );
+    assert_eq!(
+        read_with(
+            &source,
+            &FormatOptions {
+                preserve_tabs: true,
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap(),
+        expected("tabs-preserve")
+    );
+    assert!(
+        read_with(
+            &source,
+            &FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
+    );
+    assert!(
+        read_with(
+            b"\t",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("64 MiB limit")
+    );
+}
+
+#[test]
 fn rst_fixtures_match_pinned_reference_json() {
     for name in [
         "empty",

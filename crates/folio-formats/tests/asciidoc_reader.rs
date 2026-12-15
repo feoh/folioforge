@@ -57,6 +57,53 @@ fn pinned_ordinary_block_and_empty_fixtures_match() {
 }
 
 #[test]
+fn direct_reader_tab_options_expand_by_width_or_preserve_literal_tabs() {
+    let source = b"----\na\tb\n----\n";
+    let default = read(source, &FormatOptions::default()).unwrap();
+    let wide = read(
+        source,
+        &FormatOptions {
+            tab_stop: Some(8),
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    let preserved = read(
+        source,
+        &FormatOptions {
+            preserve_tabs: true,
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(encoded(&default)["blocks"][0]["c"][1], "a   b");
+    assert_eq!(encoded(&wide)["blocks"][0]["c"][1], "a       b");
+    assert_eq!(encoded(&preserved)["blocks"][0]["c"][1], "a\tb");
+    assert!(
+        read(
+            source,
+            &FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
+    );
+    assert!(
+        read(
+            b"\t",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("1 MiB reader limit")
+    );
+}
+
+#[test]
 fn includes_are_resolved_with_granted_source_access() {
     let source_path = Path::new(FIXTURES).join("include.adoc");
     let mut context = context(

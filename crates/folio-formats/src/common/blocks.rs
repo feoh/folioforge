@@ -9,7 +9,6 @@ use super::scan::{LinkRefDefinition, normalize_label, parse_link_reference_defin
 use folio_core::model::{Alignment, Attr, ListNumberDelimiter, ListNumberStyle};
 use std::collections::HashMap;
 
-const TAB_STOP: usize = 4;
 const CODE_INDENT: usize = 4;
 /// Deeper block nesting is rejected so conversion cannot exhaust the stack.
 pub(super) const MAX_BLOCK_DEPTH: usize = 512;
@@ -235,7 +234,8 @@ impl Parser<'_> {
     }
 
     fn find_first_nonspace(&mut self) {
-        let mut chars_to_tab = TAB_STOP - (self.column % TAB_STOP);
+        let tab_stop = self.ext.tab_stop.unwrap_or(4);
+        let mut chars_to_tab = tab_stop - (self.column % tab_stop);
         self.first_nonspace = self.offset;
         self.first_nonspace_column = self.column;
         loop {
@@ -245,13 +245,13 @@ impl Parser<'_> {
                     self.first_nonspace_column += 1;
                     chars_to_tab -= 1;
                     if chars_to_tab == 0 {
-                        chars_to_tab = TAB_STOP;
+                        chars_to_tab = tab_stop;
                     }
                 }
                 Some(b'\t') => {
                     self.first_nonspace += 1;
                     self.first_nonspace_column += chars_to_tab;
-                    chars_to_tab = TAB_STOP;
+                    chars_to_tab = tab_stop;
                 }
                 _ => break,
             }
@@ -263,7 +263,8 @@ impl Parser<'_> {
     fn advance_offset(&mut self, mut count: usize, columns: bool) {
         while count > 0 && self.offset < self.line.len() {
             if self.line[self.offset] == b'\t' {
-                let chars_to_tab = TAB_STOP - (self.column % TAB_STOP);
+                let tab_stop = self.ext.tab_stop.unwrap_or(4);
+                let chars_to_tab = tab_stop - (self.column % tab_stop);
                 if columns {
                     self.partially_consumed_tab = chars_to_tab > count;
                     let advance = count.min(chars_to_tab);
@@ -304,7 +305,8 @@ impl Parser<'_> {
         let mut text = String::new();
         if self.partially_consumed_tab {
             self.offset += 1;
-            let chars_to_tab = TAB_STOP - (self.column % TAB_STOP);
+            let tab_stop = self.ext.tab_stop.unwrap_or(4);
+            let chars_to_tab = tab_stop - (self.column % tab_stop);
             text.extend(std::iter::repeat_n(' ', chars_to_tab));
         }
         text.push_str(&String::from_utf8_lossy(self.rest()));

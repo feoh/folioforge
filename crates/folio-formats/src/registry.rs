@@ -52,6 +52,8 @@ pub struct ReaderOptions {
     pub standalone: bool,
     /// Preserve literal input tabs in readers that support it.
     pub preserve_tabs: bool,
+    /// Tab expansion/indentation width where the reader exposes this setting.
+    pub tab_stop: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -131,6 +133,8 @@ pub struct FormatOptions {
     pub standalone: bool,
     /// Preserve literal input tabs in readers that support it.
     pub preserve_tabs: bool,
+    /// Tab expansion/indentation width where the reader exposes this setting.
+    pub tab_stop: Option<usize>,
     /// Wrap HTML headings and following blocks in nested section elements.
     pub section_divs: bool,
     /// Top-level division style requested for supporting writers.
@@ -169,6 +173,7 @@ impl FormatOptions {
             },
             standalone: self.standalone,
             preserve_tabs: self.preserve_tabs,
+            tab_stop: self.tab_stop,
         }
     }
 
@@ -203,6 +208,7 @@ impl From<ReaderOptions> for FormatOptions {
             extensions: options.adapter.extensions,
             standalone: options.standalone,
             preserve_tabs: options.preserve_tabs,
+            tab_stop: options.tab_stop,
             ..Self::default()
         }
     }
@@ -230,6 +236,7 @@ impl Default for FormatOptions {
             extensions: Vec::new(),
             standalone: false,
             preserve_tabs: false,
+            tab_stop: None,
             section_divs: false,
             top_level_division: None,
             number_sections: false,

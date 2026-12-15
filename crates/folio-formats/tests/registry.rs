@@ -282,6 +282,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         }],
         standalone: true,
         preserve_tabs: true,
+        tab_stop: Some(8),
         section_divs: true,
         top_level_division: Some(TopLevelDivision::Chapter),
         number_sections: true,
@@ -306,10 +307,12 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert_eq!(reader.adapter.extensions, shared.extensions);
     assert!(reader.standalone);
     assert!(reader.preserve_tabs);
+    assert_eq!(reader.tab_stop, Some(8));
     let reader_adapter = FormatOptions::from(reader);
     assert_eq!(reader_adapter.extensions, shared.extensions);
     assert!(reader_adapter.standalone);
     assert!(reader_adapter.preserve_tabs);
+    assert_eq!(reader_adapter.tab_stop, Some(8));
     assert_eq!(reader_adapter.wrap, folio_formats::writer::WrapMode::Auto);
     assert_eq!(reader_adapter.columns, 72);
 
@@ -336,6 +339,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         },
         standalone: false,
         preserve_tabs: false,
+        tab_stop: None,
     };
     let default_writer: WriterOptions = FormatOptions::default().writer_options();
     assert_eq!(default_writer.columns, 72);

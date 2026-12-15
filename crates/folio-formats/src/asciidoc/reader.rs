@@ -7,6 +7,7 @@ use folio_core::model::{
     TableBody, TableFoot, TableHead, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -26,6 +27,55 @@ const EXTENSIONS: &[&str] = &[
 ];
 
 pub struct AsciiDocReader;
+
+fn normalize_tabs(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Cow<'_, str>, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "asciidoc",
+            "tab stop must be greater than zero",
+        ));
+    }
+    if !source.contains('\r') && !source.contains('\t') && !source.starts_with('\u{feff}') {
+        return Ok(Cow::Borrowed(source));
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut normalized = String::with_capacity(source.len());
+    let mut column = 0usize;
+    for ch in source.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        if ch == '\t' && !preserve_tabs {
+            let spaces = tab_stop - column % tab_stop;
+            if normalized.len().saturating_add(spaces) > MAX_SOURCE_BYTES {
+                return Err(FormatError::new(
+                    "asciidoc",
+                    "expanded source exceeds the 1 MiB reader limit",
+                ));
+            }
+            normalized.extend(std::iter::repeat_n(' ', spaces));
+            column = column.saturating_add(spaces);
+        } else {
+            if normalized.len().saturating_add(ch.len_utf8()) > MAX_SOURCE_BYTES {
+                return Err(FormatError::new(
+                    "asciidoc",
+                    "normalized source exceeds the 1 MiB reader limit",
+                ));
+            }
+            normalized.push(ch);
+            if ch == '\n' {
+                column = 0;
+            } else {
+                column = column.saturating_add(1);
+            }
+        }
+    }
+    Ok(Cow::Owned(normalized))
+}
 
 impl Reader for AsciiDocReader {
     fn supports_extension(&self, name: &str) -> bool {
@@ -47,6 +97,9 @@ impl Reader for AsciiDocReader {
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("asciidoc", format!("input is not valid UTF-8: {error}"))
         })?;
+        let normalized_source =
+            normalize_tabs(source, options.tab_stop.unwrap_or(4), options.preserve_tabs)?;
+        let source = normalized_source.as_ref();
         let identifiers = identifier_options(options)?;
         let mut east_asian_line_breaks = false;
         for extension in &options.extensions {

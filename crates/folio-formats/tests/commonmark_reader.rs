@@ -68,6 +68,70 @@ fn commonmark_reader_can_preserve_tabs_without_cli_preprocessing() {
 }
 
 #[test]
+fn custom_tab_stops_control_indented_code_blocks_for_all_commonmark_profiles() {
+    for profile in ["commonmark", "commonmark_x", "gfm"] {
+        let tab_indented = "\tX\n";
+        let narrow = read_with_options(
+            profile,
+            tab_indented,
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        let wide = read_with_options(
+            profile,
+            tab_indented,
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(narrow["blocks"][0]["t"], "Para", "{profile}");
+        assert_eq!(wide["blocks"][0]["t"], "CodeBlock", "{profile}");
+        assert_eq!(wide["blocks"][0]["c"][1], "    X", "{profile}");
+
+        let eight_spaces = "        X\n";
+        let narrow = read_with_options(
+            profile,
+            eight_spaces,
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        let wide = read_with_options(
+            profile,
+            eight_spaces,
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(narrow["blocks"][0]["c"][1], "    X", "{profile}");
+        assert_eq!(wide["blocks"][0]["c"][1], "    X", "{profile}");
+    }
+}
+
+#[test]
+fn zero_tab_stop_is_rejected_by_the_direct_reader_api() {
+    let error = read_with_options(
+        "commonmark",
+        "\tX\n",
+        FormatOptions {
+            tab_stop: Some(0),
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("tab stop must be greater than zero"));
+}
+
+#[test]
 fn commonmark_preserve_tabs_reaches_yaml_metadata_blocks() {
     let source = "---\nexample: |\n  ```\n  a\tb\n  ```\n---\n\nbody\n";
     let options = FormatOptions {
