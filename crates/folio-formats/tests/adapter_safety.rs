@@ -62,6 +62,16 @@ impl Drop for Scratch {
 /// A fixed-seed, bounded corpus keeps this check deterministic in normal CI;
 /// adding a reader registration automatically adds its outcome to the report.
 #[test]
+fn scratch_directories_are_unique_and_independently_cleaned() {
+    let first = Scratch::new();
+    let second = Scratch::new();
+    assert_ne!(first.0, second.0);
+    let second_path = second.0.clone();
+    drop(first);
+    assert!(second_path.is_dir());
+}
+
+#[test]
 fn registered_readers_handle_bounded_malformed_and_generated_inputs() {
     let registry = FormatRegistry::builtins();
     let scratch = Scratch::new();
