@@ -1617,6 +1617,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let rst_reader = from.0 == "rst";
     let html_reader = from.0 == "html";
     let org_reader = from.0 == "org";
+    let tikiwiki_reader = from.0 == "tikiwiki";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1624,6 +1625,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !rst_reader
         && !html_reader
         && !org_reader
+        && !tikiwiki_reader
     {
         return Err(format!(
             "--tab-stop and --preserve-tabs are not supported for input format {}",
@@ -1642,7 +1644,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || commonmark_reader
-        || org_reader)
+        || org_reader
+        || tikiwiki_reader)
         && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
     {
         let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));

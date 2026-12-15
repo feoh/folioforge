@@ -5,10 +5,6 @@ use folio_formats::{ConversionContext, ResourceOptions};
 use serde_json::Value;
 
 fn read_with(source: &str, extensions: &[(&str, bool)]) -> Result<Value, String> {
-    let registry = FormatRegistry::builtins();
-    let reader = registry
-        .reader("tikiwiki")
-        .map_err(|error| error.to_string())?;
     let options = FormatOptions {
         extensions: extensions
             .iter()
@@ -19,6 +15,14 @@ fn read_with(source: &str, extensions: &[(&str, bool)]) -> Result<Value, String>
             .collect(),
         ..FormatOptions::default()
     };
+    read_with_format_options(source, options)
+}
+
+fn read_with_format_options(source: &str, options: FormatOptions) -> Result<Value, String> {
+    let registry = FormatRegistry::builtins();
+    let reader = registry
+        .reader("tikiwiki")
+        .map_err(|error| error.to_string())?;
     registry
         .validate_options(Direction::Input, "tikiwiki", &options)
         .map_err(|error| error.to_string())?;
@@ -144,6 +148,47 @@ fn input_normalization_drops_bom_and_carriage_returns_and_expands_tabs() {
             r#"[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Space"},{"t":"Str","c":"bc"}]},{"t":"CodeBlock","c":[["",[],[]],"    x"]},{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"a b"]}]}]"#
         )
     );
+}
+
+#[test]
+fn typed_tab_options_match_pandoc_and_bound_expansion() {
+    let source = "{CODE()}\na\tb\n{CODE}\n";
+    for (tab_stop, expected) in [(2, "\na b\n"), (8, "\na       b\n")] {
+        let actual = read_with_format_options(
+            source,
+            FormatOptions {
+                tab_stop: Some(tab_stop),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(actual["blocks"][0]["c"][1], expected);
+    }
+    let preserved = read_with_format_options(
+        source,
+        FormatOptions {
+            preserve_tabs: true,
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(preserved["blocks"][0]["c"][1], "\na\tb\n");
+
+    for tab_stop in [0, usize::MAX] {
+        let error = read_with_format_options(
+            "\t",
+            FormatOptions {
+                tab_stop: Some(tab_stop),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap_err();
+        assert!(error.contains(if tab_stop == 0 {
+            "greater than zero"
+        } else {
+            "128 MiB reader limit"
+        }));
+    }
 }
 
 #[test]
