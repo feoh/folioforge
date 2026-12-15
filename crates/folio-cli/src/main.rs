@@ -1623,6 +1623,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let creole_reader = from.0 == "creole";
     let twiki_reader = from.0 == "twiki";
     let muse_reader = from.0 == "muse";
+    let vimwiki_reader = from.0 == "vimwiki";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1636,6 +1637,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !creole_reader
         && !twiki_reader
         && !muse_reader
+        && !vimwiki_reader
     {
         return Err(format!(
             "--tab-stop and --preserve-tabs are not supported for input format {}",

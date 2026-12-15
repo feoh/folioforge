@@ -15,6 +15,8 @@ use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 
 /// Extensions Pandoc 3.14 accepts for `vimwiki` input.
+const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
+
 pub const EXTENSIONS: &[&str] = &[
     "ascii_identifiers",
     "auto_identifiers",
@@ -25,6 +27,10 @@ pub const EXTENSIONS: &[&str] = &[
 /// Extension switches that change vimwiki reader output.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VimwikiOptions {
+    /// Tab width for reader normalization.
+    pub tab_stop: usize,
+    /// Preserve literal input tabs instead of expanding them.
+    pub preserve_tabs: bool,
     /// Generate `section`, `section-1`, … for headers whose text is empty.
     pub auto_identifiers: bool,
     /// Drop soft breaks between two East Asian wide characters.
@@ -34,6 +40,8 @@ pub struct VimwikiOptions {
 impl Default for VimwikiOptions {
     fn default() -> Self {
         Self {
+            tab_stop: 4,
+            preserve_tabs: false,
             auto_identifiers: true,
             east_asian_line_breaks: false,
         }
@@ -71,8 +79,10 @@ impl Reader for VimwikiReader {
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let text = decode(source);
-        read_with_options(&text, VimwikiOptions::from_format_options(options))
-            .map_err(|message| FormatError::new("vimwiki", message))
+        let mut resolved = VimwikiOptions::from_format_options(options);
+        resolved.tab_stop = options.tab_stop.unwrap_or(4);
+        resolved.preserve_tabs = options.preserve_tabs;
+        read_with_options(&text, resolved).map_err(|message| FormatError::new("vimwiki", message))
     }
 }
 
@@ -91,7 +101,13 @@ pub fn read(input: &str) -> Result<Document, String> {
 
 /// Read vimwiki text with explicit extension switches.
 pub fn read_with_options(input: &str, options: VimwikiOptions) -> Result<Document, String> {
-    let source = normalize(input);
+    if input.len() > MAX_NORMALIZED_SOURCE_BYTES {
+        return Err("source exceeds the 128 MiB reader limit".to_owned());
+    }
+    if options.tab_stop == 0 {
+        return Err("tab stop must be greater than zero".to_owned());
+    }
+    let source = normalize(input, options.tab_stop, options.preserve_tabs)?;
     let parsed = dialect::Parser::new(&source, options.auto_identifiers).parse()?;
     let mut document = Document {
         api_version: vec![1, 23, 1, 2],
@@ -115,7 +131,7 @@ pub fn read_with_options(input: &str, options: VimwikiOptions) -> Result<Documen
 }
 
 /// Pandoc's text-source preparation for this reader.
-fn normalize(input: &str) -> String {
+fn normalize(input: &str, tab_stop: usize, preserve_tabs: bool) -> Result<String, String> {
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
     let mut out = String::with_capacity(input.len() + 1);
     for line in input.split_inclusive('\n') {
@@ -123,8 +139,15 @@ fn normalize(input: &str) -> String {
         for ch in line.chars() {
             match ch {
                 '\r' => {}
+                '\t' if preserve_tabs => {
+                    out.push('\t');
+                    column += 1;
+                }
                 '\t' => {
-                    let width = 4 - column % 4;
+                    let width = tab_stop - column % tab_stop;
+                    if out.len().saturating_add(width) > MAX_NORMALIZED_SOURCE_BYTES {
+                        return Err("normalized source exceeds the 128 MiB reader limit".to_owned());
+                    }
                     out.extend(std::iter::repeat_n(' ', width));
                     column += width;
                 }
@@ -142,7 +165,7 @@ fn normalize(input: &str) -> String {
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
-    out
+    Ok(out)
 }
 
 /// East Asian wide or fullwidth character (display width 2).

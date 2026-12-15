@@ -78,6 +78,35 @@ fn default_probes_match_pinned_reference_output() {
 }
 
 #[test]
+fn tab_stop_and_preserve_tabs_match_pandoc_3_14() {
+    let source = "{{{\na\tb\n}}}\n";
+    for (tab_stop, preserve_tabs, expected) in [
+        (2, false, "a b"),
+        (8, false, "a       b"),
+        (4, true, "a\tb"),
+    ] {
+        let options = VimwikiOptions {
+            tab_stop,
+            preserve_tabs,
+            ..VimwikiOptions::default()
+        };
+        let document = vimwiki::read_with_options(source, options).unwrap();
+        assert!(
+            matches!(document.blocks.as_slice(), [Block::CodeBlock(_, actual)] if actual == expected)
+        );
+    }
+    let options = VimwikiOptions {
+        tab_stop: 0,
+        ..VimwikiOptions::default()
+    };
+    assert!(
+        vimwiki::read_with_options(source, options)
+            .unwrap_err()
+            .contains("greater than zero")
+    );
+}
+
+#[test]
 fn auto_identifiers_off_leaves_empty_headings_without_identifiers() {
     let off = VimwikiOptions {
         auto_identifiers: false,
