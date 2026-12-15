@@ -150,6 +150,19 @@
     "expected_warnings": []
   },
   {
+    "id": "html-writer-section-divs-numbered-unnumbered-heading",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-unnumbered.json",
+    "writer_options": ["--section-divs", "--number-sections"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "section-divs", "number-sections", "unnumbered-heading"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html-writer-base-header-level-alias",
     "reader": "json",
     "writer": "html",

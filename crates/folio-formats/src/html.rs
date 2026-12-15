@@ -127,6 +127,13 @@ fn sectionize(nodes: Vec<Node>) -> Vec<Node> {
                 unreachable!("heading level comes from an element")
             };
             let mut section_attrs = vec![("class".into(), format!("level{level}"))];
+            if let Some((_, classes)) = attrs.iter().find(|(key, _)| key == "class") {
+                section_attrs[0].1.push(' ');
+                section_attrs[0].1.push_str(classes);
+            }
+            if let Some((_, number)) = attrs.iter().find(|(key, _)| key == "data-number") {
+                section_attrs.push(("data-number".into(), number.clone()));
+            }
             if let Some(id_index) = attrs.iter().position(|(key, _)| key == "id") {
                 section_attrs.insert(0, attrs.remove(id_index));
             }
