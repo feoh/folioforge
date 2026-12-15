@@ -124,6 +124,32 @@
     "expected_warnings": []
   },
   {
+    "id": "html-writer-top-level-division-default",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "writer_options": ["--top-level-division=default"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "top-level-division", "default"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-top-level-division-part",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json",
+    "writer_options": ["--top-level-division=part"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "top-level-division", "part"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html-writer-top-level-division-chapter",
     "reader": "json",
     "writer": "html",
