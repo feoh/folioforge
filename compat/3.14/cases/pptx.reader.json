@@ -10,5 +10,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "pptx-reader-bullet-list-paragraphs",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/bullet-list.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/bullet-list.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pptx-reader", "bullet-list", "consecutive-list-paragraphs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

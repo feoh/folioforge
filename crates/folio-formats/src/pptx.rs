@@ -12,6 +12,8 @@ use folio_core::{
 use quick_xml::{Reader as XmlReader, events::Event};
 use std::io::Cursor;
 
+const MAX_BULLET_LEVEL: usize = 8;
+
 /// OPC parts used by a presentation, ordered by the presentation's slide list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PresentationParts {
@@ -113,19 +115,43 @@ fn relationships(xml: &[u8]) -> Result<Vec<(String, String, String)>, FormatErro
     }
     Ok(out)
 }
-fn slide_text(xml: &[u8]) -> Result<Vec<Vec<Inline>>, FormatError> {
+#[derive(Clone, Debug, PartialEq)]
+struct SlideParagraph {
+    inlines: Vec<Inline>,
+    bullet_level: Option<usize>,
+}
+
+fn slide_text(xml: &[u8]) -> Result<Vec<SlideParagraph>, FormatError> {
     let mut reader = XmlReader::from_reader(xml);
     reader.config_mut().trim_text(false);
     let mut buf = Vec::new();
     let mut in_text = false;
     let mut current = String::new();
+    let mut current_paragraph_level = 0usize;
+    let mut current_list_level = None;
     let mut paragraphs = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"p" => {
                 current.clear();
+                current_paragraph_level = 0;
+                current_list_level = None;
+            }
+            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"pPr" => {
+                current_paragraph_level = attr_value(&e, b"lvl")
+                    .and_then(|level| level.parse::<usize>().ok())
+                    .unwrap_or(0);
             }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"t" => in_text = true,
+            Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"buChar" => {
+                if current_paragraph_level > MAX_BULLET_LEVEL {
+                    return Err(FormatError::new(
+                        "pptx",
+                        format!("bullet level exceeds the supported maximum {MAX_BULLET_LEVEL}"),
+                    ));
+                }
+                current_list_level = Some(current_paragraph_level);
+            }
             Ok(Event::Text(t)) if in_text => current.push_str(&t.decode().map_err(fail)?),
             Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => in_text = false,
             Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"p" => {
@@ -138,7 +164,10 @@ fn slide_text(xml: &[u8]) -> Result<Vec<Vec<Inline>>, FormatError> {
                         }
                         inlines.push(Inline::Str(word.to_owned()));
                     }
-                    paragraphs.push(inlines);
+                    paragraphs.push(SlideParagraph {
+                        inlines,
+                        bullet_level: current_list_level,
+                    });
                 }
             }
             Ok(Event::Eof) => break,
@@ -148,6 +177,43 @@ fn slide_text(xml: &[u8]) -> Result<Vec<Vec<Inline>>, FormatError> {
         buf.clear();
     }
     Ok(paragraphs)
+}
+
+fn slide_blocks(paragraphs: Vec<SlideParagraph>) -> Vec<Block> {
+    fn list_at_level(paragraphs: &[SlideParagraph], index: &mut usize, level: usize) -> Block {
+        let mut items = Vec::new();
+        while let Some(paragraph) = paragraphs.get(*index) {
+            let Some(item_level) = paragraph.bullet_level else {
+                break;
+            };
+            if item_level != level {
+                break;
+            }
+            let mut item = vec![Block::Plain(paragraph.inlines.clone())];
+            *index += 1;
+            while let Some(nested_level) = paragraphs.get(*index).and_then(|p| p.bullet_level) {
+                if nested_level <= level {
+                    break;
+                }
+                item.push(list_at_level(paragraphs, index, nested_level));
+            }
+            items.push(item);
+        }
+        Block::BulletList(items)
+    }
+
+    let mut blocks = Vec::new();
+    let mut index = 0;
+    while index < paragraphs.len() {
+        match paragraphs[index].bullet_level {
+            Some(level) => blocks.push(list_at_level(&paragraphs, &mut index, level)),
+            None => {
+                blocks.push(Block::Para(paragraphs[index].inlines.clone()));
+                index += 1;
+            }
+        }
+    }
+    blocks
 }
 
 fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatError> {
@@ -229,9 +295,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
             ],
         ));
         let xml = package.read_part(&slide.part_name).map_err(fail)?;
-        for inlines in slide_text(&xml)? {
-            document.blocks.push(Block::Para(inlines));
-        }
+        document.blocks.extend(slide_blocks(slide_text(&xml)?));
     }
     Ok(document)
 }
@@ -346,9 +410,36 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                vec![Inline::Str("First".into())],
-                vec![Inline::Str("Second".into())]
+                SlideParagraph {
+                    inlines: vec![Inline::Str("First".into())],
+                    bullet_level: None,
+                },
+                SlideParagraph {
+                    inlines: vec![Inline::Str("Second".into())],
+                    bullet_level: None,
+                },
             ]
         );
+    }
+
+    #[test]
+    fn nested_bullet_paragraphs_preserve_their_list_levels() {
+        let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:pPr lvl="0"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>First</a:t></a:r></a:p><a:p><a:pPr lvl="1"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>Nested</a:t></a:r></a:p><a:p><a:pPr lvl="0"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>Second</a:t></a:r></a:p></p:spTree>"#;
+        assert_eq!(
+            slide_blocks(slide_text(xml).unwrap()),
+            vec![Block::BulletList(vec![
+                vec![
+                    Block::Plain(vec![Inline::Str("First".into())]),
+                    Block::BulletList(vec![vec![Block::Plain(vec![Inline::Str("Nested".into())])]]),
+                ],
+                vec![Block::Plain(vec![Inline::Str("Second".into())])],
+            ])]
+        );
+    }
+
+    #[test]
+    fn bullet_level_is_bounded_before_recursive_projection() {
+        let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:pPr lvl="9"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>Too deep</a:t></a:r></a:p></p:spTree>"#;
+        assert!(slide_text(xml).is_err());
     }
 }

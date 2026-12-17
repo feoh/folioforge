@@ -1,0 +1,5 @@
+# PPTX reader compatibility fixtures
+
+`bullet-list.pptx` is an independently authored synthetic OPC package. It is based on Folioforge's minimal ordered-slide test package, whose physical slide filenames deliberately disagree with presentation relationship order; this probe replaces the first slide's two text paragraphs with explicit DrawingML `a:buChar` paragraphs. It checks that adjacent top-level bullet paragraphs group into a Pandoc `BulletList`, a level-1 paragraph nests under the preceding item, and a following level-0 paragraph returns to the outer list, without changing slide order. It does not cover numbered lists, tables, pictures, or notes.
+
+`bullet-list.expected.json` is the exact JSON-AST output from the pinned Pandoc 3.14 Linux amd64 binary (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). The compatibility route compares it with the same input using `-f pptx -t json`.
