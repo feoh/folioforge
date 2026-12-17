@@ -127,6 +127,7 @@ struct SlideParagraph {
 #[derive(Clone, Debug, PartialEq)]
 enum SlideElement {
     Paragraph(SlideParagraph),
+    Heading(Vec<Inline>),
     Table(Vec<Vec<Vec<Vec<Inline>>>>),
     Image {
         relationship_id: String,
@@ -160,9 +161,16 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
     let mut table_rows = Vec::new();
     let mut current_picture: Option<(String, String)> = None;
     let mut picture_relationship = None;
+    let mut current_placeholder = None;
     let mut elements = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"sp" => {
+                current_placeholder = None;
+            }
+            Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"ph" => {
+                current_placeholder = attr_value(&e, b"type");
+            }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"pic" => {
                 current_picture = Some((String::new(), String::new()));
                 picture_relationship = None;
@@ -236,6 +244,8 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
                 if !inlines.is_empty() {
                     if let Some(cell) = current_cell.as_mut() {
                         cell.push(inlines);
+                    } else if matches!(current_placeholder.as_deref(), Some("title" | "ctrTitle")) {
+                        elements.push(SlideElement::Heading(inlines));
                     } else {
                         elements.push(SlideElement::Paragraph(SlideParagraph {
                             inlines,
@@ -413,6 +423,11 @@ fn slide_blocks(elements: Vec<SlideElement>) -> Vec<Block> {
                 index += 1;
                 continue;
             }
+            SlideElement::Heading(inlines) => {
+                blocks.push(Block::Header(2, Attr::empty(), inlines.clone()));
+                index += 1;
+                continue;
+            }
             SlideElement::Paragraph(_) => {}
         }
         let paragraphs = elements[index..]
@@ -420,7 +435,9 @@ fn slide_blocks(elements: Vec<SlideElement>) -> Vec<Block> {
             .take_while(|element| matches!(element, SlideElement::Paragraph(_)))
             .filter_map(|element| match element {
                 SlideElement::Paragraph(paragraph) => Some(paragraph.clone()),
-                SlideElement::Table(_) | SlideElement::Image { .. } => None,
+                SlideElement::Heading(_) | SlideElement::Table(_) | SlideElement::Image { .. } => {
+                    None
+                }
             })
             .collect::<Vec<_>>();
         let mut paragraph_index = 0;
@@ -511,19 +528,26 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Form
     };
     for (index, slide) in parts.slides.iter().enumerate() {
         let slide_number = index + 1;
-        let mut attr = Attr::empty();
-        attr.identifier = format!("slide-{slide_number}");
-        document.blocks.push(Block::Header(
-            2,
-            attr,
-            vec![
-                Inline::Str("Slide".into()),
-                Inline::Space,
-                Inline::Str(slide_number.to_string()),
-            ],
-        ));
         let xml = package.read_part(&slide.part_name).map_err(fail)?;
         let mut blocks = slide_blocks(slide_text(&xml)?);
+        match blocks.first_mut() {
+            Some(Block::Header(_, attr, _)) => {
+                attr.identifier = format!("slide-{slide_number}");
+            }
+            _ => {
+                let mut attr = Attr::empty();
+                attr.identifier = format!("slide-{slide_number}");
+                document.blocks.push(Block::Header(
+                    2,
+                    attr,
+                    vec![
+                        Inline::Str("Slide".into()),
+                        Inline::Space,
+                        Inline::Str(slide_number.to_string()),
+                    ],
+                ));
+            }
+        }
         let relationships = package
             .relationships(&slide.part_name)
             .cloned()
