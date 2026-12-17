@@ -108,6 +108,18 @@
     "expected_warnings": []
   },
   {
+    "id": "pptx-reader-ordinary-combined-deck",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/ordinary-combined.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/ordinary-combined.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pptx-reader", "ordinary-deck", "ordered-slides", "tables", "pictures", "speaker-notes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "pptx-reader-layout-body-style-overrides-master",
     "reader": "pptx",
     "writer": "json",
