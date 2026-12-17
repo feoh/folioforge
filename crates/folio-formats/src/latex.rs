@@ -188,32 +188,35 @@ fn latex_image_dimensions(attr: &Attr) -> Result<(Option<String>, Option<String>
                 "duplicate image dimensions are unsupported",
             ));
         }
-        *target = Some(latex_dimension(value, key == "width").ok_or_else(|| {
+        let dimension = latex_dimension(value, key == "width").map_err(|()| {
             FormatError::new(
                 "latex",
                 format!("unsupported LaTeX image {key} value {value:?}"),
             )
-        })?);
+        })?;
+        if let Some(dimension) = dimension {
+            *target = Some(dimension);
+        }
     }
     Ok((width, height))
 }
 
-fn latex_dimension(value: &str, is_width: bool) -> Option<String> {
+fn latex_dimension(value: &str, is_width: bool) -> Result<Option<String>, ()> {
     if let Some(percentage) = value.strip_suffix('%') {
-        let fraction = percentage_fraction(percentage)?;
-        return Some(format!(
+        let fraction = percentage_fraction(percentage).ok_or(())?;
+        return Ok(Some(format!(
             "{fraction}\\{}",
             if is_width { "linewidth" } else { "textheight" }
-        ));
+        )));
     }
     let (number, unit) = value
         .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
         .map_or((value, ""), |index| value.split_at(index));
-    if !is_decimal(number) || number.parse::<f64>().ok()?.is_sign_negative() {
-        return None;
+    if !is_decimal(number) || number.parse::<f64>().map_err(|_| ())?.is_sign_negative() {
+        return Err(());
     }
     if matches!(unit, "" | "px") {
-        let pixels = number.parse::<f64>().ok()?;
+        let pixels = number.parse::<f64>().map_err(|_| ())?;
         let inches = pixels / 96.0;
         let rounded = format!("{inches:.5}");
         let normalized = if rounded.contains('.') {
@@ -224,15 +227,15 @@ fn latex_dimension(value: &str, is_width: bool) -> Option<String> {
         } else {
             rounded
         };
-        return Some(format!("{normalized}in"));
+        return Ok(Some(format!("{normalized}in")));
     }
-    if !matches!(
-        unit,
-        "in" | "cm" | "mm" | "pt" | "pc" | "bp" | "dd" | "cc" | "sp" | "em" | "ex"
-    ) {
-        return None;
+    if matches!(unit, "bp" | "dd" | "cc" | "sp" | "ex") {
+        return Ok(None);
     }
-    Some(format!("{number}{unit}"))
+    if !matches!(unit, "in" | "cm" | "mm" | "pt" | "pc" | "em") {
+        return Err(());
+    }
+    Ok(Some(format!("{number}{unit}")))
 }
 
 fn is_decimal(value: &str) -> bool {

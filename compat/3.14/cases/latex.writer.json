@@ -51,6 +51,19 @@
     "expected_warnings": []
   },
   {
+    "id": "latex-writer-image-dimension-unit-parity",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/image-units.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/image-units.json",
+    "expected_output": "crates/folio-formats/tests/compat/latex/writer/image-units.expected.tex",
+    "compare_as": "text",
+    "feature_ids": ["latex-writer", "images", "image-dimensions", "unit-normalization", "unit-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "latex-writer-empty",
     "reader": "json",
     "writer": "latex",
