@@ -1660,7 +1660,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || tikiwiki_reader)
         && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
     {
-        let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
+        // AsciiDoc interprets leading tabs structurally before applying its
+        // reader-specific tab-stop and preserve-tabs behavior. Leave tabs for
+        // that adapter; still normalize CRs and the BOM here.
+        let tab_stop =
+            (!asciidoc_reader && !cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {
             folio_formats::asciidoc::MAX_SOURCE_BYTES
         } else if org_reader {

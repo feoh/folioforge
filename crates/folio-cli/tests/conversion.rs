@@ -1346,6 +1346,49 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
 }
 
 #[test]
+fn asciidoc_cli_preserves_leading_tabs_for_reader_specific_semantics() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (input, options, expected) in [
+        (
+            b"\tX\n".as_slice(),
+            vec![],
+            serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"X\n"]}]),
+        ),
+        (
+            b"\tX\n".as_slice(),
+            vec!["--preserve-tabs"],
+            serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"X"}]}]),
+        ),
+        (
+            b"A\n\tX\nB\n".as_slice(),
+            vec![],
+            serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"A"},{"t":"SoftBreak"},{"t":"Str","c":"X"},{"t":"SoftBreak"},{"t":"Str","c":"B"}]}]),
+        ),
+        (
+            b"A\n\n\tX\n".as_slice(),
+            vec!["--tab-stop=8"],
+            serde_json::json!([
+                {"t":"Para","c":[{"t":"Str","c":"A"}]},
+                {"t":"CodeBlock","c":[["",[],[]],"X\n"]}
+            ]),
+        ),
+    ] {
+        let mut args = vec!["-f", "asciidoc", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn commonmark_tab_options_match_pandoc_314() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
@@ -1454,11 +1497,11 @@ fn asciidoc_tab_options_match_pandoc_314() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("1 MiB"));
     let output = run_with_stdin(
         &["-f", "asciidoc", "-t", "json", "--tab-stop=1048577"],
-        b"\t",
+        b"----\n\tX\n----\n",
         &home,
     );
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("byte limit"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("1 MiB"));
     let defaults = home.join("tabs.yaml");
     fs::write(&defaults, "from: asciidoc\nto: json\ntab-stop: 8\n").unwrap();
     for (extra, expected) in [(vec![], "a       b"), (vec!["--preserve-tabs"], "a\tb")] {
