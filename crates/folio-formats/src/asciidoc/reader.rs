@@ -19,6 +19,7 @@ const MAX_EXPANDED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_DEPTH: usize = 64;
 const ESCAPED_ATTRIBUTE_OPEN: char = '\u{e000}';
 const ESCAPED_ATTRIBUTE_CLOSE: char = '\u{e001}';
+const TAB_INDENTED_ROLE: &str = "folioforge-tab-indented-internal";
 const EXTENSIONS: &[&str] = &[
     "ascii_identifiers",
     "auto_identifiers",
@@ -39,10 +40,11 @@ fn normalize_tabs(
             "tab stop must be greater than zero",
         ));
     }
+    let source = preprocess_tab_indentation(source, preserve_tabs)?;
     if !source.contains('\r') && !source.contains('\t') && !source.starts_with('\u{feff}') {
-        return Ok(Cow::Borrowed(source));
+        return Ok(source);
     }
-    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
     let mut normalized = String::with_capacity(source.len());
     let mut column = 0usize;
     for ch in source.chars() {
@@ -77,6 +79,65 @@ fn normalize_tabs(
     Ok(Cow::Owned(normalized))
 }
 
+fn preprocess_tab_indentation(
+    source: &str,
+    preserve_tabs: bool,
+) -> Result<Cow<'_, str>, FormatError> {
+    if !source.contains('\t') {
+        return Ok(Cow::Borrowed(source));
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut output = String::with_capacity(source.len());
+    let mut lines = source.split_inclusive('\n').peekable();
+    let mut in_delimited_block = false;
+    let mut previous_blank_or_delimiter = true;
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim_end_matches(['\r', '\n']).trim();
+        if is_delimiter(trimmed) {
+            in_delimited_block = !in_delimited_block;
+            output.push_str(line);
+            previous_blank_or_delimiter = !in_delimited_block;
+            continue;
+        }
+        if in_delimited_block || !line.starts_with('\t') {
+            output.push_str(line);
+            previous_blank_or_delimiter = trimmed.is_empty();
+            continue;
+        }
+        if preserve_tabs || !previous_blank_or_delimiter {
+            output.push_str(line.trim_start_matches('\t'));
+            previous_blank_or_delimiter = trimmed.is_empty();
+            continue;
+        }
+        if !output.is_empty() && !output.ends_with("\n\n") {
+            output.push('\n');
+        }
+        output.push_str("[.");
+        output.push_str(TAB_INDENTED_ROLE);
+        output.push_str("]\n....\n");
+        output.push_str(line.trim_start_matches('\t'));
+        if !line.ends_with('\n') {
+            output.push('\n');
+        }
+        while lines.peek().is_some_and(|next| next.starts_with('\t')) {
+            let next = lines.next().expect("peeked line exists");
+            output.push_str(next.trim_start_matches('\t'));
+            if !next.ends_with('\n') {
+                output.push('\n');
+            }
+        }
+        output.push_str("....\n\n");
+        previous_blank_or_delimiter = true;
+    }
+    if output.len() > MAX_SOURCE_BYTES {
+        return Err(FormatError::new(
+            "asciidoc",
+            "normalized source exceeds the 1 MiB reader limit",
+        ));
+    }
+    Ok(Cow::Owned(output))
+}
+
 impl Reader for AsciiDocReader {
     fn supports_extension(&self, name: &str) -> bool {
         EXTENSIONS.contains(&name)
@@ -97,6 +158,12 @@ impl Reader for AsciiDocReader {
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("asciidoc", format!("input is not valid UTF-8: {error}"))
         })?;
+        if source.contains(TAB_INDENTED_ROLE) {
+            return Err(FormatError::new(
+                "asciidoc",
+                "input contains a reserved internal tab-indentation marker",
+            ));
+        }
         let normalized_source =
             normalize_tabs(source, options.tab_stop.unwrap_or(4), options.preserve_tabs)?;
         let source = normalized_source.as_ref();
@@ -312,7 +379,15 @@ impl ReaderState<'_> {
         let attr = attributes(&block.metadata);
         let output = match &block.inner {
             D::DelimitedListing(inlines) | D::DelimitedLiteral(inlines) => {
-                let text = verbatim(inlines)?;
+                let mut text = verbatim(inlines)?;
+                if block
+                    .metadata
+                    .roles
+                    .iter()
+                    .any(|role| role == TAB_INDENTED_ROLE)
+                {
+                    text.push('\n');
+                }
                 let classes = block
                     .metadata
                     .attributes
