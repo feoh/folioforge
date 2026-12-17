@@ -7,8 +7,8 @@ use crate::{
 };
 use folio_core::{
     model::{
-        Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, Row, Table, TableBody,
-        TableFoot, TableHead,
+        Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, MediaReference, Row,
+        Table, TableBody, TableFoot, TableHead, Target,
     },
     resource::ConversionContext,
 };
@@ -128,6 +128,11 @@ struct SlideParagraph {
 enum SlideElement {
     Paragraph(SlideParagraph),
     Table(Vec<Vec<Vec<Vec<Inline>>>>),
+    Image {
+        relationship_id: String,
+        alt: String,
+        title: String,
+    },
 }
 
 fn paragraph_inlines(text: &str) -> Vec<Inline> {
@@ -153,9 +158,39 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
     let mut current_cell: Option<Vec<Vec<Inline>>> = None;
     let mut current_row = Vec::new();
     let mut table_rows = Vec::new();
+    let mut current_picture: Option<(String, String)> = None;
+    let mut picture_relationship = None;
     let mut elements = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"pic" => {
+                current_picture = Some((String::new(), String::new()));
+                picture_relationship = None;
+            }
+            Ok(Event::Start(e) | Event::Empty(e))
+                if current_picture.is_some() && local_name(e.name().as_ref()) == b"cNvPr" =>
+            {
+                if let Some((title, alt)) = current_picture.as_mut() {
+                    *title = attr_value(&e, b"name").unwrap_or_default();
+                    *alt = attr_value(&e, b"descr").unwrap_or_default();
+                }
+            }
+            Ok(Event::Start(e) | Event::Empty(e))
+                if current_picture.is_some() && local_name(e.name().as_ref()) == b"blip" =>
+            {
+                picture_relationship = attr_value(&e, b"embed");
+            }
+            Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"pic" => {
+                if let (Some((title, alt)), Some(relationship_id)) =
+                    (current_picture.take(), picture_relationship.take())
+                {
+                    elements.push(SlideElement::Image {
+                        relationship_id,
+                        alt,
+                        title,
+                    });
+                }
+            }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"tbl" => {
                 table_rows.clear();
             }
@@ -354,19 +389,38 @@ fn slide_blocks(elements: Vec<SlideElement>) -> Vec<Block> {
     let mut blocks = Vec::new();
     let mut index = 0;
     while index < elements.len() {
-        if let SlideElement::Table(rows) = &elements[index] {
-            if let Some(table) = table_block(rows.clone()) {
-                blocks.push(table);
+        match &elements[index] {
+            SlideElement::Table(rows) => {
+                if let Some(table) = table_block(rows.clone()) {
+                    blocks.push(table);
+                }
+                index += 1;
+                continue;
             }
-            index += 1;
-            continue;
+            SlideElement::Image {
+                relationship_id,
+                alt,
+                title,
+            } => {
+                blocks.push(Block::Para(vec![Inline::Image(
+                    Attr::empty(),
+                    vec![Inline::Str(alt.clone())],
+                    Target {
+                        url: relationship_id.clone(),
+                        title: title.clone(),
+                    },
+                )]));
+                index += 1;
+                continue;
+            }
+            SlideElement::Paragraph(_) => {}
         }
         let paragraphs = elements[index..]
             .iter()
             .take_while(|element| matches!(element, SlideElement::Paragraph(_)))
             .filter_map(|element| match element {
                 SlideElement::Paragraph(paragraph) => Some(paragraph.clone()),
-                SlideElement::Table(_) => None,
+                SlideElement::Table(_) | SlideElement::Image { .. } => None,
             })
             .collect::<Vec<_>>();
         let mut paragraph_index = 0;
@@ -384,7 +438,7 @@ fn slide_blocks(elements: Vec<SlideElement>) -> Vec<Block> {
     blocks
 }
 
-fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatError> {
+fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, FormatError> {
     let limits = PackageLimits {
         max_members: context.max_package_members(),
         max_member_bytes: context.max_input_bytes(),
@@ -469,7 +523,58 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
             ],
         ));
         let xml = package.read_part(&slide.part_name).map_err(fail)?;
-        document.blocks.extend(slide_blocks(slide_text(&xml)?));
+        let mut blocks = slide_blocks(slide_text(&xml)?);
+        let relationships = package
+            .relationships(&slide.part_name)
+            .cloned()
+            .unwrap_or_default();
+        for block in &mut blocks {
+            let Block::Para(inlines) = block else {
+                continue;
+            };
+            for inline in inlines {
+                let Inline::Image(_, _, target) = inline else {
+                    continue;
+                };
+                let relationship = relationships.get(&target.url).ok_or_else(|| {
+                    FormatError::new(
+                        "pptx",
+                        format!("image relationship {} is missing", target.url),
+                    )
+                })?;
+                if !relationship.relationship_type.ends_with("/image") {
+                    return Err(FormatError::new(
+                        "pptx",
+                        "picture relationship is not an image",
+                    ));
+                }
+                let path = match &relationship.target {
+                    RelationshipTarget::Internal(path) => path.clone(),
+                    RelationshipTarget::External(_) => {
+                        return Err(FormatError::new(
+                            "pptx",
+                            "external picture relationship is invalid",
+                        ));
+                    }
+                };
+                let bytes = package.read_part(&path).map_err(fail)?;
+                let asset = context
+                    .register_internal(
+                        path.clone(),
+                        package.content_type(&path).map(str::to_owned),
+                        bytes,
+                    )
+                    .map_err(fail)?;
+                let digest = asset.digest;
+                document.media.insert(asset).map_err(fail)?;
+                document.media_references.push(MediaReference {
+                    logical_path: path.clone(),
+                    digest,
+                });
+                target.url = path;
+            }
+        }
+        document.blocks.extend(blocks);
         if let Some(notes) = &slide.notes {
             let notes_xml = package.read_part(notes).map_err(fail)?;
             let mut attr = Attr::empty();
@@ -532,7 +637,7 @@ mod tests {
 
     #[test]
     fn complete_package_follows_relationship_order_and_paragraph_order() {
-        let context = ConversionContext::new(folio_core::resource::ResourceOptions {
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
             input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
@@ -540,7 +645,7 @@ mod tests {
             source: None,
         })
         .unwrap();
-        let document = read(&minimal_package(), &context).unwrap();
+        let document = read(&minimal_package(), &mut context).unwrap();
         let blocks = document
             .blocks
             .iter()
@@ -566,7 +671,7 @@ mod tests {
 
     #[test]
     fn malformed_and_truncated_packages_are_rejected() {
-        let context = ConversionContext::new(folio_core::resource::ResourceOptions {
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
             input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
@@ -575,8 +680,8 @@ mod tests {
         })
         .unwrap();
         let valid = minimal_package();
-        assert!(read(&valid[..valid.len() / 2], &context).is_err());
-        assert!(read(b"not an OPC archive", &context).is_err());
+        assert!(read(&valid[..valid.len() / 2], &mut context).is_err());
+        assert!(read(b"not an OPC archive", &mut context).is_err());
     }
 
     #[test]
@@ -650,6 +755,38 @@ mod tests {
                 Inline::Space,
                 Inline::Str("note".into())
             ])]
+        );
+    }
+
+    #[test]
+    fn pictures_resolve_relationships_and_register_media_bytes() {
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let document = read(
+            include_bytes!("../tests/compat/pptx/reader/picture.pptx"),
+            &mut context,
+        )
+        .unwrap();
+        assert_eq!(document.media_references.len(), 1);
+        let reference = &document.media_references[0];
+        assert_eq!(reference.logical_path, "ppt/media/image1.png");
+        let asset = document.media.get(&reference.digest).unwrap();
+        assert_eq!(asset.media_type.as_deref(), Some("image/png"));
+        let digest = reference
+            .digest
+            .0
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        assert_eq!(
+            digest,
+            "e5a003b1c1ff8be3fd1edb6be050f5f4b3bf3c16b75d90205c6857132424f154"
         );
     }
 
