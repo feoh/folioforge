@@ -18,4 +18,6 @@
 
 `title-indexed-placeholder.pptx` removes the standard title shape, then gives the content shape `type="title"` with placeholder index 1. Pinned Pandoc ignores this indexed title placeholder and inserts the ordinary synthetic `Slide 1` heading; the case prevents treating any `type="title"` as the slide title.
 
+`layout-no-bullet.pptx` adds `buNone` at level 1 to the content placeholder's layout `a:lstStyle`, while the master bodyStyle still defines bullets. Pandoc produces a plain paragraph at level 0, a bullet at level 1, and another plain paragraph at level 0. The case checks per-level layout style overrides and fallback to master defaults.
+
 The expected JSON-AST files are from the pinned Pandoc 3.14 Linux amd64 binary (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). The compatibility route compares each with the same input using `-f pptx -t json`. The fixtures do not cover table styling, merges, or cell lists.

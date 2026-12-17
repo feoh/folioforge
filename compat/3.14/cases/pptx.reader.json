@@ -108,6 +108,18 @@
     "expected_warnings": []
   },
   {
+    "id": "pptx-reader-layout-body-style-overrides-master",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/layout-no-bullet.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/layout-no-bullet.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pptx-reader", "layout-body-style", "placeholder-style-precedence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "pptx-reader-title-placeholder",
     "reader": "pptx",
     "writer": "json",
