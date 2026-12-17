@@ -96,6 +96,18 @@
     "expected_warnings": []
   },
   {
+    "id": "pptx-reader-indexed-title-placeholder-is-ignored",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/title-indexed-placeholder.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/title-indexed-placeholder.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pptx-reader", "title-placeholder", "placeholder-index"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "pptx-reader-title-placeholder",
     "reader": "pptx",
     "writer": "json",

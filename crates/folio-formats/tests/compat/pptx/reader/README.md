@@ -16,4 +16,6 @@
 
 `master-no-bullets.pptx` removes the bullet markers from the generated master's body-style levels while keeping the same body placeholder paragraphs. Pinned Pandoc emits plain paragraphs (including the nominally nested item), so the case checks that master body-style bullet settings—not placeholder type alone—control list projection.
 
+`title-indexed-placeholder.pptx` removes the standard title shape, then gives the content shape `type="title"` with placeholder index 1. Pinned Pandoc ignores this indexed title placeholder and inserts the ordinary synthetic `Slide 1` heading; the case prevents treating any `type="title"` as the slide title.
+
 The expected JSON-AST files are from the pinned Pandoc 3.14 Linux amd64 binary (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). The compatibility route compares each with the same input using `-f pptx -t json`. The fixtures do not cover table styling, merges, or cell lists.

@@ -265,10 +265,18 @@ fn slide_text(
                 current_placeholder = None;
             }
             Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"ph" => {
-                current_placeholder = attr_value(&e, b"type").or_else(|| {
-                    attr_value(&e, b"idx")
-                        .and_then(|index| inherited_placeholders.get(&index).cloned())
-                });
+                let kind = attr_value(&e, b"type");
+                let index = attr_value(&e, b"idx");
+                current_placeholder = match (kind, index) {
+                    (Some(kind), Some(index))
+                        if matches!(kind.as_str(), "title" | "ctrTitle") && index != "0" =>
+                    {
+                        Some("ignored".to_owned())
+                    }
+                    (Some(kind), _) => Some(kind),
+                    (None, Some(index)) => inherited_placeholders.get(&index).cloned(),
+                    (None, None) => None,
+                };
             }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"pic" => {
                 current_picture = Some((String::new(), String::new()));
@@ -345,7 +353,7 @@ fn slide_text(
             Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => in_text = false,
             Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"p" => {
                 let inlines = paragraph_inlines(&current);
-                if !inlines.is_empty() {
+                if !inlines.is_empty() && current_placeholder.as_deref() != Some("ignored") {
                     if let Some(cell) = current_cell.as_mut() {
                         cell.push(inlines);
                     } else if matches!(current_placeholder.as_deref(), Some("title" | "ctrTitle")) {
