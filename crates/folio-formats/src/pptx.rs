@@ -13,7 +13,7 @@ use folio_core::{
     resource::ConversionContext,
 };
 use quick_xml::{Reader as XmlReader, events::Event};
-use std::io::Cursor;
+use std::{collections::BTreeMap, io::Cursor};
 
 const MAX_BULLET_LEVEL: usize = 8;
 
@@ -148,7 +148,32 @@ fn paragraph_inlines(text: &str) -> Vec<Inline> {
     inlines
 }
 
-fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
+fn placeholder_types(xml: &[u8]) -> Result<BTreeMap<String, String>, FormatError> {
+    let mut reader = XmlReader::from_reader(xml);
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut types = BTreeMap::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"ph" => {
+                if let (Some(index), Some(kind)) = (attr_value(&e, b"idx"), attr_value(&e, b"type"))
+                {
+                    types.insert(index, kind);
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(fail(e)),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(types)
+}
+
+fn slide_text(
+    xml: &[u8],
+    inherited_placeholders: &BTreeMap<String, String>,
+) -> Result<Vec<SlideElement>, FormatError> {
     let mut reader = XmlReader::from_reader(xml);
     reader.config_mut().trim_text(false);
     let mut buf = Vec::new();
@@ -156,6 +181,7 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
     let mut current = String::new();
     let mut current_paragraph_level = 0usize;
     let mut current_list_level = None;
+    let mut current_bullet_disabled = false;
     let mut current_cell: Option<Vec<Vec<Inline>>> = None;
     let mut current_row = Vec::new();
     let mut table_rows = Vec::new();
@@ -168,8 +194,14 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"sp" => {
                 current_placeholder = None;
             }
+            Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"sp" => {
+                current_placeholder = None;
+            }
             Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"ph" => {
-                current_placeholder = attr_value(&e, b"type");
+                current_placeholder = attr_value(&e, b"type").or_else(|| {
+                    attr_value(&e, b"idx")
+                        .and_then(|index| inherited_placeholders.get(&index).cloned())
+                });
             }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"pic" => {
                 current_picture = Some((String::new(), String::new()));
@@ -221,6 +253,7 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
                 current.clear();
                 current_paragraph_level = 0;
                 current_list_level = None;
+                current_bullet_disabled = false;
             }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"pPr" => {
                 current_paragraph_level = attr_value(&e, b"lvl")
@@ -228,6 +261,9 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
                     .unwrap_or(0);
             }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"t" => in_text = true,
+            Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"buNone" => {
+                current_bullet_disabled = true;
+            }
             Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"buChar" => {
                 if current_paragraph_level > MAX_BULLET_LEVEL {
                     return Err(FormatError::new(
@@ -235,6 +271,7 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
                         format!("bullet level exceeds the supported maximum {MAX_BULLET_LEVEL}"),
                     ));
                 }
+                current_bullet_disabled = false;
                 current_list_level = Some(current_paragraph_level);
             }
             Ok(Event::Text(t)) if in_text => current.push_str(&t.decode().map_err(fail)?),
@@ -249,7 +286,14 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
                     } else {
                         elements.push(SlideElement::Paragraph(SlideParagraph {
                             inlines,
-                            bullet_level: current_list_level,
+                            bullet_level: if current_bullet_disabled {
+                                None
+                            } else {
+                                current_list_level.or_else(|| {
+                                    (current_placeholder.as_deref() == Some("body"))
+                                        .then_some(current_paragraph_level)
+                                })
+                            },
                         }));
                     }
                 }
@@ -506,6 +550,12 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Form
                 ));
             }
         };
+        let layout = package
+            .related_parts(&path, "/slideLayout")
+            .find_map(|relationship| match &relationship.target {
+                RelationshipTarget::Internal(part) => Some(part.clone()),
+                RelationshipTarget::External(_) => None,
+            });
         let notes = package
             .related_parts(&path, "/notesSlide")
             .find_map(|relationship| match &relationship.target {
@@ -516,7 +566,7 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Form
             part_name: path,
             relationship_id: id,
             notes,
-            layout: None,
+            layout,
             images: Vec::new(),
         });
         let _ = target;
@@ -529,7 +579,25 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Form
     for (index, slide) in parts.slides.iter().enumerate() {
         let slide_number = index + 1;
         let xml = package.read_part(&slide.part_name).map_err(fail)?;
-        let mut blocks = slide_blocks(slide_text(&xml)?);
+        let mut inherited_placeholders = BTreeMap::new();
+        if let Some(layout_path) = &slide.layout {
+            let master_path =
+                package
+                    .related_parts(layout_path, "/slideMaster")
+                    .find_map(|relationship| match &relationship.target {
+                        RelationshipTarget::Internal(part) => Some(part.clone()),
+                        RelationshipTarget::External(_) => None,
+                    });
+            if let Some(master_path) = master_path {
+                inherited_placeholders.extend(placeholder_types(
+                    &package.read_part(&master_path).map_err(fail)?,
+                )?);
+            }
+            inherited_placeholders.extend(placeholder_types(
+                &package.read_part(layout_path).map_err(fail)?,
+            )?);
+        }
+        let mut blocks = slide_blocks(slide_text(&xml, &inherited_placeholders)?);
         match blocks.first_mut() {
             Some(Block::Header(_, attr, _)) => {
                 attr.identifier = format!("slide-{slide_number}");
@@ -717,7 +785,7 @@ mod tests {
     #[test]
     fn text_frames_become_ordered_paragraphs() {
         let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>First</a:t></a:r></a:p><a:p><a:r><a:t>Second</a:t></a:r></a:p></p:spTree>"#;
-        let actual = slide_text(xml).unwrap();
+        let actual = slide_text(xml, &BTreeMap::new()).unwrap();
         assert_eq!(
             actual,
             vec![
@@ -737,7 +805,7 @@ mod tests {
     fn nested_bullet_paragraphs_preserve_their_list_levels() {
         let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:pPr lvl="0"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>First</a:t></a:r></a:p><a:p><a:pPr lvl="1"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>Nested</a:t></a:r></a:p><a:p><a:pPr lvl="0"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>Second</a:t></a:r></a:p></p:spTree>"#;
         assert_eq!(
-            slide_blocks(slide_text(xml).unwrap()),
+            slide_blocks(slide_text(xml, &BTreeMap::new()).unwrap()),
             vec![Block::BulletList(vec![
                 vec![
                     Block::Plain(vec![Inline::Str("First".into())]),
@@ -749,9 +817,39 @@ mod tests {
     }
 
     #[test]
+    fn inherited_body_placeholder_defaults_to_bullet_list() {
+        let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:sp><p:nvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Inherited bullet</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>"#;
+        let inherited = BTreeMap::from([("1".into(), "body".into())]);
+        assert_eq!(
+            slide_blocks(slide_text(xml, &inherited).unwrap()),
+            vec![Block::BulletList(vec![vec![Block::Plain(vec![
+                Inline::Str("Inherited".into(),),
+                Inline::Space,
+                Inline::Str("bullet".into())
+            ])]])]
+        );
+    }
+
+    #[test]
+    fn explicit_bullet_suppression_overrides_inherited_body_style() {
+        let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:sp><p:nvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:pPr><a:buNone/></a:pPr><a:r><a:t>Not a bullet</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>"#;
+        let inherited = BTreeMap::from([("1".into(), "body".into())]);
+        assert_eq!(
+            slide_blocks(slide_text(xml, &inherited).unwrap()),
+            vec![Block::Para(vec![
+                Inline::Str("Not".into()),
+                Inline::Space,
+                Inline::Str("a".into()),
+                Inline::Space,
+                Inline::Str("bullet".into())
+            ])]
+        );
+    }
+
+    #[test]
     fn table_cells_preserve_rows_and_columns() {
         let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:tbl><a:tr><a:tc><a:p><a:r><a:t>Head A</a:t></a:r></a:p></a:tc><a:tc><a:p><a:r><a:t>Head B</a:t></a:r></a:p></a:tc></a:tr><a:tr><a:tc><a:p><a:r><a:t>Cell A</a:t></a:r></a:p></a:tc><a:tc><a:p><a:r><a:t>Cell B</a:t></a:r></a:p></a:tc></a:tr></a:tbl></p:spTree>"#;
-        let blocks = slide_blocks(slide_text(xml).unwrap());
+        let blocks = slide_blocks(slide_text(xml, &BTreeMap::new()).unwrap());
         let Block::Table(table) = &blocks[0] else {
             panic!("expected a table block");
         };
@@ -817,6 +915,6 @@ mod tests {
     #[test]
     fn bullet_level_is_bounded_before_recursive_projection() {
         let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:pPr lvl="9"><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>Too deep</a:t></a:r></a:p></p:spTree>"#;
-        assert!(slide_text(xml).is_err());
+        assert!(slide_text(xml, &BTreeMap::new()).is_err());
     }
 }

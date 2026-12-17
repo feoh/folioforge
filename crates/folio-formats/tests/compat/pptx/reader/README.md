@@ -8,6 +8,8 @@
 
 `picture.pptx` is an independently generated presentation containing a single embedded 1×1 PNG picture. Its pinned output checks the image's DrawingML alt text, title and package path. The reader unit test additionally verifies the embedded bytes are registered in the conversion media store with the expected SHA-256 (`e5a003b1c1ff8be3fd1edb6be050f5f4b3bf3c16b75d90205c6857132424f154`).
 
-`placeholders.pptx` is generated with PowerPoint's title-only layout. It checks that the title placeholder maps to a level-2 `Header`; it does not establish parity for inherited layout/master content or other placeholder types.
+`placeholders.pptx` is generated with PowerPoint's title-only layout. It checks that the title placeholder maps to a level-2 `Header`.
+
+`body-placeholder.pptx` is generated with PowerPoint's standard title-and-content layout. Its slide body points to placeholder index 1 without an explicit type; the layout points to the master, which identifies index 1 as a body placeholder. The expected Pandoc 3.14 output checks that inherited relationship resolution maps the content to a `BulletList`.
 
 The expected JSON-AST files are from the pinned Pandoc 3.14 Linux amd64 binary (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). The compatibility route compares each with the same input using `-f pptx -t json`. The fixtures do not cover table styling, merges, or cell lists.

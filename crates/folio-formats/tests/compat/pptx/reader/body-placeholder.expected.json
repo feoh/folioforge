@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[2,["slide-1",[],[]],[{"t":"Str","c":"Research"},{"t":"Space"},{"t":"Str","c":"title"}]]},{"t":"BulletList","c":[[{"t":"Plain","c":[{"t":"Str","c":"Body"},{"t":"Space"},{"t":"Str","c":"placeholder"},{"t":"Space"},{"t":"Str","c":"text"}]}]]}]}
