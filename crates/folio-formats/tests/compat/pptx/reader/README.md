@@ -1,6 +1,8 @@
 # PPTX reader compatibility fixtures
 
-`ordinary-combined.pptx` is an independently authored synthetic two-slide report, built from literal content with `python-pptx` (no external deck or copied assets) and then repackaged so the first slide's physical part is `slide9.xml` while presentation relationship order remains unchanged. It combines title placeholders, paragraphs, a table, an embedded 1×1 PNG, and speaker notes on both slides. The pinned Pandoc 3.14 JSON checks how these features coexist and preserves the slide sequence; individual focused fixtures below isolate the same behavior for diagnosis.
+`ordinary-combined.pptx` is an independently authored synthetic two-slide report, built from literal content with `python-pptx` (no external deck or copied assets) and then repackaged so the first slide's physical part is `slide9.xml` while presentation relationship order remains unchanged. It combines title placeholders, a nested body-placeholder bullet list, a table, an embedded 1×1 PNG, and speaker notes on both slides. The pinned Pandoc 3.14 JSON checks how these features coexist and preserves the slide sequence; individual focused fixtures below isolate the same behavior for diagnosis. The generated report is representative ordinary presentation content, rather than a third-party real-world deck, so provenance and expected output remain reproducible without redistributing external content.
+
+`empty-presentation.pptx` is an independently authored minimal OPC package with a valid office-document relationship and an empty slide list. Pandoc 3.14 emits an empty document; the compatibility case checks that the native reader does too.
 
 `truncated.pptx` is made by truncating the valid ordered-slides package halfway through its bytes. Pandoc 3.14 exits 64 with `Failed to unpack PPTX archive: not enough bytes`; the compatibility case compares that failure with the reader's bounded error path.
 
