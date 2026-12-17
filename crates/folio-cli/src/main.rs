@@ -37,7 +37,7 @@ struct Cli {
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
     tab_stop: Option<usize>,
-    preserve_tabs: bool,
+    preserve_tabs: Option<bool>,
     ipynb_output: Option<IpynbOutput>,
     math_method: Option<MathMethod>,
     deprecated_mathml: bool,
@@ -95,7 +95,7 @@ const OPTION_HELP: &[&str] = &[
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
     "      --tab-stop N        Set tab expansion width for supported input readers",
-    "      --preserve-tabs     Preserve input tabs for supported readers",
+    "      --preserve-tabs[=true|false] Preserve input tabs for supported readers",
     "      --ipynb-output MODE Select notebook output: best, all, or none",
     "      --math-method MODE Select an offline math rendering method (mathml)",
     "      --mathml            Deprecated alias for --math-method=mathml",
@@ -187,6 +187,16 @@ fn parse_tab_stop(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "Argument of --tab-stop must be a number greater than 0".into())
 }
 
+fn parse_preserve_tabs(value: &str) -> Result<bool, String> {
+    match value {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(format!(
+            "Argument of --preserve-tabs must be true or false, not {value:?}"
+        )),
+    }
+}
+
 fn normalize_tabbed_input(
     input: &[u8],
     tab_stop: Option<usize>,
@@ -276,7 +286,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         wrap: None,
         columns: None,
         tab_stop: None,
-        preserve_tabs: false,
+        preserve_tabs: None,
         ipynb_output: None,
         math_method: None,
         deprecated_mathml: false,
@@ -406,8 +416,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 &mut index,
                 "--tab-stop",
             )?)?);
-        } else if !positional_only && raw == "--preserve-tabs" {
-            cli.preserve_tabs = true;
+        } else if !positional_only && (raw == "--preserve-tabs" || raw == "-p") {
+            cli.preserve_tabs = Some(true);
         } else if !positional_only && raw == "--ipynb-output" {
             if cli
                 .ipynb_output
@@ -639,6 +649,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--tab-stop="))
         {
             cli.tab_stop = Some(parse_tab_stop(value)?);
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--preserve-tabs="))
+        {
+            cli.preserve_tabs = Some(parse_preserve_tabs(value)?);
+        } else if !positional_only
+            && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("-p"))
+        {
+            let value = value.strip_prefix('=').unwrap_or(value);
+            cli.preserve_tabs = Some(parse_preserve_tabs(value)?);
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
@@ -1323,7 +1344,7 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     if cli.tab_stop.is_none() {
         cli.tab_stop = defaults.tab_stop;
     }
-    cli.preserve_tabs |= defaults.preserve_tabs.unwrap_or(false);
+    cli.preserve_tabs = cli.preserve_tabs.or(defaults.preserve_tabs);
     if cli.pdf_engine.is_none() {
         cli.pdf_engine = defaults.pdf_engine;
     }
@@ -1416,7 +1437,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     };
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     from.1.standalone = cli.standalone;
-    from.1.preserve_tabs = cli.preserve_tabs;
+    from.1.preserve_tabs = cli.preserve_tabs.unwrap_or(false);
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
     if (cli.number_sections
@@ -1607,7 +1628,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             "--extract-media cannot be combined with --embed-resources/--self-contained".into(),
         );
     }
-    let tab_options_requested = cli.tab_stop.is_some() || cli.preserve_tabs;
+    let tab_options_requested = cli.tab_stop.is_some() || cli.preserve_tabs.is_some();
     let markdown_reader = matches!(
         from.0.as_str(),
         "markdown" | "markdown_strict" | "markdown_mmd" | "markdown_phpextra" | "markdown_github"
@@ -1666,8 +1687,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         // AsciiDoc interprets leading tabs structurally before applying its
         // reader-specific tab-stop and preserve-tabs behavior. Leave tabs for
         // that adapter; still normalize CRs and the BOM here.
-        let tab_stop =
-            (!asciidoc_reader && !cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
+        let tab_stop = (!asciidoc_reader && !cli.preserve_tabs.unwrap_or(false))
+            .then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {
             folio_formats::asciidoc::MAX_SOURCE_BYTES
         } else if org_reader {

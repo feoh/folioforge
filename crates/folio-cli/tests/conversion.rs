@@ -558,6 +558,7 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
 
 #[test]
 fn tab_defaults_and_cli_overrides_match_pandoc_314() {
+    // Pandoc 3.14 lets explicit true and false CLI values override defaults-file values.
     let home = temp_path("home");
     let config = temp_path("tab-defaults");
     fs::create_dir_all(&home).unwrap();
@@ -583,6 +584,35 @@ fn tab_defaults_and_cli_overrides_match_pandoc_314() {
         (
             vec!["--defaults", first.to_str().unwrap(), "--tab-stop=2"],
             "a\tb",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--preserve-tabs=false",
+            ],
+            "a       b",
+        ),
+        (
+            vec![
+                "--defaults",
+                first.to_str().unwrap(),
+                "--preserve-tabs=false",
+                "--tab-stop=4",
+            ],
+            "a   b",
+        ),
+        (
+            vec![
+                "--defaults",
+                parent.to_str().unwrap(),
+                "--preserve-tabs=true",
+            ],
+            "a\tb",
+        ),
+        (
+            vec!["--defaults", first.to_str().unwrap(), "-pfalse"],
+            "a       b",
         ),
         (
             vec![
@@ -622,6 +652,28 @@ fn tab_defaults_and_cli_overrides_match_pandoc_314() {
         );
         let document: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    for (option, accepted) in [
+        ("--preserve-tabs=true", true),
+        ("--preserve-tabs=maybe", false),
+    ] {
+        let output = run_with_stdin(
+            &[
+                "--defaults",
+                first.to_str().unwrap(),
+                option,
+                "-f",
+                "markdown",
+                "-t",
+                "json",
+            ],
+            input,
+            &home,
+        );
+        assert_eq!(output.status.success(), accepted);
+        if !accepted {
+            assert!(String::from_utf8_lossy(&output.stderr).contains("true or false"));
+        }
     }
     for (content, accepted) in [
         ("tab-stop: 8\n", true),
