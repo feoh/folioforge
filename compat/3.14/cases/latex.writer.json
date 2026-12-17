@@ -19,7 +19,7 @@
     "json_document": "crates/folio-formats/tests/compat/latex/writer/image-dimensions.json",
     "expected_output": "crates/folio-formats/tests/compat/latex/writer/image-dimensions.expected.tex",
     "compare_as": "text",
-    "feature_ids": ["latex-writer", "images", "image-dimensions", "width-percent", "height-physical-unit"],
+    "feature_ids": ["latex-writer", "images", "image-dimensions", "width-percent", "height-physical-unit", "pixel-dimensions", "unitless-pixel-dimensions"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

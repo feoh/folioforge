@@ -218,6 +218,20 @@ fn latex_dimension(value: &str, is_width: bool) -> Option<String> {
     if !is_decimal(number) || number.parse::<f64>().ok()?.is_sign_negative() {
         return None;
     }
+    if matches!(unit, "" | "px") {
+        let pixels = number.parse::<f64>().ok()?;
+        let inches = pixels / 96.0;
+        let rounded = format!("{inches:.5}");
+        let normalized = if rounded.contains('.') {
+            rounded
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_owned()
+        } else {
+            rounded
+        };
+        return Some(format!("{normalized}in"));
+    }
     if !matches!(
         unit,
         "in" | "cm" | "mm" | "pt" | "pc" | "bp" | "dd" | "cc" | "sp" | "em" | "ex"
