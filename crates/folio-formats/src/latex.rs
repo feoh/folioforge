@@ -169,12 +169,6 @@ fn validate_images(items: &[Block]) -> Result<(), FormatError> {
 }
 
 fn latex_image_dimensions(attr: &Attr) -> Result<(Option<String>, Option<String>), FormatError> {
-    if !attr.identifier.is_empty() || !attr.classes.is_empty() {
-        return Err(FormatError::new(
-            "latex",
-            "image identifiers and classes are unsupported",
-        ));
-    }
     let mut width = None;
     let mut height = None;
     for (key, value) in &attr.key_values {
