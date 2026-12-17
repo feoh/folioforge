@@ -1450,6 +1450,43 @@ fn mediawiki_tab_options_match_pandoc_314() {
 }
 
 #[test]
+fn dokuwiki_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"\talpha\tbeta\n";
+    for (options, expected) in [
+        (
+            vec![],
+            serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"  alpha   beta\n"]}]),
+        ),
+        (
+            vec!["--tab-stop=2"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"alpha beta\n"]}]),
+        ),
+        (
+            vec!["--tab-stop=8"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"      alpha   beta\n"]}]),
+        ),
+        (
+            vec!["--preserve-tabs"],
+            serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"alpha"},{"t":"Space"},{"t":"Str","c":"beta"}]}]),
+        ),
+    ] {
+        let mut args = vec!["-f", "dokuwiki", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn asciidoc_cli_preserves_leading_tabs_for_reader_specific_semantics() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

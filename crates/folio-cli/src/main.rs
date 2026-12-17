@@ -1662,6 +1662,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !vimwiki_reader
         && !jira_reader
         && from.0 != "mediawiki"
+        && from.0 != "dokuwiki"
     {
         return Err(format!(
             "--tab-stop and --preserve-tabs are not supported for input format {}",
@@ -1680,6 +1681,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || from.0 == "mediawiki"
+        || from.0 == "dokuwiki"
         || commonmark_reader
         || org_reader
         || tikiwiki_reader
@@ -1689,7 +1691,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         // AsciiDoc interprets leading tabs structurally before applying its
         // reader-specific tab-stop and preserve-tabs behavior. Leave tabs for
         // that adapter; still normalize CRs and the BOM here.
-        let reader_normalizes_tabs = asciidoc_reader || from.0 == "mediawiki";
+        let reader_normalizes_tabs =
+            asciidoc_reader || from.0 == "mediawiki" || from.0 == "dokuwiki";
         let tab_stop = (!reader_normalizes_tabs && !cli.preserve_tabs.unwrap_or(false))
             .then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {
