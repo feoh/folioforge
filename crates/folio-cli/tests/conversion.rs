@@ -1398,6 +1398,58 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
 }
 
 #[test]
+fn mediawiki_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"\talpha\tbeta\n";
+    for (options, expected) in [
+        (
+            vec![],
+            serde_json::json!([{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"   alpha   beta"]}]}]),
+        ),
+        (
+            vec!["--tab-stop=2"],
+            serde_json::json!([{"t":"Para","c":[{"t":"Code","c":[["",[],[]]," alpha beta"]}]}]),
+        ),
+        (
+            vec!["--tab-stop=8"],
+            serde_json::json!([{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"       alpha   beta"]}]}]),
+        ),
+        (
+            vec!["--preserve-tabs", "--tab-stop=8"],
+            serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"alpha"},{"t":"Space"},{"t":"Str","c":"beta"}]}]),
+        ),
+        (
+            vec!["--preserve-tabs=false", "--tab-stop=8"],
+            serde_json::json!([{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"       alpha   beta"]}]}]),
+        ),
+    ] {
+        let mut args = vec!["-f", "mediawiki", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"], expected);
+    }
+    let boundary = run_with_stdin(
+        &["-f", "mediawiki", "-t", "json", "--tab-stop=8"],
+        "\u{feff}É\r\tbeta\r\n".as_bytes(),
+        &home,
+    );
+    assert!(boundary.status.success());
+    let document: Value = serde_json::from_slice(&boundary.stdout).unwrap();
+    assert_eq!(
+        document["blocks"],
+        serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"É"},{"t":"Space"},{"t":"Str","c":"beta"}]}])
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn asciidoc_cli_preserves_leading_tabs_for_reader_specific_semantics() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
