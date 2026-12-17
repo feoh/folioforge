@@ -1,0 +1,16 @@
+[
+  {
+    "id": "fodt-writer-minimal-ordinary",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
+    "compare_as": "xml",
+    "feature_ids": ["fodt-writer", "minimal-document", "flat-xml-shape"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expected_matrix_diff": "fodt-writer-minimal-ordinary route json→fodt failed [fodt-writer, minimal-document, flat-xml-shape]: /2/1: reference \"office:meta\", Folioforge \"office:styles\"",
+    "expected_matrix_diff_reason": "Known OpenDocument default-style and document-child-order mismatch; pinned reproduction belongs to the FODT writer task and is not normalized or waived"
+  }
+]
