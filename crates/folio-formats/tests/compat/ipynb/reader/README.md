@@ -1,6 +1,6 @@
 # Jupyter notebook reader fixtures
 
-`field-notes.ipynb` is an independently authored synthetic field log; the station, people, and measurements are fictional and contain no personal or operational data. Its Markdown, code, and raw cells probe cell order/IDs and metadata, list-valued source fields, execution counts, stdout streams, an `image/png` + `text/plain` MIME bundle, and an attached chart referenced from Markdown. Pandoc 3.14 chooses the PNG representation from the output MIME bundle. Attachment and output image bytes are separately represented in the document's media references; the reader test verifies their SHA-256 content digest. `minimal.ipynb` and `empty.ipynb` cover minimal/empty notebooks. `truncated.ipynb` is a deliberately cut-off JSON document. `extensions.ipynb` checks the Markdown `hard_line_breaks` profile both off and on inside a Markdown cell.
+`field-notes.ipynb` is an independently authored synthetic field log; the station, people, and measurements are fictional and contain no personal or operational data. Its Markdown, code, and raw cells probe cell order/IDs and metadata, list-valued source fields, execution counts, stdout streams, an `image/png` + `text/plain` MIME bundle, and an attached chart referenced from Markdown. Pandoc 3.14 chooses the PNG representation from the output MIME bundle. Attachment and output image bytes are separately represented in the document's media references; the reader test verifies their SHA-256 content digest. `minimal.ipynb` and `empty.ipynb` cover minimal/empty notebooks. `truncated.ipynb` is a deliberately cut-off JSON document. `extensions.ipynb` checks the Markdown `hard_line_breaks` profile both off and on inside a Markdown cell. `image-mime-order.ipynb` is an independently authored, synthetic MIME-priority probe with JPEG, PNG, SVG, and plain-text entries in deliberately non-priority JSON order; its tiny payloads test MIME selection/order, not image decoding.
 
 All `*.expected.json` files are exact JSON-AST results from the checksum-pinned Pandoc 3.14 Linux amd64 binary recorded in `compat/3.14/manifest.json` (archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`; binary SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`). Run them with:
 
@@ -20,6 +20,8 @@ cargo run --locked --offline -p xtask -- compat reader ipynb+hard_line_breaks \
 | Field notes | Source cell order, IDs, tags, language, execution count, output nesting, and notebook metadata match exactly |
 | Stream output | `Div.output.stream.stdout` with a `CodeBlock` retaining newlines |
 | Output MIME bundle | PNG selected over `text/plain`; image target uses Pandoc's SHA-1-derived path |
+| `--ipynb-output=all` with image and text | PNG precedes `text/plain`; the text-only bundle separately pins HTML → LaTeX → Markdown → plain order |
+| `--ipynb-output=all` with JPEG, PNG, SVG and text | JPEG → PNG → SVG → plain; the JSON key order is intentionally different to verify MIME priority |
 | Markdown attachment | `attachment:chart.png` becomes `field-notes-chart.png`; asset bytes are retained |
 | `hard_line_breaks` | Off produces a soft break; on produces a hard line break |
 | Truncated JSON | Pandoc exits 93 with an input error; Folioforge returns a parse error without panicking |
