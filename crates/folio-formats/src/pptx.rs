@@ -593,9 +593,10 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Form
                     &package.read_part(&master_path).map_err(fail)?,
                 )?);
             }
-            inherited_placeholders.extend(placeholder_types(
-                &package.read_part(layout_path).map_err(fail)?,
-            )?);
+            for (index, kind) in placeholder_types(&package.read_part(layout_path).map_err(fail)?)?
+            {
+                inherited_placeholders.entry(index).or_insert(kind);
+            }
         }
         let mut blocks = slide_blocks(slide_text(&xml, &inherited_placeholders)?);
         match blocks.first_mut() {
