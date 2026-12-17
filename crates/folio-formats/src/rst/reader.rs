@@ -94,7 +94,7 @@ impl Reader for RstReader {
         }
         let text = normalize(text, options.preserve_tabs, tab_stop)
             .map_err(|message| FormatError::new("rst", message))?;
-        let text = expand::expand(&text, context)?;
+        let text = expand::expand(&text, tab_stop, context)?;
         let mut state = State::new(identifiers);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
@@ -416,11 +416,24 @@ fn stringify_into(inlines: &[Inline], out: &mut String) {
 
 /// The reference CLI's text preparation plus `readRST`'s trailing newlines.
 fn normalize(text: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String, String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    if text.len().saturating_add(2) > MAX_EXPANDED_BYTES {
+    let mut out = normalize_fragment(text, preserve_tabs, tab_stop)?;
+    if out.len().saturating_add(2) > MAX_EXPANDED_BYTES {
         return Err("normalized source exceeds the 64 MiB limit".into());
     }
-    let mut out = String::with_capacity(text.len().saturating_add(2).min(MAX_EXPANDED_BYTES));
+    out.push_str("\n\n");
+    Ok(out)
+}
+
+pub(super) fn normalize_fragment(
+    text: &str,
+    preserve_tabs: bool,
+    tab_stop: usize,
+) -> Result<String, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if text.len() > MAX_EXPANDED_BYTES {
+        return Err("normalized source exceeds the 64 MiB limit".into());
+    }
+    let mut out = String::with_capacity(text.len().min(MAX_EXPANDED_BYTES));
     let mut column = 0;
     let mut line_has_content = false;
     for ch in text.chars() {
@@ -453,7 +466,6 @@ fn normalize(text: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String,
             }
         }
     }
-    out.push_str("\n\n");
     Ok(out)
 }
 

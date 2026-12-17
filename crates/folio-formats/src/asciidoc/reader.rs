@@ -34,13 +34,22 @@ fn normalize_tabs(
     tab_stop: usize,
     preserve_tabs: bool,
 ) -> Result<Cow<'_, str>, FormatError> {
+    normalize_tabs_bounded(source, tab_stop, preserve_tabs, MAX_SOURCE_BYTES)
+}
+
+fn normalize_tabs_bounded(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+    limit: usize,
+) -> Result<Cow<'_, str>, FormatError> {
     if tab_stop == 0 {
         return Err(FormatError::new(
             "asciidoc",
             "tab stop must be greater than zero",
         ));
     }
-    let source = preprocess_tab_indentation(source, preserve_tabs)?;
+    let source = preprocess_tab_indentation(source, preserve_tabs, limit)?;
     if !source.contains('\r') && !source.contains('\t') && !source.starts_with('\u{feff}') {
         return Ok(source);
     }
@@ -53,19 +62,19 @@ fn normalize_tabs(
         }
         if ch == '\t' && !preserve_tabs {
             let spaces = tab_stop - column % tab_stop;
-            if normalized.len().saturating_add(spaces) > MAX_SOURCE_BYTES {
+            if normalized.len().saturating_add(spaces) > limit {
                 return Err(FormatError::new(
                     "asciidoc",
-                    "expanded source exceeds the 1 MiB reader limit",
+                    format!("expanded source exceeds the {}", reader_limit(limit)),
                 ));
             }
             normalized.extend(std::iter::repeat_n(' ', spaces));
             column = column.saturating_add(spaces);
         } else {
-            if normalized.len().saturating_add(ch.len_utf8()) > MAX_SOURCE_BYTES {
+            if normalized.len().saturating_add(ch.len_utf8()) > limit {
                 return Err(FormatError::new(
                     "asciidoc",
-                    "normalized source exceeds the 1 MiB reader limit",
+                    format!("normalized source exceeds the {}", reader_limit(limit)),
                 ));
             }
             normalized.push(ch);
@@ -79,9 +88,18 @@ fn normalize_tabs(
     Ok(Cow::Owned(normalized))
 }
 
+fn reader_limit(limit: usize) -> String {
+    if limit == MAX_SOURCE_BYTES {
+        "1 MiB reader limit".to_owned()
+    } else {
+        format!("{limit} byte reader limit")
+    }
+}
+
 fn preprocess_tab_indentation(
     source: &str,
     preserve_tabs: bool,
+    limit: usize,
 ) -> Result<Cow<'_, str>, FormatError> {
     if !source.contains('\t') {
         return Ok(Cow::Borrowed(source));
@@ -129,10 +147,10 @@ fn preprocess_tab_indentation(
         output.push_str("....\n\n");
         previous_blank_or_delimiter = true;
     }
-    if output.len() > MAX_SOURCE_BYTES {
+    if output.len() > limit {
         return Err(FormatError::new(
             "asciidoc",
-            "normalized source exceeds the 1 MiB reader limit",
+            format!("normalized source exceeds the {}", reader_limit(limit)),
         ));
     }
     Ok(Cow::Owned(output))
@@ -188,7 +206,7 @@ impl Reader for AsciiDocReader {
             ));
         }
         let protected = protect_escaped_attribute_refs(source)?;
-        let expansion = expand_includes(&protected, context)?;
+        let expansion = expand_includes(&protected, options.tab_stop.unwrap_or(4), context)?;
         if expansion.text.len() > MAX_EXPANDED_BYTES {
             return Err(FormatError::new(
                 "asciidoc",
@@ -1138,10 +1156,12 @@ struct IncludeExpansion {
 
 fn expand_includes(
     source: &str,
+    tab_stop: usize,
     context: &mut ConversionContext,
 ) -> Result<IncludeExpansion, FormatError> {
     let mut expander = IncludeExpander {
         context,
+        tab_stop,
         stack: Vec::new(),
         total: source.len(),
         started: Instant::now(),
@@ -1160,6 +1180,7 @@ fn expand_includes(
 
 struct IncludeExpander<'a> {
     context: &'a mut ConversionContext,
+    tab_stop: usize,
     stack: Vec<PathBuf>,
     total: usize,
     started: Instant,
@@ -1231,7 +1252,8 @@ impl IncludeExpander<'_> {
                         "included source contains reserved internal marker characters",
                     ));
                 }
-                let text = protect_escaped_attribute_refs(text)?;
+                let text = normalize_tabs_bounded(text, self.tab_stop, true, MAX_EXPANDED_BYTES)?;
+                let text = protect_escaped_attribute_refs(text.as_ref())?;
                 let marker_index = self.paths.len();
                 self.paths.push(path.display().to_string());
                 self.stack.push(path.clone());

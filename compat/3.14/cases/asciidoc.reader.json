@@ -74,6 +74,44 @@
     "expected_warnings": []
   },
   {
+    "id": "asciidoc-reader-include-tab-default",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/include-tabs/index.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/include-tabs.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["asciidoc-reader-bounded-includes", "tab-stop", "include-tab-indentation"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-include-tab-stop-8",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/include-tabs/index.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/include-tabs.expected.json",
+    "writer_options": ["--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["asciidoc-reader-bounded-includes", "tab-stop", "include-tab-indentation"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-include-preserve-tabs",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/include-tabs/index.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/include-tabs.expected.json",
+    "writer_options": ["--preserve-tabs"],
+    "compare_as": "json",
+    "feature_ids": ["asciidoc-reader-bounded-includes", "preserve-tabs", "include-tab-indentation"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "asciidoc-reader-minimal",
     "reader": "asciidoc",
     "writer": "json",
