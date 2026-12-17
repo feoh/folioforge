@@ -4,4 +4,6 @@
 
 `table.pptx` is an independently generated one-slide Office Open XML presentation containing a 2×2 table. It was authored with `python-pptx` from literal cell text (no external deck or copied assets); its first row is the table header and the second row is the body. `table.expected.json` records the pinned Pandoc 3.14 output, including row/column order and header/body structure.
 
+`notes.pptx` is an independently generated single-slide presentation with two paragraphs in the speaker-notes body placeholder. The expected output confirms Pandoc appends them as a `Div` with class `notes`, after that slide's content; unrelated note placeholders are excluded.
+
 The expected JSON-AST files are from the pinned Pandoc 3.14 Linux amd64 binary (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). The compatibility route compares each with the same input using `-f pptx -t json`. The fixtures do not cover table styling, merges, or cell lists.

@@ -218,6 +218,59 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
     Ok(elements)
 }
 
+fn notes_blocks(xml: &[u8]) -> Result<Vec<Block>, FormatError> {
+    let mut reader = XmlReader::from_reader(xml);
+    reader.config_mut().trim_text(false);
+    let mut buf = Vec::new();
+    let mut in_body_shape = false;
+    let mut in_text = false;
+    let mut current = String::new();
+    let mut paragraphs = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"sp" => {
+                in_body_shape = false;
+            }
+            Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"sp" => {
+                in_body_shape = false;
+            }
+            Ok(Event::Start(e) | Event::Empty(e))
+                if local_name(e.name().as_ref()) == b"ph"
+                    && attr_value(&e, b"type").as_deref() == Some("body") =>
+            {
+                in_body_shape = true;
+            }
+            Ok(Event::Start(e)) if in_body_shape && local_name(e.name().as_ref()) == b"p" => {
+                current.clear();
+            }
+            Ok(Event::Start(e)) if in_body_shape && local_name(e.name().as_ref()) == b"t" => {
+                in_text = true;
+            }
+            Ok(Event::Text(t)) if in_text => current.push_str(&t.decode().map_err(fail)?),
+            Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => in_text = false,
+            Ok(Event::End(e)) if in_body_shape && local_name(e.name().as_ref()) == b"p" => {
+                let inlines = paragraph_inlines(&current);
+                if !inlines.is_empty() {
+                    paragraphs.push(SlideParagraph {
+                        inlines,
+                        bullet_level: None,
+                    });
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(fail(e)),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(slide_blocks(
+        paragraphs
+            .into_iter()
+            .map(SlideElement::Paragraph)
+            .collect(),
+    ))
+}
+
 fn table_cell(paragraphs: Vec<Vec<Inline>>) -> Cell {
     Cell {
         attr: Attr::empty(),
@@ -382,10 +435,16 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                 ));
             }
         };
+        let notes = package
+            .related_parts(&path, "/notesSlide")
+            .find_map(|relationship| match &relationship.target {
+                RelationshipTarget::Internal(part) => Some(part.clone()),
+                RelationshipTarget::External(_) => None,
+            });
         parts.slides.push(SlidePart {
             part_name: path,
             relationship_id: id,
-            notes: None,
+            notes,
             layout: None,
             images: Vec::new(),
         });
@@ -411,6 +470,14 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
         ));
         let xml = package.read_part(&slide.part_name).map_err(fail)?;
         document.blocks.extend(slide_blocks(slide_text(&xml)?));
+        if let Some(notes) = &slide.notes {
+            let notes_xml = package.read_part(notes).map_err(fail)?;
+            let mut attr = Attr::empty();
+            attr.classes.push("notes".into());
+            document
+                .blocks
+                .push(Block::Div(attr, notes_blocks(&notes_xml)?));
+        }
     }
     Ok(document)
 }
@@ -569,6 +636,19 @@ mod tests {
                 Inline::Str("Head".into()),
                 Inline::Space,
                 Inline::Str("A".into())
+            ])]
+        );
+    }
+
+    #[test]
+    fn notes_projection_keeps_body_placeholder_and_ignores_other_placeholders() {
+        let xml = br#"<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:sp><p:nvSpPr><p:nvPr><p:ph type="sldNum"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Slide number placeholder</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Speaker note</a:t></a:r></a:p></p:txBody></p:sp></p:notes>"#;
+        assert_eq!(
+            notes_blocks(xml).unwrap(),
+            vec![Block::Para(vec![
+                Inline::Str("Speaker".into()),
+                Inline::Space,
+                Inline::Str("note".into())
             ])]
         );
     }
