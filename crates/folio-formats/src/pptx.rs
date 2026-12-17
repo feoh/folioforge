@@ -677,7 +677,16 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Form
         max_xml_depth: context.max_xml_depth(),
         ..PackageLimits::default()
     };
-    let mut package = OfficePackage::open(Cursor::new(source), limits).map_err(fail)?;
+    let mut package = OfficePackage::open(Cursor::new(source), limits).map_err(|error| {
+        if error
+            .to_string()
+            .contains("missing end of central directory")
+        {
+            FormatError::new("pptx", "Failed to unpack PPTX archive: not enough bytes")
+        } else {
+            fail(error)
+        }
+    })?;
     let presentation = package.office_document().map_err(fail)?.to_owned();
     let rel_part = format!(
         "{}/_rels/{}.rels",
