@@ -230,14 +230,14 @@ fn mime_blocks(
     // Its default selection prefers HTML for HTML/Markdown targets and text/plain otherwise.
     let order: &[&str] = if selection == IpynbOutput::All {
         &[
-            "text/html",
-            "text/latex",
-            "text/markdown",
-            "text/plain",
             "image/png",
             "image/jpeg",
             "image/gif",
             "image/svg+xml",
+            "text/html",
+            "text/latex",
+            "text/markdown",
+            "text/plain",
         ]
     } else if matches!(target_format, Some("html" | "markdown")) {
         &[

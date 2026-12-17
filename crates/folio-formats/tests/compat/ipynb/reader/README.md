@@ -20,6 +20,7 @@ cargo run --locked --offline -p xtask -- compat reader ipynb+hard_line_breaks \
 | Field notes | Source cell order, IDs, tags, language, execution count, output nesting, and notebook metadata match exactly |
 | Stream output | `Div.output.stream.stdout` with a `CodeBlock` retaining newlines |
 | Output MIME bundle | PNG selected over `text/plain`; image target uses Pandoc's SHA-1-derived path |
+| `--ipynb-output=all` with image and text | PNG precedes `text/plain`; the text-only bundle separately pins HTML → LaTeX → Markdown → plain order |
 | Markdown attachment | `attachment:chart.png` becomes `field-notes-chart.png`; asset bytes are retained |
 | `hard_line_breaks` | Off produces a soft break; on produces a hard line break |
 | Truncated JSON | Pandoc exits 93 with an input error; Folioforge returns a parse error without panicking |

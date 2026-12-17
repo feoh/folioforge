@@ -37,6 +37,19 @@
     "expected_warnings": []
   },
   {
+    "id": "ipynb-reader-output-all-image-mime-order",
+    "reader": "ipynb",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ipynb/reader/field-notes.ipynb",
+    "json_document": "crates/folio-formats/tests/compat/ipynb/reader/field-notes-all.expected.json",
+    "writer_options": ["--ipynb-output=all"],
+    "compare_as": "json",
+    "feature_ids": ["ipynb-reader", "ipynb-output-all", "mime-image-before-text-plain"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "ipynb-reader-output-best-json-target",
     "reader": "ipynb",
     "writer": "json",
