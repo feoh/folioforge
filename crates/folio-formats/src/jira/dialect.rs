@@ -151,6 +151,7 @@ pub(super) struct Parser {
     pub(super) chars: Vec<char>,
     pub(super) pos: usize,
     pub(super) flags: Flags,
+    pub(super) preserve_tabs: bool,
     pub(super) depth: usize,
     /// Memoized inline construct attempts keyed by position, construct and flags.
     pub(super) memo: std::collections::HashMap<MemoKey, Option<(usize, Flags, JiraInline)>>,
@@ -164,11 +165,12 @@ pub(super) struct Parser {
 
 /// Parse a Jira document. Unparsable trailing content is dropped, as in the
 /// reference reader.
-pub(super) fn parse_document(source: &str) -> Vec<JiraBlock> {
+pub(super) fn parse_document(source: &str, preserve_tabs: bool) -> Vec<JiraBlock> {
     let mut parser = Parser {
-        chars: expand_tabs(&source.replace("\r\n", "\n")),
+        chars: source.replace("\r\n", "\n").chars().collect(),
         pos: 0,
         flags: Flags::default(),
+        preserve_tabs,
         depth: 0,
         memo: std::collections::HashMap::new(),
         non_str_end: None,
@@ -186,30 +188,6 @@ pub(super) fn parse_document(source: &str) -> Vec<JiraBlock> {
         }
     }
     blocks
-}
-
-/// Pandoc expands tabs to the next multiple of four columns before reading.
-fn expand_tabs(source: &str) -> Vec<char> {
-    let mut chars = Vec::with_capacity(source.len());
-    let mut column = 0;
-    for c in source.chars() {
-        match c {
-            '\t' => {
-                let width = 4 - column % 4;
-                chars.extend(std::iter::repeat_n(' ', width));
-                column += width;
-            }
-            '\n' => {
-                chars.push(c);
-                column = 0;
-            }
-            _ => {
-                chars.push(c);
-                column += 1;
-            }
-        }
-    }
-    chars
 }
 
 const BLOCK_NAMES: [&str; 5] = ["code", "color", "noformat", "panel", "quote"];

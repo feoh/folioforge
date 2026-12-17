@@ -7,7 +7,7 @@ mod reader;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Block, Document, Inline, QuoteType, Table};
 use folio_core::resource::ConversionContext;
-pub use reader::{JiraReader, read};
+pub use reader::{JiraReader, MAX_SOURCE_BYTES, read, read_with_options};
 
 pub struct JiraWriter;
 impl Writer for JiraWriter {

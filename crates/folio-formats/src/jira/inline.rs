@@ -54,8 +54,11 @@ impl Parser {
             return None;
         }
         let c = self.peek()?;
-        if c == ' ' || c == '\t' {
-            while matches!(self.peek(), Some(' ' | '\t')) {
+        if c == ' ' || (c == '\t' && !self.preserve_tabs) {
+            while self
+                .peek()
+                .is_some_and(|next| next == ' ' || (next == '\t' && !self.preserve_tabs))
+            {
                 self.pos += 1;
             }
             return Some(JiraInline::Space);
@@ -73,9 +76,12 @@ impl Parser {
             self.non_str_end = Some(self.pos);
             return Some(JiraInline::AutoLink(url));
         }
-        if !SPECIAL_CHARS.contains(c) {
+        if !SPECIAL_CHARS.contains(c) || (c == '\t' && self.preserve_tabs) {
             let start = self.pos;
-            while self.peek().is_some_and(|c| !SPECIAL_CHARS.contains(c)) {
+            while self
+                .peek()
+                .is_some_and(|c| !SPECIAL_CHARS.contains(c) || (c == '\t' && self.preserve_tabs))
+            {
                 self.pos += 1;
             }
             return Some(JiraInline::Str(

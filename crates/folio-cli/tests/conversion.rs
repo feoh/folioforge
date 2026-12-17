@@ -1389,6 +1389,38 @@ fn asciidoc_cli_preserves_leading_tabs_for_reader_specific_semantics() {
 }
 
 #[test]
+fn jira_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (options, expected) in [
+        (
+            vec!["--tab-stop=2"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",["java"],[]],"  X\n"]}]),
+        ),
+        (
+            vec!["--tab-stop=8"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",["java"],[]],"        X\n"]}]),
+        ),
+        (
+            vec!["--preserve-tabs"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",["java"],[]],"\tX\n"]}]),
+        ),
+    ] {
+        let mut args = vec!["-f", "jira", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, b"{code}\n\tX\n{code}\n", &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn commonmark_tab_options_match_pandoc_314() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

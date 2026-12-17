@@ -18,11 +18,11 @@ Like Pandoc, the reader never fails on malformed markup. Unclosed delimiters sta
 
 Jira markup has no document metadata, so `meta` is always empty, as in Pandoc. Images remain references (`Image` with `title=` as the title, `thumbnail` as a class and other parameters as attributes). An image whose source is a `data:` URI is additionally decoded into `Document.media` under the conversion quotas and recorded in `media_references` by SHA-256 digest, using the same helper as the Markdown readers; the JSON output is unaffected.
 
-The only extension Pandoc 3.14 lists for `jira` is `east_asian_line_breaks` (off by default). It is accepted in both states and has no effect, because Jira newlines inside paragraphs are hard `LineBreak`s rather than `SoftBreak`s; `tests/jira_reader.rs` pins both states against the reference. Unknown extensions are rejected. `.jira` files are not inferred from their suffix, matching Pandoc.
+The only extension Pandoc 3.14 lists for `jira` is `east_asian_line_breaks` (off by default). It is accepted in both states and has no effect, because Jira newlines inside paragraphs are hard `LineBreak`s rather than `SoftBreak`s; `tests/jira_reader.rs` pins both states against the reference. CLI and direct-reader `tab_stop` options expand tabs before parsing (the default is four columns); `preserve_tabs` keeps literal tabs, including inside code macros. Pinned cases cover 2- and 8-column expansion and preservation. Input and normalized source are bounded to 128 MiB. Unknown extensions are rejected. `.jira` files are not inferred from their suffix, matching Pandoc.
 
 ## Differential results
 
-All 14 `jira-reader-*` cases in `compat/3.14/cases/` pass `cargo run -p xtask -- compat reader jira` with full JSON-tree comparison:
+All 18 `jira-reader-*` cases in `compat/3.14/cases/` pass `cargo run -p xtask -- compat reader jira` with full JSON-tree comparison:
 
 | Feature | Case(s) | Result |
 | --- | --- | --- |
@@ -37,6 +37,7 @@ All 14 `jira-reader-*` cases in `compat/3.14/cases/` pass `cargo run -p xtask --
 | empty and minimal input | `empty`, `minimal` | match |
 | truncated `{code}` recovery, ambiguous/unclosed inline markup | `truncated`, `ambiguous-inline` | match |
 | `east_asian_line_breaks` default (off); on/off in Rust tests | `east-asian` | match |
+| tab expansion at widths 2/4/8 and literal preservation | `tab-stop` | match |
 | image parameters and `data:` media | `embedded-image` | match (plus media digest test) |
 
 Beyond the pinned cases, development compared the reader with the reference on 488 hand-written snippets, 30,000 randomly generated token soups and 4,000 randomly generated line-structured documents, with no remaining differences. Those corpora are not checked in.
@@ -45,4 +46,4 @@ Beyond the pinned cases, development compared the reader with the reference on 4
 
 - Nesting 256 or more constructs deep (lists, quotes, panels, styled text, links) is read differently from Pandoc so that hostile input stays within a 2 MiB stack and polynomial time: past the limit the deeper construct is read as text, and inline parse results are reused across depths. For example, a list item with 255 markers matches Pandoc; one with 256 does not. Such input still converts without error.
 - Input that is not valid UTF-8 is an error. Pandoc's CLI instead falls back to Latin-1 with a warning; that fallback is a CLI-wide behavior not implemented for any Folioforge reader.
-- Pandoc's source positions and its handling of `\r` other than in `\r\n` were not probed; a lone `\r` is kept as text.
+- Pandoc's source positions are not reproduced. Carriage returns are removed during source normalization, matching the CLI's text-input handling.
