@@ -255,7 +255,7 @@ fn slide_text(
                 current_list_level = None;
                 current_bullet_disabled = false;
             }
-            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"pPr" => {
+            Ok(Event::Start(e) | Event::Empty(e)) if local_name(e.name().as_ref()) == b"pPr" => {
                 current_paragraph_level = attr_value(&e, b"lvl")
                     .and_then(|level| level.parse::<usize>().ok())
                     .unwrap_or(0);
