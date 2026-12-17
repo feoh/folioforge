@@ -1367,10 +1367,22 @@ fn rst_tab_width_matches_pandoc_314() {
         input,
         &home,
     );
-    assert!(!preserve.status.success());
-    assert!(
-        String::from_utf8_lossy(&preserve.stderr).contains("not yet supported for the RST reader")
+    assert!(preserve.status.success());
+    // Pandoc 3.14 accepts --preserve-tabs for RST, but RST's reader still
+    // expands tab characters at its fixed four-column stop.
+    let document: Value = serde_json::from_slice(&preserve.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a   b");
+
+    let indented = b"Title\n=====\n\n\tindented\n";
+    let default = run_with_stdin(&["-f", "rst", "-t", "json"], indented, &home);
+    let preserve = run_with_stdin(
+        &["-f", "rst", "-t", "json", "--preserve-tabs"],
+        indented,
+        &home,
     );
+    assert!(default.status.success());
+    assert!(preserve.status.success());
+    assert_eq!(default.stdout, preserve.stdout);
     let oversized = run_with_stdin(
         &["-f", "rst", "-t", "json", "--tab-stop=67108865"],
         b"\t",
@@ -1397,7 +1409,7 @@ fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let mut child = isolated_command(&home)
-        .args(["-f", "rst", "--preserve-tabs"])
+        .args(["-f", "html", "--preserve-tabs"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

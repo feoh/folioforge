@@ -1315,9 +1315,6 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
     let asciidoc_reader = from.0 == "asciidoc";
     let rst_reader = from.0 == "rst";
-    if rst_reader && cli.preserve_tabs {
-        return Err("--preserve-tabs is not yet supported for the RST reader".into());
-    }
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
