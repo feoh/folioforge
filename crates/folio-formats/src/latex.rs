@@ -172,20 +172,14 @@ fn validate_image_inlines(items: &[Inline]) -> Result<(), FormatError> {
     for inline in items {
         match inline {
             Inline::Image(attr, alt, target) => {
-                if !alt.is_empty() {
-                    return Err(FormatError::new(
-                        "latex",
-                        "images with alternative text are unsupported",
-                    ));
-                }
+                validate_image_alt(alt)?;
                 if !attr.identifier.is_empty()
                     || !attr.classes.is_empty()
                     || !attr.key_values.is_empty()
-                    || !target.title.is_empty()
                 {
                     return Err(FormatError::new(
                         "latex",
-                        "image attributes and titles are unsupported",
+                        "image attributes are unsupported",
                     ));
                 }
                 if !safe_image_target(&target.url) {
@@ -215,6 +209,19 @@ fn validate_image_inlines(items: &[Inline]) -> Result<(), FormatError> {
             | Inline::Math(_, _)
             | Inline::RawInline(_, _) => {}
         }
+    }
+    Ok(())
+}
+
+fn validate_image_alt(items: &[Inline]) -> Result<(), FormatError> {
+    if items
+        .iter()
+        .any(|item| !matches!(item, Inline::Str(_) | Inline::Space))
+    {
+        return Err(FormatError::new(
+            "latex",
+            "formatted image alternative text is unsupported",
+        ));
     }
     Ok(())
 }
@@ -1047,10 +1054,16 @@ fn inlines(
                 inlines(label, out, notes, options);
                 out.push('}');
             }
-            Inline::Image(_, _, target) => {
-                out.push_str("\\includegraphics{");
+            Inline::Image(_, alt, target) => {
+                out.push_str("\\pandocbounded{\\includegraphics[keepaspectratio");
+                if !alt.is_empty() {
+                    out.push_str(",alt={");
+                    inlines(alt, out, notes, options);
+                    out.push('}');
+                }
+                out.push_str("]{");
                 out.push_str(&target.url);
-                out.push('}');
+                out.push_str("}}");
             }
             Inline::Note(content) => {
                 out.push_str("\\footnote{");
@@ -1518,7 +1531,7 @@ mod tests {
     }
 
     #[test]
-    fn image_projection_accepts_only_unadorned_relative_paths() {
+    fn image_projection_matches_pandoc_wrapper_and_rejects_unsafe_paths() {
         let image = Inline::Image(
             Attr::empty(),
             Vec::new(),
@@ -1535,7 +1548,10 @@ mod tests {
             &mut Vec::new(),
             &FormatOptions::default(),
         );
-        assert_eq!(output, "\\includegraphics{images/chart_1.png}");
+        assert_eq!(
+            output,
+            "\\pandocbounded{\\includegraphics[keepaspectratio]{images/chart_1.png}}"
+        );
 
         let with_alt = Inline::Image(
             Attr::empty(),
@@ -1545,7 +1561,18 @@ mod tests {
                 title: String::new(),
             },
         );
-        assert!(validate_image_inlines(&[with_alt]).is_err());
+        validate_image_inlines(std::slice::from_ref(&with_alt)).unwrap();
+        let mut output = String::new();
+        inlines(
+            &[with_alt],
+            &mut output,
+            &mut Vec::new(),
+            &FormatOptions::default(),
+        );
+        assert_eq!(
+            output,
+            "\\pandocbounded{\\includegraphics[keepaspectratio,alt={Chart}]{images/chart.png}}"
+        );
 
         let with_traversal = Inline::Image(
             Attr::empty(),
