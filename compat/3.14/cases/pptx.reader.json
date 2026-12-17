@@ -84,6 +84,18 @@
     "expected_warnings": []
   },
   {
+    "id": "pptx-reader-master-body-style-without-bullets",
+    "reader": "pptx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/pptx/reader/master-no-bullets.pptx",
+    "json_document": "crates/folio-formats/tests/compat/pptx/reader/master-no-bullets.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["pptx-reader", "master-body-style", "bullet-suppression"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "pptx-reader-title-placeholder",
     "reader": "pptx",
     "writer": "json",

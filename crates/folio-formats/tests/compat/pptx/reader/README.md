@@ -14,4 +14,6 @@
 
 `layout-conflict.pptx` starts from that independently generated deck but changes layout placeholder index 1 to `type="title"`, conflicting with the master's `type="body"`. Pinned Pandoc 3.14 still reads the slide's content as nested bullets; the compatibility case guards that master placeholder typing wins over a conflicting layout placeholder type.
 
+`master-no-bullets.pptx` removes the bullet markers from the generated master's body-style levels while keeping the same body placeholder paragraphs. Pinned Pandoc emits plain paragraphs (including the nominally nested item), so the case checks that master body-style bullet settings—not placeholder type alone—control list projection.
+
 The expected JSON-AST files are from the pinned Pandoc 3.14 Linux amd64 binary (SHA-256 `c6049d8f9f0bb8131d139193683bc91985a50e8fc57e05de865f010647a9d899`; archive SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). The compatibility route compares each with the same input using `-f pptx -t json`. The fixtures do not cover table styling, merges, or cell lists.
