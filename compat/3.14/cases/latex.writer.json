@@ -12,6 +12,19 @@
     "expected_warnings": []
   },
   {
+    "id": "latex-writer-formatted-image-alt",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/formatted-alt.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/formatted-alt.json",
+    "expected_output": "crates/folio-formats/tests/compat/latex/writer/formatted-alt.expected.tex",
+    "compare_as": "text",
+    "feature_ids": ["latex-writer", "images", "formatted-alt-text"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "latex-writer-image-dimensions",
     "reader": "json",
     "writer": "latex",

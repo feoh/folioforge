@@ -340,16 +340,51 @@ fn validate_image_inlines(items: &[Inline]) -> Result<(), FormatError> {
 }
 
 fn validate_image_alt(items: &[Inline]) -> Result<(), FormatError> {
-    if items
-        .iter()
-        .any(|item| !matches!(item, Inline::Str(_) | Inline::Space))
-    {
-        return Err(FormatError::new(
-            "latex",
-            "formatted image alternative text is unsupported",
-        ));
+    for item in items {
+        match item {
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak => {}
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children) => validate_image_alt(children)?,
+            _ => {
+                return Err(FormatError::new(
+                    "latex",
+                    "image alternative text contains unsupported content",
+                ));
+            }
+        }
     }
     Ok(())
+}
+
+fn image_alt_inlines(items: &[Inline], out: &mut String) {
+    for item in items {
+        match item {
+            Inline::Str(text) | Inline::Code(_, text) => escape(text, out),
+            Inline::Space => out.push(' '),
+            Inline::SoftBreak | Inline::LineBreak => out.push('\n'),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children) => image_alt_inlines(children, out),
+            _ => unreachable!("image alternative text validated before LaTeX rendering"),
+        }
+    }
 }
 
 fn safe_image_target(target: &str) -> bool {
@@ -1224,7 +1259,7 @@ fn inlines(
                         out.push(',');
                     }
                     out.push_str("alt={");
-                    inlines(alt, out, notes, options);
+                    image_alt_inlines(alt, out);
                     out.push('}');
                 }
                 out.push_str("]{");
