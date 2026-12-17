@@ -942,11 +942,13 @@ fn resolve_media(
     }
 }
 
-/// Serialize model blocks to the shared `office:text` subtree used by all ODF writers.
+/// Serialize model blocks to the `office:text` fragment used by the OpenDocument writer.
 pub fn emit_content(document: &Document) -> String {
     let mut out = String::new();
+    let mut after_header = false;
     for b in &document.blocks {
-        emit_block(b, &mut out)
+        emit_block(b, &mut out, &mut after_header);
+        out.push('\n');
     }
     out
 }
@@ -960,15 +962,15 @@ fn emit_inlines(xs: &[Inline], o: &mut String) {
     for x in xs {
         match x {
             Inline::Str(s) => o.push_str(&esc(s)),
-            Inline::Space => o.push(' '),
+            Inline::Space => o.push('\n'),
             Inline::SoftBreak | Inline::LineBreak => o.push_str("<text:line-break/>"),
             Inline::Emph(v) => {
-                o.push_str("<text:span text:style-name=\"Italic\">");
+                o.push_str("<text:span text:style-name=\"Emphasis\">");
                 emit_inlines(v, o);
                 o.push_str("</text:span>")
             }
             Inline::Strong(v) => {
-                o.push_str("<text:span text:style-name=\"Bold\">");
+                o.push_str("<text:span text:style-name=\"Strong_20_Emphasis\">");
                 emit_inlines(v, o);
                 o.push_str("</text:span>")
             }
@@ -988,8 +990,9 @@ fn emit_inlines(xs: &[Inline], o: &mut String) {
             )),
             Inline::Note(v) => {
                 o.push_str("<text:note><text:note-body>");
+                let mut after_header = false;
                 for b in v {
-                    emit_block(b, o)
+                    emit_block(b, o, &mut after_header)
                 }
                 o.push_str("</text:note-body></text:note>")
             }
@@ -1002,27 +1005,46 @@ fn emit_inlines(xs: &[Inline], o: &mut String) {
         }
     }
 }
-fn emit_block(b: &Block, o: &mut String) {
+fn emit_block(b: &Block, o: &mut String, after_header: &mut bool) {
     match b {
         Block::Para(xs) | Block::Plain(xs) => {
-            o.push_str("<text:p text:style-name=\"Text_20_body\">");
+            let style = if *after_header {
+                "First_20_paragraph"
+            } else {
+                "Text_20_body"
+            };
+            *after_header = false;
+            o.push_str(&format!("<text:p text:style-name=\"{style}\">"));
             emit_inlines(xs, o);
             o.push_str("</text:p>")
         }
-        Block::Header(l, _, xs) => {
+        Block::Header(l, attr, xs) => {
             let level = l.clamp(&1, &6);
             o.push_str(&format!(
                 "<text:h text:style-name=\"Heading_20_{level}\" text:outline-level=\"{level}\">",
             ));
+            if !attr.identifier.is_empty() {
+                o.push_str(&format!(
+                    "<text:bookmark-start text:name=\"{}\" />",
+                    esc(&attr.identifier)
+                ));
+            }
             emit_inlines(xs, o);
-            o.push_str("</text:h>")
+            if !attr.identifier.is_empty() {
+                o.push_str(&format!(
+                    "<text:bookmark-end text:name=\"{}\" />",
+                    esc(&attr.identifier)
+                ));
+            }
+            o.push_str("</text:h>");
+            *after_header = true;
         }
         Block::BulletList(items) => {
             o.push_str("<text:list>");
             for i in items {
                 o.push_str("<text:list-item>");
                 for b in i {
-                    emit_block(b, o)
+                    emit_block(b, o, after_header)
                 }
                 o.push_str("</text:list-item>")
             }
@@ -1040,7 +1062,7 @@ fn emit_block(b: &Block, o: &mut String) {
                 for c in &r.cells {
                     o.push_str(&format!("<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">",c.column_span,c.row_span));
                     for b in &c.blocks {
-                        emit_block(b, o)
+                        emit_block(b, o, after_header)
                     }
                     o.push_str("</table:table-cell>")
                 }
@@ -1052,7 +1074,7 @@ fn emit_block(b: &Block, o: &mut String) {
     }
 }
 fn flat_xml(document: &Document) -> Vec<u8> {
-    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"{XLINK}\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
+    format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"{XLINK}\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Strong_20_Emphasis\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emphasis\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
 }
 // Intrinsic dimensions are supported only for PNG data images. Other image
 // formats and non-embedded resources retain the historical bounded fallback.

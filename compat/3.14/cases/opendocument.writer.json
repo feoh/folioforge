@@ -1,5 +1,17 @@
 [
   {
+    "id": "opendocument-writer-heading-inline-formatting-fragment",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/flatodf/writer/rich-fragment.json",
+    "json_document": "crates/folio-formats/tests/compat/flatodf/writer/rich-fragment.json",
+    "compare_as": "xml",
+    "feature_ids": ["opendocument-writer", "fragment-shape", "heading", "bookmark", "inline-strong"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "opendocument-writer-minimal-ordinary",
     "reader": "json",
     "writer": "opendocument",
