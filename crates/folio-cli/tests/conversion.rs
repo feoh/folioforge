@@ -42,6 +42,42 @@ const RST_EXPANSION_SOURCE_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../folio-formats/tests/compat/rst/reader/expansion/index.rst"
 );
+const IPYNB_MIME_PRIORITY: &[u8] =
+    include_bytes!("../../folio-formats/tests/compat/ipynb/reader/mime-priority.ipynb");
+
+#[test]
+fn native_cli_probe_with_empty_home_and_renderer_path_writes_no_files() {
+    let root = temp_path("isolated-native-probe");
+    fs::create_dir_all(&root).unwrap();
+    let output = isolated_command(&root)
+        .current_dir(&root)
+        .args(["-f", "markdown", "-t", "html"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut child = output;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"[remote](https://example.invalid/document)\n")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("https://example.invalid/document"));
+    let entries: Vec<_> = fs::read_dir(&root).unwrap().collect();
+    assert!(
+        entries.is_empty(),
+        "native CLI wrote unexpected files: {entries:?}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
 
 #[test]
 fn stdin_and_stdout_default_to_markdown_and_html() {
@@ -58,6 +94,25 @@ fn stdin_and_stdout_default_to_markdown_and_html() {
         assert!(explicit.status.success());
         assert_eq!(implicit.stdout, explicit.stdout);
     }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn ipynb_best_output_selection_uses_the_requested_writer_target() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let output = run_with_stdin(
+        &["-f", "ipynb", "-t", "html", "--ipynb-output=best"],
+        IPYNB_MIME_PRIORITY,
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rendered = String::from_utf8_lossy(&output.stdout);
+    assert!(rendered.contains("<b>one</b>"), "{rendered}");
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -336,6 +391,172 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
 }
 
 #[test]
+fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
+    let home = temp_path("home");
+    let config = temp_path("metadata-files");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let metadata = config.join("metadata.yaml");
+    let defaults = config.join("defaults.yaml");
+    fs::write(
+        &metadata,
+        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\nrich: A *very* fine [title](https://example.org)\nleading: \"- item\"\nabstract: |\n  First line\n  Second *line*\n",
+    )
+    .unwrap();
+    fs::write(&defaults, "metadata-files: [metadata.yaml]\n").unwrap();
+
+    let output = run_with_stdin(
+        &[
+            "--defaults",
+            defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["meta"]["title"]["t"], "MetaInlines");
+    assert_eq!(document["meta"]["title"]["c"][0]["c"], "External");
+    assert_eq!(document["meta"]["author"]["t"], "MetaList");
+    assert_eq!(document["meta"]["custom"]["c"]["reviewed"]["c"], true);
+    assert_eq!(document["meta"]["custom"]["c"]["count"]["t"], "MetaInlines");
+    assert_eq!(document["meta"]["rich"]["c"][2]["t"], "Emph");
+    assert_eq!(document["meta"]["rich"]["c"][6]["t"], "Link");
+    assert_eq!(document["meta"]["leading"]["t"], "MetaInlines");
+    assert_eq!(document["meta"]["abstract"]["t"], "MetaBlocks");
+    assert_eq!(document["meta"]["abstract"]["c"][0]["t"], "Para");
+
+    let cli_override = run_with_stdin(
+        &[
+            "--metadata-file",
+            metadata.to_str().unwrap(),
+            "-M",
+            "title=CLI",
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(
+        cli_override.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cli_override.stderr)
+    );
+    let document: Value = serde_json::from_slice(&cli_override.stdout).unwrap();
+    assert_eq!(document["meta"]["title"]["t"], "MetaString");
+    assert_eq!(document["meta"]["title"]["c"], "CLI");
+    assert_eq!(document["meta"]["author"]["t"], "MetaList");
+
+    let title_defaults = config.join("title-defaults.yaml");
+    fs::write(&title_defaults, "metadata:\n  title: Defaults title\n").unwrap();
+    let defaults_override = run_with_stdin(
+        &[
+            "--metadata-file",
+            metadata.to_str().unwrap(),
+            "--defaults",
+            title_defaults.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(
+        defaults_override.status.success(),
+        "{}",
+        String::from_utf8_lossy(&defaults_override.stderr)
+    );
+    let document: Value = serde_json::from_slice(&defaults_override.stdout).unwrap();
+    assert_eq!(document["meta"]["title"]["c"], "Defaults title");
+    assert_eq!(document["meta"]["author"]["t"], "MetaList");
+
+    let invalid = config.join("invalid.yaml");
+    fs::write(&invalid, "- not a mapping\n").unwrap();
+    let invalid_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            invalid.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!invalid_output.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid_output.stderr).contains("must contain a YAML mapping")
+    );
+    assert!(invalid_output.stdout.is_empty());
+
+    let nested = config.join("nested.yaml");
+    let mut nested_source = String::from("root:\n");
+    for depth in 1..=10 {
+        nested_source.push_str(&"  ".repeat(depth));
+        nested_source.push_str(if depth == 10 {
+            "leaf: value\n"
+        } else {
+            "child:\n"
+        });
+    }
+    fs::write(&nested, nested_source).unwrap();
+    let nested_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            nested.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!nested_output.status.success());
+    assert!(String::from_utf8_lossy(&nested_output.stderr).contains("nesting exceeds 8 levels"));
+    assert!(nested_output.stdout.is_empty());
+
+    let oversized = config.join("oversized.yaml");
+    fs::write(&oversized, vec![b'a'; 1024 * 1024 + 1]).unwrap();
+    let oversized_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            oversized.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!oversized_output.status.success());
+    assert!(
+        String::from_utf8_lossy(&oversized_output.stderr).contains("byte limit"),
+        "{}",
+        String::from_utf8_lossy(&oversized_output.stderr)
+    );
+    assert!(oversized_output.stdout.is_empty());
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn tab_defaults_and_cli_overrides_match_pandoc_314() {
     let home = temp_path("home");
     let config = temp_path("tab-defaults");
@@ -404,7 +625,7 @@ fn tab_defaults_and_cli_overrides_match_pandoc_314() {
     }
     for (content, accepted) in [
         ("tab-stop: 8\n", true),
-        ("preserve-tabs: true\n", false),
+        ("preserve-tabs: true\n", true),
         ("preserve-tabs: false\n", true),
     ] {
         fs::write(&second, content).unwrap();
@@ -1115,9 +1336,87 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
     assert!(!oversized.status.success());
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
-    let unsupported = run_with_stdin(&["-f", "html", "--tab-stop=8"], input, &home);
+    let unsupported = run_with_stdin(&["-f", "docbook", "--tab-stop=8"], input, &home);
     assert!(!unsupported.status.success());
-    assert!(String::from_utf8_lossy(&unsupported.stderr).contains("--tab-stop also supports RST"));
+    assert!(
+        String::from_utf8_lossy(&unsupported.stderr)
+            .contains("--tab-stop and --preserve-tabs are not supported")
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn asciidoc_cli_preserves_leading_tabs_for_reader_specific_semantics() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (input, options, expected) in [
+        (
+            b"\tX\n".as_slice(),
+            vec![],
+            serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"X\n"]}]),
+        ),
+        (
+            b"\tX\n".as_slice(),
+            vec!["--preserve-tabs"],
+            serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"X"}]}]),
+        ),
+        (
+            b"A\n\tX\nB\n".as_slice(),
+            vec![],
+            serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"A"},{"t":"SoftBreak"},{"t":"Str","c":"X"},{"t":"SoftBreak"},{"t":"Str","c":"B"}]}]),
+        ),
+        (
+            b"A\n\n\tX\n".as_slice(),
+            vec!["--tab-stop=8"],
+            serde_json::json!([
+                {"t":"Para","c":[{"t":"Str","c":"A"}]},
+                {"t":"CodeBlock","c":[["",[],[]],"X\n"]}
+            ]),
+        ),
+    ] {
+        let mut args = vec!["-f", "asciidoc", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn jira_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (options, expected) in [
+        (
+            vec!["--tab-stop=2"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",["java"],[]],"  X\n"]}]),
+        ),
+        (
+            vec!["--tab-stop=8"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",["java"],[]],"        X\n"]}]),
+        ),
+        (
+            vec!["--preserve-tabs"],
+            serde_json::json!([{"t":"CodeBlock","c":[["",["java"],[]],"\tX\n"]}]),
+        ),
+    ] {
+        let mut args = vec!["-f", "jira", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, b"{code}\n\tX\n{code}\n", &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"], expected);
+    }
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -1230,11 +1529,11 @@ fn asciidoc_tab_options_match_pandoc_314() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("1 MiB"));
     let output = run_with_stdin(
         &["-f", "asciidoc", "-t", "json", "--tab-stop=1048577"],
-        b"\t",
+        b"----\n\tX\n----\n",
         &home,
     );
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("byte limit"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("1 MiB"));
     let defaults = home.join("tabs.yaml");
     fs::write(&defaults, "from: asciidoc\nto: json\ntab-stop: 8\n").unwrap();
     for (extra, expected) in [(vec![], "a       b"), (vec!["--preserve-tabs"], "a\tb")] {
@@ -1328,15 +1627,28 @@ fn rst_tab_width_matches_pandoc_314() {
     assert!(output.status.success());
     let document: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(document["blocks"][0]["c"][1], "a       b");
+    fs::write(&defaults, "from: rst\nto: json\npreserve-tabs: true\n").unwrap();
+    let preserve_from_defaults =
+        run_with_stdin(&["--defaults", defaults.to_str().unwrap()], input, &home);
+    assert!(
+        preserve_from_defaults.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preserve_from_defaults.stderr)
+    );
+    let document: Value = serde_json::from_slice(&preserve_from_defaults.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a\tb");
     let preserve = run_with_stdin(
         &["-f", "rst", "-t", "json", "--preserve-tabs"],
         input,
         &home,
     );
-    assert!(!preserve.status.success());
     assert!(
-        String::from_utf8_lossy(&preserve.stderr).contains("not yet supported for the RST reader")
+        preserve.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preserve.stderr)
     );
+    let document: Value = serde_json::from_slice(&preserve.stdout).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a\tb");
     let oversized = run_with_stdin(
         &["-f", "rst", "-t", "json", "--tab-stop=67108865"],
         b"\t",
@@ -1352,7 +1664,7 @@ fn rejected_options_can_close_stdin_before_all_input_is_written() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let input = vec![b'x'; 1024 * 1024];
-    let output = run_with_stdin(&["-f", "html", "--tab-stop=8"], &input, &home);
+    let output = run_with_stdin(&["-f", "docbook", "--tab-stop=8"], &input, &home);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("--tab-stop"));
     fs::remove_dir_all(home).unwrap();
@@ -1363,7 +1675,7 @@ fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let mut child = isolated_command(&home)
-        .args(["-f", "rst", "--preserve-tabs"])
+        .args(["-f", "docbook", "--preserve-tabs"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1392,12 +1704,18 @@ fn unsupported_conversion_options_fail_explicitly() {
     for option in [
         "--reference-doc=reference.docx",
         "--track-changes=accept",
-        "--mathml",
         "--webtex=url",
         "--katex=url",
         "--mathjax=url",
-        "--ipynb-output=all",
-        "--pdf-engine-opt=-shell-escape",
+        "--gladtex",
+        "--slide-level=2",
+        "--incremental",
+        "--lof",
+        "--lot",
+        "--syntax-definition=custom.syntax",
+        "--citation-abbreviations=abbrev.yaml",
+        "--natbib",
+        "--biblatex",
     ] {
         let output = run_with_stdin(&["-f", "markdown", "-t", "html", option], b"text\n", &home);
         assert!(!output.status.success(), "{option} unexpectedly succeeded");
@@ -1408,6 +1726,87 @@ fn unsupported_conversion_options_fail_explicitly() {
         );
         assert!(output.stdout.is_empty(), "{option} wrote partial output");
     }
+    for option in [
+        "--number-sections",
+        "--section-divs",
+        "--top-level-division=chapter",
+    ] {
+        let other_target = run_with_stdin(
+            &["-f", "markdown", "-t", "latex", option],
+            b"# Heading\n",
+            &home,
+        );
+        assert!(!other_target.status.success());
+        assert!(
+            String::from_utf8_lossy(&other_target.stderr)
+                .contains("supported only for HTML and JSON writers")
+        );
+        assert!(other_target.stdout.is_empty());
+    }
+    let unsafe_engine_option = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "pdf",
+            "--pdf-engine-opt=-shell-escape",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsafe_engine_option.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsafe_engine_option.stderr)
+            .contains("unsupported --pdf-engine-opt")
+    );
+    assert!(unsafe_engine_option.stdout.is_empty());
+
+    let wrong_engine_option_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "--pdf-engine-opt=-file-line-error",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!wrong_engine_option_target.status.success());
+    assert!(
+        String::from_utf8_lossy(&wrong_engine_option_target.stderr).contains("only for PDF output")
+    );
+    assert!(wrong_engine_option_target.stdout.is_empty());
+
+    let unsupported_engine_option = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "pdf",
+            "--pdf-engine=weasyprint",
+            "--pdf-engine-opt=-file-line-error",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_engine_option.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_engine_option.stderr)
+            .contains("supported only for pdflatex, xelatex, and lualatex")
+    );
+    assert!(unsupported_engine_option.stdout.is_empty());
+
+    let network_math = run_with_stdin(
+        &["-f", "markdown", "-t", "html", "--math-method=webtex"],
+        b"text\n",
+        &home,
+    );
+    assert!(!network_math.status.success());
+    assert!(
+        String::from_utf8_lossy(&network_math.stderr).contains("unsupported offline math method")
+    );
+    assert!(network_math.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -1415,7 +1814,9 @@ fn unsupported_conversion_options_fail_explicitly() {
 fn help_and_version_are_process_level_commands() {
     let help = Command::new(binary()).arg("--help").output().unwrap();
     assert!(help.status.success());
-    assert!(String::from_utf8_lossy(&help.stdout).contains("Usage: folioforge"));
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("Usage: folioforge"));
+    assert!(help_text.contains("--metadata-file FILE"));
 
     let version = Command::new(binary()).arg("--version").output().unwrap();
     assert!(version.status.success());
@@ -1442,19 +1843,9 @@ fn conversion_option_ledger_records_owner_behavior_and_check() {
         .iter()
         .find(|option| option["option"] == "--ipynb-output")
         .unwrap();
-    assert!(
-        ipynb["owner"]
-            .as_str()
-            .unwrap()
-            .contains("folio-cli (unsupported option)")
-    );
+    assert!(ipynb["owner"].as_str().unwrap().contains("folio-cli"));
     assert!(ipynb["owner"].as_str().unwrap().contains("reader::ipynb"));
-    assert!(
-        ipynb["default"]
-            .as_str()
-            .unwrap()
-            .contains("does not implement")
-    );
+    assert!(ipynb["default"].as_str().unwrap().contains("best"));
     for feature in manifest["non_conversion_cli_features"].as_array().unwrap() {
         for field in ["option", "owner", "behavior", "check"] {
             assert!(

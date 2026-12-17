@@ -1005,14 +1005,14 @@ fn emit_inlines(xs: &[Inline], o: &mut String) {
 fn emit_block(b: &Block, o: &mut String) {
     match b {
         Block::Para(xs) | Block::Plain(xs) => {
-            o.push_str("<text:p>");
+            o.push_str("<text:p text:style-name=\"Text_20_body\">");
             emit_inlines(xs, o);
             o.push_str("</text:p>")
         }
         Block::Header(l, _, xs) => {
+            let level = l.clamp(&1, &6);
             o.push_str(&format!(
-                "<text:h text:outline-level=\"{}\">",
-                l.clamp(&1, &6)
+                "<text:h text:style-name=\"Heading_20_{level}\" text:outline-level=\"{level}\">",
             ));
             emit_inlines(xs, o);
             o.push_str("</text:h>")
@@ -1386,11 +1386,20 @@ impl Writer for OpenDocumentWriter {
     fn write(
         &self,
         d: &Document,
-        _: &FormatOptions,
+        options: &FormatOptions,
         _: &mut ConversionContext,
         s: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        write_flat("opendocument", d, s)
+        if options.standalone {
+            return write_flat("opendocument", d, s);
+        }
+        if contains_ordered_list(&d.blocks) {
+            return Err(fail(
+                "opendocument writer does not support ordered-list numbering metadata",
+            ));
+        }
+        s.write_main(emit_content(d).as_bytes())
+            .map_err(|e| fail(format!("write opendocument fragment: {e}")))
     }
 }
 impl Writer for FodtWriter {

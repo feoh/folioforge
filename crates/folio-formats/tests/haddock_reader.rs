@@ -56,6 +56,14 @@ fn east_asian(enabled: bool) -> FormatOptions {
     }
 }
 
+fn tab_options(tab_stop: Option<usize>, preserve_tabs: bool) -> FormatOptions {
+    FormatOptions {
+        tab_stop,
+        preserve_tabs,
+        ..FormatOptions::default()
+    }
+}
+
 #[test]
 fn haddock_fixtures_match_pinned_reference_json() {
     for name in [
@@ -151,6 +159,35 @@ fn crlf_bom_tabs_and_latin1_input_are_normalized() {
     assert_eq!(read(b">\tx\n").unwrap(), read(b">   x\n").unwrap());
     let latin1 = read(b"caf\xe9\n").unwrap();
     assert_eq!(latin1["blocks"][0]["c"][0]["c"], "caf\u{e9}");
+}
+
+#[test]
+fn tab_stop_and_preserve_tabs_match_pandoc_314() {
+    let source = b">\t\tx\n";
+    let expected = |code: &str| {
+        serde_json::json!({
+            "pandoc-api-version": [1, 23, 1, 2],
+            "meta": {},
+            "blocks": [{"t": "CodeBlock", "c": [["", [], []], code]}]
+        })
+    };
+    assert_eq!(
+        read_with(source, &tab_options(Some(2), false)).unwrap(),
+        expected("  x")
+    );
+    assert_eq!(
+        read_with(source, &tab_options(Some(8), false)).unwrap(),
+        expected("              x")
+    );
+    assert_eq!(
+        read_with(source, &tab_options(None, true)).unwrap(),
+        expected("\t\tx")
+    );
+    assert!(
+        read_with(source, &tab_options(Some(0), false))
+            .unwrap_err()
+            .contains("greater than zero")
+    );
 }
 
 #[test]

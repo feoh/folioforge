@@ -293,10 +293,15 @@ fn run() -> Result<(), Box<dyn Error>> {
             query.stderr.as_bytes().to_vec(),
         ));
     }
-    expected.push((
-        "manifest.json".to_owned(),
-        manifest(&input_formats, &output_formats, &extension_map).into_bytes(),
-    ));
+    let generated_manifest = manifest(&input_formats, &output_formats, &extension_map);
+    let manifest_path = root.join("manifest.json");
+    let current_manifest = fs::read_to_string(&manifest_path)?;
+    let generated_manifest = preserve_curated_manifest_sections(
+        &generated_manifest,
+        &current_manifest,
+        &["conversion_options", "non_conversion_cli_features"],
+    )?;
+    expected.push(("manifest.json".to_owned(), generated_manifest.into_bytes()));
 
     if mode == "write" {
         for (relative, bytes) in expected {
@@ -463,6 +468,83 @@ fn check_owners(direction: &str, formats: &[Format]) -> Result<(), Box<dyn Error
     Ok(())
 }
 
+fn preserve_curated_manifest_sections(
+    generated: &str,
+    current: &str,
+    keys: &[&str],
+) -> Result<String, Box<dyn Error>> {
+    fn array_span(source: &str, key: &str) -> Result<(usize, usize), Box<dyn Error>> {
+        let key_token = format!("\"{key}\"");
+        let key_start = source.find(&key_token).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("missing {key} key"),
+            )
+        })?;
+        let after_key = key_start + key_token.len();
+        let colon = source[after_key..].find(':').ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("missing colon after {key}"),
+            )
+        })? + after_key;
+        let bytes = source.as_bytes();
+        let mut start = colon + 1;
+        while bytes.get(start).is_some_and(u8::is_ascii_whitespace) {
+            start += 1;
+        }
+        if bytes.get(start) != Some(&b'[') {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{key} must be a JSON array"),
+            )
+            .into());
+        }
+        let mut depth = 0usize;
+        let mut in_string = false;
+        let mut escaped = false;
+        for (index, byte) in bytes.iter().enumerate().skip(start) {
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if *byte == b'\\' {
+                    escaped = true;
+                } else if *byte == b'"' {
+                    in_string = false;
+                }
+                continue;
+            }
+            match byte {
+                b'"' => in_string = true,
+                b'[' => depth += 1,
+                b']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Ok((start, index + 1));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("unterminated JSON array for {key}"),
+        )
+        .into())
+    }
+
+    let mut result = generated.to_owned();
+    for key in keys {
+        let (generated_start, generated_end) = array_span(&result, key)?;
+        let (current_start, current_end) = array_span(current, key)?;
+        result.replace_range(
+            generated_start..generated_end,
+            &current[current_start..current_end],
+        );
+    }
+    Ok(result)
+}
+
 fn manifest(
     readers: &[Format],
     writers: &[Format],
@@ -601,6 +683,7 @@ fn manifest(
     {{"option":"--pdf-engine","default":"route-specific defaults in pdf_engine_routes; explicit engine options are passed through","owner":"folio-formats::writer::ms + folio-formats::writer::pdf"}},
     {{"option":"--pdf-engine-opt","default":"explicit engine arguments are passed through","owner":"folio-formats::writer::pdf"}}
   ],
+  "non_conversion_cli_features": [],
   "regeneration": "cargo run --locked --offline -p folio-pandoc-inventory -- --pandoc PATH --archive PATH --write",
   "verification": "cargo run --locked --offline -p folio-pandoc-inventory -- --pandoc PATH --archive PATH --check"
 }}"#
@@ -702,6 +785,22 @@ mod tests {
             extension_status: 0,
             extensions: Vec::new(),
         }
+    }
+
+    #[test]
+    fn curated_manifest_sections_survive_inventory_regeneration() {
+        let generated = r#"{"conversion_options":[{"owner":"generated"}],"non_conversion_cli_features":[{"owner":"generated"}],"inventory":{"count":1}}"#;
+        let curated = r#"{"conversion_options":[{"status":"partial: keep [this]"}],"non_conversion_cli_features":[{"behavior":"manual"}],"inventory":{"count":2}}"#;
+        let merged = preserve_curated_manifest_sections(
+            generated,
+            curated,
+            &["conversion_options", "non_conversion_cli_features"],
+        )
+        .unwrap();
+        assert!(merged.contains("partial: keep [this]"));
+        assert!(merged.contains("\"behavior\":\"manual\""));
+        assert!(merged.contains("\"count\":1"));
+        assert!(!merged.contains("\"owner\":\"generated\""));
     }
 
     #[test]

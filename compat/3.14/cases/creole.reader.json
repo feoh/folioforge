@@ -132,5 +132,44 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "creole-reader-tab-stop-2",
+    "reader": "creole",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/creole/reader/tabs.creole",
+    "json_document": "crates/folio-formats/tests/compat/creole/reader/tabs-stop-2.expected.json",
+    "writer_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["creole-reader", "conversion-options", "tab-stop", "narrow-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "creole-reader-tab-stop-8",
+    "reader": "creole",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/creole/reader/tabs.creole",
+    "json_document": "crates/folio-formats/tests/compat/creole/reader/tabs-stop-8.expected.json",
+    "writer_options": ["--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["creole-reader", "conversion-options", "tab-stop", "wide-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "creole-reader-preserve-tabs",
+    "reader": "creole",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/creole/reader/tabs.creole",
+    "json_document": "crates/folio-formats/tests/compat/creole/reader/tabs-preserve.expected.json",
+    "writer_options": ["--preserve-tabs"],
+    "compare_as": "json",
+    "feature_ids": ["creole-reader", "conversion-options", "preserve-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

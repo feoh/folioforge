@@ -5,7 +5,8 @@
 //! per-conversion directory, with bounded elapsed time and output size.
 
 use crate::registry::{
-    ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind, Writer,
+    ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
+    PdfEngineOption, Writer,
 };
 use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
 use folio_core::model::{Block, Document, Inline, MetaValue, Row};
@@ -159,6 +160,14 @@ impl Writer for PdfWriter {
             ));
         }
         let route = resolve_route(options.pdf_engine.as_deref())?;
+        if !options.pdf_engine_options.is_empty()
+            && !matches!(route.engine, "pdflatex" | "xelatex" | "lualatex")
+        {
+            return Err(FormatError::new(
+                "pdf",
+                "--pdf-engine-opt is supported only for pdflatex, xelatex, and lualatex routes",
+            ));
+        }
         if has_raw_inline || document_has_raw_block(document) {
             return Err(FormatError::new(
                 "pdf",
@@ -194,7 +203,13 @@ impl Writer for PdfWriter {
         })?;
 
         let executable = options.pdf_engine.as_deref().unwrap_or(route.engine);
-        run_engine(executable, route.engine, &input_name, temp.path.as_path())?;
+        run_engine_with_options(
+            executable,
+            route.engine,
+            &input_name,
+            temp.path.as_path(),
+            &options.pdf_engine_options,
+        )?;
         let metadata = fs::metadata(&output_path).map_err(|error| {
             FormatError::new(
                 "pdf",
@@ -399,15 +414,33 @@ fn inlines_have_raw_block(inlines: &[Inline]) -> bool {
     })
 }
 
-fn run_engine(executable: &str, engine: &str, input: &str, cwd: &Path) -> Result<(), FormatError> {
-    run_engine_with_timeout(executable, engine, input, cwd, ENGINE_TIMEOUT)
+fn run_engine_with_options(
+    executable: &str,
+    engine: &str,
+    input: &str,
+    cwd: &Path,
+    options: &[PdfEngineOption],
+) -> Result<(), FormatError> {
+    run_engine_with_timeout_options(executable, engine, input, cwd, options, ENGINE_TIMEOUT)
 }
 
+#[cfg(test)]
 fn run_engine_with_timeout(
     executable: &str,
     engine: &str,
     input: &str,
     cwd: &Path,
+    timeout: Duration,
+) -> Result<(), FormatError> {
+    run_engine_with_timeout_options(executable, engine, input, cwd, &[], timeout)
+}
+
+fn run_engine_with_timeout_options(
+    executable: &str,
+    engine: &str,
+    input: &str,
+    cwd: &Path,
+    options: &[PdfEngineOption],
     timeout: Duration,
 ) -> Result<(), FormatError> {
     let output = "document.pdf";
@@ -437,8 +470,15 @@ fn run_engine_with_timeout(
                 "-halt-on-error",
                 "-no-shell-escape",
                 "-output-directory=.",
-                input,
             ]);
+            for option in options {
+                command.arg(match option {
+                    PdfEngineOption::FileLineError => "-file-line-error",
+                    PdfEngineOption::Synctex(false) => "-synctex=0",
+                    PdfEngineOption::Synctex(true) => "-synctex=1",
+                });
+            }
+            command.arg(input);
         }
         "latexmk" => {
             command.args(["-pdf", "-interaction=nonstopmode", "-halt-on-error", input]);

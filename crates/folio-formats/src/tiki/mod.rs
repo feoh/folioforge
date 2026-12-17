@@ -46,10 +46,19 @@ impl Reader for TikiWikiReader {
 struct TikiOptions {
     identifiers: IdentifierOptions,
     east_asian_line_breaks: bool,
+    tab_stop: usize,
+    preserve_tabs: bool,
 }
 
 impl TikiOptions {
     fn from_format(options: &FormatOptions) -> Result<Self, FormatError> {
+        let tab_stop = options.tab_stop.unwrap_or(TAB_STOP);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                "tikiwiki",
+                "tab stop must be greater than zero",
+            ));
+        }
         let mut resolved = Self {
             identifiers: IdentifierOptions {
                 auto: true,
@@ -57,6 +66,8 @@ impl TikiOptions {
                 ascii: false,
             },
             east_asian_line_breaks: false,
+            tab_stop,
+            preserve_tabs: options.preserve_tabs,
         };
         for extension in &options.extensions {
             let enabled = extension.enabled;
@@ -84,7 +95,7 @@ pub fn read(source: &str) -> Result<Document, FormatError> {
 
 fn read_with_options(source: &str, options: &FormatOptions) -> Result<Document, FormatError> {
     let options = TikiOptions::from_format(options)?;
-    let normalized = normalize_input(source);
+    let normalized = normalize_input(source, options.tab_stop, options.preserve_tabs)?;
     let mut blocks = dialect::parse(&normalized, options.identifiers).map_err(|failure| {
         FormatError::new(
             "tikiwiki",
@@ -114,28 +125,80 @@ fn read_with_options(source: &str, options: &FormatOptions) -> Result<Document, 
 /// Pandoc's input preparation for this reader: drop a byte-order mark and
 /// carriage returns, expand tabs, end every line with a newline, then
 /// guarantee two trailing newlines (`ensureFinalNewlines 2`).
-fn normalize_input(source: &str) -> String {
+fn normalize_input(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<String, FormatError> {
+    const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "tikiwiki",
+            "tab stop must be greater than zero",
+        ));
+    }
+    if source.len() > MAX_NORMALIZED_SOURCE_BYTES {
+        return Err(FormatError::new(
+            "tikiwiki",
+            "input exceeds the 128 MiB reader limit",
+        ));
+    }
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let mut out = String::with_capacity(source.len() + 2);
+    let mut out = String::with_capacity(
+        source
+            .len()
+            .saturating_add(2)
+            .min(MAX_NORMALIZED_SOURCE_BYTES),
+    );
     for line in source.split_terminator('\n') {
         let mut column = 0;
         for ch in line.chars().filter(|ch| *ch != '\r') {
-            if ch == '\t' {
-                let width = TAB_STOP - column % TAB_STOP;
+            if ch == '\t' && !preserve_tabs {
+                let width = tab_stop - column % tab_stop;
+                if out.len().saturating_add(width).saturating_add(2) > MAX_NORMALIZED_SOURCE_BYTES {
+                    return Err(FormatError::new(
+                        "tikiwiki",
+                        "expanded source exceeds the 128 MiB reader limit",
+                    ));
+                }
                 out.extend(std::iter::repeat_n(' ', width));
-                column += width;
+                column = column.saturating_add(width);
             } else {
+                if out.len().saturating_add(ch.len_utf8()).saturating_add(2)
+                    > MAX_NORMALIZED_SOURCE_BYTES
+                {
+                    return Err(FormatError::new(
+                        "tikiwiki",
+                        "normalized source exceeds the 128 MiB reader limit",
+                    ));
+                }
                 out.push(ch);
-                column += 1;
+                if ch == '\n' {
+                    column = 0;
+                } else {
+                    column = column.saturating_add(1);
+                }
             }
+        }
+        if out.len() == MAX_NORMALIZED_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "tikiwiki",
+                "normalized source exceeds the 128 MiB reader limit",
+            ));
         }
         out.push('\n');
     }
     let trailing = out.chars().rev().take_while(|ch| *ch == '\n').count();
     for _ in trailing..2 {
+        if out.len() == MAX_NORMALIZED_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "tikiwiki",
+                "normalized source exceeds the 128 MiB reader limit",
+            ));
+        }
         out.push('\n');
     }
-    out
+    Ok(out)
 }
 
 fn walk_inline_lists(blocks: &mut [Block], visit: &mut impl FnMut(&mut Vec<Inline>)) {

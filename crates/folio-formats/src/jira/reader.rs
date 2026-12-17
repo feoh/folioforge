@@ -10,6 +10,8 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 
+pub const MAX_SOURCE_BYTES: usize = 128 * 1024 * 1024;
+
 pub struct JiraReader;
 
 impl Reader for JiraReader {
@@ -29,7 +31,8 @@ impl Reader for JiraReader {
     ) -> Result<Document, FormatError> {
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("jira", format!("input is not UTF-8: {error}")))?;
-        let mut document = read(source);
+        let mut document =
+            read_with_options(source, _options).map_err(|error| FormatError::new("jira", error))?;
         crate::md::media::resolve_embedded_images(&mut document, context, "jira")?;
         Ok(document)
     }
@@ -38,12 +41,70 @@ impl Reader for JiraReader {
 /// Read Jira wiki markup. Like Pandoc, content after the first block that
 /// cannot be parsed is dropped rather than reported as an error.
 pub fn read(source: &str) -> Document {
-    let blocks = parse_document(source.strip_prefix('\u{FEFF}').unwrap_or(source));
-    Document {
+    read_with_options(source, &FormatOptions::default()).unwrap_or_else(|_| {
+        // Keep this legacy infallible helper panic-free on oversized input;
+        // the fallible Reader adapter enforces the documented source limit.
+        let blocks = parse_document(source.strip_prefix('\u{FEFF}').unwrap_or(source), false);
+        Document {
+            api_version: vec![1, 23, 1, 2],
+            blocks: convert_blocks(&blocks),
+            ..Document::empty()
+        }
+    })
+}
+
+/// Read Jira markup after applying Pandoc's bounded tab normalization.
+pub fn read_with_options(source: &str, options: &FormatOptions) -> Result<Document, String> {
+    let source = normalize_tabs(source, options.preserve_tabs, options.tab_stop.unwrap_or(4))?;
+    let blocks = parse_document(
+        source.strip_prefix('\u{FEFF}').unwrap_or(&source),
+        options.preserve_tabs,
+    );
+    Ok(Document {
         api_version: vec![1, 23, 1, 2],
         blocks: convert_blocks(&blocks),
         ..Document::empty()
+    })
+}
+
+fn normalize_tabs(source: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String, String> {
+    if tab_stop == 0 {
+        return Err("tab stop must be greater than zero".into());
     }
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err("input exceeds the 128 MiB Jira reader limit".into());
+    }
+    let body = source.strip_prefix('\u{FEFF}').unwrap_or(source);
+    let mut normalized = String::with_capacity(source.len().min(MAX_SOURCE_BYTES));
+    if body.len() != source.len() {
+        normalized.push('\u{FEFF}');
+    }
+    let mut column = 0usize;
+    for ch in body.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        let extra = if ch == '\t' && !preserve_tabs {
+            tab_stop - column % tab_stop
+        } else {
+            ch.len_utf8()
+        };
+        if normalized.len().saturating_add(extra) > MAX_SOURCE_BYTES {
+            return Err("normalized input exceeds the 128 MiB Jira reader limit".into());
+        }
+        if ch == '\t' && !preserve_tabs {
+            normalized.extend(std::iter::repeat_n(' ', extra));
+            column = column.saturating_add(extra);
+        } else {
+            normalized.push(ch);
+            if ch == '\n' {
+                column = 0;
+            } else {
+                column = column.saturating_add(1);
+            }
+        }
+    }
+    Ok(normalized)
 }
 
 fn convert_blocks(blocks: &[JiraBlock]) -> Vec<Block> {

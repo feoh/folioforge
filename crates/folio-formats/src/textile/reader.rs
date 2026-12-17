@@ -34,6 +34,7 @@ const KNOWN_EXTENSIONS: [&str; 7] = [
 /// notes; Folioforge leaves the over-deep reference as literal text.
 const MAX_NOTE_DEPTH: usize = 8;
 const MAX_INLINE_DEPTH: usize = 256;
+const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
 pub struct TextileReader;
 
@@ -50,6 +51,12 @@ impl Reader for TextileReader {
     ) -> Result<Document, FormatError> {
         let input = std::str::from_utf8(source)
             .map_err(|error| FormatError::new(FORMAT, format!("input is not UTF-8: {error}")))?;
+        if source.len() > MAX_NORMALIZED_SOURCE_BYTES {
+            return Err(FormatError::new(
+                FORMAT,
+                "source exceeds the 128 MiB reader limit",
+            ));
+        }
         read_with(input, TextileExtensions::from_options(options)?)
     }
 }
@@ -61,6 +68,8 @@ pub fn read(source: &str) -> Result<Document, FormatError> {
 
 #[derive(Clone, Copy, Debug)]
 struct TextileExtensions {
+    tab_stop: usize,
+    preserve_tabs: bool,
     smart: bool,
     old_dashes: bool,
     auto_identifiers: bool,
@@ -71,6 +80,8 @@ struct TextileExtensions {
 impl Default for TextileExtensions {
     fn default() -> Self {
         Self {
+            tab_stop: 4,
+            preserve_tabs: false,
             smart: true,
             old_dashes: true,
             auto_identifiers: true,
@@ -82,7 +93,17 @@ impl Default for TextileExtensions {
 
 impl TextileExtensions {
     fn from_options(options: &FormatOptions) -> Result<Self, FormatError> {
-        let mut extensions = Self::default();
+        let mut extensions = Self {
+            tab_stop: options.tab_stop.unwrap_or(4),
+            preserve_tabs: options.preserve_tabs,
+            ..Self::default()
+        };
+        if extensions.tab_stop == 0 {
+            return Err(FormatError::new(
+                FORMAT,
+                "tab stop must be greater than zero",
+            ));
+        }
         let mut raw_tex = false;
         for extension in &options.extensions {
             match extension.name.as_str() {
@@ -116,7 +137,11 @@ impl TextileExtensions {
 }
 
 fn read_with(source: &str, extensions: TextileExtensions) -> Result<Document, FormatError> {
-    let mut text = expand_tabs(&source.replace('\r', ""));
+    let mut text = expand_tabs(
+        &source.replace('\r', ""),
+        extensions.tab_stop,
+        extensions.preserve_tabs,
+    )?;
     text.push_str("\n\n");
     let chars: Vec<char> = text.chars().collect();
     let mut shared = Shared {
@@ -150,15 +175,24 @@ fn read_with(source: &str, extensions: TextileExtensions) -> Result<Document, Fo
     })
 }
 
-/// Pandoc converts tabs to spaces (tab stop 4) before any text reader runs.
-fn expand_tabs(source: &str) -> String {
-    const TAB_STOP: usize = 4;
+/// Pandoc expands tabs at the selected stop unless literal tabs are requested.
+fn expand_tabs(source: &str, tab_stop: usize, preserve_tabs: bool) -> Result<String, FormatError> {
     let mut out = String::with_capacity(source.len());
     let mut column = 0;
     for c in source.chars() {
         match c {
+            '\t' if preserve_tabs => {
+                out.push('\t');
+                column += 1;
+            }
             '\t' => {
-                let width = TAB_STOP - column % TAB_STOP;
+                let width = tab_stop - column % tab_stop;
+                if out.len().saturating_add(width) > MAX_NORMALIZED_SOURCE_BYTES {
+                    return Err(FormatError::new(
+                        FORMAT,
+                        "normalized source exceeds the 128 MiB reader limit",
+                    ));
+                }
                 out.extend(std::iter::repeat_n(' ', width));
                 column += width;
             }
@@ -172,7 +206,7 @@ fn expand_tabs(source: &str) -> String {
             }
         }
     }
-    out
+    Ok(out)
 }
 
 struct Shared {

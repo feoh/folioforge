@@ -12,9 +12,14 @@ const MAX_EXPANSION_DEPTH: usize = 32;
 /// Maximum source size after RST include expansion.
 pub const MAX_EXPANDED_BYTES: usize = 64 * 1024 * 1024;
 
-pub(super) fn expand(source: &str, context: &mut ConversionContext) -> Result<String, FormatError> {
+pub(super) fn expand(
+    source: &str,
+    tab_stop: usize,
+    context: &mut ConversionContext,
+) -> Result<String, FormatError> {
     let mut expander = Expander {
         context,
+        tab_stop,
         stack: Vec::new(),
         expanded_bytes: source.len(),
     };
@@ -33,6 +38,7 @@ pub(super) fn expand(source: &str, context: &mut ConversionContext) -> Result<St
 
 struct Expander<'a> {
     context: &'a mut ConversionContext,
+    tab_stop: usize,
     stack: Vec<PathBuf>,
     expanded_bytes: usize,
 }
@@ -136,6 +142,8 @@ impl Expander<'_> {
             Some(width) => expand_tabs(&selected, width),
             None => selected,
         };
+        let selected = super::normalize_fragment(&selected, true, self.tab_stop)
+            .map_err(|message| FormatError::new("rst", message))?;
         if fields.contains_key("literal") && fields.contains_key("code") {
             return Err(FormatError::new(
                 "rst",
@@ -232,7 +240,9 @@ impl Expander<'_> {
             let text = std::str::from_utf8(&bytes).map_err(|error| {
                 FormatError::new("rst", format!("toctree source is not UTF-8: {error}"))
             })?;
-            let expanded = self.expand_text(text, path.parent().unwrap_or(base), depth)?;
+            let text = super::normalize_fragment(text, true, self.tab_stop)
+                .map_err(|message| FormatError::new("rst", message))?;
+            let expanded = self.expand_text(&text, path.parent().unwrap_or(base), depth)?;
             self.leave();
             pages.push(expanded);
         }
@@ -585,7 +595,7 @@ mod tests {
         .unwrap();
         let source = fs::read_to_string(tree.path().join("index.rst")).unwrap();
         let mut context = new_context(&tree, tree.path().join("index.rst").to_str().unwrap());
-        let expanded = expand(&source, &mut context).unwrap();
+        let expanded = expand(&source, 4, &mut context).unwrap();
         assert!(expanded.contains("Child\n====="));
         assert!(expanded.contains("Included\n--------"));
         assert!(expanded.contains("The included paragraph."));
@@ -600,6 +610,7 @@ mod tests {
         let mut context = new_context(&tree, "stdin.rst");
         let expanded = expand(
             ".. include:: source.txt\n   :start-line: 1\n   :end-line: 2\n   :literal:\n",
+            4,
             &mut context,
         )
         .unwrap();
@@ -615,25 +626,25 @@ mod tests {
         let source = fs::read_to_string(tree.path().join("index.rst")).unwrap();
         let mut context = new_context(&tree, tree.path().join("index.rst").to_str().unwrap());
         assert!(
-            expand(&source, &mut context)
+            expand(&source, 4, &mut context)
                 .unwrap_err()
                 .message
                 .contains("cycle")
         );
 
         let mut context = new_context(&tree, "stdin.rst");
-        let missing = expand(".. include:: missing.rst\n", &mut context).unwrap_err();
+        let missing = expand(".. include:: missing.rst\n", 4, &mut context).unwrap_err();
         assert!(missing.message.contains("not found"));
 
         let mut context = new_context(&tree, "stdin.rst");
         let unsupported =
-            expand(".. toctree::\n   :glob:\n\n   *.rst\n", &mut context).unwrap_err();
+            expand(".. toctree::\n   :glob:\n\n   *.rst\n", 4, &mut context).unwrap_err();
         assert!(unsupported.message.contains("glob"));
 
-        let malformed = expand(".. include::\n", &mut context).unwrap_err();
+        let malformed = expand(".. include::\n", 4, &mut context).unwrap_err();
         assert!(malformed.message.contains("no target"));
 
-        let malformed = expand(".. toctree::\n\n   Broken <target\n", &mut context).unwrap_err();
+        let malformed = expand(".. toctree::\n\n   Broken <target\n", 4, &mut context).unwrap_err();
         assert!(malformed.message.contains("malformed toctree entry"));
 
         let outside = TempTree::new();
@@ -642,7 +653,7 @@ mod tests {
             ".. include:: {}\n",
             outside.path().join("secret.rst").display()
         );
-        let denied = expand(&denied_source, &mut context).unwrap_err();
+        let denied = expand(&denied_source, 4, &mut context).unwrap_err();
         assert!(denied.message.contains("outside explicitly allowed roots"));
     }
 
@@ -660,7 +671,7 @@ mod tests {
         let root = tree.path().join("page0.rst");
         let source = fs::read_to_string(&root).unwrap();
         let mut context = new_context(&tree, root.to_str().unwrap());
-        let error = expand(&source, &mut context).unwrap_err();
+        let error = expand(&source, 4, &mut context).unwrap_err();
         assert!(error.message.contains("depth limit"));
     }
 }

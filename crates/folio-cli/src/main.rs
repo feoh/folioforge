@@ -4,7 +4,8 @@ use base64::Engine;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::ResolvedResource;
 use folio_formats::registry::{
-    ArtifactSink, Direction, FormatOptions, FormatRegistry, OutputKind, SyntaxHighlighting,
+    ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, OutputKind,
+    PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -16,6 +17,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MathMethod {
+    MathML,
+}
 
 struct Cli {
     input: Option<PathBuf>,
@@ -32,16 +38,28 @@ struct Cli {
     columns: Option<usize>,
     tab_stop: Option<usize>,
     preserve_tabs: bool,
+    ipynb_output: Option<IpynbOutput>,
+    math_method: Option<MathMethod>,
+    deprecated_mathml: bool,
+    number_sections: bool,
+    number_offset: Option<Vec<i64>>,
+    section_divs: bool,
+    top_level_division: Option<TopLevelDivision>,
+    base_header_level: Option<i64>,
+    deprecated_base_header_level: bool,
     pdf_engine: Option<String>,
+    pdf_engine_options: Vec<PdfEngineOption>,
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
+    metadata_files: Vec<PathBuf>,
     variables: Vec<(String, String)>,
     include_before_body: Vec<PathBuf>,
     include_after_body: Vec<PathBuf>,
     language: Option<String>,
     syntax_highlighting: Option<SyntaxHighlighting>,
+    deprecated_highlight_style: bool,
     defaults: Vec<PathBuf>,
     resource_paths: Vec<PathBuf>,
     extract_media: Option<PathBuf>,
@@ -63,6 +81,7 @@ const OPTION_HELP: &[&str] = &[
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
     "      --csl FILE          Local CSL style XML (requires --citeproc)",
     "      --defaults FILE     Load YAML conversion defaults (repeatable)",
+    "      --metadata-file FILE Load local YAML metadata (repeatable)",
     "      --resource-path DIR Add an offline resource search path (repeatable)",
     "      --extract-media DIR Extract referenced media and rewrite paths",
     "      --embed-resources    Embed referenced media as data URIs",
@@ -75,11 +94,21 @@ const OPTION_HELP: &[&str] = &[
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
-    "      --tab-stop N        Expand Markdown, CommonMark, AsciiDoc or RST tabs to N-column stops",
-    "      --preserve-tabs     Preserve Markdown, CommonMark or AsciiDoc input tabs",
+    "      --tab-stop N        Set tab expansion width for supported input readers",
+    "      --preserve-tabs     Preserve input tabs for supported readers",
+    "      --ipynb-output MODE Select notebook output: best, all, or none",
+    "      --math-method MODE Select an offline math rendering method (mathml)",
+    "      --mathml            Deprecated alias for --math-method=mathml",
+    "      --number-sections   Number sections in supported writers",
+    "      --section-divs      Wrap HTML sections in section elements",
+    "      --top-level-division NAME  Select HTML division style (currently neutral)",
+    "      --number-offset N[,N...] Set signed section number offset (enables numbering)",
+    "      --base-header-level N Deprecated alias for a heading-level shift",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
+    "      --pdf-engine-opt OPT  Allowlisted PDF engine option (repeatable)",
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
+    "      --highlight-style STYLE Deprecated alias for --syntax-highlighting",
     "      --no-highlight      Disable code highlighting",
     "      --listings          Use idiomatic code rendering where supported",
     "      --list-input-formats",
@@ -87,6 +116,68 @@ const OPTION_HELP: &[&str] = &[
     "  -h, --help              Print help",
     "  -v, --version           Print version",
 ];
+
+fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, String> {
+    match value {
+        "-file-line-error" => Ok(PdfEngineOption::FileLineError),
+        "-synctex=0" => Ok(PdfEngineOption::Synctex(false)),
+        "-synctex=1" => Ok(PdfEngineOption::Synctex(true)),
+        _ => Err(format!(
+            "unsupported --pdf-engine-opt {value:?}; allowed options are -file-line-error, -synctex=0, and -synctex=1"
+        )),
+    }
+}
+
+fn parse_top_level_division(value: &str) -> Result<TopLevelDivision, String> {
+    match value {
+        "default" => Ok(TopLevelDivision::Default),
+        "part" => Ok(TopLevelDivision::Part),
+        "chapter" => Ok(TopLevelDivision::Chapter),
+        "section" => Ok(TopLevelDivision::Section),
+        _ => Err(
+            "Argument of --top-level-division must be section, chapter, part, or default".into(),
+        ),
+    }
+}
+
+fn parse_base_header_level(value: &str) -> Result<i64, String> {
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|level| *level > 0)
+        .ok_or_else(|| "Argument of --base-header-level must be a positive integer".into())
+}
+
+fn parse_number_offset(value: &str) -> Result<Vec<i64>, String> {
+    value
+        .split(',')
+        .map(|part| {
+            part.parse::<i64>().map_err(|_| {
+                format!("invalid --number-offset component {part:?}; expected integers")
+            })
+        })
+        .collect()
+}
+
+fn parse_math_method(value: &str) -> Result<MathMethod, String> {
+    match value {
+        "mathml" => Ok(MathMethod::MathML),
+        _ => Err(format!(
+            "unsupported offline math method {value:?}; only mathml is supported"
+        )),
+    }
+}
+
+fn parse_ipynb_output(value: &str) -> Result<IpynbOutput, String> {
+    match value {
+        "best" => Ok(IpynbOutput::Best),
+        "all" => Ok(IpynbOutput::All),
+        "none" => Ok(IpynbOutput::None),
+        _ => Err(format!(
+            "invalid --ipynb-output value {value:?}; expected best, all, or none"
+        )),
+    }
+}
 
 fn parse_tab_stop(value: &str) -> Result<usize, String> {
     value
@@ -106,10 +197,10 @@ fn normalize_tabbed_input(
         .map_err(|error| format!("{format} input is not UTF-8: {error}"))?;
     let has_bom = source.starts_with('\u{feff}');
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    // Markdown and CommonMark readers remove a leading BOM themselves. Keep
-    // exactly that marker for them, without counting it as a tab column, so
-    // a second U+FEFF remains document content.
-    let mut result = if has_bom && format != "asciidoc" {
+    // Reader adapters remove a leading BOM themselves. Keep exactly that
+    // marker without counting it as a tab column, so a second U+FEFF remains
+    // document content.
+    let mut result = if has_bom {
         String::from('\u{feff}')
     } else {
         String::new()
@@ -186,16 +277,28 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         columns: None,
         tab_stop: None,
         preserve_tabs: false,
+        ipynb_output: None,
+        math_method: None,
+        deprecated_mathml: false,
+        number_sections: false,
+        number_offset: None,
+        section_divs: false,
+        top_level_division: None,
+        base_header_level: None,
+        deprecated_base_header_level: false,
         pdf_engine: None,
+        pdf_engine_options: Vec::new(),
         shift_heading_level_by: None,
         template: None,
         data_dir: None,
         metadata: Vec::new(),
+        metadata_files: Vec::new(),
         variables: Vec::new(),
         include_before_body: Vec::new(),
         include_after_body: Vec::new(),
         language: None,
         syntax_highlighting: None,
+        deprecated_highlight_style: false,
         defaults: Vec::new(),
         resource_paths: Vec::new(),
         extract_media: None,
@@ -305,11 +408,78 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             )?)?);
         } else if !positional_only && raw == "--preserve-tabs" {
             cli.preserve_tabs = true;
+        } else if !positional_only && raw == "--ipynb-output" {
+            if cli
+                .ipynb_output
+                .replace(parse_ipynb_output(&arg_value(
+                    &args,
+                    &mut index,
+                    "--ipynb-output",
+                )?)?)
+                .is_some()
+            {
+                return Err("--ipynb-output may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--ipynb-output="))
+        {
+            if cli
+                .ipynb_output
+                .replace(parse_ipynb_output(value)?)
+                .is_some()
+            {
+                return Err("--ipynb-output may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--number-sections" {
+            cli.number_sections = true;
+        } else if !positional_only && raw == "--section-divs" {
+            cli.section_divs = true;
+        } else if !positional_only && raw == "--top-level-division" {
+            let division =
+                parse_top_level_division(&arg_value(&args, &mut index, "--top-level-division")?)?;
+            if cli.top_level_division.replace(division).is_some() {
+                return Err("--top-level-division may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--base-header-level" {
+            let level =
+                parse_base_header_level(&arg_value(&args, &mut index, "--base-header-level")?)?;
+            if cli.base_header_level.replace(level).is_some() {
+                return Err("--base-header-level may be specified only once".into());
+            }
+            cli.deprecated_base_header_level = true;
+        } else if !positional_only && raw == "--number-offset" {
+            if cli
+                .number_offset
+                .replace(parse_number_offset(&arg_value(
+                    &args,
+                    &mut index,
+                    "--number-offset",
+                )?)?)
+                .is_some()
+            {
+                return Err("--number-offset may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--mathml" {
+            if cli.math_method.replace(MathMethod::MathML).is_some() {
+                return Err("--mathml/--math-method may be specified only once".into());
+            }
+            cli.deprecated_mathml = true;
+        } else if !positional_only && raw == "--math-method" {
+            let mode = parse_math_method(&arg_value(&args, &mut index, "--math-method")?)?;
+            if cli.math_method.replace(mode).is_some() {
+                return Err("--mathml/--math-method may be specified only once".into());
+            }
         } else if !positional_only && raw == "--pdf-engine" {
             let value = arg_value(&args, &mut index, "--pdf-engine")?;
             if cli.pdf_engine.replace(value).is_some() {
                 return Err("--pdf-engine may be specified only once".into());
             }
+        } else if !positional_only && raw == "--pdf-engine-opt" {
+            let value = arg_value(&args, &mut index, "--pdf-engine-opt")?;
+            cli.pdf_engine_options
+                .push(parse_pdf_engine_option(&value)?);
         } else if !positional_only && raw == "--shift-heading-level-by" {
             if cli
                 .shift_heading_level_by
@@ -322,11 +492,20 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--shift-heading-level-by may be specified only once".into());
             }
-        } else if !positional_only && raw == "--syntax-highlighting" {
-            let mode =
-                parse_syntax_highlighting(&arg_value(&args, &mut index, "--syntax-highlighting")?)?;
+        } else if !positional_only && (raw == "--syntax-highlighting" || raw == "--highlight-style")
+        {
+            let option = raw.to_string_lossy();
+            let value = arg_value(&args, &mut index, &option)?;
+            let mode = if option == "--highlight-style" {
+                cli.deprecated_highlight_style = true;
+                parse_highlight_style(&value)?
+            } else {
+                parse_syntax_highlighting(&value)?
+            };
             if cli.syntax_highlighting.replace(mode).is_some() {
-                return Err("--syntax-highlighting may be specified only once".into());
+                return Err(
+                    "--highlight-style/--syntax-highlighting may be specified only once".into(),
+                );
             }
         } else if !positional_only && raw == "--no-highlight" {
             if cli
@@ -416,6 +595,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 &mut index,
                 "--metadata",
             )?)?);
+        } else if !positional_only && raw == "--metadata-file" {
+            cli.metadata_files.push(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--metadata-file",
+            )?));
         } else if !positional_only && (raw == "-B" || raw == "--include-before-body") {
             cli.include_before_body.push(PathBuf::from(arg_value(
                 &args,
@@ -457,11 +642,62 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
+                .and_then(|arg| arg.strip_prefix("--top-level-division="))
+        {
+            if cli
+                .top_level_division
+                .replace(parse_top_level_division(value)?)
+                .is_some()
+            {
+                return Err("--top-level-division may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--base-header-level="))
+        {
+            if cli
+                .base_header_level
+                .replace(parse_base_header_level(value)?)
+                .is_some()
+            {
+                return Err("--base-header-level may be specified only once".into());
+            }
+            cli.deprecated_base_header_level = true;
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--number-offset="))
+        {
+            if cli
+                .number_offset
+                .replace(parse_number_offset(value)?)
+                .is_some()
+            {
+                return Err("--number-offset may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--math-method="))
+        {
+            if cli.math_method.replace(parse_math_method(value)?).is_some() {
+                return Err("--mathml/--math-method may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
                 .and_then(|arg| arg.strip_prefix("--pdf-engine="))
         {
             if cli.pdf_engine.replace(value.to_owned()).is_some() {
                 return Err("--pdf-engine may be specified only once".into());
             }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--pdf-engine-opt="))
+        {
+            cli.pdf_engine_options.push(parse_pdf_engine_option(value)?);
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--csl="))
         {
@@ -481,16 +717,25 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--shift-heading-level-by may be specified only once".into());
             }
         } else if !positional_only
-            && let Some(value) = raw
-                .to_str()
-                .and_then(|arg| arg.strip_prefix("--syntax-highlighting="))
+            && let Some((style_option, value)) = raw.to_str().and_then(|arg| {
+                arg.strip_prefix("--highlight-style=")
+                    .map(|value| (true, value))
+                    .or_else(|| {
+                        arg.strip_prefix("--syntax-highlighting=")
+                            .map(|value| (false, value))
+                    })
+            })
         {
-            if cli
-                .syntax_highlighting
-                .replace(parse_syntax_highlighting(value)?)
-                .is_some()
-            {
-                return Err("--syntax-highlighting may be specified only once".into());
+            let mode = if style_option {
+                cli.deprecated_highlight_style = true;
+                parse_highlight_style(value)?
+            } else {
+                parse_syntax_highlighting(value)?
+            };
+            if cli.syntax_highlighting.replace(mode).is_some() {
+                return Err(
+                    "--highlight-style/--syntax-highlighting may be specified only once".into(),
+                );
             }
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
@@ -512,6 +757,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--metadata="))
         {
             cli.metadata.push(parse_metadata(value)?);
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--metadata-file="))
+        {
+            cli.metadata_files.push(PathBuf::from(value));
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--lang="))
         {
@@ -539,10 +790,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.wrap.is_some()
             || cli.columns.is_some()
             || cli.pdf_engine.is_some()
+            || !cli.pdf_engine_options.is_empty()
             || cli.shift_heading_level_by.is_some()
             || cli.template.is_some()
             || cli.data_dir.is_some()
             || !cli.metadata.is_empty()
+            || !cli.metadata_files.is_empty()
             || !cli.variables.is_empty()
             || !cli.include_before_body.is_empty()
             || !cli.include_after_body.is_empty()
@@ -582,6 +835,17 @@ fn parse_wrap_mode(value: &str) -> Result<folio_formats::writer::WrapMode, Strin
         "preserve" => Ok(folio_formats::writer::WrapMode::Preserve),
         _ => Err(format!(
             "invalid --wrap mode {value:?}; expected auto, none, or preserve"
+        )),
+    }
+}
+
+fn parse_highlight_style(value: &str) -> Result<SyntaxHighlighting, String> {
+    match parse_syntax_highlighting(value)? {
+        mode @ (SyntaxHighlighting::Default
+        | SyntaxHighlighting::None
+        | SyntaxHighlighting::Style(_)) => Ok(mode),
+        _ => Err(format!(
+            "unsupported --highlight-style {value:?}; expected default or a built-in style"
         )),
     }
 }
@@ -1072,7 +1336,17 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     if cli.language.is_none() {
         cli.language = defaults.language;
     }
-    let mut metadata = defaults.metadata;
+    let mut metadata = std::collections::BTreeMap::new();
+    for path in defaults
+        .metadata_files
+        .iter()
+        .chain(cli.metadata_files.iter())
+    {
+        for (key, value) in defaults::load_metadata_file(path)? {
+            metadata.insert(key, value);
+        }
+    }
+    metadata.extend(defaults.metadata);
     for (key, value) in std::mem::take(&mut cli.metadata) {
         metadata.insert(key, value);
     }
@@ -1091,6 +1365,8 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
 
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut cli = parse_args(args)?;
+    // MathML is the only available local renderer and is also the default HTML behavior.
+    let _effective_math_method = cli.math_method.unwrap_or(MathMethod::MathML);
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {
@@ -1141,7 +1417,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     from.1.standalone = cli.standalone;
     from.1.preserve_tabs = cli.preserve_tabs;
+    from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
+    if (cli.number_sections
+        || cli.number_offset.is_some()
+        || cli.section_divs
+        || cli.top_level_division.is_some())
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "json")
+    {
+        return Err(format!(
+            "--number-sections/--number-offset/--section-divs/--top-level-division are currently supported only for HTML and JSON writers, not {}",
+            to.0
+        ));
+    }
     if cli.syntax_highlighting.is_some()
         && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
     {
@@ -1156,6 +1444,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     to.1.table_of_contents = cli.table_of_contents;
     if let Some(depth) = cli.toc_depth {
         to.1.toc_depth = depth;
+    }
+    if !cli.pdf_engine_options.is_empty() && to.0 != "pdf" {
+        return Err("--pdf-engine-opt is currently supported only for PDF output".into());
     }
     if let Some(engine) = cli.pdf_engine {
         let engine_name = std::path::Path::new(&engine)
@@ -1204,14 +1495,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let template_requested = cli.standalone
         || cli.template.is_some()
         || cli.data_dir.is_some()
-        || !cli.metadata.is_empty()
         || !cli.variables.is_empty()
         || !cli.include_before_body.is_empty()
         || !cli.include_after_body.is_empty()
         || cli.language.is_some();
     let no_custom_template_inputs = cli.template.is_none()
         && cli.data_dir.is_none()
-        && cli.metadata.is_empty()
         && cli.variables.is_empty()
         && cli.include_before_body.is_empty()
         && cli.include_after_body.is_empty()
@@ -1284,6 +1573,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
+    let document_metadata = cli.metadata.clone();
     to.1.template.template = cli.template;
     to.1.template.data_dir = cli.data_dir;
     to.1.template.metadata = cli.metadata;
@@ -1297,9 +1587,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let reader_options = from.1.reader_options();
     let writer_options = to.1.writer_options();
     let mut pass_options = to.1.pass_options();
-    pass_options.shift_heading_level_by = cli.shift_heading_level_by.unwrap_or_default();
-    let reader_adapter_options = FormatOptions::from(reader_options);
+    pass_options.shift_heading_level_by = cli
+        .shift_heading_level_by
+        .or_else(|| cli.base_header_level.map(|level| level.saturating_sub(1)))
+        .unwrap_or_default();
+    let mut reader_adapter_options = FormatOptions::from(reader_options);
+    reader_adapter_options.ipynb_output = cli.ipynb_output.unwrap_or_default();
+    reader_adapter_options.ipynb_target_format = Some(to.0.clone());
     let mut writer_adapter_options = FormatOptions::from(writer_options);
+    writer_adapter_options.pdf_engine_options = cli.pdf_engine_options.clone();
+    writer_adapter_options.number_sections = cli.number_sections || cli.number_offset.is_some();
+    writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
+    writer_adapter_options.section_divs = cli.section_divs;
+    writer_adapter_options.top_level_division = cli.top_level_division;
     writer_adapter_options.template = pass_options.template;
 
     if cli.embed_resources && cli.extract_media.is_some() {
@@ -1315,17 +1615,34 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let commonmark_reader = matches!(from.0.as_str(), "commonmark" | "commonmark_x" | "gfm");
     let asciidoc_reader = from.0 == "asciidoc";
     let rst_reader = from.0 == "rst";
-    if rst_reader && cli.preserve_tabs {
-        return Err("--preserve-tabs is not yet supported for the RST reader".into());
-    }
+    let html_reader = from.0 == "html";
+    let org_reader = from.0 == "org";
+    let tikiwiki_reader = from.0 == "tikiwiki";
+    let haddock_reader = from.0 == "haddock";
+    let textile_reader = from.0 == "textile";
+    let creole_reader = from.0 == "creole";
+    let twiki_reader = from.0 == "twiki";
+    let muse_reader = from.0 == "muse";
+    let vimwiki_reader = from.0 == "vimwiki";
+    let jira_reader = from.0 == "jira";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
         && !asciidoc_reader
         && !rst_reader
+        && !html_reader
+        && !org_reader
+        && !tikiwiki_reader
+        && !haddock_reader
+        && !textile_reader
+        && !creole_reader
+        && !twiki_reader
+        && !muse_reader
+        && !vimwiki_reader
+        && !jira_reader
     {
         return Err(format!(
-            "--tab-stop and --preserve-tabs are supported for Markdown, CommonMark and AsciiDoc readers; --tab-stop also supports RST, not {}",
+            "--tab-stop and --preserve-tabs are not supported for input format {}",
             from.0
         ));
     }
@@ -1333,16 +1650,28 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if asciidoc_reader && input_bytes.len() > folio_formats::asciidoc::MAX_SOURCE_BYTES {
         return Err("asciidoc: source exceeds the 1 MiB reader limit".into());
     }
+    if org_reader && input_bytes.len() > folio_formats::org::MAX_INPUT_BYTES {
+        return Err("org: input exceeds 8 MiB limit".into());
+    }
     let starts_with_bom = input_bytes.starts_with(b"\xef\xbb\xbf");
     if (markdown_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
-        || commonmark_reader)
+        || commonmark_reader
+        || org_reader
+        || tikiwiki_reader
+        || jira_reader)
         && (starts_with_bom || input_bytes.iter().any(|byte| matches!(byte, b'\t' | b'\r')))
     {
-        let tab_stop = (!cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
+        // AsciiDoc interprets leading tabs structurally before applying its
+        // reader-specific tab-stop and preserve-tabs behavior. Leave tabs for
+        // that adapter; still normalize CRs and the BOM here.
+        let tab_stop =
+            (!asciidoc_reader && !cli.preserve_tabs).then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {
             folio_formats::asciidoc::MAX_SOURCE_BYTES
+        } else if org_reader {
+            folio_formats::org::MAX_INPUT_BYTES
         } else if rst_reader {
             folio_formats::rst::MAX_EXPANDED_BYTES
         } else {
@@ -1371,11 +1700,27 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             "folioforge: warning: Deprecated: --self-contained. Use --embed-resources --standalone instead."
         );
     }
+    if cli.deprecated_highlight_style {
+        eprintln!(
+            "folioforge: warning: Deprecated: --highlight-style. Use --syntax-highlighting instead."
+        );
+    }
+    if cli.deprecated_mathml {
+        eprintln!("folioforge: warning: Deprecated: --mathml. Use --math-method=mathml instead.");
+    }
+    if cli.deprecated_base_header_level {
+        eprintln!(
+            "folioforge: warning: Deprecated: --base-header-level. Use --shift-heading-level-by instead."
+        );
+    }
     let mut document = registry
         .reader(&from.0)
         .map_err(|error| error.to_string())?
         .read(&input_bytes, &reader_adapter_options, &mut context)
         .map_err(|error| error.to_string())?;
+    for (key, value) in document_metadata {
+        document.metadata.insert(key, value);
+    }
     if let Some(style_path) = cli.csl.as_deref() {
         load_bibliographies(&cli.bibliographies, &registry, &mut document, &mut context)?;
         let style = fs::read_to_string(style_path).map_err(|error| {
@@ -1779,9 +2124,9 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        File, OutputKind, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE,
-        normalize_tabbed_input, parse_args, parse_metadata, parse_resource_paths,
-        validate_stdout_kind, with_extracted_media,
+        File, OutputKind, PdfEngineOption, StagedOutputSink, SyntaxHighlighting, TEMP_SEQUENCE,
+        TopLevelDivision, normalize_tabbed_input, parse_args, parse_metadata, parse_number_offset,
+        parse_pdf_engine_option, parse_resource_paths, validate_stdout_kind, with_extracted_media,
     };
     use folio_core::model::{ContentDigest, MediaAsset};
     use folio_formats::registry::ArtifactSink;
@@ -1994,6 +2339,79 @@ mod tests {
     }
 
     #[test]
+    fn pdf_engine_option_parser_accepts_only_explicit_safe_values() {
+        assert_eq!(
+            parse_pdf_engine_option("-file-line-error").unwrap(),
+            PdfEngineOption::FileLineError
+        );
+        assert_eq!(
+            parse_pdf_engine_option("-synctex=1").unwrap(),
+            PdfEngineOption::Synctex(true)
+        );
+        assert!(parse_pdf_engine_option("-shell-escape").is_err());
+        assert!(parse_pdf_engine_option("--output-directory=/tmp").is_err());
+    }
+
+    #[test]
+    fn top_level_division_accepts_only_pandoc_values() {
+        let cli = parse_args(
+            ["--top-level-division=chapter"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(cli.top_level_division, Some(TopLevelDivision::Chapter));
+        assert!(
+            parse_args(
+                ["--top-level-division=invalid"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn base_header_level_parses_and_requires_a_positive_value() {
+        let cli = parse_args(["--base-header-level=2"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(cli.base_header_level, Some(2));
+        assert!(cli.deprecated_base_header_level);
+        assert!(parse_args(["--base-header-level=0"].into_iter().map(OsString::from)).is_err());
+    }
+
+    #[test]
+    fn number_offset_parses_signed_comma_separated_components() {
+        assert_eq!(parse_number_offset("-2,4").unwrap(), [-2, 4]);
+        assert!(parse_number_offset("").is_err());
+        assert!(parse_number_offset("1,nope").is_err());
+    }
+
+    #[test]
+    fn math_method_options_parse_mathml_and_reject_offline_network_modes() {
+        let method = parse_args(["--math-method=mathml"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(method.math_method, Some(super::MathMethod::MathML));
+        let legacy = parse_args(["--mathml"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(legacy.math_method, Some(super::MathMethod::MathML));
+        assert!(legacy.deprecated_mathml);
+        assert!(parse_args(["--math-method=webtex"].into_iter().map(OsString::from)).is_err());
+    }
+
+    #[test]
+    fn ipynb_output_options_parse_and_reject_unknown_modes() {
+        let all = parse_args(["--ipynb-output=all"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            all.ipynb_output,
+            Some(folio_formats::registry::IpynbOutput::All)
+        );
+        let none = parse_args(["--ipynb-output", "none"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            none.ipynb_output,
+            Some(folio_formats::registry::IpynbOutput::None)
+        );
+        assert!(parse_args(["--ipynb-output=invalid"].into_iter().map(OsString::from)).is_err());
+    }
+
+    #[test]
     fn syntax_highlighting_options_parse_and_reject_unknown_styles() {
         let style = parse_args(
             ["--syntax-highlighting=zenburn"]
@@ -2004,6 +2422,23 @@ mod tests {
         assert_eq!(
             style.syntax_highlighting,
             Some(SyntaxHighlighting::Style("zenburn".into()))
+        );
+        let alias = parse_args(
+            ["--highlight-style=zenburn"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            alias.syntax_highlighting,
+            Some(SyntaxHighlighting::Style("zenburn".into()))
+        );
+        assert!(alias.deprecated_highlight_style);
+        let disabled_alias =
+            parse_args(["--highlight-style=none"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(
+            disabled_alias.syntax_highlighting,
+            Some(SyntaxHighlighting::None)
         );
         let disabled = parse_args(["--no-highlight"].into_iter().map(OsString::from)).unwrap();
         assert_eq!(disabled.syntax_highlighting, Some(SyntaxHighlighting::None));

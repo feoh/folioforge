@@ -168,26 +168,143 @@ fn validate_images(items: &[Block]) -> Result<(), FormatError> {
     Ok(())
 }
 
+fn latex_image_dimensions(attr: &Attr) -> Result<(Option<String>, Option<String>), FormatError> {
+    let mut width = None;
+    let mut height = None;
+    for (key, value) in &attr.key_values {
+        let target = match key.as_str() {
+            "width" => &mut width,
+            "height" => &mut height,
+            _ => {
+                return Err(FormatError::new(
+                    "latex",
+                    "only width and height image attributes are supported",
+                ));
+            }
+        };
+        if target.is_some() {
+            return Err(FormatError::new(
+                "latex",
+                "duplicate image dimensions are unsupported",
+            ));
+        }
+        let dimension = latex_dimension(value, key == "width").map_err(|()| {
+            FormatError::new(
+                "latex",
+                format!("unsupported LaTeX image {key} value {value:?}"),
+            )
+        })?;
+        if let Some(dimension) = dimension {
+            *target = Some(dimension);
+        }
+    }
+    Ok((width, height))
+}
+
+fn latex_dimension(value: &str, is_width: bool) -> Result<Option<String>, ()> {
+    if let Some(percentage) = value.strip_suffix('%') {
+        let fraction = percentage_fraction(percentage).ok_or(())?;
+        return Ok(Some(format!(
+            "{fraction}\\{}",
+            if is_width { "linewidth" } else { "textheight" }
+        )));
+    }
+    let (number, unit) = value
+        .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+        .map_or((value, ""), |index| value.split_at(index));
+    if !is_decimal(number) || number.parse::<f64>().map_err(|_| ())?.is_sign_negative() {
+        return Err(());
+    }
+    if matches!(unit, "" | "px") {
+        let pixels = number.parse::<f64>().map_err(|_| ())?;
+        let inches = pixels / 96.0;
+        let rounded = format!("{inches:.5}");
+        let normalized = if rounded.contains('.') {
+            rounded
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_owned()
+        } else {
+            rounded
+        };
+        return Ok(Some(format!("{normalized}in")));
+    }
+    if matches!(unit, "bp" | "dd" | "cc" | "sp" | "ex") {
+        return Ok(None);
+    }
+    if !matches!(unit, "in" | "cm" | "mm" | "pt" | "pc" | "em") {
+        return Err(());
+    }
+    Ok(Some(format!("{number}{unit}")))
+}
+
+fn is_decimal(value: &str) -> bool {
+    if value.is_empty() || value.len() > 24 {
+        return false;
+    }
+    let mut periods = 0;
+    let mut digits = 0;
+    for ch in value.chars() {
+        if ch == '.' {
+            periods += 1;
+            if periods > 1 {
+                return false;
+            }
+        } else if ch.is_ascii_digit() {
+            digits += 1;
+        } else {
+            return false;
+        }
+    }
+    digits > 0
+        && value
+            .parse::<f64>()
+            .is_ok_and(|number| number.is_finite() && number <= 1_000_000.0)
+}
+
+fn percentage_fraction(value: &str) -> Option<String> {
+    if !is_decimal(value) || value.parse::<f64>().ok()? > 10_000.0 {
+        return None;
+    }
+    let (whole, fractional) = value.split_once('.').unwrap_or((value, ""));
+    let mut digits = format!("{whole}{fractional}");
+    let mut decimal_position = whole.len() as isize - 2;
+    while digits.starts_with('0') {
+        digits.remove(0);
+        decimal_position -= 1;
+    }
+    if digits.is_empty() {
+        return Some("0".into());
+    }
+    let mut result = if decimal_position <= 0 {
+        format!("0.{}{}", "0".repeat((-decimal_position) as usize), digits)
+    } else if decimal_position as usize >= digits.len() {
+        format!(
+            "{}{}",
+            digits,
+            "0".repeat(decimal_position as usize - digits.len())
+        )
+    } else {
+        let position = decimal_position as usize;
+        format!("{}.{}", &digits[..position], &digits[position..])
+    };
+    if result.contains('.') {
+        while result.ends_with('0') {
+            result.pop();
+        }
+        if result.ends_with('.') {
+            result.pop();
+        }
+    }
+    Some(result)
+}
+
 fn validate_image_inlines(items: &[Inline]) -> Result<(), FormatError> {
     for inline in items {
         match inline {
             Inline::Image(attr, alt, target) => {
-                if !alt.is_empty() {
-                    return Err(FormatError::new(
-                        "latex",
-                        "images with alternative text are unsupported",
-                    ));
-                }
-                if !attr.identifier.is_empty()
-                    || !attr.classes.is_empty()
-                    || !attr.key_values.is_empty()
-                    || !target.title.is_empty()
-                {
-                    return Err(FormatError::new(
-                        "latex",
-                        "image attributes and titles are unsupported",
-                    ));
-                }
+                validate_image_alt(alt)?;
+                latex_image_dimensions(attr)?;
                 if !safe_image_target(&target.url) {
                     return Err(FormatError::new(
                         "latex",
@@ -217,6 +334,54 @@ fn validate_image_inlines(items: &[Inline]) -> Result<(), FormatError> {
         }
     }
     Ok(())
+}
+
+fn validate_image_alt(items: &[Inline]) -> Result<(), FormatError> {
+    for item in items {
+        match item {
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak => {}
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children) => validate_image_alt(children)?,
+            _ => {
+                return Err(FormatError::new(
+                    "latex",
+                    "image alternative text contains unsupported content",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn image_alt_inlines(items: &[Inline], out: &mut String) {
+    for item in items {
+        match item {
+            Inline::Str(text) | Inline::Code(_, text) => escape(text, out),
+            Inline::Space => out.push(' '),
+            Inline::SoftBreak | Inline::LineBreak => out.push('\n'),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children) => image_alt_inlines(children, out),
+            _ => unreachable!("image alternative text validated before LaTeX rendering"),
+        }
+    }
 }
 
 fn safe_image_target(target: &str) -> bool {
@@ -1047,10 +1212,59 @@ fn inlines(
                 inlines(label, out, notes, options);
                 out.push('}');
             }
-            Inline::Image(_, _, target) => {
-                out.push_str("\\includegraphics{");
+            Inline::Image(attr, alt, target) => {
+                let (width, height) = latex_image_dimensions(attr)
+                    .expect("image dimensions validated before LaTeX rendering");
+                let bounded = width.is_none() && height.is_none();
+                if bounded {
+                    out.push_str("\\pandocbounded{");
+                }
+                out.push_str("\\includegraphics[");
+                let mut has_option = false;
+                if let Some(width) = width.as_deref() {
+                    out.push_str("width=");
+                    out.push_str(width);
+                    has_option = true;
+                } else if height.is_some() {
+                    out.push_str("width=\\linewidth");
+                    has_option = true;
+                }
+                if let Some(height) = height.as_deref() {
+                    if has_option {
+                        out.push(',');
+                    }
+                    out.push_str("height=");
+                    out.push_str(height);
+                    has_option = true;
+                } else if width.is_some() {
+                    if has_option {
+                        out.push(',');
+                    }
+                    out.push_str("height=\\textheight");
+                    has_option = true;
+                }
+                let keep_aspect_ratio = width.is_none() || height.is_none();
+                if keep_aspect_ratio {
+                    if has_option {
+                        out.push(',');
+                    }
+                    out.push_str("keepaspectratio");
+                    has_option = true;
+                }
+                if !alt.is_empty() {
+                    if has_option {
+                        out.push(',');
+                    }
+                    out.push_str("alt={");
+                    image_alt_inlines(alt, out);
+                    out.push('}');
+                }
+                out.push_str("]{");
                 out.push_str(&target.url);
                 out.push('}');
+                if bounded {
+                    out.push('}');
+                }
             }
             Inline::Note(content) => {
                 out.push_str("\\footnote{");
@@ -1518,7 +1732,7 @@ mod tests {
     }
 
     #[test]
-    fn image_projection_accepts_only_unadorned_relative_paths() {
+    fn image_projection_matches_pandoc_wrapper_and_rejects_unsafe_paths() {
         let image = Inline::Image(
             Attr::empty(),
             Vec::new(),
@@ -1535,7 +1749,10 @@ mod tests {
             &mut Vec::new(),
             &FormatOptions::default(),
         );
-        assert_eq!(output, "\\includegraphics{images/chart_1.png}");
+        assert_eq!(
+            output,
+            "\\pandocbounded{\\includegraphics[keepaspectratio]{images/chart_1.png}}"
+        );
 
         let with_alt = Inline::Image(
             Attr::empty(),
@@ -1545,7 +1762,18 @@ mod tests {
                 title: String::new(),
             },
         );
-        assert!(validate_image_inlines(&[with_alt]).is_err());
+        validate_image_inlines(std::slice::from_ref(&with_alt)).unwrap();
+        let mut output = String::new();
+        inlines(
+            &[with_alt],
+            &mut output,
+            &mut Vec::new(),
+            &FormatOptions::default(),
+        );
+        assert_eq!(
+            output,
+            "\\pandocbounded{\\includegraphics[keepaspectratio,alt={Chart}]{images/chart.png}}"
+        );
 
         let with_traversal = Inline::Image(
             Attr::empty(),

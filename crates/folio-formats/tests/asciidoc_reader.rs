@@ -57,6 +57,101 @@ fn pinned_ordinary_block_and_empty_fixtures_match() {
 }
 
 #[test]
+fn direct_reader_leading_tabs_select_literal_block_or_plain_text() {
+    let source = b"\tX\n\tY\n";
+    let default = read(source, &FormatOptions::default()).unwrap();
+    assert_eq!(
+        encoded(&default)["blocks"],
+        serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"X\nY\n"]}])
+    );
+
+    let preserved = read(
+        source,
+        &FormatOptions {
+            preserve_tabs: true,
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        encoded(&preserved)["blocks"],
+        serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"X"},{"t":"SoftBreak"},{"t":"Str","c":"Y"}]}])
+    );
+
+    let continuation = read(b"A\n\tX\nB\n", &FormatOptions::default()).unwrap();
+    assert_eq!(
+        encoded(&continuation)["blocks"],
+        serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"A"},{"t":"SoftBreak"},{"t":"Str","c":"X"},{"t":"SoftBreak"},{"t":"Str","c":"B"}]}])
+    );
+
+    let after_blank = read(b"A\n\n\tX\n", &FormatOptions::default()).unwrap();
+    assert_eq!(
+        encoded(&after_blank)["blocks"],
+        serde_json::json!([
+            {"t":"Para","c":[{"t":"Str","c":"A"}]},
+            {"t":"CodeBlock","c":[["",[],[]],"X\n"]}
+        ])
+    );
+}
+
+#[test]
+fn leading_tab_preprocessing_respects_the_source_size_limit() {
+    let source = "\tX\n\n".repeat(30_000);
+    assert!(
+        read(source.as_bytes(), &FormatOptions::default())
+            .unwrap_err()
+            .contains("1 MiB reader limit")
+    );
+}
+
+#[test]
+fn direct_reader_tab_options_expand_by_width_or_preserve_literal_tabs() {
+    let source = b"----\na\tb\n----\n";
+    let default = read(source, &FormatOptions::default()).unwrap();
+    let wide = read(
+        source,
+        &FormatOptions {
+            tab_stop: Some(8),
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    let preserved = read(
+        source,
+        &FormatOptions {
+            preserve_tabs: true,
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(encoded(&default)["blocks"][0]["c"][1], "a   b");
+    assert_eq!(encoded(&wide)["blocks"][0]["c"][1], "a       b");
+    assert_eq!(encoded(&preserved)["blocks"][0]["c"][1], "a\tb");
+    assert!(
+        read(
+            source,
+            &FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
+    );
+    assert!(
+        read(
+            b"A\tB",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("1 MiB reader limit")
+    );
+}
+
+#[test]
 fn includes_are_resolved_with_granted_source_access() {
     let source_path = Path::new(FIXTURES).join("include.adoc");
     let mut context = context(

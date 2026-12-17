@@ -1,0 +1,4 @@
+abstract: |
+  First line
+  Second *line* with [link](https://example.org).
+  Third line.

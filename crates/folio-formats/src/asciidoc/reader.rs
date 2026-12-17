@@ -7,6 +7,7 @@ use folio_core::model::{
     TableBody, TableFoot, TableHead, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -18,6 +19,7 @@ const MAX_EXPANDED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_DEPTH: usize = 64;
 const ESCAPED_ATTRIBUTE_OPEN: char = '\u{e000}';
 const ESCAPED_ATTRIBUTE_CLOSE: char = '\u{e001}';
+const TAB_INDENTED_ROLE: &str = "folioforge-tab-indented-internal";
 const EXTENSIONS: &[&str] = &[
     "ascii_identifiers",
     "auto_identifiers",
@@ -26,6 +28,133 @@ const EXTENSIONS: &[&str] = &[
 ];
 
 pub struct AsciiDocReader;
+
+fn normalize_tabs(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Cow<'_, str>, FormatError> {
+    normalize_tabs_bounded(source, tab_stop, preserve_tabs, MAX_SOURCE_BYTES)
+}
+
+fn normalize_tabs_bounded(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+    limit: usize,
+) -> Result<Cow<'_, str>, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "asciidoc",
+            "tab stop must be greater than zero",
+        ));
+    }
+    let source = preprocess_tab_indentation(source, preserve_tabs, limit)?;
+    if !source.contains('\r') && !source.contains('\t') && !source.starts_with('\u{feff}') {
+        return Ok(source);
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    let mut normalized = String::with_capacity(source.len());
+    let mut column = 0usize;
+    for ch in source.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        if ch == '\t' && !preserve_tabs {
+            let spaces = tab_stop - column % tab_stop;
+            if normalized.len().saturating_add(spaces) > limit {
+                return Err(FormatError::new(
+                    "asciidoc",
+                    format!("expanded source exceeds the {}", reader_limit(limit)),
+                ));
+            }
+            normalized.extend(std::iter::repeat_n(' ', spaces));
+            column = column.saturating_add(spaces);
+        } else {
+            if normalized.len().saturating_add(ch.len_utf8()) > limit {
+                return Err(FormatError::new(
+                    "asciidoc",
+                    format!("normalized source exceeds the {}", reader_limit(limit)),
+                ));
+            }
+            normalized.push(ch);
+            if ch == '\n' {
+                column = 0;
+            } else {
+                column = column.saturating_add(1);
+            }
+        }
+    }
+    Ok(Cow::Owned(normalized))
+}
+
+fn reader_limit(limit: usize) -> String {
+    if limit == MAX_SOURCE_BYTES {
+        "1 MiB reader limit".to_owned()
+    } else {
+        format!("{limit} byte reader limit")
+    }
+}
+
+fn preprocess_tab_indentation(
+    source: &str,
+    preserve_tabs: bool,
+    limit: usize,
+) -> Result<Cow<'_, str>, FormatError> {
+    if !source.contains('\t') {
+        return Ok(Cow::Borrowed(source));
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut output = String::with_capacity(source.len());
+    let mut lines = source.split_inclusive('\n').peekable();
+    let mut in_delimited_block = false;
+    let mut previous_blank_or_delimiter = true;
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim_end_matches(['\r', '\n']).trim();
+        if is_delimiter(trimmed) {
+            in_delimited_block = !in_delimited_block;
+            output.push_str(line);
+            previous_blank_or_delimiter = !in_delimited_block;
+            continue;
+        }
+        if in_delimited_block || !line.starts_with('\t') {
+            output.push_str(line);
+            previous_blank_or_delimiter = trimmed.is_empty();
+            continue;
+        }
+        if preserve_tabs || !previous_blank_or_delimiter {
+            output.push_str(line.trim_start_matches('\t'));
+            previous_blank_or_delimiter = trimmed.is_empty();
+            continue;
+        }
+        if !output.is_empty() && !output.ends_with("\n\n") {
+            output.push('\n');
+        }
+        output.push_str("[.");
+        output.push_str(TAB_INDENTED_ROLE);
+        output.push_str("]\n....\n");
+        output.push_str(line.trim_start_matches('\t'));
+        if !line.ends_with('\n') {
+            output.push('\n');
+        }
+        while lines.peek().is_some_and(|next| next.starts_with('\t')) {
+            let next = lines.next().expect("peeked line exists");
+            output.push_str(next.trim_start_matches('\t'));
+            if !next.ends_with('\n') {
+                output.push('\n');
+            }
+        }
+        output.push_str("....\n\n");
+        previous_blank_or_delimiter = true;
+    }
+    if output.len() > limit {
+        return Err(FormatError::new(
+            "asciidoc",
+            format!("normalized source exceeds the {}", reader_limit(limit)),
+        ));
+    }
+    Ok(Cow::Owned(output))
+}
 
 impl Reader for AsciiDocReader {
     fn supports_extension(&self, name: &str) -> bool {
@@ -47,6 +176,15 @@ impl Reader for AsciiDocReader {
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("asciidoc", format!("input is not valid UTF-8: {error}"))
         })?;
+        if source.contains(TAB_INDENTED_ROLE) {
+            return Err(FormatError::new(
+                "asciidoc",
+                "input contains a reserved internal tab-indentation marker",
+            ));
+        }
+        let normalized_source =
+            normalize_tabs(source, options.tab_stop.unwrap_or(4), options.preserve_tabs)?;
+        let source = normalized_source.as_ref();
         let identifiers = identifier_options(options)?;
         let mut east_asian_line_breaks = false;
         for extension in &options.extensions {
@@ -68,7 +206,7 @@ impl Reader for AsciiDocReader {
             ));
         }
         let protected = protect_escaped_attribute_refs(source)?;
-        let expansion = expand_includes(&protected, context)?;
+        let expansion = expand_includes(&protected, options.tab_stop.unwrap_or(4), context)?;
         if expansion.text.len() > MAX_EXPANDED_BYTES {
             return Err(FormatError::new(
                 "asciidoc",
@@ -259,7 +397,15 @@ impl ReaderState<'_> {
         let attr = attributes(&block.metadata);
         let output = match &block.inner {
             D::DelimitedListing(inlines) | D::DelimitedLiteral(inlines) => {
-                let text = verbatim(inlines)?;
+                let mut text = verbatim(inlines)?;
+                if block
+                    .metadata
+                    .roles
+                    .iter()
+                    .any(|role| role == TAB_INDENTED_ROLE)
+                {
+                    text.push('\n');
+                }
                 let classes = block
                     .metadata
                     .attributes
@@ -1010,10 +1156,12 @@ struct IncludeExpansion {
 
 fn expand_includes(
     source: &str,
+    tab_stop: usize,
     context: &mut ConversionContext,
 ) -> Result<IncludeExpansion, FormatError> {
     let mut expander = IncludeExpander {
         context,
+        tab_stop,
         stack: Vec::new(),
         total: source.len(),
         started: Instant::now(),
@@ -1032,6 +1180,7 @@ fn expand_includes(
 
 struct IncludeExpander<'a> {
     context: &'a mut ConversionContext,
+    tab_stop: usize,
     stack: Vec<PathBuf>,
     total: usize,
     started: Instant,
@@ -1103,7 +1252,8 @@ impl IncludeExpander<'_> {
                         "included source contains reserved internal marker characters",
                     ));
                 }
-                let text = protect_escaped_attribute_refs(text)?;
+                let text = normalize_tabs_bounded(text, self.tab_stop, true, MAX_EXPANDED_BYTES)?;
+                let text = protect_escaped_attribute_refs(text.as_ref())?;
                 let marker_index = self.paths.len();
                 self.paths.push(path.display().to_string());
                 self.stack.push(path.clone());

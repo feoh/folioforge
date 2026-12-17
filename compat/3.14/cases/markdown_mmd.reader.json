@@ -1,5 +1,31 @@
 [
   {
+    "id": "markdown-mmd-reader-tab-stop-2",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-space-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_mmd.json",
+    "writer_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["markdown-mmd-reader", "conversion-options", "tab-stop", "narrow-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-mmd-reader-tab-stop-8",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-space-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/release-checklist-markdown_mmd.json",
+    "writer_options": ["--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["markdown-mmd-reader", "conversion-options", "tab-stop", "wide-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-mmd-reader-release-checklist",
     "reader": "markdown_mmd",
     "writer": "json",

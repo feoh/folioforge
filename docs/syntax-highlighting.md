@@ -27,7 +27,9 @@ CLI controls:
   spans/macros.
 - `--syntax-highlighting=default` enables native highlighting (the default).
 - `--syntax-highlighting=pygments|tango|espresso|zenburn|kate|monochrome|breezedark|haddock`
-  selects one of the bundled styles.
+  selects one of the bundled styles. The deprecated `--highlight-style=STYLE`
+  alias accepts `default`, `none`, or these built-in styles and emits Pandoc's
+  deprecation warning.
 - `--listings` or `--syntax-highlighting=idiomatic` selects LaTeX's
   `listings` renderer for recognized languages.
 

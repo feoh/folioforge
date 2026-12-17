@@ -77,6 +77,89 @@ impl Node {
         }
     }
 }
+
+struct SectionFrame {
+    level: u8,
+    attributes: Vec<(String, String)>,
+    children: Vec<Node>,
+}
+
+fn sectionize(nodes: Vec<Node>) -> Vec<Node> {
+    fn close_section(frame: SectionFrame, parents: &mut [SectionFrame], root: &mut Vec<Node>) {
+        let section = Node::element("section", frame.attributes, frame.children);
+        if let Some(parent) = parents.last_mut() {
+            parent.children.push(section);
+        } else {
+            root.push(section);
+        }
+    }
+
+    fn heading_level(node: &Node) -> Option<u8> {
+        match node {
+            Node::Element { name: "h1", .. } => Some(1),
+            Node::Element { name: "h2", .. } => Some(2),
+            Node::Element { name: "h3", .. } => Some(3),
+            Node::Element { name: "h4", .. } => Some(4),
+            Node::Element { name: "h5", .. } => Some(5),
+            Node::Element { name: "h6", .. } => Some(6),
+            _ => None,
+        }
+    }
+
+    let mut root = Vec::new();
+    let mut sections: Vec<SectionFrame> = Vec::new();
+    for node in nodes {
+        if let Some(level) = heading_level(&node) {
+            while sections
+                .last()
+                .is_some_and(|section| section.level >= level)
+            {
+                let section = sections.pop().expect("checked section stack");
+                close_section(section, &mut sections, &mut root);
+            }
+            let Node::Element {
+                name,
+                mut attrs,
+                children,
+                void,
+            } = node
+            else {
+                unreachable!("heading level comes from an element")
+            };
+            let mut section_attrs = vec![("class".into(), format!("level{level}"))];
+            if let Some((_, classes)) = attrs.iter().find(|(key, _)| key == "class") {
+                section_attrs[0].1.push(' ');
+                section_attrs[0].1.push_str(classes);
+            }
+            if let Some((_, number)) = attrs.iter().find(|(key, _)| key == "data-number") {
+                section_attrs.push(("data-number".into(), number.clone()));
+            }
+            if let Some(id_index) = attrs.iter().position(|(key, _)| key == "id") {
+                section_attrs.insert(0, attrs.remove(id_index));
+            }
+            let heading = Node::Element {
+                name,
+                attrs,
+                children,
+                void,
+            };
+            sections.push(SectionFrame {
+                level,
+                attributes: section_attrs,
+                children: vec![heading],
+            });
+        } else if let Some(section) = sections.last_mut() {
+            section.children.push(node);
+        } else {
+            root.push(node);
+        }
+    }
+    while let Some(section) = sections.pop() {
+        close_section(section, &mut sections, &mut root);
+    }
+    root
+}
+
 fn text_escape(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
@@ -805,6 +888,16 @@ impl Writer for HtmlWriter {
             }
         }
         let html5 = self.format != "html4";
+        let numbered_document;
+        let rendered_document = if options.number_sections {
+            numbered_document = crate::passes::number_sections_with_offset(
+                doc,
+                options.number_offset.first().copied().unwrap_or_default(),
+            );
+            &numbered_document
+        } else {
+            doc
+        };
         let mut notes = Vec::new();
         let mut code_state = HtmlCodeState {
             options,
@@ -812,7 +905,15 @@ impl Writer for HtmlWriter {
             has_highlight: false,
             error: None,
         };
-        let nodes = blocks(&doc.blocks, &mut notes, html5, &mut code_state);
+        let mut nodes = blocks(
+            &rendered_document.blocks,
+            &mut notes,
+            html5,
+            &mut code_state,
+        );
+        if options.section_divs {
+            nodes = sectionize(nodes);
+        }
         for (source, error) in crate::math::conversion_warnings(doc) {
             context.warn(
                 DiagnosticCode::MathConversionFallback,
@@ -822,12 +923,16 @@ impl Writer for HtmlWriter {
         }
         let mut root = String::new();
         if options.standalone && options.table_of_contents {
-            let entries = crate::passes::build_section_outline(doc, false)
-                .into_iter()
-                .filter(|entry| {
-                    usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
-                })
-                .collect::<Vec<_>>();
+            let entries = crate::passes::build_section_outline_with_offset(
+                doc,
+                options.number_sections,
+                options.number_offset.first().copied().unwrap_or_default(),
+            )
+            .into_iter()
+            .filter(|entry| {
+                usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
+            })
+            .collect::<Vec<_>>();
             if let Some(list) = toc_list(&entries, &mut Vec::new(), html5) {
                 let toc = if html5 {
                     Node::element(

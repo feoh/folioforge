@@ -88,6 +88,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Extensions {
     pub preserve_tabs: bool,
+    pub tab_stop: Option<usize>,
     pub alerts: bool,
     pub ascii_identifiers: bool,
     pub attributes: bool,
@@ -173,6 +174,7 @@ impl CommonMarkReader {
             .map_err(|error| FormatError::new(name, error.to_string()))?;
         let mut extensions = Extensions {
             preserve_tabs: options.preserve_tabs,
+            tab_stop: options.tab_stop,
             ..Extensions::default()
         };
         for extension in IMPLEMENTED_EXTENSIONS {
@@ -212,13 +214,18 @@ impl Reader for CommonMarkReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let name = profile_name(self.0);
+        if options.tab_stop == Some(0) {
+            return Err(FormatError::new(name, "tab stop must be greater than zero"));
+        }
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new(name, format!("input is not valid UTF-8: {error}"))
         })?;
         let source = normalize_source(
             source.strip_prefix('\u{feff}').unwrap_or(source),
             options.preserve_tabs,
-        );
+            options.tab_stop.unwrap_or(TAB_STOP),
+        )
+        .map_err(|message| FormatError::new(name, message))?;
         let extensions = self.extensions(options)?;
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
@@ -254,7 +261,7 @@ impl Reader for CommonMarkReader {
         } else {
             None
         };
-        document.blocks = parse_document_blocks(body, &extensions, link_base)
+        document.blocks = parse_normalized_document_blocks(body, &extensions, link_base)
             .map_err(|error| FormatError::new(name, error))?;
         crate::md::media::resolve_embedded_images(&mut document, context, name)?;
         if extensions.east_asian_line_breaks {
@@ -353,27 +360,50 @@ fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
 
 /// Pandoc's input filters: drop carriage returns, expand tabs to 4-column stops
 /// unless preservation is requested, and end every line with a newline.
-fn normalize_source(source: &str, preserve_tabs: bool) -> String {
-    let mut normalized = String::with_capacity(source.len() + 1);
+fn normalize_source(source: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String, String> {
+    const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
+    let mut normalized = String::with_capacity(
+        source
+            .len()
+            .saturating_add(1)
+            .min(MAX_NORMALIZED_SOURCE_BYTES),
+    );
     for line in source.split_terminator('\n') {
         let mut column = 0;
         for ch in line.chars() {
             match ch {
                 '\r' => {}
                 '\t' if !preserve_tabs => {
-                    let spaces = TAB_STOP - column % TAB_STOP;
+                    let spaces = tab_stop - column % tab_stop;
+                    if normalized.len().saturating_add(spaces).saturating_add(1)
+                        > MAX_NORMALIZED_SOURCE_BYTES
+                    {
+                        return Err(
+                            "expanded commonmark input exceeds the 128 MiB source limit".into()
+                        );
+                    }
                     normalized.extend(std::iter::repeat_n(' ', spaces));
                     column += spaces;
                 }
                 _ => {
+                    if normalized.len().saturating_add(ch.len_utf8() + 1)
+                        > MAX_NORMALIZED_SOURCE_BYTES
+                    {
+                        return Err(
+                            "normalized commonmark input exceeds the 128 MiB source limit".into(),
+                        );
+                    }
                     normalized.push(ch);
                     column += 1;
                 }
             }
         }
+        if normalized.len() == MAX_NORMALIZED_SOURCE_BYTES {
+            return Err("normalized commonmark input exceeds the 128 MiB source limit".into());
+        }
         normalized.push('\n');
     }
-    normalized
+    Ok(normalized)
 }
 
 const TAB_STOP: usize = 4;
@@ -383,8 +413,20 @@ fn parse_document_blocks(
     extensions: &Extensions,
     link_base: Option<&str>,
 ) -> Result<Vec<Block>, String> {
-    let source = normalize_source(source, extensions.preserve_tabs);
-    let tree = parse_blocks(&source, extensions);
+    let source = normalize_source(
+        source,
+        extensions.preserve_tabs,
+        extensions.tab_stop.unwrap_or(TAB_STOP),
+    )?;
+    parse_normalized_document_blocks(&source, extensions, link_base)
+}
+
+fn parse_normalized_document_blocks(
+    source: &str,
+    extensions: &Extensions,
+    link_base: Option<&str>,
+) -> Result<Vec<Block>, String> {
+    let tree = parse_blocks(source, extensions);
     if tree.depth_exceeded {
         return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));
     }

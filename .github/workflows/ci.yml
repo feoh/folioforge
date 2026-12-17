@@ -124,6 +124,57 @@ jobs:
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --pdf-engine "$RUNNER_TEMP/typst/typst" --pdf-tools-dir /usr/bin
 
+  adapter-safety:
+    name: Adapter safety corpus (Linux quotas)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Fetch dependencies
+        run: cargo fetch --locked
+      - name: Build adapter safety harness
+        run: cargo test --locked --offline -p folio-formats --test adapter_safety --no-run
+      - name: Run generated corpus with process limits and no renderer PATH
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/empty-home"
+          log="$RUNNER_TEMP/adapter-safety.log"
+          ulimit -t 90
+          ulimit -v 2097152
+          cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+          rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
+          cargo_bin="$(command -v cargo)"
+          cargo_bin_dir="${cargo_bin%/*}"
+          set +e
+          HOME="$RUNNER_TEMP/empty-home" CARGO_HOME="$cargo_home" \
+            RUSTUP_HOME="$rustup_home" PATH="$cargo_bin_dir" \
+            "$cargo_bin" test --locked --offline -p folio-formats --test adapter_safety -- --nocapture >"$log" 2>&1
+          result=$?
+          /usr/bin/cat "$log"
+          exit "$result"
+      - name: Retain per-adapter outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adapter-safety-outcomes
+          path: ${{ runner.temp }}/adapter-safety.log
+          if-no-files-found: warn
+      - name: Build native CLI trace probe
+        run: cargo build --locked --offline -p folio-cli --bin folioforge
+      - name: Trace exact native CLI conversion under quotas
+        run: |
+          test -x /usr/bin/strace
+          bash .github/scripts/native-cli-trace.sh "$PWD/target/debug/folioforge" "$RUNNER_TEMP/native-cli-trace"
+      - name: Retain native CLI trace and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-cli-trace-probe
+          path: ${{ runner.temp }}/native-cli-trace
+          if-no-files-found: warn
+
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

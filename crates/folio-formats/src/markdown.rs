@@ -119,6 +119,8 @@ pub struct MarkdownOptions {
     pub max_depth: usize,
     /// Pandoc's default reader line width, used by grid-table column widths.
     pub columns: usize,
+    /// Tab stop used for indentation and code-block content normalization.
+    pub tab_stop: usize,
 }
 
 fn pinned_format_inventory() -> &'static serde_json::Value {
@@ -203,6 +205,7 @@ impl MarkdownOptions {
             extensions,
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
+            tab_stop: 4,
         })
     }
 
@@ -270,6 +273,7 @@ impl MarkdownOptions {
             extensions,
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
+            tab_stop: 4,
         })
     }
 
@@ -320,6 +324,12 @@ impl MarkdownOptions {
 }
 
 pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, MarkdownError> {
+    if options.tab_stop == 0 {
+        return Err(MarkdownError {
+            line: 0,
+            message: "tab stop must be greater than zero".into(),
+        });
+    }
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let lines: Vec<&str> = source.lines().collect();
     let mut parser = Parser {
@@ -598,13 +608,12 @@ impl Parser<'_, '_> {
                 let mut content = vec![first];
                 while cursor < end {
                     let next = self.lines[cursor];
-                    if next.starts_with("    ") || next.starts_with('\t') {
-                        content.push(strip_indent(next));
+                    if indented_code(next, self.options.tab_stop) {
+                        content.push(strip_indent(next, self.options.tab_stop));
                         cursor += 1;
                     } else if next.trim().is_empty()
                         && cursor + 1 < end
-                        && (self.lines[cursor + 1].starts_with("    ")
-                            || self.lines[cursor + 1].starts_with('\t'))
+                        && indented_code(self.lines[cursor + 1], self.options.tab_stop)
                     {
                         content.push("");
                         cursor += 1;
@@ -901,15 +910,16 @@ impl Parser<'_, '_> {
                 blocks.push(Block::LineBlock(lines));
                 continue;
             }
-            if indented_code(self.lines[cursor]) {
+            if indented_code(self.lines[cursor], self.options.tab_stop) {
                 let mut code = Vec::new();
                 while cursor < end
-                    && (self.lines[cursor].trim().is_empty() || indented_code(self.lines[cursor]))
+                    && (self.lines[cursor].trim().is_empty()
+                        || indented_code(self.lines[cursor], self.options.tab_stop))
                 {
                     code.push(if self.lines[cursor].trim().is_empty() {
                         ""
                     } else {
-                        strip_indent(self.lines[cursor])
+                        strip_indent(self.lines[cursor], self.options.tab_stop)
                     });
                     cursor += 1;
                 }
@@ -1911,13 +1921,13 @@ fn same_list(left: ListMarker, right: ListMarker) -> bool {
 fn leading_spaces(line: &str) -> usize {
     line.bytes().take_while(|byte| *byte == b' ').count()
 }
-fn strip_indent(line: &str) -> &str {
+fn strip_indent(line: &str, tab_stop: usize) -> &str {
     line.strip_prefix('\t')
-        .or_else(|| line.get(4..))
+        .or_else(|| line.get(tab_stop..))
         .unwrap_or_default()
 }
-fn indented_code(line: &str) -> bool {
-    line.starts_with("    ") || line.starts_with('\t')
+fn indented_code(line: &str, tab_stop: usize) -> bool {
+    leading_spaces(line) >= tab_stop || line.starts_with('\t')
 }
 
 fn is_setext(line: &str) -> bool {
@@ -2486,7 +2496,7 @@ fn is_block_start(
                 || cursor == 0
                 || lines[cursor - 1].trim().is_empty()))
         || is_thematic_break(line)
-        || indented_code(line)
+        || indented_code(line, options.tab_stop)
         || (options.extension_enabled("raw_html") && html_block_start(line))
         || (options.extension_enabled("raw_tex") && raw_tex_block_start(line))
         || line_block_start(lines, cursor, end, options)

@@ -71,6 +71,38 @@ fn extensions(spec: &[(&str, bool)]) -> FormatOptions {
 }
 
 #[test]
+fn tab_stop_and_preserve_tabs_match_pandoc_3_14() {
+    let source = b"<verbatim>\na\tb\n</verbatim>\n";
+    for (tab_stop, preserve_tabs, code) in [
+        (Some(2), false, "a b"),
+        (Some(8), false, "a       b"),
+        (None, true, "a\tb"),
+    ] {
+        let options = FormatOptions {
+            tab_stop,
+            preserve_tabs,
+            ..FormatOptions::default()
+        };
+        let actual = read_with(source, &options).unwrap();
+        let expected = serde_json::json!({
+            "pandoc-api-version": [1, 23, 1, 2],
+            "meta": {},
+            "blocks": [{"t": "CodeBlock", "c": [["", [], []], code]}]
+        });
+        assert_eq!(actual, expected);
+    }
+    let options = FormatOptions {
+        tab_stop: Some(0),
+        ..FormatOptions::default()
+    };
+    assert!(
+        read_with(source, &options)
+            .unwrap_err()
+            .contains("greater than zero")
+    );
+}
+
+#[test]
 fn twiki_fixtures_match_pinned_reference_json() {
     for name in [
         "empty",

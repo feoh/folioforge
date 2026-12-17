@@ -52,6 +52,8 @@ pub struct ReaderOptions {
     pub standalone: bool,
     /// Preserve literal input tabs in readers that support it.
     pub preserve_tabs: bool,
+    /// Tab expansion/indentation width where the reader exposes this setting.
+    pub tab_stop: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,6 +84,21 @@ pub struct PassOptions {
     pub shift_heading_level_by: i64,
 }
 
+/// Explicit PDF-engine options supported by a typed, non-shell allowlist.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PdfEngineOption {
+    FileLineError,
+    Synctex(bool),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TopLevelDivision {
+    Default,
+    Part,
+    Chapter,
+    Section,
+}
+
 /// Shared syntax-highlighting mode requested for code blocks.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum SyntaxHighlighting {
@@ -100,6 +117,14 @@ pub enum SyntaxHighlighting {
 /// The CLI keeps effective settings separated as [`ReaderOptions`],
 /// [`WriterOptions`] and [`PassOptions`] and projects them into this envelope
 /// only at the existing adapter boundary.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum IpynbOutput {
+    #[default]
+    Best,
+    All,
+    None,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormatOptions {
     /// Overrides are retained in the order supplied by the user.
@@ -108,12 +133,28 @@ pub struct FormatOptions {
     pub standalone: bool,
     /// Preserve literal input tabs in readers that support it.
     pub preserve_tabs: bool,
+    /// Tab expansion/indentation width where the reader exposes this setting.
+    pub tab_stop: Option<usize>,
+    /// Wrap HTML headings and following blocks in nested section elements.
+    pub section_divs: bool,
+    /// Top-level division style requested for supporting writers.
+    pub top_level_division: Option<TopLevelDivision>,
+    /// Request Pandoc-style section numbering from supporting writers.
+    pub number_sections: bool,
+    /// Signed number offset components; the first component offsets the document counter.
+    pub number_offset: Vec<i64>,
+    /// Jupyter notebook output MIME selection.
+    pub ipynb_output: IpynbOutput,
+    /// Target format used by the notebook reader's `best` MIME selection.
+    pub ipynb_target_format: Option<String>,
     /// Line wrapping policy for text writers.
     pub wrap: crate::writer::WrapMode,
     /// Target terminal width for automatic wrapping.
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Explicit safe options for supported PDF engine routes.
+    pub pdf_engine_options: Vec<PdfEngineOption>,
     /// Syntax-highlighting policy shared by code-rendering writers.
     pub syntax_highlighting: SyntaxHighlighting,
     /// Include a table of contents where supported by the writer.
@@ -132,6 +173,7 @@ impl FormatOptions {
             },
             standalone: self.standalone,
             preserve_tabs: self.preserve_tabs,
+            tab_stop: self.tab_stop,
         }
     }
 
@@ -166,6 +208,7 @@ impl From<ReaderOptions> for FormatOptions {
             extensions: options.adapter.extensions,
             standalone: options.standalone,
             preserve_tabs: options.preserve_tabs,
+            tab_stop: options.tab_stop,
             ..Self::default()
         }
     }
@@ -193,9 +236,17 @@ impl Default for FormatOptions {
             extensions: Vec::new(),
             standalone: false,
             preserve_tabs: false,
+            tab_stop: None,
+            section_divs: false,
+            top_level_division: None,
+            number_sections: false,
+            number_offset: Vec::new(),
+            ipynb_output: IpynbOutput::default(),
+            ipynb_target_format: None,
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            pdf_engine_options: Vec::new(),
             syntax_highlighting: SyntaxHighlighting::default(),
             table_of_contents: false,
             toc_depth: 3,
@@ -229,6 +280,9 @@ impl From<JsonCodecError> for FormatError {
     }
 }
 
+/// A format reader. Calling an adapter's `read` method directly does not
+/// enforce the source-byte quota; callers should use `FormatRegistry::reader`
+/// (which returns a quota-enforcing wrapper) or call `check_input_size` first.
 pub trait Reader: Send + Sync {
     fn supports_extension(&self, _name: &str) -> bool {
         false
@@ -342,6 +396,28 @@ impl Writer for JsonAdapter {
     }
 }
 
+struct QuotaReader {
+    name: &'static str,
+    inner: Box<dyn Reader>,
+}
+impl Reader for QuotaReader {
+    fn supports_extension(&self, name: &str) -> bool {
+        self.inner.supports_extension(name)
+    }
+
+    fn read(
+        &self,
+        source: &[u8],
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+    ) -> Result<Document, FormatError> {
+        context
+            .check_input_size(source.len())
+            .map_err(|error| FormatError::new(self.name, error.to_string()))?;
+        self.inner.read(source, options, context)
+    }
+}
+
 struct Registration {
     name: &'static str,
     aliases: &'static [&'static str],
@@ -423,7 +499,7 @@ impl FormatRegistry {
             name,
             aliases,
             extensions,
-            reader,
+            reader: reader.map(|inner| Box::new(QuotaReader { name, inner }) as Box<dyn Reader>),
             writer,
         });
         Ok(())

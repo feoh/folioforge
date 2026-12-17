@@ -58,6 +58,88 @@ fn pinned_reader_profiles_match_full_reference_trees() {
 }
 
 #[test]
+fn custom_tab_stops_are_available_through_the_direct_markdown_reader_api() {
+    for format in FORMATS {
+        let reader = MarkdownReader::new(format);
+        let narrow = reader
+            .read(
+                b"        X\n",
+                &FormatOptions {
+                    tab_stop: Some(2),
+                    ..FormatOptions::default()
+                },
+                &mut new_context(),
+            )
+            .unwrap();
+        let wide = reader
+            .read(
+                b"        X\n",
+                &FormatOptions {
+                    tab_stop: Some(8),
+                    ..FormatOptions::default()
+                },
+                &mut new_context(),
+            )
+            .unwrap();
+        let narrow: serde_json::Value =
+            serde_json::from_slice(&json::encode(&narrow).unwrap()).unwrap();
+        let wide: serde_json::Value =
+            serde_json::from_slice(&json::encode(&wide).unwrap()).unwrap();
+        assert_eq!(narrow["blocks"][0]["c"][1], "      X", "{format}");
+        assert_eq!(wide["blocks"][0]["c"][1], "X", "{format}");
+        for tab_stop in [2, 8] {
+            let tab_indented = reader
+                .read(
+                    b"\tX\n",
+                    &FormatOptions {
+                        tab_stop: Some(tab_stop),
+                        ..FormatOptions::default()
+                    },
+                    &mut new_context(),
+                )
+                .unwrap();
+            let tab_indented: serde_json::Value =
+                serde_json::from_slice(&json::encode(&tab_indented).unwrap()).unwrap();
+            assert_eq!(tab_indented["blocks"][0]["t"], "CodeBlock", "{format}");
+            assert_eq!(tab_indented["blocks"][0]["c"][1], "X", "{format}");
+        }
+    }
+}
+
+#[test]
+fn direct_markdown_reader_bounds_tab_expansion() {
+    let error = MarkdownReader::new("markdown")
+        .read(
+            b"\tX\n",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            },
+            &mut new_context(),
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("128 MiB source limit"));
+}
+
+#[test]
+fn preserve_tabs_is_available_through_the_direct_markdown_reader_api() {
+    let reader = MarkdownReader::new("markdown");
+    let document = reader
+        .read(
+            b"```\na\tb\n```\n",
+            &FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            &mut new_context(),
+        )
+        .unwrap();
+    let document: serde_json::Value =
+        serde_json::from_slice(&json::encode(&document).unwrap()).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a\tb");
+}
+
+#[test]
 fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
     let markdown = MarkdownOptions::for_format("markdown").unwrap();
     let strict = MarkdownOptions::for_format("markdown_strict").unwrap();

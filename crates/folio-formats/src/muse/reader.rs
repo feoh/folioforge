@@ -26,11 +26,14 @@ pub const READER_EXTENSIONS: &[&str] = &[
 /// The grammar recurses once per block; parsing runs on a thread whose
 /// stack fits [`MAX_DEPTH`] nested rules. Only touched pages are committed.
 const PARSER_STACK_BYTES: usize = 1 << 30;
+const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
 pub struct MuseReader;
 
 #[derive(Clone, Copy, Debug)]
 struct MuseOptions {
+    tab_stop: usize,
+    preserve_tabs: bool,
     amuse: bool,
     identifiers: IdentifierOptions,
     east_asian_line_breaks: bool,
@@ -48,9 +51,15 @@ impl Reader for MuseReader {
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let options = muse_options(options)?;
+        if source.len() > MAX_NORMALIZED_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "muse",
+                "source exceeds the 128 MiB reader limit",
+            ));
+        }
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("muse", format!("input is not UTF-8: {error}")))?;
-        let text = normalize_source(text);
+        let text = normalize_source(text, options.tab_stop, options.preserve_tabs)?;
         std::thread::Builder::new()
             .name("muse-reader".into())
             .stack_size(PARSER_STACK_BYTES)
@@ -71,6 +80,8 @@ impl Reader for MuseReader {
 /// Apply ordered extension overrides to the `muse` defaults.
 fn muse_options(options: &FormatOptions) -> Result<MuseOptions, FormatError> {
     let mut muse = MuseOptions {
+        tab_stop: options.tab_stop.unwrap_or(4),
+        preserve_tabs: options.preserve_tabs,
         amuse: true,
         identifiers: IdentifierOptions {
             auto: true,
@@ -79,6 +90,12 @@ fn muse_options(options: &FormatOptions) -> Result<MuseOptions, FormatError> {
         },
         east_asian_line_breaks: false,
     };
+    if muse.tab_stop == 0 {
+        return Err(FormatError::new(
+            "muse",
+            "tab stop must be greater than zero",
+        ));
+    }
     for extension in &options.extensions {
         let enabled = extension.enabled;
         match extension.name.as_str() {
@@ -148,15 +165,29 @@ fn read_text(text: &str, options: MuseOptions) -> Result<Document, FormatError> 
 /// Reference input preparation: drop a BOM and every carriage return,
 /// expand tabs to four-column stops line by line, ensure a final newline
 /// and append one more.
-fn normalize_source(text: &str) -> String {
+fn normalize_source(
+    text: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<String, FormatError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out = String::with_capacity(text.len() + 2);
     let mut column = 0;
     for ch in text.chars() {
         match ch {
             '\r' => {}
+            '\t' if preserve_tabs => {
+                out.push('\t');
+                column += 1;
+            }
             '\t' => {
-                let width = 4 - column % 4;
+                let width = tab_stop - column % tab_stop;
+                if out.len().saturating_add(width) > MAX_NORMALIZED_SOURCE_BYTES {
+                    return Err(FormatError::new(
+                        "muse",
+                        "normalized source exceeds the 128 MiB reader limit",
+                    ));
+                }
                 out.extend(std::iter::repeat_n(' ', width));
                 column += width;
             }
@@ -174,7 +205,7 @@ fn normalize_source(text: &str) -> String {
         out.push('\n');
     }
     out.push('\n');
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -182,9 +213,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tab_stop_and_preserve_tabs_match_pandoc_3_14() {
+        for (tab_stop, preserve_tabs, expected) in [
+            (Some(2), false, "a b"),
+            (Some(8), false, "a       b"),
+            (None, true, "a\tb"),
+        ] {
+            let format = FormatOptions {
+                tab_stop,
+                preserve_tabs,
+                ..FormatOptions::default()
+            };
+            let options = muse_options(&format).unwrap();
+            let text =
+                normalize_source("{{{\na\tb\n}}}\n", options.tab_stop, options.preserve_tabs)
+                    .unwrap();
+            let document = read_text(&text, options).unwrap();
+            assert!(
+                matches!(document.blocks.as_slice(), [folio_core::model::Block::CodeBlock(_, code)] if code == expected)
+            );
+        }
+        assert!(
+            muse_options(&FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
     fn source_normalization_matches_reference_cli() {
-        assert_eq!(normalize_source("\u{feff}a\tb\r\n\tc"), "a   b\n    c\n\n");
-        assert_eq!(normalize_source(""), "\n\n");
-        assert_eq!(normalize_source("x\n\n"), "x\n\n\n");
+        assert_eq!(
+            normalize_source("\u{feff}a\tb\r\n\tc", 4, false).unwrap(),
+            "a   b\n    c\n\n"
+        );
+        assert_eq!(normalize_source("", 4, false).unwrap(), "\n\n");
+        assert_eq!(normalize_source("x\n\n", 4, false).unwrap(), "x\n\n\n");
+        assert!(normalize_source("\t", usize::MAX, false).is_err());
     }
 }

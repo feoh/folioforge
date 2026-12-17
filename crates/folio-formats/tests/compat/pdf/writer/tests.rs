@@ -1,9 +1,9 @@
 #![cfg(unix)]
 
-use super::{PdfWriter, run_engine_with_timeout};
+use super::{PdfWriter, run_engine_with_timeout, run_engine_with_timeout_options};
 use crate::ConversionContext;
 use crate::json;
-use crate::registry::{BufferedOutput, FormatOptions, Writer};
+use crate::registry::{BufferedOutput, FormatOptions, PdfEngineOption, Writer};
 use folio_core::model::{Block, Document, Inline, MathType};
 use folio_core::resource::ResourceOptions;
 use std::fs;
@@ -147,6 +147,28 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
             "= Release summary",
         ),
     ]
+}
+
+#[test]
+fn allowlisted_tex_options_are_passed_as_exact_argv_tokens() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    run_engine_with_timeout_options(
+        executable.to_str().unwrap(),
+        "pdflatex",
+        "document.tex",
+        &scratch.0,
+        &[
+            PdfEngineOption::FileLineError,
+            PdfEngineOption::Synctex(true),
+        ],
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(scratch.0.join("args.log")).unwrap(),
+        "-interaction=nonstopmode\n-halt-on-error\n-no-shell-escape\n-output-directory=.\n-file-line-error\n-synctex=1\ndocument.tex\n"
+    );
 }
 
 #[test]

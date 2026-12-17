@@ -69,6 +69,40 @@ fn pinned_probes_match_full_reference_trees() {
 }
 
 #[test]
+fn tab_options_match_pandoc_314_for_code_and_inline_content() {
+    let code = "{code}\n\tX\n{code}\n";
+    for (tab_stop, preserve_tabs, expected_text) in [
+        (Some(2), false, "  X\n"),
+        (Some(8), false, "        X\n"),
+        (Some(4), true, "\tX\n"),
+    ] {
+        let options = FormatOptions {
+            tab_stop,
+            preserve_tabs,
+            ..FormatOptions::default()
+        };
+        let document = read_with(code.as_bytes(), &options);
+        assert_eq!(
+            as_json(&document)["blocks"][0],
+            serde_json::json!({"t":"CodeBlock","c":[["",["java"],[]],expected_text]})
+        );
+    }
+
+    let preserve = FormatOptions {
+        preserve_tabs: true,
+        ..FormatOptions::default()
+    };
+    assert_eq!(
+        as_json(&read_with(b"A\tB\n", &FormatOptions::default()))["blocks"][0],
+        serde_json::json!({"t":"Para","c":[{"t":"Str","c":"A"},{"t":"Space"},{"t":"Str","c":"B"}]})
+    );
+    assert_eq!(
+        as_json(&read_with(b"A\tB\n", &preserve))["blocks"][0],
+        serde_json::json!({"t":"Para","c":[{"t":"Str","c":"A\tB"}]})
+    );
+}
+
+#[test]
 fn east_asian_line_breaks_on_and_off_match_reference() {
     let source = std::fs::read(fixture_dir().join("east-asian.jira")).unwrap();
     for (enabled, pinned) in [

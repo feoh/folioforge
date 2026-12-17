@@ -1,3 +1,4 @@
+use folio_core::model::{Block, Inline};
 use folio_formats::MetaValue;
 use serde_yaml::{Mapping, Value};
 use std::collections::BTreeMap;
@@ -24,6 +25,7 @@ pub struct Defaults {
     pub data_dir: Option<PathBuf>,
     pub language: Option<String>,
     pub metadata: BTreeMap<String, MetaValue>,
+    pub metadata_files: Vec<PathBuf>,
     pub variables: BTreeMap<String, String>,
     pub before_body: Vec<PathBuf>,
     pub after_body: Vec<PathBuf>,
@@ -105,6 +107,7 @@ fn apply_mapping(
         "template",
         "data-dir",
         "metadata",
+        "metadata-files",
         "variables",
         "include-before-body",
         "include-after-body",
@@ -225,6 +228,16 @@ fn apply_mapping(
                 .insert(key.to_owned(), metadata_value(value, source)?);
         }
     }
+    if let Some(value) = mapping.get(Value::String("metadata-files".into())) {
+        if !value.is_sequence() {
+            return Err(invalid(source, "metadata-files", "a list of path strings"));
+        }
+        merged.metadata_files.extend(
+            string_list(value, "metadata-files")?
+                .into_iter()
+                .map(|name| resolve_path(parent, name)),
+        );
+    }
     if let Some(value) = mapping.get(Value::String("variables".into())) {
         let values = value
             .as_mapping()
@@ -239,6 +252,122 @@ fn apply_mapping(
         }
     }
     Ok(())
+}
+
+pub fn load_metadata_file(path: &Path) -> Result<BTreeMap<String, MetaValue>, String> {
+    let absolute = std::fs::canonicalize(path)
+        .map_err(|error| format!("cannot resolve metadata file {}: {error}", path.display()))?;
+    let mut bytes = Vec::new();
+    File::open(&absolute)
+        .map_err(|error| format!("cannot open metadata file {}: {error}", path.display()))?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read metadata file {}: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(format!("metadata file exceeds the {MAX_BYTES} byte limit"));
+    }
+    let value: Value = serde_yaml::from_slice(&bytes)
+        .map_err(|error| format!("invalid metadata file {}: {error}", path.display()))?;
+    let Some(mapping) = value.as_mapping() else {
+        if value.is_null() {
+            return Ok(BTreeMap::new());
+        }
+        return Err(format!(
+            "metadata file {} must contain a YAML mapping",
+            path.display()
+        ));
+    };
+    let mut metadata = BTreeMap::new();
+    for (key, value) in mapping {
+        let key = key
+            .as_str()
+            .ok_or_else(|| format!("metadata file {} has a non-string key", path.display()))?;
+        metadata.insert(key.to_owned(), metadata_file_value(value, path, 0)?);
+    }
+    Ok(metadata)
+}
+
+fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<MetaValue, String> {
+    if depth > MAX_DEPTH {
+        return Err(format!(
+            "metadata file nesting exceeds {MAX_DEPTH} levels in {}",
+            source.display()
+        ));
+    }
+    match value {
+        Value::Bool(value) => Ok(MetaValue::Bool(*value)),
+        Value::Null => Ok(MetaValue::Inlines(Vec::new())),
+        Value::String(value) if value.contains('\n') => {
+            Ok(MetaValue::Blocks(metadata_blocks(value, source)?))
+        }
+        Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value, source)?)),
+        Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(
+            &value.to_string(),
+            source,
+        )?)),
+        Value::Sequence(values) => values
+            .iter()
+            .map(|value| metadata_file_value(value, source, depth + 1))
+            .collect::<Result<Vec<_>, _>>()
+            .map(MetaValue::List),
+        Value::Mapping(values) => {
+            let mut result = BTreeMap::new();
+            for (key, value) in values {
+                let key = key.as_str().ok_or_else(|| {
+                    format!(
+                        "metadata file {} has a non-string mapping key",
+                        source.display()
+                    )
+                })?;
+                result.insert(
+                    key.to_owned(),
+                    metadata_file_value(value, source, depth + 1)?,
+                );
+            }
+            Ok(MetaValue::Map(result))
+        }
+        Value::Tagged(_) => Err(format!(
+            "tagged YAML values are not supported in metadata file {}",
+            source.display()
+        )),
+    }
+}
+
+fn metadata_blocks(value: &str, source: &Path) -> Result<Vec<Block>, String> {
+    let options = folio_formats::markdown::MarkdownOptions::default();
+    folio_formats::markdown::parse(value, &options)
+        .map(|parsed| parsed.document.blocks)
+        .map_err(|error| format!("invalid block metadata in {}: {error}", source.display()))
+}
+
+fn metadata_inlines(value: &str, source: &Path) -> Result<Vec<Inline>, String> {
+    // Prevent paragraph-leading Markdown constructs (for example `---` or
+    // `- item`) from being parsed as blocks rather than as metadata inlines.
+    const SENTINEL: &str = "FOLIOFORGE-METADATA-SENTINEL";
+    let source_text = format!("{SENTINEL} {value}");
+    let options = folio_formats::markdown::MarkdownOptions::default();
+    let parsed = folio_formats::markdown::parse(&source_text, &options)
+        .map_err(|error| format!("invalid inline metadata in {}: {error}", source.display()))?;
+    let mut inlines = match parsed.document.blocks.as_slice() {
+        [Block::Para(inlines) | Block::Plain(inlines)] => inlines.clone(),
+        _ => {
+            return Err(format!(
+                "metadata scalar must contain inline content in {}",
+                source.display()
+            ));
+        }
+    };
+    if !matches!(inlines.first(), Some(Inline::Str(text)) if text == SENTINEL) {
+        return Err(format!(
+            "metadata scalar could not be parsed as inline content in {}",
+            source.display()
+        ));
+    }
+    inlines.remove(0);
+    if matches!(inlines.first(), Some(Inline::Space)) {
+        inlines.remove(0);
+    }
+    Ok(inlines)
 }
 
 fn assign_string(
