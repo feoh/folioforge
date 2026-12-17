@@ -6,7 +6,10 @@ use crate::{
     registry::{FormatError, FormatOptions, Reader},
 };
 use folio_core::{
-    model::{Attr, Block, Document, Inline},
+    model::{
+        Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, Row, Table, TableBody,
+        TableFoot, TableHead,
+    },
     resource::ConversionContext,
 };
 use quick_xml::{Reader as XmlReader, events::Event};
@@ -121,7 +124,25 @@ struct SlideParagraph {
     bullet_level: Option<usize>,
 }
 
-fn slide_text(xml: &[u8]) -> Result<Vec<SlideParagraph>, FormatError> {
+#[derive(Clone, Debug, PartialEq)]
+enum SlideElement {
+    Paragraph(SlideParagraph),
+    Table(Vec<Vec<Vec<Vec<Inline>>>>),
+}
+
+fn paragraph_inlines(text: &str) -> Vec<Inline> {
+    let words = text.split_whitespace().collect::<Vec<_>>();
+    let mut inlines = Vec::with_capacity(words.len().saturating_mul(2).saturating_sub(1));
+    for (index, word) in words.into_iter().enumerate() {
+        if index > 0 {
+            inlines.push(Inline::Space);
+        }
+        inlines.push(Inline::Str(word.to_owned()));
+    }
+    inlines
+}
+
+fn slide_text(xml: &[u8]) -> Result<Vec<SlideElement>, FormatError> {
     let mut reader = XmlReader::from_reader(xml);
     reader.config_mut().trim_text(false);
     let mut buf = Vec::new();
@@ -129,9 +150,30 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideParagraph>, FormatError> {
     let mut current = String::new();
     let mut current_paragraph_level = 0usize;
     let mut current_list_level = None;
-    let mut paragraphs = Vec::new();
+    let mut current_cell: Option<Vec<Vec<Inline>>> = None;
+    let mut current_row = Vec::new();
+    let mut table_rows = Vec::new();
+    let mut elements = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"tbl" => {
+                table_rows.clear();
+            }
+            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"tr" => {
+                current_row.clear();
+            }
+            Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"tc" => {
+                current_cell = Some(Vec::new());
+            }
+            Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"tc" => {
+                current_row.push(current_cell.take().unwrap_or_default());
+            }
+            Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"tr" => {
+                table_rows.push(std::mem::take(&mut current_row));
+            }
+            Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"tbl" => {
+                elements.push(SlideElement::Table(std::mem::take(&mut table_rows)));
+            }
             Ok(Event::Start(e)) if local_name(e.name().as_ref()) == b"p" => {
                 current.clear();
                 current_paragraph_level = 0;
@@ -155,19 +197,16 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideParagraph>, FormatError> {
             Ok(Event::Text(t)) if in_text => current.push_str(&t.decode().map_err(fail)?),
             Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => in_text = false,
             Ok(Event::End(e)) if local_name(e.name().as_ref()) == b"p" => {
-                let words = current.split_whitespace().collect::<Vec<_>>();
-                if !words.is_empty() {
-                    let mut inlines = Vec::with_capacity(words.len() * 2 - 1);
-                    for (index, word) in words.into_iter().enumerate() {
-                        if index > 0 {
-                            inlines.push(Inline::Space);
-                        }
-                        inlines.push(Inline::Str(word.to_owned()));
+                let inlines = paragraph_inlines(&current);
+                if !inlines.is_empty() {
+                    if let Some(cell) = current_cell.as_mut() {
+                        cell.push(inlines);
+                    } else {
+                        elements.push(SlideElement::Paragraph(SlideParagraph {
+                            inlines,
+                            bullet_level: current_list_level,
+                        }));
                     }
-                    paragraphs.push(SlideParagraph {
-                        inlines,
-                        bullet_level: current_list_level,
-                    });
                 }
             }
             Ok(Event::Eof) => break,
@@ -176,10 +215,67 @@ fn slide_text(xml: &[u8]) -> Result<Vec<SlideParagraph>, FormatError> {
         }
         buf.clear();
     }
-    Ok(paragraphs)
+    Ok(elements)
 }
 
-fn slide_blocks(paragraphs: Vec<SlideParagraph>) -> Vec<Block> {
+fn table_cell(paragraphs: Vec<Vec<Inline>>) -> Cell {
+    Cell {
+        attr: Attr::empty(),
+        alignment: Alignment::Default,
+        row_span: 1,
+        column_span: 1,
+        blocks: paragraphs.into_iter().map(Block::Plain).collect(),
+    }
+}
+
+fn table_block(rows: Vec<Vec<Vec<Vec<Inline>>>>) -> Option<Block> {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let mut rows = rows.into_iter().map(|row| {
+        let mut cells = row.into_iter().map(table_cell).collect::<Vec<_>>();
+        cells.resize_with(columns, || table_cell(Vec::new()));
+        Row {
+            attr: Attr::empty(),
+            cells,
+        }
+    });
+    let head = TableHead {
+        attr: Attr::empty(),
+        rows: rows.next().into_iter().collect(),
+    };
+    let body_rows = rows.collect::<Vec<_>>();
+    let table = Table {
+        attr: Attr::empty(),
+        caption: Caption {
+            short: None,
+            long: Vec::new(),
+        },
+        columns: vec![
+            ColumnSpec {
+                alignment: Alignment::Default,
+                width: None
+            };
+            columns
+        ],
+        head,
+        bodies: if body_rows.is_empty() {
+            Vec::new()
+        } else {
+            vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows,
+            }]
+        },
+        foot: TableFoot {
+            attr: Attr::empty(),
+            rows: Vec::new(),
+        },
+    };
+    (!table.head.rows.is_empty() || !table.bodies.is_empty()).then(|| Block::Table(Box::new(table)))
+}
+
+fn slide_blocks(elements: Vec<SlideElement>) -> Vec<Block> {
     fn list_at_level(paragraphs: &[SlideParagraph], index: &mut usize, level: usize) -> Block {
         let mut items = Vec::new();
         while let Some(paragraph) = paragraphs.get(*index) {
@@ -204,14 +300,33 @@ fn slide_blocks(paragraphs: Vec<SlideParagraph>) -> Vec<Block> {
 
     let mut blocks = Vec::new();
     let mut index = 0;
-    while index < paragraphs.len() {
-        match paragraphs[index].bullet_level {
-            Some(level) => blocks.push(list_at_level(&paragraphs, &mut index, level)),
-            None => {
-                blocks.push(Block::Para(paragraphs[index].inlines.clone()));
-                index += 1;
+    while index < elements.len() {
+        if let SlideElement::Table(rows) = &elements[index] {
+            if let Some(table) = table_block(rows.clone()) {
+                blocks.push(table);
+            }
+            index += 1;
+            continue;
+        }
+        let paragraphs = elements[index..]
+            .iter()
+            .take_while(|element| matches!(element, SlideElement::Paragraph(_)))
+            .filter_map(|element| match element {
+                SlideElement::Paragraph(paragraph) => Some(paragraph.clone()),
+                SlideElement::Table(_) => None,
+            })
+            .collect::<Vec<_>>();
+        let mut paragraph_index = 0;
+        while paragraph_index < paragraphs.len() {
+            match paragraphs[paragraph_index].bullet_level {
+                Some(level) => blocks.push(list_at_level(&paragraphs, &mut paragraph_index, level)),
+                None => {
+                    blocks.push(Block::Para(paragraphs[paragraph_index].inlines.clone()));
+                    paragraph_index += 1;
+                }
             }
         }
+        index += paragraphs.len();
     }
     blocks
 }
@@ -410,14 +525,14 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                SlideParagraph {
+                SlideElement::Paragraph(SlideParagraph {
                     inlines: vec![Inline::Str("First".into())],
                     bullet_level: None,
-                },
-                SlideParagraph {
+                }),
+                SlideElement::Paragraph(SlideParagraph {
                     inlines: vec![Inline::Str("Second".into())],
                     bullet_level: None,
-                },
+                }),
             ]
         );
     }
@@ -433,6 +548,27 @@ mod tests {
                     Block::BulletList(vec![vec![Block::Plain(vec![Inline::Str("Nested".into())])]]),
                 ],
                 vec![Block::Plain(vec![Inline::Str("Second".into())])],
+            ])]
+        );
+    }
+
+    #[test]
+    fn table_cells_preserve_rows_and_columns() {
+        let xml = br#"<p:spTree xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:tbl><a:tr><a:tc><a:p><a:r><a:t>Head A</a:t></a:r></a:p></a:tc><a:tc><a:p><a:r><a:t>Head B</a:t></a:r></a:p></a:tc></a:tr><a:tr><a:tc><a:p><a:r><a:t>Cell A</a:t></a:r></a:p></a:tc><a:tc><a:p><a:r><a:t>Cell B</a:t></a:r></a:p></a:tc></a:tr></a:tbl></p:spTree>"#;
+        let blocks = slide_blocks(slide_text(xml).unwrap());
+        let Block::Table(table) = &blocks[0] else {
+            panic!("expected a table block");
+        };
+        assert_eq!(table.columns.len(), 2);
+        assert_eq!(table.head.rows[0].cells.len(), 2);
+        assert_eq!(table.bodies[0].body_rows.len(), 1);
+        assert_eq!(table.bodies[0].body_rows[0].cells.len(), 2);
+        assert_eq!(
+            table.head.rows[0].cells[0].blocks,
+            vec![Block::Plain(vec![
+                Inline::Str("Head".into()),
+                Inline::Space,
+                Inline::Str("A".into())
             ])]
         );
     }
