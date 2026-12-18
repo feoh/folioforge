@@ -2086,7 +2086,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--incremental",
         "--lof",
         "--lot",
-        "--syntax-definition=custom.syntax",
         "--citation-abbreviations=abbrev.yaml",
         "--natbib",
         "--biblatex",
@@ -2100,6 +2099,42 @@ fn unsupported_conversion_options_fail_explicitly() {
         );
         assert!(output.stdout.is_empty(), "{option} wrote partial output");
     }
+    let unsupported_definition = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "--syntax-definition=custom.syntax",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_definition.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_definition.stderr)
+            .contains("requires Skylighting XML loading, which is not implemented")
+    );
+    assert!(unsupported_definition.stdout.is_empty());
+
+    let unsupported_definition_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "plain",
+            "--syntax-definition=custom.syntax",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_definition_target.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_definition_target.stderr)
+            .contains("supported only for HTML and LaTeX writers")
+    );
+    assert!(unsupported_definition_target.stdout.is_empty());
+
     for option in [
         "--number-sections",
         "--section-divs",

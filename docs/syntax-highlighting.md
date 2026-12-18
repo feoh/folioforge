@@ -32,6 +32,15 @@ CLI controls:
   deprecation warning.
 - `--listings` or `--syntax-highlighting=idiomatic` selects LaTeX's
   `listings` renderer for recognized languages.
+- `--syntax-definition=FILE` is parsed, but local Skylighting XML definitions
+  are not loaded yet. On HTML and LaTeX it fails explicitly instead of being
+  ignored; on other writer routes it reports that those writers do not support
+  the option. No file is opened and no network access is performed.
+
+The accepted Pandoc definition format is Skylighting XML (the root element is
+`language`); Syntect's Sublime YAML format is not a compatible substitute. A
+bounded XML-to-Syntect loader is a remaining gap, so custom local definitions
+are not yet applied to output.
 
 Each code block is limited to 2 MiB, each source line to 64 KiB, and the
 resulting token stream to 200,000 tokens. `startFrom` must be an integer from
