@@ -1388,7 +1388,7 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
     assert!(!oversized.status.success());
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
-    let unsupported = run_with_stdin(&["-f", "docx", "--tab-stop=8"], input, &home);
+    let unsupported = run_with_stdin(&["-f", "fodt", "--tab-stop=8"], input, &home);
     assert!(!unsupported.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported.stderr)
@@ -1955,6 +1955,16 @@ fn structured_xml_tab_defaults_and_cli_overrides_match_pandoc_314() {
             "jats",
             b"<article><body><preformat>\na\tb\n</preformat></body></article>".as_slice(),
         ),
+        (
+            "fb2",
+            include_bytes!("../../folio-formats/tests/compat/fb2/reader/tab-options.fb2")
+                .as_slice(),
+        ),
+        (
+            "xml",
+            include_bytes!("../../folio-formats/tests/compat/xmlast/reader/tab-options.xml")
+                .as_slice(),
+        ),
     ] {
         let defaults = config.join(format!("{format}.yaml"));
         fs::write(
@@ -1962,12 +1972,17 @@ fn structured_xml_tab_defaults_and_cli_overrides_match_pandoc_314() {
             format!("from: {format}\nto: json\ntab-stop: 2\n"),
         )
         .unwrap();
+        let (expected_width_2, expected_width_8, expected_preserved) = match format {
+            "fb2" => ("a  b", "a    b", "a\tb"),
+            "xml" => ("a b", "a     b", "a\tb"),
+            _ => ("\na b\n", "\na       b\n", "\na\tb\n"),
+        };
         for (extra_args, expected) in [
-            (vec![], "\na b\n"),
-            (vec!["--preserve-tabs"], "\na\tb\n"),
+            (vec![], expected_width_2),
+            (vec!["--preserve-tabs"], expected_preserved),
             (
                 vec!["--preserve-tabs=false", "--tab-stop=8"],
-                "\na       b\n",
+                expected_width_8,
             ),
         ] {
             let mut args = vec!["--defaults", defaults.to_str().unwrap()];
@@ -1979,8 +1994,46 @@ fn structured_xml_tab_defaults_and_cli_overrides_match_pandoc_314() {
                 String::from_utf8_lossy(&output.stderr)
             );
             let document: Value = serde_json::from_slice(&output.stdout).unwrap();
-            assert_eq!(document["blocks"][0]["c"][1], expected, "{format}");
+            let actual = if format == "fb2" {
+                &document["blocks"][0]["c"][1][0]["c"][2]["c"][1]
+            } else {
+                &document["blocks"][0]["c"][1]
+            };
+            assert_eq!(actual, expected, "{format}");
         }
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn docx_tab_defaults_and_cli_overrides_are_noops() {
+    let home = temp_path("docx-tab-defaults-home");
+    let config = temp_path("docx-tab-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let defaults = config.join("docx.yaml");
+    fs::write(
+        &defaults,
+        "from: docx\nto: json\ntab-stop: 2\npreserve-tabs: true\n",
+    )
+    .unwrap();
+    let source = include_bytes!("../../../tests/compat/docx/reader/ordinary-probe.docx");
+    let expected: Value = serde_json::from_slice(include_bytes!(
+        "../../../tests/compat/docx/reader/ordinary-probe.expected.json"
+    ))
+    .unwrap();
+    for extra_args in [vec![], vec!["--preserve-tabs=false", "--tab-stop=8"]] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra_args);
+        let output = run_with_stdin(&args, source, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let actual: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(actual, expected);
     }
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(config).unwrap();
@@ -1991,7 +2044,7 @@ fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let mut child = isolated_command(&home)
-        .args(["-f", "docx", "--preserve-tabs"])
+        .args(["-f", "fodt", "--preserve-tabs"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

@@ -1657,6 +1657,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let xml_tab_reader = matches!(from.0.as_str(), "docbook" | "jats" | "bits");
     let fb2_tab_reader = from.0 == "fb2";
     let xmlast_tab_reader = from.0 == "xml";
+    let docx_tab_noop_reader = from.0 == "docx";
     let rtf_tab_noop_reader = from.0 == "rtf";
     let bibliography_tab_noop_reader =
         matches!(from.0.as_str(), "bibtex" | "biblatex" | "endnotexml");
@@ -1688,6 +1689,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !xml_tab_reader
         && !fb2_tab_reader
         && !xmlast_tab_reader
+        && !docx_tab_noop_reader
         && !rtf_tab_noop_reader
         && !bibliography_tab_noop_reader
         && !delimited_tab_noop_reader
