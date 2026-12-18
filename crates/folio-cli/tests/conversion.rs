@@ -1848,6 +1848,38 @@ fn rejected_options_can_close_stdin_before_all_input_is_written() {
 }
 
 #[test]
+fn djot_tab_defaults_and_cli_overrides_match_pandoc_314() {
+    let home = temp_path("djot-tab-defaults-home");
+    let config = temp_path("djot-tab-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "from: djot\nto: json\ntab-stop: 2\n").unwrap();
+    let input = b"```\nalpha\tbeta\n```\n";
+    for (extra_args, expected) in [
+        (vec![], "alpha beta\n"),
+        (vec!["--preserve-tabs"], "alpha\tbeta\n"),
+        (
+            vec!["--preserve-tabs=false", "--tab-stop=8"],
+            "alpha   beta\n",
+        ),
+    ] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra_args);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
