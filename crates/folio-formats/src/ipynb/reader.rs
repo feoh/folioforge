@@ -1,6 +1,7 @@
 //! Bounded reader for Jupyter's nbformat JSON representation.
 use super::json::{self, JsonValue};
 use crate::markdown::{MarkdownOptions, parse as parse_markdown};
+use crate::md::reader::normalize_source;
 use crate::registry::{FormatError, FormatOptions, IpynbOutput, Reader};
 use folio_core::model::{Attr, Block, Document, Inline, MediaReference, MetaValue, Target};
 use folio_core::resource::{ConversionContext, ResolvedResource};
@@ -42,9 +43,19 @@ impl Reader for IpynbReader {
         if cells.len() > MAX_CELLS {
             return Err(invalid("notebook exceeds the 100000-cell limit"));
         }
-        let markdown_options = MarkdownOptions::for_format(FORMAT)
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                FORMAT,
+                "tab stop must be greater than zero",
+            ));
+        }
+        let mut markdown_options = MarkdownOptions::for_format(FORMAT)
             .and_then(|profile| profile.apply_overrides(&options.extensions))
             .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
+        if let Some(tab_stop) = options.tab_stop {
+            markdown_options.tab_stop = tab_stop;
+        }
 
         let notebook_metadata = notebook
             .get("metadata")
@@ -93,6 +104,11 @@ impl Reader for IpynbReader {
                         context,
                         &mut document,
                     )?;
+                    // Pandoc's notebook reader preserves tabs inside Markdown/code
+                    // content and lets the Markdown parser use the effective width
+                    // only for indentation, regardless of `--preserve-tabs`.
+                    let source = normalize_source(&source, tab_stop, true)
+                        .map_err(|message| FormatError::new(FORMAT, message))?;
                     let parsed = parse_markdown(&source, &markdown_options)
                         .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
                     parsed.document.blocks

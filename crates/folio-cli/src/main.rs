@@ -1647,6 +1647,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let vimwiki_reader = from.0 == "vimwiki";
     let jira_reader = from.0 == "jira";
     let latex_reader = from.0 == "latex";
+    let ipynb_reader = from.0 == "ipynb";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1663,6 +1664,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !vimwiki_reader
         && !jira_reader
         && !latex_reader
+        && !ipynb_reader
         && from.0 != "mediawiki"
         && from.0 != "dokuwiki"
     {
@@ -1680,6 +1682,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     }
     let starts_with_bom = input_bytes.starts_with(b"\xef\xbb\xbf");
     if (markdown_reader
+        || ipynb_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || from.0 == "mediawiki"
@@ -1694,8 +1697,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         // AsciiDoc interprets leading tabs structurally before applying its
         // reader-specific tab-stop and preserve-tabs behavior. Leave tabs for
         // that adapter; still normalize CRs and the BOM here.
-        let reader_normalizes_tabs =
-            asciidoc_reader || latex_reader || from.0 == "mediawiki" || from.0 == "dokuwiki";
+        let reader_normalizes_tabs = ipynb_reader
+            || asciidoc_reader
+            || latex_reader
+            || from.0 == "mediawiki"
+            || from.0 == "dokuwiki";
         let tab_stop = (!reader_normalizes_tabs && !cli.preserve_tabs.unwrap_or(false))
             .then_some(cli.tab_stop.unwrap_or(4));
         let limit = if asciidoc_reader {

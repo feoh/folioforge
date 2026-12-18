@@ -22,7 +22,7 @@ impl MarkdownReader {
     }
 }
 
-fn normalize_source(
+pub(crate) fn normalize_source(
     source: &str,
     tab_stop: usize,
     preserve_tabs: bool,
