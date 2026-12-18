@@ -1017,12 +1017,18 @@ impl Writer for HtmlWriter {
         if options.section_divs {
             nodes = sectionize(nodes);
         }
-        for (source, error) in crate::math::conversion_warnings(doc) {
-            context.warn(
-                DiagnosticCode::MathConversionFallback,
-                format!("Could not convert TeX math {source:?}; rendering as TeX"),
-                Some(error),
-            );
+        if options
+            .math_method
+            .as_ref()
+            .is_none_or(|method| matches!(method, MathMethod::MathML))
+        {
+            for (source, error) in crate::math::conversion_warnings(doc) {
+                context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source:?}; rendering as TeX"),
+                    Some(error),
+                );
+            }
         }
         let mut root = String::new();
         if options.standalone && options.table_of_contents {
