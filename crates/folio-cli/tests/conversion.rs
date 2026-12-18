@@ -388,8 +388,8 @@ fn defaults_files_merge_in_order_with_cli_overrides() {
         String::from_utf8_lossy(&output.stderr)
     );
     let rendered = String::from_utf8(output.stdout).unwrap();
-    assert!(rendered.contains("CLI"), "{rendered}");
-    assert!(!rendered.contains("Later"), "{rendered}");
+    assert!(rendered.contains("LaterCLI"), "{rendered}");
+    assert!(!rendered.contains("Earlier"), "{rendered}");
     assert!(rendered.contains("FIRST INCLUDE"), "{rendered}");
     assert!(rendered.contains("SECOND INCLUDE"), "{rendered}");
     fs::remove_dir_all(home).unwrap();
@@ -472,7 +472,7 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     let defaults = config.join("defaults.yaml");
     fs::write(
         &metadata,
-        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\nrich: A *very* fine [title](https://example.org)\nleading: \"- item\"\nabstract: |\n  First line\n  Second *line*\n",
+        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\nrich: A *very* fine [title](https://example.org)\nleading: \"- item\"\nabstract: |\n  First line\n  Second *line*\nempty: null\nempty-string: \"\"\n",
     )
     .unwrap();
     fs::write(&defaults, "metadata-files: [metadata.yaml]\n").unwrap();
@@ -505,6 +505,9 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     assert_eq!(document["meta"]["leading"]["t"], "MetaInlines");
     assert_eq!(document["meta"]["abstract"]["t"], "MetaBlocks");
     assert_eq!(document["meta"]["abstract"]["c"][0]["t"], "Para");
+    assert_eq!(document["meta"]["empty"]["t"], "MetaString");
+    assert_eq!(document["meta"]["empty"]["c"], "");
+    assert_eq!(document["meta"]["empty-string"]["t"], "MetaInlines");
 
     let cli_override = run_with_stdin(
         &[
@@ -555,6 +558,30 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     assert_eq!(document["meta"]["title"]["c"], "Defaults title");
     assert_eq!(document["meta"]["author"]["t"], "MetaList");
 
+    let defaults_and_cli = run_with_stdin(
+        &[
+            "--defaults",
+            title_defaults.to_str().unwrap(),
+            "-M",
+            "title=CLI",
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(
+        defaults_and_cli.status.success(),
+        "{}",
+        String::from_utf8_lossy(&defaults_and_cli.stderr)
+    );
+    let document: Value = serde_json::from_slice(&defaults_and_cli.stdout).unwrap();
+    assert_eq!(document["meta"]["title"]["t"], "MetaList");
+    assert_eq!(document["meta"]["title"]["c"][0]["c"], "Defaults title");
+    assert_eq!(document["meta"]["title"]["c"][1]["c"], "CLI");
+
     let invalid = config.join("invalid.yaml");
     fs::write(&invalid, "- not a mapping\n").unwrap();
     let invalid_output = run_with_stdin(
@@ -574,6 +601,45 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
         String::from_utf8_lossy(&invalid_output.stderr).contains("must contain a YAML mapping")
     );
     assert!(invalid_output.stdout.is_empty());
+
+    let malformed = config.join("malformed.yaml");
+    fs::write(&malformed, "title: [unterminated\n").unwrap();
+    let malformed_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            malformed.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!malformed_output.status.success());
+    assert!(String::from_utf8_lossy(&malformed_output.stderr).contains("invalid metadata file"));
+    assert!(malformed_output.stdout.is_empty());
+
+    let tagged = config.join("tagged.yaml");
+    fs::write(&tagged, "value: !custom payload\n").unwrap();
+    let tagged_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            tagged.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert!(!tagged_output.status.success());
+    assert!(
+        String::from_utf8_lossy(&tagged_output.stderr)
+            .contains("tagged YAML values are not supported")
+    );
+    assert!(tagged_output.stdout.is_empty());
 
     let nested = config.join("nested.yaml");
     let mut nested_source = String::from("root:\n");
@@ -623,6 +689,35 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
         String::from_utf8_lossy(&oversized_output.stderr)
     );
     assert!(oversized_output.stdout.is_empty());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let outside = temp_path("metadata-outside");
+        fs::write(&outside, "secret: value\n").unwrap();
+        let link = config.join("outside.yaml");
+        symlink(&outside, &link).unwrap();
+        let denied_output = run_with_stdin(
+            &[
+                "--metadata-file",
+                link.to_str().unwrap(),
+                "-f",
+                "markdown",
+                "-t",
+                "json",
+            ],
+            b"Body\n",
+            &home,
+        );
+        assert!(!denied_output.status.success());
+        assert!(
+            String::from_utf8_lossy(&denied_output.stderr)
+                .contains("outside explicitly allowed roots")
+        );
+        assert!(denied_output.stdout.is_empty());
+        fs::remove_file(link).unwrap();
+        fs::remove_file(outside).unwrap();
+    }
 
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(config).unwrap();

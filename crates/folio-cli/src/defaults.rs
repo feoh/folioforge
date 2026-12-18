@@ -1,4 +1,5 @@
 use folio_core::model::{Block, Inline};
+use folio_formats::ConversionContext;
 use folio_formats::MetaValue;
 use serde_yaml::{Mapping, Value};
 use std::collections::BTreeMap;
@@ -6,7 +7,8 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-const MAX_BYTES: u64 = 1024 * 1024;
+pub const MAX_METADATA_BYTES: u64 = 1024 * 1024;
+const MAX_BYTES: u64 = MAX_METADATA_BYTES;
 const MAX_DEPTH: usize = 8;
 
 #[derive(Default)]
@@ -252,17 +254,24 @@ fn apply_mapping(
     Ok(())
 }
 
-pub fn load_metadata_file(path: &Path) -> Result<BTreeMap<String, MetaValue>, String> {
-    let absolute = std::fs::canonicalize(path)
-        .map_err(|error| format!("cannot resolve metadata file {}: {error}", path.display()))?;
-    let mut bytes = Vec::new();
-    File::open(&absolute)
-        .map_err(|error| format!("cannot open metadata file {}: {error}", path.display()))?
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("cannot read metadata file {}: {error}", path.display()))?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(format!("metadata file exceeds the {MAX_BYTES} byte limit"));
+pub fn load_metadata_file(
+    path: &Path,
+    context: &mut ConversionContext,
+) -> Result<BTreeMap<String, MetaValue>, String> {
+    let base = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("metadata file path has no filename: {}", path.display()))?;
+    let (_, bytes) = context
+        .read_source_file(base, Path::new(name))
+        .map_err(|error| format!("metadata file {}: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_METADATA_BYTES {
+        return Err(format!(
+            "metadata file exceeds the {MAX_METADATA_BYTES} byte limit"
+        ));
     }
     let value: Value = serde_yaml::from_slice(&bytes)
         .map_err(|error| format!("invalid metadata file {}: {error}", path.display()))?;
@@ -294,7 +303,7 @@ fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<Met
     }
     match value {
         Value::Bool(value) => Ok(MetaValue::Bool(*value)),
-        Value::Null => Ok(MetaValue::Inlines(Vec::new())),
+        Value::Null => Ok(MetaValue::String(String::new())),
         Value::String(value) if value.contains('\n') => {
             Ok(MetaValue::Blocks(metadata_blocks(value, source)?))
         }

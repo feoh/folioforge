@@ -2,7 +2,7 @@ mod defaults;
 
 use base64::Engine;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
-use folio_core::resource::ResolvedResource;
+use folio_core::resource::{ResolvedResource, ResourceQuotas};
 use folio_formats::registry::{
     ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, OutputKind,
     PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
@@ -1354,19 +1354,60 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     if cli.data_dir.is_none() {
         cli.data_dir = defaults.data_dir;
     }
-    let mut metadata = std::collections::BTreeMap::new();
-    for path in defaults
+    let metadata_paths = defaults
         .metadata_files
         .iter()
         .chain(cli.metadata_files.iter())
-    {
-        for (key, value) in defaults::load_metadata_file(path)? {
-            metadata.insert(key, value);
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut metadata = std::collections::BTreeMap::new();
+    if !metadata_paths.is_empty() {
+        let current_dir = env::current_dir().map_err(|error| error.to_string())?;
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: current_dir,
+            allowed_roots: metadata_paths
+                .iter()
+                .map(|path| {
+                    path.parent()
+                        .filter(|parent| !parent.as_os_str().is_empty())
+                        .unwrap_or(Path::new("."))
+                        .to_owned()
+                })
+                .collect(),
+            search_paths: Vec::new(),
+            quotas: ResourceQuotas {
+                max_resource_bytes: defaults::MAX_METADATA_BYTES,
+                ..ResourceQuotas::default()
+            },
+            source: None,
+        })
+        .map_err(|error| error.to_string())?;
+        for path in metadata_paths {
+            for (key, value) in defaults::load_metadata_file(&path, &mut context)? {
+                metadata.insert(key, value);
+            }
         }
     }
+    let default_metadata_keys = defaults
+        .metadata
+        .keys()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
     metadata.extend(defaults.metadata);
     for (key, value) in std::mem::take(&mut cli.metadata) {
-        metadata.insert(key, value);
+        if default_metadata_keys.contains(&key) {
+            let existing = metadata
+                .remove(&key)
+                .expect("defaults metadata key is present");
+            let mut values = match existing {
+                folio_formats::MetaValue::List(values) => values,
+                value => vec![value],
+            };
+            values.push(value);
+            metadata.insert(key, folio_formats::MetaValue::List(values));
+        } else {
+            metadata.insert(key, value);
+        }
     }
     cli.metadata = metadata.into_iter().collect();
     let mut variables = defaults.variables;

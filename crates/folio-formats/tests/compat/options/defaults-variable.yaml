@@ -1,0 +1,6 @@
+metadata:
+  title: Defaults title
+variables:
+  probe: Defaults
+  title: Variable default
+template: variable-template.txt

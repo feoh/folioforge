@@ -77,6 +77,32 @@
     "expected_warnings": []
   },
   {
+    "id": "conversion-option-metadata-file-boolean-scalar",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=metadata-bool.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "yaml-boolean-scalar"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-string-scalar",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=metadata-string.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "quoted-string-scalar"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "conversion-option-metadata-file-cli-override-later",
     "reader": "json",
     "writer": "json",
@@ -124,6 +150,19 @@
     "writer_options": ["--metadata-file=metadata.yaml", "--defaults=defaults-title.yaml"],
     "compare_as": "json",
     "feature_ids": ["conversion-options", "metadata-file", "defaults-metadata-precedence"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-default-metadata-plus-cli-metadata",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--defaults=defaults-title.yaml", "-M", "title=CLI"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "defaults-metadata-cli-merge"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
