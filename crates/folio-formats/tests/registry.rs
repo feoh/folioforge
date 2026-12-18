@@ -292,6 +292,9 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        math_method: Some(folio_formats::registry::MathMethod::WebTeX {
+            url: "https://example.test/?".into(),
+        }),
         pdf_engine_options: vec![PdfEngineOption::FileLineError],
         syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
         table_of_contents: true,
@@ -322,12 +325,14 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert_eq!(writer.wrap, folio_formats::writer::WrapMode::Preserve);
     assert_eq!(writer.columns, 48);
     assert_eq!(writer.pdf_engine.as_deref(), Some("groff"));
+    assert_eq!(writer.math_method, shared.math_method);
     assert!(writer.table_of_contents);
     assert_eq!(writer.toc_depth, 2);
     let writer_adapter = FormatOptions::from(writer);
     assert_eq!(writer_adapter.wrap, shared.wrap);
     assert_eq!(writer_adapter.columns, shared.columns);
     assert_eq!(writer_adapter.pdf_engine, shared.pdf_engine);
+    assert_eq!(writer_adapter.math_method, shared.math_method);
     assert!(writer_adapter.table_of_contents);
     assert_eq!(writer_adapter.toc_depth, 2);
 

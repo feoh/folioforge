@@ -50,6 +50,19 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-writer-math-webtex",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
+    "writer_options": ["--math-method=webtex"],
+    "compare_as": "text",
+    "feature_ids": ["markdown-writer", "math-method", "webtex"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-writer-field-guide",
     "reader": "json",
     "writer": "markdown",

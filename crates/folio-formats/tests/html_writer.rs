@@ -4,7 +4,7 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 use folio_formats::registry::{
-    BufferedOutput, Direction, FormatOptions, FormatRegistry, SyntaxHighlighting,
+    BufferedOutput, Direction, FormatOptions, FormatRegistry, MathMethod, SyntaxHighlighting,
 };
 
 fn render(format: &str, doc: &Document, standalone: bool) -> String {
@@ -128,6 +128,45 @@ fn html_math_fallback_emits_a_conversion_warning() {
             .unwrap()
             .contains("unsupported")
     );
+}
+
+#[test]
+fn html_webtex_unsupported_tex_does_not_emit_a_mathml_fallback_warning() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![Inline::Math(
+        folio_core::model::MathType::InlineMath,
+        r"\unknowncommand{x}".into(),
+    )]));
+    let registry = FormatRegistry::builtins();
+    let mut output = BufferedOutput::default();
+    let cwd = std::env::current_dir().unwrap();
+    let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+        input_base: cwd,
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: folio_core::resource::ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    registry
+        .writer("html5")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions {
+                math_method: Some(MathMethod::WebTeX {
+                    url: "https://latex.codecogs.com/png.latex?".into(),
+                }),
+                ..FormatOptions::default()
+            },
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    let html = String::from_utf8(output.main).unwrap();
+    assert!(html.contains("<img style=\"vertical-align:middle\""));
+    assert!(html.contains("unknowncommand"));
+    assert!(context.take_warnings().is_empty());
 }
 
 #[test]

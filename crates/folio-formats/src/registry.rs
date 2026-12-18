@@ -59,6 +59,7 @@ pub struct ReaderOptions {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WriterOptions {
     /// Writer-specific flags, distinct from syntax-independent settings.
+    pub math_method: Option<MathMethod>,
     pub adapter: AdapterOptions,
     /// Request a complete output document where supported.
     pub standalone: bool,
@@ -97,6 +98,17 @@ pub enum TopLevelDivision {
     Part,
     Chapter,
     Section,
+}
+
+/// Target-specific math rendering requested for HTML and Markdown writers.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MathMethod {
+    Plain,
+    MathML,
+    WebTeX { url: String },
+    Katex { url: String },
+    MathJax { url: String },
+    GladTeX { url: String },
 }
 
 /// Shared syntax-highlighting mode requested for code blocks.
@@ -153,6 +165,8 @@ pub struct FormatOptions {
     pub columns: usize,
     /// PDF engine selected for writers whose output changes for PDF routing.
     pub pdf_engine: Option<String>,
+    /// Target-specific math rendering method.
+    pub math_method: Option<MathMethod>,
     /// Explicit safe options for supported PDF engine routes.
     pub pdf_engine_options: Vec<PdfEngineOption>,
     /// Syntax-highlighting policy shared by code-rendering writers.
@@ -187,6 +201,7 @@ impl FormatOptions {
             wrap: self.wrap,
             columns: self.columns,
             pdf_engine: self.pdf_engine.clone(),
+            math_method: self.math_method.clone(),
             syntax_highlighting: self.syntax_highlighting.clone(),
             table_of_contents: self.table_of_contents,
             toc_depth: self.toc_depth,
@@ -222,6 +237,7 @@ impl From<WriterOptions> for FormatOptions {
             wrap: options.wrap,
             columns: options.columns,
             pdf_engine: options.pdf_engine,
+            math_method: options.math_method,
             syntax_highlighting: options.syntax_highlighting,
             table_of_contents: options.table_of_contents,
             toc_depth: options.toc_depth,
@@ -246,6 +262,7 @@ impl Default for FormatOptions {
             wrap: crate::writer::WrapMode::Auto,
             columns: 72,
             pdf_engine: None,
+            math_method: None,
             pdf_engine_options: Vec::new(),
             syntax_highlighting: SyntaxHighlighting::default(),
             table_of_contents: false,

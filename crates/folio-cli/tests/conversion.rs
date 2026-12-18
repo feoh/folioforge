@@ -2246,16 +2246,43 @@ fn invalid_tab_stop_fails_without_waiting_for_input() {
 }
 
 #[test]
+fn math_method_aliases_render_target_specific_output_offline() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    for (option, expected, warning) in [
+        ("--mathml", "<math display=", "Deprecated: --mathml"),
+        (
+            "--webtex",
+            "latex.codecogs.com/png.latex",
+            "Deprecated: --webtex",
+        ),
+        ("--katex", "class=\"math inline\"", "Deprecated: --katex"),
+        ("--mathjax", "\\(x^2\\)", "Deprecated: --mathjax"),
+        ("--gladtex", "<eq env=\"math\">", "Deprecated: --gladtex"),
+    ] {
+        let output = run_with_stdin(&["-f", "markdown", "-t", "html", option], b"$x^2$\n", &home);
+        assert!(
+            output.status.success(),
+            "{option}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(expected),
+            "{option}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert!(String::from_utf8_lossy(&output.stderr).contains(warning));
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
         "--reference-doc=reference.docx",
         "--track-changes=accept",
-        "--webtex=url",
-        "--katex=url",
-        "--mathjax=url",
-        "--gladtex",
         "--slide-level=2",
         "--incremental",
         "--lof",
@@ -2345,16 +2372,16 @@ fn unsupported_conversion_options_fail_explicitly() {
     );
     assert!(unsupported_engine_option.stdout.is_empty());
 
-    let network_math = run_with_stdin(
+    let offline_webtex = run_with_stdin(
         &["-f", "markdown", "-t", "html", "--math-method=webtex"],
-        b"text\n",
+        b"$x^2$\n",
         &home,
     );
-    assert!(!network_math.status.success());
-    assert!(
-        String::from_utf8_lossy(&network_math.stderr).contains("unsupported offline math method")
-    );
-    assert!(network_math.stdout.is_empty());
+    assert!(offline_webtex.status.success());
+    let html = String::from_utf8_lossy(&offline_webtex.stdout);
+    assert!(html.contains("https://latex.codecogs.com/png.latex?"));
+    assert!(html.contains("%5Ctextstyle%20x%5E2"));
+    assert!(offline_webtex.stderr.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 

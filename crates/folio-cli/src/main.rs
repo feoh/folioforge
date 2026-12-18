@@ -4,7 +4,7 @@ use base64::Engine;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::{ResolvedResource, ResourceQuotas};
 use folio_formats::registry::{
-    ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, OutputKind,
+    ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, MathMethod, OutputKind,
     PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
@@ -17,11 +17,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum MathMethod {
-    MathML,
-}
 
 struct Cli {
     input: Option<PathBuf>,
@@ -40,7 +35,7 @@ struct Cli {
     preserve_tabs: Option<bool>,
     ipynb_output: Option<IpynbOutput>,
     math_method: Option<MathMethod>,
-    deprecated_mathml: bool,
+    deprecated_math_modes: Vec<&'static str>,
     number_sections: bool,
     number_offset: Option<Vec<i64>>,
     section_divs: bool,
@@ -97,8 +92,8 @@ const OPTION_HELP: &[&str] = &[
     "      --tab-stop N        Set tab expansion width for supported input readers",
     "      --preserve-tabs[=true|false] Preserve input tabs for supported readers",
     "      --ipynb-output MODE Select notebook output: best, all, or none",
-    "      --math-method MODE Select an offline math rendering method (mathml)",
-    "      --mathml            Deprecated alias for --math-method=mathml",
+    "      --math-method MODE[:URL] Select a target-specific math rendering method",
+    "      --mathml, --webtex, --katex, --mathjax, --gladtex  Deprecated math method aliases",
     "      --number-sections   Number sections in supported writers",
     "      --section-divs      Wrap HTML sections in section elements",
     "      --top-level-division NAME  Select HTML division style (currently neutral)",
@@ -160,10 +155,26 @@ fn parse_number_offset(value: &str) -> Result<Vec<i64>, String> {
 }
 
 fn parse_math_method(value: &str) -> Result<MathMethod, String> {
-    match value {
-        "mathml" => Ok(MathMethod::MathML),
+    let (name, url) = match value.split_once(':') {
+        Some((name, url)) => (name, url.to_owned()),
+        None => (
+            value,
+            if value == "webtex" {
+                "https://latex.codecogs.com/png.latex?".to_owned()
+            } else {
+                String::new()
+            },
+        ),
+    };
+    match name {
+        "plain" if url.is_empty() => Ok(MathMethod::Plain),
+        "mathml" if url.is_empty() => Ok(MathMethod::MathML),
+        "webtex" => Ok(MathMethod::WebTeX { url }),
+        "katex" => Ok(MathMethod::Katex { url }),
+        "mathjax" => Ok(MathMethod::MathJax { url }),
+        "gladtex" => Ok(MathMethod::GladTeX { url }),
         _ => Err(format!(
-            "unsupported offline math method {value:?}; only mathml is supported"
+            "Unknown math-method {name:?}. Expected one of: plain, mathml, webtex, mathjax, katex, gladtex."
         )),
     }
 }
@@ -289,7 +300,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         preserve_tabs: None,
         ipynb_output: None,
         math_method: None,
-        deprecated_mathml: false,
+        deprecated_math_modes: Vec::new(),
         number_sections: false,
         number_offset: None,
         section_divs: false,
@@ -472,15 +483,38 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--number-offset may be specified only once".into());
             }
         } else if !positional_only && raw == "--mathml" {
-            if cli.math_method.replace(MathMethod::MathML).is_some() {
-                return Err("--mathml/--math-method may be specified only once".into());
-            }
-            cli.deprecated_mathml = true;
+            cli.math_method = Some(MathMethod::MathML);
+            cli.deprecated_math_modes.push("--mathml");
         } else if !positional_only && raw == "--math-method" {
-            let mode = parse_math_method(&arg_value(&args, &mut index, "--math-method")?)?;
-            if cli.math_method.replace(mode).is_some() {
-                return Err("--mathml/--math-method may be specified only once".into());
-            }
+            cli.math_method = Some(parse_math_method(&arg_value(
+                &args,
+                &mut index,
+                "--math-method",
+            )?)?);
+        } else if !positional_only
+            && matches!(
+                raw.to_str(),
+                Some("--webtex" | "--katex" | "--mathjax" | "--gladtex")
+            )
+        {
+            let option = raw.to_string_lossy().into_owned();
+            let method = option.trim_start_matches("--");
+            let value = match method {
+                "webtex" => "webtex:https://latex.codecogs.com/png.latex?".to_owned(),
+                "katex" => "katex".to_owned(),
+                "mathjax" => "mathjax".to_owned(),
+                _ => "gladtex".to_owned(),
+            };
+            cli.math_method = Some(parse_math_method(&value)?);
+            cli.deprecated_math_modes.push(if method == "webtex" {
+                "--webtex"
+            } else if method == "katex" {
+                "--katex"
+            } else if method == "mathjax" {
+                "--mathjax"
+            } else {
+                "--gladtex"
+            });
         } else if !positional_only && raw == "--pdf-engine" {
             let value = arg_value(&args, &mut index, "--pdf-engine")?;
             if cli.pdf_engine.replace(value).is_some() {
@@ -698,13 +732,32 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--number-offset may be specified only once".into());
             }
         } else if !positional_only
+            && let Some((method, url)) = raw.to_str().and_then(|arg| {
+                ["--webtex=", "--katex=", "--mathjax=", "--gladtex="]
+                    .iter()
+                    .find_map(|prefix| {
+                        arg.strip_prefix(prefix)
+                            .map(|url| (prefix.trim_end_matches('='), url))
+                    })
+            })
+        {
+            let name = method.trim_start_matches("--");
+            cli.math_method = Some(parse_math_method(&format!("{name}:{url}"))?);
+            cli.deprecated_math_modes.push(if name == "webtex" {
+                "--webtex"
+            } else if name == "katex" {
+                "--katex"
+            } else if name == "mathjax" {
+                "--mathjax"
+            } else {
+                "--gladtex"
+            });
+        } else if !positional_only
             && let Some(value) = raw
                 .to_str()
                 .and_then(|arg| arg.strip_prefix("--math-method="))
         {
-            if cli.math_method.replace(parse_math_method(value)?).is_some() {
-                return Err("--mathml/--math-method may be specified only once".into());
-            }
+            cli.math_method = Some(parse_math_method(value)?);
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
@@ -810,6 +863,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || !cli.bibliographies.is_empty()
             || cli.wrap.is_some()
             || cli.columns.is_some()
+            || cli.math_method.is_some()
             || cli.pdf_engine.is_some()
             || !cli.pdf_engine_options.is_empty()
             || cli.shift_heading_level_by.is_some()
@@ -1427,8 +1481,6 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
 
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let mut cli = parse_args(args)?;
-    // MathML is the only available local renderer and is also the default HTML behavior.
-    let _effective_math_method = cli.math_method.unwrap_or(MathMethod::MathML);
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {
@@ -1500,6 +1552,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
+    to.1.math_method = cli.math_method.clone();
     if let Some(highlighting) = cli.syntax_highlighting {
         to.1.syntax_highlighting = highlighting;
     }
@@ -1834,8 +1887,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             "folioforge: warning: Deprecated: --highlight-style. Use --syntax-highlighting instead."
         );
     }
-    if cli.deprecated_mathml {
-        eprintln!("folioforge: warning: Deprecated: --mathml. Use --math-method=mathml instead.");
+    for option in &cli.deprecated_math_modes {
+        let method = option.trim_start_matches("--");
+        let replacement = if *option == "--mathml" {
+            "--math-method=mathml"
+        } else {
+            match method {
+                "webtex" => "--math-method=webtex[:URL]",
+                "katex" => "--math-method=katex[:URL]",
+                "mathjax" => "--math-method=mathjax[:URL]",
+                _ => "--math-method=gladtex[:URL]",
+            }
+        };
+        eprintln!("folioforge: warning: Deprecated: {option}. Use {replacement} instead.");
     }
     if cli.deprecated_base_header_level {
         eprintln!(
@@ -2516,13 +2580,68 @@ mod tests {
     }
 
     #[test]
-    fn math_method_options_parse_mathml_and_reject_offline_network_modes() {
+    fn math_method_options_parse_aliases_and_precedence() {
         let method = parse_args(["--math-method=mathml"].into_iter().map(OsString::from)).unwrap();
         assert_eq!(method.math_method, Some(super::MathMethod::MathML));
         let legacy = parse_args(["--mathml"].into_iter().map(OsString::from)).unwrap();
         assert_eq!(legacy.math_method, Some(super::MathMethod::MathML));
-        assert!(legacy.deprecated_mathml);
-        assert!(parse_args(["--math-method=webtex"].into_iter().map(OsString::from)).is_err());
+        assert_eq!(legacy.deprecated_math_modes, vec!["--mathml"]);
+        let modes = parse_args(
+            [
+                "--math-method=mathjax:https://example.test/math.js",
+                "--katex",
+            ]
+            .into_iter()
+            .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            modes.math_method,
+            Some(super::MathMethod::Katex { url: String::new() })
+        );
+        assert_eq!(modes.deprecated_math_modes, vec!["--katex"]);
+        for (alias, expected) in [
+            ("--webtex", "--webtex"),
+            ("--katex", "--katex"),
+            ("--mathjax", "--mathjax"),
+            ("--gladtex", "--gladtex"),
+        ] {
+            let parsed = parse_args([alias].into_iter().map(OsString::from)).unwrap();
+            assert_eq!(parsed.deprecated_math_modes, vec![expected]);
+        }
+        let webtex = parse_args(
+            ["--webtex=https://example.test/render?"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            webtex.math_method,
+            Some(super::MathMethod::WebTeX {
+                url: "https://example.test/render?".into()
+            })
+        );
+        let duplicate = parse_args(
+            ["--math-method=webtex", "--math-method=katex"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            duplicate.math_method,
+            Some(super::MathMethod::Katex { url: String::new() })
+        );
+        let legacy_conflict = parse_args(
+            ["--mathml", "--math-method=mathjax"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert!(matches!(
+            legacy_conflict.math_method,
+            Some(super::MathMethod::MathJax { .. })
+        ));
+        assert!(parse_args(["--math-method=not-a-mode"].into_iter().map(OsString::from)).is_err());
     }
 
     #[test]

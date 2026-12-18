@@ -1,7 +1,9 @@
 //! HTML 4/5 writers and the HTML5-tree-based reader.
 
 mod reader;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::registry::{
+    ArtifactSink, FormatError, FormatOptions, MathMethod, SyntaxHighlighting, Writer,
+};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, DiagnosticCode, Document, Inline, MathType, MetaValue,
     QuoteType, Table,
@@ -204,7 +206,90 @@ fn valid_attribute_name(name: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':'))
 }
-fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Node> {
+fn math_output_html(source: &str, kind: MathType, method: &MathMethod) -> String {
+    let display = kind == MathType::DisplayMath;
+    match method {
+        MathMethod::Plain => {
+            let mut escaped = String::new();
+            text_escape(source, &mut escaped);
+            format!(
+                "<span class=\"math {}\">{escaped}</span>",
+                if display { "display" } else { "inline" }
+            )
+        }
+        MathMethod::MathML => match crate::math::tex_to_mathml(source, kind) {
+            Ok(mathml) => mathml,
+            Err(_) => {
+                let mut escaped = String::new();
+                text_escape(source, &mut escaped);
+                format!(
+                    "<span class=\"math {}\">{}{escaped}{}</span>",
+                    if display { "display" } else { "inline" },
+                    if display { "$$" } else { "$" },
+                    if display { "$$" } else { "$" }
+                )
+            }
+        },
+        MathMethod::WebTeX { url } => {
+            let style = if display {
+                "\\displaystyle "
+            } else {
+                "\\textstyle "
+            };
+            let query = format!("{style}{source}");
+            let encoded = query
+                .bytes()
+                .map(|b| match b {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                        (b as char).to_string()
+                    }
+                    _ => format!("%{b:02X}"),
+                })
+                .collect::<String>();
+            let mut alt = String::new();
+            attr_escape(source, &mut alt);
+            let mut escaped_url = String::new();
+            attr_escape(url, &mut escaped_url);
+            format!(
+                "<img style=\"vertical-align:middle\" src=\"{}{encoded}\" alt=\"{alt}\" title=\"{alt}\" class=\"math {}\" />",
+                escaped_url,
+                if display { "display" } else { "inline" }
+            )
+        }
+        MathMethod::Katex { .. } => {
+            let mut escaped = String::new();
+            text_escape(source, &mut escaped);
+            format!(
+                "<span class=\"math {}\">{escaped}</span>",
+                if display { "display" } else { "inline" }
+            )
+        }
+        MathMethod::MathJax { .. } => {
+            let mut escaped = String::new();
+            text_escape(source, &mut escaped);
+            if display {
+                format!("<span class=\"math display\">\\[{escaped}\\]</span>")
+            } else {
+                format!("<span class=\"math inline\">\\({escaped}\\)</span>")
+            }
+        }
+        MathMethod::GladTeX { .. } => {
+            let mut escaped = String::new();
+            text_escape(source, &mut escaped);
+            format!(
+                "<eq env=\"{}\">{escaped}</eq>",
+                if display { "displaymath" } else { "math" }
+            )
+        }
+    }
+}
+
+fn inline(
+    nodes: &[Inline],
+    notes: &mut Vec<Vec<Block>>,
+    html5: bool,
+    math_method: Option<&MathMethod>,
+) -> Vec<Node> {
     nodes
         .iter()
         .flat_map(|i| match i {
@@ -212,16 +297,16 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
             Inline::Space => vec![Node::text(" ")],
             Inline::SoftBreak => vec![Node::text("\n")],
             Inline::LineBreak => vec![Node::void("br", vec![])],
-            Inline::Emph(x) => wrap("em", inline(x, notes, html5)),
-            Inline::Underline(x) => wrap("u", inline(x, notes, html5)),
-            Inline::Strong(x) => wrap("strong", inline(x, notes, html5)),
-            Inline::Strikeout(x) => wrap("del", inline(x, notes, html5)),
-            Inline::Superscript(x) => wrap("sup", inline(x, notes, html5)),
-            Inline::Subscript(x) => wrap("sub", inline(x, notes, html5)),
+            Inline::Emph(x) => wrap("em", inline(x, notes, html5, math_method)),
+            Inline::Underline(x) => wrap("u", inline(x, notes, html5, math_method)),
+            Inline::Strong(x) => wrap("strong", inline(x, notes, html5, math_method)),
+            Inline::Strikeout(x) => wrap("del", inline(x, notes, html5, math_method)),
+            Inline::Superscript(x) => wrap("sup", inline(x, notes, html5, math_method)),
+            Inline::Subscript(x) => wrap("sub", inline(x, notes, html5, math_method)),
             Inline::SmallCaps(x) => vec![Node::element(
                 "span",
                 vec![("style".into(), "font-variant:small-caps".into())],
-                inline(x, notes, html5),
+                inline(x, notes, html5, math_method),
             )],
             Inline::Quoted(q, x) => {
                 let mut c = vec![Node::text(if *q == QuoteType::SingleQuote {
@@ -229,7 +314,7 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
                 } else {
                     "“"
                 })];
-                c.extend(inline(x, notes, html5));
+                c.extend(inline(x, notes, html5, math_method));
                 c.push(Node::text(if *q == QuoteType::SingleQuote {
                     "’"
                 } else {
@@ -238,24 +323,11 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
                 c
             }
             Inline::Code(a, s) => vec![Node::element("code", attrs(a), vec![Node::text(s)])],
-            Inline::Math(kind, source) => {
-                match crate::math::tex_to_mathml(source, *kind) {
-                    Ok(mathml) => vec![Node::Raw(mathml)],
-                    // Keep unsupported TeX visible rather than silently dropping an equation.
-                    Err(_) => {
-                        let (class, delimiters) = if *kind == MathType::DisplayMath {
-                            ("math display", "$$")
-                        } else {
-                            ("math inline", "$")
-                        };
-                        vec![Node::element(
-                            "span",
-                            vec![("class".into(), class.into())],
-                            vec![Node::text(format!("{delimiters}{source}{delimiters}"))],
-                        )]
-                    }
-                }
-            }
+            Inline::Math(kind, source) => vec![Node::Raw(math_output_html(
+                source,
+                *kind,
+                math_method.unwrap_or(&MathMethod::MathML),
+            ))],
             Inline::RawInline(fmt, s) => {
                 if fmt.eq_ignore_ascii_case("html")
                     || fmt.eq_ignore_ascii_case("html4")
@@ -272,7 +344,7 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
                 if !t.title.is_empty() {
                     at.push(("title".into(), t.title.clone()));
                 }
-                vec![Node::element("a", at, inline(x, notes, html5))]
+                vec![Node::element("a", at, inline(x, notes, html5, math_method))]
             }
             Inline::Image(a, x, t) => {
                 let mut at = attrs(a);
@@ -283,8 +355,12 @@ fn inline(nodes: &[Inline], notes: &mut Vec<Vec<Block>>, html5: bool) -> Vec<Nod
                 }
                 vec![Node::void("img", at)]
             }
-            Inline::Span(a, x) => vec![Node::element("span", attrs(a), inline(x, notes, html5))],
-            Inline::Cite(_, x) => inline(x, notes, html5),
+            Inline::Span(a, x) => vec![Node::element(
+                "span",
+                attrs(a),
+                inline(x, notes, html5, math_method),
+            )],
+            Inline::Cite(_, x) => inline(x, notes, html5, math_method),
             Inline::Note(blocks) => {
                 let n = notes.len() + 1;
                 notes.push(blocks.clone());
@@ -317,6 +393,7 @@ fn toc_list(
     entries: &[crate::passes::SectionEntry],
     notes: &mut Vec<Vec<Block>>,
     html5: bool,
+    math_method: Option<&MathMethod>,
 ) -> Option<Node> {
     if entries.is_empty() {
         return None;
@@ -330,7 +407,7 @@ fn toc_list(
             end += 1;
         }
         let label = if entry.identifier.is_empty() {
-            inline(&entry.title, notes, html5)
+            inline(&entry.title, notes, html5, math_method)
         } else {
             // Pandoc 3.14's html, html4 and html5 writers all stamp the TOC
             // anchor with its own toc- identifier.
@@ -341,11 +418,11 @@ fn toc_list(
             vec![Node::element(
                 "a",
                 attrs,
-                inline(&entry.title, notes, html5),
+                inline(&entry.title, notes, html5, math_method),
             )]
         };
         let mut children = label;
-        if let Some(nested) = toc_list(&entries[index + 1..end], notes, html5) {
+        if let Some(nested) = toc_list(&entries[index + 1..end], notes, html5, math_method) {
             children.push(nested);
         }
         items.push(Node::element("li", vec![], children));
@@ -608,7 +685,10 @@ fn blocks(
 ) -> Vec<Node> {
     bs.iter()
         .flat_map(|b| match b {
-            Block::Plain(x) | Block::Para(x) => wrap("p", inline(x, notes, html5)),
+            Block::Plain(x) | Block::Para(x) => wrap(
+                "p",
+                inline(x, notes, html5, code_state.options.math_method.as_ref()),
+            ),
             Block::Header(level, a, x) => {
                 let name = match level {
                     1 => "h1",
@@ -618,7 +698,11 @@ fn blocks(
                     5 => "h5",
                     _ => "h6",
                 };
-                vec![Node::element(name, attrs(a), inline(x, notes, html5))]
+                vec![Node::element(
+                    name,
+                    attrs(a),
+                    inline(x, notes, html5, code_state.options.math_method.as_ref()),
+                )]
             }
             Block::CodeBlock(attr, source) => vec![code_block(attr, source, code_state)],
             Block::RawBlock(fmt, s) => {
@@ -678,7 +762,8 @@ fn blocks(
                 lines
                     .iter()
                     .map(|x| {
-                        let mut n = inline(x, notes, html5);
+                        let mut n =
+                            inline(x, notes, html5, code_state.options.math_method.as_ref());
                         n.push(Node::void("br", vec![]));
                         Node::element("p", vec![], n)
                     })
@@ -690,7 +775,11 @@ fn blocks(
                 items
                     .iter()
                     .flat_map(|(term, defs)| {
-                        let mut v = vec![Node::element("dt", vec![], inline(term, notes, html5))];
+                        let mut v = vec![Node::element(
+                            "dt",
+                            vec![],
+                            inline(term, notes, html5, code_state.options.math_method.as_ref()),
+                        )];
                         v.extend(defs.iter().map(|d| {
                             Node::element("dd", vec![], blocks(d, notes, html5, code_state))
                         }));
@@ -737,7 +826,12 @@ fn list_item_blocks(
     for (index, block) in bs.iter().enumerate() {
         match block {
             Block::Plain(content) => {
-                nodes.extend(inline(content, notes, html5));
+                nodes.extend(inline(
+                    content,
+                    notes,
+                    html5,
+                    code_state.options.math_method.as_ref(),
+                ));
                 if matches!(
                     bs.get(index + 1),
                     Some(Block::BulletList(_) | Block::OrderedList(_, _))
@@ -762,8 +856,15 @@ fn caption_nodes(
     code_state: &mut HtmlCodeState<'_>,
 ) -> Vec<Node> {
     match c.long.as_slice() {
-        [Block::Plain(content)] | [Block::Para(content)] => inline(content, n, h),
-        [] => inline(c.short.as_deref().unwrap_or(&[]), n, h),
+        [Block::Plain(content)] | [Block::Para(content)] => {
+            inline(content, n, h, code_state.options.math_method.as_ref())
+        }
+        [] => inline(
+            c.short.as_deref().unwrap_or(&[]),
+            n,
+            h,
+            code_state.options.math_method.as_ref(),
+        ),
         _ => blocks(&c.long, n, h, code_state),
     }
 }
@@ -851,7 +952,9 @@ fn row(
                 }
                 let cell_blocks = if c.blocks.len() == 1 {
                     match &c.blocks[0] {
-                        Block::Plain(content) | Block::Para(content) => inline(content, n, h),
+                        Block::Plain(content) | Block::Para(content) => {
+                            inline(content, n, h, code_state.options.math_method.as_ref())
+                        }
                         _ => blocks(&c.blocks, n, h, code_state),
                     }
                 } else {
@@ -914,12 +1017,18 @@ impl Writer for HtmlWriter {
         if options.section_divs {
             nodes = sectionize(nodes);
         }
-        for (source, error) in crate::math::conversion_warnings(doc) {
-            context.warn(
-                DiagnosticCode::MathConversionFallback,
-                format!("Could not convert TeX math {source:?}; rendering as TeX"),
-                Some(error),
-            );
+        if options
+            .math_method
+            .as_ref()
+            .is_none_or(|method| matches!(method, MathMethod::MathML))
+        {
+            for (source, error) in crate::math::conversion_warnings(doc) {
+                context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source:?}; rendering as TeX"),
+                    Some(error),
+                );
+            }
         }
         let mut root = String::new();
         if options.standalone && options.table_of_contents {
@@ -933,7 +1042,12 @@ impl Writer for HtmlWriter {
                 usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
             })
             .collect::<Vec<_>>();
-            if let Some(list) = toc_list(&entries, &mut Vec::new(), html5) {
+            if let Some(list) = toc_list(
+                &entries,
+                &mut Vec::new(),
+                html5,
+                options.math_method.as_ref(),
+            ) {
                 let toc = if html5 {
                     Node::element(
                         "nav",
