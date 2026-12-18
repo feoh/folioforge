@@ -71,6 +71,26 @@ fn reference_probes_match_pandoc_314() {
 }
 
 #[test]
+fn literal_and_control_tabs_are_spaces_like_pandoc() {
+    let document = read("tab-options.rtf", &[]);
+    assert_eq!(
+        document.blocks,
+        vec![
+            Block::Para(vec![
+                Inline::Str("alpha".into()),
+                Inline::Space,
+                Inline::Str("beta".into()),
+            ]),
+            Block::Para(vec![
+                Inline::Str("a".into()),
+                Inline::Space,
+                Inline::Str("b".into()),
+            ]),
+        ]
+    );
+}
+
+#[test]
 fn embedded_picture_is_preserved_with_a_sha256_media_digest() {
     let document = read("field-guide.rtf", &[]);
     assert_eq!(document.media.len(), 1);

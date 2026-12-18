@@ -1,5 +1,6 @@
 //! Reader for Pandoc's native XML AST format.
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use folio_core::{model::*, resource::ConversionContext};
 use quick_xml::{Reader as XmlReader, XmlVersion, events::Event};
 use std::collections::BTreeMap;
@@ -722,9 +723,23 @@ impl Reader for XmlAstReader {
     fn read(
         &self,
         source: &[u8],
-        _: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        let normalized = std::str::from_utf8(source)
+            .ok()
+            .map(|source| {
+                normalize_source(
+                    source,
+                    options.tab_stop.unwrap_or(4),
+                    options.preserve_tabs,
+                    "xml",
+                    usize::try_from(context.max_input_bytes()).unwrap_or(usize::MAX),
+                )
+                .map_err(fail)
+            })
+            .transpose()?;
+        let source = normalized.as_deref().map_or(source, str::as_bytes);
         let root = parse(source, context)?;
         let mut assets = Vec::new();
         resolve_images(&root, context, &mut assets)?;

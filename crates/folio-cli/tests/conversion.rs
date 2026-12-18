@@ -1388,7 +1388,7 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
     assert!(!oversized.status.success());
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
-    let unsupported = run_with_stdin(&["-f", "bibtex", "--tab-stop=8"], input, &home);
+    let unsupported = run_with_stdin(&["-f", "docx", "--tab-stop=8"], input, &home);
     assert!(!unsupported.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported.stderr)
@@ -1991,7 +1991,7 @@ fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let mut child = isolated_command(&home)
-        .args(["-f", "bibtex", "--preserve-tabs"])
+        .args(["-f", "docx", "--preserve-tabs"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

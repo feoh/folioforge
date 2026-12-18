@@ -11,4 +11,6 @@ printf '' | /tmp/folioforge-pandoc-3.14/bin/pandoc --from=opml --to=json
 printf '<body><outline text="x"/></body>' | /tmp/folioforge-pandoc-3.14/bin/pandoc --from=opml --to=json
 ```
 
+`tab-options.opml` contains a literal tab in an outline attribute. Pandoc 3.14 produces the same AST with default, width-2, preserve, and explicit-false/width-8 options, so the CLI accepts the tab switches as no-ops for OPML. Its expected snapshot is checked through the compatibility cases.
+
 OPML `_note` markup uses a deliberately small tag-handling subset; this is not a general HTML parser. The block-level tags are `p`, `div`, `ul`, `ol`, `li`, `blockquote`, and `h1` through `h6`. For these, any accumulated inline text is emitted as a `Plain` block before the exact tag text is emitted as an `html` `RawBlock`. Every other tag name, including unrecognized names, is preserved verbatim as an `html` `RawInline` in the containing `Plain` block. Tag-end detection respects single- and double-quoted attributes so a `>` inside an attribute does not prematurely end the tag. Text that contains `<` without a closing `>` is retained as ordinary note text. No other HTML structure is interpreted or normalized.

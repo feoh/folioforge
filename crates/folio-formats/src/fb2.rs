@@ -1,6 +1,7 @@
 //! FictionBook 2 (FB2) reader and writer.
 pub mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use folio_core::model::{
@@ -36,14 +37,27 @@ impl Reader for Fb2Reader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         context
             .check_input_size(source.len())
             .map_err(|e| FormatError::new("fb2", e.to_string()))?;
-        let root =
-            parse(source, context.validation_limits()).map_err(|e| FormatError::new("fb2", e))?;
+        let source = std::str::from_utf8(source)
+            .map_err(|e| FormatError::new("fb2", format!("input is not UTF-8: {e}")))?;
+        let source = normalize_source(
+            source,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+            "fb2",
+            usize::try_from(context.max_input_bytes()).unwrap_or(usize::MAX),
+        )
+        .map_err(|e| FormatError::new("fb2", e))?;
+        context
+            .check_input_size(source.len())
+            .map_err(|e| FormatError::new("fb2", e.to_string()))?;
+        let root = parse(source.as_bytes(), context.validation_limits())
+            .map_err(|e| FormatError::new("fb2", e))?;
         if root.name != "FictionBook" {
             return Err(FormatError::new("fb2", "expected FictionBook root element"));
         }
@@ -239,15 +253,18 @@ fn local(n: &[u8]) -> String {
 fn child<'a>(e: &'a Element, name: &str) -> Option<&'a Element> {
     e.children.iter().find(|c| c.name == name)
 }
-fn text(e: &Element) -> String {
+fn raw_text(e: &Element) -> String {
     let mut s = String::new();
     for c in &e.content {
         match c {
             Content::Text(t) => s.push_str(t),
-            Content::Child(c) => s.push_str(&text(c)),
+            Content::Child(c) => s.push_str(&raw_text(c)),
         }
     }
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+    s
+}
+fn text(e: &Element) -> String {
+    raw_text(e).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 fn note_sections(body: &Element) -> BTreeMap<String, Vec<Block>> {
     body.children
@@ -408,7 +425,7 @@ fn inlines(e: &Element, notes: &BTreeMap<String, Vec<Block>>) -> Vec<Inline> {
             )),
             "sub" => out.push(Inline::Subscript(inner)),
             "sup" => out.push(Inline::Superscript(inner)),
-            "code" => out.push(Inline::Code(Attr::empty(), text(c))),
+            "code" => out.push(Inline::Code(Attr::empty(), raw_text(c))),
             _ => out.extend(inner),
         }
     }

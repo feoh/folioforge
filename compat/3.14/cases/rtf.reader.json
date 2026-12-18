@@ -1,5 +1,56 @@
 [
   {
+    "id": "rtf-reader-tab-options-default-noop",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/tab-options.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/tab-options.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "tab-options-noop-default", "literal-and-control-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-tab-stop-2-noop",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/tab-options.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/tab-options.expected.json",
+    "reader_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "tab-options-noop-width-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-preserve-tabs-noop",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/tab-options.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs"],
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "tab-options-noop-preserve"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-tab-options-explicit-false-noop",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/tab-options.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["rtf-reader", "tab-options-noop-explicit-false"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "rtf-reader-field-guide",
     "reader": "rtf",
     "writer": "json",

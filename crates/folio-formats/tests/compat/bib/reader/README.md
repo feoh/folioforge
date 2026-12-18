@@ -14,6 +14,7 @@ pandoc -f biblatex -t json NAME.bib > NAME.biblatex.expected.json
 | Fixture | What it probes | Reference outcome |
 | --- | --- | --- |
 | `two-entries.bib` | Two entries: an `@inproceedings` with a particle name (`van der Meer`), a braced corporate author, an escaped accent (`Jos{\'e}`), a `crossref` to an `@proceedings`, and a multi-part `date` range; the parent has escaped accents (`Bj{\"o}rn {\O}stergaard`, `Troms{\o}`), `year` and a `month` macro | Exact match for both profiles. IDs stay in input order; the range is `2019-06-03/2019-06-07`. The child inherits editor, publisher and place. Only BibLaTeX turns the parent's `title` into the child's `booktitle`, so only the `biblatex` output has `container-title` (the BibTeX profile drops it) |
+| `tab-options.bib` | A title containing a literal source tab | Same parsed title for default, `--tab-stop=2`, `--preserve-tabs`, and explicit-false/width-8 options in both reader profiles; CLI acceptance is pinned as a no-op |
 | `empty.bib` | Empty file | `references: []` plus the `nocite` `[@*]` citation |
 | `minimal.bib` | `@misc{lonely,}` | Only `id` and `type: ""` |
 | `syntax.bib` | Text and `%` comments between entries, `@comment`, `@preamble`, case-insensitive `@STRING` with quoted and braced values, `#` concatenation, an undefined macro, numbers, a trailing `%` comment inside an entry, a repeated field, spaces around the key, and a multi-line value with an inner comment | Exact match. Undefined macros stand for their own lowercased names; the last repeated field wins |

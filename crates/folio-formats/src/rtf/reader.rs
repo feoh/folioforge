@@ -735,7 +735,7 @@ fn split_text(text: &str) -> Vec<Inline> {
             }
             match character {
                 '\n' | '\r' => result.push(Inline::LineBreak),
-                '\t' => result.push(Inline::Str("\\t".to_owned())),
+                '\t' => result.push(Inline::Space),
                 _ => result.push(Inline::Space),
             }
         } else {

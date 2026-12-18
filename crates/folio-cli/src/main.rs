@@ -1655,6 +1655,13 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let t2t_reader = from.0 == "t2t";
     let typst_reader = from.0 == "typst";
     let xml_tab_reader = matches!(from.0.as_str(), "docbook" | "jats" | "bits");
+    let fb2_tab_reader = from.0 == "fb2";
+    let xmlast_tab_reader = from.0 == "xml";
+    let rtf_tab_noop_reader = from.0 == "rtf";
+    let bibliography_tab_noop_reader =
+        matches!(from.0.as_str(), "bibtex" | "biblatex" | "endnotexml");
+    let delimited_tab_noop_reader = matches!(from.0.as_str(), "csv" | "tsv");
+    let opml_tab_noop_reader = from.0 == "opml";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1679,6 +1686,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !t2t_reader
         && !typst_reader
         && !xml_tab_reader
+        && !fb2_tab_reader
+        && !xmlast_tab_reader
+        && !rtf_tab_noop_reader
+        && !bibliography_tab_noop_reader
+        && !delimited_tab_noop_reader
+        && !opml_tab_noop_reader
         && from.0 != "mediawiki"
         && from.0 != "dokuwiki"
     {
@@ -1702,6 +1715,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || mdoc_reader
         || typst_reader
         || xml_tab_reader
+        || fb2_tab_reader
+        || xmlast_tab_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || from.0 == "mediawiki"
@@ -1722,6 +1737,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             || mdoc_reader
             || typst_reader
             || xml_tab_reader
+            || fb2_tab_reader
+            || xmlast_tab_reader
             || asciidoc_reader
             || latex_reader
             || from.0 == "mediawiki"
