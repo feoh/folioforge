@@ -1657,7 +1657,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let xml_tab_reader = matches!(from.0.as_str(), "docbook" | "jats" | "bits");
     let fb2_tab_reader = from.0 == "fb2";
     let xmlast_tab_reader = from.0 == "xml";
+    let native_tab_reader = from.0 == "native";
     let docx_tab_noop_reader = from.0 == "docx";
+    let structured_data_tab_noop_reader = matches!(from.0.as_str(), "json" | "csljson" | "ris");
     let rtf_tab_noop_reader = from.0 == "rtf";
     let bibliography_tab_noop_reader =
         matches!(from.0.as_str(), "bibtex" | "biblatex" | "endnotexml");
@@ -1689,7 +1691,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !xml_tab_reader
         && !fb2_tab_reader
         && !xmlast_tab_reader
+        && !native_tab_reader
         && !docx_tab_noop_reader
+        && !structured_data_tab_noop_reader
         && !rtf_tab_noop_reader
         && !bibliography_tab_noop_reader
         && !delimited_tab_noop_reader
@@ -1719,6 +1723,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || xml_tab_reader
         || fb2_tab_reader
         || xmlast_tab_reader
+        || native_tab_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || from.0 == "mediawiki"
@@ -1741,6 +1746,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             || xml_tab_reader
             || fb2_tab_reader
             || xmlast_tab_reader
+            || native_tab_reader
             || asciidoc_reader
             || latex_reader
             || from.0 == "mediawiki"

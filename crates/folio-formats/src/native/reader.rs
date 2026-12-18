@@ -11,6 +11,7 @@
 use super::east_asian;
 use super::haskell::{self, ParseError, Pos, Value};
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
     ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType, MetaValue, QuoteType, Row,
@@ -42,6 +43,21 @@ impl Reader for NativeReader {
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        context
+            .check_input_size(source.len())
+            .map_err(|error| FormatError::new("native", error.to_string()))?;
+        let decoded = decode(source);
+        let normalized = normalize_source(
+            &decoded,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+            "native",
+            usize::try_from(context.max_input_bytes()).unwrap_or(usize::MAX),
+        )
+        .map_err(|error| FormatError::new("native", error))?;
+        context
+            .check_input_size(normalized.len())
+            .map_err(|error| FormatError::new("native", error.to_string()))?;
         let mut east_asian_line_breaks = false;
         for extension in &options.extensions {
             if extension.name == "east_asian_line_breaks" {
@@ -52,7 +68,7 @@ impl Reader for NativeReader {
             .validation_limits()
             .max_depth
             .saturating_mul(NESTING_PER_DEPTH);
-        let mut document = read_with_limit(&decode(source), max_nesting)
+        let mut document = read_normalized_with_limit(&normalized, max_nesting)
             .map_err(|message| FormatError::new("native", message))?;
         if east_asian_line_breaks {
             east_asian::remove_soft_breaks(&mut document);
@@ -73,9 +89,13 @@ pub fn read(input: &str) -> Result<Document, String> {
 
 fn read_with_limit(input: &str, max_nesting: usize) -> Result<Document, String> {
     let source = normalize(input);
+    read_normalized_with_limit(&source, max_nesting)
+}
+
+fn read_normalized_with_limit(source: &str, max_nesting: usize) -> Result<Document, String> {
     let describe =
         |error: ParseError| format!("couldn't read native: {}: {}", error.pos, error.message);
-    let value = haskell::parse(&source, max_nesting).map_err(describe)?;
+    let value = haskell::parse(source, max_nesting).map_err(describe)?;
     let (metadata, blocks) = top_level(&value).map_err(describe)?;
     Ok(Document {
         api_version: vec![1, 23, 1, 2],

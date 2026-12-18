@@ -1941,7 +1941,7 @@ fn typst_tab_defaults_and_cli_overrides_match_pandoc_314() {
 }
 
 #[test]
-fn structured_xml_tab_defaults_and_cli_overrides_match_pandoc_314() {
+fn reader_tab_defaults_and_cli_overrides_match_pandoc_314() {
     let home = temp_path("xml-tab-defaults-home");
     let config = temp_path("xml-tab-defaults");
     fs::create_dir_all(&home).unwrap();
@@ -1965,6 +1965,11 @@ fn structured_xml_tab_defaults_and_cli_overrides_match_pandoc_314() {
             include_bytes!("../../folio-formats/tests/compat/xmlast/reader/tab-options.xml")
                 .as_slice(),
         ),
+        (
+            "native",
+            include_bytes!("../../folio-formats/tests/compat/native/reader/tab-options.native")
+                .as_slice(),
+        ),
     ] {
         let defaults = config.join(format!("{format}.yaml"));
         fs::write(
@@ -1975,6 +1980,7 @@ fn structured_xml_tab_defaults_and_cli_overrides_match_pandoc_314() {
         let (expected_width_2, expected_width_8, expected_preserved) = match format {
             "fb2" => ("a  b", "a    b", "a\tb"),
             "xml" => ("a b", "a     b", "a\tb"),
+            "native" => ("a b", "a   b", "a\tb"),
             _ => ("\na b\n", "\na       b\n", "\na\tb\n"),
         };
         for (extra_args, expected) in [
