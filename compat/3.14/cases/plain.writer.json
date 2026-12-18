@@ -1,5 +1,19 @@
 [
   {
+    "id": "conversion-option-default-variable-cli-append-precedence",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--defaults=defaults-variable.yaml", "-V", "probe=CLI"],
+    "compare_as": "text",
+    "expected_text": "DefaultsCLI|Variable default\n",
+    "feature_ids": ["conversion-options", "defaults-variable-cli-precedence", "template-variable-append"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "plain-writer-field-notes",
     "reader": "json",
     "writer": "plain",

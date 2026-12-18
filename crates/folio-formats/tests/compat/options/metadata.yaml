@@ -1,4 +1,5 @@
 title: External title
+empty: null
 author:
   - First Author
   - Second Author
@@ -7,3 +8,4 @@ custom:
   count: 3
 rich: A *very* fine [title](https://example.org)
 leading: "- item"
+empty_string: ""
