@@ -76,6 +76,66 @@ fn mdoc_fixtures_match_pinned_reference_json() {
 }
 
 #[test]
+fn mdoc_tab_options_match_pandoc_314() {
+    for (options, expected_name) in [
+        (FormatOptions::default(), "tab-options.default"),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-2",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-8",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve-false-stop-8",
+        ),
+    ] {
+        assert_eq!(
+            read_with(&fixture("tab-options.mdoc"), &options).unwrap(),
+            expected(expected_name),
+            "{expected_name}"
+        );
+    }
+}
+
+#[test]
+fn mdoc_tab_options_normalize_bom_crlf_and_reject_invalid_widths() {
+    let source = String::from_utf8(fixture("tab-options.mdoc")).unwrap();
+    let source = format!("\u{feff}{}", source.replace('\n', "\r\n"));
+    let expected = expected("tab-options.default");
+    assert_eq!(
+        read_with(source.as_bytes(), &FormatOptions::default()).unwrap(),
+        expected
+    );
+    for tab_stop in [Some(0), Some(usize::MAX)] {
+        let options = FormatOptions {
+            tab_stop,
+            ..FormatOptions::default()
+        };
+        assert!(read_with(b".Bd -literal\na\tb\n.Ed\n", &options).is_err());
+    }
+}
+
+#[test]
 fn east_asian_line_breaks_has_no_effect_on_or_off() {
     let source = fixture("east-asian.mdoc");
     assert_eq!(

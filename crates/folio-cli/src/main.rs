@@ -1650,6 +1650,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let ipynb_reader = from.0 == "ipynb";
     let pod_reader = from.0 == "pod";
     let djot_reader = from.0 == "djot";
+    let mdoc_reader = from.0 == "mdoc";
+    let man_reader = from.0 == "man";
+    let t2t_reader = from.0 == "t2t";
+    let typst_reader = from.0 == "typst";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1669,6 +1673,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !ipynb_reader
         && !pod_reader
         && !djot_reader
+        && !mdoc_reader
+        && !man_reader
+        && !t2t_reader
+        && !typst_reader
         && from.0 != "mediawiki"
         && from.0 != "dokuwiki"
     {
@@ -1689,6 +1697,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || ipynb_reader
         || pod_reader
         || djot_reader
+        || mdoc_reader
+        || typst_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || from.0 == "mediawiki"
@@ -1706,6 +1716,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         let reader_normalizes_tabs = ipynb_reader
             || pod_reader
             || djot_reader
+            || mdoc_reader
+            || typst_reader
             || asciidoc_reader
             || latex_reader
             || from.0 == "mediawiki"

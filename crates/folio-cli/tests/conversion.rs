@@ -1880,6 +1880,67 @@ fn djot_tab_defaults_and_cli_overrides_match_pandoc_314() {
 }
 
 #[test]
+fn mdoc_tab_defaults_and_cli_overrides_match_pandoc_314() {
+    let home = temp_path("mdoc-tab-defaults-home");
+    let config = temp_path("mdoc-tab-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "from: mdoc\nto: json\ntab-stop: 2\n").unwrap();
+    let input = b".Dd 2026-01-01\n.Dt TABS 1\n.Os\n.Sh EXAMPLES\n.Bd -literal\na\tb\n.Ed\n";
+    for (extra_args, expected) in [
+        (vec![], "a b\n"),
+        (vec!["--preserve-tabs"], "a\tb\n"),
+        (vec!["--preserve-tabs=false", "--tab-stop=8"], "a       b\n"),
+    ] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra_args);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][1]["c"][1], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn typst_tab_defaults_and_cli_overrides_match_pandoc_314() {
+    let home = temp_path("typst-tab-defaults-home");
+    let config = temp_path("typst-tab-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    let defaults = config.join("defaults.yaml");
+    fs::write(&defaults, "from: typst\nto: json\ntab-stop: 2\n").unwrap();
+    let input = b"```text\nalpha\tbeta\n```\n";
+    for (extra_args, expected) in [
+        (vec![], "alpha beta"),
+        (vec!["--preserve-tabs"], "alpha\tbeta"),
+        (
+            vec!["--preserve-tabs=false", "--tab-stop=8"],
+            "alpha   beta",
+        ),
+    ] {
+        let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+        args.extend(extra_args);
+        let output = run_with_stdin(&args, input, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

@@ -76,6 +76,66 @@ fn ordinary_empty_and_minimal_fixtures_match_pinned_reference_json() {
 }
 
 #[test]
+fn tab_options_match_pandoc_314_and_bound_normalization() {
+    let source = fixture("tab-options.typ");
+    for (options, snapshot) in [
+        (FormatOptions::default(), "tab-options.default"),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-2",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-8",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve-false-stop-8",
+        ),
+    ] {
+        let document = read_document(&source, &options).unwrap();
+        let actual: Value =
+            serde_json::from_slice(&folio_formats::json::encode(&document).unwrap()).unwrap();
+        assert_eq!(actual, expected(snapshot), "{snapshot}");
+    }
+
+    for tab_stop in [Some(0), Some(usize::MAX)] {
+        let options = FormatOptions {
+            tab_stop,
+            ..FormatOptions::default()
+        };
+        assert!(read_document(b"```\na\tb\n```\n", &options).is_err());
+    }
+}
+
+#[test]
+fn tab_normalization_handles_bom_crlf_and_preserved_tabs() {
+    let source = String::from_utf8(fixture("tab-options.typ")).unwrap();
+    let source = format!("\u{feff}{}", source.replace('\n', "\r\n"));
+    let document = read_document(source.as_bytes(), &FormatOptions::default()).unwrap();
+    let actual: Value =
+        serde_json::from_slice(&folio_formats::json::encode(&document).unwrap()).unwrap();
+    assert_eq!(actual, expected("tab-options.default"));
+}
+
+#[test]
 fn identifier_extensions_match_the_pinned_reader() {
     let source = fixture("identifiers.typ");
     assert_eq!(read_json(&source).unwrap(), expected("identifiers"));

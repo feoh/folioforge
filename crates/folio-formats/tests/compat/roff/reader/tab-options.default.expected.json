@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{"section":{"t":"MetaInlines","c":[{"t":"Str","c":"1"}]},"title":{"t":"MetaInlines","c":[{"t":"Str","c":"TABS"}]}},"blocks":[{"t":"Header","c":[1,["examples",[],[]],[{"t":"Str","c":"EXAMPLES"}]]},{"t":"CodeBlock","c":[["",[],[]],"alpha\tbeta"]}]}

@@ -4,7 +4,7 @@
 
 ## Layout
 
-- `t2t/reader.rs` — the `Reader` adapter: UTF-8 decoding, input preparation as done by the reference (BOM and carriage returns removed, tabs kept because a leading tab starts a quote, a final newline ensured and one more newline appended), macro values and the `east_asian_line_breaks` extension.
+- `t2t/reader.rs` — the `Reader` adapter: UTF-8 decoding, input preparation as done by the reference (BOM and carriage returns removed, tabs kept because a leading tab starts a quote, a final newline ensured and one more newline appended), macro values and the `east_asian_line_breaks` extension. Pandoc 3.14 accepts tab options as no-ops for the pinned fenced-code tab fixture; the CLI passes them without preprocessing.
 - `t2t/parser.rs` — the header, block and inline grammar. The reference is a backtracking Parsec parser whose output depends on Parsec's commit rule (an alternative runs only if the previous one failed without consuming input; only `try` rewinds). The port keeps that rule, so recoveries and hard errors match the reference. List items, quotes and the bodies of inline marks are re-parsed from extracted text as the reference does; each such chunk starts at column 1.
 - `t2t/uri.rs` — bare URL recognition (the reader's transcription of the txt2tags URL definition) and e-mail addresses, including the `?key=value` query form.
 - `t2t/builder.rs` — inline melding identical to pandoc-types' `Inlines` monoid, `Builder.text`, and Pandoc's list compaction rules.
