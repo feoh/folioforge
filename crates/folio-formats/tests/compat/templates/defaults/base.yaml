@@ -1,0 +1,12 @@
+template: defaults/data/templates/defaults.template
+data-dir: defaults/data
+variables:
+  edition: defaults
+metadata:
+  lang: en
+include-before-body:
+  - defaults/before-one.txt
+  - defaults/before-two.txt
+include-after-body:
+  - defaults/after-one.txt
+  - defaults/after-two.txt

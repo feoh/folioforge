@@ -129,5 +129,45 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "plain-template-defaults-file-options",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["defaults-file", "custom-template", "data-dir", "template-variable", "language", "repeated-body-includes", "defaults-relative-paths"],
+    "writer_options": ["--defaults=defaults/base.yaml", "--standalone"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-template-defaults-file-cli-precedence",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["defaults-file", "cli-precedence", "custom-template", "template-variable", "language", "repeated-body-includes"],
+    "writer_options": ["--defaults=defaults/base.yaml", "--standalone", "--template=defaults/cli.template", "--data-dir=defaults/data", "-V", "edition=CLI", "-V", "lang=fr", "-B", "defaults/cli-before.txt", "-A", "defaults/cli-after.txt"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-defaults-lang-key-diagnostic",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["defaults-file", "unsupported-language-option-diagnostic"],
+    "writer_options": ["--defaults=defaults/lang.yaml"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["lang"],
+    "expected_warnings": []
   }
 ]
