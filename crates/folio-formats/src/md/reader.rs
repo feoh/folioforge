@@ -27,11 +27,14 @@ fn normalize_source(
     tab_stop: usize,
     preserve_tabs: bool,
 ) -> Result<Cow<'_, str>, String> {
-    if !source.contains('\r') && (preserve_tabs || !source.contains('\t')) {
+    if !source.contains('\r') && !source.contains('\t') {
         return Ok(Cow::Borrowed(source));
     }
     let has_bom = source.starts_with('\u{feff}');
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    if preserve_tabs {
+        return normalize_preserved_tabs(source, has_bom, tab_stop);
+    }
     let mut normalized = String::with_capacity(source.len() + usize::from(has_bom) * 3);
     if has_bom {
         normalized.push('\u{feff}');
@@ -41,7 +44,7 @@ fn normalize_source(
         if ch == '\r' {
             continue;
         }
-        if ch == '\t' && !preserve_tabs {
+        if ch == '\t' {
             let spaces = tab_stop - column % tab_stop;
             if normalized.len().saturating_add(spaces) > MAX_NORMALIZED_SOURCE_BYTES {
                 return Err("expanded markdown input exceeds the 128 MiB source limit".into());
@@ -61,6 +64,77 @@ fn normalize_source(
         }
     }
     Ok(Cow::Owned(normalized))
+}
+
+fn normalize_preserved_tabs<'a>(
+    source: &'a str,
+    has_bom: bool,
+    tab_stop: usize,
+) -> Result<Cow<'a, str>, String> {
+    let mut normalized = String::with_capacity(source.len() + usize::from(has_bom) * 3);
+    if has_bom {
+        normalized.push('\u{feff}');
+    }
+    let mut fence: Option<(char, usize)> = None;
+    for raw_line in source.split_inclusive('\n') {
+        let line = raw_line.trim_end_matches('\n').replace('\r', "");
+        let newline = raw_line.ends_with('\n');
+        if let Some((marker, minimum)) = fence {
+            normalized.push_str(&line);
+            if let Some((close_marker, count)) = fence_marker(&line)
+                && close_marker == marker
+                && count >= minimum
+            {
+                fence = None;
+            }
+        } else {
+            let mut chars = line.chars().peekable();
+            let mut spaces = 0usize;
+            while chars.peek() == Some(&' ') {
+                chars.next();
+                spaces += 1;
+            }
+            let mut expanded = " ".repeat(spaces);
+            if spaces == 0 && chars.peek() == Some(&'\t') {
+                if normalized.len().saturating_add(tab_stop) > MAX_NORMALIZED_SOURCE_BYTES {
+                    return Err("expanded markdown input exceeds the 128 MiB source limit".into());
+                }
+                chars.next();
+                expanded.push_str(&" ".repeat(tab_stop));
+            }
+            expanded.extend(chars);
+            if normalized.len().saturating_add(expanded.len()) > MAX_NORMALIZED_SOURCE_BYTES {
+                return Err("normalized markdown input exceeds the 128 MiB source limit".into());
+            }
+            if normalized.len().saturating_add(expanded.len()) > MAX_NORMALIZED_SOURCE_BYTES {
+                return Err("normalized markdown input exceeds the 128 MiB source limit".into());
+            }
+            normalized.push_str(&expanded);
+            if let Some((marker, count)) = fence_marker(&expanded) {
+                fence = Some((marker, count));
+            }
+        }
+        if newline {
+            normalized.push('\n');
+        }
+        if normalized.len() > MAX_NORMALIZED_SOURCE_BYTES {
+            return Err("normalized markdown input exceeds the 128 MiB source limit".into());
+        }
+    }
+    Ok(Cow::Owned(normalized))
+}
+
+fn fence_marker(line: &str) -> Option<(char, usize)> {
+    let trimmed = line.trim_start_matches(' ');
+    if line.len().saturating_sub(trimmed.len()) > 3 {
+        return None;
+    }
+    let marker = trimmed.chars().next()?;
+    if marker != '`' && marker != '~' {
+        return None;
+    }
+    let count = trimmed.chars().take_while(|ch| *ch == marker).count();
+    (count >= 3).then_some((marker, count))
 }
 
 impl Reader for MarkdownReader {

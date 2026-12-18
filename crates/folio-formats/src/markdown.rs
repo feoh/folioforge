@@ -2496,7 +2496,6 @@ fn is_block_start(
                 || cursor == 0
                 || lines[cursor - 1].trim().is_empty()))
         || is_thematic_break(line)
-        || indented_code(line, options.tab_stop)
         || (options.extension_enabled("raw_html") && html_block_start(line))
         || (options.extension_enabled("raw_tex") && raw_tex_block_start(line))
         || line_block_start(lines, cursor, end, options)

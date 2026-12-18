@@ -10,7 +10,7 @@ The adjacent `release-checklist-<format>.json` files are reference outcomes capt
 
 `fence-markers.md` distinguishes backtick and tilde fences with `markdown_phpextra` and `markdown_phpextra+backtick_code_blocks`. Its adjacent JSON files pin whether the backtick sample is inline or block code while the tilde sample remains a code block in both modes.
 
-`setext-priority.md` pins Pandoc's interpretation when a setext underline follows a line with an ATX or quote marker. Blank-separated rules still form separate blocks.
+`setext-priority.md` pins Pandoc's interpretation when a setext underline follows a line with an ATX or quote marker. Blank-separated rules still form separate blocks. `tab-indentation.md` covers a tabbed list continuation, indented code content containing a literal tab, and tabs that do or do not create code indentation at widths 2/4/8. Its default, width-2, width-8, preserve, and explicit-false snapshots come from the checksum-pinned Pandoc 3.14 executable and are registered as reader cases. The direct-reader test also checks a UTF-8 BOM, CRLF, and a non-ASCII column boundary.
 
 ## Recorded profile results
 
