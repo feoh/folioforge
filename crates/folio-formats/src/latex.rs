@@ -1350,9 +1350,16 @@ fn code_block_with_options(
         return Ok(());
     }
 
-    let Some(mut tokens) = crate::highlight::tokenize(language, text)
-        .map_err(|message| FormatError::new("latex", message))?
-    else {
+    let highlighted = if let Some(definition) = options.syntax_definition.as_ref() {
+        crate::highlight::tokenize_custom(definition, language, text)
+            .map_err(|message| FormatError::new("latex", message))?
+            .or(crate::highlight::tokenize(language, text)
+                .map_err(|message| FormatError::new("latex", message))?)
+    } else {
+        crate::highlight::tokenize(language, text)
+            .map_err(|message| FormatError::new("latex", message))?
+    };
+    let Some(mut tokens) = highlighted else {
         code_block(text, out);
         return Ok(());
     };

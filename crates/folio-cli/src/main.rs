@@ -110,7 +110,7 @@ const OPTION_HELP: &[&str] = &[
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
     "      --highlight-style STYLE Deprecated alias for --syntax-highlighting",
-    "      --syntax-definition FILE Load a local Skylighting XML syntax definition (not yet supported)",
+    "      --syntax-definition FILE Load local Skylighting XML (StringDetect/DetectChar subset)",
     "      --no-highlight      Disable code highlighting",
     "      --listings          Use idiomatic code rendering where supported",
     "      --list-input-formats",
@@ -866,6 +866,45 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
     Ok(cli)
 }
 
+fn load_syntax_definition(
+    path: &Path,
+) -> Result<folio_formats::highlight::CustomSyntaxDefinition, String> {
+    const MAX_BYTES: u64 = 256 * 1024;
+    let metadata = fs::metadata(path).map_err(|error| {
+        format!(
+            "failed inspecting syntax definition {}: {error}",
+            path.display()
+        )
+    })?;
+    if !metadata.is_file() {
+        return Err(format!(
+            "syntax definition {} is not a regular local file",
+            path.display()
+        ));
+    }
+    let file = File::open(path).map_err(|error| {
+        format!(
+            "failed opening syntax definition {}: {error}",
+            path.display()
+        )
+    })?;
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            format!(
+                "failed reading syntax definition {}: {error}",
+                path.display()
+            )
+        })?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("syntax definition exceeds the 262144 byte limit".into());
+    }
+    let source = std::str::from_utf8(&bytes)
+        .map_err(|_| "syntax definition must be valid UTF-8".to_owned())?;
+    folio_formats::highlight::parse_custom_syntax(source)
+}
+
 fn parse_resource_paths(value: &str) -> Result<Vec<PathBuf>, String> {
     if value.is_empty() {
         return Err("--resource-path requires at least one path".into());
@@ -1479,15 +1518,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
-    if cli.syntax_definition.is_some() {
-        if !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex") {
-            return Err(format!(
-                "--syntax-definition is currently supported only for HTML and LaTeX writers, not {}",
-                to.0
-            ));
-        }
+    if cli.syntax_definition.is_some()
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
+    {
+        return Err(format!(
+            "--syntax-definition is supported only for HTML and LaTeX writers, not {}",
+            to.0
+        ));
+    }
+    if cli.syntax_definition.is_some()
+        && matches!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic))
+    {
         return Err(
-            "--syntax-definition requires Skylighting XML loading, which is not implemented".into(),
+            "--syntax-definition cannot be combined with --listings/idiomatic highlighting".into(),
         );
     }
     if cli.syntax_highlighting.is_some()
@@ -1500,6 +1543,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     }
     if let Some(highlighting) = cli.syntax_highlighting {
         to.1.syntax_highlighting = highlighting;
+    }
+    if let Some(path) = cli.syntax_definition.as_deref() {
+        to.1.syntax_definition = Some(load_syntax_definition(path)?);
     }
     to.1.table_of_contents = cli.table_of_contents;
     if let Some(depth) = cli.toc_depth {

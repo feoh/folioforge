@@ -32,15 +32,27 @@ CLI controls:
   deprecation warning.
 - `--listings` or `--syntax-highlighting=idiomatic` selects LaTeX's
   `listings` renderer for recognized languages.
-- `--syntax-definition=FILE` is parsed, but local Skylighting XML definitions
-  are not loaded yet. On HTML and LaTeX it fails explicitly instead of being
-  ignored; on other writer routes it reports that those writers do not support
-  the option. No file is opened and no network access is performed.
+- `--syntax-definition=FILE` loads a local Skylighting XML definition on HTML
+  and LaTeX routes. This is an intentionally small subset, not Syntect's
+  Sublime YAML format: it accepts a `<language>` root with `name`, space-separated
+  `extensions`, optional `version="1"`, `<context>` declarations with
+  `lineEndContext="#stay"`, and literal `<StringDetect>` or `<DetectChar>`
+  patterns. Patterns map the supported attributes `Normal Text`, `Keyword`,
+  `String`, `Comment`, `DecVal`, `BaseN`, `DataType`, or `Function` to Folioforge
+  token classes. Context transitions may stay, switch to a named context, or
+  return to `Normal` with `#pop`. Unsupported elements, attributes, regex rules,
+  custom color/style fields, DTDs and custom entity references fail explicitly;
+  predefined XML attribute escapes such as `&quot;` are accepted. Files are
+  opened only after confirming an HTML/LaTeX writer route; reads are capped at
+  256 KiB, XML nesting at 8 levels, contexts at 16, patterns at 32, each
+  pattern at 32 bytes, and custom-tokenized blocks at 64 KiB. The parser
+  performs no network access. Other writer routes reject the option before
+  opening the file. It cannot be combined with LaTeX `--listings` / `idiomatic`
+  output, because that renderer bypasses syntax tokenization.
 
-The accepted Pandoc definition format is Skylighting XML (the root element is
-`language`); Syntect's Sublime YAML format is not a compatible substitute. A
-bounded XML-to-Syntect loader is a remaining gap, so custom local definitions
-are not yet applied to output.
+Skylighting XML supports substantially more constructs than this subset; those
+constructs are rejected rather than silently ignored. Syntect's Sublime YAML
+format is not treated as equivalent.
 
 Each code block is limited to 2 MiB, each source line to 64 KiB, and the
 resulting token stream to 200,000 tokens. `startFrom` must be an integer from
