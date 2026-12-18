@@ -206,6 +206,38 @@ fn valid_attribute_name(name: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':'))
 }
+fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
+    match method {
+        Some(MathMethod::Katex { url }) => {
+            let base = if url.is_empty() {
+                "https://cdn.jsdelivr.net/npm/katex@latest/dist/".to_owned()
+            } else {
+                url.clone()
+            };
+            let mut script_url = String::new();
+            attr_escape(&format!("{base}katex.min.js"), &mut script_url);
+            let mut style_url = String::new();
+            attr_escape(&format!("{base}katex.min.css"), &mut style_url);
+            out.push_str(&format!(
+                "<script defer=\"\" src=\"{script_url}\"></script><script>document.addEventListener(\"DOMContentLoaded\", function () {{\n var mathElements = document.getElementsByClassName(\"math\");\n var macros = [];\n for (var i = 0; i < mathElements.length; i++) {{\n  var texText = mathElements[i].firstChild;\n  if (mathElements[i].tagName == \"SPAN\") {{\n   katex.render(texText.data, mathElements[i], {{\n    displayMode: mathElements[i].classList.contains('display'),\n    throwOnError: false,\n    macros: macros,\n    fleqn: false\n   }});\n}}}});\n</script><link rel=\"stylesheet\" href=\"{style_url}\" />"
+            ));
+        }
+        Some(MathMethod::MathJax { url }) => {
+            let src = if url.is_empty() {
+                "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"
+            } else {
+                url
+            };
+            let mut escaped = String::new();
+            attr_escape(src, &mut escaped);
+            out.push_str(&format!(
+                "<script defer=\"\" src=\"{escaped}\" type=\"text/javascript\"></script>"
+            ));
+        }
+        _ => {}
+    }
+}
+
 fn math_output_html(source: &str, kind: MathType, method: &MathMethod) -> String {
     let display = kind == MathType::DisplayMath;
     match method {
@@ -1139,6 +1171,7 @@ impl Writer for HtmlWriter {
                     out.push_str(crate::highlight::html_stylesheet(style));
                     out.push_str("</style>");
                 }
+                append_math_bootstrap(&mut out, options.math_method.as_ref());
                 out.push_str("</head><body>");
             } else {
                 out.push_str("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" /><title>");
@@ -1153,6 +1186,7 @@ impl Writer for HtmlWriter {
                     out.push_str(crate::highlight::html_stylesheet(style));
                     out.push_str("</style>");
                 }
+                append_math_bootstrap(&mut out, options.math_method.as_ref());
                 out.push_str("</head><body>");
             }
         }
@@ -1162,5 +1196,47 @@ impl Writer for HtmlWriter {
         }
         sink.write_main(out.as_bytes())
             .map_err(|e| FormatError::new(self.format, format!("failed writing output: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::append_math_bootstrap;
+    use crate::registry::MathMethod;
+
+    #[test]
+    fn katex_bootstrap_uses_pinned_default_resources() {
+        let mut html = String::new();
+        append_math_bootstrap(&mut html, Some(&MathMethod::Katex { url: String::new() }));
+        assert!(html.contains("https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.js"));
+        assert!(html.contains("https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.css"));
+        assert!(html.contains("katex.render(texText.data, mathElements[i]"));
+    }
+
+    #[test]
+    fn mathjax_bootstrap_preserves_safe_custom_url() {
+        let mut html = String::new();
+        append_math_bootstrap(
+            &mut html,
+            Some(&MathMethod::MathJax {
+                url: "https://example.test/math.js?theme=light&v=1".into(),
+            }),
+        );
+        assert!(html.contains("src=\"https://example.test/math.js?theme=light&amp;v=1\""));
+        assert!(html.contains("type=\"text/javascript\""));
+    }
+
+    #[test]
+    fn katex_bootstrap_escapes_custom_resource_urls() {
+        let mut html = String::new();
+        append_math_bootstrap(
+            &mut html,
+            Some(&MathMethod::Katex {
+                url: "https://example.test/katex?theme=\"dark\"&v=1/".into(),
+            }),
+        );
+        assert!(
+            html.contains("https://example.test/katex?theme=&quot;dark&quot;&amp;v=1/katex.min.js")
+        );
     }
 }
