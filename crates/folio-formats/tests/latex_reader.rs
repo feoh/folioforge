@@ -33,12 +33,16 @@ fn options(extension: Option<(&str, bool)>) -> FormatOptions {
 fn read(name: &str, options: &FormatOptions) -> Result<Value, String> {
     let source = std::fs::read(Path::new(FIXTURES).join(format!("{name}.tex")))
         .map_err(|error| error.to_string())?;
+    read_source(&source, options)
+}
+
+fn read_source(source: &[u8], options: &FormatOptions) -> Result<Value, String> {
     let registry = FormatRegistry::builtins();
     let reader = registry
         .reader("latex")
         .map_err(|error| error.to_string())?;
     let document = reader
-        .read(&source, options, &mut context())
+        .read(source, options, &mut context())
         .map_err(|error| error.to_string())?;
     serde_json::from_slice(&folio_formats::json::encode(&document).unwrap())
         .map_err(|error| error.to_string())
@@ -62,6 +66,61 @@ fn latex_reader_fixtures_match_pinned_reference_json() {
         read("required", &options(None)).unwrap(),
         expected("required"),
         "required differs"
+    );
+}
+
+#[test]
+fn latex_verbatim_tab_options_match_pinned_reference() {
+    let source = std::fs::read(Path::new(FIXTURES).join("tab-stop.tex")).unwrap();
+    let options = [
+        (FormatOptions::default(), "default"),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "stop-2",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "stop-8",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "preserve",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "preserve-false-stop-2",
+        ),
+    ];
+    for (options, expected_case) in options {
+        assert_eq!(
+            read_source(&source, &options).unwrap(),
+            expected(&format!("tab-stop.{expected_case}")),
+            "{expected_case} differs",
+        );
+    }
+    assert!(
+        read_source(
+            &source,
+            &FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
     );
 }
 

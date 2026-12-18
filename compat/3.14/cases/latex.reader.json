@@ -179,5 +179,69 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-verbatim-tabs-default",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.default.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["latex-reader-verbatim-tab-expansion", "tab-stop-default-4"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-verbatim-tabs-stop-2",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.stop-2.expected.json",
+    "compare_as": "json",
+    "reader_options": ["--tab-stop=2"],
+    "feature_ids": ["latex-reader-verbatim-tab-expansion", "tab-stop-width-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-verbatim-tabs-stop-8",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.stop-8.expected.json",
+    "compare_as": "json",
+    "reader_options": ["--tab-stop=8"],
+    "feature_ids": ["latex-reader-verbatim-tab-expansion", "tab-stop-width-8"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-verbatim-tabs-preserve",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.preserve.expected.json",
+    "compare_as": "json",
+    "reader_options": ["--preserve-tabs"],
+    "feature_ids": ["latex-reader-verbatim-literal-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-verbatim-tabs-explicit-false",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/tab-stop.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/tab-stop.preserve-false-stop-2.expected.json",
+    "compare_as": "json",
+    "reader_options": ["--preserve-tabs=false", "--tab-stop=2"],
+    "feature_ids": ["latex-reader-tab-option-explicit-false"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -1398,6 +1398,42 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
 }
 
 #[test]
+fn latex_verbatim_tab_options_match_pandoc_314() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = "\\begin{verbatim}\nÉ\tbeta\n12345\tz\n\\end{verbatim}\n";
+    for (options, expected) in [
+        (vec![], "É   beta\n12345   z"),
+        (vec!["--tab-stop=2"], "É beta\n12345 z"),
+        (vec!["--tab-stop=8"], "É       beta\n12345   z"),
+        (vec!["--preserve-tabs"], "É\tbeta\n12345\tz"),
+        (
+            vec!["--preserve-tabs=false", "--tab-stop=2"],
+            "É beta\n12345 z",
+        ),
+    ] {
+        let mut args = vec!["-f", "latex", "-t", "json"];
+        args.extend(options);
+        let output = run_with_stdin(&args, input.as_bytes(), &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(document["blocks"][0]["c"][1], expected);
+    }
+    let invalid = run_with_stdin(
+        &["-f", "latex", "-t", "json", "--tab-stop=0"],
+        input.as_bytes(),
+        &home,
+    );
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("greater than 0"));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn mediawiki_tab_options_match_pandoc_314() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

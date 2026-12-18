@@ -157,6 +157,7 @@ struct Case {
     compare_as: String,
     features: Vec<String>,
     writer_spec: Option<String>,
+    reader_options: Vec<String>,
     writer_options: Vec<String>,
     pandoc_data_dirs: Vec<PathBuf>,
     expected_exit: i32,
@@ -425,6 +426,19 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 Some(Value::String(value)) => Some(value.clone()),
                 Some(_) => return Err("case field 'writer_spec' must be a string".into()),
             };
+            let reader_options = match row.get("reader_options") {
+                None => Vec::new(),
+                Some(Value::Array(values)) => values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        value.as_str().map(str::to_owned).ok_or_else(|| {
+                            format!("case field 'reader_options'/{index} must be a string")
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(_) => return Err("case field 'reader_options' must be an array".into()),
+            };
             let writer_options = match row.get("writer_options") {
                 None => Vec::new(),
                 Some(Value::Array(values)) => values
@@ -468,6 +482,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 compare_as: string("compare_as")?,
                 features: strings("feature_ids")?,
                 writer_spec,
+                reader_options,
                 writer_options,
                 pandoc_data_dirs,
                 expected_exit: row
@@ -1057,6 +1072,8 @@ fn run_case(
     let writer_spec = case.writer_spec.as_deref().unwrap_or(writer);
     let mut pandoc_args = command_args(route, reader, writer_spec);
     let mut folioforge_args = command_args(route, reader, writer_spec);
+    pandoc_args.extend(case.reader_options.iter().cloned());
+    folioforge_args.extend(case.reader_options.iter().cloned());
     pandoc_args.extend(case.writer_options.iter().cloned());
     folioforge_args.extend(case.writer_options.iter().cloned());
     if writer == "pdf" {

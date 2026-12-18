@@ -48,6 +48,7 @@ impl Reader for LatexReader {
         }
         let text = std::str::from_utf8(source)
             .map_err(|e| error(format!("input is not valid UTF-8: {e}")))?;
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let mut ext = Extensions {
             raw_tex: false,
             macros: true,
@@ -81,10 +82,11 @@ impl Reader for LatexReader {
                 other => return Err(error(format!("unknown extension {other:?}"))),
             }
         }
-        let normalized = text
-            .replace("\r\n", "\n")
-            .replace('\r', "\n")
-            .replace('\t', "    ");
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(error("tab stop must be greater than zero"));
+        }
+        let normalized = normalize_tabs(text, tab_stop, options.preserve_tabs)?;
         let (source, metadata, macros) = prepare(&normalized, ext.macros)?;
         let mut state = State {
             ext,
@@ -113,6 +115,46 @@ impl Reader for LatexReader {
 
 fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("latex", message)
+}
+
+fn normalize_tabs(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<String, FormatError> {
+    let mut normalized = String::with_capacity(source.len());
+    let mut column = 0usize;
+    let mut chars = source.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\r' {
+            if chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            normalized.push('\n');
+            column = 0;
+        } else if ch == '\n' {
+            normalized.push(ch);
+            column = 0;
+        } else if ch == '\t' && !preserve_tabs {
+            let spaces = tab_stop - column % tab_stop;
+            if normalized.len().saturating_add(spaces) > MAX_SOURCE_BYTES {
+                return Err(error(format!(
+                    "tab-expanded input exceeds the {MAX_SOURCE_BYTES} byte limit"
+                )));
+            }
+            normalized.extend(std::iter::repeat_n(' ', spaces));
+            column += spaces;
+        } else {
+            if normalized.len().saturating_add(ch.len_utf8()) > MAX_SOURCE_BYTES {
+                return Err(error(format!(
+                    "normalized input exceeds the {MAX_SOURCE_BYTES} byte limit"
+                )));
+            }
+            normalized.push(ch);
+            column += 1;
+        }
+    }
+    Ok(normalized)
 }
 
 #[derive(Clone, Copy)]
@@ -404,6 +446,7 @@ fn parse_blocks(source: &str, state: &mut State, depth: usize) -> Result<Vec<Blo
                     state,
                     depth + 1,
                 )?))),
+                "verbatim" => out.push(Block::CodeBlock(Attr::empty(), body)),
                 other if state.ext.raw_tex => out.push(Block::RawBlock(
                     "latex".to_owned(),
                     format!("\\begin{{{other}}}{body}\\end{{{other}}}"),
