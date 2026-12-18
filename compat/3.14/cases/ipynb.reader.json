@@ -121,7 +121,20 @@
     "json_document": "crates/folio-formats/tests/compat/ipynb/reader/image-mime-order.expected.json",
     "writer_options": ["--ipynb-output=all"],
     "compare_as": "json",
-    "feature_ids": ["ipynb-reader", "ipynb-output-all", "mime-image-order-jpeg-png-svg"],
+    "feature_ids": ["ipynb-reader", "ipynb-output-all", "mime-image-order-common-image-types"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ipynb-reader-output-best-image-mime-priority",
+    "reader": "ipynb",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ipynb/reader/image-mime-order.ipynb",
+    "json_document": "crates/folio-formats/tests/compat/ipynb/reader/image-mime-order-best.expected.json",
+    "writer_options": ["--ipynb-output=best"],
+    "compare_as": "json",
+    "feature_ids": ["ipynb-reader", "ipynb-output-best", "mime-image-best-priority-bmp"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
