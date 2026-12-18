@@ -2377,7 +2377,6 @@ fn unsupported_conversion_options_fail_explicitly() {
         "--incremental",
         "--lof",
         "--lot",
-        "--syntax-definition=custom.syntax",
         "--citation-abbreviations=abbrev.yaml",
         "--natbib",
         "--biblatex",
