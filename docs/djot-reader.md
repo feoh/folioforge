@@ -2,10 +2,11 @@
 
 The `djot` reader is a native, dependency-free parser and converter targeting
 Pandoc 3.14's Pandoc-types 1.23.1.2 document model. It normalizes UTF-8 source
-as Pandoc does (BOM and carriage-return removal, four-column tab expansion,
-and a final newline) and rejects invalid UTF-8. Relative references remain
-references; embedded `data:` images are registered in the conversion context's
-media store. The reader supports `east_asian_line_breaks`; `sourcepos` is
+as Pandoc does (BOM and carriage-return removal, configurable tab expansion
+with a four-column default or literal-tab preservation, and a final newline)
+and rejects invalid UTF-8. Input and normalized expansion are bounded to
+32 MiB. Relative references remain references; embedded `data:` images are
+registered in the conversion context's media store. The reader supports `east_asian_line_breaks`; `sourcepos` is
 listed by Pandoc but rejected because it is not implemented.
 
 The parser covers headings and sections, block quotes, nested and task lists,

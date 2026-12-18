@@ -11,4 +11,8 @@ literal braces, empty/minimal documents, and recovery from incomplete syntax.
 Reader extension behavior is checked against Pandoc 3.14 for both the default
 and `+east_asian_line_breaks` modes. `sourcepos` is listed by Pandoc but is not
 implemented; the reader rejects it explicitly rather than silently ignoring
-it. The tests do not claim support for metadata syntax or every Djot extension.
+it. `tab-options.djot` is an independently authored probe for inline tabs and
+tabs inside fenced code with non-ASCII text; its default, width-2, width-8,
+preserve and explicit-false snapshots pin the reader options. Direct-reader
+tests also inject BOM/CRLF and check invalid-width bounds. The tests do not
+claim support for metadata syntax or every Djot extension.

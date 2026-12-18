@@ -1649,6 +1649,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let latex_reader = from.0 == "latex";
     let ipynb_reader = from.0 == "ipynb";
     let pod_reader = from.0 == "pod";
+    let djot_reader = from.0 == "djot";
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1667,6 +1668,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !latex_reader
         && !ipynb_reader
         && !pod_reader
+        && !djot_reader
         && from.0 != "mediawiki"
         && from.0 != "dokuwiki"
     {
@@ -1686,6 +1688,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if (markdown_reader
         || ipynb_reader
         || pod_reader
+        || djot_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || from.0 == "mediawiki"
@@ -1702,6 +1705,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         // that adapter; still normalize CRs and the BOM here.
         let reader_normalizes_tabs = ipynb_reader
             || pod_reader
+            || djot_reader
             || asciidoc_reader
             || latex_reader
             || from.0 == "mediawiki"

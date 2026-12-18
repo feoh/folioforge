@@ -4,7 +4,8 @@
 //! build the same tree, see [`ast`]) and then applies its own conversion
 //! ([`convert`]). Input is prepared as the reference command line does:
 //! UTF-8 (anything else is rejected), byte-order mark and carriage returns
-//! removed, tabs expanded to four-column stops, a final newline ensured.
+//! removed, tabs expanded at the configured column width (four by default) or
+//! preserved literally, and a final newline ensured.
 //! Behavior and limitations are documented in `docs/djot-reader.md`.
 mod ast;
 mod attr;
@@ -12,6 +13,7 @@ mod blocks;
 mod convert;
 mod inlines;
 
+use crate::md::reader::normalize_source;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
@@ -19,6 +21,7 @@ use folio_core::resource::ConversionContext;
 /// The extension Pandoc 3.14 lists for `djot` input that this reader
 /// implements (off by default). `sourcepos` is not implemented.
 const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
+const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 
 pub struct DjotReader;
 
@@ -45,9 +48,32 @@ impl Reader for DjotReader {
                 }
             }
         }
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(FormatError::new("djot", "input exceeds the 32 MiB limit"));
+        }
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("djot", format!("input is not UTF-8: {error}")))?;
-        let mut blocks = read_text(&normalize(text));
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                "djot",
+                "tab stop must be greater than zero",
+            ));
+        }
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let normalized = normalize_source(text, tab_stop, options.preserve_tabs)
+            .map_err(|message| FormatError::new("djot", message))?;
+        if normalized.len() > MAX_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "djot",
+                "normalized input exceeds the 32 MiB limit",
+            ));
+        }
+        let mut normalized = normalized.into_owned();
+        if !normalized.is_empty() && !normalized.ends_with('\n') {
+            normalized.push('\n');
+        }
+        let mut blocks = read_text(&normalized);
         if east_asian_line_breaks {
             crate::vimwiki::east_asian_blocks(&mut blocks);
         }
@@ -67,42 +93,15 @@ fn read_text(text: &str) -> Vec<folio_core::model::Block> {
     converter.blocks(&parsed.blocks)
 }
 
-/// The reference CLI's text preparation for this reader.
-fn normalize(text: &str) -> String {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut out = String::with_capacity(text.len() + 1);
-    let mut column = 0;
-    for ch in text.chars() {
-        match ch {
-            '\r' => {}
-            '\t' => {
-                let width = 4 - column % 4;
-                out.extend(std::iter::repeat_n(' ', width));
-                column += width;
-            }
-            '\n' => {
-                out.push('\n');
-                column = 0;
-            }
-            _ => {
-                out.push(ch);
-                column += 1;
-            }
-        }
-    }
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
-    use super::normalize;
+    use super::normalize_source;
 
     #[test]
-    fn preparation_expands_tabs_and_ensures_a_final_newline() {
-        assert_eq!(normalize("\u{feff}a\tb\r\nc"), "a   b\nc\n");
-        assert_eq!(normalize(""), "");
+    fn preparation_expands_tabs_and_bounds_the_result() {
+        let source = "\u{feff}a\tb\r\nc";
+        let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+        assert_eq!(normalize_source(source, 4, false).unwrap(), "a   b\nc");
+        assert!(normalize_source("\ta", usize::MAX, false).is_err());
     }
 }

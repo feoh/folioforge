@@ -68,6 +68,99 @@ fn djot_reader_rejects_invalid_utf8_and_unimplemented_extensions() {
 }
 
 #[test]
+fn djot_tab_options_match_pandoc_314() {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fixture = base.join("tests/compat/djot/reader/tab-options.djot");
+    let source = std::fs::read(fixture).unwrap();
+    for (options, expected_name) in [
+        (
+            FormatOptions::default(),
+            "tab-options.default.expected.json",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-2.expected.json",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-8.expected.json",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve.expected.json",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve-false-stop-8.expected.json",
+        ),
+    ] {
+        let expected_path = base.join("tests/compat/djot/reader").join(expected_name);
+        let expected: Value =
+            serde_json::from_slice(&std::fs::read(expected_path).unwrap()).unwrap();
+        assert_eq!(read(&source, options).unwrap(), expected, "{expected_name}");
+    }
+}
+
+#[test]
+fn djot_tab_options_handle_bom_crlf_unicode_and_invalid_widths() {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = std::fs::read(base.join("tests/compat/djot/reader/tab-options.djot")).unwrap();
+    let source = std::str::from_utf8(&source).unwrap().replace('\n', "\r\n");
+    let source = format!("\u{feff}{source}");
+    let expected: Value = serde_json::from_slice(
+        &std::fs::read(base.join("tests/compat/djot/reader/tab-options.stop-8.expected.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        read(
+            source.as_bytes(),
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap(),
+        expected
+    );
+    assert!(
+        read(
+            b"\tcode\n",
+            FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
+    );
+    assert!(
+        read(
+            b"\tcode\n",
+            FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("expanded markdown input exceeds the 128 MiB source limit")
+    );
+}
+
+#[test]
 fn djot_reader_stores_embedded_image_media_in_the_conversion_context() {
     let registry = FormatRegistry::builtins();
     let reader = registry.reader("djot").unwrap();
