@@ -404,6 +404,7 @@ dependencies = [
  "folio-formats",
  "serde_json",
  "serde_yaml",
+ "yaml-rust",
  "zip 2.6.1",
 ]
 

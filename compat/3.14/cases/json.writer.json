@@ -190,7 +190,7 @@
     "compare_as": "json",
     "feature_ids": ["conversion-options", "metadata-file", "invalid-root-diagnostic"],
     "expected_exit": 64,
-    "candidate_exit": 2,
+    "candidate_exit": 64,
     "expected_errors": ["invalid-metadata.yaml"],
     "expected_warnings": []
   },
@@ -203,6 +203,32 @@
     "writer_options": ["--metadata-file=block-metadata.yaml"],
     "compare_as": "json",
     "feature_ids": ["conversion-options", "metadata-file", "block-scalar", "multiline-block-content"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-quoted-multiline-scalar",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=quoted-multiline-metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "quoted-multiline-scalar", "scalar-style-preserved"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-single-line-literal-scalar",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=literal-single-line-metadata.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "literal-scalar-style", "single-line-scalar-value"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
