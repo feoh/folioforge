@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="Other" extensions="other" version="1">
+  <highlighting>
+    <contexts>
+      <context name="Normal" attribute="Normal Text" lineEndContext="#stay">
+        <StringDetect String="go" attribute="Keyword"></StringDetect>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"></itemData>
+      <itemData name="Keyword" defStyleNum="dsKeyword"></itemData>
+    </itemDatas>
+  </highlighting>
+</language>

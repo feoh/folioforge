@@ -1,0 +1,14 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "CodeBlock",
+      "c": [["", ["mini"], []], "let \"glow\""]
+    },
+    {
+      "t": "CodeBlock",
+      "c": [["", ["other"], []], "go"]
+    }
+  ]
+}

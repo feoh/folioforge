@@ -71,8 +71,8 @@ pub struct WriterOptions {
     pub pdf_engine: Option<String>,
     /// Syntax-highlighting policy shared by code-rendering writers.
     pub syntax_highlighting: SyntaxHighlighting,
-    /// Optional bounded local Skylighting XML definition.
-    pub syntax_definition: Option<crate::highlight::CustomSyntaxDefinition>,
+    /// Bounded local Skylighting XML definitions, in command-line order.
+    pub syntax_definition: Vec<crate::highlight::CustomSyntaxDefinition>,
     /// Include a table of contents where supported by the writer.
     pub table_of_contents: bool,
     /// Maximum heading level included in a writer-generated table of contents.
@@ -177,8 +177,8 @@ pub struct FormatOptions {
     pub table_of_contents: bool,
     /// Maximum heading level included in a writer-generated table of contents.
     pub toc_depth: usize,
-    /// Optional bounded local Skylighting XML definition.
-    pub syntax_definition: Option<crate::highlight::CustomSyntaxDefinition>,
+    /// Bounded local Skylighting XML definitions, in command-line order.
+    pub syntax_definition: Vec<crate::highlight::CustomSyntaxDefinition>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -271,7 +271,7 @@ impl Default for FormatOptions {
             math_method: None,
             pdf_engine_options: Vec::new(),
             syntax_highlighting: SyntaxHighlighting::default(),
-            syntax_definition: None,
+            syntax_definition: Vec::new(),
             table_of_contents: false,
             toc_depth: 3,
             template: crate::template::TemplateOptions::default(),

@@ -508,13 +508,14 @@ fn code_block(attr: &Attr, source: &str, state: &mut HtmlCodeState<'_>) -> Node 
             wrap("code", vec![Node::text(source)]),
         );
     };
-    let highlighted = match state.options.syntax_definition.as_ref() {
-        Some(definition) => match crate::highlight::tokenize_custom(definition, language, source) {
-            Ok(Some(tokens)) => Ok(Some(tokens)),
-            Ok(None) => crate::highlight::tokenize(language, source),
-            Err(error) => Err(error),
-        },
-        None => crate::highlight::tokenize(language, source),
+    let highlighted = match crate::highlight::tokenize_custom_definitions(
+        &state.options.syntax_definition,
+        language,
+        source,
+    ) {
+        Ok(Some(tokens)) => Ok(Some(tokens)),
+        Ok(None) => crate::highlight::tokenize(language, source),
+        Err(error) => Err(error),
     };
     let tokens = match highlighted {
         Ok(tokens) => tokens,

@@ -2367,6 +2367,41 @@ fn syntax_definition_changes_html_and_latex_tokenization() {
 }
 
 #[test]
+fn repeated_syntax_definitions_support_multiple_local_languages() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let highlighting_dir = format!(
+        "{}/../folio-formats/tests/compat/highlighting",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mini = format!("{highlighting_dir}/mini.syntax");
+    let other = format!("{highlighting_dir}/other.syntax");
+    let source = b"```mini\nlet\n```\n\n```other\ngo\n```\n";
+    let output = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            &format!("--syntax-definition={mini}"),
+            &format!("--syntax-definition={mini}"),
+            &format!("--syntax-definition={other}"),
+        ],
+        source,
+        &home,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let html = String::from_utf8_lossy(&output.stdout);
+    assert!(html.contains("<span class=\"kw\">let</span>"), "{html}");
+    assert!(html.contains("<span class=\"kw\">go</span>"), "{html}");
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

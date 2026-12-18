@@ -55,7 +55,7 @@ struct Cli {
     language: Option<String>,
     syntax_highlighting: Option<SyntaxHighlighting>,
     deprecated_highlight_style: bool,
-    syntax_definition: Option<PathBuf>,
+    syntax_definition: Vec<PathBuf>,
     defaults: Vec<PathBuf>,
     resource_paths: Vec<PathBuf>,
     extract_media: Option<PathBuf>,
@@ -322,7 +322,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         language: None,
         syntax_highlighting: None,
         deprecated_highlight_style: false,
-        syntax_definition: None,
+        syntax_definition: Vec::new(),
         defaults: Vec::new(),
         resource_paths: Vec::new(),
         extract_media: None,
@@ -555,17 +555,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 );
             }
         } else if !positional_only && raw == "--syntax-definition" {
-            if cli
-                .syntax_definition
-                .replace(PathBuf::from(arg_value(
-                    &args,
-                    &mut index,
-                    "--syntax-definition",
-                )?))
-                .is_some()
-            {
-                return Err("--syntax-definition may be specified only once".into());
-            }
+            push_syntax_definition(
+                &mut cli.syntax_definition,
+                PathBuf::from(arg_value(&args, &mut index, "--syntax-definition")?),
+            )?;
         } else if !positional_only && raw == "--no-highlight" {
             if cli
                 .syntax_highlighting
@@ -831,13 +824,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 .to_str()
                 .and_then(|arg| arg.strip_prefix("--syntax-definition="))
         {
-            if cli
-                .syntax_definition
-                .replace(PathBuf::from(value))
-                .is_some()
-            {
-                return Err("--syntax-definition may be specified only once".into());
-            }
+            push_syntax_definition(&mut cli.syntax_definition, PathBuf::from(value))?;
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
         {
@@ -903,7 +890,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || !cli.include_after_body.is_empty()
             || cli.language.is_some()
             || cli.syntax_highlighting.is_some()
-            || cli.syntax_definition.is_some()
+            || !cli.syntax_definition.is_empty()
             || !cli.resource_paths.is_empty()
             || cli.extract_media.is_some()
             || cli.embed_resources
@@ -918,6 +905,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         return Err("--bibliography requires --citeproc and --csl FILE".into());
     }
     Ok(cli)
+}
+
+fn push_syntax_definition(paths: &mut Vec<PathBuf>, path: PathBuf) -> Result<(), String> {
+    if paths.len() >= folio_formats::highlight::MAX_SYNTAX_DEFINITIONS {
+        return Err(format!(
+            "--syntax-definition supports at most {} files",
+            folio_formats::highlight::MAX_SYNTAX_DEFINITIONS
+        ));
+    }
+    paths.push(path);
+    Ok(())
 }
 
 fn load_syntax_definition(
@@ -1611,7 +1609,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
-    if cli.syntax_definition.is_some()
+    if !cli.syntax_definition.is_empty()
         && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
     {
         return Err(format!(
@@ -1619,7 +1617,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
-    if cli.syntax_definition.is_some()
+    if !cli.syntax_definition.is_empty()
         && matches!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic))
     {
         return Err(
@@ -1638,9 +1636,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     if let Some(highlighting) = cli.syntax_highlighting {
         to.1.syntax_highlighting = highlighting;
     }
-    if let Some(path) = cli.syntax_definition.as_deref() {
-        to.1.syntax_definition = Some(load_syntax_definition(path)?);
-    }
+    to.1.syntax_definition = cli
+        .syntax_definition
+        .iter()
+        .map(|path| load_syntax_definition(path))
+        .collect::<Result<Vec<_>, _>>()?;
     to.1.table_of_contents = cli.table_of_contents;
     if let Some(depth) = cli.toc_depth {
         to.1.toc_depth = depth;
@@ -2775,16 +2775,24 @@ mod tests {
         .unwrap();
         assert_eq!(
             syntax_definition.syntax_definition,
-            Some(PathBuf::from("custom.xml"))
+            vec![PathBuf::from("custom.xml")]
         );
-        assert!(
-            parse_args(
-                ["--syntax-definition=one.xml", "--syntax-definition=two.xml"]
-                    .into_iter()
-                    .map(OsString::from),
-            )
-            .is_err()
+        let repeated_syntax_definitions = parse_args(
+            ["--syntax-definition=one.xml", "--syntax-definition=two.xml"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            repeated_syntax_definitions.syntax_definition,
+            vec![PathBuf::from("one.xml"), PathBuf::from("two.xml")]
         );
+        let mut too_many = Vec::new();
+        for index in 0..=folio_formats::highlight::MAX_SYNTAX_DEFINITIONS {
+            too_many.push(OsString::from("--syntax-definition"));
+            too_many.push(OsString::from(format!("{index}.xml")));
+        }
+        assert!(parse_args(too_many).is_err());
         let disabled_alias =
             parse_args(["--highlight-style=none"].into_iter().map(OsString::from)).unwrap();
         assert_eq!(

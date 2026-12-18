@@ -32,14 +32,21 @@ CLI controls:
   deprecation warning.
 - `--listings` or `--syntax-highlighting=idiomatic` selects LaTeX's
   `listings` renderer for recognized languages.
-- `--syntax-definition=FILE` loads a local Skylighting XML definition on HTML
-  and LaTeX routes. This is an intentionally small subset, not Syntect's
-  Sublime YAML format: it requires the path
+- Repeated `--syntax-definition=FILE` options load local Skylighting XML
+  definitions in command-line order on HTML and LaTeX routes; the first
+  definition covering a code-block language is used. This subset is
+  intentionally smaller than full Skylighting XML and is not equivalent to
+  Syntect's Sublime YAML format. It requires the path
   `<language>/<highlighting>/<contexts>/<context>` (and optional
   `<language>/<highlighting>/<itemDatas>/<itemData>`), with a `<language>` root
   carrying `name`, space-separated `extensions`, and optional `version="1"`.
   Contexts use `lineEndContext="#stay"`; their token rules are literal
-  `<StringDetect>` or `<DetectChar>` patterns. Patterns map the supported attributes `Normal Text`, `Keyword`,
+  `<StringDetect>`, `<WordDetect>`, `<DetectChar>`, `<Detect2Chars>`, or
+  `<AnyChar>` patterns. `WordDetect` requires Unicode
+  alphanumeric/underscore boundaries; `Detect2Chars` matches two literal
+  Unicode characters and `AnyChar` maps each listed character to one token
+  rule. Patterns map the
+  supported attributes `Normal Text`, `Keyword`,
   `String`, `Comment`, `DecVal`, `BaseN`, `DataType`, or `Function` to Folioforge
   token classes. Context transitions may stay, switch to a named context, or
   return to `Normal` with `#pop`. Unsupported elements, attributes, regex rules,
@@ -49,8 +56,9 @@ CLI controls:
   256 KiB, XML nesting at 8 levels, contexts at 16, patterns at 32, each
   pattern at 32 bytes, and custom-tokenized blocks at 64 KiB. The parser
   performs no network access. Other writer routes reject the option before
-  opening the file. It cannot be combined with LaTeX `--listings` / `idiomatic`
-  output, because that renderer bypasses syntax tokenization.
+  opening the file. At most 16 definition files are accepted per conversion.
+  It cannot be combined with LaTeX `--listings` / `idiomatic` output, because
+  that renderer bypasses syntax tokenization.
 
 Skylighting XML supports substantially more constructs than this subset; those
 constructs are rejected rather than silently ignored. Syntect's Sublime YAML

@@ -46,9 +46,11 @@ struct SyntaxPattern {
     text: String,
     kind: TokenKind,
     transition: Option<String>,
+    word_detect: bool,
 }
 
 const MAX_SYNTAX_DEFINITION_BYTES: usize = 256 * 1024;
+pub const MAX_SYNTAX_DEFINITIONS: usize = 16;
 const MAX_SYNTAX_PATTERNS: usize = 32;
 const MAX_SYNTAX_PATTERN_BYTES: usize = 32;
 const MAX_CUSTOM_CODE_BYTES: usize = 64 * 1024;
@@ -85,7 +87,10 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
                         | "contexts"
                         | "context"
                         | "StringDetect"
+                        | "WordDetect"
                         | "DetectChar"
+                        | "Detect2Chars"
+                        | "AnyChar"
                         | "itemDatas"
                         | "itemData"
                 ) {
@@ -172,23 +177,71 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
                         .ok_or_else(|| format!("unsupported context attribute {attribute:?}"))?;
                     contexts.push((context_name.clone(), default_kind));
                     current_context = Some(context_name);
-                } else if tag == "StringDetect" || tag == "DetectChar" {
+                } else if matches!(
+                    tag.as_str(),
+                    "StringDetect" | "WordDetect" | "DetectChar" | "Detect2Chars" | "AnyChar"
+                ) {
                     let context = current_context
                         .clone()
                         .ok_or_else(|| format!("<{tag}> must be inside a context"))?;
-                    let key = if tag == "StringDetect" {
-                        "String"
-                    } else {
-                        "char"
+                    let (pattern_texts, word_detect) = match tag.as_str() {
+                        "Detect2Chars" => {
+                            reject_unknown_attributes(
+                                &attrs,
+                                &["char", "char1", "attribute", "context"],
+                            )?;
+                            let first = attrs
+                                .get("char")
+                                .filter(|value| value.chars().count() == 1)
+                                .ok_or_else(|| {
+                                    "<Detect2Chars> requires a single-character char".to_owned()
+                                })?;
+                            let second = attrs
+                                .get("char1")
+                                .filter(|value| value.chars().count() == 1)
+                                .ok_or_else(|| {
+                                    "<Detect2Chars> requires a single-character char1".to_owned()
+                                })?;
+                            (vec![format!("{first}{second}")], false)
+                        }
+                        "AnyChar" => {
+                            reject_unknown_attributes(&attrs, &["String", "attribute", "context"])?;
+                            let characters = attrs
+                                .get("String")
+                                .filter(|value| !value.is_empty())
+                                .ok_or_else(|| "<AnyChar> requires String".to_owned())?;
+                            let texts = characters
+                                .chars()
+                                .map(|character| character.to_string())
+                                .collect::<Vec<_>>();
+                            (texts, false)
+                        }
+                        _ => {
+                            let key = if tag == "DetectChar" {
+                                "char"
+                            } else {
+                                "String"
+                            };
+                            reject_unknown_attributes(&attrs, &[key, "attribute", "context"])?;
+                            let pattern = attrs
+                                .get(key)
+                                .filter(|value| !value.is_empty())
+                                .cloned()
+                                .ok_or_else(|| format!("<{tag}> requires {key}"))?;
+                            (vec![pattern], tag == "WordDetect")
+                        }
                     };
-                    reject_unknown_attributes(&attrs, &[key, "attribute", "context"])?;
-                    let pattern = attrs
-                        .get(key)
-                        .filter(|v| !v.is_empty())
-                        .cloned()
-                        .ok_or_else(|| format!("<{tag}> requires {key}"))?;
-                    if pattern.len() > MAX_SYNTAX_PATTERN_BYTES {
-                        return Err("syntax token patterns are limited to 32 bytes".into());
+                    if pattern_texts.is_empty()
+                        || pattern_texts
+                            .iter()
+                            .any(|pattern| pattern.len() > MAX_SYNTAX_PATTERN_BYTES)
+                    {
+                        return Err(
+                            "syntax token patterns are empty or exceed the 32 byte limit".into(),
+                        );
+                    }
+                    if patterns.len() + pattern_texts.len() > MAX_SYNTAX_PATTERNS {
+                        return Err("syntax definition exceeds the 32 pattern limit".into());
                     }
                     let style = attrs
                         .get("attribute")
@@ -202,15 +255,13 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
                     }) {
                         return Err("unsupported syntax context transition".into());
                     }
-                    patterns.push(SyntaxPattern {
-                        context,
-                        text: pattern,
+                    patterns.extend(pattern_texts.into_iter().map(|text| SyntaxPattern {
+                        context: context.clone(),
+                        text,
                         kind,
-                        transition,
-                    });
-                    if patterns.len() > MAX_SYNTAX_PATTERNS {
-                        return Err("syntax definition exceeds the 32 pattern limit".into());
-                    }
+                        transition: transition.clone(),
+                        word_detect,
+                    }));
                 } else if tag == "itemDatas" {
                     if !attrs.is_empty() {
                         return Err("unsupported attributes on <itemDatas>".into());
@@ -319,7 +370,9 @@ fn validate_syntax_parent(tag: &str, parents: &[String], root_seen: bool) -> Res
         "highlighting" => is(&["language"]),
         "contexts" | "itemDatas" => is(&["language", "highlighting"]),
         "context" => is(&["language", "highlighting", "contexts"]),
-        "StringDetect" | "DetectChar" => is(&["language", "highlighting", "contexts", "context"]),
+        "StringDetect" | "WordDetect" | "DetectChar" | "Detect2Chars" | "AnyChar" => {
+            is(&["language", "highlighting", "contexts", "context"])
+        }
         "itemData" => is(&["language", "highlighting", "itemDatas"]),
         _ => false,
     };
@@ -580,7 +633,10 @@ pub fn tokenize_custom(
     let mut current_context = "Normal".to_owned();
     while offset < source.len() {
         if let Some(pattern) = definition.patterns.iter().find(|pattern| {
-            pattern.context == current_context && source[offset..].starts_with(&pattern.text)
+            pattern.context == current_context
+                && source[offset..].starts_with(&pattern.text)
+                && (!pattern.word_detect
+                    || word_boundary_matches(source, offset, offset + pattern.text.len()))
         }) {
             push_token(&mut tokens, pattern.kind, &pattern.text);
             offset += pattern.text.len();
@@ -616,6 +672,31 @@ pub fn tokenize_custom(
         }
     }
     Ok(Some(tokens))
+}
+
+/// Select the first supplied definition matching the code-block language.
+pub fn tokenize_custom_definitions(
+    definitions: &[CustomSyntaxDefinition],
+    language: &str,
+    source: &str,
+) -> Result<Option<Vec<Token>>, String> {
+    if definitions.len() > MAX_SYNTAX_DEFINITIONS {
+        return Err(format!(
+            "syntax definitions exceed the {MAX_SYNTAX_DEFINITIONS} file limit"
+        ));
+    }
+    for definition in definitions {
+        if let Some(tokens) = tokenize_custom(definition, language, source)? {
+            return Ok(Some(tokens));
+        }
+    }
+    Ok(None)
+}
+
+fn word_boundary_matches(source: &str, start: usize, end: usize) -> bool {
+    let is_word = |character: char| character == '_' || character.is_alphanumeric();
+    !source[..start].chars().next_back().is_some_and(is_word)
+        && !source[end..].chars().next().is_some_and(is_word)
 }
 
 pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, String> {
@@ -785,7 +866,10 @@ fn kind_for(
 
 #[cfg(test)]
 mod tests {
-    use super::{TokenKind, parse_custom_syntax, start_line, tokenize, tokenize_custom};
+    use super::{
+        TokenKind, parse_custom_syntax, start_line, tokenize, tokenize_custom,
+        tokenize_custom_definitions,
+    };
     use folio_core::model::Attr;
 
     #[test]
@@ -852,6 +936,90 @@ mod tests {
         );
         let compact = "<language name='Mini' extensions='mini'><highlighting><contexts><context name='Normal'><StringDetect String='x' attribute='Keyword'/></context></contexts></highlighting></language>";
         assert!(parse_custom_syntax(compact).is_ok());
+    }
+
+    #[test]
+    fn repeated_custom_definitions_select_the_first_matching_language() {
+        let mini =
+            parse_custom_syntax(include_str!("../tests/compat/highlighting/mini.syntax")).unwrap();
+        let other =
+            parse_custom_syntax(include_str!("../tests/compat/highlighting/other.syntax")).unwrap();
+        let definitions = [mini.clone(), mini, other];
+        let tokens = tokenize_custom_definitions(&definitions, "other", "go")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            tokens
+                .iter()
+                .map(|token| token.text.as_str())
+                .collect::<String>(),
+            "go"
+        );
+        assert!(
+            tokens
+                .iter()
+                .any(|token| token.kind == TokenKind::Keyword && token.text == "go")
+        );
+        let too_many = vec![definitions[0].clone(); super::MAX_SYNTAX_DEFINITIONS + 1];
+        assert!(
+            tokenize_custom_definitions(&too_many, "mini", "let")
+                .unwrap_err()
+                .contains("16 file limit")
+        );
+    }
+
+    #[test]
+    fn word_detect_uses_unicode_word_boundaries() {
+        let definition = parse_custom_syntax(include_str!(
+            "../tests/compat/highlighting/wordprobe.syntax"
+        ))
+        .unwrap();
+        let source = "letter let let1 1let _let cafélet";
+        let tokens = tokenize_custom(&definition, "wordprobe", source)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            tokens
+                .iter()
+                .map(|token| token.text.as_str())
+                .collect::<String>(),
+            source
+        );
+        let keywords = tokens
+            .iter()
+            .filter(|token| token.kind == TokenKind::Keyword)
+            .map(|token| token.text.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(keywords, ["let"]);
+    }
+
+    #[test]
+    fn literal_character_patterns_preserve_source_and_styles() {
+        let definition =
+            parse_custom_syntax(include_str!("../tests/compat/highlighting/patterns.syntax"))
+                .unwrap();
+        let source = "+a -b :: c";
+        let tokens = tokenize_custom(&definition, "patterns", source)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            tokens
+                .iter()
+                .map(|token| token.text.as_str())
+                .collect::<String>(),
+            source
+        );
+        let keywords = tokens
+            .iter()
+            .filter(|token| token.kind == TokenKind::Keyword)
+            .map(|token| token.text.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(keywords, ["+", "-"]);
+        assert!(
+            tokens
+                .iter()
+                .any(|token| token.kind == TokenKind::String && token.text == "::")
+        );
     }
 
     #[test]
