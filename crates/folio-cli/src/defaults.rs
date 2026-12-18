@@ -3,7 +3,6 @@ use folio_formats::ConversionContext;
 use folio_formats::MetaValue;
 use serde_yaml::{Mapping, Value};
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -276,7 +275,6 @@ pub fn load_metadata_file(
     }
     let value: Value = serde_yaml::from_slice(&bytes)
         .map_err(|error| format!("invalid metadata file {}: {error}", path.display()))?;
-    let quoted_multiline = quoted_multiline_scalars(&bytes);
     let Some(mapping) = value.as_mapping() else {
         if value.is_null() {
             return Ok(BTreeMap::new());
@@ -285,23 +283,13 @@ pub fn load_metadata_file(
     };
     let mut metadata = BTreeMap::new();
     for (key, value) in mapping {
-        let key = key
-            .as_str()
-            .ok_or_else(|| format!("metadata file {} has a non-string key", path.display()))?;
-        metadata.insert(
-            key.to_owned(),
-            metadata_file_value(value, path, 0, &quoted_multiline)?,
-        );
+        let key = metadata_map_key(key, path)?;
+        metadata.insert(key, metadata_file_value(value, path, 0)?);
     }
     Ok(metadata)
 }
 
-fn metadata_file_value(
-    value: &Value,
-    source: &Path,
-    depth: usize,
-    quoted_multiline: &BTreeSet<String>,
-) -> Result<MetaValue, String> {
+fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<MetaValue, String> {
     if depth > MAX_DEPTH {
         return Err(format!(
             "metadata file nesting exceeds {MAX_DEPTH} levels in {}",
@@ -311,7 +299,7 @@ fn metadata_file_value(
     match value {
         Value::Bool(value) => Ok(MetaValue::Bool(*value)),
         Value::Null => Ok(MetaValue::String(String::new())),
-        Value::String(value) if value.contains('\n') && !quoted_multiline.contains(value) => {
+        Value::String(value) if value.ends_with('\n') => {
             Ok(MetaValue::Blocks(metadata_blocks(value, source)?))
         }
         Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value, source)?)),
@@ -321,22 +309,14 @@ fn metadata_file_value(
         )?)),
         Value::Sequence(values) => values
             .iter()
-            .map(|value| metadata_file_value(value, source, depth + 1, quoted_multiline))
+            .map(|value| metadata_file_value(value, source, depth + 1))
             .collect::<Result<Vec<_>, _>>()
             .map(MetaValue::List),
         Value::Mapping(values) => {
             let mut result = BTreeMap::new();
             for (key, value) in values {
-                let key = key.as_str().ok_or_else(|| {
-                    format!(
-                        "metadata file {} has a non-string mapping key",
-                        source.display()
-                    )
-                })?;
-                result.insert(
-                    key.to_owned(),
-                    metadata_file_value(value, source, depth + 1, quoted_multiline)?,
-                );
+                let key = metadata_map_key(key, source)?;
+                result.insert(key, metadata_file_value(value, source, depth + 1)?);
             }
             Ok(MetaValue::Map(result))
         }
@@ -347,37 +327,16 @@ fn metadata_file_value(
     }
 }
 
-fn quoted_multiline_scalars(bytes: &[u8]) -> BTreeSet<String> {
-    use yaml_rust::parser::{Event, MarkedEventReceiver, Parser};
-    use yaml_rust::scanner::{Marker, TScalarStyle};
-
-    #[derive(Default)]
-    struct Scalars(BTreeSet<String>);
-
-    impl MarkedEventReceiver for Scalars {
-        fn on_event(&mut self, event: Event, _mark: Marker) {
-            if let Event::Scalar(
-                value,
-                TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted,
-                _,
-                _,
-            ) = event
-                && value.contains('\n')
-            {
-                self.0.insert(value);
-            }
-        }
-    }
-
-    let Ok(source) = std::str::from_utf8(bytes) else {
-        return BTreeSet::new();
-    };
-    let mut parser = Parser::new(source.chars());
-    let mut scalars = Scalars::default();
-    if parser.load(&mut scalars, true).is_ok() {
-        scalars.0
-    } else {
-        BTreeSet::new()
+fn metadata_map_key(value: &Value, source: &Path) -> Result<String, String> {
+    match value {
+        Value::String(value) => Ok(value.clone()),
+        Value::Bool(value) => Ok(value.to_string()),
+        Value::Null => Ok("null".into()),
+        Value::Number(value) => Ok(value.to_string()),
+        _ => Err(format!(
+            "metadata file {} has an unsupported mapping key",
+            source.display()
+        )),
     }
 }
 

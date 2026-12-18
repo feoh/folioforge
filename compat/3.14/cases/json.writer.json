@@ -232,5 +232,45 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-newline-value-semantics",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=yaml-scalar-newline-semantics.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "yaml-scalar-newline-semantics"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-scalar-map-keys",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=typed-metadata-keys.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "scalar-map-keys", "safe-yaml-values"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "conversion-option-metadata-file-complex-key-diagnostic",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--metadata-file=complex-map-key.yaml"],
+    "compare_as": "json",
+    "feature_ids": ["conversion-options", "metadata-file", "complex-key", "diagnostic-parity-gap"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
