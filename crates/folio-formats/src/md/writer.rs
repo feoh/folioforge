@@ -1,7 +1,7 @@
 //! Bounded Markdown-family writer core. Each profile is explicit; unimplemented
 //! Pandoc constructors and profile-specific extensions fail instead of vanishing.
 use crate::markdown::MarkdownOptions;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, MathMethod, Writer};
 use folio_core::model::{
     Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
     MetaValue, Table,
@@ -97,6 +97,7 @@ impl Writer for MarkdownWriter {
             extensions,
             out: String::new(),
             notes: Rc::clone(&notes),
+            math_method: options.math_method.as_ref(),
         };
         renderer.blocks(&document.blocks, 0)?;
         let mut note_index = 0;
@@ -113,6 +114,7 @@ impl Writer for MarkdownWriter {
                 extensions: renderer.extensions.clone(),
                 out: String::new(),
                 notes: Rc::clone(&notes),
+                math_method: options.math_method.as_ref(),
             };
             body.blocks(&note, 0)?;
             renderer.out.push_str(body.out.trim());
@@ -252,13 +254,14 @@ enum TableCellMode {
     HtmlText,
 }
 
-struct Renderer {
+struct Renderer<'a> {
     profile: Profile,
     extensions: MarkdownOptions,
     out: String,
     notes: Rc<RefCell<Vec<Vec<Block>>>>,
+    math_method: Option<&'a MathMethod>,
 }
-impl Renderer {
+impl Renderer<'_> {
     fn blocks(&mut self, blocks: &[Block], depth: usize) -> Result<(), FormatError> {
         if depth > 512 {
             return Err(error(
@@ -331,6 +334,7 @@ impl Renderer {
                         extensions: self.extensions.clone(),
                         out: String::new(),
                         notes: Rc::clone(&self.notes),
+                        math_method: self.math_method,
                     };
                     nested.blocks(children, depth + 1)?;
                     for (i, line) in nested.out.trim_end().lines().enumerate() {
@@ -354,6 +358,7 @@ impl Renderer {
                         extensions: self.extensions.clone(),
                         out: String::new(),
                         notes: Rc::clone(&self.notes),
+                        math_method: self.math_method,
                     };
                     nested.blocks(content, depth + 1)?;
                     let rendered_content = nested.out.trim_end();
@@ -364,6 +369,7 @@ impl Renderer {
                             extensions: self.extensions.clone(),
                             out: String::new(),
                             notes: Rc::clone(&self.notes),
+                            math_method: self.math_method,
                         };
                         caption_renderer.blocks(&caption.long, depth + 1)?;
                         if !rendered_content.is_empty() && !caption_renderer.out.is_empty() {
@@ -394,6 +400,7 @@ impl Renderer {
             extensions: self.extensions.clone(),
             out: String::new(),
             notes: Rc::clone(&self.notes),
+            math_method: self.math_method,
         };
         nested.blocks(children, depth + 1)?;
         let contents = nested.out.trim_end();
@@ -677,6 +684,7 @@ impl Renderer {
                         extensions: self.extensions.clone(),
                         out: String::new(),
                         notes: Rc::clone(&self.notes),
+                        math_method: self.math_method,
                     };
                     renderer.inlines(inline)?;
                     if escape_pipes {
@@ -747,6 +755,7 @@ impl Renderer {
                 extensions: self.extensions.clone(),
                 out: String::new(),
                 notes: Rc::clone(&self.notes),
+                math_method: self.math_method,
             };
             nested.blocks(item, depth + 1)?;
             let mut lines = nested.out.trim_end().lines();
@@ -786,6 +795,29 @@ impl Renderer {
                 }
                 Inline::Strikeout(xs) if self.extensions.extension_enabled("strikeout") => {
                     self.wrapped("~~", xs)?
+                }
+                Inline::Math(kind, source) => {
+                    if let Some(MathMethod::WebTeX { url }) = self.math_method {
+                        self.out.push_str("![");
+                        self.out.push_str(&escape_text(source).replace('^', "\\^"));
+                        self.out.push_str("](");
+                        self.out.push_str(&escape_destination(&format!(
+                            "{url}{}",
+                            percent_encode_math(source)
+                        )));
+                        self.out.push_str(" \"");
+                        self.out.push_str(&escape_title(source));
+                        self.out.push_str("\")");
+                    } else {
+                        let delimiter = if *kind == folio_core::model::MathType::DisplayMath {
+                            "$$"
+                        } else {
+                            "$"
+                        };
+                        self.out.push_str(delimiter);
+                        self.out.push_str(source);
+                        self.out.push_str(delimiter);
+                    }
                 }
                 Inline::Code(attr, text) => {
                     let attributes = if self.extensions.extension_enabled("inline_code_attributes")
@@ -833,6 +865,7 @@ impl Renderer {
                         extensions: self.extensions.clone(),
                         out: String::new(),
                         notes: Rc::clone(&self.notes),
+                        math_method: self.math_method,
                     };
                     citation.inlines(rendered)?;
                     if self.extensions.extension_enabled("citations") {
@@ -1007,6 +1040,18 @@ fn escape_text(text: &str) -> String {
     }
     out
 }
+fn percent_encode_math(source: &str) -> String {
+    source
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (byte as char).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
 fn escape_destination(url: &str) -> String {
     url.replace(' ', "%20")
         .replace('(', "%28")
