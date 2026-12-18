@@ -121,7 +121,7 @@
     "json_document": "crates/folio-formats/tests/compat/ipynb/reader/image-mime-order.expected.json",
     "writer_options": ["--ipynb-output=all"],
     "compare_as": "json",
-    "feature_ids": ["ipynb-reader", "ipynb-output-all", "mime-image-order-common-image-types"],
+    "feature_ids": ["ipynb-reader", "ipynb-output-all", "mime-image-order-common-and-unknown-images"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -134,7 +134,7 @@
     "json_document": "crates/folio-formats/tests/compat/ipynb/reader/image-mime-order-best.expected.json",
     "writer_options": ["--ipynb-output=best"],
     "compare_as": "json",
-    "feature_ids": ["ipynb-reader", "ipynb-output-best", "mime-image-best-priority-bmp"],
+    "feature_ids": ["ipynb-reader", "ipynb-output-best", "mime-image-best-priority-avif"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

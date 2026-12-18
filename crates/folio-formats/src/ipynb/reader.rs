@@ -242,58 +242,26 @@ fn mime_blocks(
         return Ok(Vec::new());
     }
     let data = as_object(value, "MIME bundle")?;
-    // Pandoc's MIME priority is lexical; text representations follow in the
-    // same lexical order, except that target-specific best selection moves
-    // text/plain ahead of rich text for non-HTML/Markdown writers.
-    let order: &[&str] = if selection == IpynbOutput::All {
-        &[
-            "image/bmp",
-            "image/gif",
-            "image/jpeg",
-            "image/png",
-            "image/svg+xml",
-            "image/tiff",
-            "image/webp",
-            "image/x-ms-bmp",
-            "text/html",
-            "text/latex",
-            "text/markdown",
-            "text/plain",
-        ]
+    // Pandoc orders image MIME types lexically. Text representations follow
+    // their own target-specific priority order.
+    let text_order: &[&str] = if selection == IpynbOutput::All {
+        &["text/html", "text/latex", "text/markdown", "text/plain"]
     } else if matches!(target_format, Some("html" | "markdown")) {
-        &[
-            "image/bmp",
-            "image/gif",
-            "image/jpeg",
-            "image/png",
-            "image/svg+xml",
-            "image/tiff",
-            "image/webp",
-            "image/x-ms-bmp",
-            "text/html",
-            "text/markdown",
-            "text/latex",
-            "text/plain",
-        ]
+        &["text/html", "text/markdown", "text/latex", "text/plain"]
     } else {
-        &[
-            "image/bmp",
-            "image/gif",
-            "image/jpeg",
-            "image/png",
-            "image/svg+xml",
-            "image/tiff",
-            "image/webp",
-            "image/x-ms-bmp",
-            "text/plain",
-            "text/html",
-            "text/markdown",
-            "text/latex",
-        ]
+        &["text/plain", "text/html", "text/markdown", "text/latex"]
     };
+    let mut order: Vec<&str> = data
+        .keys()
+        .filter(|mime| mime.starts_with("image/"))
+        .map(String::as_str)
+        .collect();
+    order.sort_unstable();
+    order.extend_from_slice(text_order);
+
     let mut blocks = Vec::new();
     for mime in order {
-        let Some(value) = data.get(*mime) else {
+        let Some(value) = data.get(mime) else {
             continue;
         };
         blocks.extend(mime_value_blocks(mime, value, context, document)?);
@@ -318,7 +286,11 @@ fn mime_value_blocks(
         let data_uri = format!("data:{mime};base64,{encoded}");
         let asset = embedded_asset(context, &data_uri)?;
         let digest = format!("{:x}", Sha1::digest(asset.bytes.as_ref()));
-        let logical_path = format!("{digest}.{extension}");
+        let logical_path = if extension.is_empty() {
+            digest
+        } else {
+            format!("{digest}.{extension}")
+        };
         add_media(
             context,
             document,
@@ -563,14 +535,20 @@ fn attachment_path(cell_id: &str, name: &str) -> String {
 
 fn mime_extension(mime: &str) -> Result<&'static str, FormatError> {
     match mime {
+        "image/avif" => Ok("avif"),
         "image/bmp" | "image/x-ms-bmp" => Ok("bmp"),
         "image/gif" => Ok("gif"),
         "image/jpeg" => Ok("jpg"),
         "image/png" => Ok("png"),
         "image/svg+xml" => Ok("svg"),
         "image/tiff" => Ok("tiff"),
+        "image/vnd.microsoft.icon" => Ok("ico"),
         "image/webp" => Ok("webp"),
-        _ => Err(invalid(format!("unsupported image MIME type {mime:?}"))),
+        "image/x-emf" => Ok("emf"),
+        "image/x-tga" => Ok("tga"),
+        "image/x-wmf" => Ok("wmf"),
+        "image/x-xbitmap" => Ok("xbm"),
+        _ => Ok(""),
     }
 }
 

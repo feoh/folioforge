@@ -681,7 +681,7 @@ fn manifest(
     {{"option":"--wrap/--columns","default":"wrap=auto; columns=72","owner":"folio-formats::writer::<text-format>"}},
     {{"option":"--ipynb-output","default":"best","owner":"folio-formats::writer::ipynb"}},
     {{"option":"--pdf-engine","default":"route-specific defaults in pdf_engine_routes; explicit engine options are passed through","owner":"folio-formats::writer::ms + folio-formats::writer::pdf"}},
-    {{"option":"--pdf-engine-opt","default":"explicit engine arguments are passed through","owner":"folio-formats::writer::pdf"}}
+    {{"option":"--pdf-engine-opt","default":"none; Pandoc passes explicitly supplied arguments to the selected engine","owner":"folio-formats::writer::pdf"}}
   ],
   "non_conversion_cli_features": [],
   "regeneration": "cargo run --locked --offline -p folio-pandoc-inventory -- --pandoc PATH --archive PATH --write",
