@@ -88,6 +88,19 @@
     "expected_warnings": []
   },
   {
+    "id": "latex-writer-synthetic-skylighting-definition-mini",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
+    "writer_options": ["--syntax-definition=mini.syntax"],
+    "compare_as": "text",
+    "feature_ids": ["latex-code-highlighting", "local-skylighting-xml-subset", "custom-token-patterns"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "latex-writer-rust-listings",
     "reader": "json",
     "writer": "latex",

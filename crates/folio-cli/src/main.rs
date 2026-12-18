@@ -55,6 +55,7 @@ struct Cli {
     language: Option<String>,
     syntax_highlighting: Option<SyntaxHighlighting>,
     deprecated_highlight_style: bool,
+    syntax_definition: Option<PathBuf>,
     defaults: Vec<PathBuf>,
     resource_paths: Vec<PathBuf>,
     extract_media: Option<PathBuf>,
@@ -104,6 +105,7 @@ const OPTION_HELP: &[&str] = &[
     "      --shift-heading-level-by N  Shift heading levels by N after reading",
     "      --syntax-highlighting MODE|STYLE  Highlight code (default, none, idiomatic, or a built-in style)",
     "      --highlight-style STYLE Deprecated alias for --syntax-highlighting",
+    "      --syntax-definition FILE Load local Skylighting XML (StringDetect/DetectChar subset)",
     "      --no-highlight      Disable code highlighting",
     "      --listings          Use idiomatic code rendering where supported",
     "      --list-input-formats",
@@ -320,6 +322,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         language: None,
         syntax_highlighting: None,
         deprecated_highlight_style: false,
+        syntax_definition: None,
         defaults: Vec::new(),
         resource_paths: Vec::new(),
         extract_media: None,
@@ -550,6 +553,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err(
                     "--highlight-style/--syntax-highlighting may be specified only once".into(),
                 );
+            }
+        } else if !positional_only && raw == "--syntax-definition" {
+            if cli
+                .syntax_definition
+                .replace(PathBuf::from(arg_value(
+                    &args,
+                    &mut index,
+                    "--syntax-definition",
+                )?))
+                .is_some()
+            {
+                return Err("--syntax-definition may be specified only once".into());
             }
         } else if !positional_only && raw == "--no-highlight" {
             if cli
@@ -812,6 +827,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 );
             }
         } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--syntax-definition="))
+        {
+            if cli
+                .syntax_definition
+                .replace(PathBuf::from(value))
+                .is_some()
+            {
+                return Err("--syntax-definition may be specified only once".into());
+            }
+        } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
         {
             if cli.template.replace(PathBuf::from(value)).is_some() {
@@ -876,6 +903,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || !cli.include_after_body.is_empty()
             || cli.language.is_some()
             || cli.syntax_highlighting.is_some()
+            || cli.syntax_definition.is_some()
             || !cli.resource_paths.is_empty()
             || cli.extract_media.is_some()
             || cli.embed_resources
@@ -890,6 +918,45 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         return Err("--bibliography requires --citeproc and --csl FILE".into());
     }
     Ok(cli)
+}
+
+fn load_syntax_definition(
+    path: &Path,
+) -> Result<folio_formats::highlight::CustomSyntaxDefinition, String> {
+    const MAX_BYTES: u64 = 256 * 1024;
+    let metadata = fs::metadata(path).map_err(|error| {
+        format!(
+            "failed inspecting syntax definition {}: {error}",
+            path.display()
+        )
+    })?;
+    if !metadata.is_file() {
+        return Err(format!(
+            "syntax definition {} is not a regular local file",
+            path.display()
+        ));
+    }
+    let file = File::open(path).map_err(|error| {
+        format!(
+            "failed opening syntax definition {}: {error}",
+            path.display()
+        )
+    })?;
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            format!(
+                "failed reading syntax definition {}: {error}",
+                path.display()
+            )
+        })?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("syntax definition exceeds the 262144 byte limit".into());
+    }
+    let source = std::str::from_utf8(&bytes)
+        .map_err(|_| "syntax definition must be valid UTF-8".to_owned())?;
+    folio_formats::highlight::parse_custom_syntax(source)
 }
 
 fn parse_resource_paths(value: &str) -> Result<Vec<PathBuf>, String> {
@@ -1544,6 +1611,21 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
+    if cli.syntax_definition.is_some()
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
+    {
+        return Err(format!(
+            "--syntax-definition is supported only for HTML and LaTeX writers, not {}",
+            to.0
+        ));
+    }
+    if cli.syntax_definition.is_some()
+        && matches!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic))
+    {
+        return Err(
+            "--syntax-definition cannot be combined with --listings/idiomatic highlighting".into(),
+        );
+    }
     if cli.syntax_highlighting.is_some()
         && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
     {
@@ -1555,6 +1637,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     to.1.math_method = cli.math_method.clone();
     if let Some(highlighting) = cli.syntax_highlighting {
         to.1.syntax_highlighting = highlighting;
+    }
+    if let Some(path) = cli.syntax_definition.as_deref() {
+        to.1.syntax_definition = Some(load_syntax_definition(path)?);
     }
     to.1.table_of_contents = cli.table_of_contents;
     if let Some(depth) = cli.toc_depth {
@@ -2682,6 +2767,24 @@ mod tests {
             Some(SyntaxHighlighting::Style("zenburn".into()))
         );
         assert!(alias.deprecated_highlight_style);
+        let syntax_definition = parse_args(
+            ["--syntax-definition", "custom.xml"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(
+            syntax_definition.syntax_definition,
+            Some(PathBuf::from("custom.xml"))
+        );
+        assert!(
+            parse_args(
+                ["--syntax-definition=one.xml", "--syntax-definition=two.xml"]
+                    .into_iter()
+                    .map(OsString::from),
+            )
+            .is_err()
+        );
         let disabled_alias =
             parse_args(["--highlight-style=none"].into_iter().map(OsString::from)).unwrap();
         assert_eq!(
@@ -2703,6 +2806,11 @@ mod tests {
             )
             .is_err()
         );
+        let invalid_alias =
+            parse_args(["--highlight-style=custom"].into_iter().map(OsString::from))
+                .err()
+                .unwrap();
+        assert!(invalid_alias.contains("unsupported syntax-highlighting mode"));
         assert!(
             parse_args(
                 ["--listings", "--no-highlight"]

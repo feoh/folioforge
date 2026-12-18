@@ -297,6 +297,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         }),
         pdf_engine_options: vec![PdfEngineOption::FileLineError],
         syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
+        syntax_definition: None,
         table_of_contents: true,
         toc_depth: 2,
         template: folio_formats::template::TemplateOptions {

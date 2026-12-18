@@ -71,6 +71,8 @@ pub struct WriterOptions {
     pub pdf_engine: Option<String>,
     /// Syntax-highlighting policy shared by code-rendering writers.
     pub syntax_highlighting: SyntaxHighlighting,
+    /// Optional bounded local Skylighting XML definition.
+    pub syntax_definition: Option<crate::highlight::CustomSyntaxDefinition>,
     /// Include a table of contents where supported by the writer.
     pub table_of_contents: bool,
     /// Maximum heading level included in a writer-generated table of contents.
@@ -175,6 +177,8 @@ pub struct FormatOptions {
     pub table_of_contents: bool,
     /// Maximum heading level included in a writer-generated table of contents.
     pub toc_depth: usize,
+    /// Optional bounded local Skylighting XML definition.
+    pub syntax_definition: Option<crate::highlight::CustomSyntaxDefinition>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -203,6 +207,7 @@ impl FormatOptions {
             pdf_engine: self.pdf_engine.clone(),
             math_method: self.math_method.clone(),
             syntax_highlighting: self.syntax_highlighting.clone(),
+            syntax_definition: self.syntax_definition.clone(),
             table_of_contents: self.table_of_contents,
             toc_depth: self.toc_depth,
         }
@@ -239,6 +244,7 @@ impl From<WriterOptions> for FormatOptions {
             pdf_engine: options.pdf_engine,
             math_method: options.math_method,
             syntax_highlighting: options.syntax_highlighting,
+            syntax_definition: options.syntax_definition,
             table_of_contents: options.table_of_contents,
             toc_depth: options.toc_depth,
             ..Self::default()
@@ -265,6 +271,7 @@ impl Default for FormatOptions {
             math_method: None,
             pdf_engine_options: Vec::new(),
             syntax_highlighting: SyntaxHighlighting::default(),
+            syntax_definition: None,
             table_of_contents: false,
             toc_depth: 3,
             template: crate::template::TemplateOptions::default(),

@@ -2277,6 +2277,96 @@ fn math_method_aliases_render_target_specific_output_offline() {
 }
 
 #[test]
+fn syntax_definition_changes_html_and_latex_tokenization() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let definition = format!(
+        "{}/../folio-formats/tests/compat/highlighting/mini.syntax",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let source = b"```mini\nlet \"glow\"\n```\n";
+    let html = run_with_stdin(&["-f", "markdown", "-t", "html"], source, &home);
+    assert!(
+        html.status.success(),
+        "{}",
+        String::from_utf8_lossy(&html.stderr)
+    );
+    let html_text = String::from_utf8_lossy(&html.stdout);
+    assert!(!html_text.contains("class=\"kw\""));
+
+    let custom_html = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            &format!("--syntax-definition={definition}"),
+        ],
+        source,
+        &home,
+    );
+    assert!(
+        custom_html.status.success(),
+        "{}",
+        String::from_utf8_lossy(&custom_html.stderr)
+    );
+    let custom_html_text = String::from_utf8_lossy(&custom_html.stdout);
+    assert!(
+        custom_html_text.contains("<span class=\"kw\">let</span>"),
+        "{custom_html_text}"
+    );
+    assert!(
+        custom_html_text.contains("<span class=\"st\">\"glow\"</span>"),
+        "{custom_html_text}"
+    );
+
+    let custom_latex = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "latex",
+            &format!("--syntax-definition={definition}"),
+        ],
+        source,
+        &home,
+    );
+    assert!(
+        custom_latex.status.success(),
+        "{}",
+        String::from_utf8_lossy(&custom_latex.stderr)
+    );
+    let latex_text = String::from_utf8_lossy(&custom_latex.stdout);
+    assert!(latex_text.contains("\\KeywordTok{let}"), "{latex_text}");
+    assert!(latex_text.contains("\\StringTok{\"glow\"}"), "{latex_text}");
+
+    let misplaced = home.join("misplaced-context.syntax");
+    fs::write(
+        &misplaced,
+        "<language name='Mini' extensions='mini'><context name='Normal'><StringDetect String='x' attribute='Keyword'></StringDetect></context></language>",
+    )
+    .unwrap();
+    let invalid = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            &format!("--syntax-definition={}", misplaced.display()),
+        ],
+        source,
+        &home,
+    );
+    assert!(!invalid.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid.stderr)
+            .contains("<context> is not allowed at this Skylighting XML path")
+    );
+    assert!(invalid.stdout.is_empty());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();

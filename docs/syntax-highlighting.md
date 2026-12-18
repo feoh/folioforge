@@ -32,6 +32,29 @@ CLI controls:
   deprecation warning.
 - `--listings` or `--syntax-highlighting=idiomatic` selects LaTeX's
   `listings` renderer for recognized languages.
+- `--syntax-definition=FILE` loads a local Skylighting XML definition on HTML
+  and LaTeX routes. This is an intentionally small subset, not Syntect's
+  Sublime YAML format: it requires the path
+  `<language>/<highlighting>/<contexts>/<context>` (and optional
+  `<language>/<highlighting>/<itemDatas>/<itemData>`), with a `<language>` root
+  carrying `name`, space-separated `extensions`, and optional `version="1"`.
+  Contexts use `lineEndContext="#stay"`; their token rules are literal
+  `<StringDetect>` or `<DetectChar>` patterns. Patterns map the supported attributes `Normal Text`, `Keyword`,
+  `String`, `Comment`, `DecVal`, `BaseN`, `DataType`, or `Function` to Folioforge
+  token classes. Context transitions may stay, switch to a named context, or
+  return to `Normal` with `#pop`. Unsupported elements, attributes, regex rules,
+  custom color/style fields, DTDs and custom entity references fail explicitly;
+  predefined XML attribute escapes such as `&quot;` are accepted. Files are
+  opened only after confirming an HTML/LaTeX writer route; reads are capped at
+  256 KiB, XML nesting at 8 levels, contexts at 16, patterns at 32, each
+  pattern at 32 bytes, and custom-tokenized blocks at 64 KiB. The parser
+  performs no network access. Other writer routes reject the option before
+  opening the file. It cannot be combined with LaTeX `--listings` / `idiomatic`
+  output, because that renderer bypasses syntax tokenization.
+
+Skylighting XML supports substantially more constructs than this subset; those
+constructs are rejected rather than silently ignored. Syntect's Sublime YAML
+format is not treated as equivalent.
 
 Each code block is limited to 2 MiB, each source line to 64 KiB, and the
 resulting token stream to 200,000 tokens. `startFrom` must be an integer from
