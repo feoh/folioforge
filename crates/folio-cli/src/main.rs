@@ -1354,9 +1354,6 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     if cli.data_dir.is_none() {
         cli.data_dir = defaults.data_dir;
     }
-    if cli.language.is_none() {
-        cli.language = defaults.language;
-    }
     let mut metadata = std::collections::BTreeMap::new();
     for path in defaults
         .metadata_files
@@ -1374,7 +1371,10 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     cli.metadata = metadata.into_iter().collect();
     let mut variables = defaults.variables;
     for (key, value) in std::mem::take(&mut cli.variables) {
-        variables.insert(key, value);
+        variables
+            .entry(key)
+            .and_modify(|existing| existing.push_str(&value))
+            .or_insert(value);
     }
     cli.variables = variables.into_iter().collect();
     cli.resource_paths = defaults.resource_paths;

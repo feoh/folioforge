@@ -998,7 +998,7 @@ fn read_includes(paths: &[PathBuf]) -> Result<String, TemplateError> {
             })
         })
         .collect::<Result<Vec<_>, _>>()
-        .map(|contents| contents.join("\n"))
+        .map(|contents| contents.concat())
 }
 
 fn template_names(requested: &Path, writer_ext: &str) -> Vec<String> {

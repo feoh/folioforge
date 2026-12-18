@@ -23,7 +23,6 @@ pub struct Defaults {
     pub pdf_engine: Option<String>,
     pub template: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
-    pub language: Option<String>,
     pub metadata: BTreeMap<String, MetaValue>,
     pub metadata_files: Vec<PathBuf>,
     pub variables: BTreeMap<String, String>,
@@ -111,7 +110,6 @@ fn apply_mapping(
         "variables",
         "include-before-body",
         "include-after-body",
-        "lang",
         "resource-path",
     ];
     for key in mapping.keys() {
@@ -131,7 +129,6 @@ fn apply_mapping(
     assign_string(mapping, "from", &mut merged.from, source)?;
     assign_string(mapping, "to", &mut merged.to, source)?;
     assign_string(mapping, "pdf-engine", &mut merged.pdf_engine, source)?;
-    assign_string(mapping, "lang", &mut merged.language, source)?;
     if let Some(value) = mapping.get(Value::String("standalone".into())) {
         merged.standalone = Some(
             value
@@ -175,14 +172,19 @@ fn apply_mapping(
     for (key, field) in [
         ("template", &mut merged.template),
         ("data-dir", &mut merged.data_dir),
-        ("output-file", &mut merged.output),
     ] {
         if let Some(value) = mapping.get(Value::String(key.into())) {
             let name = value
                 .as_str()
                 .ok_or_else(|| invalid(source, key, "a path string"))?;
-            *field = Some(resolve_path(parent, name));
+            *field = Some(PathBuf::from(name));
         }
+    }
+    if let Some(value) = mapping.get(Value::String("output-file".into())) {
+        let name = value
+            .as_str()
+            .ok_or_else(|| invalid(source, "output-file", "a path string"))?;
+        merged.output = Some(resolve_path(parent, name));
     }
     if let Some(value) = mapping.get(Value::String("input-files".into())) {
         let files = string_list(value, "input-files")?;
@@ -208,11 +210,7 @@ fn apply_mapping(
         ("include-after-body", &mut merged.after_body),
     ] {
         if let Some(value) = mapping.get(Value::String(key.into())) {
-            target.extend(
-                string_list(value, key)?
-                    .into_iter()
-                    .map(|name| resolve_path(parent, name)),
-            );
+            target.extend(string_list(value, key)?.into_iter().map(PathBuf::from));
         }
     }
     if let Some(value) = mapping.get(Value::String("metadata".into())) {

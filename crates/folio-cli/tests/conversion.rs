@@ -342,7 +342,7 @@ fn syntax_highlighting_options_reject_writers_without_native_renderers() {
 }
 
 #[test]
-fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
+fn defaults_files_merge_in_order_with_cli_overrides() {
     let home = temp_path("home");
     let config = temp_path("defaults");
     fs::create_dir_all(&home).unwrap();
@@ -353,12 +353,18 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
     let second = config.join("second.yaml");
     fs::write(
         &first,
-        "to: plain\nstandalone: true\ncolumns: 50\nmetadata:\n  title: Earlier\ninclude-before-body: [before.txt]\n",
+        format!(
+            "to: plain\nstandalone: true\ncolumns: 50\nmetadata:\n  title: Earlier\ninclude-before-body: [{}]\n",
+            config.join("before.txt").display()
+        ),
     )
     .unwrap();
     fs::write(
         &second,
-        "columns: 60\nmetadata:\n  title: Later\ninclude-before-body: [later.txt]\n",
+        format!(
+            "columns: 60\nmetadata:\n  title: Later\ninclude-before-body: [{}]\n",
+            config.join("later.txt").display()
+        ),
     )
     .unwrap();
     let output = run_with_stdin(
@@ -388,6 +394,72 @@ fn defaults_files_merge_in_order_with_cli_overrides_and_relative_paths() {
     assert!(rendered.contains("SECOND INCLUDE"), "{rendered}");
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn template_defaults_files_match_pinned_outputs_and_cli_precedence() {
+    let home = temp_path("template-defaults-home");
+    fs::create_dir_all(&home).unwrap();
+    let template_dir = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../folio-formats/tests/compat/templates"
+    ));
+    let base = isolated_command(&home)
+        .current_dir(&template_dir)
+        .args([
+            "metadata.json",
+            "-f",
+            "json",
+            "-t",
+            "plain",
+            "--defaults=defaults/base.yaml",
+            "--standalone",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        base.status.success(),
+        "{}",
+        String::from_utf8_lossy(&base.stderr)
+    );
+    assert_eq!(
+        base.stdout,
+        include_bytes!("../../folio-formats/tests/compat/templates/defaults-only.out")
+    );
+
+    let cli_result = isolated_command(&home)
+        .current_dir(&template_dir)
+        .args([
+            "metadata.json",
+            "-f",
+            "json",
+            "-t",
+            "plain",
+            "--defaults=defaults/base.yaml",
+            "--standalone",
+            "--template=defaults/cli.template",
+            "--data-dir=defaults/data",
+            "-V",
+            "edition=CLI",
+            "-V",
+            "lang=fr",
+            "-B",
+            "defaults/cli-before.txt",
+            "-A",
+            "defaults/cli-after.txt",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli_result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cli_result.stderr)
+    );
+    assert_eq!(
+        cli_result.stdout,
+        include_bytes!("../../folio-formats/tests/compat/templates/defaults-cli-override.out")
+    );
+    fs::remove_dir_all(home).unwrap();
 }
 
 #[test]
@@ -802,8 +874,10 @@ fn malformed_and_cyclic_defaults_fail_before_creating_output() {
     fs::write(&cyclic, "defaults: [cycle.yaml]\n").unwrap();
     let unsupported = config.join("unsupported.yaml");
     fs::write(&unsupported, "filters: [filter.lua]\n").unwrap();
+    let unsupported_lang = config.join("unsupported-lang.yaml");
+    fs::write(&unsupported_lang, "lang: en\n").unwrap();
 
-    for defaults in [&malformed, &cyclic, &unsupported] {
+    for defaults in [&malformed, &cyclic, &unsupported, &unsupported_lang] {
         let result = run_with_stdin(
             &[
                 "--defaults",
@@ -820,12 +894,17 @@ fn malformed_and_cyclic_defaults_fail_before_creating_output() {
         );
         assert!(!result.status.success());
         assert!(!output_path.exists());
+        let stderr = String::from_utf8_lossy(&result.stderr);
         if defaults.as_path() == unsupported.as_path() {
             assert!(
-                String::from_utf8_lossy(&result.stderr)
-                    .contains("unsupported defaults key \"filters\""),
-                "unsupported defaults key diagnostic was not specific: {}",
-                String::from_utf8_lossy(&result.stderr)
+                stderr.contains("unsupported defaults key \"filters\""),
+                "unsupported defaults key diagnostic was not specific: {stderr}"
+            );
+        }
+        if defaults.as_path() == unsupported_lang.as_path() {
+            assert!(
+                stderr.contains("unsupported defaults key \"lang\""),
+                "unsupported defaults language diagnostic was not specific: {stderr}"
             );
         }
     }
