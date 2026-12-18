@@ -34,10 +34,12 @@ CLI controls:
   `listings` renderer for recognized languages.
 - `--syntax-definition=FILE` loads a local Skylighting XML definition on HTML
   and LaTeX routes. This is an intentionally small subset, not Syntect's
-  Sublime YAML format: it accepts a `<language>` root with `name`, space-separated
-  `extensions`, optional `version="1"`, `<context>` declarations with
-  `lineEndContext="#stay"`, and literal `<StringDetect>` or `<DetectChar>`
-  patterns. Patterns map the supported attributes `Normal Text`, `Keyword`,
+  Sublime YAML format: it requires the path
+  `<language>/<highlighting>/<contexts>/<context>` (and optional
+  `<language>/<highlighting>/<itemDatas>/<itemData>`), with a `<language>` root
+  carrying `name`, space-separated `extensions`, and optional `version="1"`.
+  Contexts use `lineEndContext="#stay"`; their token rules are literal
+  `<StringDetect>` or `<DetectChar>` patterns. Patterns map the supported attributes `Normal Text`, `Keyword`,
   `String`, `Comment`, `DecVal`, `BaseN`, `DataType`, or `Function` to Folioforge
   token classes. Context transitions may stay, switch to a named context, or
   return to `Normal` with `#pop`. Unsupported elements, attributes, regex rules,

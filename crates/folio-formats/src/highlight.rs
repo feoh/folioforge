@@ -62,10 +62,13 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
     reader.config_mut().trim_text(true);
     reader.config_mut().expand_empty_elements = true;
     let mut root_seen = false;
+    let mut highlighting_seen = false;
+    let mut contexts_seen = false;
+    let mut item_datas_seen = false;
+    let mut parents: Vec<String> = Vec::new();
     let mut current_context: Option<String> = None;
     let mut contexts = Vec::new();
     let mut in_item_datas = false;
-    let mut depth = 0usize;
     let mut name = None;
     let mut extensions = Vec::new();
     let mut patterns = Vec::new();
@@ -75,6 +78,20 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
                 let tag = std::str::from_utf8(event.name().as_ref())
                     .map_err(|_| "syntax definition contains a non-UTF-8 element name")?
                     .to_owned();
+                if !matches!(
+                    tag.as_str(),
+                    "language"
+                        | "highlighting"
+                        | "contexts"
+                        | "context"
+                        | "StringDetect"
+                        | "DetectChar"
+                        | "itemDatas"
+                        | "itemData"
+                ) {
+                    return Err(format!("unsupported Skylighting XML element <{tag}>"));
+                }
+                validate_syntax_parent(&tag, &parents, root_seen)?;
                 let attrs = event
                     .attributes()
                     .map(|attribute| {
@@ -116,10 +133,22 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
                         );
                     }
                     root_seen = true;
-                } else if tag == "highlighting" || tag == "contexts" {
-                    if !attrs.is_empty() {
-                        return Err(format!("unsupported attributes on <{tag}>"));
+                } else if tag == "highlighting" {
+                    if !attrs.is_empty() || highlighting_seen {
+                        return Err(
+                            "syntax definitions require one attribute-free <highlighting> element"
+                                .into(),
+                        );
                     }
+                    highlighting_seen = true;
+                } else if tag == "contexts" {
+                    if !attrs.is_empty() || contexts_seen {
+                        return Err(
+                            "syntax definitions require one attribute-free <contexts> element"
+                                .into(),
+                        );
+                    }
+                    contexts_seen = true;
                 } else if tag == "context" {
                     reject_unknown_attributes(&attrs, &["name", "attribute", "lineEndContext"])?;
                     let context_name = attrs
@@ -186,6 +215,10 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
                     if !attrs.is_empty() {
                         return Err("unsupported attributes on <itemDatas>".into());
                     }
+                    if item_datas_seen {
+                        return Err("syntax definitions allow one <itemDatas> element".into());
+                    }
+                    item_datas_seen = true;
                     in_item_datas = true;
                 } else if tag == "itemData" && in_item_datas {
                     reject_unknown_attributes(&attrs, &["name", "defStyleNum"])?;
@@ -205,22 +238,27 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
                 } else {
                     return Err(format!("unsupported Skylighting XML element <{tag}>"));
                 }
-                if !matches!(tag.as_str(), "StringDetect" | "DetectChar" | "itemData") {
-                    depth += 1;
+                parents.push(tag);
+                if parents.len() > 8 {
+                    return Err("syntax definition XML nesting exceeds 8 levels".into());
                 }
             }
             Ok(Event::End(event)) => {
-                match event.name().as_ref() {
-                    b"context" => current_context = None,
-                    b"itemDatas" => in_item_datas = false,
-                    b"StringDetect" | b"DetectChar" | b"itemData" => {}
-                    _ => {}
+                let tag = std::str::from_utf8(event.name().as_ref())
+                    .map_err(|_| "syntax definition contains a non-UTF-8 element name")?
+                    .to_owned();
+                let ended = parents
+                    .pop()
+                    .ok_or_else(|| "unexpected closing element in syntax definition".to_owned())?;
+                if ended != tag {
+                    return Err(format!(
+                        "mismatched syntax-definition closing element </{tag}>"
+                    ));
                 }
-                if !matches!(
-                    event.name().as_ref(),
-                    b"StringDetect" | b"DetectChar" | b"itemData"
-                ) {
-                    depth = depth.saturating_sub(1);
+                match tag.as_str() {
+                    "context" => current_context = None,
+                    "itemDatas" => in_item_datas = false,
+                    _ => {}
                 }
             }
             Ok(Event::DocType(_)) | Ok(Event::GeneralRef(_)) => {
@@ -240,9 +278,9 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
             Err(_) => return Err("malformed Skylighting XML syntax definition".into()),
             _ => return Err("unsupported XML construct in syntax definition".into()),
         }
-        if depth > 8 {
-            return Err("syntax definition XML nesting exceeds 8 levels".into());
-        }
+    }
+    if !parents.is_empty() {
+        return Err("incomplete Skylighting XML syntax definition".into());
     }
     let name = name.ok_or_else(|| "syntax definition requires a language name".to_owned())?;
     if !contexts.iter().any(|(name, _)| name == "Normal") || patterns.is_empty() {
@@ -267,6 +305,31 @@ pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, Strin
         contexts,
         patterns,
     })
+}
+
+fn validate_syntax_parent(tag: &str, parents: &[String], root_seen: bool) -> Result<(), String> {
+    let is = |expected: &[&str]| {
+        parents
+            .iter()
+            .map(String::as_str)
+            .eq(expected.iter().copied())
+    };
+    let valid = match tag {
+        "language" => parents.is_empty() && !root_seen,
+        "highlighting" => is(&["language"]),
+        "contexts" | "itemDatas" => is(&["language", "highlighting"]),
+        "context" => is(&["language", "highlighting", "contexts"]),
+        "StringDetect" | "DetectChar" => is(&["language", "highlighting", "contexts", "context"]),
+        "itemData" => is(&["language", "highlighting", "itemDatas"]),
+        _ => false,
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(format!(
+            "<{tag}> is not allowed at this Skylighting XML path"
+        ))
+    }
 }
 
 fn reject_unknown_attributes(
@@ -803,7 +866,13 @@ mod tests {
         assert!(
             parse_custom_syntax(unsupported)
                 .unwrap_err()
-                .contains("unsupported Skylighting XML element")
+                .contains("unsupported Skylighting XML element <RegExpr>")
+        );
+        let misplaced_context = "<language name='Mini' extensions='mini'><context name='Normal'><StringDetect String='x' attribute='Keyword'></StringDetect></context></language>";
+        assert!(
+            parse_custom_syntax(misplaced_context)
+                .unwrap_err()
+                .contains("<context> is not allowed")
         );
     }
 

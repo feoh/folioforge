@@ -2134,6 +2134,30 @@ fn syntax_definition_changes_html_and_latex_tokenization() {
     let latex_text = String::from_utf8_lossy(&custom_latex.stdout);
     assert!(latex_text.contains("\\KeywordTok{let}"), "{latex_text}");
     assert!(latex_text.contains("\\StringTok{\"glow\"}"), "{latex_text}");
+
+    let misplaced = home.join("misplaced-context.syntax");
+    fs::write(
+        &misplaced,
+        "<language name='Mini' extensions='mini'><context name='Normal'><StringDetect String='x' attribute='Keyword'></StringDetect></context></language>",
+    )
+    .unwrap();
+    let invalid = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            &format!("--syntax-definition={}", misplaced.display()),
+        ],
+        source,
+        &home,
+    );
+    assert!(!invalid.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid.stderr)
+            .contains("<context> is not allowed at this Skylighting XML path")
+    );
+    assert!(invalid.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 
