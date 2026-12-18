@@ -472,7 +472,7 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     let defaults = config.join("defaults.yaml");
     fs::write(
         &metadata,
-        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\nrich: A *very* fine [title](https://example.org)\nleading: \"- item\"\nabstract: |\n  First line\n  Second *line*\nempty: null\nempty-string: \"\"\n",
+        "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\nrich: A *very* fine [title](https://example.org)\nleading: \"- item\"\nabstract: |\n  First line\n  Second *line*\nempty: null\nempty-string: \"\"\nquoted-multiline: \"First line\\nSecond line\"\n",
     )
     .unwrap();
     fs::write(&defaults, "metadata-files: [metadata.yaml]\n").unwrap();
@@ -508,6 +508,8 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     assert_eq!(document["meta"]["empty"]["t"], "MetaString");
     assert_eq!(document["meta"]["empty"]["c"], "");
     assert_eq!(document["meta"]["empty-string"]["t"], "MetaInlines");
+    assert_eq!(document["meta"]["quoted-multiline"]["t"], "MetaInlines");
+    assert!(document["meta"]["quoted-multiline"]["c"].is_array());
 
     let cli_override = run_with_stdin(
         &[
@@ -596,10 +598,11 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
         b"Body\n",
         &home,
     );
-    assert!(!invalid_output.status.success());
-    assert!(
-        String::from_utf8_lossy(&invalid_output.stderr).contains("must contain a YAML mapping")
-    );
+    assert_eq!(invalid_output.status.code(), Some(64));
+    let invalid_stderr = String::from_utf8_lossy(&invalid_output.stderr);
+    assert!(invalid_stderr.contains("(line 1, column 1):"));
+    assert!(invalid_stderr.contains("expected YAML object"));
+    assert!(!invalid_stderr.contains("Usage:"));
     assert!(invalid_output.stdout.is_empty());
 
     let malformed = config.join("malformed.yaml");

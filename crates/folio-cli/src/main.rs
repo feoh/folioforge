@@ -2392,6 +2392,10 @@ fn main() {
     match conversion.join() {
         Ok(Ok(())) => {}
         Ok(Err(error)) => {
+            if let Some(path) = error.strip_prefix("pandoc-yaml-root:") {
+                eprintln!("Error at \"{path}\" (line 1, column 1):\nexpected YAML object");
+                std::process::exit(64);
+            }
             eprintln!("folioforge: {error}\n\n{}", usage());
             std::process::exit(2);
         }
