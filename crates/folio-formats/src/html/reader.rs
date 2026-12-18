@@ -41,7 +41,9 @@ impl Reader for HtmlReader {
         }
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("html", format!("input is not UTF-8: {error}")))?;
-        let source = normalize_source(source, options.preserve_tabs);
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        let source = normalize_source(source, tab_stop, options.preserve_tabs)
+            .map_err(|message| FormatError::new("html", message))?;
         let dom = Html::parse_document(&source);
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
@@ -812,13 +814,31 @@ fn math_annotation(node: NodeRef<'_, Node>) -> Option<String> {
     None
 }
 
-fn normalize_source(source: &str, preserve_tabs: bool) -> Cow<'_, str> {
+fn normalize_source(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Cow<'_, str>, String> {
+    if tab_stop == 0 {
+        return Err("tab stop must be greater than zero".into());
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     if !source.contains('\r') && (preserve_tabs || !source.contains('\t')) {
-        return Cow::Borrowed(source);
+        return Ok(Cow::Borrowed(source));
     }
     let mut normalized = String::with_capacity(source.len());
-    let mut column = 0;
+    let mut column = 0usize;
     for ch in source.chars() {
+        let additional = match ch {
+            '\r' => 0,
+            '\t' if !preserve_tabs => tab_stop - column % tab_stop,
+            _ => ch.len_utf8(),
+        };
+        if normalized.len().saturating_add(additional) > MAX_SOURCE_BYTES {
+            return Err(format!(
+                "normalized input exceeds the {MAX_SOURCE_BYTES} byte limit"
+            ));
+        }
         match ch {
             '\r' => {}
             '\n' => {
@@ -828,17 +848,16 @@ fn normalize_source(source: &str, preserve_tabs: bool) -> Cow<'_, str> {
             '\t' if !preserve_tabs => {
                 // Pandoc expands literal tabs before HTML tokenization, so
                 // the column includes markup and character references.
-                let spaces = 4 - column % 4;
-                normalized.push_str(&"    "[..spaces]);
-                column += spaces;
+                normalized.extend(std::iter::repeat_n(' ', additional));
+                column = column.saturating_add(additional);
             }
             _ => {
                 normalized.push(ch);
-                column += 1;
+                column = column.saturating_add(1);
             }
         }
     }
-    Cow::Owned(normalized)
+    Ok(Cow::Owned(normalized))
 }
 
 fn pre_code_block(
