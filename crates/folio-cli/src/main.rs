@@ -1654,6 +1654,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let man_reader = from.0 == "man";
     let t2t_reader = from.0 == "t2t";
     let typst_reader = from.0 == "typst";
+    let xml_tab_reader = matches!(from.0.as_str(), "docbook" | "jats" | "bits");
     if tab_options_requested
         && !markdown_reader
         && !commonmark_reader
@@ -1677,6 +1678,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         && !man_reader
         && !t2t_reader
         && !typst_reader
+        && !xml_tab_reader
         && from.0 != "mediawiki"
         && from.0 != "dokuwiki"
     {
@@ -1699,6 +1701,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         || djot_reader
         || mdoc_reader
         || typst_reader
+        || xml_tab_reader
         || asciidoc_reader
         || (rst_reader && cli.tab_stop.is_some())
         || from.0 == "mediawiki"
@@ -1718,6 +1721,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             || djot_reader
             || mdoc_reader
             || typst_reader
+            || xml_tab_reader
             || asciidoc_reader
             || latex_reader
             || from.0 == "mediawiki"

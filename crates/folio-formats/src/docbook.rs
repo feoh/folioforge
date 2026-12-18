@@ -2,6 +2,7 @@
 
 pub mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, MediaAsset,
     MediaReference, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -48,11 +49,19 @@ impl Reader for DocBookReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let source = std::str::from_utf8(source).map_err(|e| err(e.to_string()))?;
-        let root = parse(source).map_err(err)?;
+        let source = normalize_source(
+            source,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+            "docbook",
+            MAX_XML_BYTES,
+        )
+        .map_err(err)?;
+        let root = parse(&source).map_err(err)?;
         if !matches!(
             root.name.as_str(),
             "book" | "article" | "set" | "chapter" | "section" | "refentry"
@@ -153,9 +162,10 @@ fn local_name(name: &[u8]) -> String {
     s.rsplit(':').next().unwrap_or(s).to_ascii_lowercase()
 }
 const MAX_NODES: usize = 1_000_000;
+const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
 
 fn parse(source: &str) -> Result<Node, String> {
-    if source.len() > 32 * 1024 * 1024 {
+    if source.len() > MAX_XML_BYTES {
         return Err("DocBook input exceeds 32 MiB".into());
     }
     let mut reader = XmlReader::from_str(source);

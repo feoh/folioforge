@@ -1388,7 +1388,7 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
     assert!(!oversized.status.success());
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
-    let unsupported = run_with_stdin(&["-f", "docbook", "--tab-stop=8"], input, &home);
+    let unsupported = run_with_stdin(&["-f", "bibtex", "--tab-stop=8"], input, &home);
     assert!(!unsupported.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported.stderr)
@@ -1941,11 +1941,57 @@ fn typst_tab_defaults_and_cli_overrides_match_pandoc_314() {
 }
 
 #[test]
+fn structured_xml_tab_defaults_and_cli_overrides_match_pandoc_314() {
+    let home = temp_path("xml-tab-defaults-home");
+    let config = temp_path("xml-tab-defaults");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    for (format, source) in [
+        (
+            "docbook",
+            b"<article><programlisting>\na\tb\n</programlisting></article>".as_slice(),
+        ),
+        (
+            "jats",
+            b"<article><body><preformat>\na\tb\n</preformat></body></article>".as_slice(),
+        ),
+    ] {
+        let defaults = config.join(format!("{format}.yaml"));
+        fs::write(
+            &defaults,
+            format!("from: {format}\nto: json\ntab-stop: 2\n"),
+        )
+        .unwrap();
+        for (extra_args, expected) in [
+            (vec![], "\na b\n"),
+            (vec!["--preserve-tabs"], "\na\tb\n"),
+            (
+                vec!["--preserve-tabs=false", "--tab-stop=8"],
+                "\na       b\n",
+            ),
+        ] {
+            let mut args = vec!["--defaults", defaults.to_str().unwrap()];
+            args.extend(extra_args);
+            let output = run_with_stdin(&args, source, &home);
+            assert!(
+                output.status.success(),
+                "{format}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(document["blocks"][0]["c"][1], expected, "{format}");
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
 fn unsupported_tab_options_fail_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let mut child = isolated_command(&home)
-        .args(["-f", "docbook", "--preserve-tabs"])
+        .args(["-f", "bibtex", "--preserve-tabs"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

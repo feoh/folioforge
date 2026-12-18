@@ -1,6 +1,7 @@
 //! JATS article and BITS book adapters.
 mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
     MathType, MediaAsset, MediaReference, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
@@ -54,11 +55,22 @@ impl Reader for JatsReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        let input = std::str::from_utf8(source).map_err(|error| {
+            FormatError::new("jats", format!("XML input is not UTF-8: {error}"))
+        })?;
+        let normalized = normalize_source(
+            input,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+            "jats",
+            MAX_XML_BYTES,
+        )
+        .map_err(|message| FormatError::new("jats", message))?;
         let limits = context.validation_limits();
-        let root = parse(source, limits.max_nodes, limits.max_depth)?;
+        let root = parse(normalized.as_bytes(), limits.max_nodes, limits.max_depth)?;
         let mut d = Document::empty();
         d.api_version = vec![1, 23, 1, 2];
         let is_book = root.name == "book";
@@ -468,6 +480,7 @@ fn body_blocks(n: &Node, book: bool) -> Vec<Block> {
                     out.push(Block::Para(xs));
                 }
             }
+            "preformat" => out.push(Block::CodeBlock(attr(c), c.all_text())),
             "fig" => {
                 let caption = c
                     .child("caption")
@@ -745,9 +758,81 @@ mod tests {
         .unwrap()
     }
     fn read(s: &str) -> Document {
-        JatsReader
-            .read(s.as_bytes(), &FormatOptions::default(), &mut context())
-            .unwrap()
+        read_with_options(s, &FormatOptions::default()).unwrap()
+    }
+    fn read_with_options(s: &str, options: &FormatOptions) -> Result<Document, FormatError> {
+        JatsReader.read(s.as_bytes(), options, &mut context())
+    }
+
+    #[test]
+    fn tab_options_match_pandoc_314_and_bound_normalization() {
+        let source = include_str!("../../tests/compat/jats/reader/tab-options.xml");
+        let options_and_snapshots = [
+            (FormatOptions::default(), "default"),
+            (
+                FormatOptions {
+                    tab_stop: Some(2),
+                    ..FormatOptions::default()
+                },
+                "stop-2",
+            ),
+            (
+                FormatOptions {
+                    tab_stop: Some(8),
+                    ..FormatOptions::default()
+                },
+                "stop-8",
+            ),
+            (
+                FormatOptions {
+                    preserve_tabs: true,
+                    ..FormatOptions::default()
+                },
+                "preserve",
+            ),
+            (
+                FormatOptions {
+                    tab_stop: Some(8),
+                    preserve_tabs: false,
+                    ..FormatOptions::default()
+                },
+                "preserve-false-stop-8",
+            ),
+        ];
+        let snapshot_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/compat/jats/reader");
+        for (options, name) in options_and_snapshots {
+            let document = read_with_options(source, &options).unwrap();
+            let actual: serde_json::Value =
+                serde_json::from_slice(&crate::json::encode(&document).unwrap()).unwrap();
+            let expected: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(snapshot_dir.join(format!("tab-options.{name}.expected.json")))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(actual, expected, "{name}");
+        }
+        let source = format!("\u{feff}{}", source.replace('\n', "\r\n"));
+        let document = read_with_options(&source, &FormatOptions::default()).unwrap();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&crate::json::encode(&document).unwrap()).unwrap();
+        let expected: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(snapshot_dir.join("tab-options.default.expected.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(actual, expected);
+        for tab_stop in [Some(0), Some(usize::MAX)] {
+            assert!(
+                read_with_options(
+                    "<article><body><preformat>\ta</preformat></body></article>",
+                    &FormatOptions {
+                        tab_stop,
+                        ..FormatOptions::default()
+                    }
+                )
+                .is_err()
+            );
+        }
     }
     fn read_with_limits(
         s: &str,
