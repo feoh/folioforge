@@ -1214,6 +1214,13 @@ mod tests {
     }
 
     #[test]
+    fn mathjax_bootstrap_uses_pinned_default_resource() {
+        let mut html = String::new();
+        append_math_bootstrap(&mut html, Some(&MathMethod::MathJax { url: String::new() }));
+        assert!(html.contains("src=\"https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js\""));
+    }
+
+    #[test]
     fn mathjax_bootstrap_preserves_safe_custom_url() {
         let mut html = String::new();
         append_math_bootstrap(

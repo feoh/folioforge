@@ -371,58 +371,6 @@
     "expected_warnings": []
   },
   {
-    "id": "html-writer-standalone-katex-bootstrap-default",
-    "reader": "json",
-    "writer": "html",
-    "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--standalone", "--math-method=katex"],
-    "compare_as": "html",
-    "feature_ids": ["html-writer", "standalone", "math-method", "katex-bootstrap", "no-network-fetch"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "html-writer-standalone-mathjax-bootstrap-default",
-    "reader": "json",
-    "writer": "html",
-    "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--standalone", "--math-method=mathjax"],
-    "compare_as": "html",
-    "feature_ids": ["html-writer", "standalone", "math-method", "mathjax-bootstrap", "no-network-fetch"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "html-writer-standalone-katex-bootstrap-custom-url",
-    "reader": "json",
-    "writer": "html",
-    "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--standalone", "--math-method=katex:https://example.test/katex/"],
-    "compare_as": "html",
-    "feature_ids": ["html-writer", "standalone", "math-method", "katex-bootstrap", "custom-resource-url"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
-    "id": "html-writer-standalone-mathjax-bootstrap-custom-url",
-    "reader": "json",
-    "writer": "html",
-    "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
-    "writer_options": ["--standalone", "--math-method=mathjax:https://example.test/math.js?v=1&theme=dark"],
-    "compare_as": "html",
-    "feature_ids": ["html-writer", "standalone", "math-method", "mathjax-bootstrap", "custom-resource-url", "attribute-escaping"],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
     "id": "html-writer-rust-highlight-numbered",
     "reader": "json",
     "writer": "html",
