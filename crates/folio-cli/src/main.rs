@@ -1659,7 +1659,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let xmlast_tab_reader = from.0 == "xml";
     let native_tab_reader = from.0 == "native";
     let docx_tab_noop_reader = from.0 == "docx";
-    let structured_data_tab_noop_reader = matches!(from.0.as_str(), "json" | "csljson" | "ris");
+    let structured_data_tab_noop_reader = matches!(
+        from.0.as_str(),
+        "json" | "csljson" | "ris" | "fodt" | "odt" | "xlsx" | "pptx"
+    );
     let rtf_tab_noop_reader = from.0 == "rtf";
     let bibliography_tab_noop_reader =
         matches!(from.0.as_str(), "bibtex" | "biblatex" | "endnotexml");

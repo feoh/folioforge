@@ -580,10 +580,17 @@ fn parse_sheet(
                             }
                             _ => c.value,
                         };
-                        let blocks = if text.is_empty() {
+                        let mut inlines = Vec::new();
+                        for word in text.split_whitespace() {
+                            if !inlines.is_empty() {
+                                inlines.push(Inline::Space);
+                            }
+                            inlines.push(Inline::Str(word.to_owned()));
+                        }
+                        let blocks = if inlines.is_empty() {
                             Vec::new()
                         } else {
-                            vec![Block::Plain(vec![Inline::Str(text)])]
+                            vec![Block::Plain(inlines)]
                         };
                         cells.push((col, blocks));
                     }

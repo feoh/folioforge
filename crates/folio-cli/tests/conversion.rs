@@ -1388,11 +1388,10 @@ fn markdown_tab_stop_and_preserve_tabs_match_pandoc_314() {
     let oversized = run_with_stdin(&["-f", "markdown", "--tab-stop=134217729"], input, &home);
     assert!(!oversized.status.success());
     assert!(String::from_utf8_lossy(&oversized.stderr).contains("byte limit"));
-    let unsupported = run_with_stdin(&["-f", "fodt", "--tab-stop=8"], input, &home);
-    assert!(!unsupported.status.success());
+    let invalid_width = run_with_stdin(&["-f", "markdown", "--tab-stop=0"], input, &home);
+    assert!(!invalid_width.status.success());
     assert!(
-        String::from_utf8_lossy(&unsupported.stderr)
-            .contains("--tab-stop and --preserve-tabs are not supported")
+        String::from_utf8_lossy(&invalid_width.stderr).contains("must be a number greater than 0")
     );
     fs::remove_dir_all(home).unwrap();
 }
@@ -2046,11 +2045,11 @@ fn docx_tab_defaults_and_cli_overrides_are_noops() {
 }
 
 #[test]
-fn unsupported_tab_options_fail_without_waiting_for_input() {
+fn invalid_tab_stop_fails_without_waiting_for_input() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let mut child = isolated_command(&home)
-        .args(["-f", "fodt", "--preserve-tabs"])
+        .args(["-f", "markdown", "--tab-stop=0"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -2065,7 +2064,7 @@ fn unsupported_tab_options_fail_without_waiting_for_input() {
         if std::time::Instant::now() >= deadline {
             child.kill().unwrap();
             child.wait().unwrap();
-            panic!("unsupported tab option waited for stdin EOF");
+            panic!("invalid tab stop waited for stdin EOF");
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
