@@ -1,0 +1,14 @@
+[
+  {
+    "id": "epub-reader-spine-chapter-source-span",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/sample.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/sample.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub-metadata", "epub-spine", "epub-source-filename-span"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

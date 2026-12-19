@@ -2,7 +2,7 @@
 use crate::{
     html::HtmlReader,
     package::{Package, PackageLimits},
-    registry::{FormatError, FormatOptions, Reader},
+    registry::{ExtensionOverride, FormatError, FormatOptions, Reader},
 };
 use folio_core::{
     model::{Block, Document, Inline, MetaValue},
@@ -50,6 +50,11 @@ impl Reader for EpubReader {
         })?;
         let parsed = parse_opf(&opf)?;
         let base = Path::new(&opf_path).parent().unwrap_or(Path::new(""));
+        let mut chapter_options = options.clone();
+        chapter_options.extensions.push(ExtensionOverride {
+            name: "auto_identifiers".into(),
+            enabled: false,
+        });
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
         for (key, val) in parsed.metadata {
@@ -85,7 +90,7 @@ impl Reader for EpubReader {
                 )
             })?;
             let mut parsed_chapter = HtmlReader
-                .read(&chapter, options, context)
+                .read(&chapter, &chapter_options, context)
                 .map_err(|e| FormatError::new("epub", format!("chapter {chapter_path:?}: {e}")))?;
             document.blocks.push(Block::Para(vec![Inline::Span(
                 {
