@@ -235,6 +235,13 @@ fn latex_writer_and_reader_are_registered_directionally() {
 }
 
 #[test]
+fn beamer_writer_is_registered_without_a_reader() {
+    let registry = FormatRegistry::builtins();
+    assert!(registry.writer("beamer").is_ok());
+    assert!(registry.reader("beamer").is_err());
+}
+
+#[test]
 fn registrations_resolve_aliases_and_extensions_by_direction() {
     let mut registry = FormatRegistry::empty();
     registry
