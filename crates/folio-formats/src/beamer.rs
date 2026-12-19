@@ -27,13 +27,16 @@ impl Writer for BeamerWriter {
                 let section_doc = document_with_blocks(&slide.section_path);
                 output.push_str(&render_latex(&section_doc, options, context)?);
             }
-            if slide.kind == SlideKind::Title {
+            if matches!(slide.kind, SlideKind::Title | SlideKind::Section) {
                 if let Some(title) = &slide.title {
-                    let title_doc = document_with_blocks(&[header_as_plain(title)]);
-                    let title_text = render_latex(&title_doc, options, context)?;
-                    output.push_str("\\title{");
-                    output.push_str(title_text.trim());
-                    output.push_str("}\n");
+                    output.push_str(&render_latex(
+                        &document_with_blocks(std::slice::from_ref(title)),
+                        options,
+                        context,
+                    )?);
+                    if !slide.blocks.is_empty() || !slide.notes.is_empty() {
+                        output.push('\n');
+                    }
                 }
                 if slide.blocks.is_empty() && slide.notes.is_empty() {
                     continue;
@@ -48,7 +51,10 @@ impl Writer for BeamerWriter {
                 output.push('}');
             }
             output.push('\n');
-            if let Some(Block::Header(_, attr, _)) = &slide.title {
+            if slide.kind == SlideKind::Content
+                && let Some(Block::Header(_, attr, _)) = &slide.title
+            {
+                validate_label(&attr.identifier)?;
                 if !attr.identifier.is_empty() {
                     output.push_str("\\protect\\phantomsection\\label{");
                     output.push_str(&attr.identifier);
@@ -97,6 +103,21 @@ fn document_with_blocks(blocks: &[Block]) -> Document {
     let mut document = Document::empty();
     document.blocks = blocks.to_vec();
     document
+}
+
+fn validate_label(label: &str) -> Result<(), FormatError> {
+    if label.is_empty()
+        || label.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, ':' | '.' | '_' | '-')
+        })
+    {
+        Ok(())
+    } else {
+        Err(FormatError::new(
+            "beamer",
+            "header identifiers may contain only ASCII letters, digits, colon, period, underscore, or hyphen",
+        ))
+    }
 }
 
 fn header_as_plain(block: &Block) -> Block {

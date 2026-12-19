@@ -1,0 +1,41 @@
+[
+  {
+    "id": "beamer-writer-minimal-slide-notes",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/minimal-slide.json",
+    "compare_as": "text",
+    "feature_ids": ["beamer-writer", "slide-title", "speaker-notes"],
+    "writer_options": ["--slide-level=1"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-title-section",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/title-only.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/title-only.json",
+    "compare_as": "text",
+    "feature_ids": ["beamer-writer", "title-section"],
+    "writer_options": ["--slide-level=2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-title-section-with-content",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/title-with-body.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/title-with-body.json",
+    "compare_as": "text",
+    "feature_ids": ["beamer-writer", "title-section", "slide-title"],
+    "writer_options": ["--slide-level=2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]
