@@ -70,7 +70,18 @@ impl Reader for JatsReader {
         )
         .map_err(|message| FormatError::new("jats", message))?;
         let limits = context.validation_limits();
-        let root = parse(normalized.as_bytes(), limits.max_nodes, limits.max_depth)?;
+        let mut root = parse(normalized.as_bytes(), limits.max_nodes, limits.max_depth)?;
+        let footnotes = root
+            .child("back")
+            .into_iter()
+            .flat_map(|back| back.children_named("fn-group"))
+            .flat_map(|group| group.children_named("fn"))
+            .filter_map(|note| {
+                let id = note.id();
+                (!id.is_empty()).then(|| (id, note.clone()))
+            })
+            .collect::<BTreeMap<_, _>>();
+        resolve_footnote_xrefs(&mut root, &footnotes);
         let mut d = Document::empty();
         d.api_version = vec![1, 23, 1, 2];
         let is_book = root.name == "book";
@@ -91,6 +102,27 @@ impl Reader for JatsReader {
         }
         resolve_graphics(&mut d, context);
         Ok(d)
+    }
+}
+
+fn resolve_footnote_xrefs(node: &mut Node, footnotes: &BTreeMap<String, Node>) {
+    for child in &mut node.children {
+        if child.name == "xref" && child.attr("ref-type") == "fn" {
+            if let Some(note) = child
+                .attr("rid")
+                .split_whitespace()
+                .next()
+                .and_then(|id| footnotes.get(id))
+            {
+                child.children = vec![Node {
+                    name: "jats-note".into(),
+                    children: note.children.clone(),
+                    ..Node::default()
+                }];
+                continue;
+            }
+        }
+        resolve_footnote_xrefs(child, footnotes);
     }
 }
 
@@ -641,6 +673,10 @@ fn inlines(n: &Node) -> Vec<Inline> {
             "sub" => out.push(Inline::Subscript(x)),
             "monospace" | "code" => out.push(Inline::Code(attr(c), c.all_text())),
             "xref" => {
+                if let Some(note) = c.child("jats-note") {
+                    out.push(Inline::Note(body_blocks(note, false)));
+                    continue;
+                }
                 let ids: Vec<_> = c.attr("rid").split_whitespace().collect();
                 if c.attr("ref-type") == "bibr" {
                     out.push(Inline::Cite(
@@ -867,6 +903,17 @@ mod tests {
             matches!(&d.blocks[1],Block::Para(xs) if xs.iter().any(|x|matches!(x,Inline::Cite(_, _))))
         );
     }
+    #[test]
+    fn footnote_xref_becomes_an_inline_note() {
+        let d = read(
+            "<article><body><p>Text<xref ref-type='fn' rid='fn1'>1</xref></p></body><back><fn-group><fn id='fn1'><p>Note text.</p></fn></fn-group></back></article>",
+        );
+        assert!(matches!(
+            &d.blocks[0],
+            Block::Para(xs) if matches!(&xs[1], Inline::Note(note) if note == &vec![Block::Para(vec![Inline::Str("Note".into()), Inline::Space, Inline::Str("text.".into())])])
+        ));
+    }
+
     #[test]
     fn bits_book_sections_and_empty_article() {
         let d = read(
