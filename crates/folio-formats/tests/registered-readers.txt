@@ -12,6 +12,7 @@ docbook
 docx
 dokuwiki
 endnotexml
+epub
 fb2
 fodt
 gfm

@@ -1,0 +1,100 @@
+use folio_core::resource::ConversionContext;
+use folio_formats::{
+    ResourceOptions,
+    registry::{FormatOptions, FormatRegistry},
+};
+use std::{
+    io::{Cursor, Write},
+    path::PathBuf,
+};
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+fn epub() -> Vec<u8> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default();
+    for (name, data) in [
+        (
+            "META-INF/container.xml",
+            r#"<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+        ),
+        (
+            "book/package.opf",
+            r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Handmade book</dc:title><dc:creator>Independent Author</dc:creator><dc:language>en</dc:language></metadata><manifest><item id="second" href="text/second.xhtml" media-type="application/xhtml+xml"/><item id="first" href="text/first.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine><itemref idref="first"/><itemref idref="second"/></spine></package>"#,
+        ),
+        (
+            "book/text/first.xhtml",
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>First</title></head><body><h1>Chapter one</h1><p>First chapter.</p></body></html>",
+        ),
+        (
+            "book/text/second.xhtml",
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>Chapter two</h1><p>Second chapter.</p></body></html>",
+        ),
+        (
+            "book/nav.xhtml",
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><nav><ol><li>Chapter one</li></ol></nav></body></html>",
+        ),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(data.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+fn context() -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn epub_resolves_rootfile_and_concatenates_chapters_in_spine_order() {
+    let registry = FormatRegistry::builtins();
+    assert!(
+        registry
+            .canonical_name(folio_formats::registry::Direction::Input, "epub")
+            .is_some()
+    );
+    let doc = registry
+        .reader("epub")
+        .unwrap()
+        .read(&epub(), &FormatOptions::default(), &mut context())
+        .unwrap();
+    assert_eq!(
+        doc.metadata["title"],
+        folio_core::model::MetaValue::Inlines(vec![folio_core::model::Inline::Str(
+            "Handmade book".into(),
+        )])
+    );
+    assert_eq!(
+        doc.metadata["language"],
+        folio_core::model::MetaValue::Inlines(vec![folio_core::model::Inline::Str("en".into())])
+    );
+    assert!(doc.blocks.len() >= 2);
+    let serialized = format!("{:?}", doc.blocks);
+    let first = serialized.find("Str(\"First\")");
+    let second = serialized.find("Str(\"Second\")");
+    assert!(
+        first.is_some() && second.is_some() && first < second,
+        "blocks: {serialized}"
+    );
+}
+
+#[test]
+fn epub_rejects_container_without_rootfile() {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file("META-INF/container.xml", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"<container/>").unwrap();
+    let bytes = zip.finish().unwrap().into_inner();
+    let err = FormatRegistry::builtins()
+        .reader("epub")
+        .unwrap()
+        .read(&bytes, &FormatOptions::default(), &mut context())
+        .unwrap_err();
+    assert!(err.to_string().contains("no rootfile"));
+}

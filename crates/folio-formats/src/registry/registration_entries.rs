@@ -36,6 +36,22 @@ mod csljson {
     }
 }
 
+mod epub {
+    use super::super::FormatRegistry;
+
+    pub(super) fn register(registry: &mut FormatRegistry) {
+        registry
+            .register(
+                "epub",
+                &[],
+                &["epub"],
+                Some(Box::new(crate::epub::EpubReader)),
+                None,
+            )
+            .expect("built-in EPUB reader name is unique");
+    }
+}
+
 mod docx {
     use super::super::FormatRegistry;
 
@@ -1093,6 +1109,7 @@ const REGISTRATION_FUNCTIONS: &[RegistrationFn] = &[
     json::register,
     csljson::register,
     docx::register,
+    epub::register,
     pptx::register,
     docbook::register,
     docbook4::register,
