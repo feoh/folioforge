@@ -9,22 +9,21 @@ pub(super) fn resolve_document(
     options: &MarkdownOptions,
     definitions: &DeferredDefinitions,
 ) -> Result<(), MarkdownError> {
-    *document = crate::passes::assign_header_ids(
-        document,
-        crate::passes::IdentifierOptions {
-            enabled: options.extension_enabled("auto_identifiers")
-                || options.extension_enabled("gfm_auto_identifiers"),
-            // Pandoc resolves gfm_auto_identifiers to GitHub-style slugs even
-            // when auto_identifiers is also enabled.
-            gfm: options.extension_enabled("gfm_auto_identifiers"),
-            ascii_only: options.extension_enabled("ascii_identifiers"),
-        },
-    );
     let mut definitions = definitions.clone();
     if options.extension_enabled("gfm_auto_identifiers")
         && options.extension_enabled("implicit_header_references")
     {
-        add_implicit_heading_references(&document.blocks, &mut definitions);
+        let mut identifier_document = document.clone();
+        let mut identifier_resolver = InlineResolver {
+            options,
+            definitions: &definitions,
+            active_footnotes: HashSet::new(),
+            next_citation_note_num: 1,
+        };
+        identifier_resolver.blocks(&mut identifier_document.blocks, 0)?;
+        apply_block_extensions(&mut identifier_document.blocks, options);
+        identifier_document = assign_header_ids(&identifier_document, options);
+        add_implicit_heading_references(&identifier_document.blocks, &mut definitions);
     }
     let mut resolver = InlineResolver {
         options,
@@ -34,10 +33,28 @@ pub(super) fn resolve_document(
     };
     resolver.blocks(&mut document.blocks, 0)?;
     apply_block_extensions(&mut document.blocks, options);
+    *document = assign_header_ids(document, options);
     for value in document.metadata.values_mut() {
         resolver.meta(value, 0)?;
     }
     Ok(())
+}
+
+fn assign_header_ids(
+    document: &folio_core::model::Document,
+    options: &MarkdownOptions,
+) -> folio_core::model::Document {
+    crate::passes::assign_header_ids(
+        document,
+        crate::passes::IdentifierOptions {
+            enabled: options.extension_enabled("auto_identifiers")
+                || options.extension_enabled("gfm_auto_identifiers"),
+            // Pandoc resolves gfm_auto_identifiers to GitHub-style slugs even
+            // when auto_identifiers is also enabled.
+            gfm: options.extension_enabled("gfm_auto_identifiers"),
+            ascii_only: options.extension_enabled("ascii_identifiers"),
+        },
+    )
 }
 
 fn add_implicit_heading_references(blocks: &[Block], definitions: &mut DeferredDefinitions) {
