@@ -78,10 +78,20 @@ impl Reader for JatsReader {
             .flat_map(|group| group.children_named("fn"))
             .filter_map(|note| {
                 let id = note.id();
-                (!id.is_empty()).then(|| (id, note.clone()))
+                (!id.is_empty()).then(|| {
+                    (
+                        id,
+                        (
+                            note.clone(),
+                            note.children.iter().map(node_count).sum::<usize>(),
+                        ),
+                    )
+                })
             })
             .collect::<BTreeMap<_, _>>();
-        resolve_footnote_xrefs(&mut root, &footnotes);
+        let mut expanded_nodes = 0;
+        resolve_footnote_xrefs(&mut root, &footnotes, limits.max_nodes, &mut expanded_nodes)
+            .map_err(|message| FormatError::new("jats", message))?;
         let mut d = Document::empty();
         d.api_version = vec![1, 23, 1, 2];
         let is_book = root.name == "book";
@@ -105,15 +115,30 @@ impl Reader for JatsReader {
     }
 }
 
-fn resolve_footnote_xrefs(node: &mut Node, footnotes: &BTreeMap<String, Node>) {
+fn node_count(node: &Node) -> usize {
+    1 + node.children.iter().map(node_count).sum::<usize>()
+}
+
+fn resolve_footnote_xrefs(
+    node: &mut Node,
+    footnotes: &BTreeMap<String, (Node, usize)>,
+    max_expanded_nodes: usize,
+    expanded_nodes: &mut usize,
+) -> Result<(), String> {
     for child in &mut node.children {
         if child.name == "xref" && child.attr("ref-type") == "fn" {
-            if let Some(note) = child
+            if let Some((note, note_nodes)) = child
                 .attr("rid")
                 .split_whitespace()
                 .next()
                 .and_then(|id| footnotes.get(id))
             {
+                if *note_nodes > max_expanded_nodes.saturating_sub(*expanded_nodes) {
+                    return Err(format!(
+                        "JATS footnote expansion exceeds the {max_expanded_nodes} node limit"
+                    ));
+                }
+                *expanded_nodes += note_nodes;
                 child.children = vec![Node {
                     name: "jats-note".into(),
                     children: note.children.clone(),
@@ -122,8 +147,9 @@ fn resolve_footnote_xrefs(node: &mut Node, footnotes: &BTreeMap<String, Node>) {
                 continue;
             }
         }
-        resolve_footnote_xrefs(child, footnotes);
+        resolve_footnote_xrefs(child, footnotes, max_expanded_nodes, expanded_nodes)?;
     }
+    Ok(())
 }
 
 fn resolve_graphics(document: &mut Document, context: &mut ConversionContext) {
@@ -912,6 +938,23 @@ mod tests {
             &d.blocks[0],
             Block::Para(xs) if matches!(&xs[1], Inline::Note(note) if note == &vec![Block::Para(vec![Inline::Str("Note".into()), Inline::Space, Inline::Str("text.".into())])])
         ));
+    }
+
+    #[test]
+    fn footnote_xref_expansion_obeys_node_budget() {
+        let references = "<xref ref-type='fn' rid='fn1'/>".repeat(8);
+        let source = format!(
+            "<article><body><p>{references}</p></body><back><fn-group><fn id='fn1'><p><italic><bold><sub>Note</sub></bold></italic></p></fn></fn-group></back></article>"
+        );
+        let error = read_with_limits(&source, 19, 32).unwrap_err();
+        assert_eq!(error.format, "jats");
+        assert!(
+            error
+                .message
+                .contains("footnote expansion exceeds the 19 node limit"),
+            "unexpected error: {}",
+            error.message
+        );
     }
 
     #[test]
