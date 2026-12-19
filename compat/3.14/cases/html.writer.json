@@ -254,6 +254,45 @@
     "expected_warnings": []
   },
   {
+    "id": "html-writer-math-method-plain-semantic-superscript",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/math-method.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method.json",
+    "writer_options": ["--math-method=plain"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "math-method", "plain", "semantic-superscript"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-math-method-plain-semantic-subscript-and-operator",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/math-method-subscript.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method-subscript.json",
+    "writer_options": ["--math-method=plain"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "math-method", "plain", "semantic-subscript", "operators"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-math-method-plain-unsupported-fallback",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/math-method-unsupported.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/math-method-unsupported.json",
+    "writer_options": ["--math-method=plain"],
+    "compare_as": "html",
+    "feature_ids": ["html-writer", "math-method", "plain", "unsupported-tex", "fallback-warning"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": ["Could not convert TeX math"]
+  },
+  {
     "id": "html-writer-math-method-mathml",
     "reader": "json",
     "writer": "html",
