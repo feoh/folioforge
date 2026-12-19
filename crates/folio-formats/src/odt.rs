@@ -36,6 +36,7 @@ struct StyleEntry {
 struct StyleSection {
     content_range: std::ops::Range<usize>,
     entries: Vec<StyleEntry>,
+    self_closing: bool,
 }
 
 struct StyleDocument {
@@ -149,6 +150,7 @@ fn collect_style_section(
                 return Ok(StyleSection {
                     content_range: content_start..event_start,
                     entries,
+                    self_closing: false,
                 });
             }
             Event::Start(start) if active.is_none() => {
@@ -231,6 +233,7 @@ fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, F
     let mut event_count = 0usize;
     let max_events = 250_000;
     loop {
+        let event_start = reader.buffer_position() as usize;
         let event = reader
             .read_event()
             .map_err(|error| error.to_string())
@@ -254,7 +257,7 @@ fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, F
                 if depth == 1
                     && matches!(
                         xml_local_name(start.name().as_ref()),
-                        b"styles" | b"automatic-styles" | b"font-face-decls"
+                        b"styles" | b"automatic-styles" | b"font-face-decls" | b"master-styles"
                     ) =>
             {
                 let name =
@@ -271,6 +274,27 @@ fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, F
                     max_events,
                 )?;
                 sections.insert(name, section);
+            }
+            Event::Empty(start)
+                if depth == 1
+                    && matches!(
+                        xml_local_name(start.name().as_ref()),
+                        b"styles" | b"automatic-styles" | b"font-face-decls" | b"master-styles"
+                    ) =>
+            {
+                let name =
+                    String::from_utf8_lossy(xml_local_name(start.name().as_ref())).into_owned();
+                if sections.contains_key(&name) {
+                    return Err(error(format!("duplicate office:{name} in ODT styles.xml")));
+                }
+                sections.insert(
+                    name,
+                    StyleSection {
+                        content_range: event_start..reader.buffer_position() as usize,
+                        entries: Vec::new(),
+                        self_closing: true,
+                    },
+                );
             }
             Event::Start(_) => depth += 1,
             Event::Empty(_) => {}
@@ -328,13 +352,33 @@ fn merge_reference_styles(
     }
     let mut replacements = Vec::new();
     for (name, reference_section) in reference_document.sections {
+        if reference_section.self_closing && reference_section.entries.is_empty() {
+            continue;
+        }
         if let Some(generated_section) = generated_document.sections.get_mut(&name) {
             merge_style_entries(&mut generated_section.entries, reference_section.entries);
             let mut content = Vec::new();
+            if generated_section.self_closing {
+                content.extend_from_slice(format!("<office:{name}>").as_bytes());
+            }
             for entry in &generated_section.entries {
                 content.extend_from_slice(&entry.xml);
             }
+            if generated_section.self_closing {
+                content.extend_from_slice(format!("</office:{name}>").as_bytes());
+            }
             replacements.push((generated_section.content_range.clone(), content));
+        } else if name == "master-styles" {
+            let mut content = format!("<office:{name}>").into_bytes();
+            for entry in reference_section.entries {
+                content.extend_from_slice(&entry.xml);
+            }
+            content.extend_from_slice(format!("</office:{name}>").as_bytes());
+            let close = output
+                .windows(b"</office:document-styles>".len())
+                .rposition(|window| window == b"</office:document-styles>")
+                .ok_or_else(|| error("generated styles.xml has no document-styles closing tag"))?;
+            replacements.push((close..close, content));
         }
     }
     replacements.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));

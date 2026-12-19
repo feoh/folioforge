@@ -141,6 +141,9 @@ fn odt_reference_styles_merge_with_generated_styles_and_override_conflicts() {
     assert!(styles.contains("custom:mark=\"selected\""));
     assert!(styles.contains("style:name=\"Code\""));
     assert!(styles.contains("style:name=\"Strong_20_Emphasis\""));
+    assert!(styles.contains("style:name=\"ReferenceLayout\""));
+    assert!(styles.contains("style:name=\"ReferencePage\""));
+    assert!(styles.contains("<text:p>Reference header</text:p>"));
     assert!(styles.contains("ReferenceEmphasisFont"));
     assert_eq!(styles.matches("style:name=\"Emphasis\"").count(), 1);
 

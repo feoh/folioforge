@@ -20,13 +20,13 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-reference-doc", "selected-reference-style"],
+    "feature_ids": ["odt-reference-doc", "selected-reference-style", "reference-page-layout", "reference-master-page"],
     "writer_options": ["--reference-doc=reference-doc/reference-a.odt"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-reference-doc-style-a route json→odt failed [odt-reference-doc, selected-reference-style]: /META-INF~1manifest.xml/9/2/0/1: reference \"styles.xml\", Folioforge \"manifest.rdf\"",
-    "expected_matrix_diff_reason": "Selected StandardA style is preserved by both writers; whole ODT packages differ in generated manifest order"
+    "expected_matrix_diff": "odt-writer-reference-doc-style-a route json→odt failed [odt-reference-doc, selected-reference-style, reference-page-layout, reference-master-page]: /META-INF~1manifest.xml/9/2/0/1: reference \"styles.xml\", Folioforge \"manifest.rdf\"",
+    "expected_matrix_diff_reason": "Selected StandardA, ReferenceLayout and ReferencePage structures are preserved by both writers; whole ODT packages differ in generated manifest order"
   },
   {
     "id": "odt-writer-reference-doc-style-b",
