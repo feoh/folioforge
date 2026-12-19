@@ -196,7 +196,11 @@ impl Renderer {
                     }
                     self.output.push_str("}}");
                 }
-                Inline::Note(_) => return Err(unsupported("inline note")),
+                Inline::Note(blocks) => {
+                    self.output.push_str("((");
+                    self.blocks(blocks, 0)?;
+                    self.output.push_str("\n))");
+                }
             }
         }
         Ok(())
@@ -264,13 +268,6 @@ fn simple_link_label(inlines: &[Inline]) -> Option<String> {
         }
     }
     Some(label)
-}
-
-fn unsupported(description: impl Into<String>) -> FormatError {
-    FormatError::new(
-        "dokuwiki",
-        format!("unsupported construct: {}", description.into()),
-    )
 }
 
 #[cfg(test)]
