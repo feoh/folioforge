@@ -5,7 +5,7 @@ use crate::{
     registry::{FormatError, FormatOptions, Reader},
 };
 use folio_core::{
-    model::{Document, Inline, MetaValue},
+    model::{Block, Document, Inline, MetaValue},
     resource::ConversionContext,
 };
 use quick_xml::{Reader as XmlReader, events::Event};
@@ -87,6 +87,18 @@ impl Reader for EpubReader {
             let mut parsed_chapter = HtmlReader
                 .read(&chapter, options, context)
                 .map_err(|e| FormatError::new("epub", format!("chapter {chapter_path:?}: {e}")))?;
+            document.blocks.push(Block::Para(vec![Inline::Span(
+                {
+                    let mut attr = folio_core::model::Attr::empty();
+                    attr.identifier = Path::new(&chapter_path)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned();
+                    attr
+                },
+                Vec::new(),
+            )]));
             document.blocks.append(&mut parsed_chapter.blocks);
             for reference in &parsed_chapter.media_references {
                 if let Some(asset) = parsed_chapter.media.get(&reference.digest) {

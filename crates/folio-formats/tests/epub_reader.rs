@@ -75,6 +75,20 @@ fn epub_resolves_rootfile_and_concatenates_chapters_in_spine_order() {
         folio_core::model::MetaValue::Inlines(vec![folio_core::model::Inline::Str("en".into())])
     );
     assert!(doc.blocks.len() >= 2);
+    let chapter_source_spans: Vec<_> = doc
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            folio_core::model::Block::Para(inlines) => match inlines.as_slice() {
+                [folio_core::model::Inline::Span(attr, children)] if children.is_empty() => {
+                    Some(attr.identifier.as_str())
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(chapter_source_spans, ["first.xhtml", "second.xhtml"]);
     let serialized = format!("{:?}", doc.blocks);
     let first = serialized.find("Str(\"First\")");
     let second = serialized.find("Str(\"Second\")");
