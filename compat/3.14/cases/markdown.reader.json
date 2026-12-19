@@ -1,5 +1,17 @@
 [
   {
+    "id": "markdown-reader-implicit-gfm-heading-reference",
+    "reader": "markdown+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/implicit-gfm-heading-reference.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/implicit-gfm-heading-reference.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "gfm-auto-identifiers", "implicit-heading-references", "explicit-inline-targets"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-reader-lazy-container-continuations",
     "reader": "markdown",
     "writer": "json",
