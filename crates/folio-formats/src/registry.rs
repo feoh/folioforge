@@ -44,6 +44,13 @@ pub struct AdapterOptions {
     pub extensions: Vec<ExtensionOverride>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TrackChanges {
+    Accept,
+    Reject,
+    All,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReaderOptions {
     /// Reader-specific flags, distinct from syntax-independent settings.
@@ -54,6 +61,8 @@ pub struct ReaderOptions {
     pub preserve_tabs: bool,
     /// Tab expansion/indentation width where the reader exposes this setting.
     pub tab_stop: Option<usize>,
+    /// Revision policy for supported Office readers.
+    pub track_changes: Option<TrackChanges>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -181,6 +190,8 @@ pub struct FormatOptions {
     pub syntax_definition: Vec<crate::highlight::CustomSyntaxDefinition>,
     /// Explicitly selected bounded local reference document for supported Office writers.
     pub reference_doc: Option<Vec<u8>>,
+    /// Revision policy for supported Office readers.
+    pub track_changes: Option<TrackChanges>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -194,6 +205,7 @@ impl FormatOptions {
             standalone: self.standalone,
             preserve_tabs: self.preserve_tabs,
             tab_stop: self.tab_stop,
+            track_changes: self.track_changes,
         }
     }
 
@@ -231,6 +243,7 @@ impl From<ReaderOptions> for FormatOptions {
             standalone: options.standalone,
             preserve_tabs: options.preserve_tabs,
             tab_stop: options.tab_stop,
+            track_changes: options.track_changes,
             ..Self::default()
         }
     }
@@ -275,6 +288,7 @@ impl Default for FormatOptions {
             syntax_highlighting: SyntaxHighlighting::default(),
             syntax_definition: Vec::new(),
             reference_doc: None,
+            track_changes: None,
             table_of_contents: false,
             toc_depth: 3,
             template: crate::template::TemplateOptions::default(),

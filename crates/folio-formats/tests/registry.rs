@@ -299,6 +299,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
         syntax_definition: Vec::new(),
         reference_doc: None,
+        track_changes: Some(folio_formats::registry::TrackChanges::Reject),
         table_of_contents: true,
         toc_depth: 2,
         template: folio_formats::template::TemplateOptions {
@@ -313,11 +314,13 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert!(reader.standalone);
     assert!(reader.preserve_tabs);
     assert_eq!(reader.tab_stop, Some(8));
+    assert_eq!(reader.track_changes, shared.track_changes);
     let reader_adapter = FormatOptions::from(reader);
     assert_eq!(reader_adapter.extensions, shared.extensions);
     assert!(reader_adapter.standalone);
     assert!(reader_adapter.preserve_tabs);
     assert_eq!(reader_adapter.tab_stop, Some(8));
+    assert_eq!(reader_adapter.track_changes, shared.track_changes);
     assert_eq!(reader_adapter.wrap, folio_formats::writer::WrapMode::Auto);
     assert_eq!(reader_adapter.columns, 72);
 
@@ -347,6 +350,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         standalone: false,
         preserve_tabs: false,
         tab_stop: None,
+        track_changes: None,
     };
     let default_writer: WriterOptions = FormatOptions::default().writer_options();
     assert_eq!(default_writer.columns, 72);

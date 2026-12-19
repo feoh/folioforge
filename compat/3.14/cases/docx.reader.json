@@ -51,6 +51,32 @@
     "expected_warnings": []
   },
   {
+    "id": "docx-reader-track-changes-accepts-insertions",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/revision-policy.docx",
+    "json_document": "tests/compat/docx/reader/revision-accept.expected.json",
+    "reader_options": ["--track-changes=accept"],
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "docx-track-changes-accept"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-track-changes-rejects-insertions",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/revision-policy.docx",
+    "json_document": "tests/compat/docx/reader/revision-reject.expected.json",
+    "reader_options": ["--track-changes=reject"],
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "docx-track-changes-reject"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "docx-reader-independent-ordinary-paragraphs",
     "reader": "docx",
     "writer": "json",

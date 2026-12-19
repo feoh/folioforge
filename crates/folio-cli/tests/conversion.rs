@@ -2520,7 +2520,42 @@ fn track_changes_modes_are_odt_writer_noops_only() {
     assert!(!unsupported.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported.stderr)
-            .contains("--track-changes is only supported when writing odt")
+            .contains("--track-changes is supported when reading docx or writing odt")
+    );
+    let docx = fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/compat/docx/reader/revision-policy.docx"
+    ))
+    .unwrap();
+    for (mode, included, excluded) in [
+        ("accept", "inserted", "deleted"),
+        ("reject", "deleted", "inserted"),
+    ] {
+        let option = format!("--track-changes={mode}");
+        let output = run_with_stdin(&["-f", "docx", "-t", "json", &option], &docx, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let json = String::from_utf8_lossy(&output.stdout);
+        assert!(json.contains(included), "{json}");
+        assert!(!json.contains(excluded), "{json}");
+    }
+    let all = run_with_stdin(
+        &["-f", "docx", "-t", "json", "--track-changes=all"],
+        &docx,
+        &home,
+    );
+    assert!(
+        all.status.success(),
+        "{}",
+        String::from_utf8_lossy(&all.stderr)
+    );
+    let all_json = String::from_utf8_lossy(&all.stdout);
+    assert!(
+        all_json.contains("insertion") && all_json.contains("deletion"),
+        "{all_json}"
     );
     fs::remove_dir_all(home).unwrap();
 }
