@@ -48,6 +48,18 @@
     "expected_warnings": []
   },
   {
+    "id": "mediawiki-writer-inline-code-escaping",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/mediawiki/writer/code-escaping.json",
+    "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/code-escaping.json",
+    "compare_as": "text",
+    "feature_ids": ["mediawiki-writer", "inline-code", "html-escaping"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "mediawiki-writer-notes",
     "reader": "json",
     "writer": "mediawiki",
