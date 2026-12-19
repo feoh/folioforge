@@ -179,6 +179,8 @@ pub struct FormatOptions {
     pub toc_depth: usize,
     /// Bounded local Skylighting XML definitions, in command-line order.
     pub syntax_definition: Vec<crate::highlight::CustomSyntaxDefinition>,
+    /// Explicitly selected bounded local reference document for supported Office writers.
+    pub reference_doc: Option<Vec<u8>>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
 }
@@ -272,6 +274,7 @@ impl Default for FormatOptions {
             pdf_engine_options: Vec::new(),
             syntax_highlighting: SyntaxHighlighting::default(),
             syntax_definition: Vec::new(),
+            reference_doc: None,
             table_of_contents: false,
             toc_depth: 3,
             template: crate::template::TemplateOptions::default(),

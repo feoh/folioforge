@@ -18,6 +18,41 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+fn read_reference_document(path: &Path) -> Result<Vec<u8>, String> {
+    let mut file = File::open(path)
+        .map_err(|error| format!("cannot open reference document {}: {error}", path.display()))?;
+    let mut bytes = Vec::new();
+    Read::by_ref(&mut file)
+        .take(MAX_INPUT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read reference document {}: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_INPUT_BYTES {
+        return Err(format!(
+            "reference document {} exceeds the {MAX_INPUT_BYTES}-byte input limit",
+            path.display()
+        ));
+    }
+    Ok(bytes)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TrackChanges {
+    Accept,
+    Reject,
+    All,
+}
+
+fn parse_track_changes(value: &str) -> Result<TrackChanges, String> {
+    match value {
+        "accept" => Ok(TrackChanges::Accept),
+        "reject" => Ok(TrackChanges::Reject),
+        "all" => Ok(TrackChanges::All),
+        _ => Err(format!(
+            "invalid --track-changes value {value:?}; expected accept, reject, or all"
+        )),
+    }
+}
+
 struct Cli {
     input: Option<PathBuf>,
     from: Option<String>,
@@ -46,6 +81,8 @@ struct Cli {
     pdf_engine_options: Vec<PdfEngineOption>,
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
+    reference_doc: Option<PathBuf>,
+    track_changes: Option<TrackChanges>,
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
     metadata_files: Vec<PathBuf>,
@@ -73,6 +110,8 @@ const OPTION_HELP: &[&str] = &[
     "      --toc, --table-of-contents  Include a table of contents",
     "      --toc-depth N        Heading depth for the table of contents (default: 3)",
     "      --template FILE     Use a custom standalone template",
+    "      --reference-doc FILE Use a local ODT reference document when writing ODT",
+    "      --track-changes MODE ODT output accepts accept, reject, or all as a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
     "      --csl FILE          Local CSL style XML (requires --citeproc)",
@@ -313,6 +352,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         pdf_engine_options: Vec::new(),
         shift_heading_level_by: None,
         template: None,
+        reference_doc: None,
+        track_changes: None,
         data_dir: None,
         metadata: Vec::new(),
         metadata_files: Vec::new(),
@@ -619,6 +660,23 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             cli.embed_resources = true;
             cli.standalone = true;
             cli.self_contained = true;
+        } else if !positional_only && raw == "--track-changes" {
+            let value = parse_track_changes(&arg_value(&args, &mut index, "--track-changes")?)?;
+            if cli.track_changes.replace(value).is_some() {
+                return Err("--track-changes may be specified only once".into());
+            }
+        } else if !positional_only && raw == "--reference-doc" {
+            if cli
+                .reference_doc
+                .replace(PathBuf::from(arg_value(
+                    &args,
+                    &mut index,
+                    "--reference-doc",
+                )?))
+                .is_some()
+            {
+                return Err("--reference-doc may be specified only once".into());
+            }
         } else if !positional_only && raw == "--template" {
             if cli
                 .template
@@ -825,6 +883,23 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 .and_then(|arg| arg.strip_prefix("--syntax-definition="))
         {
             push_syntax_definition(&mut cli.syntax_definition, PathBuf::from(value))?;
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--track-changes="))
+        {
+            let value = parse_track_changes(value)?;
+            if cli.track_changes.replace(value).is_some() {
+                return Err("--track-changes may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--reference-doc="))
+        {
+            if cli.reference_doc.replace(PathBuf::from(value)).is_some() {
+                return Err("--reference-doc may be specified only once".into());
+            }
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--template="))
         {
@@ -1576,6 +1651,29 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             (inferred, FormatOptions::default())
         }
     };
+    if cli.reference_doc.is_some() || cli.track_changes.is_some() {
+        let requested = cli
+            .to
+            .as_deref()
+            .map(|format| format.split(['+', '-']).next().unwrap_or(format))
+            .or_else(|| {
+                cli.output
+                    .as_deref()
+                    .filter(|path| path.as_os_str() != "-")
+                    .and_then(|path| path.extension().and_then(|extension| extension.to_str()))
+            });
+        if requested.is_some_and(|format| !format.eq_ignore_ascii_case("odt")) {
+            let option = if cli.reference_doc.is_some() {
+                "--reference-doc"
+            } else {
+                "--track-changes"
+            };
+            return Err(format!(
+                "{option} is only supported when writing odt (requested output {:?} is unavailable or unsupported)",
+                requested.unwrap()
+            ));
+        }
+    }
     let to_spec = cli
         .to
         .as_deref()
@@ -1784,6 +1882,28 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
 
     // Project the CLI's shared format syntax onto direction-specific adapter
     // settings, while keeping template context in its own pass-owned type.
+    if cli.reference_doc.is_some() && to.0 != "odt" {
+        return Err(format!(
+            "--reference-doc is only supported when writing odt (requested output {:?} is unavailable or unsupported)",
+            to.0
+        ));
+    }
+    if let Some(mode) = cli.track_changes {
+        if to.0 != "odt" {
+            return Err(format!(
+                "--track-changes is currently accepted only as a no-op for ODT output, not {:?}",
+                to.0
+            ));
+        }
+        match mode {
+            TrackChanges::Accept | TrackChanges::Reject | TrackChanges::All => {}
+        }
+    }
+    let reference_doc = cli
+        .reference_doc
+        .as_deref()
+        .map(read_reference_document)
+        .transpose()?;
     let reader_options = from.1.reader_options();
     let writer_options = to.1.writer_options();
     let mut pass_options = to.1.pass_options();
@@ -1801,6 +1921,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     writer_adapter_options.section_divs = cli.section_divs;
     writer_adapter_options.top_level_division = cli.top_level_division;
     writer_adapter_options.template = pass_options.template;
+    writer_adapter_options.reference_doc = reference_doc;
 
     if cli.embed_resources && cli.extract_media.is_some() {
         return Err(

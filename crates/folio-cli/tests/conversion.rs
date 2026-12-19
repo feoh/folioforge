@@ -3,7 +3,7 @@ mod common;
 use common::{binary, isolated_command, run_with_stdin, temp_path};
 use serde_json::Value;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 const PANDOC_JSON: &[u8] =
@@ -2426,12 +2426,110 @@ fn repeated_syntax_definitions_support_multiple_local_languages() {
 }
 
 #[test]
+fn reference_doc_passes_selected_odt_styles_through_and_rejects_other_targets() {
+    use std::io::Cursor;
+    use zip::ZipArchive;
+
+    let home = temp_path("reference-doc");
+    fs::create_dir_all(&home).unwrap();
+    let fixture_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../folio-formats/tests/compat/odt/writer/reference-doc");
+    for (name, marker) in [
+        ("reference-a.odt", "StandardA"),
+        ("reference-b.odt", "StandardB"),
+    ] {
+        let reference_path = fixture_dir.join(name);
+        let output = run_with_stdin(
+            &[
+                "-f",
+                "markdown",
+                "-t",
+                "odt",
+                "--reference-doc",
+                reference_path.to_str().unwrap(),
+            ],
+            b"Reference text.\n",
+            &home,
+        );
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let mut generated = ZipArchive::new(Cursor::new(output.stdout)).unwrap();
+        let mut styles = String::new();
+        generated
+            .by_name("styles.xml")
+            .unwrap()
+            .read_to_string(&mut styles)
+            .unwrap();
+        assert!(styles.contains(marker), "{styles}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn track_changes_modes_are_odt_writer_noops_only() {
+    use std::io::Cursor;
+    use zip::ZipArchive;
+
+    let home = temp_path("track-changes");
+    fs::create_dir_all(&home).unwrap();
+    let source = fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../folio-formats/tests/compat/odt/writer/ordinary.json"
+    ))
+    .unwrap();
+    let read_parts = |bytes: Vec<u8>| {
+        let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        ["content.xml", "styles.xml", "META-INF/manifest.xml"]
+            .into_iter()
+            .map(|name| {
+                let mut member = Vec::new();
+                archive
+                    .by_name(name)
+                    .unwrap()
+                    .read_to_end(&mut member)
+                    .unwrap();
+                (name, member)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let baseline = run_with_stdin(&["-f", "json", "-t", "odt"], &source, &home);
+    assert!(
+        baseline.status.success(),
+        "{}",
+        String::from_utf8_lossy(&baseline.stderr)
+    );
+    let baseline_parts = read_parts(baseline.stdout);
+    for mode in ["accept", "reject", "all"] {
+        let option = format!("--track-changes={mode}");
+        let output = run_with_stdin(&["-f", "json", "-t", "odt", &option], &source, &home);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(read_parts(output.stdout), baseline_parts, "{mode}");
+    }
+    let unsupported = run_with_stdin(
+        &["-f", "json", "-t", "html", "--track-changes=accept"],
+        &source,
+        &home,
+    );
+    assert!(!unsupported.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported.stderr)
+            .contains("--track-changes is only supported when writing odt")
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
-        "--reference-doc=reference.docx",
-        "--track-changes=accept",
         "--slide-level=2",
         "--incremental",
         "--lof",
@@ -2449,6 +2547,41 @@ fn unsupported_conversion_options_fail_explicitly() {
         );
         assert!(output.stdout.is_empty(), "{option} wrote partial output");
     }
+    let unsupported_reference = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "--reference-doc=reference.odt",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_reference.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_reference.stderr)
+            .contains("--reference-doc is only supported when writing odt")
+    );
+    assert!(unsupported_reference.stdout.is_empty());
+    let unavailable_office_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "docx",
+            "--reference-doc=reference.docx",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unavailable_office_target.status.success());
+    assert!(
+        String::from_utf8_lossy(&unavailable_office_target.stderr)
+            .contains("--reference-doc is only supported when writing odt")
+    );
+    assert!(unavailable_office_target.stdout.is_empty());
+
     for option in [
         "--number-sections",
         "--section-divs",
