@@ -35,6 +35,24 @@ fn read_reference_document(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TrackChanges {
+    Accept,
+    Reject,
+    All,
+}
+
+fn parse_track_changes(value: &str) -> Result<TrackChanges, String> {
+    match value {
+        "accept" => Ok(TrackChanges::Accept),
+        "reject" => Ok(TrackChanges::Reject),
+        "all" => Ok(TrackChanges::All),
+        _ => Err(format!(
+            "invalid --track-changes value {value:?}; expected accept, reject, or all"
+        )),
+    }
+}
+
 struct Cli {
     input: Option<PathBuf>,
     from: Option<String>,
@@ -64,6 +82,7 @@ struct Cli {
     shift_heading_level_by: Option<i64>,
     template: Option<PathBuf>,
     reference_doc: Option<PathBuf>,
+    track_changes: Option<TrackChanges>,
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
     metadata_files: Vec<PathBuf>,
@@ -92,6 +111,7 @@ const OPTION_HELP: &[&str] = &[
     "      --toc-depth N        Heading depth for the table of contents (default: 3)",
     "      --template FILE     Use a custom standalone template",
     "      --reference-doc FILE Use a local ODT reference document when writing ODT",
+    "      --track-changes MODE ODT output accepts accept, reject, or all as a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
     "      --csl FILE          Local CSL style XML (requires --citeproc)",
@@ -333,6 +353,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         shift_heading_level_by: None,
         template: None,
         reference_doc: None,
+        track_changes: None,
         data_dir: None,
         metadata: Vec::new(),
         metadata_files: Vec::new(),
@@ -639,6 +660,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             cli.embed_resources = true;
             cli.standalone = true;
             cli.self_contained = true;
+        } else if !positional_only && raw == "--track-changes" {
+            let value = parse_track_changes(&arg_value(&args, &mut index, "--track-changes")?)?;
+            if cli.track_changes.replace(value).is_some() {
+                return Err("--track-changes may be specified only once".into());
+            }
         } else if !positional_only && raw == "--reference-doc" {
             if cli
                 .reference_doc
@@ -857,6 +883,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 .and_then(|arg| arg.strip_prefix("--syntax-definition="))
         {
             push_syntax_definition(&mut cli.syntax_definition, PathBuf::from(value))?;
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--track-changes="))
+        {
+            let value = parse_track_changes(value)?;
+            if cli.track_changes.replace(value).is_some() {
+                return Err("--track-changes may be specified only once".into());
+            }
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
@@ -1616,7 +1651,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             (inferred, FormatOptions::default())
         }
     };
-    if cli.reference_doc.is_some() {
+    if cli.reference_doc.is_some() || cli.track_changes.is_some() {
         let requested = cli
             .to
             .as_deref()
@@ -1628,8 +1663,13 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
                     .and_then(|path| path.extension().and_then(|extension| extension.to_str()))
             });
         if requested.is_some_and(|format| !format.eq_ignore_ascii_case("odt")) {
+            let option = if cli.reference_doc.is_some() {
+                "--reference-doc"
+            } else {
+                "--track-changes"
+            };
             return Err(format!(
-                "--reference-doc is only supported when writing odt (requested output {:?} is unavailable or unsupported)",
+                "{option} is only supported when writing odt (requested output {:?} is unavailable or unsupported)",
                 requested.unwrap()
             ));
         }
@@ -1847,6 +1887,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             "--reference-doc is only supported when writing odt (requested output {:?} is unavailable or unsupported)",
             to.0
         ));
+    }
+    if let Some(mode) = cli.track_changes {
+        if to.0 != "odt" {
+            return Err(format!(
+                "--track-changes is currently accepted only as a no-op for ODT output, not {:?}",
+                to.0
+            ));
+        }
+        match mode {
+            TrackChanges::Accept | TrackChanges::Reject | TrackChanges::All => {}
+        }
     }
     let reference_doc = cli
         .reference_doc

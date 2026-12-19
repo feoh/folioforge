@@ -104,6 +104,58 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
 }
 
 #[test]
+fn odt_reference_styles_merge_with_generated_styles_and_override_conflicts() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![
+        Inline::Emph(vec![Inline::Str("emphasis".into())]),
+        Inline::Space,
+        Inline::Code(Attr::empty(), "inline code".into()),
+    ]));
+    document.blocks.push(Block::OrderedList(
+        folio_core::model::ListAttributes {
+            start: 1,
+            style: folio_core::model::ListNumberStyle::Decimal,
+            delimiter: folio_core::model::ListNumberDelimiter::Period,
+        },
+        vec![vec![Block::Plain(vec![Inline::Str("list item".into())])]],
+    ));
+    let options = FormatOptions {
+        reference_doc: Some(
+            include_bytes!("compat/odt/writer/reference-doc/reference-a.odt").to_vec(),
+        ),
+        ..FormatOptions::default()
+    };
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(&document, &options, &mut context(), &mut output)
+        .unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(output.main)).unwrap();
+    let mut styles = String::new();
+    archive
+        .by_name("styles.xml")
+        .unwrap()
+        .read_to_string(&mut styles)
+        .unwrap();
+    assert!(styles.contains("style:name=\"StandardA\""));
+    assert!(styles.contains("xmlns:custom=\"urn:example:folioforge:test\""));
+    assert!(styles.contains("custom:mark=\"selected\""));
+    assert!(styles.contains("style:name=\"Code\""));
+    assert!(styles.contains("style:name=\"Strong_20_Emphasis\""));
+    assert!(styles.contains("ReferenceEmphasisFont"));
+    assert_eq!(styles.matches("style:name=\"Emphasis\"").count(), 1);
+
+    let mut content = String::new();
+    archive
+        .by_name("content.xml")
+        .unwrap()
+        .read_to_string(&mut content)
+        .unwrap();
+    assert!(content.contains("text:style-name=\"Code\""));
+    assert!(content.contains("text:list-style"));
+    assert!(content.contains("text:style-name=\"Pandoc_5f_Numbering_5f_1\""));
+}
+
+#[test]
 fn odt_writer_indents_numbered_list_level_properties() {
     let mut document = Document::empty();
     document.blocks.push(Block::OrderedList(

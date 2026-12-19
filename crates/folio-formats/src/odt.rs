@@ -4,6 +4,7 @@ use crate::{
     registry::{ArtifactSink, FormatError, FormatOptions, Writer},
 };
 use folio_core::{model::*, resource::ConversionContext};
+use quick_xml::{Reader as XmlReader, Writer as XmlWriter, events::Event};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
@@ -21,6 +22,348 @@ const MIMETYPE: &str = "application/vnd.oasis.opendocument.text";
 
 fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("odt", message)
+}
+
+type StyleIdentity = (String, String, String);
+type ActiveStyleEntry = (XmlWriter<Vec<u8>>, Option<StyleIdentity>, usize);
+
+#[derive(Clone)]
+struct StyleEntry {
+    key: Option<StyleIdentity>,
+    xml: Vec<u8>,
+}
+
+struct StyleSection {
+    content_range: std::ops::Range<usize>,
+    entries: Vec<StyleEntry>,
+}
+
+struct StyleDocument {
+    root_end: usize,
+    namespaces: BTreeMap<String, (String, String)>,
+    sections: BTreeMap<String, StyleSection>,
+}
+
+fn xml_local_name(name: &[u8]) -> &[u8] {
+    name.rsplit(|byte| *byte == b':').next().unwrap_or(name)
+}
+
+fn style_identity(
+    start: &quick_xml::events::BytesStart<'_>,
+    decoder: quick_xml::encoding::Decoder,
+) -> Result<Option<(String, String, String)>, FormatError> {
+    let element = String::from_utf8_lossy(xml_local_name(start.name().as_ref())).into_owned();
+    let mut name = None;
+    let mut family = String::new();
+    for attribute in start.attributes().with_checks(true) {
+        let attribute = attribute
+            .map_err(|error| error.to_string())
+            .map_err(error)?;
+        match xml_local_name(attribute.key.as_ref()) {
+            b"name" => {
+                name = Some(
+                    attribute
+                        .decoded_and_normalized_value(quick_xml::XmlVersion::Implicit1_0, decoder)
+                        .map_err(|error| error.to_string())
+                        .map_err(error)?
+                        .into_owned(),
+                )
+            }
+            b"family" => {
+                family = attribute
+                    .decoded_and_normalized_value(quick_xml::XmlVersion::Implicit1_0, decoder)
+                    .map_err(|error| error.to_string())
+                    .map_err(error)?
+                    .into_owned()
+            }
+            _ => {}
+        }
+    }
+    if let Some(name) = name {
+        Ok(Some((element, family, name)))
+    } else if element == "default-style" && !family.is_empty() {
+        Ok(Some((element, family, String::new())))
+    } else {
+        Ok(None)
+    }
+}
+
+fn root_namespaces(
+    start: &quick_xml::events::BytesStart<'_>,
+    decoder: quick_xml::encoding::Decoder,
+) -> Result<BTreeMap<String, (String, String)>, FormatError> {
+    let mut namespaces = BTreeMap::new();
+    for attribute in start.attributes().with_checks(true) {
+        let attribute = attribute
+            .map_err(|error| error.to_string())
+            .map_err(error)?;
+        let key = attribute.key.as_ref();
+        let prefix = if key == b"xmlns" {
+            Some(String::new())
+        } else {
+            key.strip_prefix(b"xmlns:")
+                .map(|prefix| String::from_utf8_lossy(prefix).into_owned())
+        };
+        if let Some(prefix) = prefix {
+            let raw = std::str::from_utf8(attribute.value.as_ref())
+                .map_err(|error| error.to_string())
+                .map_err(error)?
+                .to_owned();
+            let value = attribute
+                .decoded_and_normalized_value(quick_xml::XmlVersion::Implicit1_0, decoder)
+                .map_err(|error| error.to_string())
+                .map_err(error)?
+                .into_owned();
+            if namespaces.insert(prefix, (raw, value)).is_some() {
+                return Err(error("duplicate namespace declaration in ODT styles XML"));
+            }
+        }
+    }
+    Ok(namespaces)
+}
+
+fn collect_style_section(
+    reader: &mut XmlReader<&[u8]>,
+    section_name: String,
+    content_start: usize,
+    event_count: &mut usize,
+    max_events: usize,
+) -> Result<StyleSection, FormatError> {
+    let mut entries = Vec::new();
+    let mut active: Option<ActiveStyleEntry> = None;
+    loop {
+        let event_start = reader.buffer_position() as usize;
+        let event = reader
+            .read_event()
+            .map_err(|error| error.to_string())
+            .map_err(error)?;
+        *event_count += 1;
+        if *event_count > max_events {
+            return Err(error("ODT reference styles XML exceeds the event limit"));
+        }
+        match event {
+            Event::End(end)
+                if active.is_none()
+                    && xml_local_name(end.name().as_ref()) == section_name.as_bytes() =>
+            {
+                return Ok(StyleSection {
+                    content_range: content_start..event_start,
+                    entries,
+                });
+            }
+            Event::Start(start) if active.is_none() => {
+                let key = style_identity(&start, reader.decoder())?;
+                let mut writer = XmlWriter::new(Vec::new());
+                writer
+                    .write_event(Event::Start(start.into_owned()))
+                    .map_err(|error| error.to_string())
+                    .map_err(error)?;
+                active = Some((writer, key, 1));
+            }
+            Event::Empty(start) if active.is_none() => {
+                let key = style_identity(&start, reader.decoder())?;
+                let mut writer = XmlWriter::new(Vec::new());
+                writer
+                    .write_event(Event::Empty(start.into_owned()))
+                    .map_err(|error| error.to_string())
+                    .map_err(error)?;
+                entries.push(StyleEntry {
+                    key,
+                    xml: writer.into_inner(),
+                });
+            }
+            event if active.is_some() => {
+                let (writer, _, depth) = active.as_mut().expect("active style entry");
+                let event = event.into_owned();
+                match &event {
+                    Event::Start(_) => *depth += 1,
+                    Event::End(_) => *depth -= 1,
+                    Event::DocType(_) => {
+                        return Err(error(
+                            "DOCTYPE declarations are not accepted in ODT reference styles",
+                        ));
+                    }
+                    _ => {}
+                }
+                writer
+                    .write_event(event)
+                    .map_err(|error| error.to_string())
+                    .map_err(error)?;
+                if *depth == 0 {
+                    let (writer, key, _) = active.take().expect("completed style entry");
+                    entries.push(StyleEntry {
+                        key,
+                        xml: writer.into_inner(),
+                    });
+                }
+            }
+            Event::DocType(_) => {
+                return Err(error(
+                    "DOCTYPE declarations are not accepted in ODT reference styles",
+                ));
+            }
+            Event::Eof => return Err(error("truncated ODT reference styles XML")),
+            event => {
+                let mut writer = XmlWriter::new(Vec::new());
+                writer
+                    .write_event(event.into_owned())
+                    .map_err(|error| error.to_string())
+                    .map_err(error)?;
+                entries.push(StyleEntry {
+                    key: None,
+                    xml: writer.into_inner(),
+                });
+            }
+        }
+    }
+}
+
+fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, FormatError> {
+    crate::office_package::check_xml_depth(xml, max_depth)
+        .map_err(|error| error.to_string())
+        .map_err(error)?;
+    let mut reader = XmlReader::from_reader(xml);
+    reader.config_mut().trim_text(false);
+    let mut depth = 0usize;
+    let mut root_end = None;
+    let mut namespaces = BTreeMap::new();
+    let mut sections = BTreeMap::new();
+    let mut event_count = 0usize;
+    let max_events = 250_000;
+    loop {
+        let event = reader
+            .read_event()
+            .map_err(|error| error.to_string())
+            .map_err(error)?;
+        event_count += 1;
+        if event_count > max_events {
+            return Err(error("ODT reference styles XML exceeds the event limit"));
+        }
+        match event {
+            Event::Start(start) if depth == 0 => {
+                if xml_local_name(start.name().as_ref()) != b"document-styles" {
+                    return Err(error(
+                        "ODT reference styles.xml has an unexpected root element",
+                    ));
+                }
+                namespaces = root_namespaces(&start, reader.decoder())?;
+                root_end = Some(reader.buffer_position() as usize);
+                depth = 1;
+            }
+            Event::Start(start)
+                if depth == 1
+                    && matches!(
+                        xml_local_name(start.name().as_ref()),
+                        b"styles" | b"automatic-styles" | b"font-face-decls"
+                    ) =>
+            {
+                let name =
+                    String::from_utf8_lossy(xml_local_name(start.name().as_ref())).into_owned();
+                let content_start = reader.buffer_position() as usize;
+                if sections.contains_key(&name) {
+                    return Err(error(format!("duplicate office:{name} in ODT styles.xml")));
+                }
+                let section = collect_style_section(
+                    &mut reader,
+                    name.clone(),
+                    content_start,
+                    &mut event_count,
+                    max_events,
+                )?;
+                sections.insert(name, section);
+            }
+            Event::Start(_) => depth += 1,
+            Event::Empty(_) => {}
+            Event::End(_) if depth > 0 => depth -= 1,
+            Event::DocType(_) => {
+                return Err(error(
+                    "DOCTYPE declarations are not accepted in ODT reference styles",
+                ));
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok(StyleDocument {
+        root_end: root_end.ok_or_else(|| error("ODT reference styles.xml has no root element"))?,
+        namespaces,
+        sections,
+    })
+}
+
+fn merge_style_entries(generated: &mut Vec<StyleEntry>, reference: Vec<StyleEntry>) {
+    for reference_entry in reference {
+        if let Some(key) = &reference_entry.key {
+            if let Some(existing) = generated
+                .iter_mut()
+                .find(|entry| entry.key.as_ref() == Some(key))
+            {
+                *existing = reference_entry;
+                continue;
+            }
+        }
+        generated.push(reference_entry);
+    }
+}
+
+fn merge_reference_styles(
+    generated: &str,
+    reference: &[u8],
+    max_depth: usize,
+) -> Result<String, FormatError> {
+    let mut output = generated.as_bytes().to_vec();
+    let mut generated_document = parse_style_document(generated.as_bytes(), max_depth)?;
+    let reference_document = parse_style_document(reference, max_depth)?;
+    let mut namespace_additions = Vec::new();
+    for (prefix, (raw_uri, uri)) in &reference_document.namespaces {
+        match generated_document.namespaces.get(prefix) {
+            Some((_, generated_uri)) if generated_uri != uri => {
+                return Err(error(format!(
+                    "ODT reference namespace prefix {prefix:?} conflicts with generated styles.xml"
+                )));
+            }
+            Some(_) => {}
+            None => namespace_additions.push((prefix.clone(), raw_uri.clone())),
+        }
+    }
+    let mut replacements = Vec::new();
+    for (name, reference_section) in reference_document.sections {
+        if let Some(generated_section) = generated_document.sections.get_mut(&name) {
+            merge_style_entries(&mut generated_section.entries, reference_section.entries);
+            let mut content = Vec::new();
+            for entry in &generated_section.entries {
+                content.extend_from_slice(&entry.xml);
+            }
+            replacements.push((generated_section.content_range.clone(), content));
+        }
+    }
+    replacements.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    for (range, content) in replacements {
+        output.splice(range, content);
+    }
+    if !namespace_additions.is_empty() {
+        let root_slice = std::str::from_utf8(&output[..generated_document.root_end])
+            .map_err(|error| error.to_string())
+            .map_err(error)?;
+        let close = root_slice
+            .rfind('>')
+            .ok_or_else(|| error("generated styles.xml has a malformed root tag"))?;
+        let declarations = namespace_additions
+            .into_iter()
+            .map(|(prefix, uri)| {
+                let declaration = if prefix.is_empty() {
+                    "xmlns".to_owned()
+                } else {
+                    format!("xmlns:{prefix}")
+                };
+                format!(" {declaration}=\"{uri}\"")
+            })
+            .collect::<String>();
+        output.splice(close..close, declarations.bytes());
+    }
+    String::from_utf8(output)
+        .map_err(|error| error.to_string())
+        .map_err(error)
 }
 fn utc_timestamp(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64;
@@ -474,7 +817,7 @@ impl Writer for OdtWriter {
         let content = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><office:document-content xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:style=\"{STYLE}\" xmlns:draw=\"{DRAW}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"{XLINK}\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" office:version=\"1.3\">\n  <office:font-face-decls>\n    <style:font-face style:name=\"Courier New\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\" svg:font-family=\"&apos;Courier New&apos;\" />\n  </office:font-face-decls>\n  <office:automatic-styles>{automatic_table_styles}{list_style_xml}\n  </office:automatic-styles>\n<office:body>\n<office:text>\n{body}\n</office:text>\n</office:body>\n</office:document-content>"
         );
-        let styles = format!(
+        let mut styles = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{OFFICE}\" xmlns:style=\"{STYLE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"{XLINK}\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:rpt=\"http://openoffice.org/2005/report\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" xmlns:officeooo=\"http://openoffice.org/2009/office\" xmlns:tableooo=\"http://openoffice.org/2009/table\" xmlns:drawooo=\"http://openoffice.org/2010/draw\" xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\" xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" office:version=\"1.3\">\n  <office:font-face-decls>\n    <style:font-face style:name=\"Courier New\" svg:font-family=\"&apos;Courier New&apos;\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\" />\n  </office:font-face-decls>\n  <office:styles><style:style style:name=\"Emphasis\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strong_20_Emphasis\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Strike\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Code\" style:family=\"text\"><style:text-properties style:font-name=\"monospace\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style></office:styles><office:automatic-styles/></office:document-styles>"
         );
         // Pandoc writes the current UTC time in these two metadata fields; this runtime-derived
@@ -489,7 +832,6 @@ impl Writer for OdtWriter {
             esc(&title)
         );
         parts.insert("content.xml".into(), content.into_bytes());
-        parts.insert("styles.xml".into(), styles.into_bytes());
         parts.insert("meta.xml".into(), meta.into_bytes());
         parts.insert("manifest.rdf".into(), b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"styles.xml\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <ns0:hasPart xmlns:ns0=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#\" rdf:resource=\"styles.xml\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"content.xml\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <ns0:hasPart xmlns:ns0=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#\" rdf:resource=\"content.xml\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document\"/>\n  </rdf:Description>\n</rdf:RDF>\n".to_vec());
         parts.insert("META-INF/manifest.xml".into(),format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest:manifest xmlns:manifest=\"{MANIFEST}\" manifest:version=\"1.3\">\n  <manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIMETYPE}\" manifest:version=\"1.3\" />\n  <manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"application/xml\" />\n  <manifest:file-entry manifest:full-path=\"manifest.rdf\" manifest:media-type=\"application/rdf+xml\" />\n  <manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"application/xml\" />\n  <manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"application/xml\" />\n{manifest}</manifest:manifest>").into_bytes());
@@ -508,8 +850,13 @@ impl Writer for OdtWriter {
             let reference_styles = reference
                 .read("styles.xml")
                 .map_err(|e| error(format!("ODT reference document has no styles.xml: {e}")))?;
-            parts.insert("styles.xml".into(), reference_styles);
+            styles = merge_reference_styles(
+                &styles,
+                &reference_styles,
+                PackageLimits::default().max_xml_depth,
+            )?;
         }
+        parts.insert("styles.xml".into(), styles.into_bytes());
         let zip = write_deterministic_with_first_stored("mimetype", MIMETYPE.as_bytes(), &parts)
             .map_err(|e| error(e.to_string()))?;
         sink.write_main(&zip).map_err(|e| error(e.to_string()))
