@@ -31,7 +31,7 @@ fn epub() -> Vec<u8> {
         ),
         (
             "book/nav.xhtml",
-            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><nav><ol><li>Chapter one</li></ol></nav></body></html>",
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><h1>Contents</h1><ol><li><a href=\"text/first.xhtml\">Navigation-only chapter label</a><ol><li><a href=\"text/first.xhtml#section\">Nested navigation-only label</a></li></ol></li></ol></nav></body></html>",
         ),
     ] {
         zip.start_file(name, options).unwrap();
@@ -81,6 +81,11 @@ fn epub_resolves_rootfile_and_concatenates_chapters_in_spine_order() {
     assert!(
         first.is_some() && second.is_some() && first < second,
         "blocks: {serialized}"
+    );
+    assert!(
+        !serialized.contains("Navigation-only chapter label")
+            && !serialized.contains("Nested navigation-only label"),
+        "EPUB3 navigation must not be imported as chapter content: {serialized}"
     );
 }
 
