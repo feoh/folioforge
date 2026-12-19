@@ -1,11 +1,12 @@
 //! Writer for packaged OpenDocument Text documents.
 use crate::{
-    package::write_deterministic_with_first_stored,
+    package::{Package, PackageLimits, write_deterministic_with_first_stored},
     registry::{ArtifactSink, FormatError, FormatOptions, Writer},
 };
 use folio_core::{model::*, resource::ConversionContext};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
+    io::Cursor,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -376,8 +377,8 @@ impl Writer for OdtWriter {
     fn write(
         &self,
         document: &Document,
-        _: &FormatOptions,
-        _: &mut ConversionContext,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         if document.metadata.keys().any(|key| key != "title") {
@@ -492,6 +493,23 @@ impl Writer for OdtWriter {
         parts.insert("meta.xml".into(), meta.into_bytes());
         parts.insert("manifest.rdf".into(), b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"styles.xml\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <ns0:hasPart xmlns:ns0=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#\" rdf:resource=\"styles.xml\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"content.xml\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <ns0:hasPart xmlns:ns0=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#\" rdf:resource=\"content.xml\"/>\n  </rdf:Description>\n  <rdf:Description rdf:about=\"\">\n    <rdf:type rdf:resource=\"http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document\"/>\n  </rdf:Description>\n</rdf:RDF>\n".to_vec());
         parts.insert("META-INF/manifest.xml".into(),format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest:manifest xmlns:manifest=\"{MANIFEST}\" manifest:version=\"1.3\">\n  <manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{MIMETYPE}\" manifest:version=\"1.3\" />\n  <manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"application/xml\" />\n  <manifest:file-entry manifest:full-path=\"manifest.rdf\" manifest:media-type=\"application/rdf+xml\" />\n  <manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"application/xml\" />\n  <manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"application/xml\" />\n{manifest}</manifest:manifest>").into_bytes());
+        if let Some(reference_doc) = &options.reference_doc {
+            context
+                .check_input_size(reference_doc.len())
+                .map_err(|e| error(e.message))?;
+            let mut reference = Package::open(Cursor::new(reference_doc), PackageLimits::default())
+                .map_err(|e| error(format!("invalid ODT reference document: {e}")))?;
+            let mimetype = reference
+                .read("mimetype")
+                .map_err(|e| error(format!("invalid ODT reference document: {e}")))?;
+            if mimetype != MIMETYPE.as_bytes() {
+                return Err(error("reference document is not an ODT package"));
+            }
+            let reference_styles = reference
+                .read("styles.xml")
+                .map_err(|e| error(format!("ODT reference document has no styles.xml: {e}")))?;
+            parts.insert("styles.xml".into(), reference_styles);
+        }
         let zip = write_deterministic_with_first_stored("mimetype", MIMETYPE.as_bytes(), &parts)
             .map_err(|e| error(e.to_string()))?;
         sink.write_main(&zip).map_err(|e| error(e.to_string()))

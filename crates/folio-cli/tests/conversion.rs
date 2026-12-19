@@ -3,7 +3,7 @@ mod common;
 use common::{binary, isolated_command, run_with_stdin, temp_path};
 use serde_json::Value;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 const PANDOC_JSON: &[u8] =
@@ -2426,11 +2426,71 @@ fn repeated_syntax_definitions_support_multiple_local_languages() {
 }
 
 #[test]
+fn reference_doc_passes_selected_odt_styles_through_and_rejects_other_targets() {
+    use std::io::Cursor;
+    use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+    let home = temp_path("reference-doc");
+    fs::create_dir_all(&home).unwrap();
+    for (name, marker) in [
+        ("reference-a.odt", "ReferenceA"),
+        ("reference-b.odt", "ReferenceB"),
+    ] {
+        let reference_path = home.join(name);
+        let file = fs::File::create(&reference_path).unwrap();
+        let mut archive = ZipWriter::new(file);
+        archive
+            .start_file(
+                "mimetype",
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+            )
+            .unwrap();
+        archive
+            .write_all(b"application/vnd.oasis.opendocument.text")
+            .unwrap();
+        archive
+            .start_file("styles.xml", SimpleFileOptions::default())
+            .unwrap();
+        write!(
+            archive,
+            "<office:document-styles>{marker}</office:document-styles>"
+        )
+        .unwrap();
+        archive.finish().unwrap();
+        let output = run_with_stdin(
+            &[
+                "-f",
+                "markdown",
+                "-t",
+                "odt",
+                "--reference-doc",
+                reference_path.to_str().unwrap(),
+            ],
+            b"Reference text.\n",
+            &home,
+        );
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let mut generated = ZipArchive::new(Cursor::new(output.stdout)).unwrap();
+        let mut styles = String::new();
+        generated
+            .by_name("styles.xml")
+            .unwrap()
+            .read_to_string(&mut styles)
+            .unwrap();
+        assert!(styles.contains(marker), "{styles}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
-        "--reference-doc=reference.docx",
         "--track-changes=accept",
         "--slide-level=2",
         "--incremental",
@@ -2449,6 +2509,41 @@ fn unsupported_conversion_options_fail_explicitly() {
         );
         assert!(output.stdout.is_empty(), "{option} wrote partial output");
     }
+    let unsupported_reference = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "--reference-doc=reference.odt",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_reference.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_reference.stderr)
+            .contains("--reference-doc is only supported when writing odt")
+    );
+    assert!(unsupported_reference.stdout.is_empty());
+    let unavailable_office_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "docx",
+            "--reference-doc=reference.docx",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unavailable_office_target.status.success());
+    assert!(
+        String::from_utf8_lossy(&unavailable_office_target.stderr)
+            .contains("--reference-doc is only supported when writing odt")
+    );
+    assert!(unavailable_office_target.stdout.is_empty());
+
     for option in [
         "--number-sections",
         "--section-divs",
