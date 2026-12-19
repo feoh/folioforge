@@ -1,0 +1,3 @@
+====== Trailhead notice ======
+
+The **north gate** opens at [[https://example.org/trail|the trail map]]. Contact [[staff:dispatch|dispatch]].

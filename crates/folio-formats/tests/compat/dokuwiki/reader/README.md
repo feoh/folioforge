@@ -22,6 +22,7 @@ recorded in `compat/3.14/cases/` (`dokuwiki-smart`,
 | `unterminated-markup.txt` | truncated inline markup and an unclosed `<code>` (recovered as text) |
 | `truncated-table.txt` | a table cut off mid-row; the reference aborts with a parse error (no expected JSON) |
 | `garden-wiki.txt` | ordinary real-world page: a community-garden tool-shed handbook with headings, lists, a table, media, code/file blocks, a footnote, quotes, an e-mail address and a bare URL |
+| `mediawiki-route-pair.txt` | independently authored DokuWiki-to-MediaWiki route probe: heading, strong text, external link and namespaced page link |
 | `smart-punctuation.txt`, `heading-identifiers.txt`, `east-asian-breaks.txt`, `raw-blocks.txt` | extension on/off probes |
 
 Expected outcomes, per-feature results and limitations are recorded in
