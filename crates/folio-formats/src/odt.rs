@@ -35,7 +35,9 @@ struct StyleEntry {
 
 struct StyleSection {
     content_range: std::ops::Range<usize>,
+    start_tag_range: std::ops::Range<usize>,
     entries: Vec<StyleEntry>,
+    namespaces: BTreeMap<String, (String, String)>,
     self_closing: bool,
 }
 
@@ -127,6 +129,8 @@ fn collect_style_section(
     reader: &mut XmlReader<&[u8]>,
     section_name: String,
     content_start: usize,
+    start_tag_range: std::ops::Range<usize>,
+    namespaces: BTreeMap<String, (String, String)>,
     event_count: &mut usize,
     max_events: usize,
 ) -> Result<StyleSection, FormatError> {
@@ -149,7 +153,9 @@ fn collect_style_section(
             {
                 return Ok(StyleSection {
                     content_range: content_start..event_start,
+                    start_tag_range,
                     entries,
+                    namespaces,
                     self_closing: false,
                 });
             }
@@ -263,6 +269,7 @@ fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, F
                 let name =
                     String::from_utf8_lossy(xml_local_name(start.name().as_ref())).into_owned();
                 let content_start = reader.buffer_position() as usize;
+                let section_namespaces = root_namespaces(&start, reader.decoder())?;
                 if sections.contains_key(&name) {
                     return Err(error(format!("duplicate office:{name} in ODT styles.xml")));
                 }
@@ -270,6 +277,8 @@ fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, F
                     &mut reader,
                     name.clone(),
                     content_start,
+                    event_start..content_start,
+                    section_namespaces,
                     &mut event_count,
                     max_events,
                 )?;
@@ -287,11 +296,15 @@ fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, F
                 if sections.contains_key(&name) {
                     return Err(error(format!("duplicate office:{name} in ODT styles.xml")));
                 }
+                let namespaces = root_namespaces(&start, reader.decoder())?;
+                let element_range = event_start..reader.buffer_position() as usize;
                 sections.insert(
                     name,
                     StyleSection {
-                        content_range: event_start..reader.buffer_position() as usize,
+                        content_range: element_range.clone(),
+                        start_tag_range: element_range,
                         entries: Vec::new(),
+                        namespaces,
                         self_closing: true,
                     },
                 );
@@ -313,6 +326,33 @@ fn parse_style_document(xml: &[u8], max_depth: usize) -> Result<StyleDocument, F
         namespaces,
         sections,
     })
+}
+
+fn namespace_attributes(namespaces: &[(String, String)]) -> String {
+    namespaces
+        .iter()
+        .map(|(prefix, uri)| {
+            let declaration = if prefix.is_empty() {
+                "xmlns".to_owned()
+            } else {
+                format!("xmlns:{prefix}")
+            };
+            format!(" {declaration}=\"{uri}\"")
+        })
+        .collect()
+}
+
+fn inject_namespace_attributes(
+    tag: &[u8],
+    namespaces: &[(String, String)],
+) -> Result<Vec<u8>, FormatError> {
+    let close = tag
+        .iter()
+        .rposition(|byte| *byte == b'>')
+        .ok_or_else(|| error("ODT styles section has a malformed opening tag"))?;
+    let mut output = tag.to_vec();
+    output.splice(close..close, namespace_attributes(namespaces).bytes());
+    Ok(output)
 }
 
 fn merge_style_entries(generated: &mut Vec<StyleEntry>, reference: Vec<StyleEntry>) {
@@ -356,10 +396,32 @@ fn merge_reference_styles(
             continue;
         }
         if let Some(generated_section) = generated_document.sections.get_mut(&name) {
+            let mut section_namespace_additions = Vec::new();
+            for (prefix, (raw_uri, uri)) in &reference_section.namespaces {
+                let generated_binding = generated_section
+                    .namespaces
+                    .get(prefix)
+                    .or_else(|| generated_document.namespaces.get(prefix));
+                match generated_binding {
+                    Some((_, generated_uri)) if generated_uri != uri => {
+                        return Err(error(format!(
+                            "ODT reference namespace prefix {prefix:?} conflicts in office:{name}"
+                        )));
+                    }
+                    Some(_) => {}
+                    None => section_namespace_additions.push((prefix.clone(), raw_uri.clone())),
+                }
+            }
             merge_style_entries(&mut generated_section.entries, reference_section.entries);
             let mut content = Vec::new();
             if generated_section.self_closing {
-                content.extend_from_slice(format!("<office:{name}>").as_bytes());
+                content.extend_from_slice(
+                    format!(
+                        "<office:{name}{}>",
+                        namespace_attributes(&section_namespace_additions)
+                    )
+                    .as_bytes(),
+                );
             }
             for entry in &generated_section.entries {
                 content.extend_from_slice(&entry.xml);
@@ -368,8 +430,29 @@ fn merge_reference_styles(
                 content.extend_from_slice(format!("</office:{name}>").as_bytes());
             }
             replacements.push((generated_section.content_range.clone(), content));
+            if !generated_section.self_closing && !section_namespace_additions.is_empty() {
+                let opening_tag = &output[generated_section.start_tag_range.clone()];
+                replacements.push((
+                    generated_section.start_tag_range.clone(),
+                    inject_namespace_attributes(opening_tag, &section_namespace_additions)?,
+                ));
+            }
         } else if name == "master-styles" {
-            let mut content = format!("<office:{name}>").into_bytes();
+            let mut section_namespace_additions = Vec::new();
+            for (prefix, (raw_uri, uri)) in &reference_section.namespaces {
+                if generated_document
+                    .namespaces
+                    .get(prefix)
+                    .is_none_or(|(_, generated_uri)| generated_uri != uri)
+                {
+                    section_namespace_additions.push((prefix.clone(), raw_uri.clone()));
+                }
+            }
+            let mut content = format!(
+                "<office:{name}{}>",
+                namespace_attributes(&section_namespace_additions)
+            )
+            .into_bytes();
             for entry in reference_section.entries {
                 content.extend_from_slice(&entry.xml);
             }

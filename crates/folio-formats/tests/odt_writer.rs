@@ -137,8 +137,16 @@ fn odt_reference_styles_merge_with_generated_styles_and_override_conflicts() {
         .read_to_string(&mut styles)
         .unwrap();
     assert!(styles.contains("style:name=\"StandardA\""));
-    assert!(styles.contains("xmlns:custom=\"urn:example:folioforge:test\""));
+    assert!(styles.contains("<office:styles xmlns:custom=\"urn:example:folioforge:test\">"));
     assert!(styles.contains("custom:mark=\"selected\""));
+    let mut xml_reader = quick_xml::Reader::from_str(&styles);
+    loop {
+        match xml_reader.read_event() {
+            Ok(quick_xml::events::Event::Eof) => break,
+            Ok(_) => {}
+            Err(error) => panic!("merged ODT styles.xml is malformed: {error}"),
+        }
+    }
     assert!(styles.contains("style:name=\"Code\""));
     assert!(styles.contains("style:name=\"Strong_20_Emphasis\""));
     assert!(styles.contains("style:name=\"ReferenceLayout\""));
