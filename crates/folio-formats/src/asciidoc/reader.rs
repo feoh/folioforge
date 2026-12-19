@@ -530,12 +530,17 @@ impl ReaderState<'_> {
             let mut blocks = Vec::new();
             let principal = self.inlines(&item.principal)?;
             if !principal.is_empty() {
-                blocks.push(Block::Plain(principal));
+                blocks.push(Block::Para(principal));
             }
             blocks.extend(self.blocks(&item.blocks, depth + 1)?);
             items.push(blocks);
         }
-        Ok(vec![Block::BulletList(items)])
+        let blocks = vec![Block::BulletList(items)];
+        if list.title.is_empty() {
+            Ok(blocks)
+        } else {
+            Ok(titled_list(self.inlines(&list.title)?, blocks))
+        }
     }
 
     fn ordered_list(
@@ -548,19 +553,24 @@ impl ReaderState<'_> {
             let mut blocks = Vec::new();
             let principal = self.inlines(&item.principal)?;
             if !principal.is_empty() {
-                blocks.push(Block::Plain(principal));
+                blocks.push(Block::Para(principal));
             }
             blocks.extend(self.blocks(&item.blocks, depth + 1)?);
             items.push(blocks);
         }
-        Ok(vec![Block::OrderedList(
+        let blocks = vec![Block::OrderedList(
             ListAttributes {
                 start: 1,
                 style: ListNumberStyle::DefaultStyle,
                 delimiter: ListNumberDelimiter::DefaultDelim,
             },
             items,
-        )])
+        )];
+        if list.title.is_empty() {
+            Ok(blocks)
+        } else {
+            Ok(titled_list(self.inlines(&list.title)?, blocks))
+        }
     }
 
     fn description_list(
@@ -1158,6 +1168,12 @@ fn title_block(inlines: Vec<Inline>) -> Block {
         },
         vec![Block::Para(inlines)],
     )
+}
+
+fn titled_list(title: Vec<Inline>, blocks: Vec<Block>) -> Vec<Block> {
+    let mut content = vec![title_block(title)];
+    content.extend(blocks);
+    vec![Block::Div(Attr::empty(), content)]
 }
 
 fn is_delimiter(line: &str) -> bool {

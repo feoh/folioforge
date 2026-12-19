@@ -25,9 +25,9 @@ are embedded in the document model; remote images remain references and are
 not fetched.
 
 The adapter rejects unknown extensions and unsupported block or inline nodes
-rather than silently discarding them. Paragraph and delimited-block titles are
-represented as Pandoc's title-class `Div` preceding the titled content, matching
-pinned Pandoc 3.14 probes. Passthrough semantics beyond the modeled raw-inline
+rather than silently discarding them. Paragraph, delimited-block, and
+ordered/unordered list titles are represented as Pandoc's title-class `Div`
+preceding the titled content, matching pinned Pandoc 3.14 probes. Passthrough semantics beyond the modeled raw-inline
 form, callout lists, audio/video, conditional preprocessing, and full attribute
 substitution are not claimed.
 
@@ -38,6 +38,7 @@ substitution are not claimed.
 | Metadata, escaped attributes, anchored heading/xref, source attributes, and table | `reader/ordinary.adoc` | Pandoc 3.14 JSON differential passes |
 | Source blocks, example/quote/admonition block styles | `reader/blocks.adoc` | Pandoc 3.14 JSON differential passes |
 | Paragraph and source-block titles | `reader/block-title.adoc`, `reader/titled-source.adoc` | Pandoc 3.14 JSON differentials pass; titles are a `Div` with class `title` before the block |
+| Ordered and unordered list titles | `reader/titled-list.adoc` | Pandoc 3.14 JSON differential passes; list titles are a `Div` with class `title` before the list |
 | Empty and minimal input | `reader/empty.adoc`, `reader/minimal.adoc` | Pandoc 3.14 JSON differentials pass |
 | Granted local include | `reader/include.adoc` and nested fragment | Pandoc 3.14 JSON differential passes; include `path` is the canonical absolute file path in the AST |
 | Included source tabs and source blocks | `reader/include-tabs/`, `reader/include-source/` | Included source-block tabs are retained in a `CodeBlock`; default, `--tab-stop=8`, `--preserve-tabs`, and the included source-block `--tab-stop=2` case pass against Pandoc 3.14 |
