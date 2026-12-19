@@ -9,14 +9,6 @@ pub(super) fn resolve_document(
     options: &MarkdownOptions,
     definitions: &DeferredDefinitions,
 ) -> Result<(), MarkdownError> {
-    let mut resolver = InlineResolver {
-        options,
-        definitions,
-        active_footnotes: HashSet::new(),
-        next_citation_note_num: 1,
-    };
-    resolver.blocks(&mut document.blocks, 0)?;
-    apply_block_extensions(&mut document.blocks, options);
     *document = crate::passes::assign_header_ids(
         document,
         crate::passes::IdentifierOptions {
@@ -28,10 +20,111 @@ pub(super) fn resolve_document(
             ascii_only: options.extension_enabled("ascii_identifiers"),
         },
     );
+    let mut definitions = definitions.clone();
+    if options.extension_enabled("gfm_auto_identifiers")
+        && options.extension_enabled("implicit_header_references")
+    {
+        add_implicit_heading_references(&document.blocks, &mut definitions);
+    }
+    let mut resolver = InlineResolver {
+        options,
+        definitions: &definitions,
+        active_footnotes: HashSet::new(),
+        next_citation_note_num: 1,
+    };
+    resolver.blocks(&mut document.blocks, 0)?;
+    apply_block_extensions(&mut document.blocks, options);
     for value in document.metadata.values_mut() {
         resolver.meta(value, 0)?;
     }
     Ok(())
+}
+
+fn add_implicit_heading_references(blocks: &[Block], definitions: &mut DeferredDefinitions) {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, inlines) => {
+                if attr.identifier.is_empty() {
+                    continue;
+                }
+                let mut label = String::new();
+                heading_label(inlines, &mut label);
+                let key = normalize_label(&label);
+                if !key.is_empty() && !definitions.links.contains_key(&key) {
+                    definitions.links.insert(
+                        key,
+                        crate::markdown::LinkDefinition {
+                            label,
+                            target: Target {
+                                url: format!("#{}", attr.identifier),
+                                title: String::new(),
+                            },
+                            line: 0,
+                        },
+                    );
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                add_implicit_heading_references(children, definitions);
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    add_implicit_heading_references(item, definitions);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, item_definitions) in items {
+                    for item_blocks in item_definitions {
+                        add_implicit_heading_references(item_blocks, definitions);
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                add_implicit_heading_references(&caption.long, definitions);
+                add_implicit_heading_references(content, definitions);
+            }
+            Block::Table(table) => {
+                add_implicit_heading_references(&table.caption.long, definitions);
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(table.bodies.iter().flat_map(|body| {
+                        body.intermediate_head.iter().chain(body.body_rows.iter())
+                    }))
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        add_implicit_heading_references(&cell.blocks, definitions);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn heading_label(inlines: &[Inline], label: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
+                label.push_str(text)
+            }
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => label.push(' '),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _) => heading_label(children, label),
+            _ => {}
+        }
+    }
 }
 
 fn apply_block_extensions(blocks: &mut Vec<Block>, options: &MarkdownOptions) {

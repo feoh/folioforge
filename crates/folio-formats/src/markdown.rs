@@ -33,6 +33,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "header_attributes",
     "ignore_line_breaks",
     "implicit_figures",
+    "implicit_header_references",
     "inline_code_attributes",
     "inline_notes",
     "intraword_underscores",
@@ -2983,6 +2984,38 @@ mod tests {
                 .iter()
                 .all(|block| !matches!(block, Block::Table(_)))
         );
+    }
+
+    #[test]
+    fn gfm_identifiers_resolve_implicit_heading_references_without_rewriting_inline_targets() {
+        let options = MarkdownOptions::for_format("markdown")
+            .unwrap()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "gfm_auto_identifiers".into(),
+                enabled: true,
+            }])
+            .unwrap();
+        let parsed = parse("# 42 Cats\n\n[42 Cats]\n\n[link](#42%20Cats)\n", &options).unwrap();
+        let [
+            Block::Header(_, attr, _),
+            Block::Para(implicit_inlines),
+            Block::Para(explicit_inlines),
+        ] = parsed.document.blocks.as_slice()
+        else {
+            panic!(
+                "unexpected GFM heading-reference document: {:?}",
+                parsed.document.blocks
+            );
+        };
+        let [Inline::Link(_, _, implicit_target)] = implicit_inlines.as_slice() else {
+            panic!("implicit heading text did not resolve to one link");
+        };
+        let [Inline::Link(_, _, explicit_target)] = explicit_inlines.as_slice() else {
+            panic!("explicit inline link changed shape");
+        };
+        assert_eq!(attr.identifier, "42-cats");
+        assert_eq!(implicit_target.url, "#42-cats");
+        assert_eq!(explicit_target.url, "#42%20Cats");
     }
 
     #[test]
