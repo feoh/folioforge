@@ -113,6 +113,19 @@ fn docbook_tab_options_match_pandoc_314() {
 }
 
 #[test]
+fn docbook_cals_entry_alignment_matches_pandoc_314() {
+    let fixture_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/compat/docbook/reader");
+    let source = std::fs::read(fixture_dir.join("entry-alignment.xml")).unwrap();
+    let actual = read_xml(&source).unwrap();
+    let expected: Value = serde_json::from_slice(
+        &std::fs::read(fixture_dir.join("entry-alignment.expected.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn docbook_inline_mediaobject_matches_pandoc_314() {
     let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compat/docbook/reader");
     let source = std::fs::read(fixture_dir.join("inline-media.xml")).unwrap();

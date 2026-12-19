@@ -658,7 +658,12 @@ fn table(
                         };
                         Cell {
                             attr: Attr::empty(),
-                            alignment: Alignment::Default,
+                            alignment: match e.attr("align") {
+                                Some("left") => Alignment::Left,
+                                Some("right") => Alignment::Right,
+                                Some("center") => Alignment::Center,
+                                _ => Alignment::Default,
+                            },
                             row_span: 1,
                             column_span: span,
                             blocks: vec![Block::Plain(inlines(e, titles))],

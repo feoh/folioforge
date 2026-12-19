@@ -98,5 +98,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docbook-reader-entry-alignment",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "tests/compat/docbook/reader/entry-alignment.xml",
+    "json_document": "tests/compat/docbook/reader/entry-alignment.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["docbook-reader", "cals-entry-alignment"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
