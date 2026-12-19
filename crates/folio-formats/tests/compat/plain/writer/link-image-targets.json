@@ -1,0 +1,28 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Link",
+          "c": [
+            ["", [], []],
+            [{"t": "Str", "c": "link text"}],
+            ["https://example.org", "link title"]
+          ]
+        },
+        {"t": "Space"},
+        {
+          "t": "Image",
+          "c": [
+            ["", [], []],
+            [{"t": "Str", "c": "image alt"}],
+            ["image.png", "image title"]
+          ]
+        }
+      ]
+    }
+  ]
+}
