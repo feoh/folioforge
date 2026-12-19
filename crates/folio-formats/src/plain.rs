@@ -186,7 +186,11 @@ impl Renderer {
                 }
                 Block::RawBlock(_, _) => {}
                 Block::BlockQuote(inner) => {
-                    self.output.text("> ");
+                    if self.ansi {
+                        self.output.text("> ");
+                    } else {
+                        self.output.raw("  ");
+                    }
                     self.blocks(inner, depth + 1)?;
                 }
                 Block::BulletList(items) => {
@@ -646,6 +650,24 @@ mod tests {
             assert!(output.contains("東京"));
             assert!(output.contains("京都"));
         }
+    }
+
+    #[test]
+    fn plain_and_ansi_blockquotes_use_target_prefixes() {
+        let mut document = Document::empty();
+        document
+            .blocks
+            .push(Block::BlockQuote(vec![Block::Para(vec![
+                Inline::Str("Quoted".into()),
+                Inline::Space,
+                Inline::Str("text.".into()),
+            ])]));
+
+        assert_eq!(
+            convert("plain", &document, FormatOptions::default()),
+            "  Quoted text.\n"
+        );
+        assert!(convert("ansi", &document, FormatOptions::default()).starts_with("> Quoted text."));
     }
 
     #[test]
