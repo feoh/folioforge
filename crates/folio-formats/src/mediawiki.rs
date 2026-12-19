@@ -347,11 +347,10 @@ fn write_inlines(inlines: &[Inline], out: &mut String) {
                         out.push(']');
                     }
                 } else {
+                    let page = target.url.strip_prefix('/').unwrap_or(&target.url);
                     out.push_str("[[");
-                    out.push_str(&target.url);
-                    if !label.is_empty()
-                        && simple_link_label(label).as_deref() != Some(target.url.as_str())
-                    {
+                    out.push_str(page);
+                    if !label.is_empty() && simple_link_label(label).as_deref() != Some(page) {
                         out.push('|');
                         write_inlines(label, out);
                     }
