@@ -12,6 +12,19 @@
     "expected_warnings": []
   },
   {
+    "id": "html-writer-slide-level-noop",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/minimal.json",
+    "writer_options": ["--slide-level=2"],
+    "compare_as": "text",
+    "feature_ids": ["html-writer", "slide-level", "non-slide-writer-noop"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html-writer-empty-document",
     "reader": "json",
     "writer": "html",
