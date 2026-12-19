@@ -98,7 +98,7 @@ impl Reader for Fb2Reader {
             .iter()
             .find(|n| n.name == "body" && n.attrs.get("name").is_none_or(|v| v == "main"))
         {
-            doc.blocks = blocks(body, true, &notes);
+            doc.blocks = blocks(body, 1, &notes);
         }
         for (id, (media_type, bytes)) in binaries {
             let digest = ContentDigest(Sha256::digest(&bytes).into());
@@ -277,7 +277,7 @@ fn note_sections(body: &Element) -> BTreeMap<String, Vec<Block>> {
             content
                 .content
                 .retain(|c| !matches!(c,Content::Child(x) if x.name=="title"));
-            Some((id, blocks(&content, false, &BTreeMap::new())))
+            Some((id, blocks(&content, 2, &BTreeMap::new())))
         })
         .collect()
 }
@@ -307,7 +307,7 @@ fn metadata(title: &Element, out: &mut BTreeMap<String, MetaValue>) {
     if let Some(e) = child(title, "annotation") {
         out.insert(
             "abstract".into(),
-            MetaValue::Blocks(blocks(e, false, &BTreeMap::new())),
+            MetaValue::Blocks(blocks(e, 2, &BTreeMap::new())),
         );
     }
     if let Some(image) = child(title, "coverpage")
@@ -330,12 +330,12 @@ fn words(s: &str) -> Vec<Inline> {
     }
     out
 }
-fn blocks(e: &Element, section_mode: bool, notes: &BTreeMap<String, Vec<Block>>) -> Vec<Block> {
+fn blocks(e: &Element, heading_level: i64, notes: &BTreeMap<String, Vec<Block>>) -> Vec<Block> {
     let mut out = Vec::new();
     for c in &e.children {
         match c.name.as_str() {
             "section" => {
-                let inner = blocks(c, false, notes);
+                let inner = blocks(c, heading_level.saturating_add(1), notes);
                 let id = c.attrs.get("id").cloned().unwrap_or_default();
                 out.push(Block::Div(
                     Attr {
@@ -348,11 +348,7 @@ fn blocks(e: &Element, section_mode: bool, notes: &BTreeMap<String, Vec<Block>>)
             }
             "title" => {
                 let xs = words(&text(c));
-                out.push(Block::Header(
-                    if section_mode { 1 } else { 2 },
-                    Attr::empty(),
-                    xs,
-                ));
+                out.push(Block::Header(heading_level, Attr::empty(), xs));
             }
             "p" => out.push(Block::Para(inlines(c, notes))),
             "epigraph" => out.push(Block::Div(
@@ -361,9 +357,9 @@ fn blocks(e: &Element, section_mode: bool, notes: &BTreeMap<String, Vec<Block>>)
                     classes: vec!["epigraph".into()],
                     key_values: vec![],
                 },
-                blocks(c, false, notes),
+                blocks(c, heading_level, notes),
             )),
-            "poem" | "cite" => out.extend(blocks(c, false, notes)),
+            "poem" | "cite" => out.extend(blocks(c, heading_level, notes)),
             _ => {}
         }
     }

@@ -74,5 +74,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "fb2-reader-nested-section-heading-levels",
+    "reader": "fb2",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/fb2/reader/nested-section-heading-levels.fb2",
+    "json_document": "crates/folio-formats/tests/compat/fb2/reader/nested-section-heading-levels.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["fb2-reader", "nested-section-heading-levels"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
