@@ -150,25 +150,64 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
 }
 
 #[test]
-fn allowlisted_tex_options_are_passed_as_exact_argv_tokens() {
-    let scratch = Scratch::new();
-    let executable = fake_engine(&scratch, "pdflatex", "success");
-    run_engine_with_timeout_options(
-        executable.to_str().unwrap(),
-        "pdflatex",
-        "document.tex",
-        &scratch.0,
-        &[
-            PdfEngineOption::FileLineError,
-            PdfEngineOption::Synctex(true),
-        ],
-        Duration::from_secs(2),
-    )
-    .unwrap();
-    assert_eq!(
-        fs::read_to_string(scratch.0.join("args.log")).unwrap(),
-        "-interaction=nonstopmode\n-halt-on-error\n-no-shell-escape\n-output-directory=.\n-file-line-error\n-synctex=1\ndocument.tex\n"
-    );
+fn allowlisted_tex_options_are_passed_as_exact_argv_tokens_on_each_supported_route() {
+    for engine in ["pdflatex", "xelatex", "lualatex"] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, engine, "success");
+        run_engine_with_timeout_options(
+            executable.to_str().unwrap(),
+            engine,
+            "document.tex",
+            &scratch.0,
+            &[
+                PdfEngineOption::FileLineError,
+                PdfEngineOption::Synctex(true),
+            ],
+            Duration::from_secs(2),
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(scratch.0.join("args.log")).unwrap(),
+            "-interaction=nonstopmode\n-halt-on-error\n-no-shell-escape\n-output-directory=.\n-file-line-error\n-synctex=1\ndocument.tex\n",
+            "argv for {engine}"
+        );
+    }
+}
+
+#[test]
+fn tex_engine_options_are_rejected_before_unsupported_routes_spawn() {
+    for engine in ["weasyprint", "groff"] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, engine, "success");
+        let document = json::decode(include_bytes!("ordinary-report.json")).unwrap();
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let options = FormatOptions {
+            pdf_engine: Some(executable.to_string_lossy().into_owned()),
+            pdf_engine_options: vec![PdfEngineOption::FileLineError],
+            ..FormatOptions::default()
+        };
+        let mut output = BufferedOutput::default();
+        let error = PdfWriter
+            .write(&document, &options, &mut context, &mut output)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("supported only for pdflatex, xelatex, and lualatex"),
+            "{engine}: {error}"
+        );
+        assert!(output.main.is_empty());
+        assert!(
+            !scratch.0.join("args.log").exists(),
+            "{engine} spawned before rejecting the incompatible option"
+        );
+    }
 }
 
 #[test]
