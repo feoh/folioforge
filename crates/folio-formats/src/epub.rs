@@ -5,7 +5,7 @@ use crate::{
     registry::{ExtensionOverride, FormatError, FormatOptions, Reader},
 };
 use folio_core::{
-    model::{Block, Document, Inline, MetaValue},
+    model::{Block, Document, Inline, MediaAsset, MediaReference, MetaValue, Target},
     resource::ConversionContext,
 };
 use quick_xml::{Reader as XmlReader, events::Event};
@@ -50,6 +50,12 @@ impl Reader for EpubReader {
         })?;
         let parsed = parse_opf(&opf)?;
         let base = Path::new(&opf_path).parent().unwrap_or(Path::new(""));
+        let mut media_types = HashMap::new();
+        for (href, media_type) in &parsed.media_types {
+            if let Ok(member) = normalize_member(&base.join(href)) {
+                media_types.insert(member, media_type.clone());
+            }
+        }
         let mut chapter_options = options.clone();
         chapter_options.extensions.push(ExtensionOverride {
             name: "auto_identifiers".into(),
@@ -75,6 +81,7 @@ impl Reader for EpubReader {
                 .metadata
                 .insert("author".into(), MetaValue::Inlines(author));
         }
+        let mut media_cache = HashMap::new();
         for id in parsed.spine {
             let href = parsed.manifest.get(&id).ok_or_else(|| {
                 FormatError::new(
@@ -92,6 +99,26 @@ impl Reader for EpubReader {
             let mut parsed_chapter = HtmlReader
                 .read(&chapter, &chapter_options, context)
                 .map_err(|e| FormatError::new("epub", format!("chapter {chapter_path:?}: {e}")))?;
+            let linked_media = resolve_chapter_media(
+                &mut parsed_chapter.blocks,
+                &chapter_path,
+                base,
+                &media_types,
+                &mut package,
+                &mut media_cache,
+                context,
+            )?;
+            for (asset, logical_path) in linked_media {
+                let digest = asset.digest;
+                document
+                    .media
+                    .insert(asset)
+                    .map_err(|error| FormatError::new("epub", error.to_string()))?;
+                document.media_references.push(MediaReference {
+                    logical_path,
+                    digest,
+                });
+            }
             document.blocks.push(Block::Para(vec![Inline::Span(
                 {
                     let mut attr = folio_core::model::Attr::empty();
@@ -122,6 +149,7 @@ struct Opf {
     metadata: HashMap<String, String>,
     creators: Vec<String>,
     manifest: HashMap<String, String>,
+    media_types: HashMap<String, String>,
     spine: Vec<String>,
 }
 
@@ -159,6 +187,7 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
     let mut reader = XmlReader::from_reader(xml);
     reader.config_mut().trim_text(true);
     let mut manifest = HashMap::new();
+    let mut media_types = HashMap::new();
     let mut spine = Vec::new();
     let mut metadata = HashMap::new();
     let mut creators = Vec::new();
@@ -170,16 +199,23 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
                 if name == "item" {
                     let mut id = None;
                     let mut href = None;
+                    let mut media_type = None;
                     for attr in e.attributes().flatten() {
                         match attr.key.local_name().as_ref() {
                             b"id" => id = Some(String::from_utf8_lossy(&attr.value).into_owned()),
                             b"href" => {
                                 href = Some(String::from_utf8_lossy(&attr.value).into_owned())
                             }
+                            b"media-type" => {
+                                media_type = Some(String::from_utf8_lossy(&attr.value).into_owned())
+                            }
                             _ => {}
                         }
                     }
                     if let (Some(id), Some(href)) = (id, href) {
+                        if let Some(media_type) = media_type {
+                            media_types.insert(href.clone(), media_type);
+                        }
                         manifest.insert(id, href);
                     }
                 } else if name == "itemref" {
@@ -248,8 +284,376 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
         metadata,
         creators,
         manifest,
+        media_types,
         spine,
     })
+}
+
+fn resolve_chapter_media(
+    blocks: &mut [Block],
+    chapter_path: &str,
+    package_base: &Path,
+    media_types: &HashMap<String, String>,
+    package: &mut Package<Cursor<&[u8]>>,
+    media_cache: &mut HashMap<String, MediaAsset>,
+    context: &mut ConversionContext,
+) -> Result<Vec<(MediaAsset, String)>, FormatError> {
+    let mut media = Vec::new();
+    resolve_media_blocks(
+        blocks,
+        chapter_path,
+        package_base,
+        media_types,
+        package,
+        media_cache,
+        context,
+        &mut media,
+    )?;
+    Ok(media)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_media_blocks(
+    blocks: &mut [Block],
+    chapter_path: &str,
+    package_base: &Path,
+    media_types: &HashMap<String, String>,
+    package: &mut Package<Cursor<&[u8]>>,
+    media_cache: &mut HashMap<String, MediaAsset>,
+    context: &mut ConversionContext,
+    media: &mut Vec<(MediaAsset, String)>,
+) -> Result<(), FormatError> {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                resolve_media_inlines(
+                    inlines,
+                    chapter_path,
+                    package_base,
+                    media_types,
+                    package,
+                    media_cache,
+                    context,
+                    media,
+                )?;
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    resolve_media_inlines(
+                        line,
+                        chapter_path,
+                        package_base,
+                        media_types,
+                        package,
+                        media_cache,
+                        context,
+                        media,
+                    )?;
+                }
+            }
+            Block::BlockQuote(inner) | Block::Div(_, inner) => resolve_media_blocks(
+                inner,
+                chapter_path,
+                package_base,
+                media_types,
+                package,
+                media_cache,
+                context,
+                media,
+            )?,
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    resolve_media_blocks(
+                        item,
+                        chapter_path,
+                        package_base,
+                        media_types,
+                        package,
+                        media_cache,
+                        context,
+                        media,
+                    )?;
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    resolve_media_inlines(
+                        term,
+                        chapter_path,
+                        package_base,
+                        media_types,
+                        package,
+                        media_cache,
+                        context,
+                        media,
+                    )?;
+                    for definition in definitions {
+                        resolve_media_blocks(
+                            definition,
+                            chapter_path,
+                            package_base,
+                            media_types,
+                            package,
+                            media_cache,
+                            context,
+                            media,
+                        )?;
+                    }
+                }
+            }
+            Block::Table(table) => {
+                if let Some(short) = &mut table.caption.short {
+                    resolve_media_inlines(
+                        short,
+                        chapter_path,
+                        package_base,
+                        media_types,
+                        package,
+                        media_cache,
+                        context,
+                        media,
+                    )?;
+                }
+                resolve_media_blocks(
+                    &mut table.caption.long,
+                    chapter_path,
+                    package_base,
+                    media_types,
+                    package,
+                    media_cache,
+                    context,
+                    media,
+                )?;
+                for row in table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    }))
+                    .chain(table.foot.rows.iter_mut())
+                {
+                    for cell in &mut row.cells {
+                        resolve_media_blocks(
+                            &mut cell.blocks,
+                            chapter_path,
+                            package_base,
+                            media_types,
+                            package,
+                            media_cache,
+                            context,
+                            media,
+                        )?;
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                if let Some(short) = &mut caption.short {
+                    resolve_media_inlines(
+                        short,
+                        chapter_path,
+                        package_base,
+                        media_types,
+                        package,
+                        media_cache,
+                        context,
+                        media,
+                    )?;
+                }
+                resolve_media_blocks(
+                    &mut caption.long,
+                    chapter_path,
+                    package_base,
+                    media_types,
+                    package,
+                    media_cache,
+                    context,
+                    media,
+                )?;
+                resolve_media_blocks(
+                    content,
+                    chapter_path,
+                    package_base,
+                    media_types,
+                    package,
+                    media_cache,
+                    context,
+                    media,
+                )?;
+            }
+            Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_media_inlines(
+    inlines: &mut [Inline],
+    chapter_path: &str,
+    package_base: &Path,
+    media_types: &HashMap<String, String>,
+    package: &mut Package<Cursor<&[u8]>>,
+    media_cache: &mut HashMap<String, MediaAsset>,
+    context: &mut ConversionContext,
+    media: &mut Vec<(MediaAsset, String)>,
+) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _) => resolve_media_inlines(
+                children,
+                chapter_path,
+                package_base,
+                media_types,
+                package,
+                media_cache,
+                context,
+                media,
+            )?,
+            Inline::Image(_, children, target) => {
+                resolve_media_inlines(
+                    children,
+                    chapter_path,
+                    package_base,
+                    media_types,
+                    package,
+                    media_cache,
+                    context,
+                    media,
+                )?;
+                if let Some((asset, logical_path)) = resolve_media_target(
+                    target,
+                    chapter_path,
+                    package_base,
+                    media_types,
+                    package,
+                    media_cache,
+                    context,
+                )? {
+                    media.push((asset, logical_path));
+                }
+            }
+            Inline::Cite(citations, children) => {
+                resolve_media_inlines(
+                    children,
+                    chapter_path,
+                    package_base,
+                    media_types,
+                    package,
+                    media_cache,
+                    context,
+                    media,
+                )?;
+                for citation in citations {
+                    resolve_media_inlines(
+                        &mut citation.prefix,
+                        chapter_path,
+                        package_base,
+                        media_types,
+                        package,
+                        media_cache,
+                        context,
+                        media,
+                    )?;
+                    resolve_media_inlines(
+                        &mut citation.suffix,
+                        chapter_path,
+                        package_base,
+                        media_types,
+                        package,
+                        media_cache,
+                        context,
+                        media,
+                    )?;
+                }
+            }
+            Inline::Note(blocks) => resolve_media_blocks(
+                blocks,
+                chapter_path,
+                package_base,
+                media_types,
+                package,
+                media_cache,
+                context,
+                media,
+            )?,
+            Inline::Str(_)
+            | Inline::Code(_, _)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_media_target(
+    target: &mut Target,
+    chapter_path: &str,
+    package_base: &Path,
+    media_types: &HashMap<String, String>,
+    package: &mut Package<Cursor<&[u8]>>,
+    media_cache: &mut HashMap<String, MediaAsset>,
+    context: &mut ConversionContext,
+) -> Result<Option<(MediaAsset, String)>, FormatError> {
+    let url = target.url.as_str();
+    if url.is_empty() || url.starts_with('#') || url.starts_with('/') || url.contains(':') {
+        return Ok(None);
+    }
+    let (path, fragment) = url.split_once('#').unwrap_or((url, ""));
+    if path.is_empty() || path.contains('?') {
+        return Ok(None);
+    }
+    let member = normalize_member(
+        &Path::new(chapter_path)
+            .parent()
+            .unwrap_or(Path::new(""))
+            .join(path),
+    )?;
+    let Some(media_type) = media_types.get(&member) else {
+        return Ok(None);
+    };
+    let Ok(logical_path) = Path::new(&member)
+        .strip_prefix(package_base)
+        .map(|path| path.to_string_lossy().replace('\\', "/"))
+    else {
+        return Ok(None);
+    };
+    if logical_path.is_empty() {
+        return Ok(None);
+    }
+    let asset = if let Some(asset) = media_cache.get(&member) {
+        asset.clone()
+    } else {
+        let bytes = package.read(&member).map_err(|error| {
+            FormatError::new("epub", format!("cannot read media {member:?}: {error}"))
+        })?;
+        let asset = context
+            .register_internal(logical_path.clone(), Some(media_type.clone()), bytes)
+            .map_err(|error| FormatError::new("epub", error.to_string()))?;
+        media_cache.insert(member, asset.clone());
+        asset
+    };
+    target.url = if fragment.is_empty() {
+        logical_path.clone()
+    } else {
+        format!("{logical_path}#{fragment}")
+    };
+    Ok(Some((asset, logical_path)))
 }
 
 fn normalize_member(path: &Path) -> Result<String, FormatError> {
