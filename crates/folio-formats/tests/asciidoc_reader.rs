@@ -57,11 +57,33 @@ fn pinned_ordinary_block_and_empty_fixtures_match() {
         "block-title",
         "titled-source",
         "titled-list",
+        "titled-table",
     ] {
         let document = read(&fixture(&format!("{name}.adoc")), &FormatOptions::default())
             .unwrap_or_else(|error| panic!("{name}.adoc: {error}"));
         assert_eq!(encoded(&document), expected(name), "{name}.adoc differs");
     }
+}
+
+#[test]
+fn table_titles_become_captions_without_changing_untitled_tables() {
+    let titled = read(&fixture("titled-table.adoc"), &FormatOptions::default()).unwrap();
+    let titled_json = encoded(&titled);
+    assert_eq!(titled_json["blocks"][0]["t"], "Table");
+    assert_eq!(
+        titled_json["blocks"][0]["c"][1],
+        serde_json::json!([null, [{"t":"Plain","c":[{"t":"Str","c":"Quarterly"},{"t":"Space"},{"t":"Str","c":"results"}]}]])
+    );
+
+    let untitled = read(&fixture("ordinary.adoc"), &FormatOptions::default()).unwrap();
+    let untitled_json = encoded(&untitled);
+    let table = untitled_json["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|block| block["t"] == "Table")
+        .unwrap();
+    assert_eq!(table["c"][1], serde_json::json!([null, []]));
 }
 
 #[test]
