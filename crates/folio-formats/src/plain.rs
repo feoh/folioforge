@@ -99,6 +99,7 @@ struct Renderer {
     styles: Vec<&'static str>,
     notes: Vec<Vec<Block>>,
     note_cursor: usize,
+    note_depth: usize,
     link_targets: Vec<String>,
     quote_types: Vec<QuoteType>,
 }
@@ -116,6 +117,7 @@ impl Renderer {
             styles: Vec::new(),
             notes: Vec::new(),
             note_cursor: 0,
+            note_depth: 0,
             link_targets: Vec::new(),
             quote_types: Vec::new(),
         }
@@ -245,6 +247,14 @@ impl Renderer {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Result<(), FormatError> {
         let mut visitor = |event: InlineEvent<'_>| {
+            if self.note_depth > 0
+                && !matches!(
+                    event,
+                    InlineEvent::Start(InlineStart::Note) | InlineEvent::End(InlineEnd::Note)
+                )
+            {
+                return Ok::<(), std::convert::Infallible>(());
+            }
             match event {
                 InlineEvent::Text(text) => self.output.text(text),
                 InlineEvent::Space => self.output.space(),
@@ -285,6 +295,7 @@ impl Renderer {
                         self.note_cursor += 1;
                         self.output.text(&format!("[{}]", self.note_cursor));
                         self.styles.push("");
+                        self.note_depth += 1;
                     }
                     InlineStart::Quoted(kind) => {
                         self.output.text(if kind == QuoteType::SingleQuote {
@@ -334,8 +345,11 @@ impl Renderer {
                         }
                         self.styles.pop();
                     }
-                    InlineEnd::Note
-                    | InlineEnd::Superscript
+                    InlineEnd::Note => {
+                        self.note_depth = self.note_depth.saturating_sub(1);
+                        self.styles.pop();
+                    }
+                    InlineEnd::Superscript
                     | InlineEnd::Subscript
                     | InlineEnd::SmallCaps
                     | InlineEnd::Span
@@ -417,6 +431,7 @@ impl Renderer {
                 self.ansi,
                 self.highlight_code,
             );
+            nested.note_cursor = index + 1;
             let _ = nested.blocks(&blocks, 0);
             self.output.text(&nested.output.finish());
         }
