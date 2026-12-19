@@ -415,7 +415,71 @@ impl PlainHtmlParser {
             return Ok(value);
         }
         if character == '\\' {
-            return Err("unsupported TeX command in plain math".to_owned());
+            self.pos += 1;
+            let command_start = self.pos;
+            while self
+                .chars
+                .get(self.pos)
+                .is_some_and(|character| character.is_ascii_alphabetic())
+            {
+                self.pos += 1;
+            }
+            if command_start == self.pos {
+                return Err("unsupported TeX command in plain math".to_owned());
+            }
+            let command = self.chars[command_start..self.pos]
+                .iter()
+                .collect::<String>();
+            let greek = match command.as_str() {
+                "alpha" => 'α',
+                "beta" => 'β',
+                "gamma" => 'γ',
+                "delta" => 'δ',
+                "epsilon" => 'ϵ',
+                "varepsilon" => 'ε',
+                "zeta" => 'ζ',
+                "eta" => 'η',
+                "theta" => 'θ',
+                "vartheta" => 'ϑ',
+                "iota" => 'ι',
+                "kappa" => 'κ',
+                "lambda" => 'λ',
+                "mu" => 'μ',
+                "nu" => 'ν',
+                "xi" => 'ξ',
+                "omicron" => 'ο',
+                "pi" => 'π',
+                "varpi" => 'ϖ',
+                "rho" => 'ρ',
+                "varrho" => '𝜚',
+                "sigma" => 'σ',
+                "varsigma" => '𝜍',
+                "tau" => 'τ',
+                "upsilon" => 'υ',
+                "phi" => 'ϕ',
+                "varphi" => 'φ',
+                "chi" => 'χ',
+                "psi" => 'ψ',
+                "omega" => 'ω',
+                "Gamma" => 'Γ',
+                "Delta" => 'Δ',
+                "Theta" => 'Θ',
+                "Lambda" => 'Λ',
+                "Xi" => 'Ξ',
+                "Pi" => 'Π',
+                "Sigma" => 'Σ',
+                "Upsilon" => 'Υ',
+                "Phi" => 'Φ',
+                "Psi" => 'Ψ',
+                "Omega" => 'Ω',
+                _ => {
+                    return Err(format!(
+                        "unsupported TeX command \\\\{command} in plain math"
+                    ));
+                }
+            };
+            let text = escape_math_text(&greek.to_string());
+            return Ok(format!("<em>{text}</em>"));
         }
         if !character.is_ascii_alphanumeric() {
             return Err(format!("unsupported TeX character {character:?}"));
@@ -802,11 +866,19 @@ mod tests {
     }
 
     #[test]
-    fn plain_html_supports_semantic_scripts_and_rejects_commands() {
+    fn plain_html_supports_semantic_scripts_and_fixed_greek_commands() {
         assert_eq!(tex_to_plain_html("x^2").unwrap(), "<em>x</em><sup>2</sup>");
         assert_eq!(
             tex_to_plain_html("x_1 + y").unwrap(),
             "<em>x</em><sub>1</sub>\u{2005}+\u{2005}<em>y</em>"
+        );
+        assert_eq!(
+            tex_to_plain_html(r"\alpha + \beta + \gamma + \pi + \Omega").unwrap(),
+            "<em>α</em>\u{2005}+\u{2005}<em>β</em>\u{2005}+\u{2005}<em>γ</em>\u{2005}+\u{2005}<em>π</em>\u{2005}+\u{2005}<em>Ω</em>"
+        );
+        assert_eq!(
+            tex_to_plain_html(r"\varrho + \varsigma").unwrap(),
+            "<em>𝜚</em>\u{2005}+\u{2005}<em>𝜍</em>"
         );
         assert!(tex_to_plain_html(r"\unknowncommand{x}").is_err());
         assert!(tex_to_plain_html("x^a^b").is_err());
