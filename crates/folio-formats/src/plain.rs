@@ -275,6 +275,9 @@ impl Renderer {
                         self.link_targets.push(target.url.clone());
                     }
                     InlineStart::Image(_, target) => {
+                        if !self.ansi {
+                            self.output.text("[");
+                        }
                         self.styles.push("");
                         self.link_targets.push(target.url.clone());
                     }
@@ -303,9 +306,21 @@ impl Renderer {
                     InlineEnd::Strong => self.style_end(BOLD),
                     InlineEnd::Underline => self.style_end(UNDERLINE),
                     InlineEnd::Strikeout => self.style_end(STRIKE),
-                    InlineEnd::Link | InlineEnd::Image => {
-                        if let Some(target) = self.link_targets.pop() {
+                    InlineEnd::Link => {
+                        if let Some(target) = self.link_targets.pop()
+                            && self.ansi
+                        {
                             self.output.text(&format!(" <{target}>"));
+                        }
+                        self.styles.pop();
+                    }
+                    InlineEnd::Image => {
+                        if let Some(target) = self.link_targets.pop() {
+                            if self.ansi {
+                                self.output.text(&format!(" <{target}>"));
+                            } else {
+                                self.output.text("]");
+                            }
                         }
                         self.styles.pop();
                     }
@@ -612,7 +627,7 @@ mod tests {
             );
             assert!(output.contains("[1]"));
             assert!(output.contains("[1] Details"));
-            assert!(output.contains("https://example.org/a/very/long/report"));
+            assert!(!output.contains("https://example.org/a/very/long/report"));
             assert!(output.contains("東京"));
             assert!(output.contains("京都"));
         }
