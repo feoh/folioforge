@@ -267,10 +267,9 @@
     "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
     "writer_options": ["--metadata-file=complex-map-key.yaml"],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "metadata-file", "complex-key", "diagnostic-parity-gap"],
+    "feature_ids": ["conversion-options", "metadata-file", "complex-key", "safe-yaml-values", "diagnostic-parity"],
     "expected_exit": 64,
-    "candidate_exit": 2,
-    "expected_errors": [],
+    "expected_errors": ["expected a scalar key, but got a list"],
     "expected_warnings": []
   }
 ]

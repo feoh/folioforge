@@ -605,6 +605,27 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
     assert!(!invalid_stderr.contains("Usage:"));
     assert!(invalid_output.stdout.is_empty());
 
+    let complex_key = config.join("complex-map-key.yaml");
+    fs::write(&complex_key, "? [a, b]\n: value\n").unwrap();
+    let complex_key_output = run_with_stdin(
+        &[
+            "--metadata-file",
+            complex_key.to_str().unwrap(),
+            "-f",
+            "markdown",
+            "-t",
+            "json",
+        ],
+        b"Body\n",
+        &home,
+    );
+    assert_eq!(complex_key_output.status.code(), Some(64));
+    let complex_key_stderr = String::from_utf8_lossy(&complex_key_output.stderr);
+    assert!(complex_key_stderr.contains("expected a scalar key, but got a list"));
+    assert!(complex_key_stderr.contains("line 1, column 1"));
+    assert!(!complex_key_stderr.contains("Usage:"));
+    assert!(complex_key_output.stdout.is_empty());
+
     let malformed = config.join("malformed.yaml");
     fs::write(&malformed, "title: [unterminated\n").unwrap();
     let malformed_output = run_with_stdin(
