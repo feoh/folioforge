@@ -2526,11 +2526,27 @@ fn track_changes_modes_are_odt_writer_noops_only() {
 }
 
 #[test]
+fn slide_level_is_a_noop_for_non_slide_writers() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = b"# Title\n\nA paragraph.\n";
+    let baseline = run_with_stdin(&["-f", "markdown", "-t", "html"], input, &home);
+    let selected = run_with_stdin(
+        &["-f", "markdown", "-t", "html", "--slide-level=2"],
+        input,
+        &home,
+    );
+    assert!(baseline.status.success());
+    assert!(selected.status.success());
+    assert_eq!(selected.stdout, baseline.stdout);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
-        "--slide-level=2",
         "--incremental",
         "--lof",
         "--lot",

@@ -61,6 +61,7 @@ struct Cli {
     standalone: bool,
     table_of_contents: bool,
     toc_depth: Option<usize>,
+    slide_level: Option<u8>,
     citeproc: bool,
     csl: Option<PathBuf>,
     bibliographies: Vec<PathBuf>,
@@ -109,6 +110,7 @@ const OPTION_HELP: &[&str] = &[
     "  -s, --standalone        Produce standalone output where supported",
     "      --toc, --table-of-contents  Include a table of contents",
     "      --toc-depth N        Heading depth for the table of contents (default: 3)",
+    "      --slide-level N      Slide heading level for slide-capable writers (0-6)",
     "      --template FILE     Use a custom standalone template",
     "      --reference-doc FILE Use a local ODT reference document when writing ODT",
     "      --track-changes MODE ODT output accepts accept, reject, or all as a no-op",
@@ -332,6 +334,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         standalone: false,
         table_of_contents: false,
         toc_depth: None,
+        slide_level: None,
         citeproc: false,
         csl: None,
         bibliographies: Vec::new(),
@@ -439,6 +442,26 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 .and_then(|arg| arg.strip_prefix("--toc-depth="))
         {
             cli.toc_depth = Some(parse_toc_depth(value)?);
+        } else if !positional_only && raw == "--slide-level" {
+            if cli
+                .slide_level
+                .replace(parse_slide_level(&arg_value(
+                    &args,
+                    &mut index,
+                    "--slide-level",
+                )?)?)
+                .is_some()
+            {
+                return Err("--slide-level may be specified only once".into());
+            }
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--slide-level="))
+        {
+            if cli.slide_level.replace(parse_slide_level(value)?).is_some() {
+                return Err("--slide-level may be specified only once".into());
+            }
         } else if !positional_only && raw == "--citeproc" {
             cli.citeproc = true;
         } else if !positional_only && raw == "--csl" {
@@ -947,6 +970,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.standalone
             || cli.table_of_contents
             || cli.toc_depth.is_some()
+            || cli.slide_level.is_some()
             || cli.citeproc
             || cli.csl.is_some()
             || !cli.bibliographies.is_empty()
@@ -1085,6 +1109,16 @@ fn parse_columns(value: &str) -> Result<usize, String> {
         .ok()
         .filter(|columns| *columns > 0)
         .ok_or_else(|| "--columns must be a positive integer".to_owned())
+}
+
+fn parse_slide_level(value: &str) -> Result<u8, String> {
+    let level = value
+        .parse::<u8>()
+        .map_err(|_| "Argument of --slide-level must be a number between 0 and 6".to_owned())?;
+    if level > 6 {
+        return Err("Argument of --slide-level must be a number between 0 and 6".into());
+    }
+    Ok(level)
 }
 
 fn parse_toc_depth(value: &str) -> Result<usize, String> {
@@ -1696,6 +1730,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     from.1.preserve_tabs = cli.preserve_tabs.unwrap_or(false);
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
+    to.1.slide_level = cli.slide_level;
     if (cli.number_sections
         || cli.number_offset.is_some()
         || cli.section_divs
@@ -2999,6 +3034,32 @@ mod tests {
         assert!(depth.table_of_contents);
         assert_eq!(depth.toc_depth, Some(3));
         assert!(parse_args(["--toc-depth=0"].into_iter().map(OsString::from)).is_err());
+    }
+
+    #[test]
+    fn slide_level_accepts_pandocs_range_and_rejects_invalid_or_duplicate_values() {
+        let zero = parse_args(["--slide-level=0"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(zero.slide_level, Some(0));
+        let six = parse_args(["--slide-level", "6"].into_iter().map(OsString::from)).unwrap();
+        assert_eq!(six.slide_level, Some(6));
+        assert!(parse_args(["--slide-level=7"].into_iter().map(OsString::from)).is_err());
+        assert!(parse_args(["--slide-level=-1"].into_iter().map(OsString::from)).is_err());
+        assert!(
+            parse_args(
+                ["--slide-level=2", "--slide-level=3"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
+        );
+        assert!(
+            parse_args(
+                ["--list-output-formats", "--slide-level=2"]
+                    .into_iter()
+                    .map(OsString::from)
+            )
+            .is_err()
+        );
     }
 
     #[test]
