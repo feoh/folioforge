@@ -428,13 +428,39 @@ impl ReaderState<'_> {
                 };
                 vec![Block::CodeBlock(code_attr, text)]
             }
-            D::DelimitedExample(blocks) => vec![Block::Div(
-                Attr {
-                    classes: vec!["example".to_owned()],
-                    ..attr
-                },
-                self.blocks(blocks, depth)?,
-            )],
+            D::DelimitedExample(blocks) => {
+                if let Some(marker) = block
+                    .metadata
+                    .roles
+                    .iter()
+                    .find_map(|role| role.strip_prefix("folioforgeincluded"))
+                {
+                    let index = marker
+                        .parse::<usize>()
+                        .map_err(|_| unsupported("include marker"))?;
+                    let path = self
+                        .included_paths
+                        .get(index)
+                        .ok_or_else(|| unsupported("include marker"))?
+                        .clone();
+                    vec![Block::Div(
+                        Attr {
+                            classes: vec!["included".to_owned()],
+                            key_values: vec![("path".to_owned(), path)],
+                            ..Attr::empty()
+                        },
+                        self.blocks(blocks, depth)?,
+                    )]
+                } else {
+                    vec![Block::Div(
+                        Attr {
+                            classes: vec!["example".to_owned()],
+                            ..attr
+                        },
+                        self.blocks(blocks, depth)?,
+                    )]
+                }
+            }
             D::DelimitedOpen(blocks) => {
                 if let Some(marker) = block
                     .metadata
@@ -1259,12 +1285,12 @@ impl IncludeExpander<'_> {
                 self.stack.push(path.clone());
                 let expanded = self.expand(&text, path.parent().unwrap_or(base), depth + 1)?;
                 self.stack.pop();
-                output.push_str(&format!("\n[.folioforgeincluded{marker_index}]\n--\n"));
+                output.push_str(&format!("\n[.folioforgeincluded{marker_index}]\n====\n"));
                 output.push_str(&expanded);
                 if !expanded.ends_with('\n') {
                     output.push('\n');
                 }
-                output.push_str("--\n\n");
+                output.push_str("====\n\n");
             } else {
                 output.push_str(line);
             }

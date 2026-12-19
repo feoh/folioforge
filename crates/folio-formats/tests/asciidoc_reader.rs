@@ -182,6 +182,32 @@ fn includes_are_resolved_with_granted_source_access() {
 }
 
 #[test]
+fn included_source_blocks_preserve_tabs_and_include_provenance() {
+    let source_path = Path::new(FIXTURES).join("include-source/index.adoc");
+    let source_root = source_path.parent().unwrap().to_owned();
+    let mut context = context(source_root, Some(source_path.display().to_string()));
+    let document = read_with_context(
+        &fixture("include-source/index.adoc"),
+        &FormatOptions {
+            tab_stop: Some(2),
+            ..FormatOptions::default()
+        },
+        &mut context,
+    )
+    .expect("included source block should parse");
+    let json = encoded(&document);
+    assert_eq!(json["blocks"][0]["t"], "Div");
+    assert_eq!(
+        json["blocks"][0]["c"][0][1],
+        serde_json::json!(["included"])
+    );
+    assert_eq!(
+        json["blocks"][0]["c"][1],
+        serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"\talpha\tbeta"]}])
+    );
+}
+
+#[test]
 fn local_images_are_embedded_by_digest_without_losing_the_logical_path() {
     let mut context = context(Path::new(FIXTURES).to_owned(), None);
     let document = read_with_context(
