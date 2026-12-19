@@ -129,11 +129,29 @@ fn local_name(qualified: &[u8]) -> String {
 
 /// Find TeX expressions that the MathML backend cannot render faithfully.
 pub fn conversion_warnings(document: &Document) -> Vec<(String, String)> {
-    fn visit_inlines(inlines: &[Inline], warnings: &mut Vec<(String, String)>) {
+    conversion_warnings_with(document, |source, kind| {
+        tex_to_mathml(source, kind).map(|_| ())
+    })
+}
+
+/// Find TeX expressions the plain HTML math renderer cannot represent.
+pub fn plain_html_conversion_warnings(document: &Document) -> Vec<(String, String)> {
+    conversion_warnings_with(document, |source, _| tex_to_plain_html(source).map(|_| ()))
+}
+
+fn conversion_warnings_with(
+    document: &Document,
+    convert: fn(&str, MathType) -> Result<(), String>,
+) -> Vec<(String, String)> {
+    fn visit_inlines(
+        inlines: &[Inline],
+        warnings: &mut Vec<(String, String)>,
+        convert: fn(&str, MathType) -> Result<(), String>,
+    ) {
         for inline in inlines {
             match inline {
                 Inline::Math(kind, source) => {
-                    if let Err(error) = tex_to_mathml(source, *kind) {
+                    if let Err(error) = convert(source, *kind) {
                         warnings.push((source.clone(), error));
                     }
                 }
@@ -148,8 +166,8 @@ pub fn conversion_warnings(document: &Document) -> Vec<(String, String)> {
                 | Inline::Link(_, children, _)
                 | Inline::Image(_, children, _)
                 | Inline::Span(_, children)
-                | Inline::Cite(_, children) => visit_inlines(children, warnings),
-                Inline::Note(blocks) => visit_blocks(blocks, warnings),
+                | Inline::Cite(_, children) => visit_inlines(children, warnings, convert),
+                Inline::Note(blocks) => visit_blocks(blocks, warnings, convert),
                 Inline::Str(_)
                 | Inline::Code(_, _)
                 | Inline::Space
@@ -160,46 +178,54 @@ pub fn conversion_warnings(document: &Document) -> Vec<(String, String)> {
         }
     }
 
-    fn visit_caption(caption: &folio_core::model::Caption, warnings: &mut Vec<(String, String)>) {
+    fn visit_caption(
+        caption: &folio_core::model::Caption,
+        warnings: &mut Vec<(String, String)>,
+        convert: fn(&str, MathType) -> Result<(), String>,
+    ) {
         if let Some(short) = &caption.short {
-            visit_inlines(short, warnings);
+            visit_inlines(short, warnings, convert);
         }
-        visit_blocks(&caption.long, warnings);
+        visit_blocks(&caption.long, warnings, convert);
     }
 
-    fn visit_blocks(blocks: &[Block], warnings: &mut Vec<(String, String)>) {
+    fn visit_blocks(
+        blocks: &[Block],
+        warnings: &mut Vec<(String, String)>,
+        convert: fn(&str, MathType) -> Result<(), String>,
+    ) {
         for block in blocks {
             match block {
                 Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-                    visit_inlines(inlines, warnings);
+                    visit_inlines(inlines, warnings, convert);
                 }
                 Block::LineBlock(lines) => {
                     for line in lines {
-                        visit_inlines(line, warnings);
+                        visit_inlines(line, warnings, convert);
                     }
                 }
                 Block::BlockQuote(children) | Block::Div(_, children) => {
-                    visit_blocks(children, warnings);
+                    visit_blocks(children, warnings, convert);
                 }
                 Block::BulletList(items) | Block::OrderedList(_, items) => {
                     for item in items {
-                        visit_blocks(item, warnings);
+                        visit_blocks(item, warnings, convert);
                     }
                 }
                 Block::DefinitionList(items) => {
                     for (term, definitions) in items {
-                        visit_inlines(term, warnings);
+                        visit_inlines(term, warnings, convert);
                         for definition in definitions {
-                            visit_blocks(definition, warnings);
+                            visit_blocks(definition, warnings, convert);
                         }
                     }
                 }
                 Block::Figure(_, caption, content) => {
-                    visit_caption(caption, warnings);
-                    visit_blocks(content, warnings);
+                    visit_caption(caption, warnings, convert);
+                    visit_blocks(content, warnings, convert);
                 }
                 Block::Table(table) => {
-                    visit_caption(&table.caption, warnings);
+                    visit_caption(&table.caption, warnings, convert);
                     for row in
                         table
                             .head
@@ -211,7 +237,7 @@ pub fn conversion_warnings(document: &Document) -> Vec<(String, String)> {
                             .chain(&table.foot.rows)
                     {
                         for cell in &row.cells {
-                            visit_blocks(&cell.blocks, warnings);
+                            visit_blocks(&cell.blocks, warnings, convert);
                         }
                     }
                 }
@@ -221,7 +247,7 @@ pub fn conversion_warnings(document: &Document) -> Vec<(String, String)> {
     }
 
     let mut warnings = Vec::new();
-    visit_blocks(&document.blocks, &mut warnings);
+    visit_blocks(&document.blocks, &mut warnings, convert);
     warnings
 }
 
@@ -285,6 +311,151 @@ pub fn tex_to_mathml(source: &str, kind: MathType) -> Result<String, String> {
     parse_math_xml(&mathml)
         .map_err(|error| format!("invalid MathML generated from TeX: {error}"))?;
     Ok(mathml)
+}
+
+/// Render the deliberately small, offline TeX subset used by HTML's plain math method.
+///
+/// The renderer supports identifiers, numbers, common binary operators, grouping,
+/// and single-level sub/superscripts. Everything else is returned to the caller
+/// for Pandoc-compatible literal fallback and a diagnostic.
+pub fn tex_to_plain_html(source: &str) -> Result<String, String> {
+    if source.len() > MAX_MATH_XML_BYTES {
+        return Err("TeX source exceeds the math conversion size limit".to_owned());
+    }
+    let mut parser = PlainHtmlParser {
+        chars: source.chars().collect(),
+        pos: 0,
+        depth: 0,
+        script_depth: 0,
+    };
+    let rendered = parser.expression(false)?;
+    if parser.pos != parser.chars.len() {
+        return Err("unexpected closing delimiter in TeX".to_owned());
+    }
+    Ok(rendered)
+}
+
+struct PlainHtmlParser {
+    chars: Vec<char>,
+    pos: usize,
+    depth: usize,
+    script_depth: usize,
+}
+
+impl PlainHtmlParser {
+    fn expression(&mut self, grouped: bool) -> Result<String, String> {
+        if self.depth >= 128 {
+            return Err("TeX expression exceeds the nesting limit".to_owned());
+        }
+        self.depth += 1;
+        let mut output = String::new();
+        while let Some(&character) = self.chars.get(self.pos) {
+            if character == '}' {
+                if grouped {
+                    break;
+                }
+                return Err("unexpected closing delimiter in TeX".to_owned());
+            }
+            if character.is_whitespace() {
+                self.pos += 1;
+                continue;
+            }
+            if matches!(character, '+' | '-' | '=' | '<' | '>' | '\u{2212}') {
+                if !output.is_empty() {
+                    output.push('\u{2005}');
+                }
+                output.push_str(&escape_math_text(&character.to_string()));
+                output.push('\u{2005}');
+                self.pos += 1;
+                continue;
+            }
+            let mut atom = self.atom()?;
+            let mut has_subscript = false;
+            let mut has_superscript = false;
+            while matches!(self.chars.get(self.pos), Some('^' | '_')) {
+                if self.script_depth > 0 {
+                    return Err("nested TeX scripts are unsupported in plain math".to_owned());
+                }
+                let operator = self.chars[self.pos];
+                self.pos += 1;
+                let seen = if operator == '^' {
+                    &mut has_superscript
+                } else {
+                    &mut has_subscript
+                };
+                if *seen {
+                    return Err("repeated TeX script operator in plain math".to_owned());
+                }
+                *seen = true;
+                self.script_depth += 1;
+                let script = self.script_argument();
+                self.script_depth -= 1;
+                let script = script?;
+                let tag = if operator == '^' { "sup" } else { "sub" };
+                atom = format!("{atom}<{tag}>{script}</{tag}>");
+            }
+            output.push_str(&atom);
+        }
+        if grouped && self.chars.get(self.pos) != Some(&'}') {
+            return Err("unclosed group in TeX".to_owned());
+        }
+        self.depth -= 1;
+        Ok(output)
+    }
+
+    fn atom(&mut self) -> Result<String, String> {
+        let character = *self
+            .chars
+            .get(self.pos)
+            .ok_or_else(|| "missing TeX atom".to_owned())?;
+        if character == '{' {
+            self.pos += 1;
+            let value = self.expression(true)?;
+            self.pos += 1;
+            return Ok(value);
+        }
+        if character == '\\' {
+            return Err("unsupported TeX command in plain math".to_owned());
+        }
+        if !character.is_ascii_alphanumeric() {
+            return Err(format!("unsupported TeX character {character:?}"));
+        }
+        self.pos += 1;
+        let text = escape_math_text(&character.to_string());
+        if character.is_ascii_alphabetic() {
+            Ok(format!("<em>{text}</em>"))
+        } else {
+            Ok(text)
+        }
+    }
+
+    fn script_argument(&mut self) -> Result<String, String> {
+        let next = *self
+            .chars
+            .get(self.pos)
+            .ok_or_else(|| "missing TeX script argument".to_owned())?;
+        if next == '{' {
+            self.pos += 1;
+            let value = self.expression(true)?;
+            self.pos += 1;
+            Ok(value)
+        } else {
+            self.atom()
+        }
+    }
+}
+
+fn escape_math_text(source: &str) -> String {
+    let mut escaped = String::new();
+    for character in source.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
 }
 
 /// Render the supported MathML subset as an Office Math Markup Language tree.
@@ -568,7 +739,7 @@ fn escape_xml_text(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{omml_to_tex, tex_to_mathml, tex_to_omml};
+    use super::{omml_to_tex, tex_to_mathml, tex_to_omml, tex_to_plain_html};
     use folio_core::model::MathType;
 
     #[test]
@@ -628,5 +799,17 @@ mod tests {
         assert!(mathml.contains("<semantics><mrow>"));
         assert!(mathml.contains("<mo>&lt;</mo>"));
         assert!(mathml.contains("encoding=\"application/x-tex\">x &lt; y + \\alpha</annotation>"));
+    }
+
+    #[test]
+    fn plain_html_supports_semantic_scripts_and_rejects_commands() {
+        assert_eq!(tex_to_plain_html("x^2").unwrap(), "<em>x</em><sup>2</sup>");
+        assert_eq!(
+            tex_to_plain_html("x_1 + y").unwrap(),
+            "<em>x</em><sub>1</sub>\u{2005}+\u{2005}<em>y</em>"
+        );
+        assert!(tex_to_plain_html(r"\unknowncommand{x}").is_err());
+        assert!(tex_to_plain_html("x^a^b").is_err());
+        assert!(tex_to_plain_html("x^{y^2}").is_err());
     }
 }

@@ -241,14 +241,22 @@ fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
 fn math_output_html(source: &str, kind: MathType, method: &MathMethod) -> String {
     let display = kind == MathType::DisplayMath;
     match method {
-        MathMethod::Plain => {
-            let mut escaped = String::new();
-            text_escape(source, &mut escaped);
-            format!(
-                "<span class=\"math {}\">{escaped}</span>",
+        MathMethod::Plain => match crate::math::tex_to_plain_html(source) {
+            Ok(rendered) => format!(
+                "<span class=\"math {}\">{rendered}</span>",
                 if display { "display" } else { "inline" }
-            )
-        }
+            ),
+            Err(_) => {
+                let mut escaped = String::new();
+                text_escape(source, &mut escaped);
+                format!(
+                    "<span class=\"math {}\">{}{escaped}{}</span>",
+                    if display { "display" } else { "inline" },
+                    if display { "$$" } else { "$" },
+                    if display { "$$" } else { "$" }
+                )
+            }
+        },
         MathMethod::MathML => match crate::math::tex_to_mathml(source, kind) {
             Ok(mathml) => mathml,
             Err(_) => {
@@ -1067,6 +1075,18 @@ impl Writer for HtmlWriter {
                 context.warn(
                     DiagnosticCode::MathConversionFallback,
                     format!("Could not convert TeX math {source:?}; rendering as TeX"),
+                    Some(error),
+                );
+            }
+        } else if options
+            .math_method
+            .as_ref()
+            .is_some_and(|method| matches!(method, MathMethod::Plain))
+        {
+            for (source, error) in crate::math::plain_html_conversion_warnings(doc) {
+                context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source}, rendering as TeX"),
                     Some(error),
                 );
             }
