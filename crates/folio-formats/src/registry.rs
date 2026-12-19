@@ -86,6 +86,8 @@ pub struct WriterOptions {
     pub table_of_contents: bool,
     /// Maximum heading level included in a writer-generated table of contents.
     pub toc_depth: usize,
+    /// Explicit slide split level; `None` selects the format's Pandoc default.
+    pub slide_level: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -186,6 +188,8 @@ pub struct FormatOptions {
     pub table_of_contents: bool,
     /// Maximum heading level included in a writer-generated table of contents.
     pub toc_depth: usize,
+    /// Explicit slide split level; `None` selects the format's Pandoc default.
+    pub slide_level: Option<u8>,
     /// Bounded local Skylighting XML definitions, in command-line order.
     pub syntax_definition: Vec<crate::highlight::CustomSyntaxDefinition>,
     /// Explicitly selected bounded local reference document for supported Office writers.
@@ -224,6 +228,7 @@ impl FormatOptions {
             syntax_definition: self.syntax_definition.clone(),
             table_of_contents: self.table_of_contents,
             toc_depth: self.toc_depth,
+            slide_level: self.slide_level,
         }
     }
 
@@ -262,6 +267,7 @@ impl From<WriterOptions> for FormatOptions {
             syntax_definition: options.syntax_definition,
             table_of_contents: options.table_of_contents,
             toc_depth: options.toc_depth,
+            slide_level: options.slide_level,
             ..Self::default()
         }
     }
@@ -291,6 +297,7 @@ impl Default for FormatOptions {
             track_changes: None,
             table_of_contents: false,
             toc_depth: 3,
+            slide_level: None,
             template: crate::template::TemplateOptions::default(),
         }
     }

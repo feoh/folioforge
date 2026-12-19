@@ -302,6 +302,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         track_changes: Some(folio_formats::registry::TrackChanges::Reject),
         table_of_contents: true,
         toc_depth: 2,
+        slide_level: Some(3),
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             variables: vec![("title".into(), "A test".into())],
@@ -333,6 +334,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert_eq!(writer.math_method, shared.math_method);
     assert!(writer.table_of_contents);
     assert_eq!(writer.toc_depth, 2);
+    assert_eq!(writer.slide_level, Some(3));
     let writer_adapter = FormatOptions::from(writer);
     assert_eq!(writer_adapter.wrap, shared.wrap);
     assert_eq!(writer_adapter.columns, shared.columns);
@@ -340,6 +342,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert_eq!(writer_adapter.math_method, shared.math_method);
     assert!(writer_adapter.table_of_contents);
     assert_eq!(writer_adapter.toc_depth, 2);
+    assert_eq!(writer_adapter.slide_level, Some(3));
 
     let passes: PassOptions = shared.pass_options();
     assert_eq!(passes.template, shared.template);
