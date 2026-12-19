@@ -2396,6 +2396,20 @@ fn main() {
                 eprintln!("Error at \"{path}\" (line 1, column 1):\nexpected YAML object");
                 std::process::exit(64);
             }
+            if let Some((path, kind)) = error
+                .strip_prefix("pandoc-yaml-key:")
+                .and_then(|details| details.rsplit_once(':'))
+            {
+                let kind = match kind {
+                    "list" => "a list",
+                    "mapping" => "a mapping",
+                    _ => unreachable!("complex YAML key kind is controlled locally"),
+                };
+                eprintln!(
+                    "Error parsing YAML metadata at \"{path}\" (line 1, column 1):\n{path}:1:1: expected a scalar key, but got {kind}"
+                );
+                std::process::exit(64);
+            }
             eprintln!("folioforge: {error}\n\n{}", usage());
             std::process::exit(2);
         }

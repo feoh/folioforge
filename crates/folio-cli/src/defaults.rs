@@ -333,6 +333,8 @@ fn metadata_map_key(value: &Value, source: &Path) -> Result<String, String> {
         Value::Bool(value) => Ok(value.to_string()),
         Value::Null => Ok("null".into()),
         Value::Number(value) => Ok(value.to_string()),
+        Value::Sequence(_) => Err(format!("pandoc-yaml-key:{}:list", source.display())),
+        Value::Mapping(_) => Err(format!("pandoc-yaml-key:{}:mapping", source.display())),
         _ => Err(format!(
             "metadata file {} has an unsupported mapping key",
             source.display()
