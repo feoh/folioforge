@@ -593,12 +593,17 @@ impl ReaderState<'_> {
             let mut description = Vec::new();
             let principal = self.inlines(&item.principal_text)?;
             if !principal.is_empty() {
-                description.push(Block::Plain(principal));
+                description.push(Block::Para(principal));
             }
             description.extend(self.blocks(&item.description, depth + 1)?);
             items.push((term, vec![description]));
         }
-        Ok(vec![Block::DefinitionList(items)])
+        let blocks = vec![Block::DefinitionList(items)];
+        if list.title.is_empty() {
+            Ok(blocks)
+        } else {
+            Ok(titled_list(self.inlines(&list.title)?, blocks))
+        }
     }
 
     fn table(&mut self, table: &acdc_parser::Table, depth: usize) -> Result<Table, FormatError> {
