@@ -565,6 +565,22 @@ fn inlines(n: &Node, titles: &[(String, String)]) -> Vec<Inline> {
                     },
                 )]
             }
+            "inlinemediaobject" => {
+                if let Some(path) = c.descendant_attr("fileref") {
+                    let alt = c
+                        .descendant("phrase")
+                        .map(Node::text_content)
+                        .unwrap_or_default();
+                    inner = vec![Inline::Image(
+                        Attr::empty(),
+                        text_inlines(&alt),
+                        Target {
+                            url: path.into(),
+                            title: String::new(),
+                        },
+                    )];
+                }
+            }
             "subscript" => inner = vec![Inline::Subscript(inner)],
             "superscript" => inner = vec![Inline::Superscript(inner)],
             "phrase" | "titleabbrev" => {}
