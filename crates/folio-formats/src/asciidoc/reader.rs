@@ -363,8 +363,17 @@ impl ReaderState<'_> {
             A::DelimitedBlock(block) => {
                 let mut blocks = self.delimited(block, depth)?;
                 if !block.title.is_empty() {
-                    blocks.insert(0, title_block(self.inlines(&block.title)?));
-                    Ok(vec![Block::Div(Attr::empty(), blocks)])
+                    let title = self.inlines(&block.title)?;
+                    if let [Block::Table(table)] = blocks.as_mut_slice() {
+                        table.caption = Caption {
+                            short: None,
+                            long: vec![Block::Plain(title)],
+                        };
+                        Ok(blocks)
+                    } else {
+                        blocks.insert(0, title_block(title));
+                        Ok(vec![Block::Div(Attr::empty(), blocks)])
+                    }
                 } else {
                     Ok(blocks)
                 }
