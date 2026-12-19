@@ -49,7 +49,14 @@ fn expected(name: &str) -> Value {
 
 #[test]
 fn pinned_ordinary_block_and_empty_fixtures_match() {
-    for name in ["ordinary", "blocks", "minimal", "empty"] {
+    for name in [
+        "ordinary",
+        "blocks",
+        "minimal",
+        "empty",
+        "block-title",
+        "titled-source",
+    ] {
         let document = read(&fixture(&format!("{name}.adoc")), &FormatOptions::default())
             .unwrap_or_else(|error| panic!("{name}.adoc: {error}"));
         assert_eq!(encoded(&document), expected(name), "{name}.adoc differs");
@@ -248,14 +255,12 @@ fn include_outside_granted_root_is_rejected_without_reading_it() {
 #[test]
 fn malformed_includes_unknown_extensions_and_limits_fail_explicitly() {
     assert!(read(&fixture("malformed.adoc"), &FormatOptions::default()).is_err());
-    assert!(
-        read(
-            b".A titled source block\n[source,rust]\n----\nfn main() {}\n----",
-            &FormatOptions::default()
-        )
-        .unwrap_err()
-        .contains("block titles")
-    );
+    let titled_source = read(
+        b".A titled source block\n[source,rust]\n----\nfn main() {}\n----",
+        &FormatOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(encoded(&titled_source), expected("titled-source"));
     let options = FormatOptions {
         extensions: vec![ExtensionOverride {
             name: "not_a_real_extension".to_owned(),

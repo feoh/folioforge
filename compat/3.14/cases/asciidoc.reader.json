@@ -1,5 +1,29 @@
 [
   {
+    "id": "asciidoc-reader-titled-source-block",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/titled-source.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/titled-source.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["asciidoc-reader-block-titles", "asciidoc-reader-source-blocks"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-block-title",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/block-title.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/block-title.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["asciidoc-reader-block-titles", "asciidoc-reader-paragraph"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "asciidoc-reader-included-source-block-tabs",
     "reader": "asciidoc",
     "writer": "json",
