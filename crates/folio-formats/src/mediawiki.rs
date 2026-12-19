@@ -318,7 +318,7 @@ fn write_inlines(inlines: &[Inline], out: &mut String) {
             }
             Inline::Code(_, text) => {
                 out.push_str("<code>");
-                out.push_str(text);
+                escape_code(text, out);
                 out.push_str("</code>");
             }
             Inline::Math(MathType::InlineMath, text) => {
@@ -409,6 +409,16 @@ fn is_external_url(url: &str) -> bool {
             scheme.to_ascii_lowercase().as_str(),
             "mailto" | "news" | "nntp" | "tel"
         )
+}
+fn escape_code(text: &str, out: &mut String) {
+    for character in text.chars() {
+        match character {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(character),
+        }
+    }
 }
 fn write_mediawiki_text(text: &str, out: &mut String) {
     for (open, _) in text.match_indices('[') {

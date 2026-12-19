@@ -69,6 +69,14 @@ fn mediawiki_writer_renders_external_uri_schemes_and_internal_namespaces() {
 }
 
 #[test]
+fn mediawiki_writer_escapes_inline_code_as_html_text() {
+    assert_eq!(
+        render_json(include_bytes!("compat/mediawiki/writer/code-escaping.json")),
+        "literal <code>&lt;tag&gt; &amp; text</code>\n"
+    );
+}
+
+#[test]
 fn mediawiki_writer_preserves_raw_html_as_reference_does() {
     assert_eq!(
         render_json(include_bytes!("compat/mediawiki/writer/raw-html.json")),
