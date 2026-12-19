@@ -1,5 +1,18 @@
 [
   {
+    "id": "asciidoc-reader-included-source-block-tabs",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/include-source/index.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/include-source.expected.json",
+    "writer_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["asciidoc-reader-bounded-includes", "asciidoc-reader-source-blocks", "tab-stop", "include-source-block"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "asciidoc-reader-leading-tab-literal-block",
     "reader": "asciidoc",
     "writer": "json",

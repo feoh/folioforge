@@ -37,7 +37,7 @@ conditional preprocessing, and full attribute substitution are not claimed.
 | Source blocks, example/quote/admonition block styles | `reader/blocks.adoc` | Pandoc 3.14 JSON differential passes |
 | Empty and minimal input | `reader/empty.adoc`, `reader/minimal.adoc` | Pandoc 3.14 JSON differentials pass |
 | Granted local include | `reader/include.adoc` and nested fragment | Pandoc 3.14 JSON differential passes; include `path` is the canonical absolute file path in the AST |
-| Included source tabs | `reader/include-tabs/` | Leading tabs in included text follow Pandoc's include semantics; default, `--tab-stop=8`, and `--preserve-tabs` cases pass against Pandoc 3.14 |
+| Included source tabs and source blocks | `reader/include-tabs/`, `reader/include-source/` | Included source-block tabs are retained in a `CodeBlock`; default, `--tab-stop=8`, `--preserve-tabs`, and the included source-block `--tab-stop=2` case pass against Pandoc 3.14 |
 | Local image media and digest side table | `reader/image.adoc`, `reader/diagram.svg` | Offline test confirms retained bytes, digest reference, and logical path |
 | Identifier and East-Asian extension matrix | `reader/identifiers.adoc`, `reader/east-asian.adoc` | Pinned on/off snapshots pass; Pandoc 3.14 still generates AsciiDoc section IDs with `-auto_identifiers`, and `ascii_identifiers` does not alter this probe |
 | Path traversal denial, malformed include, unknown extension, and source-size quota | `asciidoc_reader.rs` | Explicit errors checked; denied include does not alter/read the outside sentinel |
