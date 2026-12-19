@@ -2428,35 +2428,17 @@ fn repeated_syntax_definitions_support_multiple_local_languages() {
 #[test]
 fn reference_doc_passes_selected_odt_styles_through_and_rejects_other_targets() {
     use std::io::Cursor;
-    use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+    use zip::ZipArchive;
 
     let home = temp_path("reference-doc");
     fs::create_dir_all(&home).unwrap();
+    let fixture_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../folio-formats/tests/compat/odt/writer/reference-doc");
     for (name, marker) in [
-        ("reference-a.odt", "ReferenceA"),
-        ("reference-b.odt", "ReferenceB"),
+        ("reference-a.odt", "StandardA"),
+        ("reference-b.odt", "StandardB"),
     ] {
-        let reference_path = home.join(name);
-        let file = fs::File::create(&reference_path).unwrap();
-        let mut archive = ZipWriter::new(file);
-        archive
-            .start_file(
-                "mimetype",
-                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-            )
-            .unwrap();
-        archive
-            .write_all(b"application/vnd.oasis.opendocument.text")
-            .unwrap();
-        archive
-            .start_file("styles.xml", SimpleFileOptions::default())
-            .unwrap();
-        write!(
-            archive,
-            "<office:document-styles>{marker}</office:document-styles>"
-        )
-        .unwrap();
-        archive.finish().unwrap();
+        let reference_path = fixture_dir.join(name);
         let output = run_with_stdin(
             &[
                 "-f",

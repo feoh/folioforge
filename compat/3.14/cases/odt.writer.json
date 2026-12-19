@@ -12,5 +12,35 @@
     "expected_warnings": [],
     "expected_matrix_diff": "odt-writer-independently-authored-ordinary route json→odt failed [odt-writer, styled-list, notes, table-spans, independent-probe]: /styles.xml/5/2/0/0: reference \"style:name\", Folioforge \"style:font-family-generic\"",
     "expected_matrix_diff_reason": "Known broad OpenDocument default-style structure mismatch; retained as a partial diff, not normalized or waived"
+  },
+  {
+    "id": "odt-writer-reference-doc-style-a",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "compare_as": "zip",
+    "feature_ids": ["odt-reference-doc", "selected-reference-style"],
+    "writer_options": ["--reference-doc=reference-doc/reference-a.odt"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expected_matrix_diff": "odt-writer-reference-doc-style-a route json→odt failed [odt-reference-doc, selected-reference-style]: /META-INF~1manifest.xml/9/2/0/1: reference \"styles.xml\", Folioforge \"manifest.rdf\"",
+    "expected_matrix_diff_reason": "Selected StandardA style is preserved by both writers; whole ODT packages differ in generated manifest order"
+  },
+  {
+    "id": "odt-writer-reference-doc-style-b",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "compare_as": "zip",
+    "feature_ids": ["odt-reference-doc", "selected-reference-style"],
+    "writer_options": ["--reference-doc=reference-doc/reference-b.odt"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expected_matrix_diff": "odt-writer-reference-doc-style-b route json→odt failed [odt-reference-doc, selected-reference-style]: /META-INF~1manifest.xml/9/2/0/1: reference \"styles.xml\", Folioforge \"manifest.rdf\"",
+    "expected_matrix_diff_reason": "Selected StandardB style is preserved by both writers; whole ODT packages differ in generated manifest order"
   }
 ]
