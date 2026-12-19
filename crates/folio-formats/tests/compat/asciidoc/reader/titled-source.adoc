@@ -1,0 +1,5 @@
+.A titled source block
+[source,rust]
+----
+fn main() {}
+----

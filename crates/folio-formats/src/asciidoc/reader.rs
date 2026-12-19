@@ -355,14 +355,20 @@ impl ReaderState<'_> {
                     vec![Block::Para(content)]
                 };
                 if !paragraph.title.is_empty() {
-                    blocks.insert(
-                        0,
-                        Block::Header(6, Attr::empty(), self.inlines(&paragraph.title)?),
-                    );
+                    blocks.insert(0, title_block(self.inlines(&paragraph.title)?));
+                    return Ok(vec![Block::Div(Attr::empty(), blocks)]);
                 }
                 Ok(blocks)
             }
-            A::DelimitedBlock(block) => self.delimited(block, depth),
+            A::DelimitedBlock(block) => {
+                let mut blocks = self.delimited(block, depth)?;
+                if !block.title.is_empty() {
+                    blocks.insert(0, title_block(self.inlines(&block.title)?));
+                    Ok(vec![Block::Div(Attr::empty(), blocks)])
+                } else {
+                    Ok(blocks)
+                }
+            }
             A::TableOfContents(_) | A::DocumentAttribute(_) | A::Comment(_) => Ok(Vec::new()),
             A::ThematicBreak(_) | A::PageBreak(_) => Ok(vec![Block::HorizontalRule]),
             A::Image(image) => {
@@ -1144,6 +1150,16 @@ fn restore_inlines(inlines: &mut [Inline]) {
     }
 }
 
+fn title_block(inlines: Vec<Inline>) -> Block {
+    Block::Div(
+        Attr {
+            classes: vec!["title".to_owned()],
+            ..Attr::empty()
+        },
+        vec![Block::Para(inlines)],
+    )
+}
+
 fn is_delimiter(line: &str) -> bool {
     matches!(
         line,
@@ -1152,24 +1168,13 @@ fn is_delimiter(line: &str) -> bool {
 }
 
 fn reject_unsupported_preprocessor(source: &str) -> Result<(), FormatError> {
-    let lines = source.lines().collect::<Vec<_>>();
-    for (index, line) in lines.iter().enumerate() {
+    for line in source.lines() {
         let trimmed = line.trim_start();
         if ["ifdef::", "ifndef::", "ifeval::", "endif::"]
             .iter()
             .any(|directive| trimmed.starts_with(directive))
         {
             return Err(unsupported("conditional preprocessing directives"));
-        }
-        if trimmed.starts_with('.') && !trimmed.starts_with("..") {
-            let next = lines[index + 1..]
-                .iter()
-                .take(4)
-                .map(|line| line.trim())
-                .find(|line| !line.is_empty());
-            if next.is_some_and(|line| line.starts_with('[') || is_delimiter(line)) {
-                return Err(unsupported("block titles"));
-            }
         }
     }
     Ok(())
