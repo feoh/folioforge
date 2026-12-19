@@ -5,7 +5,7 @@ use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::{ResolvedResource, ResourceQuotas};
 use folio_formats::registry::{
     ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, MathMethod, OutputKind,
-    PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
+    PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::env;
@@ -33,13 +33,6 @@ fn read_reference_document(path: &Path) -> Result<Vec<u8>, String> {
         ));
     }
     Ok(bytes)
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum TrackChanges {
-    Accept,
-    Reject,
-    All,
 }
 
 fn parse_track_changes(value: &str) -> Result<TrackChanges, String> {
@@ -111,7 +104,7 @@ const OPTION_HELP: &[&str] = &[
     "      --toc-depth N        Heading depth for the table of contents (default: 3)",
     "      --template FILE     Use a custom standalone template",
     "      --reference-doc FILE Use a local ODT reference document when writing ODT",
-    "      --track-changes MODE ODT output accepts accept, reject, or all as a no-op",
+    "      --track-changes MODE DOCX readers apply accept, reject, or all; ODT output accepts a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
     "      --csl FILE          Local CSL style XML (requires --citeproc)",
@@ -1651,7 +1644,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             (inferred, FormatOptions::default())
         }
     };
-    if cli.reference_doc.is_some() || cli.track_changes.is_some() {
+    if cli.reference_doc.is_some() {
         let requested = cli
             .to
             .as_deref()
@@ -1663,13 +1656,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
                     .and_then(|path| path.extension().and_then(|extension| extension.to_str()))
             });
         if requested.is_some_and(|format| !format.eq_ignore_ascii_case("odt")) {
-            let option = if cli.reference_doc.is_some() {
-                "--reference-doc"
-            } else {
-                "--track-changes"
-            };
             return Err(format!(
-                "{option} is only supported when writing odt (requested output {:?} is unavailable or unsupported)",
+                "--reference-doc is only supported when writing odt (requested output {:?} is unavailable or unsupported)",
                 requested.unwrap()
             ));
         }
@@ -1888,16 +1876,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
-    if let Some(mode) = cli.track_changes {
-        if to.0 != "odt" {
-            return Err(format!(
-                "--track-changes is currently accepted only as a no-op for ODT output, not {:?}",
-                to.0
-            ));
-        }
-        match mode {
-            TrackChanges::Accept | TrackChanges::Reject | TrackChanges::All => {}
-        }
+    if cli.track_changes.is_some() && from.0 != "docx" && to.0 != "odt" {
+        return Err(format!(
+            "--track-changes is supported when reading docx or writing odt, not {:?} to {:?}",
+            from.0, to.0
+        ));
     }
     let reference_doc = cli
         .reference_doc
@@ -1912,6 +1895,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         .or_else(|| cli.base_header_level.map(|level| level.saturating_sub(1)))
         .unwrap_or_default();
     let mut reader_adapter_options = FormatOptions::from(reader_options);
+    reader_adapter_options.track_changes = cli.track_changes;
     reader_adapter_options.ipynb_output = cli.ipynb_output.unwrap_or_default();
     reader_adapter_options.ipynb_target_format = Some(to.0.clone());
     let mut writer_adapter_options = FormatOptions::from(writer_options);
