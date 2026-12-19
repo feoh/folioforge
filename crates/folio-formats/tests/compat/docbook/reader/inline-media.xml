@@ -1,0 +1,1 @@
+<article><title>Inline media</title><para>Before <inlinemediaobject><imageobject><imagedata fileref="figure.png"/></imageobject><textobject><phrase>an image</phrase></textobject></inlinemediaobject> after.</para></article>
