@@ -58,6 +58,7 @@ fn pinned_ordinary_block_and_empty_fixtures_match() {
         "titled-source",
         "titled-list",
         "titled-table",
+        "titled-description",
     ] {
         let document = read(&fixture(&format!("{name}.adoc")), &FormatOptions::default())
             .unwrap_or_else(|error| panic!("{name}.adoc: {error}"));
