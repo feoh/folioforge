@@ -395,6 +395,7 @@ const ENTITIES: &[(&str, &str)] = &[
     ("ccedil", "\u{e7}"),
     ("cedil", "\u{b8}"),
     ("cent", "\u{a2}"),
+    ("check", "\u{2713}"),
     ("chi", "\u{3c7}"),
     ("circ", "\u{2c6}"),
     ("clubs", "\u{2663}"),
