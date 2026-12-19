@@ -77,6 +77,45 @@
     "expected_warnings": []
   },
   {
+    "id": "docx-reader-track-changes-move-accept",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/move-revisions.docx",
+    "json_document": "tests/compat/docx/reader/move-accept.expected.json",
+    "reader_options": ["--track-changes=accept"],
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "docx-track-changes-move-accept"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-track-changes-move-reject",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/move-revisions.docx",
+    "json_document": "tests/compat/docx/reader/move-reject.expected.json",
+    "reader_options": ["--track-changes=reject"],
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "docx-track-changes-move-reject"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-track-changes-move-all",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/move-revisions.docx",
+    "json_document": "tests/compat/docx/reader/move-all.expected.json",
+    "reader_options": ["--track-changes=all"],
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "docx-track-changes-move-all"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "docx-reader-independent-ordinary-paragraphs",
     "reader": "docx",
     "writer": "json",

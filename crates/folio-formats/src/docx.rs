@@ -264,11 +264,13 @@ fn read(
                             },
                         );
                     }
-                    b"ins" | b"del" if paragraph.is_some() && revision.is_none() => {
+                    b"ins" | b"del" | b"moveTo" | b"moveFrom"
+                        if paragraph.is_some() && revision.is_none() =>
+                    {
                         if track_changes.is_none() {
                             return Err(unsupported(name.as_ref()));
                         }
-                        let kind = if name.as_ref() == b"ins" {
+                        let kind = if matches!(name.as_ref(), b"ins" | b"moveTo") {
                             crate::word_parts::RevisionKind::Insertion
                         } else {
                             crate::word_parts::RevisionKind::Deletion
@@ -283,7 +285,8 @@ fn read(
                     }
                     b"tbl" | b"drawing" | b"pict" | b"object" | b"hyperlink"
                     | b"footnoteReference" | b"endnoteReference" | b"commentRangeStart"
-                    | b"commentRangeEnd" | b"ins" | b"del" | b"numPr" | b"sdt" => {
+                    | b"commentRangeEnd" | b"ins" | b"del" | b"moveTo" | b"moveFrom" | b"numPr"
+                    | b"sdt" => {
                         return Err(unsupported(name.as_ref()));
                     }
                     _ => {
@@ -374,7 +377,7 @@ fn read(
                         }
                         text_content.clear();
                     }
-                    b"ins" | b"del" => {
+                    b"ins" | b"del" | b"moveTo" | b"moveFrom" => {
                         let Some((kind, start, author)) = revision.take() else {
                             return Err(FormatError::new("docx", "revision end without start"));
                         };
