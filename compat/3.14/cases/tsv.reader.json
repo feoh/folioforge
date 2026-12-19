@@ -51,6 +51,18 @@
     "expected_warnings": []
   },
   {
+    "id": "tsv-reader-utf8-bom",
+    "reader": "tsv",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/delim/reader/utf8-bom.tsv",
+    "json_document": "crates/folio-formats/tests/compat/delim/reader/tsv-3.14.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["tsv-reader", "utf8-bom"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "tsv-reader-independent",
     "reader": "tsv",
     "writer": "json",
