@@ -550,6 +550,22 @@ mod typst {
     }
 }
 
+mod beamer {
+    use super::super::FormatRegistry;
+
+    pub(super) fn register(registry: &mut FormatRegistry) {
+        registry
+            .register(
+                "beamer",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::beamer::BeamerWriter)),
+            )
+            .expect("built-in format names are unique");
+    }
+}
+
 mod latex {
     use super::super::FormatRegistry;
 
@@ -1139,6 +1155,7 @@ const REGISTRATION_FUNCTIONS: &[RegistrationFn] = &[
     org::register,
     texinfo::register,
     typst::register,
+    beamer::register,
     latex::register,
     rst::register,
     vimdoc::register,

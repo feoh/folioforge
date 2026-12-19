@@ -9,6 +9,7 @@ pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
 
 pub mod asciidoc;
 pub mod bbcode;
+pub mod beamer;
 pub mod bib;
 pub mod common;
 pub mod context;
