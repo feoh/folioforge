@@ -114,6 +114,15 @@ fn csv_preserves_cell_whitespace_while_tsv_trims_leading_whitespace() {
 }
 
 #[test]
+fn utf8_bom_is_removed_before_parsing_the_first_field() {
+    let csv = read(&DelimitedReader::csv(), b"\xEF\xBB\xBFname,value\nx,y\n").unwrap();
+    assert_eq!(text(&table(&csv).head.rows[0].cells[0]), "name");
+
+    let tsv = read(&DelimitedReader::tsv(), b"\xEF\xBB\xBFname\tvalue\nx\ty\n").unwrap();
+    assert_eq!(text(&table(&tsv).head.rows[0].cells[0]), "name");
+}
+
+#[test]
 fn empty_minimal_and_malformed_inputs_have_stable_results() {
     assert!(
         read(&DelimitedReader::csv(), b"")

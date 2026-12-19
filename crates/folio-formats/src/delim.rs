@@ -40,6 +40,7 @@ impl Reader for DelimitedReader {
         _options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        let source = source.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(source);
         if source.is_empty() || source.iter().all(|byte| matches!(byte, b'\r' | b'\n')) {
             return Ok(empty_document());
         }
