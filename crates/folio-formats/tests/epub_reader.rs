@@ -104,6 +104,33 @@ fn epub_resolves_rootfile_and_concatenates_chapters_in_spine_order() {
 }
 
 #[test]
+fn epub_resolves_manifested_relative_image_into_media_store() {
+    let source = include_bytes!("compat/epub/reader/linked-image.epub");
+    let doc = FormatRegistry::builtins()
+        .reader("epub")
+        .unwrap()
+        .read(source, &FormatOptions::default(), &mut context())
+        .unwrap();
+
+    assert_eq!(doc.media_references.len(), 1);
+    let reference = &doc.media_references[0];
+    assert_eq!(reference.logical_path, "images/cover.png");
+    let asset = doc.media.get(&reference.digest).unwrap();
+    assert_eq!(asset.media_type.as_deref(), Some("image/png"));
+    assert_eq!(
+        asset.bytes.as_ref(),
+        include_bytes!("compat/epub/reader/linked-image/OPS/images/cover.png")
+    );
+    let folio_core::model::Block::Para(inlines) = &doc.blocks[2] else {
+        panic!("expected chapter paragraph with image: {:?}", doc.blocks);
+    };
+    let folio_core::model::Inline::Image(_, _, target) = &inlines[2] else {
+        panic!("expected image after the paragraph label: {inlines:?}");
+    };
+    assert_eq!(target.url, "images/cover.png");
+}
+
+#[test]
 fn epub_rejects_container_without_rootfile() {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     zip.start_file("META-INF/container.xml", SimpleFileOptions::default())
