@@ -451,9 +451,9 @@ impl PlainHtmlParser {
                 "pi" => 'π',
                 "varpi" => 'ϖ',
                 "rho" => 'ρ',
-                "varrho" => 'ϱ',
+                "varrho" => '𝜚',
                 "sigma" => 'σ',
-                "varsigma" => 'ς',
+                "varsigma" => '𝜍',
                 "tau" => 'τ',
                 "upsilon" => 'υ',
                 "phi" => 'ϕ',
@@ -875,6 +875,10 @@ mod tests {
         assert_eq!(
             tex_to_plain_html(r"\alpha + \beta + \gamma + \pi + \Omega").unwrap(),
             "<em>α</em>\u{2005}+\u{2005}<em>β</em>\u{2005}+\u{2005}<em>γ</em>\u{2005}+\u{2005}<em>π</em>\u{2005}+\u{2005}<em>Ω</em>"
+        );
+        assert_eq!(
+            tex_to_plain_html(r"\varrho + \varsigma").unwrap(),
+            "<em>𝜚</em>\u{2005}+\u{2005}<em>𝜍</em>"
         );
         assert!(tex_to_plain_html(r"\unknowncommand{x}").is_err());
         assert!(tex_to_plain_html("x^a^b").is_err());
