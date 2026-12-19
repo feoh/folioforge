@@ -197,16 +197,27 @@ fn read(source: &[u8], max_nodes: usize, max_bytes: u64) -> Result<Document, Str
         let bytes = package.read_part(&part).map_err(|e| e.to_string())?;
         check_xml_depth(&bytes, max_xml_depth).map_err(|e| e.to_string())?;
         let rows = parse_sheet(&bytes, &shared, &styles, date_1904, &mut budget)?;
+        blocks.push(Block::Header(
+            2,
+            Attr {
+                identifier: format!("sheet-{}", sheet_index + 1),
+                classes: Vec::new(),
+                key_values: Vec::new(),
+            },
+            sheet_name
+                .split_whitespace()
+                .enumerate()
+                .flat_map(|(index, word)| {
+                    let mut inlines = Vec::with_capacity(2);
+                    if index > 0 {
+                        inlines.push(Inline::Space);
+                    }
+                    inlines.push(Inline::Str(word.to_owned()));
+                    inlines
+                })
+                .collect(),
+        ));
         if !rows.is_empty() {
-            blocks.push(Block::Header(
-                2,
-                Attr {
-                    identifier: format!("sheet-{}", sheet_index + 1),
-                    classes: Vec::new(),
-                    key_values: Vec::new(),
-                },
-                vec![Inline::Str(sheet_name)],
-            ));
             let width = rows.iter().map(|r| r.len()).max().unwrap_or(0);
             let rows: Vec<Row> = rows
                 .into_iter()
