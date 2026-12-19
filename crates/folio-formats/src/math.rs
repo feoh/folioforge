@@ -326,6 +326,7 @@ pub fn tex_to_plain_html(source: &str) -> Result<String, String> {
         chars: source.chars().collect(),
         pos: 0,
         depth: 0,
+        script_depth: 0,
     };
     let rendered = parser.expression(false)?;
     if parser.pos != parser.chars.len() {
@@ -338,6 +339,7 @@ struct PlainHtmlParser {
     chars: Vec<char>,
     pos: usize,
     depth: usize,
+    script_depth: usize,
 }
 
 impl PlainHtmlParser {
@@ -368,10 +370,27 @@ impl PlainHtmlParser {
                 continue;
             }
             let mut atom = self.atom()?;
+            let mut has_subscript = false;
+            let mut has_superscript = false;
             while matches!(self.chars.get(self.pos), Some('^' | '_')) {
+                if self.script_depth > 0 {
+                    return Err("nested TeX scripts are unsupported in plain math".to_owned());
+                }
                 let operator = self.chars[self.pos];
                 self.pos += 1;
-                let script = self.script_argument()?;
+                let seen = if operator == '^' {
+                    &mut has_superscript
+                } else {
+                    &mut has_subscript
+                };
+                if *seen {
+                    return Err("repeated TeX script operator in plain math".to_owned());
+                }
+                *seen = true;
+                self.script_depth += 1;
+                let script = self.script_argument();
+                self.script_depth -= 1;
+                let script = script?;
                 let tag = if operator == '^' { "sup" } else { "sub" };
                 atom = format!("{atom}<{tag}>{script}</{tag}>");
             }
@@ -790,5 +809,7 @@ mod tests {
             "<em>x</em><sub>1</sub>\u{2005}+\u{2005}<em>y</em>"
         );
         assert!(tex_to_plain_html(r"\unknowncommand{x}").is_err());
+        assert!(tex_to_plain_html("x^a^b").is_err());
+        assert!(tex_to_plain_html("x^{y^2}").is_err());
     }
 }

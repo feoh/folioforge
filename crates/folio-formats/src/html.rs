@@ -1086,7 +1086,7 @@ impl Writer for HtmlWriter {
             for (source, error) in crate::math::plain_html_conversion_warnings(doc) {
                 context.warn(
                     DiagnosticCode::MathConversionFallback,
-                    format!("Could not convert TeX math {source:?}, rendering as TeX"),
+                    format!("Could not convert TeX math {source}, rendering as TeX"),
                     Some(error),
                 );
             }

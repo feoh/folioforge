@@ -290,7 +290,7 @@
     "feature_ids": ["html-writer", "math-method", "plain", "unsupported-tex", "fallback-warning"],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": ["Could not convert TeX math"]
+    "expected_warnings": ["Could not convert TeX math \\unknowncommand{x}, rendering as TeX"]
   },
   {
     "id": "html-writer-math-method-mathml",
