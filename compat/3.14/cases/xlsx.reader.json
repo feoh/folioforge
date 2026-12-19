@@ -74,6 +74,18 @@
     "expected_warnings": []
   },
   {
+    "id": "xlsx-reader-empty-sheet-heading",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/empty-sheet.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/empty-sheet.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["xlsx-reader", "empty-sheet-heading"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "xlsx-reader-two-sheet-order-and-sparse-cells",
     "reader": "xlsx",
     "writer": "json",
