@@ -1292,18 +1292,34 @@ fn emit_fodt_block(
     }
     Ok(())
 }
+fn fodt_meta_inlines(inlines: &[Inline], text: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(part) | Inline::Code(_, part) => text.push_str(part),
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children)
+            | Inline::Image(_, children, _) => fodt_meta_inlines(children, text),
+            Inline::Math(_, _) | Inline::RawInline(_, _) | Inline::Note(_) => {}
+        }
+    }
+}
+
 fn fodt_meta_text(value: &MetaValue) -> String {
     match value {
         MetaValue::String(text) => text.clone(),
         MetaValue::Inlines(inlines) => {
             let mut text = String::new();
-            for inline in inlines {
-                match inline {
-                    Inline::Str(part) | Inline::Code(_, part) => text.push_str(part),
-                    Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
-                    _ => {}
-                }
-            }
+            fodt_meta_inlines(inlines, &mut text);
             text
         }
         MetaValue::List(values) => values
@@ -1317,14 +1333,24 @@ fn fodt_meta_text(value: &MetaValue) -> String {
     }
 }
 
+fn fodt_meta_list_text(value: &MetaValue, separator: &str) -> String {
+    match value {
+        MetaValue::List(values) => values
+            .iter()
+            .map(fodt_meta_text)
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(separator),
+        value => fodt_meta_text(value),
+    }
+}
+
 fn fodt_metadata(document: &Document) -> String {
     let mut output = String::from("<office:meta>");
     for (key, element) in [
         ("title", "dc:title"),
         ("description", "dc:description"),
         ("subject", "dc:subject"),
-        ("author", "meta:initial-creator"),
-        ("date", "dc:date"),
     ] {
         if let Some(value) = document.metadata.get(key) {
             let value = fodt_meta_text(value);
@@ -1334,14 +1360,27 @@ fn fodt_metadata(document: &Document) -> String {
         }
     }
     if let Some(value) = document.metadata.get("keywords") {
-        for keyword in match value {
-            MetaValue::List(values) => values.iter().collect::<Vec<_>>(),
-            value => vec![value],
-        } {
-            let keyword = fodt_meta_text(keyword);
-            if !keyword.is_empty() {
-                output.push_str(&format!("<meta:keyword>{}</meta:keyword>", esc(&keyword)));
-            }
+        let value = fodt_meta_list_text(value, ", ");
+        if !value.is_empty() {
+            output.push_str(&format!("<meta:keyword>{}</meta:keyword>", esc(&value)));
+        }
+    }
+    if let Some(value) = document.metadata.get("author") {
+        let value = fodt_meta_list_text(value, "; ");
+        if !value.is_empty() {
+            let value = esc(&value);
+            output.push_str(&format!(
+                "<meta:initial-creator>{value}</meta:initial-creator><dc:creator>{value}</dc:creator>"
+            ));
+        }
+    }
+    if let Some(value) = document.metadata.get("date") {
+        let value = fodt_meta_text(value);
+        if !value.is_empty() {
+            output.push_str(&format!(
+                "<meta:user-defined meta:name=\"date\" meta:value-type=\"string\">{}</meta:user-defined>",
+                esc(&value)
+            ));
         }
     }
     output.push_str("</office:meta>");
@@ -1490,6 +1529,14 @@ mod fodt_metadata_tests {
             MetaValue::Inlines(vec![Inline::Str("A & B".into())]),
         );
         document.metadata.insert(
+            "description".into(),
+            MetaValue::Inlines(vec![Inline::Str("Short description".into())]),
+        );
+        document.metadata.insert(
+            "subject".into(),
+            MetaValue::Inlines(vec![Inline::Str("Topic".into())]),
+        );
+        document.metadata.insert(
             "author".into(),
             MetaValue::List(vec![
                 MetaValue::String("Ada".into()),
@@ -1503,10 +1550,14 @@ mod fodt_metadata_tests {
                 MetaValue::String("fodt".into()),
             ]),
         );
+        document.metadata.insert(
+            "date".into(),
+            MetaValue::Inlines(vec![Inline::Str("2026-12-19".into())]),
+        );
 
         assert_eq!(
             fodt_metadata(&document),
-            "<office:meta><dc:title>A &amp; B</dc:title><meta:initial-creator>Ada, Grace</meta:initial-creator><meta:keyword>odt</meta:keyword><meta:keyword>fodt</meta:keyword></office:meta>"
+            "<office:meta><dc:title>A &amp; B</dc:title><dc:description>Short description</dc:description><dc:subject>Topic</dc:subject><meta:keyword>odt, fodt</meta:keyword><meta:initial-creator>Ada; Grace</meta:initial-creator><dc:creator>Ada; Grace</dc:creator><meta:user-defined meta:name=\"date\" meta:value-type=\"string\">2026-12-19</meta:user-defined></office:meta>"
         );
         let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
             input_base: std::env::temp_dir(),

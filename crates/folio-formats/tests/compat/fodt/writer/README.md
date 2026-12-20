@@ -29,14 +29,15 @@ the first `<office:document ` through (and including) its first `>` without
 normalization. The checked-in Rust test extracts the same byte range from
 Folioforge's empty-document FODT output and asserts exact string equality with
 the saved oracle tag (excluding only the fixture's final newline). This test is
-root-only and does not compare whole documents. No whole-document differential
-case is registered: the empty output still diverges immediately after the root.
-Pandoc emits `office:meta` (including run-dependent creation timestamps),
+root-only; the registered whole-document differential case in
+`compat/3.14/cases/fodt.writer.json` remains partial because Pandoc's generated
+metadata and default style profile are not reproduced. Pandoc emits
+`office:meta` (including a generator and run-dependent creation timestamps),
 font-face declarations, a large default style profile, and an empty body;
-Folioforge emits the shared writer's small custom `office:styles`/`office:automatic-styles`
-profile and empty body. These styles are intentionally not copied or inferred
-from this root-only evidence. Do not treat the in-process XML validity test as a
-compatibility case or as proof of full Pandoc compatibility.
+Folioforge emits the shared writer's small custom
+`office:styles`/`office:automatic-styles` profile and empty body. These styles
+are intentionally not copied or inferred from root-only evidence. Do not treat
+the in-process XML validity test as proof of full Pandoc compatibility.
 
 The bounded FODT image sizing increment is grounded in pinned Pandoc 3.14
 probes. The existing frame probe at `/tmp/folioforge-fodt-frame-probe.json`
@@ -59,7 +60,11 @@ other image formats, malformed PNG data, and PNG dimensions requiring metadata
 beyond the IHDR are not covered by this bounded implementation; those retain
 the legacy fallback where no explicit dimension was supplied. Non-data
 sources remain external `xlink:href` references. This is not whole-document or
-full-FODT parity. Remaining unverified areas include the style profile, metadata,
-broader image URI/MIME/format handling, text, lists, tables, and unsupported or
-lossy shapes. Do not copy opaque styles, normalize runtime metadata, claim full
-parity, or change ODT as part of this increment.
+full-FODT parity. Metadata now has a bounded static projection for title,
+description, subject, keywords, authors, and the document date; the unit test
+pins those document-provided `office:meta` children against Pandoc 3.14. Runtime
+generator and creation-date fields remain out of scope. Remaining unverified
+areas include the style profile, broader image URI/MIME/format handling, text,
+lists, tables, and unsupported or lossy shapes. Do not copy opaque styles,
+normalize runtime metadata, claim full parity, or change ODT as part of this
+increment.

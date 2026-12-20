@@ -11,6 +11,6 @@
     "expected_errors": [],
     "expected_warnings": [],
     "expected_matrix_diff": "fodt-writer-minimal-ordinary route json→fodt failed [fodt-writer, minimal-document, flat-xml-shape]: /3/0: reference \"text\", Folioforge \"end\"",
-    "expected_matrix_diff_reason": "Known OpenDocument default-style mismatch remains partial; the root metadata position is fixed and no XML content or style differences are normalized"
+    "expected_matrix_diff_reason": "The office:meta root position is fixed, but Pandoc's run-generated metadata and the default-style profile remain unmatched; no XML differences are normalized or waived"
   }
 ]
