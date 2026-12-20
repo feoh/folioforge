@@ -1292,6 +1292,62 @@ fn emit_fodt_block(
     }
     Ok(())
 }
+fn fodt_meta_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::String(text) => text.clone(),
+        MetaValue::Inlines(inlines) => {
+            let mut text = String::new();
+            for inline in inlines {
+                match inline {
+                    Inline::Str(part) | Inline::Code(_, part) => text.push_str(part),
+                    Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
+                    _ => {}
+                }
+            }
+            text
+        }
+        MetaValue::List(values) => values
+            .iter()
+            .map(fodt_meta_text)
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        MetaValue::Bool(value) => value.to_string(),
+        MetaValue::Map(_) | MetaValue::Blocks(_) => String::new(),
+    }
+}
+
+fn fodt_metadata(document: &Document) -> String {
+    let mut output = String::from("<office:meta>");
+    for (key, element) in [
+        ("title", "dc:title"),
+        ("description", "dc:description"),
+        ("subject", "dc:subject"),
+        ("author", "meta:initial-creator"),
+        ("date", "dc:date"),
+    ] {
+        if let Some(value) = document.metadata.get(key) {
+            let value = fodt_meta_text(value);
+            if !value.is_empty() {
+                output.push_str(&format!("<{element}>{}</{element}>", esc(&value)));
+            }
+        }
+    }
+    if let Some(value) = document.metadata.get("keywords") {
+        for keyword in match value {
+            MetaValue::List(values) => values.iter().collect::<Vec<_>>(),
+            value => vec![value],
+        } {
+            let keyword = fodt_meta_text(keyword);
+            if !keyword.is_empty() {
+                output.push_str(&format!("<meta:keyword>{}</meta:keyword>", esc(&keyword)));
+            }
+        }
+    }
+    output.push_str("</office:meta>");
+    output
+}
+
 fn fodt_xml(document: &Document, context: &mut ConversionContext) -> Result<Vec<u8>, FormatError> {
     let mut content = String::new();
     let mut image_number = 0usize;
@@ -1299,7 +1355,8 @@ fn fodt_xml(document: &Document, context: &mut ConversionContext) -> Result<Vec<
         emit_fodt_block(block, &mut content, context, &mut image_number)?;
     }
     Ok(format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document office:mimetype=\"application/vnd.oasis.opendocument.text\" office:version=\"1.3\" xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:draw=\"{DRAW}\" xmlns:drawooo=\"http://openoffice.org/2010/draw\" xmlns:fo=\"{FO}\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" xmlns:office=\"{OFFICE}\" xmlns:officeooo=\"http://openoffice.org/2009/office\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:rpt=\"http://openoffice.org/2005/report\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:style=\"{STYLE}\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"{TABLE}\" xmlns:tableooo=\"http://openoffice.org/2009/table\" xmlns:text=\"{TEXT}\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:xlink=\"{XLINK}\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document office:mimetype=\"application/vnd.oasis.opendocument.text\" office:version=\"1.3\" xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:draw=\"{DRAW}\" xmlns:drawooo=\"http://openoffice.org/2010/draw\" xmlns:fo=\"{FO}\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" xmlns:office=\"{OFFICE}\" xmlns:officeooo=\"http://openoffice.org/2009/office\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:rpt=\"http://openoffice.org/2005/report\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:style=\"{STYLE}\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"{TABLE}\" xmlns:tableooo=\"http://openoffice.org/2009/table\" xmlns:text=\"{TEXT}\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:xlink=\"{XLINK}\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">{}<office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",
+        fodt_metadata(document),
         content
     )
     .into_bytes())
@@ -1418,5 +1475,48 @@ impl Writer for FodtWriter {
         let xml = fodt_xml(d, context)?;
         s.write_main(&xml)
             .map_err(|e| fail(format!("write fodt: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod fodt_metadata_tests {
+    use super::*;
+
+    #[test]
+    fn projects_document_metadata_into_office_meta() {
+        let mut document = Document::empty();
+        document.metadata.insert(
+            "title".into(),
+            MetaValue::Inlines(vec![Inline::Str("A & B".into())]),
+        );
+        document.metadata.insert(
+            "author".into(),
+            MetaValue::List(vec![
+                MetaValue::String("Ada".into()),
+                MetaValue::String("Grace".into()),
+            ]),
+        );
+        document.metadata.insert(
+            "keywords".into(),
+            MetaValue::List(vec![
+                MetaValue::String("odt".into()),
+                MetaValue::String("fodt".into()),
+            ]),
+        );
+
+        assert_eq!(
+            fodt_metadata(&document),
+            "<office:meta><dc:title>A &amp; B</dc:title><meta:initial-creator>Ada, Grace</meta:initial-creator><meta:keyword>odt</meta:keyword><meta:keyword>fodt</meta:keyword></office:meta>"
+        );
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let xml = String::from_utf8(fodt_xml(&document, &mut context).unwrap()).unwrap();
+        assert!(xml.find("<office:meta>").unwrap() < xml.find("<office:styles/>").unwrap());
     }
 }
