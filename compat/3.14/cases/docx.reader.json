@@ -51,6 +51,30 @@
     "expected_warnings": []
   },
   {
+    "id": "docx-reader-track-changes-default-accepts-insertions",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/revision-policy.docx",
+    "json_document": "tests/compat/docx/reader/revision-accept.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "docx-track-changes-default-accept"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-track-changes-default-accepts-move",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/move-revisions.docx",
+    "json_document": "tests/compat/docx/reader/move-accept.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["docx-reader", "docx-track-changes-default-accept-move"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "docx-reader-track-changes-accepts-insertions",
     "reader": "docx",
     "writer": "json",

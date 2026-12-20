@@ -267,9 +267,6 @@ fn read(
                     b"ins" | b"del" | b"moveTo" | b"moveFrom"
                         if paragraph.is_some() && revision.is_none() =>
                     {
-                        if track_changes.is_none() {
-                            return Err(unsupported(name.as_ref()));
-                        }
                         let kind = if matches!(name.as_ref(), b"ins" | b"moveTo") {
                             crate::word_parts::RevisionKind::Insertion
                         } else {
@@ -354,21 +351,20 @@ fn read(
                         }
                         text_depth -= 1;
                         let is_deleted_text = element.local_name().as_ref() == b"delText";
-                        let included = revision.as_ref().is_none_or(|(kind, _, _)| {
-                            track_changes.is_some_and(|mode| match mode {
-                                TrackChanges::Accept => {
-                                    *kind == crate::word_parts::RevisionKind::Insertion
-                                }
-                                TrackChanges::Reject => {
-                                    *kind == crate::word_parts::RevisionKind::Deletion
-                                }
-                                TrackChanges::All => true,
-                            })
+                        let mode = track_changes.unwrap_or(TrackChanges::Accept);
+                        let included = revision.as_ref().is_none_or(|(kind, _, _)| match mode {
+                            TrackChanges::Accept => {
+                                *kind == crate::word_parts::RevisionKind::Insertion
+                            }
+                            TrackChanges::Reject => {
+                                *kind == crate::word_parts::RevisionKind::Deletion
+                            }
+                            TrackChanges::All => true,
                         });
                         if included
                             && (!is_deleted_text
-                                || track_changes == Some(TrackChanges::All)
-                                || track_changes == Some(TrackChanges::Reject))
+                                || mode == TrackChanges::All
+                                || mode == TrackChanges::Reject)
                         {
                             append_text(
                                 paragraph.as_mut().expect("text is in paragraph"),
@@ -856,19 +852,22 @@ mod tests {
     }
 
     #[test]
-    fn rejects_tracked_changes_instead_of_dropping_them() {
+    fn defaults_tracked_changes_to_accept() {
         let bytes = include_bytes!("../../../tests/compat/docx/reader/revision-policy.docx");
-        let mut context = ConversionContext::new(ResourceOptions {
-            input_base: std::env::temp_dir(),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: Default::default(),
-            source: Some("revision-policy.docx".into()),
-        })
-        .unwrap();
-        let error = DocxReader
-            .read(bytes, &FormatOptions::default(), &mut context)
-            .unwrap_err();
-        assert!(error.message.contains("unsupported Word construct: ins"));
+        let document = DocxReader
+            .read(bytes, &FormatOptions::default(), &mut test_context())
+            .unwrap();
+        let Block::Para(inlines) = &document.blocks[0] else {
+            panic!("expected paragraph")
+        };
+        let text = inlines
+            .iter()
+            .map(|inline| match inline {
+                Inline::Str(text) => text.as_str(),
+                Inline::Space => " ",
+                _ => panic!("unexpected inline: {inline:?}"),
+            })
+            .collect::<String>();
+        assert_eq!(text, "before inserted after");
     }
 }
