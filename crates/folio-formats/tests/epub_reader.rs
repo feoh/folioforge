@@ -104,6 +104,28 @@ fn epub_resolves_rootfile_and_concatenates_chapters_in_spine_order() {
 }
 
 #[test]
+fn epub2_ncx_labels_are_omitted_while_spine_chapters_are_read() {
+    let source = include_bytes!("compat/epub/reader/epub2-ncx.epub");
+    let doc = FormatRegistry::builtins()
+        .reader("epub")
+        .unwrap()
+        .read(source, &FormatOptions::default(), &mut context())
+        .unwrap();
+
+    let serialized = format!("{:?}", doc.blocks);
+    assert!(!serialized.contains("NCX-only first chapter label"));
+    assert!(!serialized.contains("NCX-only second chapter label"));
+    let first = serialized.find("Str(\"First\")");
+    let second = serialized.find("Str(\"Second\")");
+    assert!(
+        first.is_some() && second.is_some() && first < second,
+        "blocks: {serialized}"
+    );
+    assert!(serialized.contains("chapter1.xhtml"));
+    assert!(serialized.contains("chapter2.xhtml"));
+}
+
+#[test]
 fn epub_resolves_manifested_relative_image_into_media_store() {
     let source = include_bytes!("compat/epub/reader/linked-image.epub");
     let doc = FormatRegistry::builtins()
