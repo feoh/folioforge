@@ -47,6 +47,20 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
     assert!(names.contains(&"styles.xml".to_owned()));
     assert!(names.contains(&"meta.xml".to_owned()));
     assert!(names.contains(&"META-INF/manifest.xml".to_owned()));
+    assert!(names.contains(&"manifest.rdf".to_owned()));
+    let mut manifest = String::new();
+    archive
+        .by_name("META-INF/manifest.xml")
+        .unwrap()
+        .read_to_string(&mut manifest)
+        .unwrap();
+    let content_position = manifest.find("full-path=\"content.xml\"").unwrap();
+    let rdf_position = manifest.find("full-path=\"manifest.rdf\"").unwrap();
+    let styles_position = manifest.find("full-path=\"styles.xml\"").unwrap();
+    let metadata_position = manifest.find("full-path=\"meta.xml\"").unwrap();
+    assert!(content_position < rdf_position);
+    assert!(rdf_position < styles_position);
+    assert!(styles_position < metadata_position);
     let mut content = String::new();
     archive
         .by_name("content.xml")
@@ -130,6 +144,15 @@ fn odt_reference_styles_merge_with_generated_styles_and_override_conflicts() {
         .write(&document, &options, &mut context(), &mut output)
         .unwrap();
     let mut archive = ZipArchive::new(Cursor::new(output.main)).unwrap();
+    assert!(archive.by_name("manifest.rdf").is_err());
+    let mut manifest = String::new();
+    archive
+        .by_name("META-INF/manifest.xml")
+        .unwrap()
+        .read_to_string(&mut manifest)
+        .unwrap();
+    assert!(!manifest.contains("manifest.rdf"));
+    assert!(!manifest.contains("full-path=\"meta.xml\""));
     let mut styles = String::new();
     archive
         .by_name("styles.xml")

@@ -25,8 +25,8 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-reference-doc-style-a route json→odt failed [odt-reference-doc, selected-reference-style, reference-page-layout, reference-master-page, reference-section-namespace]: /META-INF~1manifest.xml/9/2/0/1: reference \"styles.xml\", Folioforge \"manifest.rdf\"",
-    "expected_matrix_diff_reason": "Selected StandardA, section-local namespace binding, ReferenceLayout and ReferencePage structures are preserved by both writers; whole ODT packages differ in generated manifest order"
+    "expected_matrix_diff": "odt-writer-reference-doc-style-a route json→odt failed [odt-reference-doc, selected-reference-style, reference-page-layout, reference-master-page, reference-section-namespace]: /styles.xml/1/2/1/0: reference \"xmlns:fo\", Folioforge \"xmlns:calcext\"",
+    "expected_matrix_diff_reason": "The package manifest now matches Pandoc; remaining ODT styles.xml structure differs in generated namespaces and styles, so reference-document style parity remains partial"
   },
   {
     "id": "odt-writer-reference-doc-style-b",
@@ -40,8 +40,8 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-reference-doc-style-b route json→odt failed [odt-reference-doc, selected-reference-style]: /META-INF~1manifest.xml/9/2/0/1: reference \"styles.xml\", Folioforge \"manifest.rdf\"",
-    "expected_matrix_diff_reason": "Selected StandardB style is preserved by both writers; whole ODT packages differ in generated manifest order"
+    "expected_matrix_diff": "odt-writer-reference-doc-style-b route json→odt failed [odt-reference-doc, selected-reference-style]: /styles.xml/1/2/1/0: reference \"xmlns:fo\", Folioforge \"xmlns:calcext\"",
+    "expected_matrix_diff_reason": "The package manifest now matches Pandoc; remaining ODT styles.xml structure differs in generated namespaces and styles, so reference-document style parity remains partial"
   },
   {
     "id": "odt-writer-track-changes-accept-noop",
