@@ -622,6 +622,34 @@ fn fodt_writer_matches_pinned_pandoc_314_opening_tag() {
 }
 
 #[test]
+fn fodt_writer_emits_code_block_lines_as_escaped_preformatted_paragraphs() {
+    let mut document = Document::empty();
+    document.blocks = vec![Block::CodeBlock(
+        Attr::empty(),
+        "first line\nsecond <line>\n".into(),
+    )];
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    assert!(xml.contains(
+        "<text:p text:style-name=\"Preformatted_20_Text\">first line</text:p><text:p text:style-name=\"Preformatted_20_Text\">second &lt;line&gt;</text:p>"
+    ));
+    assert_eq!(
+        xml.matches("text:style-name=\"Preformatted_20_Text\"")
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn odt_writer_emits_a_valid_package_with_first_stored_mimetype() {
     let document = read(CONTENT.as_bytes());
     let mut output = BufferedOutput::default();

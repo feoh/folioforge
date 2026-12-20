@@ -1276,6 +1276,17 @@ fn emit_fodt_block(
             fodt_inlines(inlines, out, context, image_number)?;
             out.push_str("</text:h>");
         }
+        Block::CodeBlock(_, code) => {
+            let mut lines = code.split('\n').peekable();
+            while let Some(line) = lines.next() {
+                if line.is_empty() && lines.peek().is_none() && code.ends_with('\n') {
+                    break;
+                }
+                out.push_str("<text:p text:style-name=\"Preformatted_20_Text\">");
+                out.push_str(&esc(line));
+                out.push_str("</text:p>");
+            }
+        }
         Block::BulletList(items) => {
             out.push_str("<text:list>");
             for item in items {
