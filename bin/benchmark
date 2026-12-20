@@ -9,6 +9,7 @@ import math
 import os
 import platform
 import random
+import shlex
 import shutil
 import struct
 import subprocess
@@ -292,6 +293,12 @@ def run(
         raise SystemExit("the frozen baseline runner currently requires Linux (wait4/rusage semantics)")
     if samples < 10 or warmups < 1:
         raise SystemExit("use at least 10 measured samples and one warmup")
+    reference = reference.resolve()
+    fixtures = fixtures.resolve()
+    manifest = manifest.resolve()
+    results = results.resolve()
+    candidate = candidate.resolve() if candidate is not None else None
+    candidate_data = candidate_data.resolve() if candidate_data is not None else None
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
     if sha256(reference) != manifest_data["reference"]["binary_sha256"]:
         raise SystemExit("reference binary hash differs from the fixture manifest")
@@ -375,9 +382,19 @@ def run(
                 cand["candidate_rss_ratio"] = ratio
         comparisons["native_throughput_geomean_ratio"] = math.exp(sum(math.log(value) for value in speeds) / len(speeds)) if speeds else None
         comparisons["worst_large_native_rss_ratio"] = max(large_rss_ratios) if large_rss_ratios else None
+    source_commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, text=True, capture_output=True
+    ).stdout.strip()
     artifact = {
         "schema_version": 1,
         "reference_only_baseline": candidate is None,
+        "source_commit": source_commit,
+        "manifest_sha256": sha256(manifest),
+        "reproduction": {
+            "argv": [sys.executable, *sys.argv],
+            "shell_command": shlex.join([sys.executable, *sys.argv]),
+            "working_directory": str(ROOT),
+        },
         "candidate_status": "unmeasured" if candidate is None else "measured",
         "target_thresholds": {"throughput_geomean_speedup": 2.0, "worst_large_native_rss_ratio_max": 0.60},
         "comparison": comparisons,
