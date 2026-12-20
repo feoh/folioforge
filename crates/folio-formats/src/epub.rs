@@ -50,6 +50,22 @@ impl Reader for EpubReader {
         })?;
         let parsed = parse_opf(&opf)?;
         let base = Path::new(&opf_path).parent().unwrap_or(Path::new(""));
+        let mut chapter_prefixes = HashMap::new();
+        for id in &parsed.spine {
+            let href = parsed.manifest.get(id).ok_or_else(|| {
+                FormatError::new(
+                    "epub",
+                    format!("spine references missing manifest id {id:?}"),
+                )
+            })?;
+            let chapter_path = normalize_member(&base.join(href))?;
+            let prefix = Path::new(&chapter_path)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            chapter_prefixes.insert(chapter_path, prefix);
+        }
         let mut media_types = HashMap::new();
         for (href, media_type) in &parsed.media_types {
             if let Ok(member) = normalize_member(&base.join(href)) {
@@ -99,6 +115,7 @@ impl Reader for EpubReader {
             let mut parsed_chapter = HtmlReader
                 .read(&chapter, &chapter_options, context)
                 .map_err(|e| FormatError::new("epub", format!("chapter {chapter_path:?}: {e}")))?;
+            namespace_epub_chapter(&mut parsed_chapter.blocks, &chapter_path, &chapter_prefixes);
             let linked_media = resolve_chapter_media(
                 &mut parsed_chapter.blocks,
                 &chapter_path,
@@ -287,6 +304,210 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
         media_types,
         spine,
     })
+}
+
+fn namespace_epub_chapter(
+    blocks: &mut [Block],
+    chapter_path: &str,
+    chapter_prefixes: &HashMap<String, String>,
+) {
+    let prefix = chapter_prefixes
+        .get(chapter_path)
+        .map(String::as_str)
+        .unwrap_or_default();
+    namespace_chapter_blocks(blocks, chapter_path, prefix, chapter_prefixes);
+}
+
+fn namespace_chapter_blocks(
+    blocks: &mut [Block],
+    chapter_path: &str,
+    prefix: &str,
+    chapter_prefixes: &HashMap<String, String>,
+) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                namespace_chapter_inlines(inlines, chapter_path, prefix, chapter_prefixes);
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    namespace_chapter_inlines(line, chapter_path, prefix, chapter_prefixes);
+                }
+            }
+            Block::CodeBlock(attr, _) => namespace_chapter_attr(attr, prefix),
+            Block::Header(_, attr, inlines) => {
+                namespace_chapter_attr(attr, prefix);
+                namespace_chapter_inlines(inlines, chapter_path, prefix, chapter_prefixes);
+            }
+            Block::RawBlock(_, _) | Block::HorizontalRule => {}
+            Block::BlockQuote(children) => {
+                namespace_chapter_blocks(children, chapter_path, prefix, chapter_prefixes);
+            }
+            Block::Div(attr, children) => {
+                namespace_chapter_attr(attr, prefix);
+                namespace_chapter_blocks(children, chapter_path, prefix, chapter_prefixes);
+            }
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    namespace_chapter_blocks(item, chapter_path, prefix, chapter_prefixes);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    namespace_chapter_inlines(term, chapter_path, prefix, chapter_prefixes);
+                    for definition in definitions {
+                        namespace_chapter_blocks(
+                            definition,
+                            chapter_path,
+                            prefix,
+                            chapter_prefixes,
+                        );
+                    }
+                }
+            }
+            Block::Table(table) => {
+                namespace_chapter_attr(&mut table.attr, prefix);
+                if let Some(short) = &mut table.caption.short {
+                    namespace_chapter_inlines(short, chapter_path, prefix, chapter_prefixes);
+                }
+                namespace_chapter_blocks(
+                    &mut table.caption.long,
+                    chapter_path,
+                    prefix,
+                    chapter_prefixes,
+                );
+                namespace_chapter_attr(&mut table.head.attr, prefix);
+                namespace_chapter_rows(
+                    &mut table.head.rows,
+                    chapter_path,
+                    prefix,
+                    chapter_prefixes,
+                );
+                for body in &mut table.bodies {
+                    namespace_chapter_attr(&mut body.attr, prefix);
+                    namespace_chapter_rows(
+                        &mut body.intermediate_head,
+                        chapter_path,
+                        prefix,
+                        chapter_prefixes,
+                    );
+                    namespace_chapter_rows(
+                        &mut body.body_rows,
+                        chapter_path,
+                        prefix,
+                        chapter_prefixes,
+                    );
+                }
+                namespace_chapter_attr(&mut table.foot.attr, prefix);
+                namespace_chapter_rows(
+                    &mut table.foot.rows,
+                    chapter_path,
+                    prefix,
+                    chapter_prefixes,
+                );
+            }
+            Block::Figure(attr, caption, children) => {
+                namespace_chapter_attr(attr, prefix);
+                if let Some(short) = &mut caption.short {
+                    namespace_chapter_inlines(short, chapter_path, prefix, chapter_prefixes);
+                }
+                namespace_chapter_blocks(&mut caption.long, chapter_path, prefix, chapter_prefixes);
+                namespace_chapter_blocks(children, chapter_path, prefix, chapter_prefixes);
+            }
+        }
+    }
+}
+
+fn namespace_chapter_rows(
+    rows: &mut [folio_core::model::Row],
+    chapter_path: &str,
+    prefix: &str,
+    chapter_prefixes: &HashMap<String, String>,
+) {
+    for row in rows {
+        namespace_chapter_attr(&mut row.attr, prefix);
+        for cell in &mut row.cells {
+            namespace_chapter_attr(&mut cell.attr, prefix);
+            namespace_chapter_blocks(&mut cell.blocks, chapter_path, prefix, chapter_prefixes);
+        }
+    }
+}
+
+fn namespace_chapter_attr(attr: &mut folio_core::model::Attr, prefix: &str) {
+    if !attr.identifier.is_empty() && !prefix.is_empty() {
+        attr.identifier = format!("{prefix}_{}", attr.identifier);
+    }
+}
+
+fn namespace_chapter_inlines(
+    inlines: &mut [Inline],
+    chapter_path: &str,
+    prefix: &str,
+    chapter_prefixes: &HashMap<String, String>,
+) {
+    for inline in inlines {
+        match inline {
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children) => {
+                namespace_chapter_inlines(children, chapter_path, prefix, chapter_prefixes);
+            }
+            Inline::Code(attr, _) => namespace_chapter_attr(attr, prefix),
+            Inline::Image(attr, alt, _) => {
+                namespace_chapter_attr(attr, prefix);
+                namespace_chapter_inlines(alt, chapter_path, prefix, chapter_prefixes);
+            }
+            Inline::Link(attr, children, target) => {
+                namespace_chapter_attr(attr, prefix);
+                namespace_chapter_link(target, chapter_path, chapter_prefixes);
+                namespace_chapter_inlines(children, chapter_path, prefix, chapter_prefixes);
+            }
+            Inline::Span(attr, children) => {
+                namespace_chapter_attr(attr, prefix);
+                namespace_chapter_inlines(children, chapter_path, prefix, chapter_prefixes);
+            }
+            Inline::Note(children) => {
+                namespace_chapter_blocks(children, chapter_path, prefix, chapter_prefixes);
+            }
+            Inline::Str(_)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(_, _)
+            | Inline::RawInline(_, _) => {}
+        }
+    }
+}
+
+fn namespace_chapter_link(
+    target: &mut Target,
+    chapter_path: &str,
+    chapter_prefixes: &HashMap<String, String>,
+) {
+    let Some((path, fragment)) = target.url.split_once('#') else {
+        return;
+    };
+    if fragment.is_empty() || path.contains(':') || path.starts_with('/') {
+        return;
+    }
+    let target_path = if path.is_empty() {
+        chapter_path.to_owned()
+    } else {
+        let chapter_parent = Path::new(chapter_path).parent().unwrap_or(Path::new(""));
+        let Ok(path) = normalize_member(&chapter_parent.join(path)) else {
+            return;
+        };
+        path
+    };
+    if let Some(prefix) = chapter_prefixes.get(&target_path) {
+        target.url = format!("#{prefix}_{fragment}");
+    }
 }
 
 fn resolve_chapter_media(
