@@ -1237,6 +1237,25 @@ fn fodt_inlines(
     }
     Ok(())
 }
+fn emit_fodt_rows(
+    rows: &[Row],
+    out: &mut String,
+    context: &mut ConversionContext,
+    image_number: &mut usize,
+) -> Result<(), FormatError> {
+    for row in rows {
+        out.push_str("<table:table-row>");
+        for cell in &row.cells {
+            out.push_str(&format!("<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">", cell.column_span, cell.row_span));
+            for block in &cell.blocks {
+                emit_fodt_block(block, out, context, image_number)?;
+            }
+            out.push_str("</table:table-cell>");
+        }
+        out.push_str("</table:table-row>");
+    }
+    Ok(())
+}
 fn emit_fodt_block(
     block: &Block,
     out: &mut String,
@@ -1269,22 +1288,23 @@ fn emit_fodt_block(
             out.push_str("</text:list>");
         }
         Block::Table(table) => {
-            out.push_str("<table:table>");
-            for row in table
-                .head
-                .rows
-                .iter()
-                .chain(table.bodies.iter().flat_map(|body| body.body_rows.iter()))
-            {
-                out.push_str("<table:table-row>");
-                for cell in &row.cells {
-                    out.push_str(&format!("<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">", cell.column_span, cell.row_span));
-                    for block in &cell.blocks {
-                        emit_fodt_block(block, out, context, image_number)?;
-                    }
-                    out.push_str("</table:table-cell>");
+            for block in &table.caption.long {
+                if let Block::Plain(inlines) | Block::Para(inlines) = block {
+                    out.push_str("<text:p text:style-name=\"TableCaption\">");
+                    fodt_inlines(inlines, out, context, image_number)?;
+                    out.push_str("</text:p>");
+                } else {
+                    emit_fodt_block(block, out, context, image_number)?;
                 }
-                out.push_str("</table:table-row>");
+            }
+            out.push_str("<table:table>");
+            if !table.head.rows.is_empty() {
+                out.push_str("<table:table-header-rows>");
+                emit_fodt_rows(&table.head.rows, out, context, image_number)?;
+                out.push_str("</table:table-header-rows>");
+            }
+            for body in &table.bodies {
+                emit_fodt_rows(&body.body_rows, out, context, image_number)?;
             }
             out.push_str("</table:table>");
         }
@@ -1520,6 +1540,69 @@ impl Writer for FodtWriter {
 #[cfg(test)]
 mod fodt_metadata_tests {
     use super::*;
+
+    // Pinned Pandoc 3.14 probe: `| Head |\n| --- |\n| cell |\n\n: Caption\n`
+    // emits the caption paragraph before a table whose head row is inside
+    // `table:table-header-rows`; generated table/cell styles remain out of scope.
+    #[test]
+    fn writes_table_caption_and_header_group_in_office_text_order() {
+        let paragraph = |text: &str| Block::Plain(vec![Inline::Str(text.into())]);
+        let cell = |text: &str| Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: vec![paragraph(text)],
+        };
+        let row = |text: &str| Row {
+            attr: Attr::empty(),
+            cells: vec![cell(text)],
+        };
+        let table = Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: vec![paragraph("Caption")],
+            },
+            columns: Vec::new(),
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: vec![row("Head")],
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows: vec![row("cell")],
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+        let mut document = Document::empty();
+        document.blocks.push(Block::Table(Box::new(table)));
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let xml = String::from_utf8(fodt_xml(&document, &mut context).unwrap()).unwrap();
+        let office_text = xml
+            .split("<office:text>")
+            .nth(1)
+            .unwrap()
+            .split("</office:text>")
+            .next()
+            .unwrap();
+        assert_eq!(
+            office_text,
+            "<text:p text:style-name=\"TableCaption\">Caption</text:p><table:table><table:table-header-rows><table:table-row><table:table-cell table:number-columns-spanned=\"1\" table:number-rows-spanned=\"1\"><text:p>Head</text:p></table:table-cell></table:table-row></table:table-header-rows><table:table-row><table:table-cell table:number-columns-spanned=\"1\" table:number-rows-spanned=\"1\"><text:p>cell</text:p></table:table-cell></table:table-row></table:table>"
+        );
+    }
 
     #[test]
     fn projects_document_metadata_into_office_meta() {
