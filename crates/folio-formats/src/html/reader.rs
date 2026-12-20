@@ -44,6 +44,8 @@ impl Reader for HtmlReader {
         let tab_stop = options.tab_stop.unwrap_or(4);
         let source = normalize_source(source, tab_stop, options.preserve_tabs)
             .map_err(|message| FormatError::new("html", message))?;
+        let source = preserve_pre_leading_line_feed(&source)
+            .map_err(|message| FormatError::new("html", message))?;
         let dom = Html::parse_document(&source);
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
@@ -857,6 +859,87 @@ fn normalize_source(
             }
         }
     }
+    Ok(Cow::Owned(normalized))
+}
+
+fn preserve_pre_leading_line_feed(source: &str) -> Result<Cow<'_, str>, String> {
+    let bytes = source.as_bytes();
+    let mut replacements = Vec::new();
+    let mut cursor = 0;
+    while let Some(relative) = source[cursor..].find('<') {
+        let open = cursor + relative;
+        if bytes.get(open..open + 4) == Some(b"<!--") {
+            cursor = source[open + 4..]
+                .find("-->")
+                .map_or(source.len(), |end| open + 4 + end + 3);
+            continue;
+        }
+        let name_start = open + 1;
+        if bytes.get(name_start) == Some(&b'/') {
+            cursor = name_start + 1;
+            continue;
+        }
+        if bytes.get(name_start).is_some_and(u8::is_ascii_whitespace) {
+            cursor = name_start + 1;
+            continue;
+        }
+        let name_end = source[name_start..]
+            .find(|character: char| !character.is_ascii_alphanumeric())
+            .map_or(source.len(), |end| name_start + end);
+        if !source[name_start..name_end].eq_ignore_ascii_case("pre") {
+            cursor = name_end.max(open + 1);
+            continue;
+        }
+        let mut quote = None;
+        let mut tag_end = None;
+        for (offset, byte) in bytes.iter().enumerate().skip(name_end) {
+            match (quote, *byte) {
+                (Some(current), byte) if current == byte => quote = None,
+                (None, b'\'' | b'"') => quote = Some(*byte),
+                (None, b'>') => {
+                    tag_end = Some(offset);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(tag_end) = tag_end else {
+            break;
+        };
+        let boundary_ok = bytes
+            .get(name_end)
+            .is_none_or(|byte| byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>'));
+        let after_line_feed = tag_end + 2;
+        let starts_code_child = source
+            .get(after_line_feed..)
+            .and_then(|remaining| remaining.get(..5))
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("<code"));
+        if boundary_ok && bytes.get(tag_end + 1) == Some(&b'\n') && !starts_code_child {
+            replacements.push(tag_end + 1);
+            cursor = after_line_feed;
+        } else {
+            cursor = tag_end + 1;
+        }
+    }
+    if replacements.is_empty() {
+        return Ok(Cow::Borrowed(source));
+    }
+    let normalized_len = source
+        .len()
+        .saturating_add(replacements.len().saturating_mul(3));
+    if normalized_len > MAX_SOURCE_BYTES {
+        return Err(format!(
+            "normalized input exceeds the {MAX_SOURCE_BYTES} byte limit"
+        ));
+    }
+    let mut normalized = String::with_capacity(normalized_len);
+    let mut previous = 0;
+    for index in replacements {
+        normalized.push_str(&source[previous..index]);
+        normalized.push_str("<br>");
+        previous = index + 1;
+    }
+    normalized.push_str(&source[previous..]);
     Ok(Cow::Owned(normalized))
 }
 
