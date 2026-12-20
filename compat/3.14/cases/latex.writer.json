@@ -12,6 +12,19 @@
     "expected_warnings": []
   },
   {
+    "id": "latex-writer-long-image-alt-wrap",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/long-alt.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/long-alt.json",
+    "expected_output": "crates/folio-formats/tests/compat/latex/writer/long-alt.expected.tex",
+    "compare_as": "text",
+    "feature_ids": ["latex-writer", "images", "long-alt-text", "wrapping"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "latex-writer-formatted-image-alt",
     "reader": "json",
     "writer": "latex",
