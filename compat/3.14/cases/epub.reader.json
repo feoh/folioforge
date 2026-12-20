@@ -12,6 +12,18 @@
     "expected_warnings": []
   },
   {
+    "id": "epub-reader-cross-chapter-fragment-link",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/cross-chapter.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/cross-chapter.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub-spine", "epub-cross-chapter-links", "epub-fragment-identifiers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "epub-reader-manifested-relative-image",
     "reader": "epub",
     "writer": "json",
