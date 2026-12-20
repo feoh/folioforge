@@ -24,6 +24,18 @@
     "expected_warnings": []
   },
   {
+    "id": "ansi-writer-image-alt-fallback",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/plain/writer/image.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/image.json",
+    "compare_as": "text",
+    "feature_ids": ["ansi-writer", "image-alt-fallback", "image-target-omission"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "ansi-writer-raw-html-fallback",
     "reader": "json",
     "writer": "ansi",
