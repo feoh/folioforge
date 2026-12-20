@@ -236,13 +236,21 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
                         manifest.insert(id, href);
                     }
                 } else if name == "itemref" {
-                    if let Some(id) = e
-                        .attributes()
-                        .flatten()
-                        .find(|a| a.key.local_name().as_ref() == b"idref")
-                        .map(|a| String::from_utf8_lossy(&a.value).into_owned())
-                    {
-                        spine.push(id);
+                    let mut id = None;
+                    let mut linear = true;
+                    for attr in e.attributes().flatten() {
+                        match attr.key.local_name().as_ref() {
+                            b"idref" => {
+                                id = Some(String::from_utf8_lossy(&attr.value).into_owned())
+                            }
+                            b"linear" => linear = attr.value.as_ref() != b"no",
+                            _ => {}
+                        }
+                    }
+                    if linear {
+                        if let Some(id) = id {
+                            spine.push(id);
+                        }
                     }
                 } else if matches!(
                     name.as_str(),
