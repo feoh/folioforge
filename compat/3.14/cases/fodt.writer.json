@@ -10,7 +10,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "fodt-writer-minimal-ordinary route json→fodt failed [fodt-writer, minimal-document, flat-xml-shape]: /2/1: reference \"office:meta\", Folioforge \"office:styles\"",
-    "expected_matrix_diff_reason": "Known OpenDocument default-style and document-child-order mismatch; pinned reproduction belongs to the FODT writer task and is not normalized or waived"
+    "expected_matrix_diff": "fodt-writer-minimal-ordinary route json→fodt failed [fodt-writer, minimal-document, flat-xml-shape]: /3/0: reference \"text\", Folioforge \"end\"",
+    "expected_matrix_diff_reason": "Known OpenDocument default-style mismatch remains partial; the root metadata position is fixed and no XML content or style differences are normalized"
   }
 ]
