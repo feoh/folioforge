@@ -289,9 +289,7 @@ impl Renderer {
                         self.link_targets.push(target.url.clone());
                     }
                     InlineStart::Image(_, target) => {
-                        if !self.ansi {
-                            self.output.text("[");
-                        }
+                        self.output.text(if self.ansi { "[image: " } else { "[" });
                         self.styles.push("");
                         self.link_targets.push(target.url.clone());
                     }
@@ -330,13 +328,8 @@ impl Renderer {
                         self.styles.pop();
                     }
                     InlineEnd::Image => {
-                        if let Some(target) = self.link_targets.pop() {
-                            if self.ansi {
-                                self.output.text(&format!(" <{target}>"));
-                            } else {
-                                self.output.text("]");
-                            }
-                        }
+                        self.link_targets.pop();
+                        self.output.text("]");
                         self.styles.pop();
                     }
                     InlineEnd::Quoted => {
