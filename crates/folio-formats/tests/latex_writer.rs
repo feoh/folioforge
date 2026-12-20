@@ -98,6 +98,18 @@ fn latex_writer_matches_the_independent_ordinary_report_fixture() {
 }
 
 #[test]
+fn latex_writer_keeps_image_dimensions_and_flattens_formatted_alt_text() {
+    let output = render(
+        include_bytes!("compat/latex/writer/sized-formatted-alt.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/sized-formatted-alt.expected.tex")
+    );
+}
+
+#[test]
 fn latex_writer_matches_empty_input() {
     let output = render(
         include_bytes!("compat/latex/writer/empty.json"),
