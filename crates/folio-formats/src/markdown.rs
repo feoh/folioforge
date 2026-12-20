@@ -883,6 +883,7 @@ impl Parser<'_, '_> {
             if let Some((header, divider)) = self.pipe_table_start(cursor, end) {
                 let (mut table, next) = self.parse_pipe_table(header, divider, cursor, end)?;
                 self.attach_table_caption(&mut table, &mut blocks);
+                let next = self.attach_trailing_pipe_table_caption(&mut table, next, end);
                 blocks.push(Block::Table(Box::new(table)));
                 cursor = next;
                 continue;
@@ -1331,6 +1332,36 @@ impl Parser<'_, '_> {
             table.caption.long = vec![Block::Plain(plain_inlines(caption.trim()))];
             blocks.pop();
         }
+    }
+
+    fn attach_trailing_pipe_table_caption(
+        &self,
+        table: &mut Table,
+        next: usize,
+        end: usize,
+    ) -> usize {
+        if !self.options.extension_enabled("table_captions") || !table.caption.long.is_empty() {
+            return next;
+        }
+        let mut caption_line = next;
+        while caption_line < end && self.lines[caption_line].trim().is_empty() {
+            caption_line += 1;
+        }
+        let Some(caption) = self
+            .lines
+            .get(caption_line)
+            .and_then(|line| line.trim().strip_prefix(": "))
+        else {
+            return next;
+        };
+        let (caption, attr) = if self.options.extension_enabled("table_attributes") {
+            split_trailing_attr(caption)
+        } else {
+            (caption, Attr::empty())
+        };
+        table.attr = attr;
+        table.caption.long = vec![Block::Plain(plain_inlines(caption.trim()))];
+        caption_line + 1
     }
 
     fn parse_simple_table(
@@ -3081,6 +3112,48 @@ mod tests {
         assert!(matches!(&parsed.document.blocks[0], Block::Table(table)
             if table.attr.identifier.is_empty()
                 && table.caption.long == [Block::Plain(vec![Inline::Str("Caption".into()), Inline::Space, Inline::Str("{#table}".into())])]));
+    }
+
+    #[test]
+    fn pipe_table_captions_after_the_table_attach_and_leave_following_blocks() {
+        let source = "| Head |\n| --- |\n| cell |\n\n: Caption {#table}\n\nAfter.\n";
+        let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+        let [Block::Table(table), Block::Para(after)] = parsed.document.blocks.as_slice() else {
+            panic!("expected a captioned table followed by a paragraph")
+        };
+        assert_eq!(table.attr.identifier, "table");
+        assert_eq!(
+            table.caption.long,
+            [Block::Plain(vec![Inline::Str("Caption".into())])]
+        );
+        assert_eq!(after, &[Inline::Str("After.".into())]);
+
+        let immediate = parse(
+            "| Head |\n| --- |\n| cell |\n: Immediate caption\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert!(matches!(
+            immediate.document.blocks.as_slice(),
+            [Block::Table(table)]
+                if table.caption.long == [Block::Plain(vec![
+                    Inline::Str("Immediate".into()),
+                    Inline::Space,
+                    Inline::Str("caption".into()),
+                ])]
+        ));
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "table_captions".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse(source, &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Table(_), Block::Para(_), Block::Para(_)]
+        ));
     }
 
     #[test]

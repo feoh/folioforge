@@ -235,5 +235,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-pipe-table-trailing-caption",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/pipe-table-trailing-caption.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/pipe-table-trailing-caption.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "pipe-table", "trailing-table-caption"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
