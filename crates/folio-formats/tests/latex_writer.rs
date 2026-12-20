@@ -110,6 +110,18 @@ fn latex_writer_keeps_image_dimensions_and_flattens_formatted_alt_text() {
 }
 
 #[test]
+fn latex_writer_wraps_long_image_alt_text_like_pandoc() {
+    let output = render(
+        include_bytes!("compat/latex/writer/long-alt.json"),
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        output,
+        include_str!("compat/latex/writer/long-alt.expected.tex")
+    );
+}
+
+#[test]
 fn latex_writer_matches_empty_input() {
     let output = render(
         include_bytes!("compat/latex/writer/empty.json"),

@@ -384,6 +384,32 @@ fn image_alt_inlines(items: &[Inline], out: &mut String) {
     }
 }
 
+fn wrapped_image_alt(items: &[Inline], out: &mut String) {
+    let mut alt = String::new();
+    image_alt_inlines(items, &mut alt);
+    let mut column = out.rsplit('\n').next().unwrap_or_default().chars().count();
+    let mut chars = alt.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == ' ' {
+            let next_word_len = chars
+                .clone()
+                .take_while(|next| *next != ' ' && *next != '\n')
+                .count();
+            if column + 1 + next_word_len > 72 {
+                out.push('\n');
+                column = 0;
+                continue;
+            }
+        }
+        out.push(ch);
+        if ch == '\n' {
+            column = 0;
+        } else {
+            column += 1;
+        }
+    }
+}
+
 fn safe_image_target(target: &str) -> bool {
     !target.is_empty()
         && !target.starts_with('/')
@@ -1256,7 +1282,7 @@ fn inlines(
                         out.push(',');
                     }
                     out.push_str("alt={");
-                    image_alt_inlines(alt, out);
+                    wrapped_image_alt(alt, out);
                     out.push('}');
                 }
                 out.push_str("]{");
