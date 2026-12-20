@@ -126,6 +126,20 @@ fn epub2_ncx_labels_are_omitted_while_spine_chapters_are_read() {
 }
 
 #[test]
+fn epub_omits_non_linear_spine_items() {
+    let source = include_bytes!("compat/epub/reader/linear-no.epub");
+    let doc = FormatRegistry::builtins()
+        .reader("epub")
+        .unwrap()
+        .read(source, &FormatOptions::default(), &mut context())
+        .unwrap();
+
+    let serialized = format!("{:?}", doc.blocks);
+    assert!(serialized.contains("Str(\"Main\")"));
+    assert!(!serialized.contains("Supplement"));
+}
+
+#[test]
 fn epub_resolves_manifested_relative_image_into_media_store() {
     let source = include_bytes!("compat/epub/reader/linked-image.epub");
     let doc = FormatRegistry::builtins()
