@@ -1,0 +1,24 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Image",
+          "c": [
+            ["", [], []],
+            [
+              {
+                "t": "Str",
+                "c": "A long descriptive alternative text for an illustrative chart that includes enough words to wrap across the line boundary in the generated LaTeX image options and reveal differences in whitespace handling."
+              }
+            ],
+            ["images/chart.png", ""]
+          ]
+        }
+      ]
+    }
+  ]
+}

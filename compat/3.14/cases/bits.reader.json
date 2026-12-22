@@ -1,5 +1,43 @@
 [
   {
+    "id": "bits-reader-tab-options-default",
+    "reader": "bits",
+    "writer": "json",
+    "input": "tests/compat/jats/reader/tab-options.xml",
+    "json_document": "tests/compat/jats/reader/tab-options.default.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["bits-reader-alias", "tab-stop-default-4", "preformat-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bits-reader-tab-options-width-2",
+    "reader": "bits",
+    "writer": "json",
+    "input": "tests/compat/jats/reader/tab-options.xml",
+    "json_document": "tests/compat/jats/reader/tab-options.stop-2.expected.json",
+    "reader_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["bits-reader-alias", "tab-stop-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bits-reader-tab-options-preserve",
+    "reader": "bits",
+    "writer": "json",
+    "input": "tests/compat/jats/reader/tab-options.xml",
+    "json_document": "tests/compat/jats/reader/tab-options.preserve.expected.json",
+    "reader_options": ["--preserve-tabs"],
+    "compare_as": "json",
+    "feature_ids": ["bits-reader-alias", "preserve-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "bits-reader-ordinary-field-guide-book",
     "reader": "bits",
     "writer": "json",

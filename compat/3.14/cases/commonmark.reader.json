@@ -1,5 +1,31 @@
 [
   {
+    "id": "commonmark-reader-indented-tab-stop-2",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-tab-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
+    "writer_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "conversion-options", "tab-stop", "indented-code", "narrow-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-indented-tab-stop-8",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tab-stop-tab-indentation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/lazy-continuations-markdown.json",
+    "writer_options": ["--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "conversion-options", "tab-stop", "indented-code", "wide-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "commonmark-reader-independent-probe",
     "reader": "commonmark",
     "writer": "json",
@@ -55,6 +81,30 @@
     "json_document": "crates/folio-formats/tests/compat/common/reader/extension-probe-commonmark.expected.json",
     "compare_as": "json",
     "feature_ids": ["commonmark-reader", "extension-defaults-off", "raw-html", "embedded-media"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-east-asian-breaks-off",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "east-asian-line-breaks-disabled"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-east-asian-breaks-on",
+    "reader": "commonmark+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/east-asian-breaks-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["commonmark-reader", "east-asian-line-breaks-enabled"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

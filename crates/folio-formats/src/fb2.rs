@@ -1,6 +1,7 @@
 //! FictionBook 2 (FB2) reader and writer.
 pub mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use folio_core::model::{
@@ -36,14 +37,27 @@ impl Reader for Fb2Reader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         context
             .check_input_size(source.len())
             .map_err(|e| FormatError::new("fb2", e.to_string()))?;
-        let root =
-            parse(source, context.validation_limits()).map_err(|e| FormatError::new("fb2", e))?;
+        let source = std::str::from_utf8(source)
+            .map_err(|e| FormatError::new("fb2", format!("input is not UTF-8: {e}")))?;
+        let source = normalize_source(
+            source,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+            "fb2",
+            usize::try_from(context.max_input_bytes()).unwrap_or(usize::MAX),
+        )
+        .map_err(|e| FormatError::new("fb2", e))?;
+        context
+            .check_input_size(source.len())
+            .map_err(|e| FormatError::new("fb2", e.to_string()))?;
+        let root = parse(source.as_bytes(), context.validation_limits())
+            .map_err(|e| FormatError::new("fb2", e))?;
         if root.name != "FictionBook" {
             return Err(FormatError::new("fb2", "expected FictionBook root element"));
         }
@@ -84,7 +98,7 @@ impl Reader for Fb2Reader {
             .iter()
             .find(|n| n.name == "body" && n.attrs.get("name").is_none_or(|v| v == "main"))
         {
-            doc.blocks = blocks(body, true, &notes);
+            doc.blocks = blocks(body, 1, &notes);
         }
         for (id, (media_type, bytes)) in binaries {
             let digest = ContentDigest(Sha256::digest(&bytes).into());
@@ -239,15 +253,18 @@ fn local(n: &[u8]) -> String {
 fn child<'a>(e: &'a Element, name: &str) -> Option<&'a Element> {
     e.children.iter().find(|c| c.name == name)
 }
-fn text(e: &Element) -> String {
+fn raw_text(e: &Element) -> String {
     let mut s = String::new();
     for c in &e.content {
         match c {
             Content::Text(t) => s.push_str(t),
-            Content::Child(c) => s.push_str(&text(c)),
+            Content::Child(c) => s.push_str(&raw_text(c)),
         }
     }
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+    s
+}
+fn text(e: &Element) -> String {
+    raw_text(e).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 fn note_sections(body: &Element) -> BTreeMap<String, Vec<Block>> {
     body.children
@@ -260,7 +277,7 @@ fn note_sections(body: &Element) -> BTreeMap<String, Vec<Block>> {
             content
                 .content
                 .retain(|c| !matches!(c,Content::Child(x) if x.name=="title"));
-            Some((id, blocks(&content, false, &BTreeMap::new())))
+            Some((id, blocks(&content, 2, &BTreeMap::new())))
         })
         .collect()
 }
@@ -290,7 +307,7 @@ fn metadata(title: &Element, out: &mut BTreeMap<String, MetaValue>) {
     if let Some(e) = child(title, "annotation") {
         out.insert(
             "abstract".into(),
-            MetaValue::Blocks(blocks(e, false, &BTreeMap::new())),
+            MetaValue::Blocks(blocks(e, 2, &BTreeMap::new())),
         );
     }
     if let Some(image) = child(title, "coverpage")
@@ -313,12 +330,12 @@ fn words(s: &str) -> Vec<Inline> {
     }
     out
 }
-fn blocks(e: &Element, section_mode: bool, notes: &BTreeMap<String, Vec<Block>>) -> Vec<Block> {
+fn blocks(e: &Element, heading_level: i64, notes: &BTreeMap<String, Vec<Block>>) -> Vec<Block> {
     let mut out = Vec::new();
     for c in &e.children {
         match c.name.as_str() {
             "section" => {
-                let inner = blocks(c, false, notes);
+                let inner = blocks(c, heading_level.saturating_add(1), notes);
                 let id = c.attrs.get("id").cloned().unwrap_or_default();
                 out.push(Block::Div(
                     Attr {
@@ -331,11 +348,7 @@ fn blocks(e: &Element, section_mode: bool, notes: &BTreeMap<String, Vec<Block>>)
             }
             "title" => {
                 let xs = words(&text(c));
-                out.push(Block::Header(
-                    if section_mode { 1 } else { 2 },
-                    Attr::empty(),
-                    xs,
-                ));
+                out.push(Block::Header(heading_level, Attr::empty(), xs));
             }
             "p" => out.push(Block::Para(inlines(c, notes))),
             "epigraph" => out.push(Block::Div(
@@ -344,9 +357,9 @@ fn blocks(e: &Element, section_mode: bool, notes: &BTreeMap<String, Vec<Block>>)
                     classes: vec!["epigraph".into()],
                     key_values: vec![],
                 },
-                blocks(c, false, notes),
+                blocks(c, heading_level, notes),
             )),
-            "poem" | "cite" => out.extend(blocks(c, false, notes)),
+            "poem" | "cite" => out.extend(blocks(c, heading_level, notes)),
             _ => {}
         }
     }
@@ -408,7 +421,7 @@ fn inlines(e: &Element, notes: &BTreeMap<String, Vec<Block>>) -> Vec<Inline> {
             )),
             "sub" => out.push(Inline::Subscript(inner)),
             "sup" => out.push(Inline::Superscript(inner)),
-            "code" => out.push(Inline::Code(Attr::empty(), text(c))),
+            "code" => out.push(Inline::Code(Attr::empty(), raw_text(c))),
             _ => out.extend(inner),
         }
     }

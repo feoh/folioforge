@@ -7,8 +7,57 @@ use folio_core::model::{
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::{BTreeMap, HashMap};
 
-const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_LINES: usize = 100_000;
+
+fn normalize_source(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<std::borrow::Cow<'_, str>, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "org",
+            "tab stop must be greater than zero",
+        ));
+    }
+    if !source.contains('\r') && !source.contains('\t') && !source.starts_with('\u{feff}') {
+        return Ok(std::borrow::Cow::Borrowed(source));
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut normalized = String::with_capacity(source.len().min(MAX_INPUT_BYTES));
+    let mut column = 0usize;
+    for ch in source.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        if ch == '\t' && !preserve_tabs {
+            let width = tab_stop - column % tab_stop;
+            if normalized.len().saturating_add(width) > MAX_INPUT_BYTES {
+                return Err(FormatError::new(
+                    "org",
+                    "expanded source exceeds the 8 MiB reader limit",
+                ));
+            }
+            normalized.extend(std::iter::repeat_n(' ', width));
+            column = column.saturating_add(width);
+        } else {
+            if normalized.len().saturating_add(ch.len_utf8()) > MAX_INPUT_BYTES {
+                return Err(FormatError::new(
+                    "org",
+                    "normalized source exceeds the 8 MiB reader limit",
+                ));
+            }
+            normalized.push(ch);
+            if ch == '\n' {
+                column = 0;
+            } else {
+                column = column.saturating_add(1);
+            }
+        }
+    }
+    Ok(std::borrow::Cow::Owned(normalized))
+}
 const MAX_NESTING: usize = 64;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -100,6 +149,8 @@ impl Reader for OrgReader {
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("org", format!("input is not valid UTF-8: {error}"))
         })?;
+        let source =
+            normalize_source(source, options.tab_stop.unwrap_or(4), options.preserve_tabs)?;
         let lines: Vec<&str> = source.lines().collect();
         if lines.len() > MAX_LINES {
             return Err(FormatError::new("org", "input exceeds 100000 line limit"));

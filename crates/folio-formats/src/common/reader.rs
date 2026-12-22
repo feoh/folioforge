@@ -55,19 +55,24 @@ const PROFILE_EXTENSIONS: &[&str] = &[
 /// `raw_html` is accepted but, as in Pandoc 3.14, raw HTML is always parsed.
 const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "alerts",
+    "ascii_identifiers",
     "attributes",
     "autolink_bare_uris",
     "bracketed_spans",
     "definition_lists",
+    "east_asian_line_breaks",
     "emoji",
     "fancy_lists",
     "fenced_divs",
     "footnotes",
     "gfm_auto_identifiers",
+    "hard_line_breaks",
+    "implicit_figures",
     "implicit_header_references",
     "pipe_tables",
     "raw_attribute",
     "raw_html",
+    "rebase_relative_paths",
     "smart",
     "strikeout",
     "subscript",
@@ -75,24 +80,33 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "task_lists",
     "tex_math_dollars",
     "tex_math_gfm",
+    "wikilinks_title_after_pipe",
+    "wikilinks_title_before_pipe",
     "yaml_metadata_block",
 ];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Extensions {
+    pub preserve_tabs: bool,
+    pub tab_stop: Option<usize>,
     pub alerts: bool,
+    pub ascii_identifiers: bool,
     pub attributes: bool,
     pub autolink_bare_uris: bool,
     pub bracketed_spans: bool,
     pub definition_lists: bool,
+    pub east_asian_line_breaks: bool,
     pub emoji: bool,
     pub fancy_lists: bool,
     pub fenced_divs: bool,
     pub footnotes: bool,
     pub gfm_auto_identifiers: bool,
+    pub hard_line_breaks: bool,
+    pub implicit_figures: bool,
     pub implicit_header_references: bool,
     pub pipe_tables: bool,
     pub raw_attribute: bool,
+    pub rebase_relative_paths: bool,
     pub smart: bool,
     pub strikeout: bool,
     pub subscript: bool,
@@ -100,6 +114,8 @@ pub(super) struct Extensions {
     pub task_lists: bool,
     pub tex_math_dollars: bool,
     pub tex_math_gfm: bool,
+    pub wikilinks_title_after_pipe: bool,
+    pub wikilinks_title_before_pipe: bool,
     pub yaml_metadata_block: bool,
 }
 
@@ -107,9 +123,11 @@ impl Extensions {
     fn set(&mut self, name: &str, enabled: bool) {
         let flag = match name {
             "alerts" => &mut self.alerts,
+            "ascii_identifiers" => &mut self.ascii_identifiers,
             "attributes" => &mut self.attributes,
             "bracketed_spans" => &mut self.bracketed_spans,
             "definition_lists" => &mut self.definition_lists,
+            "east_asian_line_breaks" => &mut self.east_asian_line_breaks,
             "fenced_divs" => &mut self.fenced_divs,
             "fancy_lists" => &mut self.fancy_lists,
             "raw_attribute" => &mut self.raw_attribute,
@@ -117,8 +135,11 @@ impl Extensions {
             "emoji" => &mut self.emoji,
             "footnotes" => &mut self.footnotes,
             "gfm_auto_identifiers" => &mut self.gfm_auto_identifiers,
+            "hard_line_breaks" => &mut self.hard_line_breaks,
+            "implicit_figures" => &mut self.implicit_figures,
             "implicit_header_references" => &mut self.implicit_header_references,
             "pipe_tables" => &mut self.pipe_tables,
+            "rebase_relative_paths" => &mut self.rebase_relative_paths,
             "smart" => &mut self.smart,
             "strikeout" => &mut self.strikeout,
             "subscript" => &mut self.subscript,
@@ -126,6 +147,8 @@ impl Extensions {
             "task_lists" => &mut self.task_lists,
             "tex_math_dollars" => &mut self.tex_math_dollars,
             "tex_math_gfm" => &mut self.tex_math_gfm,
+            "wikilinks_title_after_pipe" => &mut self.wikilinks_title_after_pipe,
+            "wikilinks_title_before_pipe" => &mut self.wikilinks_title_before_pipe,
             "yaml_metadata_block" => &mut self.yaml_metadata_block,
             _ => return,
         };
@@ -149,7 +172,11 @@ impl CommonMarkReader {
         let name = profile_name(self.0);
         let defaults = MarkdownOptions::for_format(name)
             .map_err(|error| FormatError::new(name, error.to_string()))?;
-        let mut extensions = Extensions::default();
+        let mut extensions = Extensions {
+            preserve_tabs: options.preserve_tabs,
+            tab_stop: options.tab_stop,
+            ..Extensions::default()
+        };
         for extension in IMPLEMENTED_EXTENSIONS {
             extensions.set(extension, defaults.extension_enabled(extension));
         }
@@ -187,10 +214,18 @@ impl Reader for CommonMarkReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let name = profile_name(self.0);
+        if options.tab_stop == Some(0) {
+            return Err(FormatError::new(name, "tab stop must be greater than zero"));
+        }
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new(name, format!("input is not valid UTF-8: {error}"))
         })?;
-        let source = normalize_source(source.strip_prefix('\u{feff}').unwrap_or(source));
+        let source = normalize_source(
+            source.strip_prefix('\u{feff}').unwrap_or(source),
+            options.preserve_tabs,
+            options.tab_stop.unwrap_or(TAB_STOP),
+        )
+        .map_err(|message| FormatError::new(name, message))?;
         let extensions = self.extensions(options)?;
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
@@ -215,9 +250,23 @@ impl Reader for CommonMarkReader {
                 _ => {}
             }
         }
-        document.blocks = parse_document_blocks(body, &extensions)
+        let link_base = if extensions.rebase_relative_paths {
+            // Use the input spelling, not the canonicalized resource root.
+            // Pandoc retains relative directories and does not resolve `..`.
+            context
+                .source()
+                .and_then(|source| source.rsplit_once('/'))
+                .map(|(directory, _)| directory)
+                .filter(|directory| *directory != ".")
+        } else {
+            None
+        };
+        document.blocks = parse_normalized_document_blocks(body, &extensions, link_base)
             .map_err(|error| FormatError::new(name, error))?;
         crate::md::media::resolve_embedded_images(&mut document, context, name)?;
+        if extensions.east_asian_line_breaks {
+            super::east_asian::remove_soft_breaks(&mut document);
+        }
         Ok(document)
     }
 }
@@ -275,7 +324,7 @@ fn meta_value(value: Yaml, extensions: &Extensions) -> Result<MetaValue, String>
                 .collect::<Result<BTreeMap<_, _>, String>>()?,
         ),
         Yaml::Text(text) => {
-            let blocks = parse_document_blocks(&text, extensions)?;
+            let blocks = parse_document_blocks(&text, extensions, None)?;
             if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                 MetaValue::Blocks(blocks)
             } else {
@@ -309,40 +358,79 @@ fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
     inlines
 }
 
-/// Pandoc's input filters: drop carriage returns, expand tabs to 4-column stops and
-/// end every line with a newline.
-fn normalize_source(source: &str) -> String {
-    let mut normalized = String::with_capacity(source.len() + 1);
+/// Pandoc's input filters: drop carriage returns, expand tabs to 4-column stops
+/// unless preservation is requested, and end every line with a newline.
+fn normalize_source(source: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String, String> {
+    const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
+    let mut normalized = String::with_capacity(
+        source
+            .len()
+            .saturating_add(1)
+            .min(MAX_NORMALIZED_SOURCE_BYTES),
+    );
     for line in source.split_terminator('\n') {
         let mut column = 0;
         for ch in line.chars() {
             match ch {
                 '\r' => {}
-                '\t' => {
-                    let spaces = TAB_STOP - column % TAB_STOP;
+                '\t' if !preserve_tabs => {
+                    let spaces = tab_stop - column % tab_stop;
+                    if normalized.len().saturating_add(spaces).saturating_add(1)
+                        > MAX_NORMALIZED_SOURCE_BYTES
+                    {
+                        return Err(
+                            "expanded commonmark input exceeds the 128 MiB source limit".into()
+                        );
+                    }
                     normalized.extend(std::iter::repeat_n(' ', spaces));
                     column += spaces;
                 }
                 _ => {
+                    if normalized.len().saturating_add(ch.len_utf8() + 1)
+                        > MAX_NORMALIZED_SOURCE_BYTES
+                    {
+                        return Err(
+                            "normalized commonmark input exceeds the 128 MiB source limit".into(),
+                        );
+                    }
                     normalized.push(ch);
                     column += 1;
                 }
             }
         }
+        if normalized.len() == MAX_NORMALIZED_SOURCE_BYTES {
+            return Err("normalized commonmark input exceeds the 128 MiB source limit".into());
+        }
         normalized.push('\n');
     }
-    normalized
+    Ok(normalized)
 }
 
 const TAB_STOP: usize = 4;
 
-fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Block>, String> {
-    let source = normalize_source(source);
-    let tree = parse_blocks(&source, extensions);
+fn parse_document_blocks(
+    source: &str,
+    extensions: &Extensions,
+    link_base: Option<&str>,
+) -> Result<Vec<Block>, String> {
+    let source = normalize_source(
+        source,
+        extensions.preserve_tabs,
+        extensions.tab_stop.unwrap_or(TAB_STOP),
+    )?;
+    parse_normalized_document_blocks(&source, extensions, link_base)
+}
+
+fn parse_normalized_document_blocks(
+    source: &str,
+    extensions: &Extensions,
+    link_base: Option<&str>,
+) -> Result<Vec<Block>, String> {
+    let tree = parse_blocks(source, extensions);
     if tree.depth_exceeded {
         return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));
     }
-    let mut blocks = convert_tree(&tree, extensions, &tree.references)?;
+    let mut blocks = convert_tree(&tree, extensions, &tree.references, link_base)?;
     if !extensions.implicit_header_references {
         return Ok(blocks);
     }
@@ -375,7 +463,7 @@ fn parse_document_blocks(source: &str, extensions: &Extensions) -> Result<Vec<Bl
         added = true;
     }
     if added {
-        convert_tree(&tree, extensions, &references)
+        convert_tree(&tree, extensions, &references, link_base)
     } else {
         Ok(blocks)
     }
@@ -409,6 +497,7 @@ fn convert_tree(
     tree: &BlockTree,
     extensions: &Extensions,
     references: &HashMap<String, LinkRefDefinition>,
+    link_base: Option<&str>,
 ) -> Result<Vec<Block>, String> {
     let no_footnotes = HashMap::new();
     let mut footnotes = HashMap::new();
@@ -416,6 +505,7 @@ fn convert_tree(
         ext: extensions,
         references,
         footnotes: &no_footnotes,
+        link_base,
         depth_exceeded: std::cell::Cell::new(false),
     };
     let footnote_converter = Converter {
@@ -437,6 +527,7 @@ fn convert_tree(
             ext: extensions,
             references,
             footnotes: &footnotes,
+            link_base,
             depth_exceeded: std::cell::Cell::new(false),
         },
         attribute_ids: Default::default(),
@@ -448,7 +539,7 @@ fn convert_tree(
     if extensions.gfm_auto_identifiers {
         let mut reserved = footnote_converter.attribute_ids.take();
         reserved.extend(converter.attribute_ids.take());
-        assign_identifiers(&mut blocks, reserved);
+        assign_identifiers(&mut blocks, reserved, extensions.ascii_identifiers);
     }
     Ok(blocks)
 }
@@ -507,9 +598,24 @@ impl Converter<'_> {
             | Kind::DefinitionTerm
             | Kind::Definition(..) => return None,
             Kind::Paragraph => {
-                let inlines = self.inlines(&node.content);
+                let mut inlines = self.inlines(&node.content);
                 if tight {
                     Block::Plain(inlines)
+                } else if self.ctx.ext.implicit_figures
+                    && let [Inline::Image(attr, alt, _)] = inlines.as_mut_slice()
+                    && !alt.is_empty()
+                {
+                    Block::Figure(
+                        Attr {
+                            identifier: std::mem::take(&mut attr.identifier),
+                            ..Attr::empty()
+                        },
+                        Caption {
+                            short: None,
+                            long: vec![Block::Plain(alt.clone())],
+                        },
+                        vec![Block::Plain(inlines)],
+                    )
                 } else {
                     Block::Para(inlines)
                 }
@@ -758,7 +864,7 @@ fn split_code_attributes(info: &str) -> (&str, Attr) {
 /// GitHub-style identifiers: lowercase, drop punctuation, spaces become `-`.
 /// Explicit heading and attribute-line identifiers are reserved first, so a later `{#h}` still pushes an
 /// earlier automatic `h` to `h-1`; suffixed candidates are not rechecked, as in Pandoc.
-fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>) {
+fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>, ascii_only: bool) {
     let mut used: HashMap<String, usize> = HashMap::new();
     let mut headers = Vec::new();
     visit_headers(blocks, &mut |attr, _| headers.push(attr.identifier.clone()));
@@ -769,7 +875,20 @@ fn assign_identifiers(blocks: &mut [Block], reserved: Vec<String>) {
     }
     visit_headers(blocks, &mut |attr, inlines| {
         if attr.identifier.is_empty() {
-            let base = gfm_identifier(&plain_text(inlines));
+            let text = plain_text(inlines);
+            let base = if ascii_only {
+                use crate::tiki::identifiers::{IdentifierOptions, inline_list_to_identifier};
+                inline_list_to_identifier(
+                    IdentifierOptions {
+                        auto: true,
+                        gfm: true,
+                        ascii: true,
+                    },
+                    &[Inline::Str(text)],
+                )
+            } else {
+                gfm_identifier(&text)
+            };
             let count = used.entry(base.clone()).or_insert(0);
             attr.identifier = if *count == 0 {
                 base

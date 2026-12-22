@@ -4,7 +4,7 @@
 //! collected and emitted as document-level definitions.
 mod reader;
 
-pub use reader::RstReader;
+pub use reader::{MAX_EXPANDED_BYTES, RstReader};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{
@@ -438,8 +438,12 @@ fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut 
                     out.pop();
                 } else {
                     out.push_str(&format!("{}::", pad));
-                    for line in code.lines() {
-                        out.push_str(&format!("\n\n{}   {}", pad, line));
+                    for (index, line) in code.lines().enumerate() {
+                        if index == 0 {
+                            out.push_str(&format!("\n\n{}   {}", pad, line));
+                        } else {
+                            out.push_str(&format!("\n{}   {}", pad, line));
+                        }
                     }
                     if code.is_empty() {
                         out.push_str(&format!("\n\n{}   ", pad));

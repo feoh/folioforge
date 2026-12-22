@@ -17,6 +17,7 @@ Every `*.jira` file here is independently authored for Folioforge (CC0-1.0); non
 | `ambiguous-inline.jira` | unclosed delimiters, nested strong, dashes, relative link | literal text where the reference does not form markup |
 | `east-asian.jira` | CJK lines, extension on and off | identical trees: Jira newlines are hard breaks, so `east_asian_line_breaks` has nothing to drop |
 | `embedded-image.jira` | `data:` image with parameters and a remote thumbnail | images stay references in the AST; the `data:` payload is also stored in `Document.media` by SHA-256 digest |
+| `tab-stop.jira` | code macro containing an indented tab; default, 2/8-column stops and preservation | code text expands to the selected columns or retains the literal tab |
 
 `incident-ticket.jira` imitates an ordinary operations ticket (summary, reproduction steps, environment table, log excerpt, quoted analysis, proposed-fix panel, mentions, attachments and icons). Its names, URLs and identifiers are fictional (`example.test`).
 

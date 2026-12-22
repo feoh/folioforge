@@ -16,6 +16,7 @@ Each `*.expected.json` is the exact `pandoc -f man -t json FILE` output of the c
 | `font-escapes.man` | `\fB`/`\fI`/`\fR`/`\fP`, `\f(BI`, `\f[CB]`, `\f(CW`, spaces at font edges, alternating font macros | exit 0 |
 | `literal-dot.man` | `\&.` and `\&'` at line start, comments, escaped backslashes, a heading starting with `.` | exit 0 |
 | `code-blocks.man` | `.nf`/`.fi` and `.EX`/`.EE` | exit 0, font escapes dropped and blank lines kept |
+| `tab-options.man` | `.nf` code with a literal tab; widths/preserve options are checked against Pandoc | all tested options are accepted no-ops; tabs remain literal |
 | `links-synopsis.man` | `.UR`/`.UE`, `.MT`/`.ME`, `.SY`/`.OP`/`.YS` | exit 0 |
 | `requests.man` | `.ds`, `.de` with `\\$1`, `.if`/`.ie`/`.el`, skipped layout requests | exit 0 |
 | `tables.man` | tbl tables: a header row separated by `_`, `T{`/`T}` text blocks (equal relative widths), and a spanned column the reference replaces with a `TABLE` paragraph | exit 0 |

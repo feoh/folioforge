@@ -1,5 +1,43 @@
 [
   {
+    "id": "xlsx-reader-tab-options-default-noop",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/tab-options.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/tab-options.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["xlsx-reader", "tab-options-noop-default", "literal-tab-cell"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-tab-options-preserve-noop",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/tab-options.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs", "--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["xlsx-reader", "tab-options-noop-preserve", "tab-options-noop-width-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-tab-options-explicit-false-noop",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/tab-options.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["xlsx-reader", "tab-options-noop-explicit-false", "tab-options-noop-width-8"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "xlsx-reader-styles-dates-and-cached-values",
     "reader": "xlsx",
     "writer": "json",
@@ -31,6 +69,18 @@
     "json_document": "crates/folio-formats/tests/compat/xlsx/reader/merged.expected.json",
     "compare_as": "json",
     "feature_ids": ["xlsx-reader", "merged-range", "pandoc-unspanned-cell-projection"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-empty-sheet-heading",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/empty-sheet.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/empty-sheet.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["xlsx-reader", "empty-sheet-heading"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

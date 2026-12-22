@@ -1,0 +1,5 @@
+<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text">
+  <info><title>Folioforge authored year suffix test style</title><id>https://folioforge.test/csl/year-suffix</id><link href="https://folioforge.test/csl/year-suffix" rel="self"/><category citation-format="author-date"/></info>
+  <citation disambiguate-add-year-suffix="true"><layout prefix="(" suffix=")" delimiter="; "><group delimiter=" "><names variable="author"><name form="short"/></names><date variable="issued"><date-part name="year"/></date></group></layout></citation>
+  <bibliography><sort><key variable="author"/><key variable="issued"/></sort><layout><names variable="author"><name form="short"/></names><date variable="issued" prefix=" (" suffix=")"><date-part name="year"/></date><text variable="title" prefix=". "/></layout></bibliography>
+</style>

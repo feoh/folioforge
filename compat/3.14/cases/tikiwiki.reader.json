@@ -1,5 +1,56 @@
 [
   {
+    "id": "tikiwiki-reader-tabs-default-width",
+    "reader": "tikiwiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/tabs.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/tabs-default.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["tikiwiki-reader", "conversion-options", "tab-stop", "default-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tikiwiki-reader-tab-stop-2",
+    "reader": "tikiwiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/tabs.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/tabs-stop-2.expected.json",
+    "writer_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["tikiwiki-reader", "conversion-options", "tab-stop", "narrow-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tikiwiki-reader-tab-stop-8",
+    "reader": "tikiwiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/tabs.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/tabs-stop-8.expected.json",
+    "writer_options": ["--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["tikiwiki-reader", "conversion-options", "tab-stop", "wide-width"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tikiwiki-reader-preserve-tabs",
+    "reader": "tikiwiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/tabs.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/tabs-preserve.expected.json",
+    "writer_options": ["--preserve-tabs"],
+    "compare_as": "json",
+    "feature_ids": ["tikiwiki-reader", "conversion-options", "preserve-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "tikiwiki-reader-empty",
     "reader": "tikiwiki",
     "writer": "json",
@@ -43,6 +94,30 @@
     "json_document": "crates/folio-formats/tests/compat/tiki/reader/wiki-links.expected.json",
     "compare_as": "json",
     "feature_ids": ["tikiwiki-reader", "wiki-links", "external-links", "link-anchors", "formatted-link-labels", "literal-markup-adjacent-to-link", "noparse"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tikiwiki-to-mediawiki-labeled-link",
+    "reader": "tikiwiki",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/mediawiki-pair.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/mediawiki-pair.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["tikiwiki-reader", "mediawiki-writer", "internal-link", "explicit-label"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tikiwiki-to-mediawiki-wiki-links",
+    "reader": "tikiwiki",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/wiki-links.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/wiki-links.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["tikiwiki-reader", "mediawiki-writer", "internal-links", "external-links", "formatted-labels", "literal-link-markup"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -128,6 +203,18 @@
     "json_document": "crates/folio-formats/tests/compat/tiki/reader/ordinary.expected.json",
     "compare_as": "json",
     "feature_ids": ["tikiwiki-reader", "bang-headings", "wiki-links", "external-links", "mixed-list-nesting", "table-delimiters", "definition-lists", "code-macro", "image-reference", "noparse", "line-break"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tikiwiki-to-dokuwiki-migration-notes",
+    "reader": "tikiwiki",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/tiki/reader/dokuwiki-pair.tiki",
+    "json_document": "crates/folio-formats/tests/compat/tiki/reader/dokuwiki-pair.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["tikiwiki-reader", "dokuwiki-writer", "heading", "internal-links", "strong-emphasis"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

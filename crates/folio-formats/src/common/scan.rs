@@ -68,6 +68,78 @@ pub(super) fn decode_entity(text: &str) -> Option<(String, usize)> {
     Some((NAMED_ENTITIES[index].1.to_owned(), 1 + count + 1))
 }
 
+/// Rebase a parsed CommonMark link/image URL without accessing the filesystem.
+/// Keep the caller's source path spelling and leave escapes, query and hash intact.
+pub(super) fn rebase_target(directory: &str, url: &mut String) {
+    let bytes = url.as_bytes();
+    if url.is_empty()
+        || url.starts_with(['/', '#'])
+        || (bytes.first().is_some_and(u8::is_ascii_alphabetic)
+            && matches!(bytes.get(1..3), Some([b':', b'/' | b'\\'])))
+        || url.split_once(':').is_some_and(|(scheme, _)| {
+            matches!(
+                scheme.to_ascii_lowercase().as_str(),
+                "about"
+                    | "apt"
+                    | "blob"
+                    | "cid"
+                    | "data"
+                    | "dict"
+                    | "dns"
+                    | "doi"
+                    | "file"
+                    | "ftp"
+                    | "geo"
+                    | "git"
+                    | "gopher"
+                    | "http"
+                    | "https"
+                    | "im"
+                    | "imap"
+                    | "irc"
+                    | "ircs"
+                    | "isbn"
+                    | "javascript"
+                    | "ldap"
+                    | "magnet"
+                    | "mailto"
+                    | "mid"
+                    | "news"
+                    | "nfs"
+                    | "nntp"
+                    | "pop"
+                    | "redis"
+                    | "rsync"
+                    | "rtsp"
+                    | "sftp"
+                    | "sip"
+                    | "sips"
+                    | "skype"
+                    | "smb"
+                    | "sms"
+                    | "ssh"
+                    | "svn"
+                    | "tel"
+                    | "telnet"
+                    | "tftp"
+                    | "urn"
+                    | "view-source"
+                    | "webcal"
+                    | "ws"
+                    | "wss"
+                    | "xmpp"
+            )
+        })
+    {
+        return;
+    }
+    *url = if directory.ends_with('/') {
+        format!("{directory}{url}")
+    } else {
+        format!("{directory}/{url}")
+    };
+}
+
 /// Resolve backslash escapes and entity references in link destinations and titles.
 pub(super) fn unescape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

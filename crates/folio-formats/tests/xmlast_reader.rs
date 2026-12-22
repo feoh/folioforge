@@ -9,6 +9,23 @@ fn read(xml: &[u8]) -> Result<folio_core::model::Document, String> {
     read_with_quotas(xml, ResourceQuotas::default())
 }
 
+fn read_with_options(
+    xml: &[u8],
+    options: &FormatOptions,
+) -> Result<folio_core::model::Document, String> {
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: std::env::current_dir().unwrap(),
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: ResourceQuotas::default(),
+        source: None,
+    })
+    .unwrap();
+    XmlAstReader
+        .read(xml, options, &mut context)
+        .map_err(|e| e.to_string())
+}
+
 fn read_with_quotas(
     xml: &[u8],
     quotas: ResourceQuotas,
@@ -43,6 +60,79 @@ fn read_in_context(
         .read(xml, &FormatOptions::default(), &mut context)
         .unwrap();
     (document, context)
+}
+
+#[test]
+fn xml_tab_options_match_pandoc_314_and_normalize_bom_crlf() {
+    let source = include_bytes!("compat/xmlast/reader/tab-options.xml");
+    let snapshot_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compat/xmlast/reader");
+    for (options, name) in [
+        (FormatOptions::default(), "default"),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "default",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "preserve-false-stop-8",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "preserve",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "preserve-false-stop-8",
+        ),
+    ] {
+        let document = read_with_options(source, &options).unwrap();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&folio_formats::json::encode(&document).unwrap()).unwrap();
+        let expected: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(snapshot_dir.join(format!("tab-options.{name}.expected.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(actual, expected, "{name}");
+    }
+    let source = format!(
+        "\u{feff}{}",
+        String::from_utf8(source.to_vec())
+            .unwrap()
+            .replace('\n', "\r\n")
+    );
+    let document = read_with_options(source.as_bytes(), &FormatOptions::default()).unwrap();
+    let actual: serde_json::Value =
+        serde_json::from_slice(&folio_formats::json::encode(&document).unwrap()).unwrap();
+    let expected: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(snapshot_dir.join("tab-options.default.expected.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(actual, expected);
+    assert!(
+        read_with_options(
+            source.as_bytes(),
+            &FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
+    );
 }
 
 #[test]

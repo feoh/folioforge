@@ -4,7 +4,7 @@
 //! typed inlines and blocks rather than to roff font changes, so this
 //! module is independent of any `man` macro handling. Input is prepared the
 //! way the reference CLI does (UTF-8 with BOM removal, carriage returns
-//! dropped, tabs expanded to four-column stops).
+//! dropped, configurable tab expansion or literal-tab preservation).
 mod blocks;
 mod escape;
 mod inlines;
@@ -20,6 +20,7 @@ use std::fmt;
 /// Extensions Pandoc 3.14 lists for `mdoc`. `east_asian_line_breaks` has no
 /// observable effect: the reader joins lines with spaces, never soft breaks.
 pub const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
+pub const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 
 pub struct MdocReader;
 
@@ -42,9 +43,22 @@ impl Reader for MdocReader {
                 ));
             }
         }
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(FormatError::new("mdoc", "input exceeds the 32 MiB limit"));
+        }
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("mdoc", format!("input is not UTF-8: {error}")))?;
-        read_text(text).map_err(|error| FormatError::new("mdoc", error.to_string()))
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                "mdoc",
+                "tab stop must be greater than zero",
+            ));
+        }
+        let normalized = normalize_source(text, tab_stop, options.preserve_tabs)
+            .map_err(|message| FormatError::new("mdoc", message))?;
+        read_normalized_text(&normalized)
+            .map_err(|error| FormatError::new("mdoc", error.to_string()))
     }
 }
 
@@ -70,9 +84,8 @@ impl fmt::Display for ParseError {
     }
 }
 
-fn read_text(text: &str) -> Result<Document, ParseError> {
-    let source = normalize_source(text);
-    let lines = lex::lex(&source)?;
+fn read_normalized_text(source: &str) -> Result<Document, ParseError> {
+    let lines = lex::lex(source)?;
     let mut parser = blocks::Parser::new(lines);
     let metadata = parser.prologue()?;
     let mut blocks = parser.document()?;
@@ -85,17 +98,21 @@ fn read_text(text: &str) -> Result<Document, ParseError> {
     })
 }
 
-/// Reference input preparation: drop a BOM and every carriage return and
-/// expand tabs to four-column stops line by line.
-fn normalize_source(text: &str) -> String {
+/// Reference input preparation: drop a BOM and every carriage return, then
+/// expand tabs at the selected column stops unless literal preservation is on.
+fn normalize_source(text: &str, tab_stop: usize, preserve_tabs: bool) -> Result<String, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out = String::with_capacity(text.len());
     let mut column = 0;
     for ch in text.chars() {
         match ch {
             '\r' => {}
+            '\t' if preserve_tabs => out.push(ch),
             '\t' => {
-                let width = 4 - column % 4;
+                let width = tab_stop - column % tab_stop;
+                if width > MAX_SOURCE_BYTES.saturating_sub(out.len()) {
+                    return Err("normalized input exceeds the 32 MiB limit".into());
+                }
                 out.extend(std::iter::repeat_n(' ', width));
                 column += width;
             }
@@ -108,6 +125,9 @@ fn normalize_source(text: &str) -> String {
                 column += 1;
             }
         }
+        if out.len() > MAX_SOURCE_BYTES {
+            return Err("normalized input exceeds the 32 MiB limit".into());
+        }
     }
-    out
+    Ok(out)
 }

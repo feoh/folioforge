@@ -1,6 +1,7 @@
 //! JATS article and BITS book adapters.
 mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
     MathType, MediaAsset, MediaReference, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
@@ -54,11 +55,43 @@ impl Reader for JatsReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        let input = std::str::from_utf8(source).map_err(|error| {
+            FormatError::new("jats", format!("XML input is not UTF-8: {error}"))
+        })?;
+        let normalized = normalize_source(
+            input,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+            "jats",
+            MAX_XML_BYTES,
+        )
+        .map_err(|message| FormatError::new("jats", message))?;
         let limits = context.validation_limits();
-        let root = parse(source, limits.max_nodes, limits.max_depth)?;
+        let mut root = parse(normalized.as_bytes(), limits.max_nodes, limits.max_depth)?;
+        let footnotes = root
+            .child("back")
+            .into_iter()
+            .flat_map(|back| back.children_named("fn-group"))
+            .flat_map(|group| group.children_named("fn"))
+            .filter_map(|note| {
+                let id = note.id();
+                (!id.is_empty()).then(|| {
+                    (
+                        id,
+                        (
+                            note.clone(),
+                            note.children.iter().map(node_count).sum::<usize>(),
+                        ),
+                    )
+                })
+            })
+            .collect::<BTreeMap<_, _>>();
+        let mut expanded_nodes = 0;
+        resolve_footnote_xrefs(&mut root, &footnotes, limits.max_nodes, &mut expanded_nodes)
+            .map_err(|message| FormatError::new("jats", message))?;
         let mut d = Document::empty();
         d.api_version = vec![1, 23, 1, 2];
         let is_book = root.name == "book";
@@ -80,6 +113,43 @@ impl Reader for JatsReader {
         resolve_graphics(&mut d, context);
         Ok(d)
     }
+}
+
+fn node_count(node: &Node) -> usize {
+    1 + node.children.iter().map(node_count).sum::<usize>()
+}
+
+fn resolve_footnote_xrefs(
+    node: &mut Node,
+    footnotes: &BTreeMap<String, (Node, usize)>,
+    max_expanded_nodes: usize,
+    expanded_nodes: &mut usize,
+) -> Result<(), String> {
+    for child in &mut node.children {
+        if child.name == "xref" && child.attr("ref-type") == "fn" {
+            if let Some((note, note_nodes)) = child
+                .attr("rid")
+                .split_whitespace()
+                .next()
+                .and_then(|id| footnotes.get(id))
+            {
+                if *note_nodes > max_expanded_nodes.saturating_sub(*expanded_nodes) {
+                    return Err(format!(
+                        "JATS footnote expansion exceeds the {max_expanded_nodes} node limit"
+                    ));
+                }
+                *expanded_nodes += note_nodes;
+                child.children = vec![Node {
+                    name: "jats-note".into(),
+                    children: note.children.clone(),
+                    ..Node::default()
+                }];
+                continue;
+            }
+        }
+        resolve_footnote_xrefs(child, footnotes, max_expanded_nodes, expanded_nodes)?;
+    }
+    Ok(())
 }
 
 fn resolve_graphics(document: &mut Document, context: &mut ConversionContext) {
@@ -468,6 +538,7 @@ fn body_blocks(n: &Node, book: bool) -> Vec<Block> {
                     out.push(Block::Para(xs));
                 }
             }
+            "preformat" => out.push(Block::CodeBlock(attr(c), c.all_text())),
             "fig" => {
                 let caption = c
                     .child("caption")
@@ -628,6 +699,10 @@ fn inlines(n: &Node) -> Vec<Inline> {
             "sub" => out.push(Inline::Subscript(x)),
             "monospace" | "code" => out.push(Inline::Code(attr(c), c.all_text())),
             "xref" => {
+                if let Some(note) = c.child("jats-note") {
+                    out.push(Inline::Note(body_blocks(note, false)));
+                    continue;
+                }
                 let ids: Vec<_> = c.attr("rid").split_whitespace().collect();
                 if c.attr("ref-type") == "bibr" {
                     out.push(Inline::Cite(
@@ -745,9 +820,81 @@ mod tests {
         .unwrap()
     }
     fn read(s: &str) -> Document {
-        JatsReader
-            .read(s.as_bytes(), &FormatOptions::default(), &mut context())
-            .unwrap()
+        read_with_options(s, &FormatOptions::default()).unwrap()
+    }
+    fn read_with_options(s: &str, options: &FormatOptions) -> Result<Document, FormatError> {
+        JatsReader.read(s.as_bytes(), options, &mut context())
+    }
+
+    #[test]
+    fn tab_options_match_pandoc_314_and_bound_normalization() {
+        let source = include_str!("../../tests/compat/jats/reader/tab-options.xml");
+        let options_and_snapshots = [
+            (FormatOptions::default(), "default"),
+            (
+                FormatOptions {
+                    tab_stop: Some(2),
+                    ..FormatOptions::default()
+                },
+                "stop-2",
+            ),
+            (
+                FormatOptions {
+                    tab_stop: Some(8),
+                    ..FormatOptions::default()
+                },
+                "stop-8",
+            ),
+            (
+                FormatOptions {
+                    preserve_tabs: true,
+                    ..FormatOptions::default()
+                },
+                "preserve",
+            ),
+            (
+                FormatOptions {
+                    tab_stop: Some(8),
+                    preserve_tabs: false,
+                    ..FormatOptions::default()
+                },
+                "preserve-false-stop-8",
+            ),
+        ];
+        let snapshot_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/compat/jats/reader");
+        for (options, name) in options_and_snapshots {
+            let document = read_with_options(source, &options).unwrap();
+            let actual: serde_json::Value =
+                serde_json::from_slice(&crate::json::encode(&document).unwrap()).unwrap();
+            let expected: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(snapshot_dir.join(format!("tab-options.{name}.expected.json")))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(actual, expected, "{name}");
+        }
+        let source = format!("\u{feff}{}", source.replace('\n', "\r\n"));
+        let document = read_with_options(&source, &FormatOptions::default()).unwrap();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&crate::json::encode(&document).unwrap()).unwrap();
+        let expected: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(snapshot_dir.join("tab-options.default.expected.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(actual, expected);
+        for tab_stop in [Some(0), Some(usize::MAX)] {
+            assert!(
+                read_with_options(
+                    "<article><body><preformat>\ta</preformat></body></article>",
+                    &FormatOptions {
+                        tab_stop,
+                        ..FormatOptions::default()
+                    }
+                )
+                .is_err()
+            );
+        }
     }
     fn read_with_limits(
         s: &str,
@@ -782,6 +929,34 @@ mod tests {
             matches!(&d.blocks[1],Block::Para(xs) if xs.iter().any(|x|matches!(x,Inline::Cite(_, _))))
         );
     }
+    #[test]
+    fn footnote_xref_becomes_an_inline_note() {
+        let d = read(
+            "<article><body><p>Text<xref ref-type='fn' rid='fn1'>1</xref></p></body><back><fn-group><fn id='fn1'><p>Note text.</p></fn></fn-group></back></article>",
+        );
+        assert!(matches!(
+            &d.blocks[0],
+            Block::Para(xs) if matches!(&xs[1], Inline::Note(note) if note == &vec![Block::Para(vec![Inline::Str("Note".into()), Inline::Space, Inline::Str("text.".into())])])
+        ));
+    }
+
+    #[test]
+    fn footnote_xref_expansion_obeys_node_budget() {
+        let references = "<xref ref-type='fn' rid='fn1'/>".repeat(8);
+        let source = format!(
+            "<article><body><p>{references}</p></body><back><fn-group><fn id='fn1'><p><italic><bold><sub>Note</sub></bold></italic></p></fn></fn-group></back></article>"
+        );
+        let error = read_with_limits(&source, 19, 32).unwrap_err();
+        assert_eq!(error.format, "jats");
+        assert!(
+            error
+                .message
+                .contains("footnote expansion exceeds the 19 node limit"),
+            "unexpected error: {}",
+            error.message
+        );
+    }
+
     #[test]
     fn bits_book_sections_and_empty_article() {
         let d = read(

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="PatternProbe" extensions="patterns" version="1">
+  <highlighting>
+    <contexts>
+      <context name="Normal" attribute="Normal Text" lineEndContext="#stay">
+        <AnyChar String="+-" attribute="Keyword"></AnyChar>
+        <Detect2Chars char=":" char1=":" attribute="String"></Detect2Chars>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"></itemData>
+      <itemData name="Keyword" defStyleNum="dsKeyword"></itemData>
+      <itemData name="String" defStyleNum="dsString"></itemData>
+    </itemDatas>
+  </highlighting>
+</language>

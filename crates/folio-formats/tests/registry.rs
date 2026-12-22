@@ -1,9 +1,53 @@
+use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 use folio_formats::registry::{
     AdapterOptions, ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError,
-    FormatOptions, FormatRegistry, PassOptions, ReaderOptions, Writer, WriterOptions,
+    FormatOptions, FormatRegistry, PassOptions, PdfEngineOption, ReaderOptions, TopLevelDivision,
+    Writer, WriterOptions,
 };
 use std::io;
 
+fn input_context(max_resource_bytes: u64) -> ConversionContext {
+    ConversionContext::new(ResourceOptions {
+        input_base: std::env::temp_dir(),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: ResourceQuotas {
+            max_resource_bytes,
+            ..ResourceQuotas::default()
+        },
+        source: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn registered_readers_enforce_input_quota_at_exact_and_over_limit_sizes() {
+    let registry = FormatRegistry::builtins();
+    let cases: [(&str, &[u8]); 2] = [
+        ("endnotexml", b"<xml><records><record/></records></xml>"),
+        ("docbook", b"<book/>"),
+    ];
+
+    for (format, source) in cases {
+        let exact_context = &mut input_context(source.len() as u64);
+        registry
+            .reader(format)
+            .unwrap()
+            .read(source, &FormatOptions::default(), exact_context)
+            .unwrap_or_else(|error| panic!("{format} exact-limit input rejected: {error}"));
+
+        let over_context = &mut input_context(source.len() as u64 - 1);
+        let error = registry
+            .reader(format)
+            .unwrap()
+            .read(source, &FormatOptions::default(), over_context)
+            .unwrap_err();
+        assert!(
+            error.message.contains("resource byte limit exceeded"),
+            "{format} over-limit error was {error}"
+        );
+    }
+}
 /// The sorted, de-duplicated names in a registered-names file.
 fn registered(list: &'static str) -> Vec<&'static str> {
     let mut names: Vec<&str> = list.lines().filter(|name| !name.is_empty()).collect();
@@ -191,6 +235,13 @@ fn latex_writer_and_reader_are_registered_directionally() {
 }
 
 #[test]
+fn beamer_writer_is_registered_without_a_reader() {
+    let registry = FormatRegistry::builtins();
+    assert!(registry.writer("beamer").is_ok());
+    assert!(registry.reader("beamer").is_err());
+}
+
+#[test]
 fn registrations_resolve_aliases_and_extensions_by_direction() {
     let mut registry = FormatRegistry::empty();
     registry
@@ -237,12 +288,28 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
             enabled: false,
         }],
         standalone: true,
+        preserve_tabs: true,
+        tab_stop: Some(8),
+        section_divs: true,
+        top_level_division: Some(TopLevelDivision::Chapter),
+        number_sections: true,
+        number_offset: vec![-2, 4],
+        ipynb_output: folio_formats::registry::IpynbOutput::All,
+        ipynb_target_format: Some("html".into()),
         wrap: folio_formats::writer::WrapMode::Preserve,
         columns: 48,
         pdf_engine: Some("groff".into()),
+        math_method: Some(folio_formats::registry::MathMethod::WebTeX {
+            url: "https://example.test/?".into(),
+        }),
+        pdf_engine_options: vec![PdfEngineOption::FileLineError],
         syntax_highlighting: folio_formats::registry::SyntaxHighlighting::Default,
+        syntax_definition: Vec::new(),
+        reference_doc: None,
+        track_changes: Some(folio_formats::registry::TrackChanges::Reject),
         table_of_contents: true,
         toc_depth: 2,
+        slide_level: Some(3),
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             variables: vec![("title".into(), "A test".into())],
@@ -253,9 +320,15 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     let reader = shared.reader_options();
     assert_eq!(reader.adapter.extensions, shared.extensions);
     assert!(reader.standalone);
+    assert!(reader.preserve_tabs);
+    assert_eq!(reader.tab_stop, Some(8));
+    assert_eq!(reader.track_changes, shared.track_changes);
     let reader_adapter = FormatOptions::from(reader);
     assert_eq!(reader_adapter.extensions, shared.extensions);
     assert!(reader_adapter.standalone);
+    assert!(reader_adapter.preserve_tabs);
+    assert_eq!(reader_adapter.tab_stop, Some(8));
+    assert_eq!(reader_adapter.track_changes, shared.track_changes);
     assert_eq!(reader_adapter.wrap, folio_formats::writer::WrapMode::Auto);
     assert_eq!(reader_adapter.columns, 72);
 
@@ -265,14 +338,18 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
     assert_eq!(writer.wrap, folio_formats::writer::WrapMode::Preserve);
     assert_eq!(writer.columns, 48);
     assert_eq!(writer.pdf_engine.as_deref(), Some("groff"));
+    assert_eq!(writer.math_method, shared.math_method);
     assert!(writer.table_of_contents);
     assert_eq!(writer.toc_depth, 2);
+    assert_eq!(writer.slide_level, Some(3));
     let writer_adapter = FormatOptions::from(writer);
     assert_eq!(writer_adapter.wrap, shared.wrap);
     assert_eq!(writer_adapter.columns, shared.columns);
     assert_eq!(writer_adapter.pdf_engine, shared.pdf_engine);
+    assert_eq!(writer_adapter.math_method, shared.math_method);
     assert!(writer_adapter.table_of_contents);
     assert_eq!(writer_adapter.toc_depth, 2);
+    assert_eq!(writer_adapter.slide_level, Some(3));
 
     let passes: PassOptions = shared.pass_options();
     assert_eq!(passes.template, shared.template);
@@ -281,6 +358,9 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
             extensions: Vec::new(),
         },
         standalone: false,
+        preserve_tabs: false,
+        tab_stop: None,
+        track_changes: None,
     };
     let default_writer: WriterOptions = FormatOptions::default().writer_options();
     assert_eq!(default_writer.columns, 72);

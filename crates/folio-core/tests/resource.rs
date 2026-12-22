@@ -5,6 +5,7 @@ use folio_core::resource::{
 };
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 struct TempTree(PathBuf);
@@ -14,11 +15,13 @@ impl TempTree {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "folioforge-resource-{}-{nonce}",
+            "folioforge-resource-{}-{nonce}-{id}",
             std::process::id()
         ));
-        fs::create_dir_all(&path).unwrap();
+        fs::create_dir(&path).unwrap();
         Self(path)
     }
     fn path(&self) -> &Path {
@@ -167,7 +170,11 @@ fn source_files_resolve_only_under_granted_roots_and_share_byte_quotas() {
     let (path, bytes) = ctx
         .read_source_file(allowed.path(), Path::new("included.rst"))
         .unwrap();
-    assert_eq!(path, allowed.path().join("included.rst"));
+    // The resolved path is canonical; on macOS the temporary directory is a symlink.
+    assert_eq!(
+        path,
+        allowed.path().canonicalize().unwrap().join("included.rst")
+    );
     assert_eq!(bytes, b"included text");
     assert_eq!(
         ctx.read_source_file(allowed.path(), &outside.path().join("secret.rst"))
@@ -260,6 +267,45 @@ fn package_media_uses_the_same_store_and_quotas() {
         .register_internal("../../escape".into(), None, vec![])
         .unwrap_err();
     assert_eq!(error.code, DiagnosticCode::InvalidMediaPath);
+}
+
+#[test]
+fn data_and_package_resources_obey_per_resource_total_and_count_quotas() {
+    let tree = TempTree::new();
+
+    let mut per_resource = quotas();
+    per_resource.max_resource_bytes = 3;
+    let mut ctx = context(tree.path(), per_resource);
+    assert_eq!(
+        ctx.resolve("data:application/octet-stream,1234")
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
+
+    let mut total = quotas();
+    total.max_total_bytes = 5;
+    let mut ctx = context(tree.path(), total);
+    ctx.register_internal("package/first.bin".into(), None, b"1234".to_vec())
+        .unwrap();
+    assert_eq!(
+        ctx.register_internal("package/second.bin".into(), None, b"56".to_vec())
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
+
+    let mut count = quotas();
+    count.max_resources = 1;
+    let mut ctx = context(tree.path(), count);
+    ctx.register_internal("package/first.bin".into(), None, b"one".to_vec())
+        .unwrap();
+    assert_eq!(
+        ctx.register_internal("package/second.bin".into(), None, b"two".to_vec())
+            .unwrap_err()
+            .code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
 }
 
 #[test]

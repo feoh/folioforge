@@ -42,7 +42,7 @@ The probe set only pins behavior. While developing, the reader was also compared
 
 ## Limitations
 
-- Named character references cover HTML 4 and common HTML5 names. Rarer HTML5 names such as `&check;` stay literal, where Pandoc decodes them.
+- Named character references cover HTML 4 and common HTML5 names, including the pinned `&check;` bare-URI case. Other rarer HTML5 names may stay literal where Pandoc decodes them.
 - URI schemes are a fixed subset of the IANA registry (the common ones plus every scheme the probes use). A bare `scheme:` that Pandoc accepts but the subset does not list stays plain text.
 - Every wikitable nested in a cell is parsed twice, as Pandoc parses it. That doubles side effects the same way (external-link numbers, duplicate header identifiers), but the work grows exponentially with nesting depth. In local measurements Pandoc 3.14 took about 16 s for 18 nested tables and did not finish 20 within 20 s. Folioforge has a work budget proportional to input size; once it is used up, parsing stops with `markup is too complex to parse`.
 - Markup nested deeper than the conversion's depth quota (512 by default) fails with `markup is nested more than 512 levels deep` instead of overflowing the stack. Pandoc accepts some such inputs, for example 2,000 nested `<sup>` elements.

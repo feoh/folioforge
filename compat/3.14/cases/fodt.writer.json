@@ -1,0 +1,30 @@
+[
+  {
+    "id": "fodt-writer-code-block-lines",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/flatodf/writer/code-block.json",
+    "json_document": "crates/folio-formats/tests/compat/flatodf/writer/code-block.json",
+    "compare_as": "xml",
+    "feature_ids": ["fodt-writer", "code-block", "multiline-code"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expected_matrix_diff": "fodt-writer-code-block-lines route json→fodt failed [fodt-writer, code-block, multiline-code]: /3/0: reference \"text\", Folioforge \"end\"",
+    "expected_matrix_diff_reason": "Code block paragraph content and line breaks match; the remaining structural mismatch is the existing Pandoc metadata/default-style profile tracked by the FODT writer case"
+  },
+  {
+    "id": "fodt-writer-minimal-ordinary",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
+    "compare_as": "xml",
+    "feature_ids": ["fodt-writer", "minimal-document", "flat-xml-shape"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expected_matrix_diff": "fodt-writer-minimal-ordinary route json→fodt failed [fodt-writer, minimal-document, flat-xml-shape]: /3/0: reference \"text\", Folioforge \"end\"",
+    "expected_matrix_diff_reason": "The office:meta root position is fixed, but Pandoc's run-generated metadata and the default-style profile remain unmatched; no XML differences are normalized or waived"
+  }
+]

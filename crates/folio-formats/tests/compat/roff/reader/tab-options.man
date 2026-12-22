@@ -1,0 +1,5 @@
+.TH TABS 1
+.SH EXAMPLES
+.nf
+alpha	beta
+.fi

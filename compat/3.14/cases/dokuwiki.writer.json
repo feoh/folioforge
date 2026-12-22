@@ -24,6 +24,18 @@
     "expected_warnings": []
   },
   {
+    "id": "dokuwiki-writer-footnotes",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/dokuwiki/writer/notes.json",
+    "json_document": "crates/folio-formats/tests/compat/dokuwiki/writer/notes.json",
+    "compare_as": "text",
+    "feature_ids": ["dokuwiki-writer", "footnotes", "inline-note-blocks"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "dokuwiki-writer-raw-html-fallback",
     "reader": "json",
     "writer": "dokuwiki",

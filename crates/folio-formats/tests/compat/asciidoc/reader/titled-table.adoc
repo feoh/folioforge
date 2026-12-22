@@ -1,0 +1,5 @@
+.Quarterly results
+|===
+|Measure |Result
+|Latency |12 ms
+|===

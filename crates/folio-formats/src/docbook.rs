@@ -2,6 +2,7 @@
 
 pub mod writer;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tab_options::normalize_source;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, MediaAsset,
     MediaReference, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -48,11 +49,19 @@ impl Reader for DocBookReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let source = std::str::from_utf8(source).map_err(|e| err(e.to_string()))?;
-        let root = parse(source).map_err(err)?;
+        let source = normalize_source(
+            source,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+            "docbook",
+            MAX_XML_BYTES,
+        )
+        .map_err(err)?;
+        let root = parse(&source).map_err(err)?;
         if !matches!(
             root.name.as_str(),
             "book" | "article" | "set" | "chapter" | "section" | "refentry"
@@ -153,9 +162,10 @@ fn local_name(name: &[u8]) -> String {
     s.rsplit(':').next().unwrap_or(s).to_ascii_lowercase()
 }
 const MAX_NODES: usize = 1_000_000;
+const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
 
 fn parse(source: &str) -> Result<Node, String> {
-    if source.len() > 32 * 1024 * 1024 {
+    if source.len() > MAX_XML_BYTES {
         return Err("DocBook input exceeds 32 MiB".into());
     }
     let mut reader = XmlReader::from_str(source);
@@ -374,6 +384,26 @@ fn blocks(
                 out.extend(blocks(c, depth + 1, titles, table_column_budget));
             }
             "para" | "simpara" => out.push(Block::Para(inlines(c, titles))),
+            "note" | "tip" | "important" | "warning" | "caution" => {
+                let mut content = Vec::new();
+                let title_attr = Attr {
+                    identifier: String::new(),
+                    classes: vec!["title".into()],
+                    key_values: Vec::new(),
+                };
+                if let Some(title) = c.child("title") {
+                    content.push(Block::Div(
+                        title_attr,
+                        vec![Block::Plain(inlines(title, titles))],
+                    ));
+                } else {
+                    content.push(Block::Div(title_attr, Vec::new()));
+                }
+                content.extend(blocks(c, depth + 1, titles, table_column_budget));
+                let mut admonition_attr = Attr::empty();
+                admonition_attr.classes.push(c.name.clone());
+                out.push(Block::Div(admonition_attr, content));
+            }
             "programlisting" | "screen" | "literallayout" => {
                 let mut a = Attr::empty();
                 if let Some(l) = c.attr("language") {
@@ -535,6 +565,22 @@ fn inlines(n: &Node, titles: &[(String, String)]) -> Vec<Inline> {
                     },
                 )]
             }
+            "inlinemediaobject" => {
+                if let Some(path) = c.descendant_attr("fileref") {
+                    let alt = c
+                        .descendant("phrase")
+                        .map(Node::text_content)
+                        .unwrap_or_default();
+                    inner = vec![Inline::Image(
+                        Attr::empty(),
+                        text_inlines(&alt),
+                        Target {
+                            url: path.into(),
+                            title: String::new(),
+                        },
+                    )];
+                }
+            }
             "subscript" => inner = vec![Inline::Subscript(inner)],
             "superscript" => inner = vec![Inline::Superscript(inner)],
             "phrase" | "titleabbrev" => {}
@@ -612,7 +658,12 @@ fn table(
                         };
                         Cell {
                             attr: Attr::empty(),
-                            alignment: Alignment::Default,
+                            alignment: match e.attr("align") {
+                                Some("left") => Alignment::Left,
+                                Some("right") => Alignment::Right,
+                                Some("center") => Alignment::Center,
+                                _ => Alignment::Default,
+                            },
                             row_span: 1,
                             column_span: span,
                             blocks: vec![Block::Plain(inlines(e, titles))],

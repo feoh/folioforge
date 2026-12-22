@@ -1,0 +1,62 @@
+[
+  {
+    "id": "epub-reader-spine-chapter-source-span",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/sample.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/sample.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub-metadata", "epub-spine", "epub-source-filename-span"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-cross-chapter-fragment-link",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/cross-chapter.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/cross-chapter.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub-spine", "epub-cross-chapter-links", "epub-fragment-identifiers"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-epub2-ncx-omission",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/epub2-ncx.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/epub2-ncx.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub2-spine", "epub2-ncx-omission"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-non-linear-spine-omission",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/linear-no.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/linear-no.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub-spine", "epub-non-linear-spine-omission"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-manifested-relative-image",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/linked-image.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/linked-image.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "package-relative-media", "image-alt"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

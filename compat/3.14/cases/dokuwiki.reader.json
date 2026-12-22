@@ -251,5 +251,17 @@
     "candidate_exit": 2,
     "expected_errors": ["expecting inline"],
     "expected_warnings": []
+  },
+  {
+    "id": "dokuwiki-to-mediawiki-trailhead-notice",
+    "reader": "dokuwiki",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/dokuwiki/reader/mediawiki-route-pair.txt",
+    "json_document": "crates/folio-formats/tests/compat/dokuwiki/reader/mediawiki-route-pair.expected.json",
+    "compare_as": "text",
+    "feature_ids": ["dokuwiki-reader", "mediawiki-writer", "heading", "strong-emphasis", "external-link", "namespaced-link"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

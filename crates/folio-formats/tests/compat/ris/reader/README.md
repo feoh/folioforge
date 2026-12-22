@@ -1,6 +1,6 @@
 # RIS reader fixtures and reference probes
 
-`mixed-records.ris` was authored specifically for Folioforge by the RIS-reader contributor (fictional records and people; no external bibliography was copied). It exercises two independently terminated records, repeated authors and keywords, a page range, identifiers, and unsupported `N1`/`CY` fields. The expected policy for unsupported tags is to ignore them.
+`mixed-records.ris` was authored specifically for Folioforge by the RIS-reader contributor (fictional records and people; no external bibliography was copied). It exercises two independently terminated records, repeated authors and keywords, a page range, identifiers, and unsupported `N1`/`CY` fields. The expected policy for unsupported tags is to ignore them. `tab-options.ris` isolates a literal tab inside a title field; Pandoc normalizes it to a single title space regardless of tab width or preservation, as captured by the no-op option cases.
 
 Pinned behavior was probed with the official Pandoc 3.14 Linux x86-64 archive specified by `compat/3.14/manifest.json` (SHA-256 `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`). Probe command:
 

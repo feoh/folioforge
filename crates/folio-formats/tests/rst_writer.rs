@@ -142,6 +142,13 @@ fn rst_writer_rejects_column_spans_when_the_table_is_not_a_grid() {
 }
 
 #[test]
+fn rst_writer_matches_pandoc_multiline_literal_block_inside_block_quote() {
+    let input = include_bytes!("compat/rst/writer/multiline-block-quote.json");
+    let expected = include_str!("compat/rst/writer/multiline-block-quote.rst");
+    assert_eq!(write(input), expected);
+}
+
+#[test]
 fn rst_writer_renders_code_blocks_inside_grid_table_cells() {
     let output = write(include_bytes!("compat/rst/writer/code-block-cell.json"));
     assert_eq!(

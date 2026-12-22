@@ -1,7 +1,8 @@
 //! Bounded reader for Jupyter's nbformat JSON representation.
 use super::json::{self, JsonValue};
 use crate::markdown::{MarkdownOptions, parse as parse_markdown};
-use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::md::reader::normalize_source;
+use crate::registry::{FormatError, FormatOptions, IpynbOutput, Reader};
 use folio_core::model::{Attr, Block, Document, Inline, MediaReference, MetaValue, Target};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use sha1::{Digest, Sha1};
@@ -42,9 +43,19 @@ impl Reader for IpynbReader {
         if cells.len() > MAX_CELLS {
             return Err(invalid("notebook exceeds the 100000-cell limit"));
         }
-        let markdown_options = MarkdownOptions::for_format(FORMAT)
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                FORMAT,
+                "tab stop must be greater than zero",
+            ));
+        }
+        let mut markdown_options = MarkdownOptions::for_format(FORMAT)
             .and_then(|profile| profile.apply_overrides(&options.extensions))
             .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
+        if let Some(tab_stop) = options.tab_stop {
+            markdown_options.tab_stop = tab_stop;
+        }
 
         let notebook_metadata = notebook
             .get("metadata")
@@ -93,6 +104,11 @@ impl Reader for IpynbReader {
                         context,
                         &mut document,
                     )?;
+                    // Pandoc's notebook reader preserves tabs inside Markdown/code
+                    // content and lets the Markdown parser use the effective width
+                    // only for indentation, regardless of `--preserve-tabs`.
+                    let source = normalize_source(&source, tab_stop, true)
+                        .map_err(|message| FormatError::new(FORMAT, message))?;
                     let parsed = parse_markdown(&source, &markdown_options)
                         .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
                     parsed.document.blocks
@@ -113,12 +129,7 @@ impl Reader for IpynbReader {
                             .as_array()
                             .ok_or_else(|| invalid("code cell outputs must be an array"))?;
                         for output in outputs {
-                            blocks.extend(output_blocks(
-                                output,
-                                context,
-                                &mut document,
-                                &markdown_options,
-                            )?);
+                            blocks.extend(output_blocks(output, context, &mut document, options)?);
                         }
                     }
                     blocks
@@ -139,7 +150,7 @@ fn output_blocks(
     value: &JsonValue,
     context: &mut ConversionContext,
     document: &mut Document,
-    markdown_options: &MarkdownOptions,
+    options: &FormatOptions,
 ) -> Result<Vec<Block>, FormatError> {
     let output = as_object(value, "cell output")?;
     let output_type = required_string(output, "output_type")?;
@@ -156,10 +167,12 @@ fn output_blocks(
                 .unwrap_or_default();
             let mut attr = Attr::empty();
             attr.classes = vec!["output".into(), "stream".into(), name.into()];
-            Ok(vec![Block::Div(
-                attr,
-                vec![Block::CodeBlock(Attr::empty(), text)],
-            )])
+            let body = if options.ipynb_output == IpynbOutput::None {
+                Vec::new()
+            } else {
+                vec![Block::CodeBlock(Attr::empty(), text)]
+            };
+            Ok(vec![Block::Div(attr, body)])
         }
         "execute_result" | "display_data" => {
             let mut attr = Attr::empty();
@@ -173,7 +186,15 @@ fn output_blocks(
             }
             let body = output
                 .get("data")
-                .map(|data| mime_blocks(data, context, document, markdown_options))
+                .map(|data| {
+                    mime_blocks(
+                        data,
+                        context,
+                        document,
+                        options.ipynb_output,
+                        options.ipynb_target_format.as_deref(),
+                    )
+                })
                 .transpose()?
                 .unwrap_or_default();
             Ok(vec![Block::Div(attr, body)])
@@ -199,10 +220,12 @@ fn output_blocks(
             };
             let mut attr = Attr::empty();
             attr.classes = vec!["output".into(), "error".into()];
-            Ok(vec![Block::Div(
-                attr,
-                vec![Block::CodeBlock(Attr::empty(), text)],
-            )])
+            let body = if options.ipynb_output == IpynbOutput::None {
+                Vec::new()
+            } else {
+                vec![Block::CodeBlock(Attr::empty(), text)]
+            };
+            Ok(vec![Block::Div(attr, body)])
         }
         _ => Err(invalid(format!("unsupported output_type {output_type:?}"))),
     }
@@ -212,59 +235,86 @@ fn mime_blocks(
     value: &JsonValue,
     context: &mut ConversionContext,
     document: &mut Document,
-    markdown_options: &MarkdownOptions,
+    selection: IpynbOutput,
+    target_format: Option<&str>,
 ) -> Result<Vec<Block>, FormatError> {
+    if selection == IpynbOutput::None {
+        return Ok(Vec::new());
+    }
     let data = as_object(value, "MIME bundle")?;
-    // Match Pandoc's preferred rich representations before falling back to text/plain.
-    for mime in [
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/svg+xml",
-        "text/html",
-        "text/markdown",
-        "text/latex",
-        "text/plain",
-    ] {
+    // Pandoc orders image MIME types lexically. Text representations follow
+    // their own target-specific priority order.
+    let text_order: &[&str] = if selection == IpynbOutput::All {
+        &["text/html", "text/latex", "text/markdown", "text/plain"]
+    } else if matches!(target_format, Some("html" | "markdown")) {
+        &["text/html", "text/markdown", "text/latex", "text/plain"]
+    } else {
+        &["text/plain", "text/html", "text/markdown", "text/latex"]
+    };
+    let mut order: Vec<&str> = data
+        .keys()
+        .filter(|mime| mime.starts_with("image/"))
+        .map(String::as_str)
+        .collect();
+    order.sort_unstable();
+    order.extend_from_slice(text_order);
+
+    let mut blocks = Vec::new();
+    for mime in order {
         let Some(value) = data.get(mime) else {
             continue;
         };
-        if mime.starts_with("image/") {
-            let encoded = value
-                .as_str()
-                .ok_or_else(|| invalid(format!("{mime} payload must be a base64 string")))?;
-            let extension = mime_extension(mime)?;
-            let data_uri = format!("data:{mime};base64,{encoded}");
-            let asset = embedded_asset(context, &data_uri)?;
-            let digest = format!("{:x}", Sha1::digest(asset.bytes.as_ref()));
-            let logical_path = format!("{digest}.{extension}");
-            add_media(
-                context,
-                document,
-                asset.bytes.as_ref().to_vec(),
-                mime,
-                &logical_path,
-            )?;
-            return Ok(vec![Block::Para(vec![Inline::Image(
-                Attr::empty(),
-                Vec::new(),
-                Target {
-                    url: logical_path,
-                    title: String::new(),
-                },
-            )])]);
+        blocks.extend(mime_value_blocks(mime, value, context, document)?);
+        if selection == IpynbOutput::Best {
+            break;
         }
-        let text = source_text(value)?;
-        return match mime {
-            "text/html" => Ok(vec![Block::RawBlock("html".into(), text)]),
-            "text/markdown" => parse_markdown(&text, markdown_options)
-                .map(|parsed| parsed.document.blocks)
-                .map_err(|error| FormatError::new(FORMAT, error.to_string())),
-            "text/latex" => Ok(vec![Block::RawBlock("tex".into(), text)]),
-            _ => Ok(vec![Block::CodeBlock(Attr::empty(), text)]),
-        };
     }
-    Ok(Vec::new())
+    Ok(blocks)
+}
+
+fn mime_value_blocks(
+    mime: &str,
+    value: &JsonValue,
+    context: &mut ConversionContext,
+    document: &mut Document,
+) -> Result<Vec<Block>, FormatError> {
+    if mime.starts_with("image/") {
+        let encoded = value
+            .as_str()
+            .ok_or_else(|| invalid(format!("{mime} payload must be a base64 string")))?;
+        let extension = mime_extension(mime)?;
+        let data_uri = format!("data:{mime};base64,{encoded}");
+        let asset = embedded_asset(context, &data_uri)?;
+        let digest = format!("{:x}", Sha1::digest(asset.bytes.as_ref()));
+        let logical_path = if extension.is_empty() {
+            digest
+        } else {
+            format!("{digest}.{extension}")
+        };
+        add_media(
+            context,
+            document,
+            asset.bytes.as_ref().to_vec(),
+            mime,
+            &logical_path,
+        )?;
+        return Ok(vec![Block::Para(vec![Inline::Image(
+            Attr::empty(),
+            Vec::new(),
+            Target {
+                url: logical_path,
+                title: String::new(),
+            },
+        )])]);
+    }
+    let text = source_text(value)?;
+    match mime {
+        "text/html" => Ok(vec![Block::RawBlock("html".into(), text)]),
+        "text/markdown" => Ok(vec![Block::RawBlock("markdown".into(), text)]),
+        "text/latex" => Ok(vec![Block::RawBlock("latex".into(), text)]),
+        "text/plain" => Ok(vec![Block::CodeBlock(Attr::empty(), text)]),
+        _ => Ok(Vec::new()),
+    }
 }
 
 fn rewrite_attachments(
@@ -485,11 +535,20 @@ fn attachment_path(cell_id: &str, name: &str) -> String {
 
 fn mime_extension(mime: &str) -> Result<&'static str, FormatError> {
     match mime {
-        "image/png" => Ok("png"),
-        "image/jpeg" => Ok("jpg"),
+        "image/avif" => Ok("avif"),
+        "image/bmp" | "image/x-ms-bmp" => Ok("bmp"),
         "image/gif" => Ok("gif"),
+        "image/jpeg" => Ok("jpg"),
+        "image/png" => Ok("png"),
         "image/svg+xml" => Ok("svg"),
-        _ => Err(invalid(format!("unsupported image MIME type {mime:?}"))),
+        "image/tiff" => Ok("tiff"),
+        "image/vnd.microsoft.icon" => Ok("ico"),
+        "image/webp" => Ok("webp"),
+        "image/x-emf" => Ok("emf"),
+        "image/x-tga" => Ok("tga"),
+        "image/x-wmf" => Ok("wmf"),
+        "image/x-xbitmap" => Ok("xbm"),
+        _ => Ok(""),
     }
 }
 

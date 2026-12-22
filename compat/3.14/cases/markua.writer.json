@@ -48,6 +48,57 @@
     "expected_warnings": []
   },
   {
+    "id": "markua-writer-wrap-default",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "compare_as": "text",
+    "feature_ids": ["markua-writer", "wrap-default", "hard-line-break"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-wrap-narrow",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "writer_options": ["--wrap=auto", "--columns=36"],
+    "compare_as": "text",
+    "feature_ids": ["markua-writer", "wrap-auto", "columns"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-wrap-none",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "writer_options": ["--wrap=none", "--columns=36"],
+    "compare_as": "text",
+    "feature_ids": ["markua-writer", "wrap-none", "hard-line-break"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-wrap-preserve",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "json_document": "crates/folio-formats/tests/compat/markua/writer/wrap.json",
+    "writer_options": ["--wrap=preserve", "--columns=36"],
+    "compare_as": "text",
+    "feature_ids": ["markua-writer", "wrap-preserve", "soft-line-break"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markua-writer-notes",
     "reader": "json",
     "writer": "markua",

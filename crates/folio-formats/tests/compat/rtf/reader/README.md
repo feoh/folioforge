@@ -21,4 +21,6 @@ cargo run --locked --offline -p xtask -- compat reader rtf \
 | East Asian extension | On/off ASTs are identical for hard paragraph breaks |
 | Truncated group | Pandoc reports `unexpected end of input`; Folioforge returns a bounded parse error and never panics |
 
+The `tab-options.rtf` probe contains both an RTF `\\tab` control word and a literal source tab. Pandoc 3.14 produces the same AST at the default width, width 2, preserve mode, and explicit-false/width-8; the CLI accepts these options as no-ops for this reader.
+
 RTF fonts/color tables, complex list definitions, merged/layout-rich tables, non-PNG/JPEG pictures, and non-hyperlink fields are outside the current compatibility surface; see `docs/rtf-reader.md`.

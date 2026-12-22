@@ -33,6 +33,7 @@ const IMPLEMENTED_EXTENSIONS: &[&str] = &[
     "header_attributes",
     "ignore_line_breaks",
     "implicit_figures",
+    "implicit_header_references",
     "inline_code_attributes",
     "inline_notes",
     "intraword_underscores",
@@ -119,6 +120,8 @@ pub struct MarkdownOptions {
     pub max_depth: usize,
     /// Pandoc's default reader line width, used by grid-table column widths.
     pub columns: usize,
+    /// Tab stop used for indentation and code-block content normalization.
+    pub tab_stop: usize,
 }
 
 fn pinned_format_inventory() -> &'static serde_json::Value {
@@ -203,6 +206,7 @@ impl MarkdownOptions {
             extensions,
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
+            tab_stop: 4,
         })
     }
 
@@ -270,6 +274,7 @@ impl MarkdownOptions {
             extensions,
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
+            tab_stop: 4,
         })
     }
 
@@ -320,6 +325,12 @@ impl MarkdownOptions {
 }
 
 pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, MarkdownError> {
+    if options.tab_stop == 0 {
+        return Err(MarkdownError {
+            line: 0,
+            message: "tab stop must be greater than zero".into(),
+        });
+    }
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let lines: Vec<&str> = source.lines().collect();
     let mut parser = Parser {
@@ -335,7 +346,12 @@ pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, 
         .first()
         .is_some_and(|line| line.trim() == "---");
     if options.extension_enabled("yaml_metadata_block") && yaml_fence_at_start {
-        start = parser.parse_yaml_metadata()?;
+        // A leading `---` only opens a metadata block when a closing
+        // `---`/`...` fence exists; otherwise it is a thematic break and the
+        // document parses from the top (matching the reference).
+        if let Some(next) = parser.parse_yaml_metadata()? {
+            start = next;
+        }
     }
     if options.extension_enabled("pandoc_title_block") {
         start = parser.parse_pandoc_title_block(start);
@@ -452,9 +468,20 @@ impl Parser<'_, '_> {
         cursor
     }
 
-    fn parse_yaml_metadata(&mut self) -> Result<usize, MarkdownError> {
+    fn parse_yaml_metadata(&mut self) -> Result<Option<usize>, MarkdownError> {
+        // Scan for the closing fence before consuming any content. Without a
+        // closing `---`/`...` the opening `---` is not a metadata block at all,
+        // so report `None` and let the ordinary block parser render it as a
+        // thematic break (the reference implementation does the same).
+        let mut closing = 1;
+        while closing < self.lines.len() && !matches!(self.lines[closing].trim(), "---" | "...") {
+            closing += 1;
+        }
+        if closing == self.lines.len() {
+            return Ok(None);
+        }
         let mut end = 1;
-        while end < self.lines.len() && !matches!(self.lines[end].trim(), "---" | "...") {
+        while end < closing {
             let line = self.lines[end];
             if line.trim().is_empty() || line.trim_start().starts_with('#') {
                 end += 1;
@@ -483,7 +510,7 @@ impl Parser<'_, '_> {
             if scalar.is_empty() {
                 let mut items = Vec::new();
                 let mut next = end + 1;
-                while next < self.lines.len() {
+                while next < closing {
                     let item = self.lines[next].trim();
                     if item.is_empty() {
                         next += 1;
@@ -497,8 +524,7 @@ impl Parser<'_, '_> {
                     ))));
                     next += 1;
                 }
-                if !items.is_empty() || (next < self.lines.len() && self.lines[next].trim() == "-")
-                {
+                if !items.is_empty() || (next < closing && self.lines[next].trim() == "-") {
                     self.metadata.insert(key.to_owned(), MetaValue::List(items));
                     end = next;
                     continue;
@@ -512,13 +538,7 @@ impl Parser<'_, '_> {
             self.metadata.insert(key.to_owned(), parsed);
             end += 1;
         }
-        if end == self.lines.len() {
-            return Err(MarkdownError {
-                line: 1,
-                message: "unterminated YAML metadata block".into(),
-            });
-        }
-        Ok(end + 1)
+        Ok(Some(closing + 1))
     }
 
     fn parse_blocks(
@@ -589,13 +609,12 @@ impl Parser<'_, '_> {
                 let mut content = vec![first];
                 while cursor < end {
                     let next = self.lines[cursor];
-                    if next.starts_with("    ") || next.starts_with('\t') {
-                        content.push(strip_indent(next));
+                    if indented_code(next, self.options.tab_stop) {
+                        content.push(strip_indent(next, self.options.tab_stop));
                         cursor += 1;
                     } else if next.trim().is_empty()
                         && cursor + 1 < end
-                        && (self.lines[cursor + 1].starts_with("    ")
-                            || self.lines[cursor + 1].starts_with('\t'))
+                        && indented_code(self.lines[cursor + 1], self.options.tab_stop)
                     {
                         content.push("");
                         cursor += 1;
@@ -628,14 +647,24 @@ impl Parser<'_, '_> {
                 }
                 continue;
             }
-            if let Some((level, body)) = atx_heading(
+            let atx = atx_heading(
                 self.lines[cursor],
                 self.options.extension_enabled("space_in_atx_header"),
-            ) && (depth > 0
-                || !self.options.extension_enabled("blank_before_header")
-                || cursor == start
-                || self.lines[cursor - 1].trim().is_empty())
+            );
+            let quote = leading_spaces(self.lines[cursor]) <= 3
+                && self.lines[cursor].trim_start().starts_with('>');
+            // Pandoc recognizes a setext underline before an ATX or quote
+            // marker. The marker is literal text in the resulting heading.
+            if (atx.is_some() || quote)
+                && let Some(heading) = self.setext_heading(cursor, end)
             {
+                blocks.push(heading);
+                cursor += 2;
+                continue;
+            }
+            // `blank_before_header` only restricts interruption of an open
+            // paragraph (see `is_block_start`), not a new block here.
+            if let Some((level, body)) = atx {
                 let (body, attr) = if self.options.extension_enabled("header_attributes") {
                     split_trailing_attr(body)
                 } else {
@@ -736,29 +765,28 @@ impl Parser<'_, '_> {
                 blocks.push(Block::Div(attr, inner));
                 continue;
             }
-            if leading_spaces(self.lines[cursor]) <= 3
-                && self.lines[cursor].trim_start().starts_with('>')
-                && (depth > 0
-                    || !self.options.extension_enabled("blank_before_blockquote")
-                    || cursor == start
-                    || self.lines[cursor - 1].trim().is_empty())
-            {
+            // A block quote always starts a fresh block at a block boundary; the
+            // `blank_before_blockquote` extension only controls whether a quote may
+            // *interrupt a paragraph*, which `is_block_start` enforces in
+            // `parse_paragraph`. Requiring a blank line here wrongly swallowed
+            // quotes that followed a heading or other completed block.
+            if quote {
                 let quote_start = cursor;
                 let mut quoted = Vec::new();
                 while cursor < end {
                     let line = self.lines[cursor];
                     if let Some(stripped) = line.trim_start().strip_prefix('>') {
                         quoted.push(stripped.strip_prefix(' ').unwrap_or(stripped));
-                        cursor += 1;
-                    } else if line.trim().is_empty()
-                        && cursor + 1 < end
-                        && self.lines[cursor + 1].trim_start().starts_with('>')
+                    } else if !line.trim().is_empty()
+                        && !lazy_continuation_starts_block(line, self.options)
                     {
-                        quoted.push("");
-                        cursor += 1;
+                        quoted.push(line);
                     } else {
+                        // A blank without a quote marker ends this quote. Use
+                        // a line containing `>` for a blank within the quote.
                         break;
                     }
+                    cursor += 1;
                 }
                 let inner =
                     self.parse_owned_lines(&quoted, depth + 1, false)
@@ -771,14 +799,13 @@ impl Parser<'_, '_> {
                 blocks.push(Block::BlockQuote(inner));
                 continue;
             }
+            // As with block quotes, a list marker always opens a list at a block
+            // boundary; `lists_without_preceding_blankline` only governs whether a
+            // list may interrupt a paragraph (handled by `is_block_start`). The old
+            // blank-line requirement here turned `# Heading\n- item` into a heading
+            // followed by a paragraph instead of a list.
             if let Some(marker) = list_marker(self.lines[cursor], self.options)
                 && (depth > 0 || marker.indent <= 3)
-                && (depth > 0
-                    || self
-                        .options
-                        .extension_enabled("lists_without_preceding_blankline")
-                    || cursor == start
-                    || self.lines[cursor - 1].trim().is_empty())
             {
                 let (list, next) = self.parse_list(cursor, end, depth, marker)?;
                 blocks.push(list);
@@ -856,23 +883,13 @@ impl Parser<'_, '_> {
             if let Some((header, divider)) = self.pipe_table_start(cursor, end) {
                 let (mut table, next) = self.parse_pipe_table(header, divider, cursor, end)?;
                 self.attach_table_caption(&mut table, &mut blocks);
+                let next = self.attach_trailing_pipe_table_caption(&mut table, next, end);
                 blocks.push(Block::Table(Box::new(table)));
                 cursor = next;
                 continue;
             }
-            if cursor + 1 < end && is_setext(self.lines[cursor + 1]) {
-                let level = if self.lines[cursor + 1].trim_start().starts_with('=') {
-                    1
-                } else {
-                    2
-                };
-                let (body, attr) = if self.options.extension_enabled("header_attributes") {
-                    split_trailing_attr(self.lines[cursor].trim())
-                } else {
-                    (self.lines[cursor].trim(), Attr::empty())
-                };
-                let inlines = plain_inlines(body);
-                blocks.push(Block::Header(level, attr, inlines));
+            if let Some(heading) = self.setext_heading(cursor, end) {
+                blocks.push(heading);
                 cursor += 2;
                 continue;
             }
@@ -895,15 +912,16 @@ impl Parser<'_, '_> {
                 blocks.push(Block::LineBlock(lines));
                 continue;
             }
-            if indented_code(self.lines[cursor]) {
+            if indented_code(self.lines[cursor], self.options.tab_stop) {
                 let mut code = Vec::new();
                 while cursor < end
-                    && (self.lines[cursor].trim().is_empty() || indented_code(self.lines[cursor]))
+                    && (self.lines[cursor].trim().is_empty()
+                        || indented_code(self.lines[cursor], self.options.tab_stop))
                 {
                     code.push(if self.lines[cursor].trim().is_empty() {
                         ""
                     } else {
-                        strip_indent(self.lines[cursor])
+                        strip_indent(self.lines[cursor], self.options.tab_stop)
                     });
                     cursor += 1;
                 }
@@ -1090,6 +1108,24 @@ impl Parser<'_, '_> {
         Ok(blocks)
     }
 
+    fn setext_heading(&self, cursor: usize, end: usize) -> Option<Block> {
+        if cursor + 1 >= end || !is_setext(self.lines[cursor + 1]) {
+            return None;
+        }
+        let level = if self.lines[cursor + 1].trim_start().starts_with('=') {
+            1
+        } else {
+            2
+        };
+        let text = self.lines[cursor].trim();
+        let (body, attr) = if self.options.extension_enabled("header_attributes") {
+            split_trailing_attr(text)
+        } else {
+            (text, Attr::empty())
+        };
+        Some(Block::Header(level, attr, plain_inlines(body)))
+    }
+
     fn parse_list(
         &mut self,
         start: usize,
@@ -1139,7 +1175,9 @@ impl Parser<'_, '_> {
                     break;
                 }
                 let indent = leading_spaces(self.lines[cursor]);
-                if indent <= first.indent {
+                if indent <= first.indent
+                    && lazy_continuation_starts_block(self.lines[cursor], self.options)
+                {
                     break;
                 }
                 let strip = (first.indent + first.marker_width).min(indent);
@@ -1294,6 +1332,36 @@ impl Parser<'_, '_> {
             table.caption.long = vec![Block::Plain(plain_inlines(caption.trim()))];
             blocks.pop();
         }
+    }
+
+    fn attach_trailing_pipe_table_caption(
+        &self,
+        table: &mut Table,
+        next: usize,
+        end: usize,
+    ) -> usize {
+        if !self.options.extension_enabled("table_captions") || !table.caption.long.is_empty() {
+            return next;
+        }
+        let mut caption_line = next;
+        while caption_line < end && self.lines[caption_line].trim().is_empty() {
+            caption_line += 1;
+        }
+        let Some(caption) = self
+            .lines
+            .get(caption_line)
+            .and_then(|line| line.trim().strip_prefix(": "))
+        else {
+            return next;
+        };
+        let (caption, attr) = if self.options.extension_enabled("table_attributes") {
+            split_trailing_attr(caption)
+        } else {
+            (caption, Attr::empty())
+        };
+        table.attr = attr;
+        table.caption.long = vec![Block::Plain(plain_inlines(caption.trim()))];
+        caption_line + 1
     }
 
     fn parse_simple_table(
@@ -1632,8 +1700,11 @@ fn atx_heading(line: &str, require_space: bool) -> Option<(i64, &str)> {
 }
 
 fn code_fence_enabled(options: &MarkdownOptions, marker: char) -> bool {
-    options.extension_enabled("fenced_code_blocks")
-        || (marker == '`' && options.extension_enabled("backtick_code_blocks"))
+    match marker {
+        '`' => options.extension_enabled("backtick_code_blocks"),
+        '~' => options.extension_enabled("fenced_code_blocks"),
+        _ => false,
+    }
 }
 
 fn fence_open(line: &str) -> Option<(char, usize, &str)> {
@@ -1882,13 +1953,13 @@ fn same_list(left: ListMarker, right: ListMarker) -> bool {
 fn leading_spaces(line: &str) -> usize {
     line.bytes().take_while(|byte| *byte == b' ').count()
 }
-fn strip_indent(line: &str) -> &str {
+fn strip_indent(line: &str, tab_stop: usize) -> &str {
     line.strip_prefix('\t')
-        .or_else(|| line.get(4..))
+        .or_else(|| line.get(tab_stop..))
         .unwrap_or_default()
 }
-fn indented_code(line: &str) -> bool {
-    line.starts_with("    ") || line.starts_with('\t')
+fn indented_code(line: &str, tab_stop: usize) -> bool {
+    leading_spaces(line) >= tab_stop || line.starts_with('\t')
 }
 
 fn is_setext(line: &str) -> bool {
@@ -2424,6 +2495,14 @@ fn is_pipe_table_separator(line: &str) -> bool {
         .is_some_and(|cells| !cells.is_empty() && cells.iter().all(|cell| is_table_separator(cell)))
 }
 
+fn lazy_continuation_starts_block(line: &str, options: &MarkdownOptions) -> bool {
+    fence_open(line).is_some_and(|(marker, _, _)| code_fence_enabled(options, marker))
+        || (options.extension_enabled("fenced_divs") && div_open(line).is_some())
+        || (leading_spaces(line) <= 3
+            && line.trim_start().starts_with('>')
+            && !options.extension_enabled("blank_before_blockquote"))
+}
+
 fn is_block_start(
     lines: &[&str],
     cursor: usize,
@@ -2433,16 +2512,14 @@ fn is_block_start(
 ) -> bool {
     let line = lines[cursor];
     (atx_heading(line, options.extension_enabled("space_in_atx_header")).is_some()
-        && (depth > 0
-            || !options.extension_enabled("blank_before_header")
+        && (!options.extension_enabled("blank_before_header")
             || cursor == 0
             || lines[cursor - 1].trim().is_empty()))
         || fence_open(line).is_some_and(|(marker, _, _)| code_fence_enabled(options, marker))
         || (options.extension_enabled("fenced_divs") && div_open(line).is_some())
         || (leading_spaces(line) <= 3
             && line.trim_start().starts_with('>')
-            && (depth > 0
-                || !options.extension_enabled("blank_before_blockquote")
+            && (!options.extension_enabled("blank_before_blockquote")
                 || cursor == 0
                 || lines[cursor - 1].trim().is_empty()))
         || (list_marker(line, options).is_some_and(|marker| depth > 0 || marker.indent <= 3)
@@ -2451,7 +2528,6 @@ fn is_block_start(
                 || cursor == 0
                 || lines[cursor - 1].trim().is_empty()))
         || is_thematic_break(line)
-        || indented_code(line)
         || (options.extension_enabled("raw_html") && html_block_start(line))
         || (options.extension_enabled("raw_tex") && raw_tex_block_start(line))
         || line_block_start(lines, cursor, end, options)
@@ -2501,6 +2577,71 @@ mod tests {
             matches!(&parsed.document.blocks[0], Block::Header(1, attr, _) if attr.identifier == "intro" && attr.classes == ["lead"])
         );
         assert!(matches!(&parsed.document.blocks[1], Block::Para(_)));
+    }
+
+    #[test]
+    fn adjacent_atx_headings_each_start_a_new_heading() {
+        // `blank_before_header` only suppresses a heading that would interrupt an
+        // *open paragraph*; a `#` line that follows another heading, fence, list,
+        // blockquote, or rule is a normal block and must parse as a heading.
+        let parsed = blocks("# One\n# Two\n### Three\n");
+        assert_eq!(parsed.len(), 3);
+        assert!(matches!(parsed[0], Block::Header(1, _, _)));
+        assert!(matches!(parsed[1], Block::Header(1, _, _)));
+        assert!(matches!(parsed[2], Block::Header(3, _, _)));
+
+        // A heading immediately after a fenced code block is still a heading.
+        let parsed = blocks("```\ncode\n```\n# After fence\n");
+        assert!(matches!(parsed[0], Block::CodeBlock(_, _)));
+        assert!(matches!(parsed[1], Block::Header(1, _, _)));
+    }
+
+    #[test]
+    fn list_and_quote_start_a_new_block_after_a_heading() {
+        // A `- ` item or `> ` quote on the line after a heading is a fresh block,
+        // not a continuation of the heading text. The reference parser produces a
+        // heading followed by a list/quote; the old blank-line requirement in the
+        // block dispatcher collapsed both into a trailing paragraph.
+        let parsed = blocks("# A\n- b\n");
+        assert_eq!(parsed.len(), 2);
+        assert!(matches!(parsed[0], Block::Header(1, _, _)));
+        assert!(matches!(parsed[1], Block::BulletList(_)));
+
+        let parsed = blocks("# A\n> b\n");
+        assert_eq!(parsed.len(), 2);
+        assert!(matches!(parsed[0], Block::Header(1, _, _)));
+        assert!(matches!(parsed[1], Block::BlockQuote(_)));
+
+        // The same holds after a fenced code block and a thematic break.
+        let parsed = blocks("```\ncode\n```\n- b\n");
+        assert!(matches!(parsed[0], Block::CodeBlock(_, _)));
+        assert!(matches!(parsed[1], Block::BulletList(_)));
+
+        let parsed = blocks("---\n- b\n");
+        assert!(matches!(parsed[0], Block::HorizontalRule));
+        assert!(matches!(parsed[1], Block::BulletList(_)));
+    }
+
+    #[test]
+    fn unterminated_yaml_fence_is_a_thematic_break() {
+        // A leading `---` with no closing fence is not metadata; it is a thematic
+        // break and the rest of the document parses normally (matching the
+        // reference). A closed fence still parses as metadata.
+        let parsed = blocks("---\n# B\n");
+        assert!(matches!(parsed[0], Block::HorizontalRule));
+        assert!(matches!(parsed[1], Block::Header(1, _, _)));
+
+        let parsed = blocks("---\ntitle: x\n");
+        assert!(matches!(parsed[0], Block::HorizontalRule));
+        assert!(matches!(parsed[1], Block::Para(_)));
+
+        // A closed fence still parses as metadata.
+        let parsed = parse("---\ntitle: x\n---\n# B\n", &MarkdownOptions::default()).unwrap();
+        assert_eq!(
+            parsed.document.metadata["title"],
+            MetaValue::Inlines(vec![Inline::Str("x".into())])
+        );
+        assert!(matches!(parsed.document.blocks[0], Block::Header(1, _, _)));
     }
 
     #[test]
@@ -2661,6 +2802,31 @@ mod tests {
             matches!(&parsed[0], Block::BulletList(items)
             if matches!(items[0].as_slice(), [Block::Para(_), Block::Table(_)])),
             "{parsed:#?}"
+        );
+    }
+
+    #[test]
+    fn lazy_list_and_blockquote_continuations_stop_at_container_boundaries() {
+        let parsed = blocks(
+            "- item\ncontinued\n\noutside\n\n- text\n# unprefixed heading\n\n> quote\ncontinued\n\n> fenced\n```\ncode\n```\n",
+        );
+        assert!(matches!(&parsed[0], Block::BulletList(items)
+            if matches!(items[0].as_slice(), [Block::Plain(inlines)]
+                if inlines.iter().any(|inline| inline == &Inline::SoftBreak))));
+        assert!(matches!(parsed[1], Block::Para(_)));
+        assert!(matches!(&parsed[2], Block::BulletList(items)
+            if matches!(items[0].as_slice(), [Block::Plain(inlines)]
+                if inlines.iter().any(|inline| inline == &Inline::Str("#".into())))));
+        assert!(
+            matches!(&parsed[3], Block::BlockQuote(inner)
+            if matches!(inner.first(), Some(Block::Para(inlines))
+                if inlines.iter().any(|inline| inline == &Inline::SoftBreak))),
+            "{parsed:#?}"
+        );
+        assert!(
+            parsed
+                .iter()
+                .any(|block| matches!(block, Block::CodeBlock(_, _)))
         );
     }
 
@@ -2852,6 +3018,38 @@ mod tests {
     }
 
     #[test]
+    fn gfm_identifiers_resolve_implicit_heading_references_without_rewriting_inline_targets() {
+        let options = MarkdownOptions::for_format("markdown")
+            .unwrap()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "gfm_auto_identifiers".into(),
+                enabled: true,
+            }])
+            .unwrap();
+        let parsed = parse("# 42 Cats\n\n[42 Cats]\n\n[link](#42%20Cats)\n", &options).unwrap();
+        let [
+            Block::Header(_, attr, _),
+            Block::Para(implicit_inlines),
+            Block::Para(explicit_inlines),
+        ] = parsed.document.blocks.as_slice()
+        else {
+            panic!(
+                "unexpected GFM heading-reference document: {:?}",
+                parsed.document.blocks
+            );
+        };
+        let [Inline::Link(_, _, implicit_target)] = implicit_inlines.as_slice() else {
+            panic!("implicit heading text did not resolve to one link");
+        };
+        let [Inline::Link(_, _, explicit_target)] = explicit_inlines.as_slice() else {
+            panic!("explicit inline link changed shape");
+        };
+        assert_eq!(attr.identifier, "42-cats");
+        assert_eq!(implicit_target.url, "#42-cats");
+        assert_eq!(explicit_target.url, "#42%20Cats");
+    }
+
+    #[test]
     fn deferred_reference_definitions_are_case_folded_and_last_wins() {
         let parsed = parse(
             "[Topic]: <https://first.example> \"first title\"\n\n[topic]: https://second.example 'second title'\n\n[^note]: first\n\n[^NOTE]: second\n",
@@ -2914,6 +3112,48 @@ mod tests {
         assert!(matches!(&parsed.document.blocks[0], Block::Table(table)
             if table.attr.identifier.is_empty()
                 && table.caption.long == [Block::Plain(vec![Inline::Str("Caption".into()), Inline::Space, Inline::Str("{#table}".into())])]));
+    }
+
+    #[test]
+    fn pipe_table_captions_after_the_table_attach_and_leave_following_blocks() {
+        let source = "| Head |\n| --- |\n| cell |\n\n: Caption {#table}\n\nAfter.\n";
+        let parsed = parse(source, &MarkdownOptions::default()).unwrap();
+        let [Block::Table(table), Block::Para(after)] = parsed.document.blocks.as_slice() else {
+            panic!("expected a captioned table followed by a paragraph")
+        };
+        assert_eq!(table.attr.identifier, "table");
+        assert_eq!(
+            table.caption.long,
+            [Block::Plain(vec![Inline::Str("Caption".into())])]
+        );
+        assert_eq!(after, &[Inline::Str("After.".into())]);
+
+        let immediate = parse(
+            "| Head |\n| --- |\n| cell |\n: Immediate caption\n",
+            &MarkdownOptions::default(),
+        )
+        .unwrap();
+        assert!(matches!(
+            immediate.document.blocks.as_slice(),
+            [Block::Table(table)]
+                if table.caption.long == [Block::Plain(vec![
+                    Inline::Str("Immediate".into()),
+                    Inline::Space,
+                    Inline::Str("caption".into()),
+                ])]
+        ));
+
+        let options = MarkdownOptions::default()
+            .apply_overrides(&[crate::registry::ExtensionOverride {
+                name: "table_captions".into(),
+                enabled: false,
+            }])
+            .unwrap();
+        let parsed = parse(source, &options).unwrap();
+        assert!(matches!(
+            parsed.document.blocks.as_slice(),
+            [Block::Table(_), Block::Para(_), Block::Para(_)]
+        ));
     }
 
     #[test]

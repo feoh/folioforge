@@ -1,0 +1,11 @@
+title: External title
+empty: null
+author:
+  - First Author
+  - Second Author
+custom:
+  reviewed: true
+  count: 3
+rich: A *very* fine [title](https://example.org)
+leading: "- item"
+empty_string: ""

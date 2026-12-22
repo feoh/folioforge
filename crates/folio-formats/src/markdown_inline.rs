@@ -9,26 +9,139 @@ pub(super) fn resolve_document(
     options: &MarkdownOptions,
     definitions: &DeferredDefinitions,
 ) -> Result<(), MarkdownError> {
+    let mut definitions = definitions.clone();
+    if options.extension_enabled("gfm_auto_identifiers")
+        && options.extension_enabled("implicit_header_references")
+    {
+        let mut identifier_document = document.clone();
+        let mut identifier_resolver = InlineResolver {
+            options,
+            definitions: &definitions,
+            active_footnotes: HashSet::new(),
+            next_citation_note_num: 1,
+        };
+        identifier_resolver.blocks(&mut identifier_document.blocks, 0)?;
+        apply_block_extensions(&mut identifier_document.blocks, options);
+        identifier_document = assign_header_ids(&identifier_document, options);
+        add_implicit_heading_references(&identifier_document.blocks, &mut definitions);
+    }
     let mut resolver = InlineResolver {
         options,
-        definitions,
+        definitions: &definitions,
         active_footnotes: HashSet::new(),
         next_citation_note_num: 1,
     };
     resolver.blocks(&mut document.blocks, 0)?;
     apply_block_extensions(&mut document.blocks, options);
-    *document = crate::passes::assign_header_ids(
-        document,
-        crate::passes::IdentifierOptions {
-            enabled: options.extension_enabled("auto_identifiers")
-                || options.extension_enabled("gfm_auto_identifiers"),
-            ascii_only: options.extension_enabled("ascii_identifiers"),
-        },
-    );
+    *document = assign_header_ids(document, options);
     for value in document.metadata.values_mut() {
         resolver.meta(value, 0)?;
     }
     Ok(())
+}
+
+fn assign_header_ids(
+    document: &folio_core::model::Document,
+    options: &MarkdownOptions,
+) -> folio_core::model::Document {
+    crate::passes::assign_header_ids(
+        document,
+        crate::passes::IdentifierOptions {
+            enabled: options.extension_enabled("auto_identifiers")
+                || options.extension_enabled("gfm_auto_identifiers"),
+            // Pandoc resolves gfm_auto_identifiers to GitHub-style slugs even
+            // when auto_identifiers is also enabled.
+            gfm: options.extension_enabled("gfm_auto_identifiers"),
+            ascii_only: options.extension_enabled("ascii_identifiers"),
+        },
+    )
+}
+
+fn add_implicit_heading_references(blocks: &[Block], definitions: &mut DeferredDefinitions) {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, inlines) => {
+                if attr.identifier.is_empty() {
+                    continue;
+                }
+                let mut label = String::new();
+                heading_label(inlines, &mut label);
+                let key = normalize_label(&label);
+                if !key.is_empty() && !definitions.links.contains_key(&key) {
+                    definitions.links.insert(
+                        key,
+                        crate::markdown::LinkDefinition {
+                            label,
+                            target: Target {
+                                url: format!("#{}", attr.identifier),
+                                title: String::new(),
+                            },
+                            line: 0,
+                        },
+                    );
+                }
+            }
+            Block::BlockQuote(children) | Block::Div(_, children) => {
+                add_implicit_heading_references(children, definitions);
+            }
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    add_implicit_heading_references(item, definitions);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (_, item_definitions) in items {
+                    for item_blocks in item_definitions {
+                        add_implicit_heading_references(item_blocks, definitions);
+                    }
+                }
+            }
+            Block::Figure(_, caption, content) => {
+                add_implicit_heading_references(&caption.long, definitions);
+                add_implicit_heading_references(content, definitions);
+            }
+            Block::Table(table) => {
+                add_implicit_heading_references(&table.caption.long, definitions);
+                for row in table
+                    .head
+                    .rows
+                    .iter()
+                    .chain(table.bodies.iter().flat_map(|body| {
+                        body.intermediate_head.iter().chain(body.body_rows.iter())
+                    }))
+                    .chain(table.foot.rows.iter())
+                {
+                    for cell in &row.cells {
+                        add_implicit_heading_references(&cell.blocks, definitions);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn heading_label(inlines: &[Inline], label: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
+                label.push_str(text)
+            }
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => label.push(' '),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _) => heading_label(children, label),
+            _ => {}
+        }
+    }
 }
 
 fn apply_block_extensions(blocks: &mut Vec<Block>, options: &MarkdownOptions) {
@@ -355,6 +468,7 @@ impl InlineResolver<'_> {
         let mut parser = InlineParser {
             source,
             cursor: 0,
+            no_single_quote_closer: false,
             options: self.options,
             definitions: self.definitions,
             depth,
@@ -380,6 +494,7 @@ impl InlineResolver<'_> {
 struct InlineParser<'a> {
     source: &'a str,
     cursor: usize,
+    no_single_quote_closer: bool,
     options: &'a MarkdownOptions,
     definitions: &'a DeferredDefinitions,
     depth: usize,
@@ -493,7 +608,17 @@ impl InlineParser<'_> {
                 self.cursor += 1 + next.len_utf8();
                 continue;
             }
-            plain.push(ch);
+            // Escaped quotes take the literal path above.
+            plain.push(if self.options.extension_enabled("smart") {
+                match ch {
+                    '\'' => '’',
+                    '"' if can_open_quote(self.source, self.cursor) => '“',
+                    '"' => '”',
+                    _ => ch,
+                }
+            } else {
+                ch
+            });
             self.cursor += ch.len_utf8();
         }
         flush_plain(&mut plain, &mut out, self.options);
@@ -513,12 +638,12 @@ impl InlineParser<'_> {
         let Some(close) = find_code_span_close(self.source, content_start, run) else {
             return Ok(None);
         };
-        let raw = &self.source[self.cursor + run..close];
-        let mut text = raw.replace('\n', " ");
-        if text.starts_with(' ') && text.ends_with(' ') && !text.chars().all(|ch| ch == ' ') {
-            text.remove(0);
-            text.pop();
-        }
+        let raw = &self.source[content_start..close];
+        // Unlike CommonMark, Pandoc's Markdown trims all ASCII whitespace
+        // at the edges, including a newline before a closing backtick run.
+        let text = raw
+            .trim_matches(|ch: char| ch.is_ascii_whitespace())
+            .replace('\n', " ");
         let consumed = close + run - self.cursor;
         let (attr, suffix) = if self.options.extension_enabled("inline_code_attributes") {
             parse_inline_attr_suffix(&self.source[self.cursor + consumed..])
@@ -1026,39 +1151,35 @@ impl InlineParser<'_> {
     }
 
     fn try_quote(
-        &self,
+        &mut self,
         resolver: &mut InlineResolver<'_>,
     ) -> Result<Option<(usize, Inline)>, MarkdownError> {
         if !self.options.extension_enabled("smart") {
             return Ok(None);
         }
         let ch = self.source[self.cursor..].chars().next().unwrap();
-        let (close, kind) = match ch {
-            '"' => ('"', QuoteType::DoubleQuote),
-            '\'' => ('\'', QuoteType::SingleQuote),
+        let kind = match ch {
+            '"' => QuoteType::DoubleQuote,
+            '\'' => QuoteType::SingleQuote,
             _ => return Ok(None),
         };
-        if ch == '\''
-            && self.source[..self.cursor]
-                .chars()
-                .next_back()
-                .is_some_and(char::is_alphanumeric)
+        if (ch == '\'' && self.no_single_quote_closer) || !can_open_quote(self.source, self.cursor)
         {
             return Ok(None);
         }
-        let Some(offset) = find_closing_quote(self.source, self.cursor + ch.len_utf8(), close)
-        else {
+        let content_start = self.cursor + 1;
+        let Some(offset) = find_closing_quote(self.source, content_start, ch) else {
+            // The cursor only moves forward. Don't repeatedly scan a suffix
+            // where every remaining apostrophe is followed by a word.
+            if ch == '\'' {
+                self.no_single_quote_closer = true;
+            }
             return Ok(None);
         };
-        let content_start = self.cursor + ch.len_utf8();
-        let content = &self.source[content_start..offset];
-        if content.is_empty()
-            || content.starts_with(char::is_whitespace)
-            || content.ends_with(char::is_whitespace)
-        {
-            return Ok(None);
-        }
-        let children = resolver.parse(content, self.depth + 1)?;
+        let children = resolver.parse(
+            self.source[content_start..offset].trim_end(),
+            self.depth + 1,
+        )?;
         Ok(Some((
             offset + 1 - self.cursor,
             Inline::Quoted(kind, children),
@@ -1103,20 +1224,25 @@ fn flush_plain(plain: &mut String, out: &mut Vec<Inline>, options: &MarkdownOpti
     if plain.is_empty() {
         return;
     }
-    let transformed = if options.extension_enabled("smart") {
+    let smart = options.extension_enabled("smart");
+    let transformed = if smart {
         plain
             .replace("---", "—")
             .replace("--", "–")
             .replace("...", "…")
-            .replace("pp. ", "pp.\u{00a0}")
-            .replace("p. ", "p.\u{00a0}")
     } else {
-        plain.clone()
+        std::mem::take(plain)
     };
     let mut current = String::new();
     let mut pending_space = false;
-    for ch in transformed.chars() {
-        if ch.is_whitespace() && ch != '\u{00a0}' {
+    let mut chars = transformed.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if smart && matches!(ch, ' ' | '\t') && ends_with_abbreviation(&current) {
+            current.push('\u{00a0}');
+            while matches!(chars.peek(), Some(' ' | '\t')) {
+                chars.next();
+            }
+        } else if ch.is_whitespace() && ch != '\u{00a0}' {
             if !current.is_empty() {
                 push_string(out, std::mem::take(&mut current));
             }
@@ -1145,6 +1271,39 @@ fn flush_plain(plain: &mut String, out: &mut Vec<Inline>, options: &MarkdownOpti
         out.push(Inline::Space);
     }
     plain.clear();
+}
+
+fn ends_with_abbreviation(text: &str) -> bool {
+    // Periods can occur inside an abbreviation, but a suffix of a word
+    // (e.g. `stop.` or `app.`) must not bind to the following word.
+    if !text.ends_with('.') {
+        return false;
+    }
+    matches!(
+        text.rsplit(|ch: char| !ch.is_alphanumeric() && ch != '.')
+            .next()
+            .unwrap_or_default(),
+        "Mr."
+            | "Mrs."
+            | "Ms."
+            | "Dr."
+            | "Prof."
+            | "St."
+            | "Sr."
+            | "Jr."
+            | "Rev."
+            | "Hon."
+            | "e.g."
+            | "i.e."
+            | "cf."
+            | "vs."
+            | "No."
+            | "ff."
+            | "p."
+            | "pp."
+            | "ed."
+            | "al."
+    )
 }
 
 fn push_string(out: &mut Vec<Inline>, value: String) {
@@ -1330,9 +1489,31 @@ fn find_closing_delimiter(
     None
 }
 
+fn can_open_quote(source: &str, at: usize) -> bool {
+    !source[..at]
+        .chars()
+        .next_back()
+        .is_some_and(char::is_alphanumeric)
+        && source[at + 1..]
+            .chars()
+            .next()
+            .is_some_and(|ch| !ch.is_whitespace())
+}
+
 fn find_closing_quote(source: &str, start: usize, quote: char) -> Option<usize> {
+    let mut escaped = false;
     for (offset, ch) in source[start..].char_indices() {
-        if ch == quote && !source[..start + offset].ends_with('\\') {
+        if escaped {
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == quote
+            && offset > 0
+            // An apostrophe followed by a letter or digit is part of the
+            // quoted text (e.g. 'don't'), not its closing delimiter.
+            && !(quote == '\''
+                && source[start + offset + 1..].chars().next().is_some_and(char::is_alphanumeric))
+        {
             return Some(start + offset);
         }
     }

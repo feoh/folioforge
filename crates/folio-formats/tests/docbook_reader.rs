@@ -24,6 +24,9 @@ fn read(name: &str, format: &str) -> Result<Value, String> {
     serde_json::from_slice(&folio_formats::json::encode(&doc).unwrap()).map_err(|e| e.to_string())
 }
 fn read_xml(source: &[u8]) -> Result<Value, String> {
+    read_xml_with(source, &FormatOptions::default())
+}
+fn read_xml_with(source: &[u8], options: &FormatOptions) -> Result<Value, String> {
     let registry = FormatRegistry::builtins();
     let reader = registry.reader("docbook").map_err(|e| e.to_string())?;
     let mut context = ConversionContext::new(ResourceOptions {
@@ -35,13 +38,105 @@ fn read_xml(source: &[u8]) -> Result<Value, String> {
     })
     .map_err(|e| e.to_string())?;
     let doc = reader
-        .read(source, &FormatOptions::default(), &mut context)
+        .read(source, options, &mut context)
         .map_err(|e| e.to_string())?;
     serde_json::from_slice(&folio_formats::json::encode(&doc).unwrap()).map_err(|e| e.to_string())
 }
 fn expected(name: &str) -> Value {
     serde_json::from_slice(&fixture(name)).unwrap()
 }
+#[test]
+fn docbook_tab_options_match_pandoc_314() {
+    let fixture_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/compat/docbook/reader");
+    let source = std::fs::read(fixture_dir.join("tab-options.xml")).unwrap();
+    for (options, expected_name) in [
+        (FormatOptions::default(), "tab-options.default"),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-2",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-8",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve-false-stop-8",
+        ),
+    ] {
+        let actual = read_xml_with(&source, &options).unwrap();
+        let expected: Value = serde_json::from_slice(
+            &std::fs::read(fixture_dir.join(format!("{expected_name}.expected.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(actual, expected, "{expected_name}");
+    }
+    let source = String::from_utf8(source).unwrap();
+    let source = format!("\u{feff}{}", source.replace('\n', "\r\n"));
+    assert_eq!(
+        read_xml_with(source.as_bytes(), &FormatOptions::default()).unwrap(),
+        read_xml_with(
+            &std::fs::read(fixture_dir.join("tab-options.xml")).unwrap(),
+            &FormatOptions::default()
+        )
+        .unwrap()
+    );
+    assert!(
+        read_xml_with(
+            b"<article><programlisting>\ta</programlisting></article>",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("normalized input exceeds")
+    );
+}
+
+#[test]
+fn docbook_cals_entry_alignment_matches_pandoc_314() {
+    let fixture_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/compat/docbook/reader");
+    let source = std::fs::read(fixture_dir.join("entry-alignment.xml")).unwrap();
+    let actual = read_xml(&source).unwrap();
+    let expected: Value = serde_json::from_slice(
+        &std::fs::read(fixture_dir.join("entry-alignment.expected.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn docbook_inline_mediaobject_matches_pandoc_314() {
+    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/compat/docbook/reader");
+    let source = std::fs::read(fixture_dir.join("inline-media.xml")).unwrap();
+    let actual = read_xml(&source).unwrap();
+    let expected: Value = serde_json::from_slice(
+        &std::fs::read(fixture_dir.join("inline-media.expected.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(actual, expected);
+}
+
 #[test]
 fn docbook_v4_v5_oracle_cases_match() {
     assert_eq!(

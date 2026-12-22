@@ -1,5 +1,19 @@
 [
   {
+    "id": "conversion-option-default-variable-cli-append-precedence",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "json_document": "crates/folio-formats/tests/compat/options/heading-shift.json",
+    "writer_options": ["--defaults=defaults-variable.yaml", "-V", "probe=CLI"],
+    "compare_as": "text",
+    "expected_text": "DefaultsCLI|Variable default\n",
+    "feature_ids": ["conversion-options", "defaults-variable-cli-precedence", "template-variable-append"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "plain-writer-field-notes",
     "reader": "json",
     "writer": "plain",
@@ -30,6 +44,18 @@
     "expected_warnings": ["citation", "missing"]
   },
   {
+    "id": "plain-writer-omits-link-targets-and-brackets-image-alt",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/plain/writer/link-image-targets.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/link-image-targets.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "link-target-omission", "image-alt-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "plain-writer-raw-html-fallback",
     "reader": "json",
     "writer": "plain",
@@ -37,6 +63,30 @@
     "json_document": "crates/folio-formats/tests/compat/plain/writer/raw-html.json",
     "compare_as": "text",
     "feature_ids": ["plain-writer", "raw-inline-fallback", "raw-block-fallback"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-footnote",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/plain/writer/footnote.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/footnote.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "footnotes"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-blockquote",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/plain/writer/blockquote.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/blockquote.json",
+    "compare_as": "text",
+    "feature_ids": ["plain-writer", "block-quote"],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -128,6 +178,46 @@
     "pandoc_data_dirs": ["crates/folio-formats/tests/compat/templates/data-dir"],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-template-defaults-file-options",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["defaults-file", "custom-template", "data-dir", "template-variable", "language", "repeated-body-includes", "defaults-relative-paths"],
+    "writer_options": ["--defaults=defaults/base.yaml", "--standalone"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-template-defaults-file-cli-precedence",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["defaults-file", "cli-precedence", "custom-template", "template-variable", "language", "repeated-body-includes"],
+    "writer_options": ["--defaults=defaults/base.yaml", "--standalone", "--template=defaults/cli.template", "--data-dir=defaults/data", "-V", "edition=CLI", "-V", "lang=fr", "-B", "defaults/cli-before.txt", "-A", "defaults/cli-after.txt"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-defaults-lang-key-diagnostic",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/metadata.json",
+    "compare_as": "text",
+    "feature_ids": ["defaults-file", "unsupported-language-option-diagnostic"],
+    "writer_options": ["--defaults=defaults/lang.yaml"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["lang"],
     "expected_warnings": []
   }
 ]

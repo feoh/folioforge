@@ -11,7 +11,7 @@ fn emits_a_valid_word_package_with_typed_text_and_styles() {
         Inline::Space,
         Inline::Strong(vec![Inline::Str("fixture".into())]),
     ]));
-    let bytes = encode(&document).unwrap();
+    let bytes = encode(&document, None).unwrap();
     let mut package = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
     assert_eq!(package.office_document().unwrap(), "word/document.xml");
     for part in [
@@ -46,11 +46,30 @@ fn emits_a_valid_word_package_with_typed_text_and_styles() {
 }
 
 #[test]
+fn passes_through_app_properties_from_an_authored_reference_docx() {
+    let document = Document::empty();
+    let reference = include_bytes!("../../tests/compat/docx/writer/reference.docx");
+    let bytes = encode(&document, Some(reference)).unwrap();
+    let mut package = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
+    let app_properties = package.read_part("docProps/app.xml").unwrap();
+    assert_eq!(
+        String::from_utf8(app_properties).unwrap(),
+        String::from_utf8(
+            OfficePackage::open(Cursor::new(reference), PackageLimits::default())
+                .unwrap()
+                .read_part("docProps/app.xml")
+                .unwrap()
+        )
+        .unwrap()
+    );
+}
+
+#[test]
 fn reports_unimplemented_ast_shapes_instead_of_dropping_them() {
     let mut document = Document::empty();
     document
         .blocks
         .push(Block::LineBlock(vec![vec![Inline::Str("line".into())]]));
-    let error = encode(&document).unwrap_err().to_string();
+    let error = encode(&document, None).unwrap_err().to_string();
     assert!(error.contains("unsupported DOCX AST shape: block constructor"));
 }

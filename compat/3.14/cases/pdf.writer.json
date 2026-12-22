@@ -1,0 +1,40 @@
+[
+  {
+    "id": "pdf-writer-engine-opt-file-line-error",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "writer_options": ["--pdf-engine-opt=-file-line-error"],
+    "compare_as": "pdf",
+    "feature_ids": ["pdf-writer", "pdf-engine-opt", "diagnostic-option"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-engine-opt-synctex",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "writer_options": ["--pdf-engine-opt=-synctex=1"],
+    "compare_as": "pdf",
+    "feature_ids": ["pdf-writer", "pdf-engine-opt", "synctex-sidecar"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-ordinary-release-summary",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/ordinary-report.json",
+    "compare_as": "pdf",
+    "feature_ids": ["pdf-writer", "ordinary-document", "document-text", "hyperlinks", "page-metrics"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

@@ -74,8 +74,17 @@ jobs:
             (any(.case_evidence[]; .status == "untested") or .ast_constructor_evidence.status == "untested") and
             (.partial_reason | type == "string" and length > 0) and
             ($sha | type == "string" and test("^[0-9a-f]{64}$")) and
+            ((.routes | length) == .inventory.directed_pair_count) and
+            ((.directions | length) == (.inventory.reader_count + .inventory.writer_count)) and
+            ((.features | length) > 0) and
             ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .non_conversion_cli_features[], .ast_constructor_evidence]
-              | all(.candidate_sha256 == $sha))
+              | all(.candidate_sha256 == $sha)) and
+            ([.directions[], .features[], .case_evidence[], .conversion_options[], .routes[], .ast_constructor_evidence]
+              | all(
+                  .task_slugs |
+                  type == "array" and length > 0 and
+                  all(.[]; type == "string" and test("^tk-[0-9a-z-]+$"))
+                ))
           ' "$report" > /dev/null
       - name: Upload partial Pandoc feature-parity ledger
         if: always()
@@ -114,6 +123,57 @@ jobs:
           --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --pdf-engine "$RUNNER_TEMP/typst/typst" --pdf-tools-dir /usr/bin
+
+  adapter-safety:
+    name: Adapter safety corpus (Linux quotas)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Fetch dependencies
+        run: cargo fetch --locked
+      - name: Build adapter safety harness
+        run: cargo test --locked --offline -p folio-formats --test adapter_safety --no-run
+      - name: Run generated corpus with process limits and no renderer PATH
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/empty-home"
+          log="$RUNNER_TEMP/adapter-safety.log"
+          ulimit -t 90
+          ulimit -v 2097152
+          cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+          rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
+          cargo_bin="$(command -v cargo)"
+          cargo_bin_dir="${cargo_bin%/*}"
+          set +e
+          HOME="$RUNNER_TEMP/empty-home" CARGO_HOME="$cargo_home" \
+            RUSTUP_HOME="$rustup_home" PATH="$cargo_bin_dir" \
+            "$cargo_bin" test --locked --offline -p folio-formats --test adapter_safety -- --nocapture >"$log" 2>&1
+          result=$?
+          /usr/bin/cat "$log"
+          exit "$result"
+      - name: Retain per-adapter outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adapter-safety-outcomes
+          path: ${{ runner.temp }}/adapter-safety.log
+          if-no-files-found: warn
+      - name: Build native CLI trace probe
+        run: cargo build --locked --offline -p folio-cli --bin folioforge
+      - name: Trace exact native CLI conversion under quotas
+        run: |
+          test -x /usr/bin/strace
+          bash .github/scripts/native-cli-trace.sh "$PWD/target/debug/folioforge" "$RUNNER_TEMP/native-cli-trace"
+      - name: Retain native CLI trace and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-cli-trace-probe
+          path: ${{ runner.temp }}/native-cli-trace
+          if-no-files-found: warn
 
   test:
     name: ${{ matrix.os }}

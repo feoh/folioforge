@@ -58,6 +58,174 @@ fn pinned_reader_profiles_match_full_reference_trees() {
 }
 
 #[test]
+fn custom_tab_stops_are_available_through_the_direct_markdown_reader_api() {
+    for format in FORMATS {
+        let reader = MarkdownReader::new(format);
+        let narrow = reader
+            .read(
+                b"        X\n",
+                &FormatOptions {
+                    tab_stop: Some(2),
+                    ..FormatOptions::default()
+                },
+                &mut new_context(),
+            )
+            .unwrap();
+        let wide = reader
+            .read(
+                b"        X\n",
+                &FormatOptions {
+                    tab_stop: Some(8),
+                    ..FormatOptions::default()
+                },
+                &mut new_context(),
+            )
+            .unwrap();
+        let narrow: serde_json::Value =
+            serde_json::from_slice(&json::encode(&narrow).unwrap()).unwrap();
+        let wide: serde_json::Value =
+            serde_json::from_slice(&json::encode(&wide).unwrap()).unwrap();
+        assert_eq!(narrow["blocks"][0]["c"][1], "      X", "{format}");
+        assert_eq!(wide["blocks"][0]["c"][1], "X", "{format}");
+        for tab_stop in [2, 8] {
+            let tab_indented = reader
+                .read(
+                    b"\tX\n",
+                    &FormatOptions {
+                        tab_stop: Some(tab_stop),
+                        ..FormatOptions::default()
+                    },
+                    &mut new_context(),
+                )
+                .unwrap();
+            let tab_indented: serde_json::Value =
+                serde_json::from_slice(&json::encode(&tab_indented).unwrap()).unwrap();
+            assert_eq!(tab_indented["blocks"][0]["t"], "CodeBlock", "{format}");
+            assert_eq!(tab_indented["blocks"][0]["c"][1], "X", "{format}");
+        }
+    }
+}
+
+#[test]
+fn direct_markdown_reader_bounds_tab_expansion() {
+    let error = MarkdownReader::new("markdown")
+        .read(
+            b"\tX\n",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            },
+            &mut new_context(),
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("128 MiB source limit"));
+    let preserved_error = MarkdownReader::new("markdown")
+        .read(
+            b"\tX\n",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            &mut new_context(),
+        )
+        .unwrap_err();
+    assert!(preserved_error.to_string().contains("128 MiB source limit"));
+}
+
+#[test]
+fn preserve_tabs_is_available_through_the_direct_markdown_reader_api() {
+    let reader = MarkdownReader::new("markdown");
+    let document = reader
+        .read(
+            b"```\na\tb\n```\n",
+            &FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            &mut new_context(),
+        )
+        .unwrap();
+    let document: serde_json::Value =
+        serde_json::from_slice(&json::encode(&document).unwrap()).unwrap();
+    assert_eq!(document["blocks"][0]["c"][1], "a\tb");
+}
+
+#[test]
+fn markdown_tab_indentation_and_preservation_match_pinned_reference() {
+    let fixture_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/compat/md/reader");
+    let source = std::fs::read(fixture_dir.join("tab-indentation.md")).unwrap();
+    let variants = [
+        (FormatOptions::default(), "default"),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "stop-2",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "stop-8",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "preserve",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "preserve-false-stop-8",
+        ),
+    ];
+    for format in FORMATS {
+        let reader = MarkdownReader::new(format);
+        for (options, case) in &variants {
+            let document = reader.read(&source, options, &mut new_context()).unwrap();
+            let actual: serde_json::Value =
+                serde_json::from_slice(&json::encode(&document).unwrap()).unwrap();
+            let expected: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(fixture_dir.join(format!("tab-indentation.{case}.expected.json")))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(actual, expected, "{format} {case}");
+        }
+    }
+    let boundary_source = "\u{feff}- item\r\n\tcontinued\r\n\r\n    É\twide\r\n".as_bytes();
+    for options in [
+        FormatOptions {
+            preserve_tabs: true,
+            ..FormatOptions::default()
+        },
+        FormatOptions {
+            tab_stop: Some(8),
+            preserve_tabs: false,
+            ..FormatOptions::default()
+        },
+    ] {
+        let document = MarkdownReader::new("markdown")
+            .read(boundary_source, &options, &mut new_context())
+            .unwrap();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&json::encode(&document).unwrap()).unwrap();
+        assert_eq!(
+            actual["blocks"],
+            serde_json::json!([{"t":"BulletList","c":[[{"t":"Para","c":[{"t":"Str","c":"item"},{"t":"SoftBreak"},{"t":"Str","c":"continued"}]},{"t":"Para","c":[{"t":"Str","c":"É"},{"t":"Space"},{"t":"Str","c":"wide"}]}]]}]),
+        );
+    }
+}
+
+#[test]
 fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
     let markdown = MarkdownOptions::for_format("markdown").unwrap();
     let strict = MarkdownOptions::for_format("markdown_strict").unwrap();

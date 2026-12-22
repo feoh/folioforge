@@ -1,0 +1,9 @@
+{
+  "pandoc-api-version": [1, 23, 1, 2],
+  "meta": {},
+  "blocks": [
+    {"t":"Header","c":[1,["intro",["unnumbered"],[]],[{"t":"Str","c":"Introduction"}] ]},
+    {"t":"Para","c":[{"t":"Str","c":"Opening."}]},
+    {"t":"Header","c":[2,["details",[],[]],[{"t":"Str","c":"Details"}] ]}
+  ]
+}

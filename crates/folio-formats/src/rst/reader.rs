@@ -12,6 +12,7 @@
 mod blocks;
 mod directives;
 mod expand;
+pub use expand::MAX_EXPANDED_BYTES;
 mod inlines;
 mod resolve;
 mod tables;
@@ -84,8 +85,16 @@ impl Reader for RstReader {
         let text = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("rst", format!("input is not valid UTF-8: {error}"))
         })?;
-        let text = normalize(text);
-        let text = expand::expand(&text, context)?;
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                "rst",
+                "tab stop must be greater than zero",
+            ));
+        }
+        let text = normalize(text, options.preserve_tabs, tab_stop)
+            .map_err(|message| FormatError::new("rst", message))?;
+        let text = expand::expand(&text, tab_stop, context)?;
         let mut state = State::new(identifiers);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
@@ -406,30 +415,58 @@ fn stringify_into(inlines: &[Inline], out: &mut String) {
 }
 
 /// The reference CLI's text preparation plus `readRST`'s trailing newlines.
-fn normalize(text: &str) -> String {
+fn normalize(text: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String, String> {
+    let mut out = normalize_fragment(text, preserve_tabs, tab_stop)?;
+    if out.len().saturating_add(2) > MAX_EXPANDED_BYTES {
+        return Err("normalized source exceeds the 64 MiB limit".into());
+    }
+    out.push_str("\n\n");
+    Ok(out)
+}
+
+pub(super) fn normalize_fragment(
+    text: &str,
+    preserve_tabs: bool,
+    tab_stop: usize,
+) -> Result<String, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut out = String::with_capacity(text.len() + 2);
+    if text.len() > MAX_EXPANDED_BYTES {
+        return Err("normalized source exceeds the 64 MiB limit".into());
+    }
+    let mut out = String::with_capacity(text.len().min(MAX_EXPANDED_BYTES));
     let mut column = 0;
+    let mut line_has_content = false;
     for ch in text.chars() {
         match ch {
             '\r' => {}
+            '\t' if preserve_tabs && line_has_content => {
+                out.push('\t');
+                column += 1;
+            }
             '\t' => {
-                let width = 4 - column % 4;
+                let width = tab_stop - column % tab_stop;
+                if out.len().saturating_add(width).saturating_add(2) > MAX_EXPANDED_BYTES {
+                    return Err("normalized source exceeds the 64 MiB limit".into());
+                }
                 out.extend(std::iter::repeat_n(' ', width));
                 column += width;
             }
             '\n' => {
                 out.push('\n');
                 column = 0;
+                line_has_content = false;
             }
             _ => {
+                if out.len().saturating_add(ch.len_utf8()).saturating_add(2) > MAX_EXPANDED_BYTES {
+                    return Err("normalized source exceeds the 64 MiB limit".into());
+                }
                 out.push(ch);
                 column += 1;
+                line_has_content |= ch != ' ';
             }
         }
     }
-    out.push_str("\n\n");
-    out
+    Ok(out)
 }
 
 /// Pandoc's `titleTransform` plus bibliographic fields (standalone only).
@@ -542,8 +579,12 @@ mod tests {
 
     #[test]
     fn normalization_matches_reference_cli() {
-        assert_eq!(normalize("\u{feff}a\tb\r\n"), "a   b\n\n\n");
-        assert_eq!(normalize(""), "\n\n");
+        assert_eq!(
+            normalize("\u{feff}a\tb\r\n", false, 4).unwrap(),
+            "a   b\n\n\n"
+        );
+        assert_eq!(normalize("a\tb", true, 4).unwrap(), "a\tb\n\n");
+        assert_eq!(normalize("", false, 4).unwrap(), "\n\n");
     }
 
     #[test]

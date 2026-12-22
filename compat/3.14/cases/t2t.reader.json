@@ -1,5 +1,56 @@
 [
   {
+    "id": "t2t-reader-tab-options-noop-default",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/t2t/reader/tab-options.t2t",
+    "json_document": "crates/folio-formats/tests/compat/t2t/reader/tab-options.default.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["t2t-reader", "tab-options-noop", "code-block-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-reader-tab-options-width-2-noop",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/t2t/reader/tab-options.t2t",
+    "json_document": "crates/folio-formats/tests/compat/t2t/reader/tab-options.stop-2.expected.json",
+    "reader_options": ["--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["t2t-reader", "tab-options-noop", "tab-stop-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-reader-tab-options-preserve-noop",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/t2t/reader/tab-options.t2t",
+    "json_document": "crates/folio-formats/tests/compat/t2t/reader/tab-options.preserve.expected.json",
+    "reader_options": ["--preserve-tabs"],
+    "compare_as": "json",
+    "feature_ids": ["t2t-reader", "tab-options-noop", "preserve-tabs"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-reader-tab-options-explicit-false-noop",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/t2t/reader/tab-options.t2t",
+    "json_document": "crates/folio-formats/tests/compat/t2t/reader/tab-options.preserve-false-stop-8.expected.json",
+    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["t2t-reader", "tab-options-noop", "preserve-tabs-explicit-false"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "t2t-reader-empty",
     "reader": "t2t",
     "writer": "json",

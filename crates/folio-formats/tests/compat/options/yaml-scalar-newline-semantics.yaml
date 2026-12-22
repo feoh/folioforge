@@ -1,0 +1,7 @@
+quoted-trailing: "First line\nSecond line\n"
+block-trailing: |
+  First line
+  Second line
+block-stripped: |-
+  First line
+  Second line

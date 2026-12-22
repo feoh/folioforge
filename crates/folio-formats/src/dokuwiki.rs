@@ -173,13 +173,19 @@ impl Renderer {
                 }
                 Inline::RawInline(_, _) => {}
                 Inline::Link(_, label, target) => {
-                    self.output.push_str("[[");
-                    self.output.push_str(&target.url);
-                    if !label.is_empty() {
-                        self.output.push('|');
+                    if !label.is_empty()
+                        && simple_link_label(label).as_deref() == Some(target.url.as_str())
+                    {
                         self.inlines(label)?;
+                    } else {
+                        self.output.push_str("[[");
+                        self.output.push_str(&target.url);
+                        if !label.is_empty() {
+                            self.output.push('|');
+                            self.inlines(label)?;
+                        }
+                        self.output.push_str("]]");
                     }
-                    self.output.push_str("]]");
                 }
                 Inline::Image(_, label, target) => {
                     self.output.push_str("{{");
@@ -190,7 +196,11 @@ impl Renderer {
                     }
                     self.output.push_str("}}");
                 }
-                Inline::Note(_) => return Err(unsupported("inline note")),
+                Inline::Note(blocks) => {
+                    self.output.push_str("((");
+                    self.blocks(blocks, 0)?;
+                    self.output.push_str("\n))");
+                }
             }
         }
         Ok(())
@@ -248,11 +258,16 @@ impl Renderer {
     }
 }
 
-fn unsupported(description: impl Into<String>) -> FormatError {
-    FormatError::new(
-        "dokuwiki",
-        format!("unsupported construct: {}", description.into()),
-    )
+fn simple_link_label(inlines: &[Inline]) -> Option<String> {
+    let mut label = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => label.push_str(text),
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => label.push(' '),
+            _ => return None,
+        }
+    }
+    Some(label)
 }
 
 #[cfg(test)]
@@ -283,6 +298,18 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(renderer.output, "[[wiki:guide|link]] [literal]");
+        renderer.output.clear();
+        renderer
+            .inlines(&[Inline::Link(
+                Attr::empty(),
+                text("ReleaseNotes"),
+                Target {
+                    url: "ReleaseNotes".into(),
+                    title: String::new(),
+                },
+            )])
+            .unwrap();
+        assert_eq!(renderer.output, "ReleaseNotes");
         renderer.output.clear();
         renderer
             .inlines(&[

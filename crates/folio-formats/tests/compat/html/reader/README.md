@@ -10,6 +10,11 @@ runtime. `empty.html`, `minimal.html`, `misnested-inline.html`,
 `ordinary.html` is an independently authored fixture intended to exercise a
 normal document with metadata, lists, and links rather than a single edge case.
 
+`preformatted-plain.html` pins literal tab expansion in bare `<pre>` as `Plain`
+text with nonbreaking spaces. `preformatted-text.html` adds nested inline markup,
+line breaks, a tab character reference, and an explicit `<pre><code>` block;
+when that code block is a sibling, Pandoc promotes the bare `<pre>` to `Para`.
+
 The conformance runner includes all probes except `misnested-inline.html`.
 That probe records Pandoc's behavior for misnested inline tags, where Pandoc
 splits one paragraph into separate `Plain` blocks; Folioforge currently follows

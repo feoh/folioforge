@@ -3,6 +3,8 @@ use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Attr, Block, Document, Inline, Target};
 use folio_core::resource::ConversionContext;
 
+const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+
 pub struct PodReader;
 
 impl Reader for PodReader {
@@ -13,12 +15,16 @@ impl Reader for PodReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(FormatError::new("pod", "input exceeds the 32 MiB limit"));
+        }
         let input = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("pod", format!("input is not UTF-8: {error}")))?;
-        let normalized = input.replace("\r\n", "\n").replace('\r', "\n");
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        let normalized = normalize_source(input, tab_stop, options.preserve_tabs)?;
         let lines: Vec<&str> = normalized.lines().collect();
         let mut parser = Parser {
             lines: &lines,
@@ -33,6 +39,50 @@ impl Reader for PodReader {
             ..Document::empty()
         })
     }
+}
+
+fn normalize_source(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<String, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "pod",
+            "tab stop must be greater than zero",
+        ));
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut normalized = String::with_capacity(source.len());
+    let mut column = 0usize;
+    for ch in source.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        let additional = if ch == '\t' && !preserve_tabs {
+            tab_stop - column % tab_stop
+        } else {
+            ch.len_utf8()
+        };
+        if normalized.len().saturating_add(additional) > MAX_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "pod",
+                "expanded input exceeds the 32 MiB limit",
+            ));
+        }
+        if ch == '\t' && !preserve_tabs {
+            normalized.extend(std::iter::repeat_n(' ', additional));
+            column = column.saturating_add(additional);
+        } else {
+            normalized.push(ch);
+            if ch == '\n' {
+                column = 0;
+            } else {
+                column = column.saturating_add(1);
+            }
+        }
+    }
+    Ok(normalized)
 }
 
 struct Parser<'a> {
@@ -64,6 +114,19 @@ impl Parser<'_> {
             }
             if line.trim().is_empty() {
                 self.at += 1;
+                continue;
+            }
+            if line.starts_with([' ', '\t']) {
+                let mut code = String::new();
+                while self.at < self.lines.len()
+                    && !self.lines[self.at].trim().is_empty()
+                    && self.lines[self.at].starts_with([' ', '\t'])
+                {
+                    code.push_str(self.lines[self.at]);
+                    code.push('\n');
+                    self.at += 1;
+                }
+                blocks.push(Block::CodeBlock(Attr::empty(), code));
                 continue;
             }
             if let Some((command, argument)) = command(line) {

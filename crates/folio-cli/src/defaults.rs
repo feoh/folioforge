@@ -1,3 +1,5 @@
+use folio_core::model::{Block, Inline};
+use folio_formats::ConversionContext;
 use folio_formats::MetaValue;
 use serde_yaml::{Mapping, Value};
 use std::collections::BTreeMap;
@@ -5,7 +7,8 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-const MAX_BYTES: u64 = 1024 * 1024;
+pub const MAX_METADATA_BYTES: u64 = 1024 * 1024;
+const MAX_BYTES: u64 = MAX_METADATA_BYTES;
 const MAX_DEPTH: usize = 8;
 
 #[derive(Default)]
@@ -17,11 +20,13 @@ pub struct Defaults {
     pub standalone: Option<bool>,
     pub wrap: Option<String>,
     pub columns: Option<usize>,
+    pub tab_stop: Option<usize>,
+    pub preserve_tabs: Option<bool>,
     pub pdf_engine: Option<String>,
     pub template: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
-    pub language: Option<String>,
     pub metadata: BTreeMap<String, MetaValue>,
+    pub metadata_files: Vec<PathBuf>,
     pub variables: BTreeMap<String, String>,
     pub before_body: Vec<PathBuf>,
     pub after_body: Vec<PathBuf>,
@@ -97,14 +102,16 @@ fn apply_mapping(
         "standalone",
         "wrap",
         "columns",
+        "tab-stop",
+        "preserve-tabs",
         "pdf-engine",
         "template",
         "data-dir",
         "metadata",
+        "metadata-files",
         "variables",
         "include-before-body",
         "include-after-body",
-        "lang",
         "resource-path",
     ];
     for key in mapping.keys() {
@@ -124,7 +131,6 @@ fn apply_mapping(
     assign_string(mapping, "from", &mut merged.from, source)?;
     assign_string(mapping, "to", &mut merged.to, source)?;
     assign_string(mapping, "pdf-engine", &mut merged.pdf_engine, source)?;
-    assign_string(mapping, "lang", &mut merged.language, source)?;
     if let Some(value) = mapping.get(Value::String("standalone".into())) {
         merged.standalone = Some(
             value
@@ -149,17 +155,38 @@ fn apply_mapping(
                 .ok_or_else(|| invalid(source, "columns", "a positive integer"))?,
         );
     }
+    if let Some(value) = mapping.get(Value::String("tab-stop".into())) {
+        merged.tab_stop = Some(
+            value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| invalid(source, "tab-stop", "a positive integer"))?,
+        );
+    }
+    if let Some(value) = mapping.get(Value::String("preserve-tabs".into())) {
+        merged.preserve_tabs = Some(
+            value
+                .as_bool()
+                .ok_or_else(|| invalid(source, "preserve-tabs", "a boolean"))?,
+        );
+    }
     for (key, field) in [
         ("template", &mut merged.template),
         ("data-dir", &mut merged.data_dir),
-        ("output-file", &mut merged.output),
     ] {
         if let Some(value) = mapping.get(Value::String(key.into())) {
             let name = value
                 .as_str()
                 .ok_or_else(|| invalid(source, key, "a path string"))?;
-            *field = Some(resolve_path(parent, name));
+            *field = Some(PathBuf::from(name));
         }
+    }
+    if let Some(value) = mapping.get(Value::String("output-file".into())) {
+        let name = value
+            .as_str()
+            .ok_or_else(|| invalid(source, "output-file", "a path string"))?;
+        merged.output = Some(resolve_path(parent, name));
     }
     if let Some(value) = mapping.get(Value::String("input-files".into())) {
         let files = string_list(value, "input-files")?;
@@ -185,11 +212,7 @@ fn apply_mapping(
         ("include-after-body", &mut merged.after_body),
     ] {
         if let Some(value) = mapping.get(Value::String(key.into())) {
-            target.extend(
-                string_list(value, key)?
-                    .into_iter()
-                    .map(|name| resolve_path(parent, name)),
-            );
+            target.extend(string_list(value, key)?.into_iter().map(PathBuf::from));
         }
     }
     if let Some(value) = mapping.get(Value::String("metadata".into())) {
@@ -205,6 +228,16 @@ fn apply_mapping(
                 .insert(key.to_owned(), metadata_value(value, source)?);
         }
     }
+    if let Some(value) = mapping.get(Value::String("metadata-files".into())) {
+        if !value.is_sequence() {
+            return Err(invalid(source, "metadata-files", "a list of path strings"));
+        }
+        merged.metadata_files.extend(
+            string_list(value, "metadata-files")?
+                .into_iter()
+                .map(|name| resolve_path(parent, name)),
+        );
+    }
     if let Some(value) = mapping.get(Value::String("variables".into())) {
         let values = value
             .as_mapping()
@@ -219,6 +252,131 @@ fn apply_mapping(
         }
     }
     Ok(())
+}
+
+pub fn load_metadata_file(
+    path: &Path,
+    context: &mut ConversionContext,
+) -> Result<BTreeMap<String, MetaValue>, String> {
+    let base = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("metadata file path has no filename: {}", path.display()))?;
+    let (_, bytes) = context
+        .read_source_file(base, Path::new(name))
+        .map_err(|error| format!("metadata file {}: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_METADATA_BYTES {
+        return Err(format!(
+            "metadata file exceeds the {MAX_METADATA_BYTES} byte limit"
+        ));
+    }
+    let value: Value = serde_yaml::from_slice(&bytes)
+        .map_err(|error| format!("invalid metadata file {}: {error}", path.display()))?;
+    let Some(mapping) = value.as_mapping() else {
+        if value.is_null() {
+            return Ok(BTreeMap::new());
+        }
+        return Err(format!("pandoc-yaml-root:{}", path.display()));
+    };
+    let mut metadata = BTreeMap::new();
+    for (key, value) in mapping {
+        let key = metadata_map_key(key, path)?;
+        metadata.insert(key, metadata_file_value(value, path, 0)?);
+    }
+    Ok(metadata)
+}
+
+fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<MetaValue, String> {
+    if depth > MAX_DEPTH {
+        return Err(format!(
+            "metadata file nesting exceeds {MAX_DEPTH} levels in {}",
+            source.display()
+        ));
+    }
+    match value {
+        Value::Bool(value) => Ok(MetaValue::Bool(*value)),
+        Value::Null => Ok(MetaValue::String(String::new())),
+        Value::String(value) if value.ends_with('\n') => {
+            Ok(MetaValue::Blocks(metadata_blocks(value, source)?))
+        }
+        Value::String(value) => Ok(MetaValue::Inlines(metadata_inlines(value, source)?)),
+        Value::Number(value) => Ok(MetaValue::Inlines(metadata_inlines(
+            &value.to_string(),
+            source,
+        )?)),
+        Value::Sequence(values) => values
+            .iter()
+            .map(|value| metadata_file_value(value, source, depth + 1))
+            .collect::<Result<Vec<_>, _>>()
+            .map(MetaValue::List),
+        Value::Mapping(values) => {
+            let mut result = BTreeMap::new();
+            for (key, value) in values {
+                let key = metadata_map_key(key, source)?;
+                result.insert(key, metadata_file_value(value, source, depth + 1)?);
+            }
+            Ok(MetaValue::Map(result))
+        }
+        Value::Tagged(_) => Err(format!(
+            "tagged YAML values are not supported in metadata file {}",
+            source.display()
+        )),
+    }
+}
+
+fn metadata_map_key(value: &Value, source: &Path) -> Result<String, String> {
+    match value {
+        Value::String(value) => Ok(value.clone()),
+        Value::Bool(value) => Ok(value.to_string()),
+        Value::Null => Ok("null".into()),
+        Value::Number(value) => Ok(value.to_string()),
+        Value::Sequence(_) => Err(format!("pandoc-yaml-key:{}:list", source.display())),
+        Value::Mapping(_) => Err(format!("pandoc-yaml-key:{}:mapping", source.display())),
+        _ => Err(format!(
+            "metadata file {} has an unsupported mapping key",
+            source.display()
+        )),
+    }
+}
+
+fn metadata_blocks(value: &str, source: &Path) -> Result<Vec<Block>, String> {
+    let options = folio_formats::markdown::MarkdownOptions::default();
+    folio_formats::markdown::parse(value, &options)
+        .map(|parsed| parsed.document.blocks)
+        .map_err(|error| format!("invalid block metadata in {}: {error}", source.display()))
+}
+
+fn metadata_inlines(value: &str, source: &Path) -> Result<Vec<Inline>, String> {
+    // Prevent paragraph-leading Markdown constructs (for example `---` or
+    // `- item`) from being parsed as blocks rather than as metadata inlines.
+    const SENTINEL: &str = "FOLIOFORGE-METADATA-SENTINEL";
+    let source_text = format!("{SENTINEL} {value}");
+    let options = folio_formats::markdown::MarkdownOptions::default();
+    let parsed = folio_formats::markdown::parse(&source_text, &options)
+        .map_err(|error| format!("invalid inline metadata in {}: {error}", source.display()))?;
+    let mut inlines = match parsed.document.blocks.as_slice() {
+        [Block::Para(inlines) | Block::Plain(inlines)] => inlines.clone(),
+        _ => {
+            return Err(format!(
+                "metadata scalar must contain inline content in {}",
+                source.display()
+            ));
+        }
+    };
+    if !matches!(inlines.first(), Some(Inline::Str(text)) if text == SENTINEL) {
+        return Err(format!(
+            "metadata scalar could not be parsed as inline content in {}",
+            source.display()
+        ));
+    }
+    inlines.remove(0);
+    if matches!(inlines.first(), Some(Inline::Space)) {
+        inlines.remove(0);
+    }
+    Ok(inlines)
 }
 
 fn assign_string(

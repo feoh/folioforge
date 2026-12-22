@@ -1,0 +1,3 @@
+# OpenDocument reader compatibility fixtures
+
+`tab-options.fodt` is a minimal, independently authored flat OpenDocument XML document with a literal tab in a paragraph. The complete JSON result is captured from the checksum-pinned Pandoc 3.14 executable; the oracle collapses the tab to a single space regardless of `--tab-stop` or `--preserve-tabs`. The default, preserve/width-2, and explicit-false/width-8 cases are registered in `compat/3.14/cases/fodt.reader.json`. `tab-options.odt` is a minimal, hand-built package counterpart with the same literal tab in the paragraph; Pandoc 3.14 yields the same no-op AST for ODT input, covered by the parallel cases in `compat/3.14/cases/odt.reader.json`.

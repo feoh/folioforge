@@ -7,6 +7,7 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 use scraper::{Html, Node};
+use std::borrow::Cow;
 
 const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_DEPTH: usize = 512;
@@ -40,7 +41,12 @@ impl Reader for HtmlReader {
         }
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("html", format!("input is not UTF-8: {error}")))?;
-        let dom = Html::parse_document(source);
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        let source = normalize_source(source, tab_stop, options.preserve_tabs)
+            .map_err(|message| FormatError::new("html", message))?;
+        let source = preserve_pre_leading_line_feed(&source)
+            .map_err(|message| FormatError::new("html", message))?;
+        let dom = Html::parse_document(&source);
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
         let reader = HtmlTreeReader { options };
@@ -128,6 +134,7 @@ impl HtmlTreeReader<'_> {
     fn blocks(&self, nodes: &[NodeRef<'_, Node>], depth: usize) -> Result<Vec<Block>, FormatError> {
         self.check_depth(depth)?;
         let mut blocks = Vec::new();
+        let mut plain_pres = Vec::new();
         for node in nodes {
             let Some(element) = node.value().as_element() else {
                 continue;
@@ -157,8 +164,16 @@ impl HtmlTreeReader<'_> {
                     ));
                 }
                 "pre" => {
-                    let (attr, text) = self.preformatted(element, &children);
-                    blocks.push(Block::CodeBlock(attr, text));
+                    if let Some(block) = pre_code_block(element, &children) {
+                        blocks.push(block);
+                    } else {
+                        let content =
+                            self.inline_children_with_spacing(&children, depth + 1, true)?;
+                        if !content.is_empty() {
+                            plain_pres.push(blocks.len());
+                            blocks.push(Block::Plain(content));
+                        }
+                    }
                 }
                 "blockquote" => blocks.push(Block::BlockQuote(self.blocks(&children, depth + 1)?)),
                 "ul" => blocks.push(Block::BulletList(self.list_items(&children, depth + 1)?)),
@@ -217,6 +232,27 @@ impl HtmlTreeReader<'_> {
                 }
             }
         }
+        // Bare preformatted text is a Plain in a plain-only sequence, but
+        // Pandoc promotes it in a sequence with paragraph-level blocks.
+        if !plain_pres.is_empty()
+            && blocks.iter().any(|block| {
+                matches!(
+                    block,
+                    Block::Para(_)
+                        | Block::CodeBlock(..)
+                        | Block::Header(..)
+                        | Block::BlockQuote(_)
+                        | Block::BulletList(_)
+                        | Block::OrderedList(..)
+                )
+            })
+        {
+            for index in plain_pres {
+                if let Block::Plain(content) = &mut blocks[index] {
+                    blocks[index] = Block::Para(std::mem::take(content));
+                }
+            }
+        }
         Ok(blocks)
     }
 
@@ -225,11 +261,31 @@ impl HtmlTreeReader<'_> {
         nodes: &[NodeRef<'_, Node>],
         depth: usize,
     ) -> Result<Vec<Inline>, FormatError> {
+        self.inline_children_with_spacing(nodes, depth, false)
+    }
+
+    fn inline_children_with_spacing(
+        &self,
+        nodes: &[NodeRef<'_, Node>],
+        depth: usize,
+        preformatted: bool,
+    ) -> Result<Vec<Inline>, FormatError> {
         self.check_depth(depth)?;
         let mut result = Vec::new();
         let mut pending_space = false;
         for node in nodes {
             if let Some(text) = node.value().as_text() {
+                if preformatted {
+                    for (index, line) in text.text.split('\n').enumerate() {
+                        if index > 0 {
+                            result.push(Inline::LineBreak);
+                        }
+                        if !line.is_empty() {
+                            push_inline(&mut result, Inline::Str(line.replace(' ', "\u{00a0}")));
+                        }
+                    }
+                    continue;
+                }
                 if text
                     .text
                     .chars()
@@ -260,6 +316,8 @@ impl HtmlTreeReader<'_> {
             };
             let name = element.name();
             let children = node.children().collect::<Vec<_>>();
+            let inline_children =
+                || self.inline_children_with_spacing(&children, depth + 1, preformatted);
             let nested = match name {
                 "math" => {
                     let kind = if element.attr("display") == Some("block") {
@@ -285,44 +343,28 @@ impl HtmlTreeReader<'_> {
                         },
                     )]
                 }
-                "em" | "i" | "cite" | "dfn" => {
-                    vec![Inline::Emph(self.inline_children(&children, depth + 1)?)]
-                }
-                "strong" | "b" => vec![Inline::Strong(self.inline_children(&children, depth + 1)?)],
-                "u" => vec![Inline::Underline(
-                    self.inline_children(&children, depth + 1)?,
-                )],
-                "s" | "strike" | "del" => vec![Inline::Strikeout(
-                    self.inline_children(&children, depth + 1)?,
-                )],
-                "sup" => vec![Inline::Superscript(
-                    self.inline_children(&children, depth + 1)?,
-                )],
-                "sub" => vec![Inline::Subscript(
-                    self.inline_children(&children, depth + 1)?,
-                )],
+                "em" | "i" | "cite" | "dfn" => vec![Inline::Emph(inline_children()?)],
+                "strong" | "b" => vec![Inline::Strong(inline_children()?)],
+                "u" => vec![Inline::Underline(inline_children()?)],
+                "s" | "strike" | "del" => vec![Inline::Strikeout(inline_children()?)],
+                "sup" => vec![Inline::Superscript(inline_children()?)],
+                "sub" => vec![Inline::Subscript(inline_children()?)],
                 "code" | "tt" | "kbd" | "samp" => {
                     vec![Inline::Code(html_attr(element), text_content(&children))]
                 }
                 "a" if element.attr("href").is_some() => vec![Inline::Link(
                     link_attr(element),
-                    self.inline_children(&children, depth + 1)?,
+                    inline_children()?,
                     Target {
                         url: element.attr("href").unwrap_or_default().to_owned(),
                         title: element.attr("title").unwrap_or_default().to_owned(),
                     },
                 )],
                 "span" if self.extension("native_spans", true) && has_attributes(element) => {
-                    vec![Inline::Span(
-                        html_attr(element),
-                        self.inline_children(&children, depth + 1)?,
-                    )]
-                }
-                "span" | "a" | "small" | "mark" | "label" | "abbr" => {
-                    self.inline_children(&children, depth + 1)?
+                    vec![Inline::Span(html_attr(element), inline_children()?)]
                 }
                 "script" | "style" | "iframe" | "object" | "embed" => Vec::new(),
-                _ => self.inline_children(&children, depth + 1)?,
+                _ => inline_children()?,
             };
             if !result.is_empty() && pending_space && !nested.is_empty() {
                 push_inline(&mut result, Inline::Space);
@@ -337,29 +379,6 @@ impl HtmlTreeReader<'_> {
             result.pop();
         }
         Ok(result)
-    }
-
-    fn preformatted(
-        &self,
-        element: &scraper::node::Element,
-        children: &[NodeRef<'_, Node>],
-    ) -> (Attr, String) {
-        let code = children.iter().find_map(|node| {
-            let child_element = node.value().as_element()?;
-            (child_element.name() == "code")
-                .then_some((child_element, node.children().collect::<Vec<_>>()))
-        });
-        if let Some((code_element, code_children)) = code {
-            let mut attr = html_attr(code_element);
-            if attr.classes.is_empty() {
-                if let Some(class) = code_element.attr("class") {
-                    attr.classes = class.split_ascii_whitespace().map(str::to_owned).collect();
-                }
-            }
-            (attr, text_content(&code_children))
-        } else {
-            (html_attr(element), text_content(children))
-        }
     }
 
     fn list_items(
@@ -797,16 +816,168 @@ fn math_annotation(node: NodeRef<'_, Node>) -> Option<String> {
     None
 }
 
-fn text_content(nodes: &[NodeRef<'_, Node>]) -> String {
-    let mut result = String::new();
-    for node in nodes {
-        if let Some(text) = node.value().as_text() {
-            result.push_str(&text.text.replace('\t', "    "));
-        } else {
-            result.push_str(&text_content(&node.children().collect::<Vec<_>>()));
+fn normalize_source(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Cow<'_, str>, String> {
+    if tab_stop == 0 {
+        return Err("tab stop must be greater than zero".into());
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    if !source.contains('\r') && (preserve_tabs || !source.contains('\t')) {
+        return Ok(Cow::Borrowed(source));
+    }
+    let mut normalized = String::with_capacity(source.len());
+    let mut column = 0usize;
+    for ch in source.chars() {
+        let additional = match ch {
+            '\r' => 0,
+            '\t' if !preserve_tabs => tab_stop - column % tab_stop,
+            _ => ch.len_utf8(),
+        };
+        if normalized.len().saturating_add(additional) > MAX_SOURCE_BYTES {
+            return Err(format!(
+                "normalized input exceeds the {MAX_SOURCE_BYTES} byte limit"
+            ));
+        }
+        match ch {
+            '\r' => {}
+            '\n' => {
+                normalized.push(ch);
+                column = 0;
+            }
+            '\t' if !preserve_tabs => {
+                // Pandoc expands literal tabs before HTML tokenization, so
+                // the column includes markup and character references.
+                normalized.extend(std::iter::repeat_n(' ', additional));
+                column = column.saturating_add(additional);
+            }
+            _ => {
+                normalized.push(ch);
+                column = column.saturating_add(1);
+            }
         }
     }
-    result
+    Ok(Cow::Owned(normalized))
+}
+
+fn preserve_pre_leading_line_feed(source: &str) -> Result<Cow<'_, str>, String> {
+    let bytes = source.as_bytes();
+    let mut replacements = Vec::new();
+    let mut cursor = 0;
+    while let Some(relative) = source[cursor..].find('<') {
+        let open = cursor + relative;
+        if bytes.get(open..open + 4) == Some(b"<!--") {
+            cursor = source[open + 4..]
+                .find("-->")
+                .map_or(source.len(), |end| open + 4 + end + 3);
+            continue;
+        }
+        let name_start = open + 1;
+        if bytes.get(name_start) == Some(&b'/') {
+            cursor = name_start + 1;
+            continue;
+        }
+        if bytes.get(name_start).is_some_and(u8::is_ascii_whitespace) {
+            cursor = name_start + 1;
+            continue;
+        }
+        let name_end = source[name_start..]
+            .find(|character: char| !character.is_ascii_alphanumeric())
+            .map_or(source.len(), |end| name_start + end);
+        if !source[name_start..name_end].eq_ignore_ascii_case("pre") {
+            cursor = name_end.max(open + 1);
+            continue;
+        }
+        let mut quote = None;
+        let mut tag_end = None;
+        for (offset, byte) in bytes.iter().enumerate().skip(name_end) {
+            match (quote, *byte) {
+                (Some(current), byte) if current == byte => quote = None,
+                (None, b'\'' | b'"') => quote = Some(*byte),
+                (None, b'>') => {
+                    tag_end = Some(offset);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(tag_end) = tag_end else {
+            break;
+        };
+        let boundary_ok = bytes
+            .get(name_end)
+            .is_none_or(|byte| byte.is_ascii_whitespace() || matches!(byte, b'/' | b'>'));
+        let after_line_feed = tag_end + 2;
+        let starts_code_child = source
+            .get(after_line_feed..)
+            .and_then(|remaining| remaining.get(..5))
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("<code"));
+        if boundary_ok && bytes.get(tag_end + 1) == Some(&b'\n') && !starts_code_child {
+            replacements.push(tag_end + 1);
+            cursor = after_line_feed;
+        } else {
+            cursor = tag_end + 1;
+        }
+    }
+    if replacements.is_empty() {
+        return Ok(Cow::Borrowed(source));
+    }
+    let normalized_len = source
+        .len()
+        .saturating_add(replacements.len().saturating_mul(3));
+    if normalized_len > MAX_SOURCE_BYTES {
+        return Err(format!(
+            "normalized input exceeds the {MAX_SOURCE_BYTES} byte limit"
+        ));
+    }
+    let mut normalized = String::with_capacity(normalized_len);
+    let mut previous = 0;
+    for index in replacements {
+        normalized.push_str(&source[previous..index]);
+        normalized.push_str("<br>");
+        previous = index + 1;
+    }
+    normalized.push_str(&source[previous..]);
+    Ok(Cow::Owned(normalized))
+}
+
+fn pre_code_block(
+    element: &scraper::node::Element,
+    children: &[NodeRef<'_, Node>],
+) -> Option<Block> {
+    let code = children.first()?.value().as_element()?;
+    if code.name() != "code" {
+        return None;
+    }
+    let mut attr = html_attr(element);
+    let inner = html_attr(code);
+    if attr.identifier.is_empty() {
+        attr.identifier = inner.identifier;
+    }
+    if attr.classes.is_empty() {
+        attr.classes = inner.classes;
+    }
+    for class in &mut attr.classes {
+        if let Some(language) = class.strip_prefix("language-") {
+            *class = language.to_owned();
+        }
+    }
+    attr.key_values.extend(inner.key_values);
+    let mut text = text_content(children);
+    if text.ends_with('\n') {
+        text.pop();
+    }
+    Some(Block::CodeBlock(attr, text))
+}
+
+fn text_content(nodes: &[NodeRef<'_, Node>]) -> String {
+    nodes
+        .iter()
+        .flat_map(|node| node.descendants())
+        .filter_map(|node| node.value().as_text().map(|text| text.text.as_ref()))
+        .collect()
 }
 
 fn text_inlines(text: &str) -> Vec<Inline> {

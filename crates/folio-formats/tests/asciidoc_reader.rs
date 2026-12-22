@@ -49,11 +49,137 @@ fn expected(name: &str) -> Value {
 
 #[test]
 fn pinned_ordinary_block_and_empty_fixtures_match() {
-    for name in ["ordinary", "blocks", "minimal", "empty"] {
+    for name in [
+        "ordinary",
+        "blocks",
+        "minimal",
+        "empty",
+        "block-title",
+        "titled-source",
+        "titled-list",
+        "titled-table",
+        "titled-description",
+    ] {
         let document = read(&fixture(&format!("{name}.adoc")), &FormatOptions::default())
             .unwrap_or_else(|error| panic!("{name}.adoc: {error}"));
         assert_eq!(encoded(&document), expected(name), "{name}.adoc differs");
     }
+}
+
+#[test]
+fn table_titles_become_captions_without_changing_untitled_tables() {
+    let titled = read(&fixture("titled-table.adoc"), &FormatOptions::default()).unwrap();
+    let titled_json = encoded(&titled);
+    assert_eq!(titled_json["blocks"][0]["t"], "Table");
+    assert_eq!(
+        titled_json["blocks"][0]["c"][1],
+        serde_json::json!([null, [{"t":"Plain","c":[{"t":"Str","c":"Quarterly"},{"t":"Space"},{"t":"Str","c":"results"}]}]])
+    );
+
+    let untitled = read(&fixture("ordinary.adoc"), &FormatOptions::default()).unwrap();
+    let untitled_json = encoded(&untitled);
+    let table = untitled_json["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|block| block["t"] == "Table")
+        .unwrap();
+    assert_eq!(table["c"][1], serde_json::json!([null, []]));
+}
+
+#[test]
+fn direct_reader_leading_tabs_select_literal_block_or_plain_text() {
+    let source = b"\tX\n\tY\n";
+    let default = read(source, &FormatOptions::default()).unwrap();
+    assert_eq!(
+        encoded(&default)["blocks"],
+        serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"X\nY\n"]}])
+    );
+
+    let preserved = read(
+        source,
+        &FormatOptions {
+            preserve_tabs: true,
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        encoded(&preserved)["blocks"],
+        serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"X"},{"t":"SoftBreak"},{"t":"Str","c":"Y"}]}])
+    );
+
+    let continuation = read(b"A\n\tX\nB\n", &FormatOptions::default()).unwrap();
+    assert_eq!(
+        encoded(&continuation)["blocks"],
+        serde_json::json!([{"t":"Para","c":[{"t":"Str","c":"A"},{"t":"SoftBreak"},{"t":"Str","c":"X"},{"t":"SoftBreak"},{"t":"Str","c":"B"}]}])
+    );
+
+    let after_blank = read(b"A\n\n\tX\n", &FormatOptions::default()).unwrap();
+    assert_eq!(
+        encoded(&after_blank)["blocks"],
+        serde_json::json!([
+            {"t":"Para","c":[{"t":"Str","c":"A"}]},
+            {"t":"CodeBlock","c":[["",[],[]],"X\n"]}
+        ])
+    );
+}
+
+#[test]
+fn leading_tab_preprocessing_respects_the_source_size_limit() {
+    let source = "\tX\n\n".repeat(30_000);
+    assert!(
+        read(source.as_bytes(), &FormatOptions::default())
+            .unwrap_err()
+            .contains("1 MiB reader limit")
+    );
+}
+
+#[test]
+fn direct_reader_tab_options_expand_by_width_or_preserve_literal_tabs() {
+    let source = b"----\na\tb\n----\n";
+    let default = read(source, &FormatOptions::default()).unwrap();
+    let wide = read(
+        source,
+        &FormatOptions {
+            tab_stop: Some(8),
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    let preserved = read(
+        source,
+        &FormatOptions {
+            preserve_tabs: true,
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(encoded(&default)["blocks"][0]["c"][1], "a   b");
+    assert_eq!(encoded(&wide)["blocks"][0]["c"][1], "a       b");
+    assert_eq!(encoded(&preserved)["blocks"][0]["c"][1], "a\tb");
+    assert!(
+        read(
+            source,
+            &FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
+    );
+    assert!(
+        read(
+            b"A\tB",
+            &FormatOptions {
+                tab_stop: Some(usize::MAX),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("1 MiB reader limit")
+    );
 }
 
 #[test]
@@ -73,14 +199,42 @@ fn includes_are_resolved_with_granted_source_access() {
     let included = &json["blocks"][1];
     assert_eq!(included["t"], "Div");
     assert_eq!(included["c"][0][1], serde_json::json!(["included"]));
+    let included_path = source_path
+        .parent()
+        .unwrap()
+        .join("fragments/paragraph.adoc");
+    // The reader records the include's resolved path, which is canonical; on
+    // Windows canonical paths carry the \\?\ verbatim prefix.
+    let included_path = included_path.canonicalize().unwrap_or(included_path);
     assert_eq!(
         included["c"][0][2][0][1],
-        source_path
-            .parent()
-            .unwrap()
-            .join("fragments/paragraph.adoc")
-            .display()
-            .to_string()
+        serde_json::json!(included_path.display().to_string())
+    );
+}
+
+#[test]
+fn included_source_blocks_preserve_tabs_and_include_provenance() {
+    let source_path = Path::new(FIXTURES).join("include-source/index.adoc");
+    let source_root = source_path.parent().unwrap().to_owned();
+    let mut context = context(source_root, Some(source_path.display().to_string()));
+    let document = read_with_context(
+        &fixture("include-source/index.adoc"),
+        &FormatOptions {
+            tab_stop: Some(2),
+            ..FormatOptions::default()
+        },
+        &mut context,
+    )
+    .expect("included source block should parse");
+    let json = encoded(&document);
+    assert_eq!(json["blocks"][0]["t"], "Div");
+    assert_eq!(
+        json["blocks"][0]["c"][0][1],
+        serde_json::json!(["included"])
+    );
+    assert_eq!(
+        json["blocks"][0]["c"][1],
+        serde_json::json!([{"t":"CodeBlock","c":[["",[],[]],"\talpha\tbeta"]}])
     );
 }
 
@@ -125,14 +279,12 @@ fn include_outside_granted_root_is_rejected_without_reading_it() {
 #[test]
 fn malformed_includes_unknown_extensions_and_limits_fail_explicitly() {
     assert!(read(&fixture("malformed.adoc"), &FormatOptions::default()).is_err());
-    assert!(
-        read(
-            b".A titled source block\n[source,rust]\n----\nfn main() {}\n----",
-            &FormatOptions::default()
-        )
-        .unwrap_err()
-        .contains("block titles")
-    );
+    let titled_source = read(
+        b".A titled source block\n[source,rust]\n----\nfn main() {}\n----",
+        &FormatOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(encoded(&titled_source), expected("titled-source"));
     let options = FormatOptions {
         extensions: vec![ExtensionOverride {
             name: "not_a_real_extension".to_owned(),

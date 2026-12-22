@@ -61,6 +61,28 @@ fn mediawiki_writer_separates_link_markup_and_preserves_template_text() {
 }
 
 #[test]
+fn mediawiki_writer_renders_external_uri_schemes_and_internal_namespaces() {
+    assert_eq!(
+        render_json(include_bytes!("compat/mediawiki/writer/uri-schemes.json")),
+        "[mailto:help@example.org mail] [ftp://example.org/file ftp] [tel:+1234567 phone] [news:example.org news] [nntp://example.org/group group] [irc://example.org/#help irc] [ssh://example.org/ ssh] [[Category:Help|category]]\n"
+    );
+}
+
+#[test]
+fn mediawiki_writer_removes_leading_slash_from_internal_page_targets() {
+    let json = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Str","c":"dispatch"}],["/staff/dispatch",""]]}]}]}"#;
+    assert_eq!(render_json(json), "[[staff/dispatch|dispatch]]\n");
+}
+
+#[test]
+fn mediawiki_writer_escapes_inline_code_as_html_text() {
+    assert_eq!(
+        render_json(include_bytes!("compat/mediawiki/writer/code-escaping.json")),
+        "literal <code>&lt;tag&gt; &amp; text</code>\n"
+    );
+}
+
+#[test]
 fn mediawiki_writer_preserves_raw_html_as_reference_does() {
     assert_eq!(
         render_json(include_bytes!("compat/mediawiki/writer/raw-html.json")),

@@ -16,6 +16,7 @@ Every `*.expected.json` file is the exact stdout of the official Pandoc 3.14 Lin
 | `minimal.native` | `[]`, the smallest readable document | `native-reader-minimal` | full JSON match |
 | `string-escapes.native` | Unicode and control escapes: decimal, `\o`/`\O`, `\x`/`\X`, `\^A`, `\NUL`…`\DEL` names with `\SOH` vs `\SO\&H`, `\&` separators, string gaps (one across a line break), character-list `Text`, raw non-ASCII, a surrogate escape (becomes U+FFFD) and U+10FFFF | `native-reader-string-escapes` | full JSON match |
 | `whitespace.native` | Tabs (expanded to a tab stop of 4, including inside strings), CRLF line ends, U+00A0, U+3000 and U+2003 between tokens, form feed, and a literal vertical tab inside a string | `native-reader-whitespace` | full JSON match |
+| `tab-options.native` | Literal tab inside a code-block string, with default, width-2/8, preserve, and explicit-false probes | `native-reader-tab-options-*` | full JSON match |
 | `latin1.native` | Invalid UTF-8 (Latin-1 `é` and `©`), decoded as Latin-1 | `native-reader-latin1` | full JSON match. Pandoc also warns `not UTF-8 encoded`, which Folioforge does not |
 | `nested-table.native` | Nested table: a table inside a cell, row and column spans, intermediate head, `RowHeadColumns`, full `Attr` on table, head, body, row, cell, `Span` and `Code`, `Note` in a caption and in a nested cell, `Figure` | `native-reader-nested-table` | full JSON match |
 | `precedence.native` | Constructor precedence: redundant parentheses, `Header (-1)`, `- 2`, hex/octal levels, an `Int` that wraps modulo 2^64, parenthesized tuple parts, no-space layout, `Citation` records in both layouts with extreme `Int`s, `Format` newtype, all decoration constructors, `ColWidth` as integer/fraction/exponent/hex/`NaN` | `native-reader-precedence` | full JSON match |
@@ -27,6 +28,8 @@ Every `*.expected.json` file is the exact stdout of the official Pandoc 3.14 Lin
 | `unparenthesized-argument.native` | Ambiguous `Emph Str "x"`, where a constructor argument is not parenthesized | `native-reader-unparenthesized-argument` | both fail with `couldn't read native` |
 | `trailing-comment.native` | A complete value followed by a Haskell `--` comment (comments are not data) | `native-reader-trailing-comment` | both fail with `couldn't read native` |
 | `unterminated-string.native` | String literal never closed | `native-reader-unterminated-string` | both fail with `couldn't read native` |
+
+`tab-options.native` is a focused raw-tab code-block probe. Its pinned snapshots cover default width, widths 2/8, preservation, and explicit `--preserve-tabs=false`; the direct-reader test also verifies BOM/CRLF normalization and rejects a zero tab stop. The literal tab is source data, not the two-character `\\t` escape.
 
 `trail-log.native` is an independently authored, ordinary volunteer trail-crew work report. Its layout is what `pandoc -t native -s` prints, which is how native files are usually produced and exchanged. Expected outcome:
 

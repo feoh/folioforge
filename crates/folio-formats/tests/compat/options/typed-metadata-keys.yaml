@@ -1,0 +1,7 @@
+1: top-level number
+true: top-level boolean
+null: top-level null
+nested:
+  2: nested number
+  false: nested boolean
+  null: nested null

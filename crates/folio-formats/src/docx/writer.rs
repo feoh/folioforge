@@ -1,13 +1,17 @@
 //! Bounded Document-to-DOCX output using the shared OPC and Word part helpers.
 use crate::{
-    package::{PackageError, write_deterministic},
+    package::{Package, PackageError, PackageLimits, write_deterministic},
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
 };
 use folio_core::{
     model::{Attr, Block, Document, Inline},
     resource::ConversionContext,
 };
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    io::Cursor,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -21,11 +25,12 @@ impl Writer for DocxWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let bytes = encode(document).map_err(|e| FormatError::new("docx", e.to_string()))?;
+        let bytes = encode(document, options.reference_doc.as_deref())
+            .map_err(|e| FormatError::new("docx", e.to_string()))?;
         sink.write_main(&bytes)
             .map_err(|e| FormatError::new("docx", format!("failed writing output: {e}")))
     }
@@ -52,6 +57,31 @@ impl From<PackageError> for Error {
     fn from(value: PackageError) -> Self {
         Self::Package(value)
     }
+}
+
+fn utc_timestamp(seconds: u64) -> String {
+    let days = (seconds / 86_400) as i64;
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let seconds_of_day = seconds % 86_400;
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        seconds_of_day / 3_600,
+        seconds_of_day % 3_600 / 60,
+        seconds_of_day % 60
+    )
 }
 
 fn esc(s: &str) -> String {
@@ -168,7 +198,7 @@ fn blocks(
     Ok(())
 }
 
-pub(super) fn encode(document: &Document) -> Result<Vec<u8>, Error> {
+pub(super) fn encode(document: &Document, reference_doc: Option<&[u8]>) -> Result<Vec<u8>, Error> {
     if !document.metadata.is_empty() {
         return Err(Error::Unsupported("document metadata"));
     }
@@ -201,15 +231,47 @@ pub(super) fn encode(document: &Document) -> Result<Vec<u8>, Error> {
     );
     members.insert(
         "word/comments.xml".into(),
-        format!(r#"<w:comments xmlns:w="{W}"/>"#).into_bytes(),
+        format!(r#"<?xml version="1.0" encoding="UTF-8"?><w:comments xmlns:w="{W}" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="{R}" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"/>"#).into_bytes(),
     );
     members.insert("word/footnotes.xml".into(), format!(r#"<w:footnotes xmlns:w="{W}"><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote></w:footnotes>"#).into_bytes());
     members.insert(
         "word/_rels/footnotes.xml.rels".into(),
-        format!(r#"<Relationships xmlns="{REL}"/>"#).into_bytes(),
+        format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"/>"#)
+            .into_bytes(),
     );
     members.insert("docProps/app.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Microsoft Word 12.0.0</Application></Properties>"#.to_vec());
-    members.insert("docProps/core.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"/>"#.to_vec());
+    let timestamp = utc_timestamp(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs()),
+    );
+    members.insert("docProps/core.xml".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title></dc:title><dc:creator></dc:creator><cp:keywords></cp:keywords><dcterms:created xsi:type="dcterms:W3CDTF">{timestamp}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">{timestamp}</dcterms:modified></cp:coreProperties>"#).into_bytes());
     members.insert("docProps/custom.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>"#.to_vec());
+    if let Some(reference_doc) = reference_doc {
+        let mut reference = Package::open(Cursor::new(reference_doc), PackageLimits::default())?;
+        if !reference.contains("[Content_Types].xml") {
+            return Err(Error::Unsupported(
+                "reference document is not a DOCX package",
+            ));
+        }
+        if !reference.contains("docProps/app.xml") {
+            return Err(Error::Unsupported(
+                "DOCX reference document has no docProps/app.xml",
+            ));
+        }
+        for part in [
+            "docProps/app.xml",
+            "docProps/custom.xml",
+            "word/styles.xml",
+            "word/settings.xml",
+            "word/webSettings.xml",
+            "word/theme/theme1.xml",
+            "word/fontTable.xml",
+        ] {
+            if reference.contains(part) {
+                members.insert(part.to_owned(), reference.read(part)?);
+            }
+        }
+    }
     write_deterministic(&members).map_err(Error::from)
 }

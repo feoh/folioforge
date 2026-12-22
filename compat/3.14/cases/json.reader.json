@@ -1,0 +1,40 @@
+[
+  {
+    "id": "json-reader-tab-options-default-noop",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/json/reader/tab-options.json",
+    "json_document": "crates/folio-formats/tests/compat/json/reader/tab-options.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["json-reader", "tab-options-noop-default", "insignificant-tab-whitespace"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "json-reader-tab-options-preserve-noop",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/json/reader/tab-options.json",
+    "json_document": "crates/folio-formats/tests/compat/json/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs", "--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["json-reader", "tab-options-noop-preserve", "tab-options-noop-width-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "json-reader-tab-options-explicit-false-noop",
+    "reader": "json",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/json/reader/tab-options.json",
+    "json_document": "crates/folio-formats/tests/compat/json/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["json-reader", "tab-options-noop-explicit-false", "tab-options-noop-width-8"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

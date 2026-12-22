@@ -99,6 +99,73 @@ fn reader_fixtures_match_pandoc_3_14() {
 }
 
 #[test]
+fn native_tab_options_match_pandoc_314_and_normalize_bom_crlf() {
+    let source = include_bytes!("compat/native/reader/tab-options.native");
+    let cases = [
+        (
+            FormatOptions::default(),
+            include_bytes!("compat/native/reader/tab-options.default.expected.json").as_slice(),
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            include_bytes!("compat/native/reader/tab-options.stop-2.expected.json").as_slice(),
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            include_bytes!("compat/native/reader/tab-options.stop-8.expected.json").as_slice(),
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            include_bytes!("compat/native/reader/tab-options.preserve.expected.json").as_slice(),
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            include_bytes!("compat/native/reader/tab-options.preserve-false-stop-8.expected.json")
+                .as_slice(),
+        ),
+    ];
+    for (options, expected) in cases {
+        assert_matches_reference("tab options", source, expected, &options);
+    }
+    let bom_crlf = format!(
+        "\u{feff}{}",
+        String::from_utf8(source.to_vec())
+            .unwrap()
+            .replace('\n', "\r\n")
+    );
+    assert_matches_reference(
+        "BOM/CRLF",
+        bom_crlf.as_bytes(),
+        include_bytes!("compat/native/reader/tab-options.default.expected.json"),
+        &FormatOptions::default(),
+    );
+    assert!(
+        read(
+            source,
+            &FormatOptions {
+                tab_stop: Some(0),
+                ..FormatOptions::default()
+            }
+        )
+        .unwrap_err()
+        .contains("tab stop must be greater than zero")
+    );
+}
+
+#[test]
 fn inputs_pandoc_cannot_read_are_errors() {
     for (name, source) in [
         failing!("empty"),
@@ -172,10 +239,16 @@ fn every_truncation_of_a_fixture_is_handled_without_panicking() {
 
 #[test]
 fn deep_nesting_is_bounded_and_reported() {
-    // A 2 MiB thread stack, smaller than a process main thread's, must
-    // suffice at the nesting limit even in debug builds.
+    // A deliberately small thread must suffice at the nesting limit even in
+    // debug builds. Linux frames fit 2 MiB; macOS and Windows debug frames
+    // are larger, so they get the same 8 MiB the test harness grants test
+    // threads through .cargo/config.toml.
+    #[cfg(target_os = "linux")]
+    let stack_size = 2 * 1024 * 1024;
+    #[cfg(not(target_os = "linux"))]
+    let stack_size = 8 * 1024 * 1024;
     std::thread::Builder::new()
-        .stack_size(2 * 1024 * 1024)
+        .stack_size(stack_size)
         .spawn(|| {
             let within = format!("{}{}", "[".repeat(1000), "]".repeat(1000));
             assert!(

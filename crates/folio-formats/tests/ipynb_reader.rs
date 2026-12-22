@@ -19,7 +19,6 @@ fn context() -> ConversionContext {
 }
 
 fn read(name: &str, extensions: &[(&str, bool)]) -> Document {
-    let source = std::fs::read(format!("{FIXTURES}/{name}")).unwrap();
     let overrides = extensions
         .iter()
         .map(|(name, enabled)| ExtensionOverride {
@@ -27,17 +26,21 @@ fn read(name: &str, extensions: &[(&str, bool)]) -> Document {
             enabled: *enabled,
         })
         .collect();
+    read_with_options(
+        name,
+        FormatOptions {
+            extensions: overrides,
+            ..FormatOptions::default()
+        },
+    )
+}
+
+fn read_with_options(name: &str, options: FormatOptions) -> Document {
+    let source = std::fs::read(format!("{FIXTURES}/{name}")).unwrap();
     FormatRegistry::builtins()
         .reader("ipynb")
         .unwrap()
-        .read(
-            &source,
-            &FormatOptions {
-                extensions: overrides,
-                ..FormatOptions::default()
-            },
-            &mut context(),
-        )
+        .read(&source, &options, &mut context())
         .unwrap()
 }
 
@@ -57,6 +60,7 @@ fn reference_probes_match_pandoc_314() {
         ("empty.ipynb", "empty.expected.json"),
         ("minimal.ipynb", "minimal.expected.json"),
         ("field-notes.ipynb", "field-notes.expected.json"),
+        ("mime-priority.ipynb", "mime-priority.expected.json"),
         ("extensions.ipynb", "extensions.expected.json"),
     ] {
         assert_eq!(
@@ -64,6 +68,77 @@ fn reference_probes_match_pandoc_314() {
             reference(expected),
             "{input}"
         );
+    }
+}
+
+#[test]
+fn markdown_cell_tab_options_match_pandoc_314_without_changing_code_cells() {
+    for (options, expected) in [
+        (
+            FormatOptions::default(),
+            "tab-options.default.expected.json",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-2.expected.json",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+            "tab-options.stop-8.expected.json",
+        ),
+        (
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve.expected.json",
+        ),
+        (
+            FormatOptions {
+                tab_stop: Some(8),
+                preserve_tabs: false,
+                ..FormatOptions::default()
+            },
+            "tab-options.preserve-false-stop-8.expected.json",
+        ),
+    ] {
+        assert_eq!(
+            without_media(read_with_options("tab-options.ipynb", options)),
+            reference(expected),
+            "{expected}"
+        );
+    }
+}
+
+#[test]
+fn invalid_tab_stops_are_rejected_by_the_direct_ipynb_reader_api() {
+    let source = std::fs::read(format!("{FIXTURES}/tab-options.ipynb")).unwrap();
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("ipynb").unwrap();
+    for (tab_stop, expected) in [
+        (0, "tab stop must be greater than zero"),
+        (
+            usize::MAX,
+            "expanded markdown input exceeds the 128 MiB source limit",
+        ),
+    ] {
+        let error = reader
+            .read(
+                &source,
+                &FormatOptions {
+                    tab_stop: Some(tab_stop),
+                    ..FormatOptions::default()
+                },
+                &mut context(),
+            )
+            .unwrap_err();
+        assert!(error.message.contains(expected), "{tab_stop}: {error}");
     }
 }
 

@@ -89,6 +89,52 @@ fn reader_fixtures_match_pandoc_3_14() {
 }
 
 #[test]
+fn tab_stop_and_preserve_tabs_match_pandoc_3_14() {
+    let source = b"bc. A\tB\n";
+    let expected = |code: &str| {
+        serde_json::json!({
+            "pandoc-api-version": [1, 23, 1, 2],
+            "meta": {},
+            "blocks": [{"t": "CodeBlock", "c": [["", [], []], code]}]
+        })
+    };
+    for (tab_stop, preserve_tabs, expected_code) in [
+        (Some(2), false, "A B"),
+        (Some(8), false, "A   B"),
+        (None, true, "A\\tB"),
+    ] {
+        let options = FormatOptions {
+            tab_stop,
+            preserve_tabs,
+            ..FormatOptions::default()
+        };
+        let document = read(source, &options).unwrap();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&folio_formats::json::encode(&document).unwrap()).unwrap();
+        let expected = expected(&expected_code.replace("\\t", "\t"));
+        assert_eq!(actual, expected);
+    }
+    let options = FormatOptions {
+        tab_stop: Some(0),
+        ..FormatOptions::default()
+    };
+    assert!(
+        read(source, &options)
+            .unwrap_err()
+            .contains("greater than zero")
+    );
+    let options = FormatOptions {
+        tab_stop: Some(usize::MAX),
+        ..FormatOptions::default()
+    };
+    assert!(
+        read(source, &options)
+            .unwrap_err()
+            .contains("normalized source exceeds")
+    );
+}
+
+#[test]
 fn extension_on_off_cases_match_pandoc_3_14() {
     let source = include_bytes!("compat/textile/reader/extensions.textile");
     let default = include_bytes!("compat/textile/reader/extensions.expected.json").as_slice();

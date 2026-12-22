@@ -7,6 +7,15 @@ fn read(name: &str, source: &str) -> Result<Value, String> {
 }
 
 fn read_with_options(name: &str, source: &str, options: FormatOptions) -> Result<Value, String> {
+    read_with_source_name(name, source, options, None)
+}
+
+fn read_with_source_name(
+    name: &str,
+    source: &str,
+    options: FormatOptions,
+    source_name: Option<&str>,
+) -> Result<Value, String> {
     let registry = FormatRegistry::builtins();
     let reader = registry.reader(name).map_err(|error| error.to_string())?;
     let mut context = ConversionContext::new(ResourceOptions {
@@ -14,7 +23,7 @@ fn read_with_options(name: &str, source: &str, options: FormatOptions) -> Result
         allowed_roots: Vec::new(),
         search_paths: Vec::new(),
         quotas: folio_core::resource::ResourceQuotas::default(),
-        source: None,
+        source: source_name.map(str::to_owned),
     })
     .map_err(|error| error.to_string())?;
     let document = reader
@@ -37,6 +46,100 @@ fn contains_constructor(document: &Value, constructor: &str) -> bool {
             .any(|value| contains_constructor(value, constructor)),
         _ => false,
     }
+}
+
+#[test]
+fn commonmark_reader_can_preserve_tabs_without_cli_preprocessing() {
+    for profile in ["commonmark", "commonmark_x", "gfm"] {
+        let source = "```\na\tb\n```\n";
+        let ordinary = read(profile, source).unwrap();
+        let preserved = read_with_options(
+            profile,
+            source,
+            FormatOptions {
+                preserve_tabs: true,
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(ordinary["blocks"][0]["c"][1], "a   b", "{profile}");
+        assert_eq!(preserved["blocks"][0]["c"][1], "a\tb", "{profile}");
+    }
+}
+
+#[test]
+fn custom_tab_stops_control_indented_code_blocks_for_all_commonmark_profiles() {
+    for profile in ["commonmark", "commonmark_x", "gfm"] {
+        let tab_indented = "\tX\n";
+        let narrow = read_with_options(
+            profile,
+            tab_indented,
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        let wide = read_with_options(
+            profile,
+            tab_indented,
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(narrow["blocks"][0]["t"], "Para", "{profile}");
+        assert_eq!(wide["blocks"][0]["t"], "CodeBlock", "{profile}");
+        assert_eq!(wide["blocks"][0]["c"][1], "    X", "{profile}");
+
+        let eight_spaces = "        X\n";
+        let narrow = read_with_options(
+            profile,
+            eight_spaces,
+            FormatOptions {
+                tab_stop: Some(2),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        let wide = read_with_options(
+            profile,
+            eight_spaces,
+            FormatOptions {
+                tab_stop: Some(8),
+                ..FormatOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(narrow["blocks"][0]["c"][1], "    X", "{profile}");
+        assert_eq!(wide["blocks"][0]["c"][1], "    X", "{profile}");
+    }
+}
+
+#[test]
+fn zero_tab_stop_is_rejected_by_the_direct_reader_api() {
+    let error = read_with_options(
+        "commonmark",
+        "\tX\n",
+        FormatOptions {
+            tab_stop: Some(0),
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("tab stop must be greater than zero"));
+}
+
+#[test]
+fn commonmark_preserve_tabs_reaches_yaml_metadata_blocks() {
+    let source = "---\nexample: |\n  ```\n  a\tb\n  ```\n---\n\nbody\n";
+    let options = FormatOptions {
+        preserve_tabs: true,
+        ..FormatOptions::default()
+    };
+    let document = read_with_options("commonmark_x", source, options).unwrap();
+    assert_eq!(document["meta"]["example"]["c"][0]["c"][1], "a\tb");
 }
 
 #[test]
@@ -164,6 +267,64 @@ fn strikeout_extension_override_matches_each_profile_default() {
             "{name} override: {overridden}"
         );
     }
+}
+
+#[test]
+fn commonmark_relative_path_rebasing_uses_the_supplied_source_name() {
+    let (name, options) =
+        format_with_overrides("commonmark_x+wikilinks_title_after_pipe+rebase_relative_paths");
+    let source = include_str!("compat/common/reader/rebase-paths.md");
+    let off: Value = serde_json::from_str(include_str!(
+        "compat/common/reader/rebase-paths-off.expected.json"
+    ))
+    .unwrap();
+    let on: Value = serde_json::from_str(include_str!(
+        "compat/common/reader/rebase-paths-on.expected.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        read_with_options(name, source, options.clone()).unwrap(),
+        off
+    );
+    assert_eq!(
+        read_with_source_name(
+            name,
+            source,
+            options,
+            Some("crates/folio-formats/tests/compat/common/reader/rebase-paths.md")
+        )
+        .unwrap(),
+        on
+    );
+}
+
+#[test]
+fn commonmark_east_asian_line_break_extension_is_off_by_default_and_filters_soft_breaks() {
+    let source = "東京\n入口\n=====\n\n*東京*\n入口\n\n東京\nA\n\n東京  \n入口\n";
+    let default = read("commonmark_x", source).unwrap();
+    assert_eq!(default["blocks"][0]["c"][2][1]["t"], "SoftBreak");
+    let enabled = read_with_options(
+        "commonmark_x",
+        source,
+        FormatOptions {
+            extensions: vec![folio_formats::registry::ExtensionOverride {
+                name: "east_asian_line_breaks".into(),
+                enabled: true,
+            }],
+            ..FormatOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(enabled["blocks"][0]["c"][1][0], "東京-入口");
+    assert_eq!(
+        enabled["blocks"][0]["c"][2],
+        serde_json::json!([
+            {"t":"Str","c":"東京"}, {"t":"Str","c":"入口"}
+        ])
+    );
+    assert_eq!(enabled["blocks"][1]["c"][1]["t"], "Str");
+    assert_eq!(enabled["blocks"][2]["c"][1]["t"], "SoftBreak");
+    assert_eq!(enabled["blocks"][3]["c"][1]["t"], "LineBreak");
 }
 
 #[test]

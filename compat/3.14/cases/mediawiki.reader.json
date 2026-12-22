@@ -131,5 +131,17 @@
     "candidate_exit": 2,
     "expected_errors": ["unexpected end of input"],
     "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-reader-bare-uri-html5-entity",
+    "reader": "mediawiki",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/mediawiki/reader/bare-uri-html5-entity.mediawiki",
+    "json_document": "crates/folio-formats/tests/compat/mediawiki/reader/bare-uri-html5-entity.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["mediawiki-reader", "bare-uri", "html5-character-reference"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -2,10 +2,10 @@
 use crate::{
     office_package::OfficePackage,
     package::PackageLimits,
-    registry::{FormatError, FormatOptions, Reader},
+    registry::{FormatError, FormatOptions, Reader, TrackChanges},
 };
 use folio_core::{
-    model::{Block, Document, Inline},
+    model::{Attr, Block, Document, Inline},
     resource::ConversionContext,
 };
 use quick_xml::{
@@ -27,13 +27,13 @@ impl Reader for DocxReader {
     fn read(
         &self,
         source: &[u8],
-        _options: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         context
             .check_input_size(source.len())
             .map_err(|error| FormatError::new("docx", error.message))?;
-        read(source, context)
+        read(source, options.track_changes, context)
     }
 }
 
@@ -44,12 +44,24 @@ fn is_word_parent(stack: &[(Vec<u8>, Vec<u8>, Vec<u8>)], local_name: &[u8]) -> b
 }
 
 fn append_text(paragraph: &mut Vec<Inline>, text: &str) {
-    let mut words = text.split_whitespace().peekable();
-    while let Some(word) = words.next() {
-        paragraph.push(Inline::Str(word.to_owned()));
-        if words.peek().is_some() {
+    let words: Vec<_> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return;
+    }
+    if !paragraph.is_empty()
+        && text.starts_with(char::is_whitespace)
+        && !matches!(paragraph.last(), Some(Inline::Space))
+    {
+        paragraph.push(Inline::Space);
+    }
+    for (index, word) in words.iter().enumerate() {
+        paragraph.push(Inline::Str((*word).to_owned()));
+        if index + 1 < words.len() {
             paragraph.push(Inline::Space);
         }
+    }
+    if text.ends_with(char::is_whitespace) {
+        paragraph.push(Inline::Space);
     }
 }
 
@@ -76,7 +88,11 @@ fn unsupported(name: &[u8]) -> FormatError {
     )
 }
 
-fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatError> {
+fn read(
+    source: &[u8],
+    track_changes: Option<TrackChanges>,
+    context: &ConversionContext,
+) -> Result<Document, FormatError> {
     let limits = PackageLimits {
         max_members: context.max_package_members(),
         max_member_bytes: context.max_input_bytes(),
@@ -119,6 +135,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
     let mut run = false;
     let mut text_depth = 0usize;
     let mut text_content = String::new();
+    let mut revision: Option<(crate::word_parts::RevisionKind, usize, String)> = None;
     let mut document_root = false;
     let mut saw_document_root = false;
     let mut saw_body = false;
@@ -237,7 +254,7 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                         }
                         run = true;
                     }
-                    b"t" if paragraph.is_some() && run => text_depth += 1,
+                    b"t" | b"delText" if paragraph.is_some() && run => text_depth += 1,
                     b"tab" | b"br" if paragraph.is_some() => {
                         paragraph.as_mut().expect("paragraph exists").push(
                             if name.as_ref() == b"br" {
@@ -247,9 +264,26 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                             },
                         );
                     }
+                    b"ins" | b"del" | b"moveTo" | b"moveFrom"
+                        if paragraph.is_some() && revision.is_none() =>
+                    {
+                        let kind = if matches!(name.as_ref(), b"ins" | b"moveTo") {
+                            crate::word_parts::RevisionKind::Insertion
+                        } else {
+                            crate::word_parts::RevisionKind::Deletion
+                        };
+                        let author = element
+                            .attributes()
+                            .filter_map(Result::ok)
+                            .find(|attribute| attribute.key.local_name().as_ref() == b"author")
+                            .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned())
+                            .unwrap_or_default();
+                        revision = Some((kind, paragraph.as_ref().unwrap().len(), author));
+                    }
                     b"tbl" | b"drawing" | b"pict" | b"object" | b"hyperlink"
                     | b"footnoteReference" | b"endnoteReference" | b"commentRangeStart"
-                    | b"commentRangeEnd" | b"ins" | b"del" | b"numPr" | b"sdt" => {
+                    | b"commentRangeEnd" | b"ins" | b"del" | b"moveTo" | b"moveFrom" | b"numPr"
+                    | b"sdt" => {
                         return Err(unsupported(name.as_ref()));
                     }
                     _ => {
@@ -311,16 +345,54 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
                     ));
                 }
                 match element.local_name().as_ref() {
-                    b"t" => {
+                    b"t" | b"delText" => {
                         if text_depth == 0 {
                             return Err(FormatError::new("docx", "Word text end without start"));
                         }
                         text_depth -= 1;
-                        append_text(
-                            paragraph.as_mut().expect("text is in paragraph"),
-                            &text_content,
-                        );
+                        let is_deleted_text = element.local_name().as_ref() == b"delText";
+                        let mode = track_changes.unwrap_or(TrackChanges::Accept);
+                        let included = revision.as_ref().is_none_or(|(kind, _, _)| match mode {
+                            TrackChanges::Accept => {
+                                *kind == crate::word_parts::RevisionKind::Insertion
+                            }
+                            TrackChanges::Reject => {
+                                *kind == crate::word_parts::RevisionKind::Deletion
+                            }
+                            TrackChanges::All => true,
+                        });
+                        if included
+                            && (!is_deleted_text
+                                || mode == TrackChanges::All
+                                || mode == TrackChanges::Reject)
+                        {
+                            append_text(
+                                paragraph.as_mut().expect("text is in paragraph"),
+                                &text_content,
+                            );
+                        }
                         text_content.clear();
+                    }
+                    b"ins" | b"del" | b"moveTo" | b"moveFrom" => {
+                        let Some((kind, start, author)) = revision.take() else {
+                            return Err(FormatError::new("docx", "revision end without start"));
+                        };
+                        if track_changes == Some(TrackChanges::All) {
+                            let paragraph = paragraph.as_mut().expect("revision is in paragraph");
+                            let content = paragraph.drain(start..).collect();
+                            let mut attr = Attr::empty();
+                            attr.classes.push(
+                                match kind {
+                                    crate::word_parts::RevisionKind::Insertion => "insertion",
+                                    crate::word_parts::RevisionKind::Deletion => "deletion",
+                                }
+                                .into(),
+                            );
+                            if !author.is_empty() {
+                                attr.key_values.push(("author".into(), author));
+                            }
+                            paragraph.push(Inline::Span(attr, content));
+                        }
                     }
                     b"r" => {
                         if !run {
@@ -413,11 +485,10 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, FormatEr
 mod tests {
     use super::*;
     use folio_core::resource::ResourceOptions;
-    use std::path::PathBuf;
 
     fn test_context() -> ConversionContext {
         ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
+            input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
             quotas: Default::default(),
@@ -670,7 +741,7 @@ mod tests {
             ..Default::default()
         };
         let mut context = ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
+            input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
             quotas,
@@ -683,7 +754,7 @@ mod tests {
                 .is_ok()
         );
         context = ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
+            input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
             search_paths: Vec::new(),
             quotas: folio_core::resource::ResourceQuotas {
@@ -728,19 +799,75 @@ mod tests {
     }
 
     #[test]
-    fn rejects_tracked_changes_instead_of_dropping_them() {
+    fn reads_revision_text_using_the_selected_policy() {
         let bytes = include_bytes!("../../../../tests/compat/docx/reader/revision-policy.docx");
-        let mut context = ConversionContext::new(ResourceOptions {
-            input_base: PathBuf::from("/tmp"),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: Default::default(),
-            source: Some("revision-policy.docx".into()),
-        })
-        .unwrap();
-        let error = DocxReader
-            .read(bytes, &FormatOptions::default(), &mut context)
-            .unwrap_err();
-        assert!(error.message.contains("unsupported Word construct: ins"));
+        for (policy, expected) in [
+            (TrackChanges::Accept, "before inserted after"),
+            (TrackChanges::Reject, "before deleted after"),
+        ] {
+            let document = DocxReader
+                .read(
+                    bytes,
+                    &FormatOptions {
+                        track_changes: Some(policy),
+                        ..FormatOptions::default()
+                    },
+                    &mut test_context(),
+                )
+                .unwrap();
+            let Block::Para(inlines) = &document.blocks[0] else {
+                panic!("expected paragraph")
+            };
+            let text = inlines
+                .iter()
+                .map(|inline| match inline {
+                    Inline::Str(text) => text.as_str(),
+                    Inline::Space => " ",
+                    _ => panic!("unexpected inline: {inline:?}"),
+                })
+                .collect::<String>();
+            assert_eq!(text, expected);
+        }
+        let document = DocxReader
+            .read(
+                bytes,
+                &FormatOptions {
+                    track_changes: Some(TrackChanges::All),
+                    ..FormatOptions::default()
+                },
+                &mut test_context(),
+            )
+            .unwrap();
+        let Block::Para(inlines) = &document.blocks[0] else {
+            panic!("expected paragraph")
+        };
+        assert!(inlines.iter().any(
+            |inline| matches!(inline, Inline::Span(attr, _) if attr.classes == ["insertion"])
+        ));
+        assert!(
+            inlines.iter().any(
+                |inline| matches!(inline, Inline::Span(attr, _) if attr.classes == ["deletion"])
+            )
+        );
+    }
+
+    #[test]
+    fn defaults_tracked_changes_to_accept() {
+        let bytes = include_bytes!("../../../../tests/compat/docx/reader/revision-policy.docx");
+        let document = DocxReader
+            .read(bytes, &FormatOptions::default(), &mut test_context())
+            .unwrap();
+        let Block::Para(inlines) = &document.blocks[0] else {
+            panic!("expected paragraph")
+        };
+        let text = inlines
+            .iter()
+            .map(|inline| match inline {
+                Inline::Str(text) => text.as_str(),
+                Inline::Space => " ",
+                _ => panic!("unexpected inline: {inline:?}"),
+            })
+            .collect::<String>();
+        assert_eq!(text, "before inserted after");
     }
 }

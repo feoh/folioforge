@@ -6,6 +6,142 @@ use std::path::Path;
 
 const REQUIRED_CASE_IDS: &[&str] = &["pandoc-types-1.23.1.2-all-constructors"];
 
+/// The witan tasks that own the ledger's rows. Family tasks own the parity
+/// gaps for their names; the others own cross-cutting behaviors and the
+/// names whose adapters are not built yet.
+const TASK_MARKDOWN_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c";
+const TASK_LIGHTWEIGHT_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac";
+const TASK_WIKI_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-wiki-and-foru-35342a";
+const TASK_TEX_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae";
+const TASK_XML_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-docbook-jats--081e88";
+const TASK_BIB_FAMILY: &str = "tk-close-the-ledger-s-parity-gaps-for-bibliography--6c4dfb";
+const TASK_OPTIONS: &str = "tk-complete-remaining-conversion-affecting-options--92706c";
+const TASK_MEDIA: &str = "tk-wire-offline-resource-search-media-extraction-an-1f9a07";
+const TASK_HIGHLIGHTING: &str = "tk-implement-language-aware-highlighting-and-code-r-364932";
+const TASK_CITATIONS: &str = "tk-resolve-citation-groups-and-render-bibliographie-bdf5e4";
+const TASK_DOCX_WRITER: &str = "tk-write-docx-from-folioforge-s-document-model-37c7af";
+const TASK_ODT_WRITERS: &str = "tk-write-fodt-opendocument-from-folioforge-s-docume-1eb5ae";
+const TASK_EPUB_READER: &str = "tk-read-epub-into-folioforge-s-document-model-bae6a3";
+const TASK_EPUB_WRITER: &str = "tk-write-epub-epub2-epub3-from-folioforge-s-documen-86f944";
+const TASK_CHUNKEDHTML: &str = "tk-write-chunkedhtml-from-folioforge-s-document-mod-1a8554";
+const TASK_PPTX_READER: &str = "tk-read-pptx-into-folioforge-s-document-model-57d3e8";
+const TASK_PPTX_WRITER: &str = "tk-write-pptx-from-folioforge-s-document-model-ac92f1";
+const TASK_BEAMER: &str = "tk-write-beamer-from-folioforge-s-document-model-485fc6";
+const TASK_SLIDES_WRITERS: &str = "tk-write-dzslides-revealjs-s5-slideous-slidy-from-f-4f9bb1";
+
+/// The witan task that owns this cross-cutting feature's parity rows, on top
+/// of the format-family tasks every row already carries through its cases.
+fn feature_task(feature: &str) -> Option<&'static str> {
+    if feature.starts_with("syntax-highlighting") {
+        return Some(TASK_HIGHLIGHTING);
+    }
+    match feature {
+        "embedded-media" => Some(TASK_MEDIA),
+        "citations" | "citeproc" | "repeated-and-missing-citations" | "nocite-wildcard" => {
+            Some(TASK_CITATIONS)
+        }
+        _ => None,
+    }
+}
+
+/// The witan task that owns one reference name's parity rows: the name's
+/// format-family task for built names, or the open adapter task for names not
+/// built yet. The direction decides for the Office, epub and slide names,
+/// whose reader and writer rows have different owners.
+fn name_task(direction: &str, name: &str) -> Option<&'static str> {
+    Some(match (direction, name) {
+        (
+            _,
+            "markdown" | "markdown_github" | "markdown_mmd" | "markdown_phpextra"
+            | "markdown_strict" | "commonmark" | "commonmark_x" | "gfm" | "html" | "html4"
+            | "html5" | "markua",
+        ) => TASK_MARKDOWN_FAMILY,
+        (
+            _,
+            "rst" | "org" | "asciidoc" | "asciidoc_legacy" | "asciidoctor" | "textile" | "djot"
+            | "muse" | "t2t" | "haddock" | "pod" | "creole",
+        ) => TASK_LIGHTWEIGHT_FAMILY,
+        (
+            _,
+            "mediawiki" | "dokuwiki" | "jira" | "tikiwiki" | "twiki" | "vimwiki" | "xwiki"
+            | "zimwiki" | "bbcode" | "bbcode_fluxbb" | "bbcode_hubzilla" | "bbcode_phpbb"
+            | "bbcode_steam" | "bbcode_xenforo",
+        ) => TASK_WIKI_FAMILY,
+        (
+            _,
+            "latex" | "typst" | "man" | "mdoc" | "rtf" | "context" | "texinfo" | "ms" | "plain"
+            | "ansi" | "vimdoc" | "pdf",
+        ) => TASK_TEX_FAMILY,
+        (
+            _,
+            "docbook"
+            | "docbook4"
+            | "docbook5"
+            | "jats"
+            | "jats_archiving"
+            | "jats_articleauthoring"
+            | "jats_publishing"
+            | "bits"
+            | "fb2"
+            | "opml"
+            | "xml"
+            | "native"
+            | "json"
+            | "tei"
+            | "icml",
+        ) => TASK_XML_FAMILY,
+        (
+            _,
+            "bibtex" | "biblatex" | "csljson" | "endnotexml" | "ris" | "csv" | "tsv" | "ipynb"
+            | "xlsx",
+        ) => TASK_BIB_FAMILY,
+        ("reader", "docx" | "odt" | "fodt") => TASK_BIB_FAMILY,
+        ("writer", "docx") => TASK_DOCX_WRITER,
+        ("writer", "odt" | "fodt" | "opendocument") => TASK_ODT_WRITERS,
+        ("reader", "epub") => TASK_EPUB_READER,
+        ("writer", "epub" | "epub2" | "epub3") => TASK_EPUB_WRITER,
+        ("writer", "chunkedhtml") => TASK_CHUNKEDHTML,
+        ("reader", "pptx") => TASK_PPTX_READER,
+        ("writer", "pptx") => TASK_PPTX_WRITER,
+        ("writer", "beamer") => TASK_BEAMER,
+        ("writer", "dzslides" | "revealjs" | "s5" | "slideous" | "slidy") => TASK_SLIDES_WRITERS,
+        _ => return None,
+    })
+}
+
+/// Per-feature bookkeeping for the ledger's rows: the cases that exercise the
+/// feature, the manifest's code-module owners, and the witan tasks that own
+/// the feature's parity rows.
+#[derive(Default)]
+struct FeatureRows {
+    case_ids: BTreeSet<String>,
+    owners: BTreeSet<String>,
+    tasks: BTreeSet<&'static str>,
+}
+
+/// The owning tasks for one case's rows: the tasks for its reader and writer
+/// names plus any cross-cutting feature overrides.
+fn case_task_slugs(
+    case: &Case,
+    reader: &str,
+    writer: &str,
+) -> Result<BTreeSet<&'static str>, String> {
+    let mut tasks = BTreeSet::new();
+    for (direction, name) in [("reader", reader), ("writer", writer)] {
+        tasks.insert(
+            name_task(direction, name).ok_or_else(|| {
+                format!("reference {direction} format {name:?} has no owning task")
+            })?,
+        );
+    }
+    for feature in &case.features {
+        if let Some(task) = feature_task(feature) {
+            tasks.insert(task);
+        }
+    }
+    Ok(tasks)
+}
+
 fn base_format<'a>(format: &str, names: &'a BTreeSet<String>) -> Option<&'a str> {
     names
         .iter()
@@ -165,13 +301,6 @@ fn feature_owner(feature: &str, case: &Case, manifest: &Value) -> Result<String,
             direction_owner(readers, reader)?,
             direction_owner(writers, writer)?
         )),
-    }
-}
-
-fn feature_task(feature: &str) -> Option<&'static str> {
-    match feature {
-        "embedded-media" => Some("tk-wire-offline-resource-search-media-extraction-an-1f9a07"),
-        _ => None,
     }
 }
 
@@ -346,27 +475,28 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
     let mut reader_cases: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut writer_cases: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut pair_cases: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
-    let mut feature_cases: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+    let mut feature_cases: BTreeMap<String, FeatureRows> = BTreeMap::new();
     for case in cases {
+        let reader = base_format(&case.reader, &reader_name_set).expect("validated reader case");
+        let writer = base_format(&case.writer, &writer_name_set).expect("validated writer case");
         reader_cases
-            .entry(base_format(&case.reader, &reader_name_set).expect("validated reader case"))
+            .entry(reader)
             .or_default()
             .push(case.id.as_str());
         writer_cases
-            .entry(base_format(&case.writer, &writer_name_set).expect("validated writer case"))
+            .entry(writer)
             .or_default()
             .push(case.id.as_str());
         pair_cases
-            .entry((
-                base_format(&case.reader, &reader_name_set).expect("validated reader case"),
-                base_format(&case.writer, &writer_name_set).expect("validated writer case"),
-            ))
+            .entry((reader, writer))
             .or_default()
             .push(case.id.as_str());
+        let case_tasks = case_task_slugs(case, reader, writer)?;
         for feature in &case.features {
-            let owners = feature_cases.entry(feature.clone()).or_default();
-            owners.0.insert(case.id.clone());
-            owners.1.insert(feature_owner(feature, case, &manifest)?);
+            let rows = feature_cases.entry(feature.clone()).or_default();
+            rows.case_ids.insert(case.id.clone());
+            rows.owners.insert(feature_owner(feature, case, &manifest)?);
+            rows.tasks.extend(case_tasks.iter().copied());
         }
     }
 
@@ -391,6 +521,9 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
     ] {
         for name in names {
             let owner = direction_owner(entries, name)?;
+            let task = name_task(direction, name).ok_or_else(|| {
+                format!("reference {direction} format {name:?} has no owning task")
+            })?;
             let registered = live.contains(name);
             if !registered {
                 if direction == "reader" {
@@ -421,6 +554,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                 "aliases".into(),
                 Value::Array(aliases_for(&manifest, direction, name)),
             );
+            record.insert("task_slugs".into(), json!([task]));
             record.insert(
                 "extension_query".into(),
                 entry.get("extension_query").cloned().unwrap_or(Value::Null),
@@ -474,12 +608,19 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                 )
             };
             *status_counts.entry(status.to_owned()).or_default() += 1;
+            let mut route_tasks: BTreeSet<&'static str> = BTreeSet::new();
+            for (direction, name) in [("reader", reader.as_str()), ("writer", writer.as_str())] {
+                route_tasks.insert(name_task(direction, name).ok_or_else(|| {
+                    format!("reference {direction} format {name:?} has no owning task")
+                })?);
+            }
             routes.push(json!({
                 "candidate_sha256": candidate_sha,
                 "reader": reader,
                 "writer": writer,
                 "status": status,
                 "reason": reason,
+                "task_slugs": route_tasks.into_iter().collect::<Vec<_>>(),
                 "case_ids": pair_cases.get(&(reader.as_str(), writer.as_str())).cloned().unwrap_or_default(),
             }));
         }
@@ -487,13 +628,13 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
 
     let features: Vec<Value> = feature_cases
         .into_iter()
-        .map(|(feature, (case_ids, owners))| {
+        .map(|(feature, rows)| {
             json!({
                 "id": feature,
                 "candidate_sha256": candidate_sha,
-                "owners": owners,
-                "task_slugs": feature_task(&feature).into_iter().collect::<Vec<_>>(),
-                "case_ids": case_ids,
+                "owners": rows.owners,
+                "task_slugs": rows.tasks.into_iter().collect::<Vec<_>>(),
+                "case_ids": rows.case_ids,
                 "status": "untested",
             })
         })
@@ -509,6 +650,7 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                 "option": option["option"],
                 "default": option["default"],
                 "owner": option["owner"],
+                "task_slugs": [TASK_OPTIONS],
                 "declared_status": declared,
                 "status": option_status(declared),
                 "check": option["check"],
@@ -537,14 +679,20 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
                     .map(|path| path.to_string_lossy().into_owned())
                     .map_err(|_| format!("case {} fixture escapes the workspace", case.id))
             };
+            let reader =
+                base_format(&case.reader, &reader_name_set).expect("validated reader case");
+            let writer =
+                base_format(&case.writer, &writer_name_set).expect("validated writer case");
+            let task_slugs = case_task_slugs(case, reader, writer)?;
             Ok(json!({
                 "candidate_sha256": candidate_sha,
                 "case_id": case.id,
-                "reader": base_format(&case.reader, &reader_name_set),
+                "reader": reader,
                 "reader_spec": case.reader,
-                "writer": base_format(&case.writer, &writer_name_set),
+                "writer": writer,
+                "writer_spec": case.writer,
                 "features": &case.features,
-                "task_slugs": case.features.iter().filter_map(|feature| feature_task(feature)).collect::<BTreeSet<_>>(),
+                "task_slugs": task_slugs,
                 "source_fixture": relative(&case.input)?,
                 "document_fixture": relative(&case.json_document)?,
                 "fixture_readme": case
@@ -577,11 +725,21 @@ pub(super) fn build(config: &Config, home: &Path, cases: &[Case]) -> Result<Valu
         .difference(&known_writers)
         .cloned()
         .collect();
+    let constructor_case = cases
+        .iter()
+        .find(|case| case.id == REQUIRED_CASE_IDS[0])
+        .expect("require_case_references validated the required case is present");
+    let constructor_tasks = case_task_slugs(
+        constructor_case,
+        base_format(&constructor_case.reader, &reader_name_set).expect("validated reader case"),
+        base_format(&constructor_case.writer, &writer_name_set).expect("validated writer case"),
+    )?;
     let ast_constructor_evidence = json!({
         "candidate_sha256": candidate_sha,
         "case_id": REQUIRED_CASE_IDS[0],
         "status": "untested",
         "check": "every_pandoc_12312_constructor_round_trips",
+        "task_slugs": constructor_tasks,
     });
     let complete = Completeness {
         routes: &routes,
@@ -645,7 +803,8 @@ pub(super) fn run(config: &Config, home: &Path, cases: &[Case]) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::{
-        Completeness, REQUIRED_CASE_IDS, direction_owner, feature_task, option_status,
+        Completeness, REQUIRED_CASE_IDS, TASK_BIB_FAMILY, TASK_CITATIONS, TASK_DOCX_WRITER,
+        TASK_HIGHLIGHTING, TASK_MEDIA, direction_owner, feature_task, name_task, option_status,
         require_case_references,
     };
     use crate::parse_cases;
@@ -683,12 +842,42 @@ mod tests {
     }
 
     #[test]
-    fn embedded_media_gap_is_assigned_to_the_resource_cli_task() {
+    fn cross_cutting_features_map_to_their_owning_tasks() {
+        assert_eq!(feature_task("embedded-media"), Some(TASK_MEDIA));
         assert_eq!(
-            feature_task("embedded-media"),
-            Some("tk-wire-offline-resource-search-media-extraction-an-1f9a07")
+            feature_task("syntax-highlighting-python"),
+            Some(TASK_HIGHLIGHTING)
         );
+        assert_eq!(feature_task("citations"), Some(TASK_CITATIONS));
+        assert_eq!(feature_task("citeproc"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("unmapped-feature"), None);
+    }
+
+    #[test]
+    fn every_manifest_name_maps_to_an_owning_task() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(root.join("compat/3.14/manifest.json")).unwrap())
+                .unwrap();
+        for (direction, field) in [("reader", "readers"), ("writer", "writers")] {
+            for entry in manifest[field].as_array().expect("manifest entries") {
+                let name = entry["name"].as_str().expect("manifest entry name");
+                assert!(
+                    name_task(direction, name).is_some(),
+                    "{direction} {name:?} has no owning task"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn office_reader_and_writer_rows_have_different_owners() {
+        assert_eq!(name_task("reader", "docx"), Some(TASK_BIB_FAMILY));
+        assert_eq!(name_task("writer", "docx"), Some(TASK_DOCX_WRITER));
     }
 
     #[test]

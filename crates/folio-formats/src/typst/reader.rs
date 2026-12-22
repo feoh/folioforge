@@ -10,7 +10,7 @@ use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::BTreeMap;
 use typst_syntax::ast::{self, AstNode, Expr};
 
-const MAX_SOURCE_BYTES: usize = 1024 * 1024;
+pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_NODES: usize = 200_000;
 const MAX_DEPTH: usize = 128;
 const EXTENSIONS: &[&str] = &[
@@ -23,6 +23,48 @@ const EXTENSIONS: &[&str] = &[
 ];
 
 pub struct TypstReader;
+
+fn normalize_source(
+    text: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<String, FormatError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut output = String::with_capacity(text.len());
+    let mut column = 0;
+    for ch in text.chars() {
+        match ch {
+            '\r' => continue,
+            '\t' if preserve_tabs => output.push(ch),
+            '\t' => {
+                let width = tab_stop - column % tab_stop;
+                if width > MAX_SOURCE_BYTES.saturating_sub(output.len()) {
+                    return Err(FormatError::new(
+                        "typst",
+                        "normalized input exceeds the 1 MiB reader limit",
+                    ));
+                }
+                output.extend(std::iter::repeat_n(' ', width));
+                column += width;
+            }
+            '\n' => {
+                output.push(ch);
+                column = 0;
+            }
+            _ => {
+                output.push(ch);
+                column += 1;
+            }
+        }
+        if output.len() > MAX_SOURCE_BYTES {
+            return Err(FormatError::new(
+                "typst",
+                "normalized input exceeds the 1 MiB reader limit",
+            ));
+        }
+    }
+    Ok(output)
+}
 
 impl Reader for TypstReader {
     fn supports_extension(&self, name: &str) -> bool {
@@ -44,7 +86,15 @@ impl Reader for TypstReader {
                 "input exceeds the 1 MiB reader limit",
             ));
         }
-        let root = typst_syntax::parse(text);
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
+            return Err(FormatError::new(
+                "typst",
+                "tab stop must be greater than zero",
+            ));
+        }
+        let normalized = normalize_source(text, tab_stop, options.preserve_tabs)?;
+        let root = typst_syntax::parse(&normalized);
         if let Some(error) = root.errors().first() {
             return Err(FormatError::new(
                 "typst",

@@ -12,6 +12,7 @@ docbook
 docx
 dokuwiki
 endnotexml
+epub
 fb2
 fodt
 gfm
@@ -36,6 +37,7 @@ odt
 opml
 org
 pod
+pptx
 ris
 rst
 rtf

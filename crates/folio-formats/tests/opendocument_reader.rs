@@ -1,9 +1,13 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
 use folio_core::{
-    model::{Block, Inline},
+    model::{Attr, Block, Document, Inline, Target},
     resource::{ConversionContext, ResourceOptions, ResourceQuotas},
 };
-use folio_formats::opendocument::{OdtWriter, OpenDocumentReader, emit_content};
 use folio_formats::registry::{BufferedOutput, FormatOptions, Reader, Writer};
+use folio_formats::{
+    odt::OdtWriter,
+    opendocument::{FodtWriter, OpenDocumentReader, emit_content},
+};
 use sha2::{Digest, Sha256};
 use std::{fs, io::Cursor};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -365,6 +369,287 @@ fn styles_are_resolved_and_missing_styles_fall_back_to_plain_text() {
 }
 
 #[test]
+fn fodt_writer_emits_well_formed_flat_xml_with_shared_content_mapping() {
+    let mut document = read(CONTENT.as_bytes());
+    document.blocks = vec![
+        Block::Header(
+            2,
+            folio_core::model::Attr::empty(),
+            vec![Inline::Strong(vec![Inline::Str("styled".into())])],
+        ),
+        Block::BulletList(vec![
+            vec![Block::Plain(vec![Inline::Str("outer".into())])],
+            vec![
+                Block::Plain(vec![Inline::Str("parent".into())]),
+                Block::BulletList(vec![vec![Block::Plain(vec![Inline::Str("nested".into())])]]),
+            ],
+        ]),
+    ];
+
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+    assert!(xml.contains("<office:document "));
+    assert!(xml.contains("xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""));
+    assert!(xml.contains("office:version=\"1.3\""));
+    assert!(xml.contains("xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""));
+    assert!(xml.contains(
+        "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
+    ));
+    assert!(xml.contains("xmlns:xhtml=\"http://www.w3.org/1999/xhtml\""));
+    assert!(
+        xml.contains("<text:h text:outline-level=\"2\"><text:span text:style-name=\"Bold\">styled")
+    );
+    assert!(xml.matches("<text:list>").count() == 2);
+    assert!(xml.contains("nested"));
+    let roundtrip = read(xml.as_bytes());
+    assert!(matches!(
+        roundtrip.blocks.first(),
+        Some(Block::Header(2, _, _))
+    ));
+    let Some(Block::BulletList(items)) = roundtrip.blocks.get(1) else {
+        panic!("expected an outer bullet list");
+    };
+    assert_eq!(items.len(), 2);
+    assert!(matches!(
+        items.get(1).and_then(|item| item.get(1)),
+        Some(Block::BulletList(nested))
+            if nested.len() == 1
+                && nested[0].len() == 1
+                && matches!(&nested[0][0], Block::Plain(inlines) if inlines == &[Inline::Str("nested".into())])
+    ));
+}
+
+#[test]
+fn fodt_writer_embeds_base64_data_images_with_their_mime_type() {
+    const PNG_BYTES: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x04, 0x00, 0x00, 0x00, 0xb5,
+        0x1c, 0x0c, 0x02, 0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xfc,
+        0xff, 0x1f, 0x00, 0x03, 0x03, 0x02, 0x00, 0xef, 0xa3, 0xf3, 0xc7, 0x00, 0x00, 0x00, 0x00,
+        0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    assert!(PNG_BYTES.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let encoded_png = STANDARD.encode(PNG_BYTES);
+    let image = |attr| {
+        Inline::Image(
+            attr,
+            Vec::new(),
+            Target {
+                url: format!("data:image/png;base64,{encoded_png}"),
+                title: String::new(),
+            },
+        )
+    };
+    let png_2x3 = STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
+        .unwrap();
+    assert_eq!(png_2x3.len(), 73);
+    let image_2x3 = |attr| {
+        Inline::Image(
+            attr,
+            Vec::new(),
+            Target {
+                url: format!("data:image/png;base64,{}", STANDARD.encode(&png_2x3)),
+                title: String::new(),
+            },
+        )
+    };
+    let mut sized = Attr::empty();
+    sized.key_values = vec![
+        ("width".into(), "2in".into()),
+        ("height".into(), "3in".into()),
+    ];
+    let mut one_sided = Attr::empty();
+    one_sided.key_values = vec![("width".into(), "10pt".into())];
+    let mut document = Document::empty();
+    document.blocks = vec![Block::Para(vec![
+        image(Attr::empty()),
+        image(sized),
+        image(Attr::empty()),
+        image_2x3(Attr::empty()),
+        image_2x3(one_sided),
+    ])];
+
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    for (name, width, height) in [
+        ("img1", "1.0pt", "1.0pt"),
+        ("img2", "2in", "3in"),
+        ("img3", "1.0pt", "1.0pt"),
+        ("img4", "2.0pt", "3.0pt"),
+        ("img5", "0.13889in", "0.20833333333333334in"),
+    ] {
+        let frame = format!(
+            "<draw:frame draw:name=\"{name}\" text:anchor-type=\"as-char\" svg:width=\"{width}\" svg:height=\"{height}\"><draw:image draw:mime-type=\"image/png\"><office:binary-data>"
+        );
+        assert!(xml.contains(&frame), "missing structural frame {name}");
+    }
+    assert_eq!(xml.matches("draw:name=\"img").count(), 5);
+    assert_eq!(xml.matches("<office:binary-data>").count(), 5);
+    assert!(!xml.contains("xlink:href=\"data:image/png"));
+    let encoded_body = xml
+        .split("<office:binary-data>")
+        .nth(1)
+        .unwrap()
+        .split("</office:binary-data>")
+        .next()
+        .unwrap();
+    assert_eq!(
+        encoded_body.lines().map(str::len).collect::<Vec<_>>(),
+        vec![76, 16]
+    );
+    assert_eq!(encoded_body.lines().collect::<String>(), encoded_png);
+
+    let quotas = ResourceQuotas {
+        max_resource_bytes: 1,
+        ..ResourceQuotas::default()
+    };
+    let mut rejected = BufferedOutput::default();
+    let result = FodtWriter.write(
+        &document,
+        &FormatOptions::default(),
+        &mut context(quotas),
+        &mut rejected,
+    );
+    assert!(
+        result.is_err(),
+        "oversized embedded image must be quota rejected"
+    );
+}
+
+#[test]
+fn fodt_writer_rejects_malformed_png_dimensions_and_preserves_tiny_lengths() {
+    let valid_png = STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
+        .unwrap();
+    let mut bad_ihdr_length = valid_png.clone();
+    bad_ihdr_length[11] = 12;
+    let mut oversized_width = valid_png.clone();
+    oversized_width[16..20].copy_from_slice(&0x8000_0000_u32.to_be_bytes());
+    let mut oversized_height = valid_png;
+    oversized_height[20..24].copy_from_slice(&0x8000_0000_u32.to_be_bytes());
+
+    let image = |bytes: &[u8], attr: Attr| {
+        Inline::Image(
+            attr,
+            Vec::new(),
+            Target {
+                url: format!("data:image/png;base64,{}", STANDARD.encode(bytes)),
+                title: String::new(),
+            },
+        )
+    };
+    let mut tiny_width = Attr::empty();
+    tiny_width.key_values = vec![("width".into(), "0.000001pt".into())];
+    let mut document = Document::empty();
+    document.blocks = vec![Block::Para(vec![
+        image(&bad_ihdr_length, Attr::empty()),
+        image(&oversized_width, Attr::empty()),
+        image(&oversized_height, Attr::empty()),
+        image(
+            &STANDARD
+                .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEElEQVR4nGP4z8DwHwrRGACefAv15H/GNAAAAABJRU5ErkJggg==")
+                .unwrap(),
+            tiny_width,
+        ),
+    ])];
+
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+    let xml = String::from_utf8(output.main).unwrap();
+    for name in ["img1", "img2", "img3"] {
+        let fallback = format!(
+            "<draw:frame draw:name=\"{name}\" text:anchor-type=\"as-char\" svg:width=\"1.0pt\" svg:height=\"1.0pt\">"
+        );
+        assert!(
+            xml.contains(&fallback),
+            "malformed PNG {name} did not use fallback"
+        );
+    }
+    assert!(xml.contains("svg:width=\"1.3888888888888889e-8in\""));
+    assert!(xml.contains("svg:height=\"2.0833333333333335e-8in\""));
+}
+
+#[test]
+fn fodt_writer_matches_pinned_pandoc_314_opening_tag() {
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &Document::empty(),
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    let start = xml.find("<office:document ").unwrap();
+    let end = xml[start..].find('>').unwrap() + start + 1;
+    let expected = include_str!("compat/fodt/writer/pandoc-3.14-opening-tag.txt")
+        .strip_suffix('\n')
+        .unwrap();
+    assert_eq!(
+        &xml[start..end],
+        expected,
+        "FODT opening root tag differs from the pinned Pandoc 3.14 profile"
+    );
+}
+
+#[test]
+fn fodt_writer_emits_code_block_lines_as_escaped_preformatted_paragraphs() {
+    let mut document = Document::empty();
+    document.blocks = vec![Block::CodeBlock(
+        Attr::empty(),
+        "first line\nsecond <line>\n".into(),
+    )];
+    let mut output = BufferedOutput::default();
+    FodtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+
+    let xml = String::from_utf8(output.main).unwrap();
+    assert!(xml.contains(
+        "<text:p text:style-name=\"Preformatted_20_Text\">first line</text:p><text:p text:style-name=\"Preformatted_20_Text\">second &lt;line&gt;</text:p>"
+    ));
+    assert_eq!(
+        xml.matches("text:style-name=\"Preformatted_20_Text\"")
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn odt_writer_emits_a_valid_package_with_first_stored_mimetype() {
     let document = read(CONTENT.as_bytes());
     let mut output = BufferedOutput::default();
@@ -446,7 +731,7 @@ fn odt_writer_packages_referenced_document_media_and_manifest_entry() {
 }
 
 #[test]
-fn ordered_list_writers_fail_instead_of_silently_emitting_bullets() {
+fn fodt_rejects_list_numbering_metadata_while_odt_emits_list_style() {
     use folio_formats::opendocument::FodtWriter;
     let mut document = read(CONTENT.as_bytes());
     document.blocks = vec![Block::OrderedList(
@@ -457,25 +742,45 @@ fn ordered_list_writers_fail_instead_of_silently_emitting_bullets() {
         },
         vec![vec![Block::Plain(vec![Inline::Str("four".into())])]],
     )];
-    for writer in [&FodtWriter as &dyn Writer, &OdtWriter as &dyn Writer] {
-        let mut output = BufferedOutput::default();
-        assert!(
-            writer
-                .write(
-                    &document,
-                    &FormatOptions::default(),
-                    &mut context(ResourceQuotas::default()),
-                    &mut output
-                )
-                .unwrap_err()
-                .to_string()
-                .contains("ordered-list numbering metadata")
-        );
-    }
+    let mut flat = BufferedOutput::default();
+    assert!(
+        FodtWriter
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+                &mut flat
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("ordered-list numbering metadata")
+    );
+    let mut output = BufferedOutput::default();
+    OdtWriter
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context(ResourceQuotas::default()),
+            &mut output,
+        )
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(output.main)).unwrap();
+    let mut content = String::new();
+    use std::io::Read;
+    zip.by_name("content.xml")
+        .unwrap()
+        .read_to_string(&mut content)
+        .unwrap();
+    assert!(content.contains(
+        "<text:list text:style-name=\"Pandoc_5f_Numbering_5f_1\" text:start-value=\"4\">"
+    ));
+    assert!(content.contains("style:num-format=\"i\""));
+    assert!(content.contains("text:start-value=\"4\""));
+    assert!(content.contains("style:num-suffix=\")\""));
 }
 
 #[test]
-fn ordered_lists_nested_in_notes_are_rejected_by_both_writers() {
+fn fodt_rejects_ordered_lists_nested_in_notes() {
     use folio_formats::opendocument::FodtWriter;
     let mut document = read(CONTENT.as_bytes());
     document.blocks = vec![Block::Para(vec![Inline::Note(vec![Block::OrderedList(
@@ -486,21 +791,19 @@ fn ordered_lists_nested_in_notes_are_rejected_by_both_writers() {
         },
         vec![vec![Block::Plain(vec![Inline::Str("nested".into())])]],
     )])])];
-    for writer in [&FodtWriter as &dyn Writer, &OdtWriter as &dyn Writer] {
-        let mut output = BufferedOutput::default();
-        assert!(
-            writer
-                .write(
-                    &document,
-                    &FormatOptions::default(),
-                    &mut context(ResourceQuotas::default()),
-                    &mut output
-                )
-                .unwrap_err()
-                .to_string()
-                .contains("ordered-list numbering metadata")
-        );
-    }
+    let mut output = BufferedOutput::default();
+    assert!(
+        FodtWriter
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(ResourceQuotas::default()),
+                &mut output
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("ordered-list numbering metadata")
+    );
 }
 
 #[test]

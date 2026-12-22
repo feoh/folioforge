@@ -26,7 +26,8 @@ const DEFAULT_ENABLED: &[&str] = &["smart"];
 /// first parsed, so documents nested beyond this bound can differ from Pandoc.
 pub(super) const MAX_NESTING: usize = 128;
 /// Pandoc expands tabs to this stop before any reader sees the input.
-const TAB_STOP: usize = 4;
+const DEFAULT_TAB_STOP: usize = 4;
+const MAX_NORMALIZED_CHARS: usize = 64 * 1024 * 1024;
 
 pub struct DokuWikiReader;
 
@@ -54,7 +55,9 @@ impl Reader for DokuWikiReader {
                     extension.enabled
                 })
         };
-        let mut parser = Parser::new(&normalize_input(input), enabled("smart"));
+        let tab_stop = options.tab_stop.unwrap_or(DEFAULT_TAB_STOP);
+        let normalized = normalize_input(input, tab_stop, options.preserve_tabs)?;
+        let mut parser = Parser::new(&normalized, enabled("smart"));
         let mut blocks = parser.document().map_err(|failure| {
             let (line, column) = parser.line_column(failure.at);
             FormatError::new(
@@ -77,34 +80,84 @@ impl Reader for DokuWikiReader {
     }
 }
 
-/// Strip a byte-order mark and carriage returns, expand tabs, and make sure
-/// the text ends with a newline, as Pandoc does before invoking a reader.
-fn normalize_input(input: &str) -> Vec<char> {
+/// Strip a byte-order mark and carriage returns, expand tabs unless
+/// preservation was requested, and terminate the source with a newline.
+fn normalize_input(
+    input: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Vec<char>, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "dokuwiki",
+            "tab stop must be greater than 0",
+        ));
+    }
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-    let mut chars = Vec::with_capacity(input.len() + 1);
+    if input.len() > MAX_NORMALIZED_CHARS {
+        return Err(FormatError::new(
+            "dokuwiki",
+            "normalized source exceeds the 64 MiB character limit",
+        ));
+    }
+    let mut chars = Vec::with_capacity(input.len().saturating_add(1));
     let mut column = 0;
     for ch in input.chars() {
         match ch {
             '\r' => {}
+            '\t' if preserve_tabs => {
+                if chars.len() == MAX_NORMALIZED_CHARS {
+                    return Err(FormatError::new(
+                        "dokuwiki",
+                        "normalized source exceeds the 64 MiB character limit",
+                    ));
+                }
+                chars.push('\t');
+                column += 1;
+            }
             '\t' => {
-                let width = TAB_STOP - column % TAB_STOP;
+                let width = tab_stop - column % tab_stop;
+                if chars.len().saturating_add(width) > MAX_NORMALIZED_CHARS {
+                    return Err(FormatError::new(
+                        "dokuwiki",
+                        "normalized source exceeds the 64 MiB character limit",
+                    ));
+                }
                 chars.extend(std::iter::repeat_n(' ', width));
                 column += width;
             }
             '\n' => {
+                if chars.len() == MAX_NORMALIZED_CHARS {
+                    return Err(FormatError::new(
+                        "dokuwiki",
+                        "normalized source exceeds the 64 MiB character limit",
+                    ));
+                }
                 chars.push('\n');
                 column = 0;
             }
             _ => {
+                if chars.len() == MAX_NORMALIZED_CHARS {
+                    return Err(FormatError::new(
+                        "dokuwiki",
+                        "normalized source exceeds the 64 MiB character limit",
+                    ));
+                }
                 chars.push(ch);
                 column += 1;
             }
         }
     }
     if chars.last().is_some_and(|ch| *ch != '\n') {
+        if chars.len() == MAX_NORMALIZED_CHARS {
+            return Err(FormatError::new(
+                "dokuwiki",
+                "normalized source exceeds the 64 MiB character limit",
+            ));
+        }
         chars.push('\n');
     }
-    chars
+    Ok(chars)
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -359,4 +412,24 @@ fn is_gfm_identifier_mark(ch: char) -> bool {
         | '\u{fe20}'..='\u{fe2f}'
         | '\u{203f}' | '\u{2040}' | '\u{2054}' | '\u{fe33}' | '\u{fe34}'
         | '\u{fe4d}'..='\u{fe4f}' | '\u{ff3f}')
+}
+
+#[cfg(test)]
+mod tab_tests {
+    use super::normalize_input;
+
+    #[test]
+    fn normalization_honors_width_preservation_and_bounds() {
+        let width_two: String = normalize_input("a\tb", 2, false)
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert_eq!(width_two, "a b\n");
+        let preserved: String = normalize_input("\ta\tb", 8, true)
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert_eq!(preserved, "\ta\tb\n");
+        assert!(normalize_input("a\tb", 0, false).is_err());
+    }
 }

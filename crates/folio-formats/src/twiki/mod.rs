@@ -15,6 +15,8 @@ use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 use identifiers::{IdentifierStyle, Identifiers};
 
+const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
+
 /// Extensions Pandoc 3.14 lists for `twiki`. `smart` and
 /// `ascii_identifiers` may only be disabled; enabling them is rejected
 /// rather than silently ignored.
@@ -42,7 +44,12 @@ impl Reader for TwikiReader {
         let style = identifier_style(options)?;
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("twiki", format!("input is not UTF-8: {error}")))?;
-        read_text(text, style)
+        read_text(
+            text,
+            style,
+            options.tab_stop.unwrap_or(4),
+            options.preserve_tabs,
+        )
     }
 }
 
@@ -76,8 +83,25 @@ fn identifier_style(options: &FormatOptions) -> Result<IdentifierStyle, FormatEr
     })
 }
 
-fn read_text(text: &str, style: IdentifierStyle) -> Result<Document, FormatError> {
-    let text = normalize_source(text);
+fn read_text(
+    text: &str,
+    style: IdentifierStyle,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Document, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "twiki",
+            "tab stop must be greater than zero",
+        ));
+    }
+    if text.len() > MAX_NORMALIZED_SOURCE_BYTES {
+        return Err(FormatError::new(
+            "twiki",
+            "source exceeds the 128 MiB reader limit",
+        ));
+    }
+    let text = normalize_source(text, tab_stop, preserve_tabs)?;
     let mut parser = dialect::Parser::new(&text, Identifiers::new(style));
     let blocks = parser.document().map_err(|failure| match failure {
         dialect::Fail::Backtrack => FormatError::new(
@@ -102,14 +126,27 @@ fn read_text(text: &str, style: IdentifierStyle) -> Result<Document, FormatError
 
 /// Reference input preparation: drop a BOM and every carriage return,
 /// expand tabs to four-column stops line by line, and end with two newlines.
-fn normalize_source(text: &str) -> String {
+fn normalize_source(
+    text: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<String, FormatError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out = String::with_capacity(text.len() + 2);
     for line in text.split_inclusive('\n') {
         let mut column = 0;
         for ch in line.chars().filter(|ch| *ch != '\r') {
-            if ch == '\t' {
-                let width = 4 - column % 4;
+            if ch == '\t' && preserve_tabs {
+                out.push('\t');
+                column += 1;
+            } else if ch == '\t' {
+                let width = tab_stop - column % tab_stop;
+                if out.len().saturating_add(width) > MAX_NORMALIZED_SOURCE_BYTES {
+                    return Err(FormatError::new(
+                        "twiki",
+                        "normalized source exceeds the 128 MiB reader limit",
+                    ));
+                }
                 out.extend(std::iter::repeat_n(' ', width));
                 column += width;
             } else if ch == '\n' {
@@ -124,7 +161,7 @@ fn normalize_source(text: &str) -> String {
     for _ in trailing..2 {
         out.push('\n');
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -133,8 +170,12 @@ mod tests {
 
     #[test]
     fn source_normalization_matches_reference_cli() {
-        assert_eq!(normalize_source("\u{feff}a\tb\r\n\tc"), "a   b\n    c\n\n");
-        assert_eq!(normalize_source(""), "\n\n");
-        assert_eq!(normalize_source("x\n\n\n"), "x\n\n\n");
+        assert_eq!(
+            normalize_source("\u{feff}a\tb\r\n\tc", 4, false).unwrap(),
+            "a   b\n    c\n\n"
+        );
+        assert_eq!(normalize_source("", 4, false).unwrap(), "\n\n");
+        assert_eq!(normalize_source("x\n\n\n", 4, false).unwrap(), "x\n\n\n");
+        assert!(normalize_source("\t", usize::MAX, false).is_err());
     }
 }

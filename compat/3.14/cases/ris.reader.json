@@ -1,5 +1,43 @@
 [
   {
+    "id": "ris-reader-tab-options-default-noop",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/tab-options.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/tab-options.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "tab-options-noop-default", "literal-tab-field"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ris-reader-tab-options-preserve-noop",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/tab-options.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs", "--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "tab-options-noop-preserve", "tab-options-noop-width-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ris-reader-tab-options-explicit-false-noop",
+    "reader": "ris",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/ris/reader/tab-options.ris",
+    "json_document": "crates/folio-formats/tests/compat/ris/reader/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["ris-reader", "tab-options-noop-explicit-false", "tab-options-noop-width-8"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "ris-reader-independent",
     "reader": "ris",
     "writer": "json",

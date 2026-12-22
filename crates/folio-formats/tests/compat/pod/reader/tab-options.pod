@@ -1,0 +1,6 @@
+=pod
+
+	É	beta
+	𐐷	z
+
+=cut

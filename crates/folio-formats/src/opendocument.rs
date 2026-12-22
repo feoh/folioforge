@@ -248,6 +248,14 @@ fn parse(xml: &[u8]) -> Result<Node, String> {
 fn fail(s: impl Into<String>) -> FormatError {
     FormatError::new("opendocument", s)
 }
+fn safe_media_member(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
 #[derive(Clone, Default)]
 struct Style {
     parent: Option<String>,
@@ -997,14 +1005,14 @@ fn emit_inlines(xs: &[Inline], o: &mut String) {
 fn emit_block(b: &Block, o: &mut String) {
     match b {
         Block::Para(xs) | Block::Plain(xs) => {
-            o.push_str("<text:p>");
+            o.push_str("<text:p text:style-name=\"Text_20_body\">");
             emit_inlines(xs, o);
             o.push_str("</text:p>")
         }
         Block::Header(l, _, xs) => {
+            let level = l.clamp(&1, &6);
             o.push_str(&format!(
-                "<text:h text:outline-level=\"{}\">",
-                l.clamp(&1, &6)
+                "<text:h text:style-name=\"Heading_20_{level}\" text:outline-level=\"{level}\">",
             ));
             emit_inlines(xs, o);
             o.push_str("</text:h>")
@@ -1046,20 +1054,387 @@ fn emit_block(b: &Block, o: &mut String) {
 fn flat_xml(document: &Document) -> Vec<u8> {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document xmlns:office=\"{OFFICE}\" xmlns:text=\"{TEXT}\" xmlns:table=\"{TABLE}\" xmlns:draw=\"{DRAW}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\" xmlns:xlink=\"{XLINK}\" office:mimetype=\"application/vnd.oasis.opendocument.text\"><office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",emit_content(document)).into_bytes()
 }
+// Intrinsic dimensions are supported only for PNG data images. Other image
+// formats and non-embedded resources retain the historical bounded fallback.
+fn fodt_png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.get(8..12)? != 13_u32.to_be_bytes()
+        || bytes.get(12..16)? != b"IHDR"
+        || bytes.len() < 24
+    {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    (width > 0 && width <= 0x7fff_ffff && height > 0 && height <= 0x7fff_ffff)
+        .then_some((width, height))
+}
+
+fn fodt_attr_dimension<'a>(attr: &'a Attr, key: &str) -> Option<&'a str> {
+    attr.key_values
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value.as_str())
+}
+
+fn fodt_png_image_dimensions(attr: &Attr, bytes: &[u8]) -> Option<(String, String)> {
+    let (pixel_width, pixel_height) = fodt_png_dimensions(bytes)?;
+    match (
+        fodt_attr_dimension(attr, "width"),
+        fodt_attr_dimension(attr, "height"),
+    ) {
+        (Some(width), Some(height)) => Some((width.to_owned(), height.to_owned())),
+        (None, None) => Some((format!("{pixel_width}.0pt"), format!("{pixel_height}.0pt"))),
+        (width, height) => {
+            let (given, is_width) = match (width, height) {
+                (Some(value), None) => (value, true),
+                (None, Some(value)) => (value, false),
+                _ => return None,
+            };
+            let (value, unit) = ["pt", "in", "cm", "mm", "px"]
+                .iter()
+                .find_map(|unit| given.strip_suffix(unit).map(|number| (number, *unit)))?;
+            let value = value.trim().parse::<f64>().ok()?;
+            if !value.is_finite() || value <= 0.0 {
+                return None;
+            }
+            let given_inches = match unit {
+                "pt" => value / 72.0,
+                "in" => value,
+                "cm" => value / 2.54,
+                "mm" => value / 25.4,
+                "px" => value / 96.0,
+                _ => unreachable!(),
+            };
+            let (intrinsic_given, intrinsic_other) = if is_width {
+                (pixel_width, pixel_height)
+            } else {
+                (pixel_height, pixel_width)
+            };
+            let other_inches =
+                given_inches * f64::from(intrinsic_other) / f64::from(intrinsic_given);
+            let unrounded_given_inches = given_inches;
+            let rounded_given_inches = format!("{unrounded_given_inches:.5}");
+            let given_inches = rounded_given_inches
+                .trim_end_matches('0')
+                .trim_end_matches('.');
+            let given_inches = if given_inches
+                .parse::<f64>()
+                .is_ok_and(|rounded| rounded > 0.0)
+            {
+                given_inches.to_owned()
+            } else {
+                format!("{unrounded_given_inches:?}")
+            };
+            let other_inches = format!("{other_inches:?}");
+            if is_width {
+                Some((format!("{given_inches}in"), format!("{other_inches}in")))
+            } else {
+                Some((format!("{other_inches}in"), format!("{given_inches}in")))
+            }
+        }
+    }
+}
+fn fodt_inlines(
+    inlines: &[Inline],
+    out: &mut String,
+    context: &mut ConversionContext,
+    image_number: &mut usize,
+) -> Result<(), FormatError> {
+    for inline in inlines {
+        match inline {
+            Inline::Image(attr, _, target) => {
+                *image_number += 1;
+                let data_asset = if target
+                    .url
+                    .get(..5)
+                    .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+                {
+                    let resolved = context
+                        .resolve(&target.url)
+                        .map_err(|error| FormatError::new("fodt", error.to_string()))?;
+                    let ResolvedResource::Embedded { asset, .. } = resolved else {
+                        return Err(FormatError::new(
+                            "fodt",
+                            "data image did not resolve to embedded bytes",
+                        ));
+                    };
+                    Some(asset)
+                } else {
+                    None
+                };
+                let (width, height) = data_asset
+                    .as_ref()
+                    .and_then(|asset| fodt_png_image_dimensions(attr, &asset.bytes))
+                    .unwrap_or_else(|| {
+                        (
+                            fodt_attr_dimension(attr, "width")
+                                .unwrap_or("1.0pt")
+                                .to_owned(),
+                            fodt_attr_dimension(attr, "height")
+                                .unwrap_or("1.0pt")
+                                .to_owned(),
+                        )
+                    });
+                out.push_str(&format!("<draw:frame draw:name=\"img{}\" text:anchor-type=\"as-char\" svg:width=\"{}\" svg:height=\"{}\">", image_number, esc(&width), esc(&height)));
+                if let Some(asset) = data_asset {
+                    let mime = asset
+                        .media_type
+                        .as_deref()
+                        .unwrap_or("application/octet-stream");
+                    let encoded = STANDARD.encode(&asset.bytes);
+                    let wrapped = encoded
+                        .as_bytes()
+                        .chunks(76)
+                        .map(std::str::from_utf8)
+                        .collect::<Result<Vec<_>, _>>()
+                        .map_err(|error| FormatError::new("fodt", error.to_string()))?
+                        .join("\n");
+                    out.push_str(&format!("<draw:image draw:mime-type=\"{}\"><office:binary-data>{}</office:binary-data></draw:image></draw:frame>", esc(mime), wrapped));
+                } else {
+                    out.push_str(&format!(
+                        "<draw:image xlink:href=\"{}\"/></draw:frame>",
+                        esc(&target.url)
+                    ));
+                }
+            }
+            Inline::Emph(children) => {
+                out.push_str("<text:span text:style-name=\"Italic\">");
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:span>");
+            }
+            Inline::Strong(children) => {
+                out.push_str("<text:span text:style-name=\"Bold\">");
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:span>");
+            }
+            Inline::Underline(children) => {
+                out.push_str("<text:span text:style-name=\"Underline\">");
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:span>");
+            }
+            Inline::Code(_, text) => out.push_str(&format!(
+                "<text:span text:style-name=\"Code\">{}</text:span>",
+                esc(text)
+            )),
+            Inline::Link(_, children, target) => {
+                out.push_str(&format!("<text:a xlink:href=\"{}\">", esc(&target.url)));
+                fodt_inlines(children, out, context, image_number)?;
+                out.push_str("</text:a>");
+            }
+            Inline::Str(text) => out.push_str(&esc(text)),
+            Inline::Space => out.push(' '),
+            Inline::SoftBreak | Inline::LineBreak => out.push_str("<text:line-break/>"),
+            Inline::Note(blocks) => {
+                out.push_str("<text:note><text:note-body>");
+                for block in blocks {
+                    emit_fodt_block(block, out, context, image_number)?;
+                }
+                out.push_str("</text:note-body></text:note>");
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+fn emit_fodt_rows(
+    rows: &[Row],
+    out: &mut String,
+    context: &mut ConversionContext,
+    image_number: &mut usize,
+) -> Result<(), FormatError> {
+    for row in rows {
+        out.push_str("<table:table-row>");
+        for cell in &row.cells {
+            out.push_str(&format!("<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">", cell.column_span, cell.row_span));
+            for block in &cell.blocks {
+                emit_fodt_block(block, out, context, image_number)?;
+            }
+            out.push_str("</table:table-cell>");
+        }
+        out.push_str("</table:table-row>");
+    }
+    Ok(())
+}
+fn emit_fodt_block(
+    block: &Block,
+    out: &mut String,
+    context: &mut ConversionContext,
+    image_number: &mut usize,
+) -> Result<(), FormatError> {
+    match block {
+        Block::Para(inlines) | Block::Plain(inlines) => {
+            out.push_str("<text:p>");
+            fodt_inlines(inlines, out, context, image_number)?;
+            out.push_str("</text:p>");
+        }
+        Block::Header(level, _, inlines) => {
+            out.push_str(&format!(
+                "<text:h text:outline-level=\"{}\">",
+                level.clamp(&1, &6)
+            ));
+            fodt_inlines(inlines, out, context, image_number)?;
+            out.push_str("</text:h>");
+        }
+        Block::CodeBlock(_, code) => {
+            let mut lines = code.split('\n').peekable();
+            while let Some(line) = lines.next() {
+                if line.is_empty() && lines.peek().is_none() && code.ends_with('\n') {
+                    break;
+                }
+                out.push_str("<text:p text:style-name=\"Preformatted_20_Text\">");
+                out.push_str(&esc(line));
+                out.push_str("</text:p>");
+            }
+        }
+        Block::BulletList(items) => {
+            out.push_str("<text:list>");
+            for item in items {
+                out.push_str("<text:list-item>");
+                for block in item {
+                    emit_fodt_block(block, out, context, image_number)?;
+                }
+                out.push_str("</text:list-item>");
+            }
+            out.push_str("</text:list>");
+        }
+        Block::Table(table) => {
+            for block in &table.caption.long {
+                if let Block::Plain(inlines) | Block::Para(inlines) = block {
+                    out.push_str("<text:p text:style-name=\"TableCaption\">");
+                    fodt_inlines(inlines, out, context, image_number)?;
+                    out.push_str("</text:p>");
+                } else {
+                    emit_fodt_block(block, out, context, image_number)?;
+                }
+            }
+            out.push_str("<table:table>");
+            if !table.head.rows.is_empty() {
+                out.push_str("<table:table-header-rows>");
+                emit_fodt_rows(&table.head.rows, out, context, image_number)?;
+                out.push_str("</table:table-header-rows>");
+            }
+            for body in &table.bodies {
+                emit_fodt_rows(&body.body_rows, out, context, image_number)?;
+            }
+            out.push_str("</table:table>");
+        }
+        _ => {}
+    }
+    Ok(())
+}
+fn fodt_meta_inlines(inlines: &[Inline], text: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(part) | Inline::Code(_, part) => text.push_str(part),
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Span(_, children)
+            | Inline::Image(_, children, _) => fodt_meta_inlines(children, text),
+            Inline::Math(_, _) | Inline::RawInline(_, _) | Inline::Note(_) => {}
+        }
+    }
+}
+
+fn fodt_meta_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::String(text) => text.clone(),
+        MetaValue::Inlines(inlines) => {
+            let mut text = String::new();
+            fodt_meta_inlines(inlines, &mut text);
+            text
+        }
+        MetaValue::List(values) => values
+            .iter()
+            .map(fodt_meta_text)
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        MetaValue::Bool(value) => value.to_string(),
+        MetaValue::Map(_) | MetaValue::Blocks(_) => String::new(),
+    }
+}
+
+fn fodt_meta_list_text(value: &MetaValue, separator: &str) -> String {
+    match value {
+        MetaValue::List(values) => values
+            .iter()
+            .map(fodt_meta_text)
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(separator),
+        value => fodt_meta_text(value),
+    }
+}
+
+fn fodt_metadata(document: &Document) -> String {
+    let mut output = String::from("<office:meta>");
+    for (key, element) in [
+        ("title", "dc:title"),
+        ("description", "dc:description"),
+        ("subject", "dc:subject"),
+    ] {
+        if let Some(value) = document.metadata.get(key) {
+            let value = fodt_meta_text(value);
+            if !value.is_empty() {
+                output.push_str(&format!("<{element}>{}</{element}>", esc(&value)));
+            }
+        }
+    }
+    if let Some(value) = document.metadata.get("keywords") {
+        let value = fodt_meta_list_text(value, ", ");
+        if !value.is_empty() {
+            output.push_str(&format!("<meta:keyword>{}</meta:keyword>", esc(&value)));
+        }
+    }
+    if let Some(value) = document.metadata.get("author") {
+        let value = fodt_meta_list_text(value, "; ");
+        if !value.is_empty() {
+            let value = esc(&value);
+            output.push_str(&format!(
+                "<meta:initial-creator>{value}</meta:initial-creator><dc:creator>{value}</dc:creator>"
+            ));
+        }
+    }
+    if let Some(value) = document.metadata.get("date") {
+        let value = fodt_meta_text(value);
+        if !value.is_empty() {
+            output.push_str(&format!(
+                "<meta:user-defined meta:name=\"date\" meta:value-type=\"string\">{}</meta:user-defined>",
+                esc(&value)
+            ));
+        }
+    }
+    output.push_str("</office:meta>");
+    output
+}
+
+fn fodt_xml(document: &Document, context: &mut ConversionContext) -> Result<Vec<u8>, FormatError> {
+    let mut content = String::new();
+    let mut image_number = 0usize;
+    for block in &document.blocks {
+        emit_fodt_block(block, &mut content, context, &mut image_number)?;
+    }
+    Ok(format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document office:mimetype=\"application/vnd.oasis.opendocument.text\" office:version=\"1.3\" xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\" xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dom=\"http://www.w3.org/2001/xml-events\" xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" xmlns:draw=\"{DRAW}\" xmlns:drawooo=\"http://openoffice.org/2010/draw\" xmlns:fo=\"{FO}\" xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" xmlns:office=\"{OFFICE}\" xmlns:officeooo=\"http://openoffice.org/2009/office\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:oooc=\"http://openoffice.org/2004/calc\" xmlns:ooow=\"http://openoffice.org/2004/writer\" xmlns:rpt=\"http://openoffice.org/2005/report\" xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" xmlns:style=\"{STYLE}\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"{TABLE}\" xmlns:tableooo=\"http://openoffice.org/2009/table\" xmlns:text=\"{TEXT}\" xmlns:xforms=\"http://www.w3.org/2002/xforms\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns:xlink=\"{XLINK}\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">{}<office:styles/><office:automatic-styles><style:style style:name=\"Bold\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Italic\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Underline\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"Code\"><style:text-properties style:font-name=\"monospace\"/></style:style></office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document>",
+        fodt_metadata(document),
+        content
+    )
+    .into_bytes())
+}
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OpenDocumentWriter;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FodtWriter;
-#[derive(Clone, Copy, Debug, Default)]
-pub struct OdtWriter;
-fn safe_media_member(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.contains('\\')
-        && path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-}
 fn contains_ordered_inline(inlines: &[Inline]) -> bool {
     inlines.iter().any(|inline| match inline {
         Inline::Emph(children)
@@ -1138,11 +1513,20 @@ impl Writer for OpenDocumentWriter {
     fn write(
         &self,
         d: &Document,
-        _: &FormatOptions,
+        options: &FormatOptions,
         _: &mut ConversionContext,
         s: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        write_flat("opendocument", d, s)
+        if options.standalone {
+            return write_flat("opendocument", d, s);
+        }
+        if contains_ordered_list(&d.blocks) {
+            return Err(fail(
+                "opendocument writer does not support ordered-list numbering metadata",
+            ));
+        }
+        s.write_main(emit_content(d).as_bytes())
+            .map_err(|e| fail(format!("write opendocument fragment: {e}")))
     }
 }
 impl Writer for FodtWriter {
@@ -1150,83 +1534,134 @@ impl Writer for FodtWriter {
         &self,
         d: &Document,
         _: &FormatOptions,
-        _: &mut ConversionContext,
-        s: &mut dyn ArtifactSink,
-    ) -> Result<(), FormatError> {
-        write_flat("fodt", d, s)
-    }
-}
-impl Writer for OdtWriter {
-    fn output_kind(&self) -> crate::registry::OutputKind {
-        crate::registry::OutputKind::Binary
-    }
-    fn write(
-        &self,
-        d: &Document,
-        _: &FormatOptions,
-        _: &mut ConversionContext,
+        context: &mut ConversionContext,
         s: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         if contains_ordered_list(&d.blocks) {
             return Err(fail(
-                "odt writer does not support ordered-list numbering metadata",
+                "fodt writer does not support ordered-list numbering metadata",
             ));
         }
-        let mut parts = BTreeMap::new();
-        let content = String::from_utf8(flat_xml(d)).expect("flat XML writer emits UTF-8");
-        let mut content = content
-            .replacen("<office:document ", "<office:document-content ", 1)
-            .replace("</office:document>", "</office:document-content>");
-        let mut manifest_entries = String::new();
-        let mut packaged_paths = std::collections::BTreeSet::new();
-        for reference in &d.media_references {
-            let asset = d.media.get(&reference.digest).ok_or_else(|| {
-                fail(format!(
-                    "missing embedded media for {:?}",
-                    reference.logical_path
-                ))
-            })?;
-            let path = format!(
-                "Pictures/{}",
-                reference
-                    .digest
-                    .0
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect::<String>()
-            );
-            if !safe_media_member(&path) {
-                return Err(fail(format!("unsafe embedded media member path {path:?}")));
-            }
-            let media_type = asset
-                .media_type
-                .as_deref()
-                .unwrap_or("application/octet-stream");
-            content = content.replace(&esc(&reference.logical_path), &esc(&path));
-            if packaged_paths.insert(path.clone()) {
-                parts.insert(path.clone(), asset.bytes.to_vec());
-                manifest_entries.push_str(&format!(
-                    "<manifest:file-entry manifest:full-path=\"{}\" manifest:media-type=\"{}\"/>",
-                    esc(&path),
-                    esc(media_type)
-                ));
-            }
-        }
-        parts.insert("content.xml".into(), content.into_bytes());
-        parts.insert(
-            "META-INF/manifest.xml".into(),
-            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"{MANIFEST}\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>{manifest_entries}</manifest:manifest>").into_bytes(),
+        let xml = fodt_xml(d, context)?;
+        s.write_main(&xml)
+            .map_err(|e| fail(format!("write fodt: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod fodt_metadata_tests {
+    use super::*;
+
+    // Pinned Pandoc 3.14 probe: `| Head |\n| --- |\n| cell |\n\n: Caption\n`
+    // emits the caption paragraph before a table whose head row is inside
+    // `table:table-header-rows`; generated table/cell styles remain out of scope.
+    #[test]
+    fn writes_table_caption_and_header_group_in_office_text_order() {
+        let paragraph = |text: &str| Block::Plain(vec![Inline::Str(text.into())]);
+        let cell = |text: &str| Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: vec![paragraph(text)],
+        };
+        let row = |text: &str| Row {
+            attr: Attr::empty(),
+            cells: vec![cell(text)],
+        };
+        let table = Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: vec![paragraph("Caption")],
+            },
+            columns: Vec::new(),
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: vec![row("Head")],
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows: vec![row("cell")],
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+        let mut document = Document::empty();
+        document.blocks.push(Block::Table(Box::new(table)));
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let xml = String::from_utf8(fodt_xml(&document, &mut context).unwrap()).unwrap();
+        let office_text = xml
+            .split("<office:text>")
+            .nth(1)
+            .unwrap()
+            .split("</office:text>")
+            .next()
+            .unwrap();
+        assert_eq!(
+            office_text,
+            "<text:p text:style-name=\"TableCaption\">Caption</text:p><table:table><table:table-header-rows><table:table-row><table:table-cell table:number-columns-spanned=\"1\" table:number-rows-spanned=\"1\"><text:p>Head</text:p></table:table-cell></table:table-row></table:table-header-rows><table:table-row><table:table-cell table:number-columns-spanned=\"1\" table:number-rows-spanned=\"1\"><text:p>cell</text:p></table:table-cell></table:table-row></table:table>"
         );
-        parts.insert(
-            "styles.xml".into(),
-            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{OFFICE}\" xmlns:style=\"{STYLE}\" xmlns:fo=\"{FO}\"><office:styles/><office:automatic-styles/></office:document-styles>").into_bytes(),
+    }
+
+    #[test]
+    fn projects_document_metadata_into_office_meta() {
+        let mut document = Document::empty();
+        document.metadata.insert(
+            "title".into(),
+            MetaValue::Inlines(vec![Inline::Str("A & B".into())]),
         );
-        let zip = crate::package::write_deterministic_with_first_stored(
-            "mimetype",
-            b"application/vnd.oasis.opendocument.text",
-            &parts,
-        )
-        .map_err(|e| fail(e.to_string()))?;
-        s.write_main(&zip).map_err(|e| fail(e.to_string()))
+        document.metadata.insert(
+            "description".into(),
+            MetaValue::Inlines(vec![Inline::Str("Short description".into())]),
+        );
+        document.metadata.insert(
+            "subject".into(),
+            MetaValue::Inlines(vec![Inline::Str("Topic".into())]),
+        );
+        document.metadata.insert(
+            "author".into(),
+            MetaValue::List(vec![
+                MetaValue::String("Ada".into()),
+                MetaValue::String("Grace".into()),
+            ]),
+        );
+        document.metadata.insert(
+            "keywords".into(),
+            MetaValue::List(vec![
+                MetaValue::String("odt".into()),
+                MetaValue::String("fodt".into()),
+            ]),
+        );
+        document.metadata.insert(
+            "date".into(),
+            MetaValue::Inlines(vec![Inline::Str("2026-12-19".into())]),
+        );
+
+        assert_eq!(
+            fodt_metadata(&document),
+            "<office:meta><dc:title>A &amp; B</dc:title><dc:description>Short description</dc:description><dc:subject>Topic</dc:subject><meta:keyword>odt, fodt</meta:keyword><meta:initial-creator>Ada; Grace</meta:initial-creator><dc:creator>Ada; Grace</dc:creator><meta:user-defined meta:name=\"date\" meta:value-type=\"string\">2026-12-19</meta:user-defined></office:meta>"
+        );
+        let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: folio_core::resource::ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let xml = String::from_utf8(fodt_xml(&document, &mut context).unwrap()).unwrap();
+        assert!(xml.find("<office:meta>").unwrap() < xml.find("<office:styles/>").unwrap());
     }
 }

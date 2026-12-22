@@ -7,16 +7,19 @@ use folio_core::model::{
     TableBody, TableFoot, TableHead, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const MAX_SOURCE_BYTES: usize = 1024 * 1024;
+/// Maximum size of a primary AsciiDoc source, before reader expansion.
+pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_INCLUDE_DEPTH: usize = 16;
 const MAX_EXPANDED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_DEPTH: usize = 64;
 const ESCAPED_ATTRIBUTE_OPEN: char = '\u{e000}';
 const ESCAPED_ATTRIBUTE_CLOSE: char = '\u{e001}';
+const TAB_INDENTED_ROLE: &str = "folioforge-tab-indented-internal";
 const EXTENSIONS: &[&str] = &[
     "ascii_identifiers",
     "auto_identifiers",
@@ -25,6 +28,133 @@ const EXTENSIONS: &[&str] = &[
 ];
 
 pub struct AsciiDocReader;
+
+fn normalize_tabs(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+) -> Result<Cow<'_, str>, FormatError> {
+    normalize_tabs_bounded(source, tab_stop, preserve_tabs, MAX_SOURCE_BYTES)
+}
+
+fn normalize_tabs_bounded(
+    source: &str,
+    tab_stop: usize,
+    preserve_tabs: bool,
+    limit: usize,
+) -> Result<Cow<'_, str>, FormatError> {
+    if tab_stop == 0 {
+        return Err(FormatError::new(
+            "asciidoc",
+            "tab stop must be greater than zero",
+        ));
+    }
+    let source = preprocess_tab_indentation(source, preserve_tabs, limit)?;
+    if !source.contains('\r') && !source.contains('\t') && !source.starts_with('\u{feff}') {
+        return Ok(source);
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    let mut normalized = String::with_capacity(source.len());
+    let mut column = 0usize;
+    for ch in source.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        if ch == '\t' && !preserve_tabs {
+            let spaces = tab_stop - column % tab_stop;
+            if normalized.len().saturating_add(spaces) > limit {
+                return Err(FormatError::new(
+                    "asciidoc",
+                    format!("expanded source exceeds the {}", reader_limit(limit)),
+                ));
+            }
+            normalized.extend(std::iter::repeat_n(' ', spaces));
+            column = column.saturating_add(spaces);
+        } else {
+            if normalized.len().saturating_add(ch.len_utf8()) > limit {
+                return Err(FormatError::new(
+                    "asciidoc",
+                    format!("normalized source exceeds the {}", reader_limit(limit)),
+                ));
+            }
+            normalized.push(ch);
+            if ch == '\n' {
+                column = 0;
+            } else {
+                column = column.saturating_add(1);
+            }
+        }
+    }
+    Ok(Cow::Owned(normalized))
+}
+
+fn reader_limit(limit: usize) -> String {
+    if limit == MAX_SOURCE_BYTES {
+        "1 MiB reader limit".to_owned()
+    } else {
+        format!("{limit} byte reader limit")
+    }
+}
+
+fn preprocess_tab_indentation(
+    source: &str,
+    preserve_tabs: bool,
+    limit: usize,
+) -> Result<Cow<'_, str>, FormatError> {
+    if !source.contains('\t') {
+        return Ok(Cow::Borrowed(source));
+    }
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut output = String::with_capacity(source.len());
+    let mut lines = source.split_inclusive('\n').peekable();
+    let mut in_delimited_block = false;
+    let mut previous_blank_or_delimiter = true;
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim_end_matches(['\r', '\n']).trim();
+        if is_delimiter(trimmed) {
+            in_delimited_block = !in_delimited_block;
+            output.push_str(line);
+            previous_blank_or_delimiter = !in_delimited_block;
+            continue;
+        }
+        if in_delimited_block || !line.starts_with('\t') {
+            output.push_str(line);
+            previous_blank_or_delimiter = trimmed.is_empty();
+            continue;
+        }
+        if preserve_tabs || !previous_blank_or_delimiter {
+            output.push_str(line.trim_start_matches('\t'));
+            previous_blank_or_delimiter = trimmed.is_empty();
+            continue;
+        }
+        if !output.is_empty() && !output.ends_with("\n\n") {
+            output.push('\n');
+        }
+        output.push_str("[.");
+        output.push_str(TAB_INDENTED_ROLE);
+        output.push_str("]\n....\n");
+        output.push_str(line.trim_start_matches('\t'));
+        if !line.ends_with('\n') {
+            output.push('\n');
+        }
+        while lines.peek().is_some_and(|next| next.starts_with('\t')) {
+            let next = lines.next().expect("peeked line exists");
+            output.push_str(next.trim_start_matches('\t'));
+            if !next.ends_with('\n') {
+                output.push('\n');
+            }
+        }
+        output.push_str("....\n\n");
+        previous_blank_or_delimiter = true;
+    }
+    if output.len() > limit {
+        return Err(FormatError::new(
+            "asciidoc",
+            format!("normalized source exceeds the {}", reader_limit(limit)),
+        ));
+    }
+    Ok(Cow::Owned(output))
+}
 
 impl Reader for AsciiDocReader {
     fn supports_extension(&self, name: &str) -> bool {
@@ -46,6 +176,15 @@ impl Reader for AsciiDocReader {
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("asciidoc", format!("input is not valid UTF-8: {error}"))
         })?;
+        if source.contains(TAB_INDENTED_ROLE) {
+            return Err(FormatError::new(
+                "asciidoc",
+                "input contains a reserved internal tab-indentation marker",
+            ));
+        }
+        let normalized_source =
+            normalize_tabs(source, options.tab_stop.unwrap_or(4), options.preserve_tabs)?;
+        let source = normalized_source.as_ref();
         let identifiers = identifier_options(options)?;
         let mut east_asian_line_breaks = false;
         for extension in &options.extensions {
@@ -67,7 +206,7 @@ impl Reader for AsciiDocReader {
             ));
         }
         let protected = protect_escaped_attribute_refs(source)?;
-        let expansion = expand_includes(&protected, context)?;
+        let expansion = expand_includes(&protected, options.tab_stop.unwrap_or(4), context)?;
         if expansion.text.len() > MAX_EXPANDED_BYTES {
             return Err(FormatError::new(
                 "asciidoc",
@@ -216,14 +355,29 @@ impl ReaderState<'_> {
                     vec![Block::Para(content)]
                 };
                 if !paragraph.title.is_empty() {
-                    blocks.insert(
-                        0,
-                        Block::Header(6, Attr::empty(), self.inlines(&paragraph.title)?),
-                    );
+                    blocks.insert(0, title_block(self.inlines(&paragraph.title)?));
+                    return Ok(vec![Block::Div(Attr::empty(), blocks)]);
                 }
                 Ok(blocks)
             }
-            A::DelimitedBlock(block) => self.delimited(block, depth),
+            A::DelimitedBlock(block) => {
+                let mut blocks = self.delimited(block, depth)?;
+                if !block.title.is_empty() {
+                    let title = self.inlines(&block.title)?;
+                    if let [Block::Table(table)] = blocks.as_mut_slice() {
+                        table.caption = Caption {
+                            short: None,
+                            long: vec![Block::Plain(title)],
+                        };
+                        Ok(blocks)
+                    } else {
+                        blocks.insert(0, title_block(title));
+                        Ok(vec![Block::Div(Attr::empty(), blocks)])
+                    }
+                } else {
+                    Ok(blocks)
+                }
+            }
             A::TableOfContents(_) | A::DocumentAttribute(_) | A::Comment(_) => Ok(Vec::new()),
             A::ThematicBreak(_) | A::PageBreak(_) => Ok(vec![Block::HorizontalRule]),
             A::Image(image) => {
@@ -258,7 +412,15 @@ impl ReaderState<'_> {
         let attr = attributes(&block.metadata);
         let output = match &block.inner {
             D::DelimitedListing(inlines) | D::DelimitedLiteral(inlines) => {
-                let text = verbatim(inlines)?;
+                let mut text = verbatim(inlines)?;
+                if block
+                    .metadata
+                    .roles
+                    .iter()
+                    .any(|role| role == TAB_INDENTED_ROLE)
+                {
+                    text.push('\n');
+                }
                 let classes = block
                     .metadata
                     .attributes
@@ -281,13 +443,39 @@ impl ReaderState<'_> {
                 };
                 vec![Block::CodeBlock(code_attr, text)]
             }
-            D::DelimitedExample(blocks) => vec![Block::Div(
-                Attr {
-                    classes: vec!["example".to_owned()],
-                    ..attr
-                },
-                self.blocks(blocks, depth)?,
-            )],
+            D::DelimitedExample(blocks) => {
+                if let Some(marker) = block
+                    .metadata
+                    .roles
+                    .iter()
+                    .find_map(|role| role.strip_prefix("folioforgeincluded"))
+                {
+                    let index = marker
+                        .parse::<usize>()
+                        .map_err(|_| unsupported("include marker"))?;
+                    let path = self
+                        .included_paths
+                        .get(index)
+                        .ok_or_else(|| unsupported("include marker"))?
+                        .clone();
+                    vec![Block::Div(
+                        Attr {
+                            classes: vec!["included".to_owned()],
+                            key_values: vec![("path".to_owned(), path)],
+                            ..Attr::empty()
+                        },
+                        self.blocks(blocks, depth)?,
+                    )]
+                } else {
+                    vec![Block::Div(
+                        Attr {
+                            classes: vec!["example".to_owned()],
+                            ..attr
+                        },
+                        self.blocks(blocks, depth)?,
+                    )]
+                }
+            }
             D::DelimitedOpen(blocks) => {
                 if let Some(marker) = block
                     .metadata
@@ -351,12 +539,17 @@ impl ReaderState<'_> {
             let mut blocks = Vec::new();
             let principal = self.inlines(&item.principal)?;
             if !principal.is_empty() {
-                blocks.push(Block::Plain(principal));
+                blocks.push(Block::Para(principal));
             }
             blocks.extend(self.blocks(&item.blocks, depth + 1)?);
             items.push(blocks);
         }
-        Ok(vec![Block::BulletList(items)])
+        let blocks = vec![Block::BulletList(items)];
+        if list.title.is_empty() {
+            Ok(blocks)
+        } else {
+            Ok(titled_list(self.inlines(&list.title)?, blocks))
+        }
     }
 
     fn ordered_list(
@@ -369,19 +562,24 @@ impl ReaderState<'_> {
             let mut blocks = Vec::new();
             let principal = self.inlines(&item.principal)?;
             if !principal.is_empty() {
-                blocks.push(Block::Plain(principal));
+                blocks.push(Block::Para(principal));
             }
             blocks.extend(self.blocks(&item.blocks, depth + 1)?);
             items.push(blocks);
         }
-        Ok(vec![Block::OrderedList(
+        let blocks = vec![Block::OrderedList(
             ListAttributes {
                 start: 1,
                 style: ListNumberStyle::DefaultStyle,
                 delimiter: ListNumberDelimiter::DefaultDelim,
             },
             items,
-        )])
+        )];
+        if list.title.is_empty() {
+            Ok(blocks)
+        } else {
+            Ok(titled_list(self.inlines(&list.title)?, blocks))
+        }
     }
 
     fn description_list(
@@ -395,12 +593,17 @@ impl ReaderState<'_> {
             let mut description = Vec::new();
             let principal = self.inlines(&item.principal_text)?;
             if !principal.is_empty() {
-                description.push(Block::Plain(principal));
+                description.push(Block::Para(principal));
             }
             description.extend(self.blocks(&item.description, depth + 1)?);
             items.push((term, vec![description]));
         }
-        Ok(vec![Block::DefinitionList(items)])
+        let blocks = vec![Block::DefinitionList(items)];
+        if list.title.is_empty() {
+            Ok(blocks)
+        } else {
+            Ok(titled_list(self.inlines(&list.title)?, blocks))
+        }
     }
 
     fn table(&mut self, table: &acdc_parser::Table, depth: usize) -> Result<Table, FormatError> {
@@ -971,6 +1174,22 @@ fn restore_inlines(inlines: &mut [Inline]) {
     }
 }
 
+fn title_block(inlines: Vec<Inline>) -> Block {
+    Block::Div(
+        Attr {
+            classes: vec!["title".to_owned()],
+            ..Attr::empty()
+        },
+        vec![Block::Para(inlines)],
+    )
+}
+
+fn titled_list(title: Vec<Inline>, blocks: Vec<Block>) -> Vec<Block> {
+    let mut content = vec![title_block(title)];
+    content.extend(blocks);
+    vec![Block::Div(Attr::empty(), content)]
+}
+
 fn is_delimiter(line: &str) -> bool {
     matches!(
         line,
@@ -979,24 +1198,13 @@ fn is_delimiter(line: &str) -> bool {
 }
 
 fn reject_unsupported_preprocessor(source: &str) -> Result<(), FormatError> {
-    let lines = source.lines().collect::<Vec<_>>();
-    for (index, line) in lines.iter().enumerate() {
+    for line in source.lines() {
         let trimmed = line.trim_start();
         if ["ifdef::", "ifndef::", "ifeval::", "endif::"]
             .iter()
             .any(|directive| trimmed.starts_with(directive))
         {
             return Err(unsupported("conditional preprocessing directives"));
-        }
-        if trimmed.starts_with('.') && !trimmed.starts_with("..") {
-            let next = lines[index + 1..]
-                .iter()
-                .take(4)
-                .map(|line| line.trim())
-                .find(|line| !line.is_empty());
-            if next.is_some_and(|line| line.starts_with('[') || is_delimiter(line)) {
-                return Err(unsupported("block titles"));
-            }
         }
     }
     Ok(())
@@ -1009,10 +1217,12 @@ struct IncludeExpansion {
 
 fn expand_includes(
     source: &str,
+    tab_stop: usize,
     context: &mut ConversionContext,
 ) -> Result<IncludeExpansion, FormatError> {
     let mut expander = IncludeExpander {
         context,
+        tab_stop,
         stack: Vec::new(),
         total: source.len(),
         started: Instant::now(),
@@ -1031,6 +1241,7 @@ fn expand_includes(
 
 struct IncludeExpander<'a> {
     context: &'a mut ConversionContext,
+    tab_stop: usize,
     stack: Vec<PathBuf>,
     total: usize,
     started: Instant,
@@ -1102,18 +1313,19 @@ impl IncludeExpander<'_> {
                         "included source contains reserved internal marker characters",
                     ));
                 }
-                let text = protect_escaped_attribute_refs(text)?;
+                let text = normalize_tabs_bounded(text, self.tab_stop, true, MAX_EXPANDED_BYTES)?;
+                let text = protect_escaped_attribute_refs(text.as_ref())?;
                 let marker_index = self.paths.len();
                 self.paths.push(path.display().to_string());
                 self.stack.push(path.clone());
                 let expanded = self.expand(&text, path.parent().unwrap_or(base), depth + 1)?;
                 self.stack.pop();
-                output.push_str(&format!("\n[.folioforgeincluded{marker_index}]\n--\n"));
+                output.push_str(&format!("\n[.folioforgeincluded{marker_index}]\n====\n"));
                 output.push_str(&expanded);
                 if !expanded.ends_with('\n') {
                     output.push('\n');
                 }
-                output.push_str("--\n\n");
+                output.push_str("====\n\n");
             } else {
                 output.push_str(line);
             }

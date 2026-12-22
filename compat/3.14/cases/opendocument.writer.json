@@ -1,0 +1,14 @@
+[
+  {
+    "id": "opendocument-writer-minimal-ordinary",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
+    "json_document": "crates/folio-formats/tests/compat/flatodf/writer/minimal.json",
+    "compare_as": "xml",
+    "feature_ids": ["opendocument-writer", "minimal-document", "fragment-shape"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

@@ -1,5 +1,43 @@
 [
   {
+    "id": "fodt-reader-tab-options-default-noop",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/tab-options.fodt",
+    "json_document": "compat/3.14/odf-readers/tab-options.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["fodt-reader", "tab-options-noop-default", "literal-tab-in-paragraph"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-tab-options-preserve-noop",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/tab-options.fodt",
+    "json_document": "compat/3.14/odf-readers/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs", "--tab-stop=2"],
+    "compare_as": "json",
+    "feature_ids": ["fodt-reader", "tab-options-noop-preserve", "tab-options-noop-width-2"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-reader-tab-options-explicit-false-noop",
+    "reader": "fodt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/tab-options.fodt",
+    "json_document": "compat/3.14/odf-readers/tab-options.expected.json",
+    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "compare_as": "json",
+    "feature_ids": ["fodt-reader", "tab-options-noop-explicit-false", "tab-options-noop-width-8"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "fodt-reader-rich-shared-content",
     "reader": "fodt",
     "writer": "json",
