@@ -3,6 +3,8 @@ use folio_formats::{ConversionContext, ResourceOptions};
 use std::io::Cursor;
 
 const FIXTURE: &[u8] = include_bytes!("compat/epub/writer/ordinary.json");
+const TWO_CHAPTER_FIXTURE: &[u8] =
+    include_bytes!("compat/epub/writer/two-chapters-cross-link.json");
 
 #[test]
 fn epub_writer_emits_a_deterministic_epub3_package_for_an_ordinary_document() {
@@ -55,6 +57,50 @@ fn epub_writer_emits_a_deterministic_epub3_package_for_an_ordinary_document() {
     assert!(opf.contains("version=\"3.0\""));
     assert!(opf.contains("idref=\"chapter\""));
     assert!(opf.contains("properties=\"nav\""));
+}
+
+#[test]
+fn epub_writer_splits_two_chapters_and_rebases_cross_chapter_links() {
+    let registry = FormatRegistry::builtins();
+    let document = folio_formats::json::decode(TWO_CHAPTER_FIXTURE).unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: std::path::PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    registry
+        .writer("epub")
+        .unwrap()
+        .write(
+            &document,
+            &FormatOptions::default(),
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+
+    let mut package =
+        folio_formats::package::Package::open(Cursor::new(output.main), Default::default())
+            .unwrap();
+    let chapter_one =
+        String::from_utf8(package.read("EPUB/text/chapter-001.xhtml").unwrap()).unwrap();
+    let chapter_two =
+        String::from_utf8(package.read("EPUB/text/chapter-002.xhtml").unwrap()).unwrap();
+    assert!(chapter_one.contains("<a href=\"chapter-002.xhtml#second\">the second chapter</a>"));
+    assert!(chapter_one.contains("<h1 id=\"first\">First</h1>"));
+    assert!(chapter_two.contains("<h1 id=\"second\">Second</h1>"));
+    assert!(chapter_two.contains("<p>Target</p>"));
+    let opf = String::from_utf8(package.read("EPUB/package.opf").unwrap()).unwrap();
+    assert!(opf.contains("href=\"text/chapter-001.xhtml\""));
+    assert!(opf.contains("href=\"text/chapter-002.xhtml\""));
+    assert!(opf.contains("<itemref idref=\"chapter1\"/><itemref idref=\"chapter2\"/>"));
+    let nav = String::from_utf8(package.read("EPUB/nav.xhtml").unwrap()).unwrap();
+    assert!(nav.contains("href=\"text/chapter-001.xhtml#first\">First</a>"));
+    assert!(nav.contains("href=\"text/chapter-002.xhtml#second\">Second</a>"));
 }
 
 #[test]

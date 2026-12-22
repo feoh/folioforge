@@ -1,0 +1,16 @@
+[
+  {
+    "id": "epub-writer-two-chapters-relative-cross-link",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "compare_as": "zip",
+    "feature_ids": ["epub-writer", "epub-chapter-splitting", "epub-cross-chapter-links", "independent-probe"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expected_matrix_diff": "epub-writer-two-chapters-relative-cross-link route json→epub failed [epub-writer, epub-chapter-splitting, epub-cross-chapter-links, independent-probe]: /EPUB~1content.opf: missing from Folioforge output",
+    "expected_matrix_diff_reason": "Pandoc's package entry is content.opf while this bounded EPUB writer currently emits package.opf; chapter contents and link behavior are asserted independently by the focused writer test."
+  }
+]
