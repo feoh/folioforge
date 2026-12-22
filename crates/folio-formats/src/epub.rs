@@ -1,4 +1,5 @@
-//! Bounded EPUB package reader: container, OPF spine, then XHTML chapters.
+//! EPUB package reader and writer adapters.
+pub mod writer;
 use crate::{
     html::HtmlReader,
     package::{Package, PackageLimits},

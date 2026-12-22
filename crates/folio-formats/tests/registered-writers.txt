@@ -20,6 +20,7 @@ docbook
 docbook4
 docbook5
 dokuwiki
+epub
 fb2
 fodt
 gfm

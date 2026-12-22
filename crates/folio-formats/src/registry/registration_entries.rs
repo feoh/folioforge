@@ -46,7 +46,7 @@ mod epub {
                 &[],
                 &["epub"],
                 Some(Box::new(crate::epub::EpubReader)),
-                None,
+                Some(Box::new(crate::epub::writer::Epub3Writer)),
             )
             .expect("built-in EPUB reader name is unique");
     }
