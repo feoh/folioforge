@@ -14,5 +14,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-internal-link-bookmark",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/internal-link.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/internal-link.json",
+    "compare_as": "zip",
+    "feature_ids": ["docx-writer", "heading-bookmark", "internal-link"],
+    "expected_matrix_diff": "docx-writer-internal-link-bookmark route json→docx failed [docx-writer, heading-bookmark, internal-link]: /word~1document.xml/1/2/0/0: reference \"xmlns:a\", Folioforge \"xmlns:r\"",
+    "expected_matrix_diff_reason": "Word document XML namespace serialization remains an exact-package parity gap; internal bookmark and hyperlink content are additionally asserted by the focused writer unit test",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

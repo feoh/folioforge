@@ -1,6 +1,6 @@
 use super::writer::encode;
 use crate::{office_package::OfficePackage, package::PackageLimits};
-use folio_core::model::{Block, Document, Inline};
+use folio_core::model::{Attr, Block, Document, Inline, Target};
 use std::io::Cursor;
 
 #[test]
@@ -62,6 +62,34 @@ fn passes_through_app_properties_from_an_authored_reference_docx() {
         )
         .unwrap()
     );
+}
+
+#[test]
+fn writes_internal_links_to_heading_bookmarks() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Header(
+        1,
+        Attr {
+            identifier: "destination".into(),
+            classes: vec![],
+            key_values: vec![],
+        },
+        vec![Inline::Str("Destination".into())],
+    ));
+    document.blocks.push(Block::Para(vec![Inline::Link(
+        Attr::empty(),
+        vec![Inline::Str("jump".into())],
+        Target {
+            url: "#destination".into(),
+            title: String::new(),
+        },
+    )]));
+    let bytes = encode(&document, None).unwrap();
+    let mut package = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
+    let xml = String::from_utf8(package.read_part("word/document.xml").unwrap()).unwrap();
+    assert!(xml.contains("<w:bookmarkStart w:id=\"0\" w:name=\"destination\"/>"));
+    assert!(xml.contains("<w:bookmarkEnd w:id=\"0\"/>"));
+    assert!(xml.contains("<w:hyperlink w:anchor=\"destination\"><w:r><w:t xml:space=\"preserve\">jump</w:t></w:r></w:hyperlink>"));
 }
 
 #[test]

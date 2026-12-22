@@ -119,7 +119,12 @@ fn inline_runs(input: &[Inline], out: &mut String, properties: &str) -> Result<(
             Inline::Span(attr, xs) if attr_is_empty(attr) => inline_runs(xs, out, properties)?,
             Inline::Span(..) => return Err(Error::Unsupported("attributed span")),
             Inline::Quoted(_, xs) => inline_runs(xs, out, properties)?,
-            Inline::Link(..) => return Err(Error::Unsupported("link targets (relationships not yet supported)")),
+            Inline::Link(_, label, target) if target.url.starts_with('#') => {
+                out.push_str(&format!("<w:hyperlink w:anchor=\"{}\">", esc(&target.url[1..])));
+                inline_runs(label, out, properties)?;
+                out.push_str("</w:hyperlink>");
+            }
+            Inline::Link(..) => return Err(Error::Unsupported("external link targets (relationships not yet supported)")),
             Inline::Image(..) => return Err(Error::Unsupported("Image (media relationships not yet supported)")),
             Inline::Note(..) => return Err(Error::Unsupported("Note (footnotes not yet supported)")),
             Inline::SmallCaps(_) | Inline::Cite(..) | Inline::Math(..) | Inline::RawInline(..) => return Err(Error::Unsupported("inline constructor")),
@@ -132,7 +137,12 @@ fn attr_is_empty(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
 }
 
-fn paragraph(xs: &[Inline], out: &mut String, style: Option<&str>) -> Result<(), Error> {
+fn paragraph(
+    xs: &[Inline],
+    out: &mut String,
+    style: Option<&str>,
+    bookmark: Option<(&str, u32)>,
+) -> Result<(), Error> {
     out.push_str("<w:p>");
     if let Some(style) = style {
         out.push_str(&format!(
@@ -140,7 +150,16 @@ fn paragraph(xs: &[Inline], out: &mut String, style: Option<&str>) -> Result<(),
             esc(style)
         ));
     }
+    if let Some((name, id)) = bookmark {
+        out.push_str(&format!(
+            "<w:bookmarkStart w:id=\"{id}\" w:name=\"{}\"/>",
+            esc(name)
+        ));
+    }
     inlines(xs, out)?;
+    if let Some((_, id)) = bookmark {
+        out.push_str(&format!("<w:bookmarkEnd w:id=\"{id}\"/>"));
+    }
     out.push_str("</w:p>");
     Ok(())
 }
@@ -149,12 +168,28 @@ fn blocks(
     out: &mut String,
     next_num: &mut u32,
     numbering: &mut String,
+    next_bookmark: &mut u32,
 ) -> Result<(), Error> {
     for block in items {
         match block {
-            Block::Plain(xs) | Block::Para(xs) => paragraph(xs, out, None)?,
-            Block::Header(level, attr, xs) if (1..=6).contains(level) && attr_is_empty(attr) => paragraph(xs, out, Some(&format!("Heading{level}")))?,
-            Block::Header(level, _, _) if !(1..=6).contains(level) => return Err(Error::Unsupported("heading level outside 1..=6")),
+            Block::Plain(xs) | Block::Para(xs) => paragraph(xs, out, None, None)?,
+            Block::Header(level, attr, xs)
+                if (1..=6).contains(level)
+                    && attr.classes.is_empty()
+                    && attr.key_values.is_empty() =>
+            {
+                let bookmark = if attr.identifier.is_empty() {
+                    None
+                } else {
+                    let id = *next_bookmark;
+                    *next_bookmark += 1;
+                    Some((attr.identifier.as_str(), id))
+                };
+                paragraph(xs, out, Some(&format!("Heading{level}")), bookmark)?;
+            }
+            Block::Header(level, _, _) if !(1..=6).contains(level) => {
+                return Err(Error::Unsupported("heading level outside 1..=6"));
+            }
             Block::Header(..) => return Err(Error::Unsupported("attributed heading")),
             Block::HorizontalRule => out.push_str("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\"/></w:pBdr></w:pPr></w:p>"),
             Block::BulletList(items) | Block::OrderedList(_, items) => {
@@ -189,8 +224,8 @@ fn blocks(
                     out.push_str("</w:p>");
                 }
             }
-            Block::BlockQuote(xs) => { out.push_str("<w:p><w:pPr><w:pStyle w:val=\"Quote\"/></w:pPr></w:p>"); blocks(xs, out, next_num, numbering)?; }
-            Block::Div(_, xs) => blocks(xs, out, next_num, numbering)?,
+            Block::BlockQuote(xs) => { out.push_str("<w:p><w:pPr><w:pStyle w:val=\"Quote\"/></w:pPr></w:p>"); blocks(xs, out, next_num, numbering, next_bookmark)?; }
+            Block::Div(_, xs) => blocks(xs, out, next_num, numbering, next_bookmark)?,
             Block::Table(_) => return Err(Error::Unsupported("Table (writer table mapping not yet supported)")),
             Block::LineBlock(_) | Block::CodeBlock(..) | Block::RawBlock(..) | Block::DefinitionList(..) | Block::Figure(..) => return Err(Error::Unsupported("block constructor")),
         }
@@ -208,7 +243,14 @@ pub(super) fn encode(document: &Document, reference_doc: Option<&[u8]>) -> Resul
     let mut body = String::new();
     let mut numbering = String::new();
     let mut next_num = 1;
-    blocks(&document.blocks, &mut body, &mut next_num, &mut numbering)?;
+    let mut next_bookmark = 0;
+    blocks(
+        &document.blocks,
+        &mut body,
+        &mut next_num,
+        &mut numbering,
+        &mut next_bookmark,
+    )?;
     let mut members = BTreeMap::new();
     let content_types = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{CT}"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Override PartName="/word/webSettings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>"#
