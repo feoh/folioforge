@@ -87,9 +87,9 @@ fn writes_internal_links_to_heading_bookmarks() {
     let bytes = encode(&document, None).unwrap();
     let mut package = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
     let xml = String::from_utf8(package.read_part("word/document.xml").unwrap()).unwrap();
-    assert!(xml.contains("<w:bookmarkStart w:id=\"0\" w:name=\"destination\"/>"));
+    assert!(xml.contains("<w:bookmarkStart w:id=\"0\" w:name=\"_destination\"/>"));
     assert!(xml.contains("<w:bookmarkEnd w:id=\"0\"/>"));
-    assert!(xml.contains("<w:hyperlink w:anchor=\"destination\"><w:r><w:t xml:space=\"preserve\">jump</w:t></w:r></w:hyperlink>"));
+    assert!(xml.contains("<w:hyperlink w:anchor=\"_destination\"><w:r><w:t xml:space=\"preserve\">jump</w:t></w:r></w:hyperlink>"));
 }
 
 #[test]

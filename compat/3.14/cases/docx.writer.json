@@ -21,6 +21,8 @@
     "writer": "docx",
     "input": "crates/folio-formats/tests/compat/docx/writer/internal-link.json",
     "json_document": "crates/folio-formats/tests/compat/docx/writer/internal-link.json",
+    "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/docx/writer/reference.docx"],
+    "normalization_exceptions": ["docx-core-created-modified-timestamps"],
     "compare_as": "zip",
     "feature_ids": ["docx-writer", "heading-bookmark", "internal-link"],
     "expected_matrix_diff": "docx-writer-internal-link-bookmark route json→docx failed [docx-writer, heading-bookmark, internal-link]: /word~1document.xml/1/2/0/0: reference \"xmlns:a\", Folioforge \"xmlns:r\"",

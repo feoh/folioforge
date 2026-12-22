@@ -120,7 +120,8 @@ fn inline_runs(input: &[Inline], out: &mut String, properties: &str) -> Result<(
             Inline::Span(..) => return Err(Error::Unsupported("attributed span")),
             Inline::Quoted(_, xs) => inline_runs(xs, out, properties)?,
             Inline::Link(_, label, target) if target.url.starts_with('#') => {
-                out.push_str(&format!("<w:hyperlink w:anchor=\"{}\">", esc(&target.url[1..])));
+                let anchor = format!("_{}", &target.url[1..]);
+                out.push_str(&format!("<w:hyperlink w:anchor=\"{}\">", esc(&anchor)));
                 inline_runs(label, out, properties)?;
                 out.push_str("</w:hyperlink>");
             }
@@ -151,9 +152,10 @@ fn paragraph(
         ));
     }
     if let Some((name, id)) = bookmark {
+        let name = format!("_{name}");
         out.push_str(&format!(
             "<w:bookmarkStart w:id=\"{id}\" w:name=\"{}\"/>",
-            esc(name)
+            esc(&name)
         ));
     }
     inlines(xs, out)?;
