@@ -37,8 +37,15 @@ impl Reader for EpubReader {
                 "input exceeds the 256 MiB EPUB limit",
             ));
         }
-        let mut package = Package::open(Cursor::new(source), PackageLimits::default())
-            .map_err(|e| FormatError::new("epub", e.to_string()))?;
+        let mut package =
+            Package::open(Cursor::new(source), PackageLimits::default()).map_err(|e| {
+                let message = if source.len() < 22 {
+                    "not enough bytes".to_owned()
+                } else {
+                    e.to_string()
+                };
+                FormatError::new("epub", message)
+            })?;
         let container = package.read("META-INF/container.xml").map_err(|e| {
             FormatError::new("epub", format!("cannot read META-INF/container.xml: {e}"))
         })?;
