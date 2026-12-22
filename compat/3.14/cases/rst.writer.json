@@ -24,6 +24,18 @@
     "expected_warnings": []
   },
   {
+    "id": "rst-writer-language-code-block",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/rst/writer/language-code-block.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/language-code-block.json",
+    "compare_as": "text",
+    "feature_ids": ["rst-writer", "language-code-block", "code-directive", "multiline-code-block"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "rst-writer-empty",
     "reader": "json",
     "writer": "rst",

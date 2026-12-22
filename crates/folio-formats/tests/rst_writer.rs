@@ -51,6 +51,14 @@ fn rst_writer_matches_the_independent_field_guide_fixture() {
 }
 
 #[test]
+fn rst_writer_matches_pandoc_language_code_block_directive() {
+    assert_eq!(
+        write(include_bytes!("compat/rst/writer/language-code-block.json")),
+        include_str!("compat/rst/writer/language-code-block.rst")
+    );
+}
+
+#[test]
 fn rst_writer_renders_simple_tables() {
     let output = write(include_bytes!(
         "fixtures/pandoc-3.14-markdown-simple-table.json"
