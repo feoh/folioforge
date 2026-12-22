@@ -22,7 +22,10 @@ impl Writer for BeamerWriter {
         if options.standalone {
             output.push_str("\\documentclass{beamer}\n\\usepackage{graphicx}\n\\begin{document}\n");
         }
-        for slide in slides {
+        for (index, slide) in slides.iter().enumerate() {
+            if index > 0 {
+                output.push('\n');
+            }
             if !slide.section_path.is_empty() {
                 let section_doc = document_with_blocks(&slide.section_path);
                 output.push_str(&render_latex(&section_doc, options, context)?);

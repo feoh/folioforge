@@ -50,5 +50,18 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-horizontal-rule-split",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/horizontal-rule-split.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/horizontal-rule-split.json",
+    "compare_as": "text",
+    "feature_ids": ["beamer-writer", "horizontal-rule-slide-split"],
+    "writer_options": ["--slide-level=1"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

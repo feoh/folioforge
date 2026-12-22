@@ -92,6 +92,38 @@ fn beamer_writer_emits_a_section_for_a_title_level_header() {
 }
 
 #[test]
+fn beamer_writer_splits_frames_on_horizontal_rules() {
+    let document = folio_formats::json::decode(include_bytes!(
+        "compat/beamer/writer/horizontal-rule-split.json"
+    ))
+    .unwrap();
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: PathBuf::from("."),
+        allowed_roots: Vec::new(),
+        search_paths: Vec::new(),
+        quotas: Default::default(),
+        source: None,
+    })
+    .unwrap();
+    let mut output = BufferedOutput::default();
+    BeamerWriter
+        .write(
+            &document,
+            &FormatOptions {
+                slide_level: Some(1),
+                ..FormatOptions::default()
+            },
+            &mut context,
+            &mut output,
+        )
+        .unwrap();
+    assert_eq!(
+        output.main,
+        include_bytes!("compat/beamer/writer/horizontal-rule-split.expected.tex")
+    );
+}
+
+#[test]
 fn beamer_writer_places_content_under_a_title_level_section() {
     let document =
         folio_formats::json::decode(include_bytes!("compat/beamer/writer/title-with-body.json"))
