@@ -1,1 +1,1 @@
-{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",["rust"],[]],"fn answer() {\n    42\n}\n"]}]}
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",["rust"],[]],"// note\nfn answer() {\n    42\n}\n"]}]}

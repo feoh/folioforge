@@ -18,6 +18,7 @@ fn ansi_token_style(kind: TokenKind) -> &'static str {
         TokenKind::Keyword | TokenKind::ControlFlow => "\x1b[32;1;23;24m",
         TokenKind::Number => "\x1b[36;22;23;24m",
         TokenKind::Operator => "\x1b[90;22;23;24m",
+        TokenKind::Comment => "\x1b[90;22;3;24m",
         _ => "\x1b[0m\x1b[22;23;24m",
     }
 }
@@ -671,10 +672,11 @@ mod tests {
                 classes: vec!["rust".into()],
                 ..Attr::empty()
             },
-            "fn answer() { 42 }".into(),
+            "// note\nfn answer() { 42 }".into(),
         ));
 
         let default_output = convert("ansi", &document, FormatOptions::default());
+        assert!(default_output.contains("\x1b[90;22;3;24m// note"));
         assert!(default_output.contains("\x1b[32;1;23;24mfn"));
         assert!(default_output.contains("\x1b[36;22;23;24m42"));
 
