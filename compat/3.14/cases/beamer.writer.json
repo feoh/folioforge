@@ -13,6 +13,19 @@
     "expected_warnings": []
   },
   {
+    "id": "beamer-writer-multiple-speaker-notes",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/multiple-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/multiple-notes.json",
+    "compare_as": "text",
+    "feature_ids": ["beamer-writer", "speaker-notes"],
+    "writer_options": ["--slide-level=1"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "beamer-writer-title-section",
     "reader": "json",
     "writer": "beamer",

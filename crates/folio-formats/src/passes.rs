@@ -47,8 +47,8 @@ pub struct Slide {
     pub title: Option<Block>,
     /// Body blocks, excluding speaker-note Divs.
     pub blocks: Vec<Block>,
-    /// Contents of top-level Divs with the `notes` class, in source order.
-    pub notes: Vec<Block>,
+    /// Contents of each top-level Div with the `notes` class, in source order.
+    pub notes: Vec<Vec<Block>>,
 }
 
 /// Determine Pandoc's implicit slide level: the shallowest header level that
@@ -142,7 +142,7 @@ pub fn split_into_slides(document: &Document, slide_level: u8) -> Vec<Slide> {
                         notes: Vec::new(),
                     })
                     .notes
-                    .extend(notes.iter().cloned());
+                    .push(notes.clone());
             }
             other => {
                 current
@@ -992,7 +992,7 @@ mod tests {
         assert_eq!(
             slides[1].notes,
             match notes {
-                Block::Div(_, children) => children,
+                Block::Div(_, children) => vec![children],
                 _ => unreachable!(),
             }
         );
@@ -1007,7 +1007,7 @@ mod tests {
             &slides[3].title,
             Some(Block::Header(2, attr, _)) if attr.identifier == "second"
         ));
-        assert_eq!(slides[3].notes, Vec::<Block>::new());
+        assert_eq!(slides[3].notes, Vec::<Vec<Block>>::new());
     }
 
     #[test]
