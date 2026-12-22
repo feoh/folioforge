@@ -111,5 +111,56 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-format-revision-default",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/format-revision.odt",
+    "json_document": "compat/3.14/odf-readers/format-revision.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "tracked-format-change", "track-changes-format-default-noop"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-format-revision-accept",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/format-revision.odt",
+    "json_document": "compat/3.14/odf-readers/format-revision.expected.json",
+    "reader_options": ["--track-changes=accept"],
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "tracked-format-change", "track-changes-format-accept-noop"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-format-revision-reject",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/format-revision.odt",
+    "json_document": "compat/3.14/odf-readers/format-revision.expected.json",
+    "reader_options": ["--track-changes=reject"],
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "tracked-format-change", "track-changes-format-reject-noop"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-format-revision-all",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/format-revision.odt",
+    "json_document": "compat/3.14/odf-readers/format-revision.expected.json",
+    "reader_options": ["--track-changes=all"],
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "tracked-format-change", "track-changes-format-all-noop"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
