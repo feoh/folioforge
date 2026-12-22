@@ -122,6 +122,7 @@ pub struct MarkdownOptions {
     pub columns: usize,
     /// Tab stop used for indentation and code-block content normalization.
     pub tab_stop: usize,
+    markdown_bare_bullet_continuations: bool,
 }
 
 fn pinned_format_inventory() -> &'static serde_json::Value {
@@ -207,6 +208,8 @@ impl MarkdownOptions {
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
             tab_stop: 4,
+            markdown_bare_bullet_continuations: format == "markdown"
+                || format.starts_with("markdown_"),
         })
     }
 
@@ -275,6 +278,7 @@ impl MarkdownOptions {
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
             tab_stop: 4,
+            markdown_bare_bullet_continuations: false,
         })
     }
 
@@ -1148,6 +1152,10 @@ impl Parser<'_, '_> {
             let content = line.get(content_offset..).unwrap_or_default();
             let mut item = vec![content];
             cursor += 1;
+            if content.is_empty() && !self.options.markdown_bare_bullet_continuations {
+                items.push(item);
+                continue;
+            }
             loop {
                 if cursor >= end {
                     break;
@@ -1837,6 +1845,16 @@ fn list_marker(line: &str, options: &MarkdownOptions) -> Option<ListMarker> {
     let indent = leading_spaces(line);
     let rest = line.get(indent..)?;
     let bytes = rest.as_bytes();
+    if bytes.len() == 1 && matches!(bytes[0], b'-' | b'+' | b'*') {
+        return Some(ListMarker {
+            indent,
+            ordered: false,
+            start: 1,
+            style: ListNumberStyle::DefaultStyle,
+            delimiter: ListNumberDelimiter::DefaultDelim,
+            marker_width: 1,
+        });
+    }
     if bytes.len() >= 2 && matches!(bytes[0], b'-' | b'+' | b'*') && bytes[1].is_ascii_whitespace()
     {
         return Some(ListMarker {
@@ -2594,6 +2612,41 @@ mod tests {
         let parsed = blocks("```\ncode\n```\n# After fence\n");
         assert!(matches!(parsed[0], Block::CodeBlock(_, _)));
         assert!(matches!(parsed[1], Block::Header(1, _, _)));
+    }
+
+    #[test]
+    fn bare_bullet_continuations_are_markdown_specific() {
+        for format in [
+            "markdown",
+            "markdown_github",
+            "markdown_mmd",
+            "markdown_phpextra",
+            "markdown_strict",
+        ] {
+            let parsed = parse(
+                "-\noutside\n",
+                &MarkdownOptions::for_format(format).unwrap(),
+            )
+            .unwrap();
+            assert!(
+                matches!(parsed.document.blocks.as_slice(), [Block::BulletList(items)]
+                if matches!(items[0].as_slice(), [Block::Plain(inlines)] if inlines == &[Inline::Str("outside".into())])),
+                "bare bullet should continue in {format}"
+            );
+        }
+
+        for format in ["commonmark", "commonmark_x", "gfm"] {
+            let parsed = parse(
+                "-\noutside\n",
+                &MarkdownOptions::for_format(format).unwrap(),
+            )
+            .unwrap();
+            assert!(
+                matches!(parsed.document.blocks.as_slice(), [Block::BulletList(items), Block::Para(_)]
+                if items[0].is_empty()),
+                "bare bullet should not continue in {format}"
+            );
+        }
     }
 
     #[test]
