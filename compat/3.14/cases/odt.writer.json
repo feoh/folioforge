@@ -1,5 +1,19 @@
 [
   {
+    "id": "odt-writer-package-mimetype-first-stored",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odt/writer/package-order.json",
+    "json_document": "crates/folio-formats/tests/compat/odt/writer/package-order.json",
+    "compare_as": "zip",
+    "feature_ids": ["odt-writer", "package-mimetype-first-stored", "independent-probe"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expected_matrix_diff": "odt-writer-package-mimetype-first-stored route json→odt failed [odt-writer, package-mimetype-first-stored, independent-probe]: /content.xml/11/1: reference \"\\n    \", Folioforge \"\\n  \"",
+    "expected_matrix_diff_reason": "The full-package comparison retains an unrelated empty-document content indentation difference; the writer test directly isolates the matching first, stored mimetype entry."
+  },
+  {
     "id": "odt-writer-independently-authored-ordinary",
     "reader": "json",
     "writer": "odt",

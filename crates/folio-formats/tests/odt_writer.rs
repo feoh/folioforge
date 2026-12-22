@@ -39,6 +39,11 @@ fn odt_writer_emits_minimal_package_and_rejects_unsupported_constructs_explicitl
         )
         .unwrap();
     let mut archive = ZipArchive::new(Cursor::new(output.main)).unwrap();
+    {
+        let first_entry = archive.by_index(0).unwrap();
+        assert_eq!(first_entry.name(), "mimetype");
+        assert_eq!(first_entry.compression(), CompressionMethod::Stored);
+    }
     let names: Vec<_> = (0..archive.len())
         .map(|index| archive.by_index(index).unwrap().name().to_owned())
         .collect();
