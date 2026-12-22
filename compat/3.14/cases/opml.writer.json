@@ -23,5 +23,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "opml-writer-heading-level-gaps",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/opml/writer/heading-level-gaps.json",
+    "json_document": "crates/folio-formats/tests/compat/opml/writer/heading-level-gaps.json",
+    "compare_as": "text",
+    "feature_ids": ["opml-writer", "heading-level-gaps", "outline-nesting"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
