@@ -409,15 +409,15 @@ fn cell_attributes(
 
 fn notebook_language(metadata: &BTreeMap<String, JsonValue>) -> String {
     metadata
-        .get("language_info")
+        .get("kernelspec")
         .and_then(as_object_opt)
-        .and_then(|value| value.get("name"))
+        .and_then(|value| value.get("language"))
         .and_then(JsonValue::as_str)
         .or_else(|| {
             metadata
-                .get("kernelspec")
+                .get("language_info")
                 .and_then(as_object_opt)
-                .and_then(|value| value.get("language"))
+                .and_then(|value| value.get("name"))
                 .and_then(JsonValue::as_str)
         })
         .unwrap_or("python")
