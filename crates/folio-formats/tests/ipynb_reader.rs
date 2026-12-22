@@ -62,6 +62,10 @@ fn reference_probes_match_pandoc_314() {
         ("field-notes.ipynb", "field-notes.expected.json"),
         ("mime-priority.ipynb", "mime-priority.expected.json"),
         ("extensions.ipynb", "extensions.expected.json"),
+        (
+            "language-precedence.ipynb",
+            "language-precedence.expected.json",
+        ),
     ] {
         assert_eq!(
             without_media(read(input, &[])),
