@@ -428,7 +428,7 @@ fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut 
             }
             Block::CodeBlock(attr, code) => {
                 if let Some(language) = attr.classes.first() {
-                    out.push_str(&format!("{}.. code-block:: {}\n", pad, language));
+                    out.push_str(&format!("{}.. code:: {}\n\n", pad, language));
                     for line in code.lines() {
                         out.push_str(&format!("{}   {}\n", pad, line));
                     }
