@@ -243,5 +243,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-textsf-sans-serif-span",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/textsf.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/textsf.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["latex-reader-textsf", "sans-serif-span", "nested-inline-formatting"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -10,7 +10,7 @@ Folioforge's `latex` input adapter is a bounded, native, non-evaluating parser f
 - Paragraphs, nested `quote`/`quotation`, `itemize` and `enumerate` environments.
 - `tabular` and `table`/`table*` with a caption, simple `&` cells, and `\\` row separators.
 - `align`, `equation`, and `gather` display math; `$...$`/`\\(...\\)` inline math and `$$...$$`/`\\[...\\]` display math; `\\\\` hard line breaks.
-- `\\textbf`, `\\emph`, `\\textit`, `\\texttt`, `\\textsc`, `\\underline`, `\\href`, `\\url`, and `\\verb`.
+- `\\textbf`, `\\emph`, `\\textit`, `\\texttt`, `\\textsc`, `\\textsf`, `\\underline`, `\\href`, `\\url`, and `\\verb`. `\\textsf` produces a `sans-serif` span.
 - Basic escaped TeX punctuation, comments, common dashes/apostrophes, and TeX-style double quotes.
 - Simple `\\newcommand`/`\\renewcommand`/`\\providecommand` definitions with zero through nine braced arguments when `latex_macros` is enabled. Expansion is non-executing and bounded by nesting, source-size, and expansion-count quotas.
 - `\\includegraphics` references. Local files are embedded only when `ConversionContext` grants access to their canonical path; remote references remain references and are never fetched.
@@ -32,7 +32,7 @@ Only the explicitly listed commands, environments and extension behavior are cla
 
 ## Differential fixtures
 
-Independent source probes, Pandoc 3.14 snapshots, and reference diagnostics are in `crates/folio-formats/tests/compat/latex/reader/`. The suite covers metadata, inline formatting, links, lists, nested environments, escaped percent, user macros, raw-TeX and macro extension toggles, aligned math, captioned tables, line breaks, TeX math delimiters, smart punctuation, identifiers, local images, empty/minimal input, malformed input, and unresolved includes.
+Independent source probes, Pandoc 3.14 snapshots, and reference diagnostics are in `crates/folio-formats/tests/compat/latex/reader/`. The `textsf.tex` probe pins `\\textsf` as a `sans-serif` span, including nested inline emphasis. The suite covers metadata, inline formatting, links, lists, nested environments, escaped percent, user macros, raw-TeX and macro extension toggles, aligned math, captioned tables, line breaks, TeX math delimiters, smart punctuation, identifiers, local images, empty/minimal input, malformed input, and unresolved includes.
 
 Run the default reader cases and extension-specific cases with:
 

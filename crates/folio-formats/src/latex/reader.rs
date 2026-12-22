@@ -868,6 +868,7 @@ fn parse_inlines(
                     | "textit"
                     | "texttt"
                     | "textsc"
+                    | "textsf"
                     | "underline"
                     | "href"
                     | "url"
@@ -929,6 +930,14 @@ fn parse_inlines(
                     "textsc" => {
                         out.push(Inline::SmallCaps(parse_inlines(&value, state, depth + 1)?))
                     }
+                    "textsf" => out.push(Inline::Span(
+                        Attr {
+                            identifier: String::new(),
+                            classes: vec!["sans-serif".to_owned()],
+                            key_values: Vec::new(),
+                        },
+                        parse_inlines(&value, state, depth + 1)?,
+                    )),
                     "underline" => {
                         out.push(Inline::Underline(parse_inlines(&value, state, depth + 1)?))
                     }
