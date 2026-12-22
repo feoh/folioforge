@@ -82,5 +82,18 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-empty-archive-error",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/truncated.epub",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/empty.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub-empty-input-error"],
+    "expected_exit": 64,
+    "candidate_exit": 2,
+    "expected_errors": ["not enough bytes"],
+    "expected_warnings": []
   }
 ]

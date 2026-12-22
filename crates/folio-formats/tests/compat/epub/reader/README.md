@@ -10,4 +10,6 @@ Oracle check performed with the checksum-verified Pandoc 3.14 binary at `/home/f
 
 `subject-metadata.epub` is an independently authored EPUB3 package with two distinct OPF `dc:subject` values. The checksum-verified Pandoc 3.14 oracle emits these as a `subject` `MetaList` in reverse document order, so the reader compatibility case records both the metadata shape and ordering. The focused reader test independently checks the resulting metadata values.
 
+`truncated.epub` is a zero-byte malformed package used to pin Pandoc 3.14's `not enough bytes` extraction error. The reader returns a format error without panicking and normalizes the package-open diagnostic for archives shorter than the ZIP end-of-central-directory minimum.
+
 Known bounded gaps: EPUB2 NCX navigation is not read, and EPUB3 nav is not converted to a table of contents (the latter matches the verified Pandoc 3.14 output); linked media are imported only when their relative paths resolve to a manifested package item, and fragment rewriting is limited to relative links targeting spine chapters. The reader test explicitly guards that the nav document is not mistaken for chapter content. These are documented limits rather than implicit support claims.
