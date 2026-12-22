@@ -15,6 +15,7 @@ use quick_xml::{
 use std::{
     collections::{BTreeMap, HashMap},
     io::Cursor,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
@@ -1376,45 +1377,96 @@ fn fodt_meta_list_text(value: &MetaValue, separator: &str) -> String {
     }
 }
 
+fn fodt_utc_timestamp(seconds: u64) -> String {
+    let days = (seconds / 86_400) as i64;
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let seconds_of_day = seconds % 86_400;
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        seconds_of_day / 3_600,
+        seconds_of_day % 3_600 / 60,
+        seconds_of_day % 60
+    )
+}
+
 fn fodt_metadata(document: &Document) -> String {
-    let mut output = String::from("<office:meta>");
+    let timestamp = fodt_utc_timestamp(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs()),
+    );
+    let mut output =
+        String::from("<office:meta>\n    <meta:generator>Pandoc/3.14</meta:generator>");
     for (key, element) in [
         ("title", "dc:title"),
         ("description", "dc:description"),
         ("subject", "dc:subject"),
     ] {
-        if let Some(value) = document.metadata.get(key) {
-            let value = fodt_meta_text(value);
-            if !value.is_empty() {
-                output.push_str(&format!("<{element}>{}</{element}>", esc(&value)));
-            }
+        let value = document
+            .metadata
+            .get(key)
+            .map(fodt_meta_text)
+            .unwrap_or_default();
+        output.push_str("\n    ");
+        if value.is_empty() {
+            output.push_str(&format!("<{element} />"));
+        } else {
+            output.push_str(&format!("<{element}>{}</{element}>", esc(&value)));
         }
     }
-    if let Some(value) = document.metadata.get("keywords") {
-        let value = fodt_meta_list_text(value, ", ");
-        if !value.is_empty() {
-            output.push_str(&format!("<meta:keyword>{}</meta:keyword>", esc(&value)));
-        }
+    let keywords = document
+        .metadata
+        .get("keywords")
+        .map(|value| fodt_meta_list_text(value, ", "))
+        .unwrap_or_default();
+    output.push_str("\n    ");
+    if keywords.is_empty() {
+        output.push_str("<meta:keyword />");
+    } else {
+        output.push_str(&format!("<meta:keyword>{}</meta:keyword>", esc(&keywords)));
     }
-    if let Some(value) = document.metadata.get("author") {
-        let value = fodt_meta_list_text(value, "; ");
-        if !value.is_empty() {
-            let value = esc(&value);
-            output.push_str(&format!(
-                "<meta:initial-creator>{value}</meta:initial-creator><dc:creator>{value}</dc:creator>"
-            ));
-        }
+    let author = document
+        .metadata
+        .get("author")
+        .map(|value| fodt_meta_list_text(value, "; "))
+        .unwrap_or_default();
+    output.push_str("\n    ");
+    if author.is_empty() {
+        output.push_str("<meta:initial-creator />");
+        output.push_str("\n    <dc:creator />");
+    } else {
+        let author = esc(&author);
+        output.push_str(&format!(
+            "<meta:initial-creator>{author}</meta:initial-creator>"
+        ));
+        output.push_str(&format!("\n    <dc:creator>{author}</dc:creator>"));
     }
+    output.push_str(&format!(
+        "\n    <meta:creation-date>{timestamp}</meta:creation-date>\n    <dc:date>{timestamp}</dc:date>"
+    ));
     if let Some(value) = document.metadata.get("date") {
         let value = fodt_meta_text(value);
         if !value.is_empty() {
             output.push_str(&format!(
-                "<meta:user-defined meta:name=\"date\" meta:value-type=\"string\">{}</meta:user-defined>",
+                "\n    <meta:user-defined meta:name=\"date\" meta:value-type=\"string\">{}</meta:user-defined>",
                 esc(&value)
             ));
         }
     }
-    output.push_str("</office:meta>");
+    output.push_str("\n  </office:meta>");
     output
 }
 
@@ -1616,6 +1668,12 @@ mod fodt_metadata_tests {
     }
 
     #[test]
+    fn fodt_timestamp_uses_utc_iso8601_seconds() {
+        assert_eq!(fodt_utc_timestamp(0), "1970-01-01T00:00:00Z");
+        assert_eq!(fodt_utc_timestamp(1_798_761_599), "2026-12-31T23:59:59Z");
+    }
+
+    #[test]
     fn projects_document_metadata_into_office_meta() {
         let mut document = Document::empty();
         document.metadata.insert(
@@ -1649,10 +1707,14 @@ mod fodt_metadata_tests {
             MetaValue::Inlines(vec![Inline::Str("2026-12-19".into())]),
         );
 
-        assert_eq!(
-            fodt_metadata(&document),
-            "<office:meta><dc:title>A &amp; B</dc:title><dc:description>Short description</dc:description><dc:subject>Topic</dc:subject><meta:keyword>odt, fodt</meta:keyword><meta:initial-creator>Ada; Grace</meta:initial-creator><dc:creator>Ada; Grace</dc:creator><meta:user-defined meta:name=\"date\" meta:value-type=\"string\">2026-12-19</meta:user-defined></office:meta>"
-        );
+        let metadata = fodt_metadata(&document);
+        assert!(metadata.starts_with(
+            "<office:meta>\n    <meta:generator>Pandoc/3.14</meta:generator>\n    <dc:title>A &amp; B</dc:title>\n    <dc:description>Short description</dc:description>\n    <dc:subject>Topic</dc:subject>\n    <meta:keyword>odt, fodt</meta:keyword>\n    <meta:initial-creator>Ada; Grace</meta:initial-creator>\n    <dc:creator>Ada; Grace</dc:creator>\n    <meta:creation-date>"
+        ));
+        assert!(metadata.contains("</meta:creation-date>\n    <dc:date>"));
+        assert!(metadata.ends_with(
+            "</dc:date>\n    <meta:user-defined meta:name=\"date\" meta:value-type=\"string\">2026-12-19</meta:user-defined>\n  </office:meta>"
+        ));
         let mut context = ConversionContext::new(folio_core::resource::ResourceOptions {
             input_base: std::env::temp_dir(),
             allowed_roots: Vec::new(),
