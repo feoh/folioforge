@@ -328,5 +328,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-interpreted-text-suffix",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/interpreted-suffix.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/interpreted-suffix.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["rst-reader", "interpreted-text", "suffix-role"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

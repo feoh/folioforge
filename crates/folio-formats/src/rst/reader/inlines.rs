@@ -454,7 +454,11 @@ impl Parser<'_> {
         if ch == '`'
             && let Some(code) = self.code()
         {
-            return Some(vec![code]);
+            let mut rendered = vec![code];
+            if let Some(suffix) = self.interpreted_suffix() {
+                rendered.push(suffix);
+            }
+            return Some(rendered);
         }
         if ch == '|'
             && let Some(subst) = self.subst()
@@ -1047,11 +1051,38 @@ impl Parser<'_> {
                 .role_name()
                 .unwrap_or_else(|| "title-reference".to_owned());
             self.last_str_end = save_last;
-            return Some(render_role(&contents, &role));
+            let mut rendered = render_role(&contents, &role);
+            if let Some(suffix) = self.interpreted_suffix() {
+                rendered.push(suffix);
+            }
+            return Some(rendered);
         }
         self.pos = start;
         self.last_str_end = save_last;
         None
+    }
+
+    fn interpreted_suffix(&mut self) -> Option<Inline> {
+        let start = self.pos;
+        if !self.eat('_') {
+            return None;
+        }
+        let suffix_start = self.pos;
+        while self.peek().is_some_and(char::is_alphanumeric) {
+            self.pos += 1;
+        }
+        if self.pos == suffix_start {
+            self.pos = start;
+            return None;
+        }
+        let suffix: String = self.c[suffix_start..self.pos].iter().collect();
+        Some(Inline::Span(
+            Attr {
+                identifier: suffix.clone(),
+                ..Attr::empty()
+            },
+            vec![Inline::Str(suffix)],
+        ))
     }
 
     fn role_name(&mut self) -> Option<String> {
