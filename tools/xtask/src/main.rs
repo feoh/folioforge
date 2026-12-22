@@ -1105,7 +1105,7 @@ fn command_args(route: &str, reader: &str, writer: &str) -> Vec<String> {
     }
 }
 
-fn resolve_writer_option(option: &str) -> String {
+fn resolve_writer_option(option: &str, case_directory: &Path) -> String {
     let Some(path) = option.strip_prefix("--reference-doc=") else {
         return option.to_owned();
     };
@@ -1113,7 +1113,12 @@ fn resolve_writer_option(option: &str) -> String {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        Path::new(ROOT).join("../../").join(path)
+        let repository_path = Path::new(ROOT).join("../../").join(path);
+        if repository_path.is_file() {
+            repository_path
+        } else {
+            case_directory.join(path)
+        }
     };
     format!("--reference-doc={}", absolute.display())
 }
@@ -1165,10 +1170,12 @@ fn run_case(
     let mut folioforge_args = command_args(route, reader, writer_spec);
     pandoc_args.extend(case.reader_options.iter().cloned());
     folioforge_args.extend(case.reader_options.iter().cloned());
+    let case_document_path = Path::new(ROOT).join("../../").join(&case.json_document);
+    let case_directory = case_document_path.parent().unwrap_or(Path::new(ROOT));
     let writer_options = case
         .writer_options
         .iter()
-        .map(|option| resolve_writer_option(option))
+        .map(|option| resolve_writer_option(option, case_directory))
         .collect::<Vec<_>>();
     pandoc_args.extend(writer_options.iter().cloned());
     folioforge_args.extend(writer_options);
