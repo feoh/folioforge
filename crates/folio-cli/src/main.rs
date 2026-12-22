@@ -106,7 +106,7 @@ const OPTION_HELP: &[&str] = &[
     "      --slide-level N      Slide heading level for slide-capable writers (0-6)",
     "      --template FILE     Use a custom standalone template",
     "      --reference-doc FILE Use a local ODT reference document when writing ODT",
-    "      --track-changes MODE DOCX readers apply accept, reject, or all; ODT output accepts a no-op",
+    "      --track-changes MODE DOCX readers apply accept, reject, or all; ODT readers and writers accept a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
     "      --csl FILE          Local CSL style XML (requires --citeproc)",
@@ -1913,7 +1913,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
             to.0
         ));
     }
-    if cli.track_changes.is_some() && from.0 != "docx" && to.0 != "odt" {
+    if cli.track_changes.is_some() && !matches!(from.0.as_str(), "docx" | "odt") && to.0 != "odt" {
         return Err(format!(
             "--track-changes is supported when reading docx or writing odt, not {:?} to {:?}",
             from.0, to.0

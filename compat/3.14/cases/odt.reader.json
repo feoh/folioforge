@@ -60,5 +60,56 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-track-changes-default-noop",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/revision-changes.odt",
+    "json_document": "compat/3.14/odf-readers/revision-changes.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "track-changes-default-noop", "tracked-insertion", "tracked-deletion"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-track-changes-accept-noop",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/revision-changes.odt",
+    "json_document": "compat/3.14/odf-readers/revision-changes.expected.json",
+    "reader_options": ["--track-changes=accept"],
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "track-changes-accept-noop", "tracked-insertion", "tracked-deletion"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-track-changes-reject-noop",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/revision-changes.odt",
+    "json_document": "compat/3.14/odf-readers/revision-changes.expected.json",
+    "reader_options": ["--track-changes=reject"],
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "track-changes-reject-noop", "tracked-insertion", "tracked-deletion"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-track-changes-all-noop",
+    "reader": "odt",
+    "writer": "json",
+    "input": "compat/3.14/odf-readers/revision-changes.odt",
+    "json_document": "compat/3.14/odf-readers/revision-changes.expected.json",
+    "reader_options": ["--track-changes=all"],
+    "compare_as": "json",
+    "feature_ids": ["odt-reader", "odt-reader-revisions", "track-changes-all-noop", "tracked-insertion", "tracked-deletion"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
