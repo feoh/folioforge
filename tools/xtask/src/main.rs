@@ -159,6 +159,7 @@ struct Case {
     writer_spec: Option<String>,
     reader_options: Vec<String>,
     writer_options: Vec<String>,
+    normalization_exceptions: Vec<String>,
     pandoc_data_dirs: Vec<PathBuf>,
     expected_exit: i32,
     candidate_exit: Option<i32>,
@@ -452,6 +453,23 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                     .collect::<Result<Vec<_>, _>>()?,
                 Some(_) => return Err("case field 'writer_options' must be an array".into()),
             };
+            let normalization_exceptions = match row.get("normalization_exceptions") {
+                None => Vec::new(),
+                Some(Value::Array(values)) => values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        value.as_str().map(str::to_owned).ok_or_else(|| {
+                            format!(
+                                "case field 'normalization_exceptions'/{index} must be a string"
+                            )
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(_) => {
+                    return Err("case field 'normalization_exceptions' must be an array".into());
+                }
+            };
             let pandoc_data_dirs = match row.get("pandoc_data_dirs") {
                 None => Vec::new(),
                 Some(Value::Array(values)) => values
@@ -484,6 +502,7 @@ fn parse_cases() -> Result<Vec<Case>, String> {
                 writer_spec,
                 reader_options,
                 writer_options,
+                normalization_exceptions,
                 pandoc_data_dirs,
                 expected_exit: row
                     .get("expected_exit")
@@ -914,6 +933,51 @@ fn normalize_structural(
         .map_err(|error| format!("normalizer returned invalid JSON: {error}"))
 }
 
+fn apply_normalization_exceptions(
+    kind: &str,
+    exceptions: &[String],
+    mut normalized: Value,
+) -> Result<Value, String> {
+    for exception in exceptions {
+        match exception.as_str() {
+            "docx-core-created-modified-timestamps" if kind == "zip" => {
+                let events = normalized
+                    .get_mut("docProps/core.xml")
+                    .and_then(Value::as_array_mut)
+                    .ok_or_else(|| {
+                        "timestamp normalization requires docProps/core.xml".to_owned()
+                    })?;
+                let mut timestamp_element = false;
+                for event in events {
+                    let Some(parts) = event.as_array_mut() else {
+                        continue;
+                    };
+                    if parts.first().and_then(Value::as_str) == Some("start") {
+                        timestamp_element = matches!(
+                            parts.get(1).and_then(Value::as_str),
+                            Some("dcterms:created" | "dcterms:modified")
+                        );
+                    } else if timestamp_element
+                        && parts.first().and_then(Value::as_str) == Some("text")
+                    {
+                        parts[1] = Value::String("<generated timestamp>".into());
+                        timestamp_element = false;
+                    } else if parts.first().and_then(Value::as_str) == Some("end") {
+                        timestamp_element = false;
+                    }
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "unsupported normalization exception {exception:?} for {kind}"
+                ));
+            }
+        }
+    }
+    Ok(normalized)
+}
+
+#[cfg(test)]
 fn compare(
     kind: &str,
     expected: &[u8],
@@ -921,6 +985,18 @@ fn compare(
     scratch: &Scratch,
     label: &str,
     config: &Config,
+) -> Result<(), String> {
+    compare_with_normalizations(kind, expected, actual, scratch, label, config, &[])
+}
+
+fn compare_with_normalizations(
+    kind: &str,
+    expected: &[u8],
+    actual: &[u8],
+    scratch: &Scratch,
+    label: &str,
+    config: &Config,
+    normalization_exceptions: &[String],
 ) -> Result<(), String> {
     match kind {
         "json" => compare_json(expected, actual),
@@ -931,6 +1007,8 @@ fn compare(
                 normalize_structural(kind, expected, scratch, &format!("{label}-reference"))?;
             let right =
                 normalize_structural(kind, actual, scratch, &format!("{label}-folioforge"))?;
+            let left = apply_normalization_exceptions(kind, normalization_exceptions, left)?;
+            let right = apply_normalization_exceptions(kind, normalization_exceptions, right)?;
             json_difference(&left, &right, "").map_or(Ok(()), Err)
         }
         "pdf" => {
@@ -1027,6 +1105,24 @@ fn command_args(route: &str, reader: &str, writer: &str) -> Vec<String> {
     }
 }
 
+fn resolve_writer_option(option: &str, case_directory: &Path) -> String {
+    let Some(path) = option.strip_prefix("--reference-doc=") else {
+        return option.to_owned();
+    };
+    let path = Path::new(path);
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        let repository_path = Path::new(ROOT).join("../../").join(path);
+        if repository_path.is_file() {
+            repository_path
+        } else {
+            case_directory.join(path)
+        }
+    };
+    format!("--reference-doc={}", absolute.display())
+}
+
 fn pdf_engine_ready(config: &Config) -> bool {
     config
         .pdf_engine
@@ -1074,8 +1170,15 @@ fn run_case(
     let mut folioforge_args = command_args(route, reader, writer_spec);
     pandoc_args.extend(case.reader_options.iter().cloned());
     folioforge_args.extend(case.reader_options.iter().cloned());
-    pandoc_args.extend(case.writer_options.iter().cloned());
-    folioforge_args.extend(case.writer_options.iter().cloned());
+    let case_document_path = Path::new(ROOT).join("../../").join(&case.json_document);
+    let case_directory = case_document_path.parent().unwrap_or(Path::new(ROOT));
+    let writer_options = case
+        .writer_options
+        .iter()
+        .map(|option| resolve_writer_option(option, case_directory))
+        .collect::<Vec<_>>();
+    pandoc_args.extend(writer_options.iter().cloned());
+    folioforge_args.extend(writer_options);
     if writer == "pdf" {
         let engine = config
             .pdf_engine
@@ -1112,13 +1215,14 @@ fn run_case(
         case.compare_as.as_str()
     };
     if case.expected_exit == 0 {
-        compare(
+        compare_with_normalizations(
             compare_as,
             &reference.stdout,
             &native.stdout,
             scratch,
             &case.id,
             config,
+            &case.normalization_exceptions,
         )
         .map_err(|diff| {
             format!(
@@ -1945,12 +2049,32 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        Config, Scratch, Shard, Strict, Value, base_format, compare, compare_json, compare_text,
-        ensure_matrix_gate, json_difference, matrix_report, pdf_engine_ready, reference_pairs,
-        shard_for, spec_matches,
+        Config, Scratch, Shard, Strict, Value, apply_normalization_exceptions, base_format,
+        compare, compare_json, compare_text, ensure_matrix_gate, json_difference, matrix_report,
+        pdf_engine_ready, reference_pairs, shard_for, spec_matches,
     };
     use std::process::Command;
     use std::{ffi::OsString, path::PathBuf};
+
+    #[test]
+    fn docx_timestamp_exception_changes_only_created_and_modified_text() {
+        let normalized = serde_json::json!({
+            "docProps/core.xml": [
+                ["start", "dc:title", []], ["text", "retained"], ["end", "dc:title"],
+                ["start", "dcterms:created", []], ["text", "created-value"], ["end", "dcterms:created"],
+                ["start", "dcterms:modified", []], ["text", "modified-value"], ["end", "dcterms:modified"]
+            ]
+        });
+        let result = apply_normalization_exceptions(
+            "zip",
+            &["docx-core-created-modified-timestamps".to_owned()],
+            normalized,
+        )
+        .unwrap();
+        assert_eq!(result["docProps/core.xml"][1][1], "retained");
+        assert_eq!(result["docProps/core.xml"][4][1], "<generated timestamp>");
+        assert_eq!(result["docProps/core.xml"][7][1], "<generated timestamp>");
+    }
 
     #[test]
     fn missing_conditional_pdf_engine_or_tools_are_not_ready() {

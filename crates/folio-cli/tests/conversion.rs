@@ -2520,7 +2520,7 @@ fn track_changes_modes_are_odt_writer_noops_only() {
     assert!(!unsupported.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported.stderr)
-            .contains("--track-changes is supported when reading docx or writing odt")
+            .contains("--track-changes is supported when reading docx or odt, or writing odt")
     );
     let docx = fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -2612,36 +2612,35 @@ fn unsupported_conversion_options_fail_explicitly() {
     assert!(!unsupported_reference.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported_reference.stderr)
-            .contains("--reference-doc is only supported when writing odt")
+            .contains("--reference-doc is only supported when writing odt or docx")
     );
     assert!(unsupported_reference.stdout.is_empty());
-    for target in ["docx", "pptx"] {
-        let unavailable_office_target = run_with_stdin(
-            &[
-                "-f",
-                "markdown",
-                "-t",
-                target,
-                "--reference-doc=reference.odt",
-            ],
-            b"text\n",
-            &home,
-        );
-        assert!(
-            !unavailable_office_target.status.success(),
-            "--reference-doc unexpectedly succeeded for {target}"
-        );
-        assert!(
-            String::from_utf8_lossy(&unavailable_office_target.stderr)
-                .contains("--reference-doc is only supported when writing odt"),
-            "{target}: {}",
-            String::from_utf8_lossy(&unavailable_office_target.stderr)
-        );
-        assert!(
-            unavailable_office_target.stdout.is_empty(),
-            "{target} wrote partial output"
-        );
-    }
+    let target = "pptx";
+    let unavailable_office_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            target,
+            "--reference-doc=reference.odt",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(
+        !unavailable_office_target.status.success(),
+        "--reference-doc unexpectedly succeeded for {target}"
+    );
+    assert!(
+        String::from_utf8_lossy(&unavailable_office_target.stderr)
+            .contains("--reference-doc is only supported when writing odt or docx"),
+        "{target}: {}",
+        String::from_utf8_lossy(&unavailable_office_target.stderr)
+    );
+    assert!(
+        unavailable_office_target.stdout.is_empty(),
+        "{target} wrote partial output"
+    );
 
     for option in [
         "--number-sections",

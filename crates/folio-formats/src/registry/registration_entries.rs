@@ -62,9 +62,9 @@ mod docx {
                 &[],
                 &["docx"],
                 Some(Box::new(crate::docx::DocxReader)),
-                None,
+                Some(Box::new(crate::docx::writer::DocxWriter)),
             )
-            .expect("built-in DOCX reader name is unique");
+            .expect("built-in DOCX name is unique");
     }
 }
 

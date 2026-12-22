@@ -1,0 +1,18 @@
+[
+  {
+    "id": "docx-writer-reference-app-properties",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/ordinary-subset.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/ordinary-subset.json",
+    "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/docx/writer/reference.docx"],
+    "normalization_exceptions": ["docx-core-created-modified-timestamps"],
+    "expected_matrix_diff": "docx-writer-reference-app-properties route json→docx failed [docx-writer, paragraphs, headings, strong, emphasis, bullet-list, ordered-list, reference-doc, reference-app-properties-pass-through]: /word~1document.xml/1/2/0/0: reference \"xmlns:a\", Folioforge \"xmlns:r\"",
+    "expected_matrix_diff_reason": "DOCX document XML namespace serialization remains an exact-package parity gap; app.xml pass-through is asserted separately",
+    "compare_as": "zip",
+    "feature_ids": ["docx-writer", "paragraphs", "headings", "strong", "emphasis", "bullet-list", "ordered-list", "reference-doc", "reference-app-properties-pass-through"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

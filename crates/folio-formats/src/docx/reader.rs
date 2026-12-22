@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn maps_empty_paragraph_tabs_and_line_breaks() {
-        let bytes = include_bytes!("../../../tests/compat/docx/reader/ordinary-probe.docx");
+        let bytes = include_bytes!("../../../../tests/compat/docx/reader/ordinary-probe.docx");
         let document = DocxReader
             .read(bytes, &FormatOptions::default(), &mut test_context())
             .unwrap();
@@ -800,7 +800,7 @@ mod tests {
 
     #[test]
     fn reads_revision_text_using_the_selected_policy() {
-        let bytes = include_bytes!("../../../tests/compat/docx/reader/revision-policy.docx");
+        let bytes = include_bytes!("../../../../tests/compat/docx/reader/revision-policy.docx");
         for (policy, expected) in [
             (TrackChanges::Accept, "before inserted after"),
             (TrackChanges::Reject, "before deleted after"),
@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn defaults_tracked_changes_to_accept() {
-        let bytes = include_bytes!("../../../tests/compat/docx/reader/revision-policy.docx");
+        let bytes = include_bytes!("../../../../tests/compat/docx/reader/revision-policy.docx");
         let document = DocxReader
             .read(bytes, &FormatOptions::default(), &mut test_context())
             .unwrap();

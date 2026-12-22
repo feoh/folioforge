@@ -19,6 +19,7 @@ djot
 docbook
 docbook4
 docbook5
+docx
 dokuwiki
 epub
 fb2
