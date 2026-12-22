@@ -167,6 +167,31 @@ fn epub_resolves_manifested_relative_image_into_media_store() {
 }
 
 #[test]
+fn epub_resolves_percent_encoded_manifested_image_paths() {
+    let source = include_bytes!("compat/epub/reader/percent-encoded-image.epub");
+    let doc = FormatRegistry::builtins()
+        .reader("epub")
+        .unwrap()
+        .read(source, &FormatOptions::default(), &mut context())
+        .unwrap();
+
+    assert_eq!(doc.media_references.len(), 1);
+    assert_eq!(
+        doc.media_references[0].logical_path,
+        "images/cover image.png"
+    );
+    let asset = doc.media.get(&doc.media_references[0].digest).unwrap();
+    assert_eq!(asset.bytes.as_ref(), b"png bytes");
+    let folio_core::model::Block::Para(inlines) = &doc.blocks[1] else {
+        panic!("expected image paragraph: {:?}", doc.blocks);
+    };
+    let folio_core::model::Inline::Image(_, _, target) = &inlines[0] else {
+        panic!("expected image inline: {inlines:?}");
+    };
+    assert_eq!(target.url, "images/cover%20image.png");
+}
+
+#[test]
 fn epub_rejects_container_without_rootfile() {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     zip.start_file("META-INF/container.xml", SimpleFileOptions::default())
