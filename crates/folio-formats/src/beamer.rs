@@ -66,12 +66,11 @@ impl Writer for BeamerWriter {
                 options,
                 context,
             )?);
-            if !slide.notes.is_empty() {
+            for notes in &slide.notes {
                 output.push('\n');
                 output.push_str("\\note{");
-                output.push_str(
-                    render_latex(&document_with_blocks(&slide.notes), options, context)?.trim(),
-                );
+                output
+                    .push_str(render_latex(&document_with_blocks(notes), options, context)?.trim());
                 output.push_str("}\n");
             }
             output.push_str("\\end{frame}\n");
