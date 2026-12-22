@@ -28,9 +28,10 @@ impl Writer for OpmlWriter {
             output.push_str("</ownerName>\n  </head>\n  <body>\n");
         }
         let mut depth = 0usize;
+        let mut levels = Vec::new();
         for outline in &outlines {
-            let target_depth = (outline.level.saturating_sub(1)) as usize;
-            while depth > target_depth {
+            while levels.last().is_some_and(|level| *level >= outline.level) {
+                levels.pop();
                 depth -= 1;
                 indent(&mut output, depth);
                 output.push_str("</outline>\n");
@@ -50,9 +51,11 @@ impl Writer for OpmlWriter {
             }
             output.push_str(">\n");
             depth += 1;
+            levels.push(outline.level);
         }
         while depth > 0 {
             depth -= 1;
+            levels.pop();
             indent(&mut output, depth);
             output.push_str("</outline>\n");
         }

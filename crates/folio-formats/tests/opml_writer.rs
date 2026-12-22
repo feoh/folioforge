@@ -48,6 +48,17 @@ fn opml_writer_matches_pinned_real_world_outline_probe() {
 }
 
 #[test]
+fn opml_writer_clamps_heading_levels_without_existing_outline_parents() {
+    let document =
+        folio_formats::json::decode(include_bytes!("compat/opml/writer/heading-level-gaps.json"))
+            .unwrap();
+    assert_eq!(
+        render(&document, &FormatOptions::default()),
+        include_str!("compat/opml/writer/heading-level-gaps.expected.opml")
+    );
+}
+
+#[test]
 fn opml_writer_drops_documents_without_headings_and_standalone_wraps_head_and_body() {
     let document = folio_formats::json::decode(
         br#"{"pandoc-api-version":[1,23,1,2],"meta":{"title":{"t":"MetaString","c":"No heading"}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Body text"}]}]}"#,
