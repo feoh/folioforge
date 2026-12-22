@@ -237,6 +237,18 @@
     "expected_warnings": []
   },
   {
+    "id": "markdown-reader-bare-bullet-continuation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/bare-bullet-continuation.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/bare-bullet-continuation.json",
+    "compare_as": "json",
+    "feature_ids": ["markdown-reader", "bare-bullet-marker", "lazy-list-continuation"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "markdown-reader-pipe-table-trailing-caption",
     "reader": "markdown",
     "writer": "json",
