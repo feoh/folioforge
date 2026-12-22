@@ -85,6 +85,19 @@ impl Reader for EpubReader {
                 .metadata
                 .insert(key, MetaValue::Inlines(vec![Inline::Str(val)]));
         }
+        if !parsed.subjects.is_empty() {
+            document.metadata.insert(
+                "subject".into(),
+                MetaValue::List(
+                    parsed
+                        .subjects
+                        .into_iter()
+                        .rev()
+                        .map(|subject| MetaValue::Inlines(vec![Inline::Str(subject)]))
+                        .collect(),
+                ),
+            );
+        }
         if !parsed.creators.is_empty() {
             let mut creators = parsed.creators.into_iter().map(Inline::Str);
             let mut author = Vec::new();
@@ -166,6 +179,7 @@ impl Reader for EpubReader {
 struct Opf {
     metadata: HashMap<String, String>,
     creators: Vec<String>,
+    subjects: Vec<String>,
     manifest: HashMap<String, String>,
     media_types: HashMap<String, String>,
     spine: Vec<String>,
@@ -209,6 +223,7 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
     let mut spine = Vec::new();
     let mut metadata = HashMap::new();
     let mut creators = Vec::new();
+    let mut subjects = Vec::new();
     let mut current = None::<String>;
     loop {
         match reader.read_event() {
@@ -263,6 +278,7 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
                         | "description"
                         | "rights"
                         | "creator"
+                        | "subject"
                 ) {
                     current = Some(name);
                 }
@@ -275,6 +291,8 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
                         .into_owned();
                     if tag == "creator" {
                         creators.push(text);
+                    } else if tag == "subject" {
+                        subjects.push(text);
                     } else {
                         metadata
                             .entry(tag.clone())
@@ -297,6 +315,7 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
                         | b"description"
                         | b"rights"
                         | b"creator"
+                        | b"subject"
                 ) {
                     current = None;
                 }
@@ -309,6 +328,7 @@ fn parse_opf(xml: &[u8]) -> Result<Opf, FormatError> {
     Ok(Opf {
         metadata,
         creators,
+        subjects,
         manifest,
         media_types,
         spine,

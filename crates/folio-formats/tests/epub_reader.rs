@@ -192,6 +192,28 @@ fn epub_resolves_percent_encoded_manifested_image_paths() {
 }
 
 #[test]
+fn epub_reads_multiple_subjects_as_a_reversed_metadata_list() {
+    let source = include_bytes!("compat/epub/reader/subject-metadata.epub");
+    let doc = FormatRegistry::builtins()
+        .reader("epub")
+        .unwrap()
+        .read(source, &FormatOptions::default(), &mut context())
+        .unwrap();
+
+    assert_eq!(
+        doc.metadata["subject"],
+        folio_core::model::MetaValue::List(vec![
+            folio_core::model::MetaValue::Inlines(vec![folio_core::model::Inline::Str(
+                "second topic".into(),
+            )]),
+            folio_core::model::MetaValue::Inlines(vec![folio_core::model::Inline::Str(
+                "alpha topic".into(),
+            )]),
+        ])
+    );
+}
+
+#[test]
 fn epub_rejects_container_without_rootfile() {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     zip.start_file("META-INF/container.xml", SimpleFileOptions::default())

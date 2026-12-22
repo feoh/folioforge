@@ -60,6 +60,18 @@
     "expected_warnings": []
   },
   {
+    "id": "epub-reader-multiple-subject-metadata",
+    "reader": "epub",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/subject-metadata.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/subject-metadata.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["epub-reader", "epub-metadata", "epub-subject-list"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "epub-reader-manifested-relative-image",
     "reader": "epub",
     "writer": "json",

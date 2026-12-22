@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{"subject":{"t":"MetaList","c":[{"t":"MetaInlines","c":[{"t":"Str","c":"second topic"}]},{"t":"MetaInlines","c":[{"t":"Str","c":"alpha topic"}]}]},"title":{"t":"MetaInlines","c":[{"t":"Str","c":"Subject probe"}]}},"blocks":[{"t":"Para","c":[{"t":"Span","c":[["chapter.xhtml",[],[]],[]]}]},{"t":"Para","c":[{"t":"Str","c":"Body."}]}]}
