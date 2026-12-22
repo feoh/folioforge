@@ -1,6 +1,6 @@
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, Row, Table, TableBody,
-    TableFoot, TableHead, Target,
+    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
+    ListNumberDelimiter, ListNumberStyle, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
 use folio_core::resource::ConversionContext;
 use folio_formats::docbook::writer::{DocBookVersion, DocBookWriter};
@@ -255,6 +255,39 @@ fn emits_table_as_cals_tgroup_rows_and_entries() {
     assert!(xml.contains("<tbody>\n"));
     assert!(xml.contains("<entry>\n"));
     assert!(xml.contains("cell"));
+}
+
+#[test]
+fn ordered_lists_preserve_numeration_and_nondefault_start() {
+    let document = Document {
+        blocks: vec![
+            Block::OrderedList(
+                ListAttributes {
+                    start: 3,
+                    style: ListNumberStyle::LowerRoman,
+                    delimiter: ListNumberDelimiter::Period,
+                },
+                vec![vec![Block::Plain(vec![Inline::Str("first".into())])]],
+            ),
+            Block::OrderedList(
+                ListAttributes {
+                    start: 1,
+                    style: ListNumberStyle::DefaultStyle,
+                    delimiter: ListNumberDelimiter::DefaultDelim,
+                },
+                vec![vec![Block::Plain(vec![Inline::Str("second".into())])]],
+            ),
+        ],
+        ..Document::empty()
+    };
+
+    for version in [DocBookVersion::V4, DocBookVersion::V5] {
+        let xml = render(version, &document, false);
+        assert!(xml.contains(
+            "<orderedlist numeration=\"lowerroman\" spacing=\"compact\" startingnumber=\"3\">"
+        ));
+        assert!(xml.contains("<orderedlist spacing=\"compact\">"));
+    }
 }
 
 #[test]

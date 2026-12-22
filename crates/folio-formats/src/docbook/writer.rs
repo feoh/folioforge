@@ -1,6 +1,8 @@
 //! DocBook 4 and 5 output from the shared document model.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Document, Inline, MetaValue, Table};
+use folio_core::model::{
+    Block, Document, Inline, ListAttributes, ListNumberStyle, MetaValue, Table,
+};
 use folio_core::resource::ConversionContext;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,11 +164,11 @@ fn block_out(
         Block::BulletList(items) | Block::OrderedList(_, items) => {
             let depth = base + levels.len();
             indent(out, depth);
-            out.push_str(if matches!(block, Block::BulletList(_)) {
-                "<itemizedlist spacing=\"compact\">\n"
-            } else {
-                "<orderedlist spacing=\"compact\">\n"
-            });
+            match block {
+                Block::BulletList(_) => out.push_str("<itemizedlist spacing=\"compact\">\n"),
+                Block::OrderedList(attributes, _) => ordered_list_open(*attributes, out),
+                _ => unreachable!(),
+            }
             for item in items {
                 indent(out, depth + 1);
                 out.push_str("<listitem>\n");
@@ -256,6 +258,30 @@ fn block_out(
     }
     Ok(())
 }
+fn ordered_list_open(attributes: ListAttributes, out: &mut String) {
+    out.push_str("<orderedlist");
+    let numeration = match attributes.style {
+        ListNumberStyle::DefaultStyle => None,
+        ListNumberStyle::Example | ListNumberStyle::Decimal => Some("arabic"),
+        ListNumberStyle::LowerRoman => Some("lowerroman"),
+        ListNumberStyle::UpperRoman => Some("upperroman"),
+        ListNumberStyle::LowerAlpha => Some("loweralpha"),
+        ListNumberStyle::UpperAlpha => Some("upperalpha"),
+    };
+    if let Some(numeration) = numeration {
+        out.push_str(" numeration=\"");
+        out.push_str(numeration);
+        out.push('"');
+    }
+    out.push_str(" spacing=\"compact\"");
+    if attributes.start != 1 {
+        out.push_str(" startingnumber=\"");
+        out.push_str(&attributes.start.to_string());
+        out.push('"');
+    }
+    out.push_str(">\n");
+}
+
 fn blocks_inline_children(
     children: &[Block],
     v: DocBookVersion,
