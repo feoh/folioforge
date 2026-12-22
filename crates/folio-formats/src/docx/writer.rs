@@ -93,28 +93,91 @@ fn esc(s: &str) -> String {
 }
 
 fn inlines(input: &[Inline], out: &mut String) -> Result<(), Error> {
-    inline_runs(input, out, "")
+    inline_runs(input, out, RunProperties::default())
 }
 
-fn inline_runs(input: &[Inline], out: &mut String, properties: &str) -> Result<(), Error> {
+#[derive(Clone, Copy, Default)]
+struct RunProperties {
+    bold: bool,
+    italic: bool,
+    strike: bool,
+    underline: bool,
+    vertical: Option<&'static str>,
+}
+
+impl RunProperties {
+    fn to_xml(self) -> String {
+        let mut xml = String::new();
+        if self.bold {
+            xml.push_str("<w:b/><w:bCs/>");
+        }
+        if self.italic {
+            xml.push_str("<w:i/><w:iCs/>");
+        }
+        if self.strike {
+            xml.push_str("<w:strike/>");
+        }
+        if self.underline {
+            xml.push_str("<w:u w:val=\"single\"/>");
+        }
+        if let Some(vertical) = self.vertical {
+            xml.push_str(&format!("<w:vertAlign w:val=\"{vertical}\"/>"));
+        }
+        xml
+    }
+}
+
+fn styled_run(out: &mut String, properties: RunProperties, content: &str) {
+    let properties = properties.to_xml();
+    out.push_str("<w:r>");
+    if !properties.is_empty() {
+        out.push_str("<w:rPr>");
+        out.push_str(&properties);
+        out.push_str("</w:rPr>");
+    }
+    out.push_str(content);
+    out.push_str("</w:r>");
+}
+
+fn inline_runs(
+    input: &[Inline],
+    out: &mut String,
+    mut properties: RunProperties,
+) -> Result<(), Error> {
     for item in input {
         match item {
-            Inline::Str(s) => out.push_str(&format!("<w:r>{properties}<w:t xml:space=\"preserve\">{}</w:t></w:r>", esc(s))),
-            Inline::Space => out.push_str(&format!("<w:r>{properties}<w:t xml:space=\"preserve\"> </w:t></w:r>")),
+            Inline::Str(s) => styled_run(
+                out,
+                properties,
+                &format!("<w:t xml:space=\"preserve\">{}</w:t>", esc(s)),
+            ),
+            Inline::Space => styled_run(out, properties, "<w:t xml:space=\"preserve\"> </w:t>"),
             Inline::SoftBreak => out.push_str("<w:r><w:br/></w:r>"),
             Inline::LineBreak => out.push_str("<w:r><w:br w:type=\"textWrapping\"/></w:r>"),
-            Inline::Emph(xs) | Inline::Strong(xs) | Inline::Strikeout(xs) | Inline::Underline(xs) => {
-                let property = match item { Inline::Emph(_) => "<w:i/>", Inline::Strong(_) => "<w:b/>", Inline::Strikeout(_) => "<w:strike/>", _ => "<w:u w:val=\"single\"/>" };
-                let current = properties.replace("</w:rPr>", "");
-                let combined = format!("<w:rPr>{current}{property}</w:rPr>");
-                inline_runs(xs, out, &combined)?;
+            Inline::Emph(xs) => {
+                properties.italic = true;
+                inline_runs(xs, out, properties)?;
+            }
+            Inline::Strong(xs) => {
+                properties.bold = true;
+                inline_runs(xs, out, properties)?;
+            }
+            Inline::Strikeout(xs) => {
+                properties.strike = true;
+                inline_runs(xs, out, properties)?;
+            }
+            Inline::Underline(xs) => {
+                properties.underline = true;
+                inline_runs(xs, out, properties)?;
             }
             Inline::Code(_, s) => out.push_str(&format!("<w:r><w:rPr><w:rStyle w:val=\"VerbatimChar\"/></w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r>", esc(s))),
-            Inline::Superscript(xs) | Inline::Subscript(xs) => {
-                let pos = if matches!(item, Inline::Superscript(_)) { "superscript" } else { "subscript" };
-                let current = properties.replace("</w:rPr>", "");
-                let combined = format!("<w:rPr>{current}<w:vertAlign w:val=\"{pos}\"/></w:rPr>");
-                inline_runs(xs, out, &combined)?;
+            Inline::Superscript(xs) => {
+                properties.vertical = Some("superscript");
+                inline_runs(xs, out, properties)?;
+            }
+            Inline::Subscript(xs) => {
+                properties.vertical = Some("subscript");
+                inline_runs(xs, out, properties)?;
             }
             Inline::Span(attr, xs) if attr_is_empty(attr) => inline_runs(xs, out, properties)?,
             Inline::Span(..) => return Err(Error::Unsupported("attributed span")),

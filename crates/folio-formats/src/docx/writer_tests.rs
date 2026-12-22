@@ -93,6 +93,31 @@ fn writes_internal_links_to_heading_bookmarks() {
 }
 
 #[test]
+fn composes_nested_character_styles_in_one_run_properties_element() {
+    let mut document = Document::empty();
+    document.blocks.extend([
+        Block::Para(vec![Inline::Strong(vec![Inline::Emph(vec![Inline::Str(
+            "bold italic".into(),
+        )])])]),
+        Block::Para(vec![Inline::Emph(vec![Inline::Strong(vec![
+            Inline::Strong(vec![Inline::Str("italic bold".into())]),
+        ])])]),
+    ]);
+    let bytes = encode(&document, None).unwrap();
+    let mut package = OfficePackage::open(Cursor::new(bytes), PackageLimits::default()).unwrap();
+    let xml = String::from_utf8(package.read_part("word/document.xml").unwrap()).unwrap();
+    let properties = "<w:rPr><w:b/><w:bCs/><w:i/><w:iCs/></w:rPr>";
+    assert_eq!(xml.matches(properties).count(), 2);
+    assert!(xml.contains(&format!(
+        "{properties}<w:t xml:space=\"preserve\">bold italic</w:t>"
+    )));
+    assert!(xml.contains(&format!(
+        "{properties}<w:t xml:space=\"preserve\">italic bold</w:t>"
+    )));
+    assert!(!xml.contains("<w:rPr><w:rPr>"));
+}
+
+#[test]
 fn reports_unimplemented_ast_shapes_instead_of_dropping_them() {
     let mut document = Document::empty();
     document
