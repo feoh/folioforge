@@ -96,5 +96,17 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "xlsx-reader-date1904-epoch",
+    "reader": "xlsx",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/xlsx/reader/date1904.xlsx",
+    "json_document": "crates/folio-formats/tests/compat/xlsx/reader/date1904.expected.json",
+    "compare_as": "json",
+    "feature_ids": ["xlsx-reader", "date1904-system", "date-serial-zero"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
