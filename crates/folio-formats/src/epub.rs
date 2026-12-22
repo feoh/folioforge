@@ -847,11 +847,14 @@ fn resolve_media_target(
     if path.is_empty() || path.contains('?') {
         return Ok(None);
     }
+    let Some(decoded_path) = decode_uri_path(path) else {
+        return Ok(None);
+    };
     let member = normalize_member(
         &Path::new(chapter_path)
             .parent()
             .unwrap_or(Path::new(""))
-            .join(path),
+            .join(decoded_path),
     )?;
     let Some(media_type) = media_types.get(&member) else {
         return Ok(None);
@@ -877,12 +880,74 @@ fn resolve_media_target(
         media_cache.insert(member, asset.clone());
         asset
     };
+    let logical_url_path = encode_uri_path(&logical_path);
     target.url = if fragment.is_empty() {
-        logical_path.clone()
+        logical_url_path
     } else {
-        format!("{logical_path}#{fragment}")
+        format!("{logical_url_path}#{fragment}")
     };
     Ok(Some((asset, logical_path)))
+}
+
+fn decode_uri_path(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let high = *bytes.get(index + 1)?;
+            let low = *bytes.get(index + 2)?;
+            decoded.push((hex_value(high)? << 4) | hex_value(low)?);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn encode_uri_path(path: &str) -> String {
+    let mut encoded = String::new();
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'.'
+                    | b'_'
+                    | b'~'
+                    | b'/'
+                    | b':'
+                    | b'@'
+                    | b'!'
+                    | b'$'
+                    | b'&'
+                    | b'\''
+                    | b'('
+                    | b')'
+                    | b'*'
+                    | b'+'
+                    | b','
+                    | b';'
+                    | b'='
+            )
+        {
+            encoded.push(byte as char);
+        } else {
+            use std::fmt::Write as _;
+            write!(encoded, "%{byte:02X}").expect("writing to String cannot fail");
+        }
+    }
+    encoded
 }
 
 fn normalize_member(path: &Path) -> Result<String, FormatError> {
