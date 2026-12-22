@@ -513,8 +513,9 @@ fn unknown_or_unimplemented_extensions_are_rejected() {
             .contains("unknown extension")
     );
     let (name, options) = format_with_overrides("gfm+sourcepos");
+    let sourcepos_probe = include_str!("compat/common/reader/sourcepos-probe.md");
     assert!(
-        read_with_options(name, "x\n", options)
+        read_with_options(name, sourcepos_probe, options)
             .unwrap_err()
             .contains("not implemented")
     );
