@@ -96,27 +96,12 @@ fn write_blocks(blocks: &[Block], out: &mut String) {
                 }
             }
             Block::Table(table) => {
-                for row in table
-                    .head
-                    .rows
-                    .iter()
-                    .chain(
-                        table
-                            .bodies
-                            .iter()
-                            .flat_map(|b| b.intermediate_head.iter().chain(&b.body_rows)),
-                    )
-                    .chain(table.foot.rows.iter())
-                {
-                    out.push_str("|=");
-                    for (i, cell) in row.cells.iter().enumerate() {
-                        if i > 0 {
-                            out.push_str("|=");
-                        }
-                        write_blocks(&cell.blocks, out);
-                    }
-                    out.push_str("|\n");
+                write_table_rows(&table.head.rows, true, out);
+                for body in &table.bodies {
+                    write_table_rows(&body.intermediate_head, false, out);
+                    write_table_rows(&body.body_rows, false, out);
                 }
+                write_table_rows(&table.foot.rows, false, out);
             }
             Block::Figure(_, caption, children) => {
                 write_blocks(children, out);
@@ -128,6 +113,21 @@ fn write_blocks(blocks: &[Block], out: &mut String) {
         }
     }
 }
+fn write_table_rows(rows: &[folio_core::model::Row], header: bool, out: &mut String) {
+    for row in rows {
+        for cell in &row.cells {
+            out.push('|');
+            if header {
+                out.push('=');
+            }
+            let mut contents = String::new();
+            write_blocks(&cell.blocks, &mut contents);
+            out.push_str(&contents);
+        }
+        out.push('\n');
+    }
+}
+
 fn write_list(items: &[Vec<Block>], ordered: bool, depth: usize, out: &mut String) {
     for item in items {
         if ordered {

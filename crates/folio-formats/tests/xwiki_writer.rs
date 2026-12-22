@@ -53,6 +53,13 @@ fn xwiki_verbatim_code_preserves_markup_characters() {
 }
 
 #[test]
+fn xwiki_table_marks_only_header_cells_as_headers() {
+    let bytes = include_bytes!("compat/xwiki/writer/table-header.json");
+    let doc = folio_formats::json::decode(bytes).unwrap();
+    assert_eq!(render(&doc), "|=Heading\n|Cell\n");
+}
+
+#[test]
 fn xwiki_writer_drops_raw_html_like_the_reference_writer() {
     let doc = folio_formats::json::decode(br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<b>unsupported</b>"]}]}"#).unwrap();
     assert_eq!(render(&doc), "\n");
