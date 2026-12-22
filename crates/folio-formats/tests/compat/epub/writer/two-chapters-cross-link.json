@@ -11,7 +11,7 @@
         ["#second", ""]
       ]}
     ]},
-    {"t": "Header", "c": [1, ["second", [], []], [{"t": "Str", "c": "Second"}]]},
+    {"t": "Header", "c": [1, ["second", [], []], [{"t": "Emph", "c": [{"t": "Str", "c": "Second"}]}]]},
     {"t": "Para", "c": [{"t": "Str", "c": "Target"}]}
   ]
 }

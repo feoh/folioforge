@@ -92,7 +92,7 @@ fn epub_writer_splits_two_chapters_and_rebases_cross_chapter_links() {
         String::from_utf8(package.read("EPUB/text/chapter-002.xhtml").unwrap()).unwrap();
     assert!(chapter_one.contains("<a href=\"chapter-002.xhtml#second\">the second chapter</a>"));
     assert!(chapter_one.contains("<h1 id=\"first\">First</h1>"));
-    assert!(chapter_two.contains("<h1 id=\"second\">Second</h1>"));
+    assert!(chapter_two.contains("<h1 id=\"second\"><em>Second</em></h1>"));
     assert!(chapter_two.contains("<p>Target</p>"));
     let opf = String::from_utf8(package.read("EPUB/package.opf").unwrap()).unwrap();
     assert!(opf.contains("href=\"text/chapter-001.xhtml\""));
@@ -100,7 +100,7 @@ fn epub_writer_splits_two_chapters_and_rebases_cross_chapter_links() {
     assert!(opf.contains("<itemref idref=\"chapter1\"/><itemref idref=\"chapter2\"/>"));
     let nav = String::from_utf8(package.read("EPUB/nav.xhtml").unwrap()).unwrap();
     assert!(nav.contains("href=\"text/chapter-001.xhtml#first\">First</a>"));
-    assert!(nav.contains("href=\"text/chapter-002.xhtml#second\">Second</a>"));
+    assert!(nav.contains("href=\"text/chapter-002.xhtml#second\"><em>Second</em></a>"));
 }
 
 #[test]

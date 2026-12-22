@@ -98,7 +98,7 @@ fn write_blocks(blocks: &[Block], out: &mut String) {
             Block::Table(table) => {
                 write_table_rows(&table.head.rows, true, out);
                 for body in &table.bodies {
-                    write_table_rows(&body.intermediate_head, false, out);
+                    write_table_rows(&body.intermediate_head, true, out);
                     write_table_rows(&body.body_rows, false, out);
                 }
                 write_table_rows(&table.foot.rows, false, out);

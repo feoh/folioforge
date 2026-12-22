@@ -5,7 +5,7 @@ use crate::{
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
 };
 use folio_core::{
-    model::{Block, Document, Inline},
+    model::{Block, Document},
     resource::ConversionContext,
 };
 use std::collections::BTreeMap;
@@ -38,27 +38,11 @@ fn chapter_heading_id(chapter: &Document) -> Option<&str> {
     })
 }
 
-fn chapter_heading_text(chapter: &Document) -> Option<String> {
-    let inlines = chapter.blocks.iter().find_map(|block| match block {
-        Block::Header(1, _, inlines) => Some(inlines),
-        _ => None,
-    })?;
-    let text = inlines
-        .iter()
-        .map(|inline| match inline {
-            Inline::Str(text) => text.as_str(),
-            Inline::Space | Inline::SoftBreak => " ",
-            _ => "",
-        })
-        .collect::<String>();
-    let text = text.trim();
-    (!text.is_empty()).then(|| escape_xml_text(text))
-}
-
-fn escape_xml_text(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+fn chapter_heading_html(body: &str) -> Option<&str> {
+    let heading_start = body.find("<h1")?;
+    let content_start = body[heading_start..].find('>')? + heading_start + 1;
+    let content_end = body[content_start..].find("</h1>")? + content_start;
+    Some(&body[content_start..content_end])
 }
 
 impl Writer for Epub3Writer {
@@ -83,6 +67,7 @@ impl Writer for Epub3Writer {
             })
             .collect::<Vec<_>>();
         let mut chapter_xhtml = Vec::with_capacity(chapters.len());
+        let mut chapter_labels = Vec::with_capacity(chapters.len());
         for (index, (filename, chapter)) in chapter_files.iter().enumerate() {
             let mut chapter_options = options.clone();
             chapter_options.standalone = false;
@@ -104,6 +89,12 @@ impl Writer for Epub3Writer {
                     }
                 }
             }
+            chapter_labels.push(
+                chapter_heading_html(&body)
+                    .map(str::to_owned)
+                    .filter(|label| !label.is_empty())
+                    .unwrap_or_else(|| format!("Chapter {}", index + 1)),
+            );
             chapter_xhtml.push((filename.clone(), format!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Chapter</title></head><body>{body}</body></html>"
             )));
@@ -126,13 +117,11 @@ impl Writer for Epub3Writer {
             .iter()
             .enumerate()
             .map(|(index, (filename, chapter))| {
-                let label = chapter_heading_text(chapter)
-                    .unwrap_or_else(|| format!("Chapter {}", index + 1));
                 let href = chapter_heading_id(chapter).map_or_else(
                     || format!("text/{filename}"),
                     |id| format!("text/{filename}#{id}"),
                 );
-                format!("<li><a href=\"{href}\">{label}</a></li>")
+                format!("<li><a href=\"{href}\">{}</a></li>", chapter_labels[index])
             })
             .collect::<String>();
         let mut members = BTreeMap::from([
