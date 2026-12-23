@@ -1794,10 +1794,10 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     to.1.standalone = cli.standalone;
     to.1.slide_level = cli.slide_level;
     if !cli.syntax_definition.is_empty()
-        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex" | "docx")
     {
         return Err(format!(
-            "--syntax-definition is supported only for HTML and LaTeX writers, not {}",
+            "--syntax-definition is supported only for HTML, LaTeX and DOCX writers, not {}",
             to.0
         ));
     }
@@ -1809,10 +1809,10 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         );
     }
     if cli.syntax_highlighting.is_some()
-        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
+        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex" | "docx")
     {
         return Err(format!(
-            "syntax-highlighting options are currently supported only for HTML and LaTeX writers, not {}",
+            "syntax-highlighting options are currently supported only for HTML, LaTeX and DOCX writers, not {}",
             to.0
         ));
     }

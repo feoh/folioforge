@@ -1,7 +1,7 @@
 //! WordprocessingML to the document model.
 mod blocks;
 mod fields;
-mod inlines;
+pub(super) mod inlines;
 mod parts;
 #[cfg(test)]
 mod tests;

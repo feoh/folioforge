@@ -1,24 +1,29 @@
-//! Bounded Document-to-DOCX output using the shared OPC and Word part helpers.
+//! The document model to a WordprocessingML package.
+mod inlines;
+mod numbering;
+mod package;
+mod pictures;
+mod tables;
+#[cfg(test)]
+mod tests;
+
+use super::xml::escape;
 use crate::{
-    package::{Package, PackageError, PackageLimits, write_deterministic},
-    registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
+    highlight::{Token, TokenKind},
+    registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
 };
 use folio_core::{
-    model::{Attr, Block, Document, Inline},
+    model::{Attr, Block, DiagnosticCode, Document, Inline, MathType},
     resource::ConversionContext,
 };
-use std::{
-    collections::BTreeMap,
-    io::Cursor,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use numbering::{Marker, NumberedLists};
+use package::Reference;
+use pictures::Picture;
+use std::collections::{BTreeMap, BTreeSet};
 
-const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
-const CT: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
+const FORMAT: &str = "docx";
+const HORIZONTAL_RULE: &str = "<w:p><w:r><w:pict><v:rect style=\"width:0;height:1.5pt\" o:hralign=\"center\" o:hrstd=\"t\" o:hr=\"t\" /></w:pict></w:r></w:p>";
 
-/// Writer for the ordinary, explicitly supported WordprocessingML subset.
 pub struct DocxWriter;
 
 impl Writer for DocxWriter {
@@ -26,13 +31,13 @@ impl Writer for DocxWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let bytes = encode(document, options.reference_doc.as_deref())
-            .map_err(|e| FormatError::new("docx", e.to_string()))?;
+        let bytes =
+            encode(document, options, context).map_err(|error| FormatError::new(FORMAT, error))?;
         sink.write_main(&bytes)
-            .map_err(|e| FormatError::new("docx", format!("failed writing output: {e}")))
+            .map_err(|error| FormatError::new(FORMAT, format!("failed writing output: {error}")))
     }
 
     fn output_kind(&self) -> OutputKind {
@@ -40,345 +45,619 @@ impl Writer for DocxWriter {
     }
 }
 
-#[derive(Debug)]
-pub(super) enum Error {
-    Unsupported(&'static str),
-    Package(PackageError),
-}
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Unsupported(shape) => write!(f, "unsupported DOCX AST shape: {shape}"),
-            Self::Package(error) => error.fmt(f),
-        }
-    }
-}
-impl From<PackageError> for Error {
-    fn from(value: PackageError) -> Self {
-        Self::Package(value)
-    }
+fn extension_enabled(options: &FormatOptions, name: &str) -> bool {
+    options
+        .extensions
+        .iter()
+        .rev()
+        .find(|extension| extension.name == name)
+        .is_some_and(|extension| extension.enabled)
 }
 
-fn utc_timestamp(seconds: u64) -> String {
-    let days = (seconds / 86_400) as i64;
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    let seconds_of_day = seconds % 86_400;
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        seconds_of_day / 3_600,
-        seconds_of_day % 3_600 / 60,
-        seconds_of_day % 60
-    )
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
-}
-
-fn inlines(input: &[Inline], out: &mut String) -> Result<(), Error> {
-    inline_runs(input, out, RunProperties::default())
-}
-
-#[derive(Clone, Copy, Default)]
-struct RunProperties {
+/// Direct run formatting in effect.
+#[derive(Clone, Debug, Default)]
+struct RunFormat {
+    style: Option<String>,
     bold: bool,
     italic: bool,
+    small_caps: bool,
     strike: bool,
+    highlight: bool,
     underline: bool,
     vertical: Option<&'static str>,
+    right_to_left: Option<bool>,
+    language: Option<String>,
 }
 
-impl RunProperties {
-    fn to_xml(self) -> String {
+impl RunFormat {
+    fn to_xml(&self) -> String {
         let mut xml = String::new();
+        if let Some(style) = &self.style {
+            xml.push_str(&format!("<w:rStyle w:val=\"{}\" />", escape(style)));
+        }
         if self.bold {
-            xml.push_str("<w:b/><w:bCs/>");
+            xml.push_str("<w:b /><w:bCs />");
         }
         if self.italic {
-            xml.push_str("<w:i/><w:iCs/>");
+            xml.push_str("<w:i /><w:iCs />");
+        }
+        if self.small_caps {
+            xml.push_str("<w:smallCaps />");
         }
         if self.strike {
-            xml.push_str("<w:strike/>");
+            xml.push_str("<w:strike />");
+        }
+        if self.highlight {
+            xml.push_str("<w:highlight w:val=\"yellow\" />");
         }
         if self.underline {
-            xml.push_str("<w:u w:val=\"single\"/>");
+            xml.push_str("<w:u w:val=\"single\" />");
         }
         if let Some(vertical) = self.vertical {
-            xml.push_str(&format!("<w:vertAlign w:val=\"{vertical}\"/>"));
+            xml.push_str(&format!("<w:vertAlign w:val=\"{vertical}\" />"));
+        }
+        match self.right_to_left {
+            Some(true) => xml.push_str("<w:rtl />"),
+            Some(false) => xml.push_str("<w:rtl w:val=\"0\" />"),
+            None => {}
+        }
+        if let Some(language) = &self.language {
+            xml.push_str(&format!("<w:lang w:val=\"{}\" />", escape(language)));
         }
         xml
     }
-}
 
-fn styled_run(out: &mut String, properties: RunProperties, content: &str) {
-    let properties = properties.to_xml();
-    out.push_str("<w:r>");
-    if !properties.is_empty() {
-        out.push_str("<w:rPr>");
-        out.push_str(&properties);
-        out.push_str("</w:rPr>");
-    }
-    out.push_str(content);
-    out.push_str("</w:r>");
-}
-
-fn inline_runs(
-    input: &[Inline],
-    out: &mut String,
-    mut properties: RunProperties,
-) -> Result<(), Error> {
-    for item in input {
-        match item {
-            Inline::Str(s) => styled_run(
-                out,
-                properties,
-                &format!("<w:t xml:space=\"preserve\">{}</w:t>", esc(s)),
-            ),
-            Inline::Space => styled_run(out, properties, "<w:t xml:space=\"preserve\"> </w:t>"),
-            Inline::SoftBreak => out.push_str("<w:r><w:br/></w:r>"),
-            Inline::LineBreak => out.push_str("<w:r><w:br w:type=\"textWrapping\"/></w:r>"),
-            Inline::Emph(xs) => {
-                properties.italic = true;
-                inline_runs(xs, out, properties)?;
-            }
-            Inline::Strong(xs) => {
-                properties.bold = true;
-                inline_runs(xs, out, properties)?;
-            }
-            Inline::Strikeout(xs) => {
-                properties.strike = true;
-                inline_runs(xs, out, properties)?;
-            }
-            Inline::Underline(xs) => {
-                properties.underline = true;
-                inline_runs(xs, out, properties)?;
-            }
-            Inline::Code(_, s) => out.push_str(&format!("<w:r><w:rPr><w:rStyle w:val=\"VerbatimChar\"/></w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r>", esc(s))),
-            Inline::Superscript(xs) => {
-                properties.vertical = Some("superscript");
-                inline_runs(xs, out, properties)?;
-            }
-            Inline::Subscript(xs) => {
-                properties.vertical = Some("subscript");
-                inline_runs(xs, out, properties)?;
-            }
-            Inline::Span(attr, xs) if attr_is_empty(attr) => inline_runs(xs, out, properties)?,
-            Inline::Span(..) => return Err(Error::Unsupported("attributed span")),
-            Inline::Quoted(_, xs) => inline_runs(xs, out, properties)?,
-            Inline::Link(_, label, target) if target.url.starts_with('#') => {
-                let anchor = format!("_{}", &target.url[1..]);
-                out.push_str(&format!("<w:hyperlink w:anchor=\"{}\">", esc(&anchor)));
-                inline_runs(label, out, properties)?;
-                out.push_str("</w:hyperlink>");
-            }
-            Inline::Link(..) => return Err(Error::Unsupported("external link targets (relationships not yet supported)")),
-            Inline::Image(..) => return Err(Error::Unsupported("Image (media relationships not yet supported)")),
-            Inline::Note(..) => return Err(Error::Unsupported("Note (footnotes not yet supported)")),
-            Inline::SmallCaps(_) | Inline::Cite(..) | Inline::Math(..) | Inline::RawInline(..) => return Err(Error::Unsupported("inline constructor")),
+    fn run(&self, content: &str) -> String {
+        let properties = self.to_xml();
+        if properties.is_empty() {
+            format!("<w:r>{content}</w:r>")
+        } else {
+            format!("<w:r><w:rPr>{properties}</w:rPr>{content}</w:r>")
         }
     }
-    Ok(())
 }
 
-fn attr_is_empty(attr: &Attr) -> bool {
-    attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
+/// How an item's paragraphs take part in its list.
+#[derive(Clone, Copy, Debug)]
+struct ListPlace {
+    level: usize,
+    number: usize,
 }
 
-fn paragraph(
-    xs: &[Inline],
-    out: &mut String,
-    style: Option<&str>,
-    bookmark: Option<(&str, u32)>,
-) -> Result<(), Error> {
-    out.push_str("<w:p>");
-    if let Some(style) = style {
-        out.push_str(&format!(
-            "<w:pPr><w:pStyle w:val=\"{}\"/></w:pPr>",
-            esc(style)
-        ));
-    }
-    if let Some((name, id)) = bookmark {
-        let name = format!("_{name}");
-        out.push_str(&format!(
-            "<w:bookmarkStart w:id=\"{id}\" w:name=\"{}\"/>",
-            esc(&name)
-        ));
-    }
-    inlines(xs, out)?;
-    if let Some((_, id)) = bookmark {
-        out.push_str(&format!("<w:bookmarkEnd w:id=\"{id}\"/>"));
-    }
-    out.push_str("</w:p>");
-    Ok(())
+/// Settings that apply to everything inside a block.
+#[derive(Clone, Debug, Default)]
+struct BlockFormat {
+    style: Option<String>,
+    alignment: Option<&'static str>,
+    right_to_left: Option<bool>,
+    list: Option<ListPlace>,
+    in_table: bool,
 }
-fn blocks(
-    items: &[Block],
-    out: &mut String,
-    next_num: &mut u32,
-    numbering: &mut String,
-    next_bookmark: &mut u32,
-) -> Result<(), Error> {
-    for block in items {
+
+struct DocumentWriter<'a> {
+    options: &'a FormatOptions,
+    context: &'a mut ConversionContext,
+    document: &'a Document,
+    reference: &'a Reference,
+    next_id: u64,
+    lists: NumberedLists,
+    /// Link targets and the relationship that carries each.
+    links: BTreeMap<String, u64>,
+    pictures: Vec<Picture>,
+    /// Footnotes by number; one inside another has the higher number.
+    notes: BTreeMap<u64, String>,
+    comments: Vec<String>,
+    in_note: bool,
+    in_deletion: bool,
+    /// Whether the next body paragraph opens a stretch of text.
+    first_paragraph: bool,
+    /// The next list paragraph starts an item and carries its marker.
+    item_starts: bool,
+    section_numbers: Vec<i64>,
+    custom_paragraph_styles: BTreeSet<String>,
+    custom_character_styles: BTreeSet<String>,
+    empty_paragraphs: bool,
+}
+
+/// The identifier Word knows a style by.
+fn style_id(name: &str) -> String {
+    name.split_whitespace().collect()
+}
+
+/// A bookmark name Word accepts: at most 40 characters, starting with `_`.
+fn bookmark_name(identifier: &str) -> String {
+    let name = format!("_{identifier}");
+    let is_plain = name
+        .chars()
+        .all(|character| character.is_alphanumeric() || character == '_');
+    if name.chars().count() <= 40 && is_plain {
+        name
+    } else {
+        use sha1::{Digest, Sha1};
+        let digest = Sha1::digest(identifier.as_bytes());
+        let hash = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        format!("_{}", &hash[1..])
+    }
+}
+
+impl DocumentWriter<'_> {
+    fn unique_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    fn body_style(&mut self) -> &'static str {
+        if self.in_note {
+            "FootnoteText"
+        } else if std::mem::take(&mut self.first_paragraph) {
+            "FirstParagraph"
+        } else {
+            "BodyText"
+        }
+    }
+
+    fn paragraph_properties(&mut self, format: &BlockFormat, style: Option<&str>) -> String {
+        let mut xml = String::new();
+        if let Some(style) = style {
+            xml.push_str(&format!("<w:pStyle w:val=\"{}\" />", escape(style)));
+        }
+        let mut indentation = None;
+        if let Some(place) = format.list {
+            if std::mem::take(&mut self.item_starts) {
+                xml.push_str(&format!(
+                    "<w:numPr><w:ilvl w:val=\"{}\" /><w:numId w:val=\"{}\" /></w:numPr>",
+                    place.level, place.number
+                ));
+            } else {
+                indentation = Some(720 * (place.level + 1));
+            }
+        }
+        match format.right_to_left {
+            Some(true) => xml.push_str("<w:bidi />"),
+            Some(false) => xml.push_str("<w:bidi w:val=\"0\" />"),
+            None => {}
+        }
+        if let Some(left) = indentation {
+            xml.push_str(&format!("<w:ind w:left=\"{left}\" w:firstLine=\"0\" />"));
+        }
+        if let Some(alignment) = format.alignment {
+            xml.push_str(&format!("<w:jc w:val=\"{alignment}\" />"));
+        }
+        if xml.is_empty() {
+            xml
+        } else {
+            format!("<w:pPr>{xml}</w:pPr>")
+        }
+    }
+
+    fn paragraph(
+        &mut self,
+        content: &[Inline],
+        style: Option<&str>,
+        format: &BlockFormat,
+        run: &RunFormat,
+    ) -> String {
+        let properties = self.paragraph_properties(format, style);
+        let mut runs = self.inlines(content, run);
+        if matches!(content, [Inline::Math(MathType::InlineMath, _)]) {
+            // Word would set a formula alone in a paragraph as a display.
+            runs.push_str(&run.run("<w:t xml:space=\"preserve\">\u{200b}</w:t>"));
+        }
+        format!("<w:p>{properties}{runs}</w:p>")
+    }
+
+    /// Convert blocks; each entry of the result is one element of the body.
+    fn blocks(&mut self, blocks: &[Block], format: &BlockFormat, run: &RunFormat) -> Vec<String> {
+        let mut output = Vec::new();
+        let mut follows_table = false;
+        for block in blocks {
+            let is_table = matches!(block, Block::Table(_));
+            if is_table && follows_table {
+                output.push("<w:p />".to_owned());
+            }
+            follows_table = is_table;
+            self.block(block, format, run, &mut output);
+        }
+        output
+    }
+
+    fn with_bookmark(
+        &mut self,
+        identifier: &str,
+        output: &mut Vec<String>,
+        content: impl FnOnce(&mut Self, &mut Vec<String>),
+    ) {
+        if identifier.is_empty() {
+            content(self, output);
+            return;
+        }
+        let mut inner = Vec::new();
+        content(self, &mut inner);
+        let id = self.unique_id();
+        output.push(format!(
+            "<w:bookmarkStart w:id=\"{id}\" w:name=\"{}\" />",
+            escape(&bookmark_name(identifier))
+        ));
+        output.append(&mut inner);
+        output.push(format!("<w:bookmarkEnd w:id=\"{id}\" />"));
+    }
+
+    fn block(
+        &mut self,
+        block: &Block,
+        format: &BlockFormat,
+        run: &RunFormat,
+        output: &mut Vec<String>,
+    ) {
         match block {
-            Block::Plain(xs) | Block::Para(xs) => paragraph(xs, out, None, None)?,
-            Block::Header(level, attr, xs)
-                if (1..=6).contains(level)
-                    && attr.classes.is_empty()
-                    && attr.key_values.is_empty() =>
-            {
-                let bookmark = if attr.identifier.is_empty() {
-                    None
-                } else {
-                    let id = *next_bookmark;
-                    *next_bookmark += 1;
-                    Some((attr.identifier.as_str(), id))
+            Block::Plain(content) if format.list.is_some() || format.in_table => {
+                let compact = BlockFormat {
+                    style: Some("Compact".to_owned()),
+                    ..format.clone()
                 };
-                paragraph(xs, out, Some(&format!("Heading{level}")), bookmark)?;
+                self.text_paragraphs(content, &compact, run, output);
             }
-            Block::Header(level, _, _) if !(1..=6).contains(level) => {
-                return Err(Error::Unsupported("heading level outside 1..=6"));
-            }
-            Block::Header(..) => return Err(Error::Unsupported("attributed heading")),
-            Block::HorizontalRule => out.push_str("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\"/></w:pBdr></w:pPr></w:p>"),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                let ordered = matches!(block, Block::OrderedList(..));
-                let id = *next_num; *next_num += 1;
-                let fmt = if ordered {
-                    let Block::OrderedList(attributes, _) = block else { unreachable!() };
-                    use folio_core::model::{ListNumberDelimiter, ListNumberStyle};
-                    if !matches!(attributes.delimiter, ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period) {
-                        return Err(Error::Unsupported("ordered-list delimiter"));
-                    }
-                    match attributes.style {
-                        ListNumberStyle::DefaultStyle | ListNumberStyle::Decimal => "decimal",
-                        ListNumberStyle::LowerAlpha => "lowerLetter",
-                        ListNumberStyle::UpperAlpha => "upperLetter",
-                        ListNumberStyle::LowerRoman => "lowerRoman",
-                        ListNumberStyle::UpperRoman => "upperRoman",
-                        ListNumberStyle::Example => return Err(Error::Unsupported("example-list numbering")),
-                    }
-                } else { "bullet" };
-                let start = match block {
-                    Block::OrderedList(attributes, _) if attributes.start > 0 => attributes.start,
-                    Block::OrderedList(..) => return Err(Error::Unsupported("ordered-list start below one")),
-                    _ => 1,
-                };
-                numbering.push_str(&format!("<w:abstractNum w:abstractNumId=\"{id}\"><w:multiLevelType w:val=\"multilevel\"/>"));
-                for level in 0..9 { let text = if fmt == "bullet" { "•" } else { "%1." }; numbering.push_str(&format!("<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"1\"/><w:numFmt w:val=\"{fmt}\"/><w:lvlText w:val=\"{text}\"/><w:lvlJc w:val=\"left\"/></w:lvl>")); }
-                numbering.push_str(&format!("</w:abstractNum><w:num w:numId=\"{id}\"><w:abstractNumId w:val=\"{id}\"/>{}</w:num>", if start == 1 { String::new() } else { format!("<w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"{start}\"/></w:lvlOverride>") }));
-                for item in items {
-                    out.push_str(&format!("<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"{id}\"/></w:numPr></w:pPr>"));
-                    for b in item { match b { Block::Plain(xs) | Block::Para(xs) => inlines(xs, out)?, _ => return Err(Error::Unsupported("nested or non-paragraph list item content")) } }
-                    out.push_str("</w:p>");
+            Block::Plain(content) | Block::Para(content) => {
+                if !content.is_empty() || self.empty_paragraphs {
+                    self.text_paragraphs(content, format, run, output);
                 }
             }
-            Block::BlockQuote(xs) => { out.push_str("<w:p><w:pPr><w:pStyle w:val=\"Quote\"/></w:pPr></w:p>"); blocks(xs, out, next_num, numbering, next_bookmark)?; }
-            Block::Div(_, xs) => blocks(xs, out, next_num, numbering, next_bookmark)?,
-            Block::Table(_) => return Err(Error::Unsupported("Table (writer table mapping not yet supported)")),
-            Block::LineBlock(_) | Block::CodeBlock(..) | Block::RawBlock(..) | Block::DefinitionList(..) | Block::Figure(..) => return Err(Error::Unsupported("block constructor")),
-        }
-    }
-    Ok(())
-}
-
-pub(super) fn encode(document: &Document, reference_doc: Option<&[u8]>) -> Result<Vec<u8>, Error> {
-    if !document.metadata.is_empty() {
-        return Err(Error::Unsupported("document metadata"));
-    }
-    if !document.media_references.is_empty() || !document.media.is_empty() {
-        return Err(Error::Unsupported("document media"));
-    }
-    let mut body = String::new();
-    let mut numbering = String::new();
-    let mut next_num = 1;
-    let mut next_bookmark = 0;
-    blocks(
-        &document.blocks,
-        &mut body,
-        &mut next_num,
-        &mut numbering,
-        &mut next_bookmark,
-    )?;
-    let mut members = BTreeMap::new();
-    let content_types = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{CT}"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Override PartName="/word/webSettings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>"#
-    );
-    members.insert("[Content_Types].xml".into(), content_types.into_bytes());
-    members.insert("_rels/.rels".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"><Relationship Id="rId1" Type="{R}/officeDocument" Target="word/document.xml"/><Relationship Id="rId4" Type="{R}/extended-properties" Target="docProps/app.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId5" Type="{R}/custom-properties" Target="docProps/custom.xml"/></Relationships>"#).into_bytes());
-    members.insert("word/_rels/document.xml.rels".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"><Relationship Type="{R}/numbering" Id="rId8" Target="numbering.xml"/><Relationship Type="{R}/styles" Id="rId7" Target="styles.xml"/><Relationship Type="{R}/settings" Id="rId6" Target="settings.xml"/><Relationship Type="{R}/webSettings" Id="rId5" Target="webSettings.xml"/><Relationship Type="{R}/fontTable" Id="rId4" Target="fontTable.xml"/><Relationship Type="{R}/theme" Id="rId3" Target="theme/theme1.xml"/><Relationship Type="{R}/footnotes" Id="rId2" Target="footnotes.xml"/><Relationship Type="{R}/comments" Id="rId1" Target="comments.xml"/></Relationships>"#).into_bytes());
-    members.insert("word/document.xml".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>{body}<w:sectPr/></w:body></w:document>"#).into_bytes());
-    members.insert("word/styles.xml".into(), format!(r#"<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Quote"><w:basedOn w:val="Normal"/><w:name w:val="Quote"/></w:style><w:style w:type="character" w:styleId="VerbatimChar"><w:name w:val="Verbatim Char"/></w:style>{}</w:styles>"#, (1..=6).map(|n| format!("<w:style w:type=\"paragraph\" w:styleId=\"Heading{n}\"><w:basedOn w:val=\"Normal\"/><w:name w:val=\"heading {n}\"/></w:style>")).collect::<String>()).into_bytes());
-    members.insert(
-        "word/numbering.xml".into(),
-        format!(r#"<w:numbering xmlns:w="{W}">{numbering}</w:numbering>"#).into_bytes(),
-    );
-    members.insert("word/webSettings.xml".into(), format!(r#"<w:webSettings xmlns:w="{W}"><w:allowPNG/><w:doNotSaveAsSingleFile/></w:webSettings>"#).into_bytes());
-    members.insert("word/settings.xml".into(), format!(r#"<w:settings xmlns:w="{W}"><w:zoom w:percent="100"/><w:defaultTabStop w:val="720"/></w:settings>"#).into_bytes());
-    members.insert("word/theme/theme1.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Folioforge"><a:themeElements><a:clrScheme name="Folioforge"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Folioforge"><a:majorFont><a:latin typeface="Calibri"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme><a:fmtScheme name="Folioforge"><a:fillStyleLst/><a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/></a:fmtScheme></a:themeElements></a:theme>"#.to_vec());
-    members.insert(
-        "word/fontTable.xml".into(),
-        format!(r#"<w:fonts xmlns:w="{W}"><w:font w:name="Calibri"/></w:fonts>"#).into_bytes(),
-    );
-    members.insert(
-        "word/comments.xml".into(),
-        format!(r#"<?xml version="1.0" encoding="UTF-8"?><w:comments xmlns:w="{W}" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="{R}" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"/>"#).into_bytes(),
-    );
-    members.insert("word/footnotes.xml".into(), format!(r#"<w:footnotes xmlns:w="{W}"><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote></w:footnotes>"#).into_bytes());
-    members.insert(
-        "word/_rels/footnotes.xml.rels".into(),
-        format!(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL}"/>"#)
-            .into_bytes(),
-    );
-    members.insert("docProps/app.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Microsoft Word 12.0.0</Application></Properties>"#.to_vec());
-    let timestamp = utc_timestamp(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs()),
-    );
-    members.insert("docProps/core.xml".into(), format!(r#"<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title></dc:title><dc:creator></dc:creator><cp:keywords></cp:keywords><dcterms:created xsi:type="dcterms:W3CDTF">{timestamp}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">{timestamp}</dcterms:modified></cp:coreProperties>"#).into_bytes());
-    members.insert("docProps/custom.xml".into(), br#"<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"/>"#.to_vec());
-    if let Some(reference_doc) = reference_doc {
-        let mut reference = Package::open(Cursor::new(reference_doc), PackageLimits::default())?;
-        if !reference.contains("[Content_Types].xml") {
-            return Err(Error::Unsupported(
-                "reference document is not a DOCX package",
-            ));
-        }
-        if !reference.contains("docProps/app.xml") {
-            return Err(Error::Unsupported(
-                "DOCX reference document has no docProps/app.xml",
-            ));
-        }
-        for part in [
-            "docProps/app.xml",
-            "docProps/custom.xml",
-            "word/styles.xml",
-            "word/settings.xml",
-            "word/webSettings.xml",
-            "word/theme/theme1.xml",
-            "word/fontTable.xml",
-        ] {
-            if reference.contains(part) {
-                members.insert(part.to_owned(), reference.read(part)?);
+            Block::LineBlock(lines) => {
+                let content = lines.join(&Inline::LineBreak);
+                let style = match &format.style {
+                    Some(style) => style.clone(),
+                    None => self.body_style().to_owned(),
+                };
+                output.push(self.paragraph(&content, Some(&style), format, run));
+            }
+            Block::Header(level, attr, content) => {
+                self.first_paragraph = true;
+                output.push(self.heading(*level, attr, content, format, run));
+            }
+            Block::HorizontalRule => {
+                self.first_paragraph = true;
+                output.push(HORIZONTAL_RULE.to_owned());
+            }
+            Block::BlockQuote(children) => {
+                let style = if self.in_note {
+                    "FootnoteBlockText"
+                } else {
+                    "BlockText"
+                };
+                let inner = BlockFormat {
+                    style: Some(style.to_owned()),
+                    ..format.clone()
+                };
+                output.append(&mut self.blocks(children, &inner, run));
+                self.first_paragraph = true;
+            }
+            Block::CodeBlock(attr, code) => {
+                self.with_bookmark(&attr.identifier, output, |writer, output| {
+                    let runs = writer.code_runs(attr, code, run);
+                    let properties = writer.paragraph_properties(format, Some("SourceCode"));
+                    output.push(format!("<w:p>{properties}{runs}</w:p>"));
+                });
+                self.first_paragraph = true;
+            }
+            Block::RawBlock(raw_format, content) => {
+                if raw_format == "openxml" {
+                    output.push(content.clone());
+                } else {
+                    self.warn_not_rendered("block", raw_format);
+                }
+            }
+            Block::BulletList(items) => {
+                self.list(Marker::Bullet, items, format, run, output);
+            }
+            Block::OrderedList(attributes, items) => {
+                self.list(Marker::Number(*attributes), items, format, run, output);
+            }
+            Block::DefinitionList(entries) => {
+                for (term, definitions) in entries {
+                    output.push(self.paragraph(term, Some("DefinitionTerm"), format, run));
+                    let inner = BlockFormat {
+                        style: Some("Definition".to_owned()),
+                        ..format.clone()
+                    };
+                    for definition in definitions {
+                        output.append(&mut self.blocks(definition, &inner, run));
+                    }
+                }
+                self.first_paragraph = true;
+            }
+            Block::Div(attr, children) => self.div(attr, children, format, run, output),
+            Block::Table(table) => {
+                self.with_bookmark(&table.attr.identifier, output, |writer, output| {
+                    writer.table(table, format, run, output);
+                });
+                self.first_paragraph = true;
+            }
+            Block::Figure(attr, caption, content) => {
+                self.with_bookmark(&attr.identifier, output, |writer, output| {
+                    writer.figure(caption, content, format, run, output);
+                });
+                self.first_paragraph = true;
             }
         }
     }
-    write_deterministic(&members).map_err(Error::from)
+
+    /// A paragraph of text. Displayed formulas inside it stand on their own.
+    fn text_paragraphs(
+        &mut self,
+        content: &[Inline],
+        format: &BlockFormat,
+        run: &RunFormat,
+        output: &mut Vec<String>,
+    ) {
+        let is_display = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        let mut parts = Vec::new();
+        for part in content.chunk_by(|left, right| is_display(left) == is_display(right)) {
+            let is_space = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+            let start = part.iter().take_while(is_space).count();
+            let end = part.len() - part[start..].iter().rev().take_while(is_space).count();
+            if start < end {
+                parts.push(&part[start..end]);
+            }
+        }
+        let has_display = content.iter().any(is_display);
+        if !has_display {
+            parts = vec![content];
+        } else if parts.len() > 1 {
+            self.first_paragraph = true;
+        }
+        let is_split = parts.len() > 1;
+        for part in parts {
+            let style = match &format.style {
+                Some(style) => style.clone(),
+                None => self.body_style().to_owned(),
+            };
+            if part.iter().any(is_display) {
+                // Word centers a formula across the page, so lists do not apply.
+                let displayed = BlockFormat {
+                    list: None,
+                    ..format.clone()
+                };
+                self.item_starts = false;
+                output.push(self.paragraph(part, Some(&style), &displayed, run));
+                self.first_paragraph = true;
+            } else {
+                output.push(self.paragraph(part, Some(&style), format, run));
+            }
+        }
+        self.first_paragraph |= is_split;
+    }
+
+    fn warn_not_rendered(&mut self, what: &str, format: &str) {
+        self.context.warn(
+            DiagnosticCode::InvalidResourceUri,
+            format!("raw {what} in format {format} is not rendered in DOCX output"),
+            None,
+        );
+    }
+
+    fn heading(
+        &mut self,
+        level: i64,
+        attr: &Attr,
+        content: &[Inline],
+        format: &BlockFormat,
+        run: &RunFormat,
+    ) -> String {
+        let style = format!("Heading{}", level.max(1));
+        let mut number = String::new();
+        if self.options.number_sections && !attr.classes.iter().any(|class| class == "unnumbered") {
+            if let Some(text) = self.next_section_number(level) {
+                let numbered = RunFormat {
+                    style: Some("SectionNumber".to_owned()),
+                    ..run.clone()
+                };
+                number = numbered.run(&format!("<w:t xml:space=\"preserve\">{text}</w:t>"));
+                number.push_str("<w:r><w:tab /></w:r>");
+            }
+        }
+        let properties = self.paragraph_properties(format, Some(&style));
+        let mut runs = String::new();
+        if attr.identifier.is_empty() {
+            runs.push_str(&number);
+            runs.push_str(&self.inlines(content, run));
+        } else {
+            let inner = self.inlines(content, run);
+            let id = self.unique_id();
+            runs.push_str(&format!(
+                "<w:bookmarkStart w:id=\"{id}\" w:name=\"{}\" />{number}{inner}<w:bookmarkEnd w:id=\"{id}\" />",
+                escape(&bookmark_name(&attr.identifier))
+            ));
+        }
+        format!("<w:p>{properties}{runs}</w:p>")
+    }
+
+    fn next_section_number(&mut self, level: i64) -> Option<String> {
+        let depth = usize::try_from(level)
+            .ok()
+            .filter(|depth| (1..=1024).contains(depth))?;
+        self.section_numbers.resize(depth, 0);
+        let last = self.section_numbers.last_mut()?;
+        *last = last.saturating_add(1);
+        Some(
+            self.section_numbers
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join("."),
+        )
+    }
+
+    fn list(
+        &mut self,
+        marker: Marker,
+        items: &[Vec<Block>],
+        format: &BlockFormat,
+        run: &RunFormat,
+        output: &mut Vec<String>,
+    ) {
+        let number = self.lists.start(marker);
+        let inner = BlockFormat {
+            list: Some(ListPlace {
+                level: format.list.map_or(0, |place| place.level + 1),
+                number,
+            }),
+            ..format.clone()
+        };
+        for item in items {
+            self.item_starts = true;
+            self.first_paragraph = true;
+            if item.is_empty() {
+                continue;
+            }
+            if matches!(item[0], Block::BulletList(_) | Block::OrderedList(..)) {
+                // The outer marker needs a paragraph of its own.
+                output.push(self.paragraph(&[], Some("Compact"), &inner, run));
+            }
+            output.append(&mut self.blocks(item, &inner, run));
+        }
+        self.item_starts = false;
+        self.first_paragraph = true;
+    }
+
+    fn div(
+        &mut self,
+        attr: &Attr,
+        children: &[Block],
+        format: &BlockFormat,
+        run: &RunFormat,
+        output: &mut Vec<String>,
+    ) {
+        let mut inner = format.clone();
+        let mut inner_run = run.clone();
+        if let Some(style) = attribute(attr, "custom-style") {
+            self.custom_paragraph_styles.insert(style.to_owned());
+            inner.style = Some(style_id(style));
+        }
+        match attribute(attr, "dir") {
+            Some("rtl") => {
+                inner.right_to_left = Some(true);
+                inner_run.right_to_left = Some(true);
+            }
+            Some("ltr") => {
+                inner.right_to_left = Some(false);
+                inner_run.right_to_left = Some(false);
+            }
+            _ => {}
+        }
+        if let Some(language) = attribute(attr, "lang") {
+            inner_run.language = Some(language.to_owned());
+        }
+        if attr.identifier == "refs" {
+            inner.style = Some("Bibliography".to_owned());
+        }
+        self.first_paragraph |= !children.is_empty();
+        self.with_bookmark(&attr.identifier, output, |writer, output| {
+            output.append(&mut writer.blocks(children, &inner, &inner_run));
+        });
+    }
+
+    /// Code as highlighted runs, one line break between lines.
+    fn code_runs(&mut self, attr: &Attr, code: &str, run: &RunFormat) -> String {
+        let verbatim = |text: &str, style: &str| {
+            let format = RunFormat {
+                style: Some(style.to_owned()),
+                ..run.clone()
+            };
+            format.run(&format!(
+                "<w:t xml:space=\"preserve\">{}</w:t>",
+                escape(text)
+            ))
+        };
+        let code = code
+            .strip_suffix('\n')
+            .unwrap_or(code)
+            .replace("\r\n", "\n");
+        let code = code.as_str();
+        let tokens = self
+            .tokens(attr, code)
+            .unwrap_or_else(|| vec![("VerbatimChar", code.to_owned())]);
+        let mut runs = String::new();
+        for (style, text) in tokens {
+            for (index, line) in text.split('\n').enumerate() {
+                if index > 0 {
+                    runs.push_str("<w:r><w:br /></w:r>");
+                }
+                if !line.is_empty() {
+                    runs.push_str(&verbatim(line, style));
+                }
+            }
+        }
+        runs
+    }
+
+    fn tokens(&self, attr: &Attr, code: &str) -> Option<Vec<(&'static str, String)>> {
+        if matches!(self.options.syntax_highlighting, SyntaxHighlighting::None) {
+            return None;
+        }
+        let language = attr
+            .classes
+            .iter()
+            .find(|class| crate::highlight::reference_language(class).is_some())?;
+        let tokens = crate::highlight::tokenize_custom_definitions(
+            &self.options.syntax_definition,
+            language,
+            code,
+        )
+        .ok()
+        .flatten()
+        .or_else(|| crate::highlight::tokenize(language, code).ok().flatten())
+        .unwrap_or_else(|| {
+            vec![Token {
+                kind: TokenKind::Normal,
+                text: code.to_owned(),
+            }]
+        });
+        Some(
+            tokens
+                .into_iter()
+                .map(|token| (token.kind.latex_macro(), token.text))
+                .collect(),
+        )
+    }
+}
+
+fn attribute<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
+    attr.key_values
+        .iter()
+        .find_map(|(key, value)| (key == name).then_some(value.as_str()))
+}
+
+fn encode(
+    document: &Document,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> Result<Vec<u8>, String> {
+    let reference = Reference::open(options.reference_doc.as_deref(), context)?;
+    let next_id = reference.first_free_id();
+    let mut writer = DocumentWriter {
+        options,
+        context,
+        document,
+        reference: &reference,
+        next_id,
+        lists: NumberedLists::default(),
+        links: BTreeMap::new(),
+        pictures: Vec::new(),
+        notes: BTreeMap::new(),
+        comments: Vec::new(),
+        in_note: false,
+        in_deletion: false,
+        first_paragraph: true,
+        item_starts: false,
+        section_numbers: options.number_offset.clone(),
+        custom_paragraph_styles: BTreeSet::new(),
+        custom_character_styles: BTreeSet::new(),
+        empty_paragraphs: extension_enabled(options, "empty_paragraphs"),
+    };
+    let body = writer.document_body();
+    writer.package(&body)
 }

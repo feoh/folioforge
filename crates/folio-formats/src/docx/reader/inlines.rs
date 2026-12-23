@@ -258,7 +258,10 @@ pub(super) fn trim(content: &mut Vec<Inline>) {
 }
 
 /// Call `visit` on every inline list, innermost first, so that it can edit it.
-pub(super) fn for_each_inline_list(blocks: &mut [Block], visit: &mut dyn FnMut(&mut Vec<Inline>)) {
+pub(in crate::docx) fn for_each_inline_list(
+    blocks: &mut [Block],
+    visit: &mut dyn FnMut(&mut Vec<Inline>),
+) {
     for block in blocks {
         match block {
             Block::Plain(content) | Block::Para(content) | Block::Header(_, _, content) => {

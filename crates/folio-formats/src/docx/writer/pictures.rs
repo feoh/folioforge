@@ -1,0 +1,425 @@
+//! Embedded images: their size on the page and the markup that places them.
+use super::{DocumentWriter, RunFormat, attribute};
+use crate::docx::xml::escape;
+use folio_core::{
+    model::{Attr, DiagnosticCode, Inline, MediaAsset, Target},
+    resource::ResolvedResource,
+};
+
+const EMU_PER_POINT: f64 = 12_700.0;
+/// Size assumed for an image whose own size cannot be read.
+const UNKNOWN_SIZE: (f64, f64) = (300.0, 200.0);
+const SCREEN_DPI: f64 = 96.0;
+const PRINT_DPI: f64 = 72.0;
+
+pub(super) struct Picture {
+    pub(super) source: String,
+    pub(super) id: u64,
+    /// File name inside the package's media directory.
+    pub(super) file: String,
+    pub(super) media_type: String,
+    pub(super) bytes: std::sync::Arc<[u8]>,
+}
+
+fn media_type(asset: &MediaAsset, source: &str) -> String {
+    let path = source.split(['?', '#']).next().unwrap_or(source);
+    let extension = path
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .filter(|_| !source.starts_with("data:"));
+    let by_extension = extension.as_deref().and_then(|extension| {
+        Some(match extension {
+            "png" => "image/png",
+            "jpg" | "jpeg" | "jpe" => "image/jpeg",
+            "gif" => "image/gif",
+            "svg" | "svgz" => "image/svg+xml",
+            "bmp" => "image/x-ms-bmp",
+            "webp" => "image/webp",
+            "tif" | "tiff" => "image/tiff",
+            "emf" => "image/x-emf",
+            "wmf" => "image/x-wmf",
+            "pdf" => "application/pdf",
+            "eps" => "application/eps",
+            "ps" => "application/postscript",
+            _ => return None,
+        })
+    });
+    by_extension
+        .map(str::to_owned)
+        .or_else(|| asset.media_type.clone())
+        .unwrap_or_else(|| "application/octet-stream".to_owned())
+}
+
+fn file_extension(media_type: &str) -> &'static str {
+    match media_type {
+        "image/png" => ".png",
+        "image/jpeg" => ".jpg",
+        "image/gif" => ".gif",
+        "image/svg+xml" => ".svg",
+        "image/x-ms-bmp" | "image/bmp" => ".bmp",
+        "image/webp" => ".webp",
+        "image/tiff" => ".tiff",
+        "image/x-emf" | "image/emf" => ".emf",
+        "image/x-wmf" | "image/wmf" => ".wmf",
+        "application/pdf" => ".pdf",
+        "application/eps" => ".eps",
+        "application/postscript" => ".ps",
+        "application/octet-stream" => ".so",
+        _ => "",
+    }
+}
+
+fn be16(bytes: &[u8], at: usize) -> Option<u32> {
+    let bytes = bytes.get(at..at + 2)?;
+    Some(u32::from(u16::from_be_bytes([bytes[0], bytes[1]])))
+}
+
+fn le16(bytes: &[u8], at: usize) -> Option<u32> {
+    let bytes = bytes.get(at..at + 2)?;
+    Some(u32::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+}
+
+fn be32(bytes: &[u8], at: usize) -> Option<u32> {
+    let bytes = bytes.get(at..at + 4)?;
+    Some(u32::from_be_bytes(bytes.try_into().ok()?))
+}
+
+/// Size in points of a raster image with the given pixels and density.
+fn points(width: u32, height: u32, dpi: (f64, f64)) -> Option<(f64, f64)> {
+    (width > 0 && height > 0 && dpi.0 > 0.0 && dpi.1 > 0.0).then(|| {
+        (
+            f64::from(width) * PRINT_DPI / dpi.0,
+            f64::from(height) * PRINT_DPI / dpi.1,
+        )
+    })
+}
+
+fn png_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    if bytes.get(12..16)? != b"IHDR" {
+        return None;
+    }
+    let (width, height) = (be32(bytes, 16)?, be32(bytes, 20)?);
+    let mut dpi = (PRINT_DPI, PRINT_DPI);
+    let mut at = 8_usize;
+    while let Some(length) = be32(bytes, at) {
+        let kind = bytes.get(at + 4..at + 8)?;
+        if kind == b"IDAT" {
+            break;
+        }
+        if kind == b"pHYs" && bytes.get(at + 16) == Some(&1) {
+            let per_inch = |per_meter: u32| (f64::from(per_meter) * 0.0254).floor();
+            dpi = (
+                per_inch(be32(bytes, at + 8)?),
+                per_inch(be32(bytes, at + 12)?),
+            );
+        }
+        at = at.checked_add(12)?.checked_add(length as usize)?;
+    }
+    points(width, height, dpi)
+}
+
+fn jpeg_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    let mut at = 2_usize;
+    let mut dpi = None;
+    loop {
+        if *bytes.get(at)? != 0xff {
+            return None;
+        }
+        let marker = *bytes.get(at + 1)?;
+        if marker == 0xff {
+            at += 1;
+            continue;
+        }
+        let length = be16(bytes, at + 2)? as usize;
+        match marker {
+            0xe0 if bytes.get(at + 4..at + 9) == Some(b"JFIF\0") => {
+                let unit = *bytes.get(at + 11)?;
+                let (x, y) = (
+                    f64::from(be16(bytes, at + 12)?),
+                    f64::from(be16(bytes, at + 14)?),
+                );
+                dpi = Some(match unit {
+                    1 => (x, y),
+                    2 => (x * 254.0 / 100.0, y * 254.0 / 100.0),
+                    _ => (PRINT_DPI, PRINT_DPI),
+                });
+            }
+            0xe1 if bytes.get(at + 4..at + 8) == Some(b"Exif") && dpi.is_none() => {
+                dpi = Some((PRINT_DPI, PRINT_DPI));
+            }
+            0xc0..=0xc3 => {
+                return points(be16(bytes, at + 7)?, be16(bytes, at + 5)?, dpi?);
+            }
+            0xda | 0xd9 => return None,
+            _ => {}
+        }
+        at = at.checked_add(2)?.checked_add(length)?;
+    }
+}
+
+fn webp_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    let le24 = |at: usize| {
+        let bytes = bytes.get(at..at + 3)?;
+        Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0]))
+    };
+    let (width, height) = match bytes.get(12..16)? {
+        b"VP8X" => (le24(24)? + 1, le24(27)? + 1),
+        b"VP8 " => (le16(bytes, 26)? & 0x3fff, le16(bytes, 28)? & 0x3fff),
+        b"VP8L" => {
+            let packed = u32::from_le_bytes(bytes.get(21..25)?.try_into().ok()?);
+            ((packed & 0x3fff) + 1, ((packed >> 14) & 0x3fff) + 1)
+        }
+        _ => return None,
+    };
+    points(width, height, (SCREEN_DPI, SCREEN_DPI))
+}
+
+/// A length in points, or a share of the page for a percentage.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Length {
+    Points(f64),
+    Percent(f64),
+}
+
+fn length(value: &str) -> Option<Length> {
+    let value = value.trim();
+    let end = value
+        .find(|character: char| !(character.is_ascii_digit() || character == '.'))
+        .unwrap_or(value.len());
+    let number = value[..end].parse::<f64>().ok()?;
+    let inches = match value[end..].trim() {
+        "%" => return Some(Length::Percent(number)),
+        "" | "px" => number.floor() / SCREEN_DPI,
+        "in" | "inch" => number,
+        "cm" => number * 0.393_700_787_4,
+        "mm" => number * 0.039_370_078_74,
+        "pt" => number / 72.0,
+        "pc" => number / 6.0,
+        "em" => number * 11.0 / 64.0,
+        _ => return None,
+    };
+    Some(Length::Points(inches * PRINT_DPI))
+}
+
+fn svg_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    let source = std::str::from_utf8(bytes).ok()?;
+    let mut reader = quick_xml::Reader::from_str(source);
+    let root = loop {
+        match reader.read_event().ok()? {
+            quick_xml::events::Event::Start(element) | quick_xml::events::Event::Empty(element) => {
+                break element;
+            }
+            quick_xml::events::Event::Eof => return None,
+            _ => {}
+        }
+    };
+    if root.local_name().as_ref() != b"svg" {
+        return None;
+    }
+    let mut width = None;
+    let mut height = None;
+    let mut view = None;
+    for attribute in root.attributes().flatten() {
+        let value = String::from_utf8_lossy(&attribute.value).into_owned();
+        match attribute.key.as_ref() {
+            b"width" => width = length(&value),
+            b"height" => height = length(&value),
+            b"viewBox" => {
+                let numbers = value
+                    .split([' ', ',', '\n', '\t'])
+                    .filter(|part| !part.is_empty())
+                    .map(str::parse::<f64>)
+                    .collect::<Result<Vec<_>, _>>()
+                    .ok();
+                view = numbers
+                    .filter(|numbers| numbers.len() == 4)
+                    .map(|numbers| (numbers[2], numbers[3]));
+            }
+            _ => {}
+        }
+    }
+    let pixels = |length: Option<Length>, fallback: Option<f64>| match length {
+        Some(Length::Points(points)) => Some((points / PRINT_DPI * SCREEN_DPI).floor()),
+        _ => fallback.map(f64::floor),
+    };
+    let width = pixels(width, view.map(|view| view.0))?;
+    let height = pixels(height, view.map(|view| view.1))?;
+    (width > 0.0 && height > 0.0).then_some((
+        width * PRINT_DPI / SCREEN_DPI,
+        height * PRINT_DPI / SCREEN_DPI,
+    ))
+}
+
+/// Four numbers after a marker, as in a PDF media box.
+fn numbers_after(bytes: &[u8], marker: &[u8]) -> Option<[f64; 4]> {
+    let start = bytes
+        .windows(marker.len())
+        .position(|window| window == marker)?
+        + marker.len();
+    let end = bytes.len().min(start + 200);
+    let text = String::from_utf8_lossy(&bytes[start..end]);
+    let mut numbers = text
+        .split(|character: char| !(character.is_ascii_digit() || matches!(character, '.' | '-')))
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<f64>().ok());
+    Some([
+        numbers.next()??,
+        numbers.next()??,
+        numbers.next()??,
+        numbers.next()??,
+    ])
+}
+
+fn boxed_size(corners: [f64; 4]) -> Option<(f64, f64)> {
+    let size = (corners[2] - corners[0], corners[3] - corners[1]);
+    (size.0 > 0.0 && size.1 > 0.0).then_some(size)
+}
+
+/// Natural size in points.
+fn natural_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        png_size(bytes)
+    } else if bytes.starts_with(b"\xff\xd8") {
+        jpeg_size(bytes)
+    } else if bytes.starts_with(b"GIF8") {
+        points(le16(bytes, 6)?, le16(bytes, 8)?, (PRINT_DPI, PRINT_DPI))
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        webp_size(bytes)
+    } else if bytes.starts_with(b"%PDF") {
+        boxed_size(numbers_after(bytes, b"/MediaBox")?)
+    } else if bytes.starts_with(b"%!PS") {
+        boxed_size(numbers_after(bytes, b"%%BoundingBox:")?)
+    } else {
+        svg_size(bytes)
+    }
+}
+
+/// Size on the page in points: what the attributes ask for, no wider than the text.
+fn placed_size(attr: &Attr, natural: (f64, f64), text_width: f64) -> (f64, f64) {
+    let ratio = natural.0 / natural.1;
+    let width = attribute(attr, "width").and_then(length);
+    let height = attribute(attr, "height").and_then(length);
+    let (x, y) = match (width, height) {
+        (Some(Length::Percent(percent)), _) => {
+            let x = percent / 100.0 * text_width;
+            (x, x / ratio)
+        }
+        (Some(Length::Points(x)), Some(Length::Points(y))) => (x, y),
+        (Some(Length::Points(x)), _) => (x, x / ratio),
+        (None, Some(Length::Points(y))) => (y * ratio, y),
+        (None, Some(Length::Percent(_))) => (text_width, text_width / ratio),
+        (None, None) => natural,
+    };
+    if x > text_width {
+        (text_width, y / x * text_width)
+    } else {
+        (x, y)
+    }
+}
+
+impl DocumentWriter<'_> {
+    /// Media the reader registered under this path, or a local file.
+    fn load_picture(&mut self, source: &str) -> Option<MediaAsset> {
+        let registered = self
+            .document
+            .media_references
+            .iter()
+            .find(|reference| reference.logical_path == source)
+            .and_then(|reference| self.document.media.get(&reference.digest));
+        if let Some(asset) = registered {
+            return Some(asset.clone());
+        }
+        match self.context.resolve(source).ok()? {
+            ResolvedResource::Embedded { asset, .. } => Some(asset),
+            ResolvedResource::Remote(_) => None,
+        }
+    }
+
+    pub(super) fn picture(&mut self, source: &str) -> Option<usize> {
+        if let Some(index) = self
+            .pictures
+            .iter()
+            .position(|picture| picture.source == source)
+        {
+            return Some(index);
+        }
+        let asset = self.load_picture(source)?;
+        let id = self.unique_id();
+        let media_type = media_type(&asset, source);
+        self.pictures.push(Picture {
+            source: source.to_owned(),
+            id,
+            file: format!("rId{id}{}", file_extension(&media_type)),
+            media_type,
+            bytes: asset.bytes,
+        });
+        Some(self.pictures.len() - 1)
+    }
+
+    pub(super) fn image(
+        &mut self,
+        attr: &Attr,
+        alternate: &[Inline],
+        target: &Target,
+        run: &RunFormat,
+        output: &mut String,
+    ) {
+        let Some(index) = self.picture(&target.url) else {
+            self.context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "could not fetch resource {}: replacing image with description",
+                    target.url
+                ),
+                None,
+            );
+            let description = self.inlines(alternate, run);
+            self.bookmarked(&attr.identifier, &description, output);
+            return;
+        };
+        let picture = &self.pictures[index];
+        let natural = natural_size(&picture.bytes).unwrap_or(UNKNOWN_SIZE);
+        let is_vector = picture.media_type == "image/svg+xml";
+        let picture_id = picture.id;
+        let (width, height) = placed_size(attr, natural, self.reference.text_width());
+        let (cx, cy) = (
+            (width * EMU_PER_POINT) as i64,
+            (height * EMU_PER_POINT) as i64,
+        );
+        let blip = if is_vector {
+            // Word reads vector images from an extension of the raster slot.
+            format!(
+                "<a:blip><a:extLst><a:ext uri=\"{{28A0092B-C50C-407E-A947-70E740481C1C}}\"><a14:useLocalDpi xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\" val=\"0\" /></a:ext><a:ext uri=\"{{96DAC541-7B7A-43D3-8B79-37D633B846F1}}\"><asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"rId{picture_id}\" /></a:ext></a:extLst></a:blip>"
+            )
+        } else {
+            format!("<a:blip r:embed=\"rId{picture_id}\" />")
+        };
+        let drawing_id = self.unique_id();
+        let shape_id = self.unique_id();
+        let description = escape(&super::inlines::stringify(alternate));
+        let drawing = format!(
+            concat!(
+                "<w:r><w:drawing><wp:inline><wp:extent cx=\"{cx}\" cy=\"{cy}\" />",
+                "<wp:effectExtent b=\"0\" l=\"0\" r=\"0\" t=\"0\" />",
+                "<wp:docPr descr=\"{description}\" title=\"{title}\" id=\"{drawing_id}\" name=\"Picture\" />",
+                "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
+                "<pic:pic><pic:nvPicPr><pic:cNvPr descr=\"{source}\" id=\"{shape_id}\" name=\"Picture\" />",
+                "<pic:cNvPicPr><a:picLocks noChangeArrowheads=\"1\" noChangeAspect=\"1\" /></pic:cNvPicPr></pic:nvPicPr>",
+                "<pic:blipFill>{blip}<a:stretch><a:fillRect /></a:stretch></pic:blipFill>",
+                "<pic:spPr bwMode=\"auto\"><a:xfrm><a:off x=\"0\" y=\"0\" /><a:ext cx=\"{cx}\" cy=\"{cy}\" /></a:xfrm>",
+                "<a:prstGeom prst=\"rect\"><a:avLst /></a:prstGeom><a:noFill />",
+                "<a:ln w=\"9525\"><a:noFill /><a:headEnd /><a:tailEnd /></a:ln></pic:spPr></pic:pic>",
+                "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>",
+            ),
+            cx = cx,
+            cy = cy,
+            description = description,
+            title = escape(&target.title),
+            source = escape(&target.url),
+            drawing_id = drawing_id,
+            shape_id = shape_id,
+            blip = blip,
+        );
+        self.bookmarked(&attr.identifier, &drawing, output);
+    }
+}

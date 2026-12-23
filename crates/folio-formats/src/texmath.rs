@@ -6,6 +6,7 @@
 mod inlines;
 mod mathml;
 mod mathml_reader;
+mod omml;
 mod starmath;
 mod symbols;
 mod tex;
@@ -150,6 +151,12 @@ pub fn tex_to_inlines(source: &str) -> Result<Vec<Inline>, String> {
 /// Render TeX as a MathML `math` element without an annotation.
 pub fn tex_to_mathml(source: &str, kind: MathType) -> Result<String, String> {
     Ok(mathml::document(&tex::parse(source)?, kind, None))
+}
+
+/// Render TeX as an `m:oMath` element, in an `m:oMathPara` when displayed. The
+/// caller declares the `m` prefix.
+pub fn tex_to_omml(source: &str, kind: MathType) -> Result<String, String> {
+    Ok(omml::document(&tex::parse(source)?, kind))
 }
 
 /// Render TeX as the MathML formula object OpenDocument packages embed, whose

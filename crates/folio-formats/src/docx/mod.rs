@@ -19,6 +19,3 @@ fn haskell_double(value: f64) -> String {
         _ => text,
     }
 }
-
-#[cfg(test)]
-mod writer_tests;
