@@ -1,8 +1,9 @@
 //! OPML outline writer: sections become outline items, with their content as
 //! Markdown notes.
 use crate::html::HtmlWriter;
-use crate::md::writer::{MarkdownWriter, Profile};
-use crate::registry::{ArtifactSink, BufferedOutput, FormatError, FormatOptions, Writer};
+use crate::registry::{
+    ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, Writer,
+};
 use crate::xml_doc::{section_parts, sections};
 use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
@@ -17,7 +18,12 @@ impl Writer for OpmlWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let registry = FormatRegistry::builtins();
+        let markdown = registry
+            .writer("markdown")
+            .map_err(|e| error(e.to_string()))?;
         let mut outlines = Outlines {
+            markdown,
             output: String::new(),
             context,
         };
@@ -57,6 +63,7 @@ fn error(message: impl Into<String>) -> FormatError {
 struct Outlines<'a> {
     output: String,
     context: &'a mut ConversionContext,
+    markdown: &'a dyn Writer,
 }
 
 impl Outlines<'_> {
@@ -80,7 +87,7 @@ impl Outlines<'_> {
         attribute(&title, &mut self.output);
         if !text.is_empty() {
             self.output.push_str("\" _note=\"");
-            let note = self.render(&MarkdownWriter(Profile::Markdown), text.to_vec())?;
+            let note = self.render(self.markdown, text.to_vec())?;
             attribute(&note, &mut self.output);
         }
         self.output.push_str("\">\n");
