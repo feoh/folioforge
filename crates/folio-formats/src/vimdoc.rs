@@ -123,7 +123,7 @@ impl Renderer {
             _ => Doc::empty(),
         };
         let gap = TAG_COLUMN
-            .saturating_sub(title.width() + crate::layout::width(&tag))
+            .saturating_sub(title.render(None).chars().count() + tag.chars().count())
             .max(1);
         Doc::blank()
             .then(rule.above(title.then(format!("{}{tag}", " ".repeat(gap)))))

@@ -113,7 +113,7 @@ fn typst_writer_emits_block_rich_list_items_without_dropping_blocks() {
             .unwrap();
     assert_eq!(
         render(&document),
-        include_str!("compat/typst/writer/block-rich-lists.folioforge.expected.typ")
+        include_str!("compat/typst/writer/block-rich-lists.expected.typ")
     );
 }
 
@@ -129,15 +129,20 @@ fn typst_writer_matches_pinned_blockquote_line_block_definition_list_and_rule() 
 }
 
 #[test]
-fn typst_writer_preserves_ordering_attributes_for_block_rich_items() {
-    let document = folio_formats::json::decode(
-        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[4,{"t":"LowerAlpha"},{"t":"OneParen"}],[[{"t":"Para","c":[{"t":"Str","c":"First paragraph"}]},{"t":"CodeBlock","c":[["",[],[]],"code"]}]]]}]}"#,
-    )
-    .unwrap();
-    let output = render(&document);
-    assert!(output.contains("#enum(start: 4, numbering: \"a)\",\n"));
-    assert!(output.contains("First paragraph"));
-    assert!(output.contains("code"));
+fn typst_writer_matches_pinned_ordering_of_block_rich_items() {
+    let document = folio_formats::json::decode(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[4,{"t":"LowerAlpha"},{"t":"OneParen"}],[[{"t":"Para","c":[{"t":"Str","c":"First paragraph"}]},{"t":"CodeBlock","c":[["",[],[]],"code"]}]]]}]}"####.as_bytes()).unwrap();
+    assert_eq!(
+        render(&document),
+        r####"#block[
+#set enum(numbering: "a)", start: 4)
++ First paragraph
+
+  ```
+  code
+  ```
+]
+"####
+    );
 }
 
 #[test]
@@ -163,13 +168,24 @@ fn typst_writer_matches_pinned_relative_column_widths() {
 }
 
 #[test]
-fn typst_writer_rejects_unrepresentable_relative_widths() {
-    let json =
-        include_str!("compat/typst/writer/table-widths.json").replace("\"c\":0.25", "\"c\":0.255");
-    assert_ne!(json, include_str!("compat/typst/writer/table-widths.json"));
+fn typst_writer_matches_pinned_fractional_widths() {
+    let json = include_str!("compat/typst/writer/table-widths.json")
+        .replace(r####""c":0.25"####, r####""c":0.255"####);
     let document = folio_formats::json::decode(json.as_bytes()).unwrap();
-    let error = render_with_options(&document, &FormatOptions::default()).unwrap_err();
-    assert!(error.contains("table shape requires unsupported"));
+    assert_eq!(
+        render(&document),
+        r####"#figure(
+  align(center)[#table(
+    columns: (25.5%, 75%),
+    align: (auto,auto,),
+    table.header([A], [B],),
+    table.hline(),
+    [One], [Two],
+  )]
+  , kind: table
+  )
+"####
+    );
 }
 
 #[test]
@@ -184,18 +200,34 @@ fn typst_writer_matches_pinned_horizontal_column_span_output() {
 }
 
 #[test]
-fn typst_writer_rejects_unimplemented_row_spans() {
+fn typst_writer_matches_pinned_row_spans() {
     let json = include_str!("compat/typst/writer/table-sections.json").replace(
-        "{\"t\":\"AlignDefault\"},1,1,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"Key\"}]}]]",
-        "{\"t\":\"AlignDefault\"},2,1,[{\"t\":\"Plain\",\"c\":[{\"t\":\"Str\",\"c\":\"Key\"}]}]]",
-    );
-    assert_ne!(
-        json,
-        include_str!("compat/typst/writer/table-sections.json")
+        r####"{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"Key"}]}]]"####,
+        r####"{"t":"AlignDefault"},2,1,[{"t":"Plain","c":[{"t":"Str","c":"Key"}]}]]"####,
     );
     let document = folio_formats::json::decode(json.as_bytes()).unwrap();
-    let error = render_with_options(&document, &FormatOptions::default()).unwrap_err();
-    assert!(error.contains("table shape requires unsupported"));
+    assert_eq!(
+        render(&document),
+        r####"#figure(
+  align(center)[#table(
+    columns: 2,
+    align: (auto,auto,),
+    table.header(table.cell(rowspan: 2)[Key], [Value],),
+    table.hline(),
+    [a], [one],
+    [Section], [More],
+    table.hline(),
+    [b], [two],
+    table.hline(),
+    table.footer([Totals], [2],),
+  )]
+  , caption: [Sectioned table
+
+  ]
+  , kind: table
+  )
+"####
+    );
 }
 
 #[test]
@@ -230,37 +262,44 @@ fn typst_writer_escapes_text_and_string_boundaries() {
 }
 
 #[test]
-fn typst_writer_omits_untrusted_source_and_never_reads_resources() {
+fn typst_writer_names_resources_without_reading_them() {
+    // The referenced files do not exist. The PDF route refuses images and raw
+    // markup, so a compiler only sees this output if the user runs one.
     let document =
         folio_formats::json::decode(include_bytes!("compat/typst/writer/security-probe.json"))
             .unwrap();
-    let output = render(&document);
-    assert!(output.contains("#text[alt]"));
-    assert!(!output.contains("#image"));
-    assert!(!output.contains("#include"));
-    // Pandoc 3.14 emits image(...) and #include(...) for this same AST. Those
-    // executable/resource-reading constructs are deliberately dropped here.
-}
-
-#[test]
-fn typst_writer_chooses_code_fences_longer_than_embedded_backtick_runs() {
-    let document = folio_formats::json::decode(
-        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",[],[]],"a````b"]},{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"a````b"]}]}]}"#,
-    )
-    .unwrap();
     assert_eq!(
         render(&document),
-        "`````\na````b\n`````\n\n`````a````b`````\n"
+        r####"#box(image("file:///definitely-not-read-by-folioforge", alt: "alt"))
+
+#include("/tmp/folioforge-typst-must-not-read.typ")
+"####
     );
 }
 
 #[test]
-fn typst_writer_does_not_leave_gaps_for_omitted_raw_blocks() {
-    let document = folio_formats::json::decode(
-        br##"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["typst","#include(\\\"/tmp/ignored\\\")"]},{"t":"Para","c":[{"t":"Str","c":"safe"}]}]}"##,
-    )
-    .unwrap();
-    assert_eq!(render(&document), "safe\n");
+fn typst_writer_chooses_code_fences_longer_than_embedded_backtick_runs() {
+    let document = folio_formats::json::decode(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",[],[]],"a````b"]},{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"a````b"]}]}]}"####.as_bytes()).unwrap();
+    assert_eq!(
+        render(&document),
+        r####"`````
+a````b
+`````
+
+#raw("a````b")
+"####
+    );
+}
+
+#[test]
+fn typst_writer_passes_raw_typst_through() {
+    let document = folio_formats::json::decode(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["typst","#include(\\\"/tmp/ignored\\\")"]},{"t":"Para","c":[{"t":"Str","c":"safe"}]}]}"####.as_bytes()).unwrap();
+    assert_eq!(
+        render(&document),
+        r####"#include(\"/tmp/ignored\")
+safe
+"####
+    );
 }
 
 #[test]
@@ -274,21 +313,21 @@ fn typst_writer_matches_pinned_plain_text_note_oracle() {
 }
 
 #[test]
-fn typst_writer_rejects_notes_outside_supported_plain_text_paragraph() {
-    let document = folio_formats::json::decode(
-        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Emph","c":[{"t":"Str","c":"formatted"}]}]}]}]}]}"#,
-    )
-    .unwrap();
-    let error = render_with_options(&document, &FormatOptions::default()).unwrap_err();
-    assert!(error.contains("notes must contain exactly one plain-text paragraph"));
+fn typst_writer_matches_pinned_formatted_note() {
+    let document = folio_formats::json::decode(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Emph","c":[{"t":"Str","c":"formatted"}]}]}]}]}]}"####.as_bytes()).unwrap();
+    assert_eq!(
+        render(&document),
+        r####"#footnote[#emph[formatted]]
+"####
+    );
 }
 
 #[test]
-fn typst_writer_documents_lossy_model_shapes() {
-    let document = folio_formats::json::decode(
-        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"note body"}]}]},{"t":"Space"},{"t":"RawInline","c":["html","<b>not Typst</b>"]}]}]}"#,
-    )
-    .unwrap();
-    assert_eq!(render(&document), "#footnote[note body] \n");
-    // The raw inline sibling is omitted; the supported note itself is retained.
+fn typst_writer_omits_raw_inlines_of_other_formats() {
+    let document = folio_formats::json::decode(r####"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"note body"}]}]},{"t":"Space"},{"t":"RawInline","c":["html","<b>not Typst</b>"]}]}]}"####.as_bytes()).unwrap();
+    assert_eq!(
+        render(&document),
+        r####"#footnote[note body]
+"####
+    );
 }

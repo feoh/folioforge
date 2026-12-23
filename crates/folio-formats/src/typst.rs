@@ -632,6 +632,9 @@ fn typst_attributes(attr: &Attr) -> (Vec<String>, Vec<String>) {
     let mut element = Vec::new();
     let mut text = Vec::new();
     for (key, value) in &attr.key_values {
+        if !is_literal_argument(key, value) {
+            continue;
+        }
         if let Some(name) = key.strip_prefix("typst:text:") {
             text.push(format!("{name}: {value}"));
         } else if let Some(name) = key.strip_prefix("typst:") {
@@ -639,6 +642,27 @@ fn typst_attributes(attr: &Attr) -> (Vec<String>, Vec<String>) {
         }
     }
     (element, text)
+}
+
+/// Whether an attribute is only a literal or a color. Anything else could run
+/// code, such as reading a file, when the output is compiled.
+fn is_literal_argument(key: &str, value: &str) -> bool {
+    const CONSTRUCTORS: &[&str] = &["rgb", "luma", "cmyk", "oklab", "oklch"];
+    let is_name = key
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || "-_:".contains(ch));
+    let is_plain = value
+        .chars()
+        .all(|ch| ch.is_alphanumeric() || " .,%+-_:()\"#".contains(ch));
+    let calls_are_known = value.match_indices('(').all(|(index, _)| {
+        let name = value[..index]
+            .rsplit(|ch: char| !(ch.is_alphanumeric() || ch == '-' || ch == '_'))
+            .next()
+            .unwrap_or_default();
+        name.is_empty() && !value[..index].ends_with(char::is_whitespace)
+            || CONSTRUCTORS.contains(&name)
+    });
+    is_name && is_plain && calls_are_known
 }
 
 fn is_plain_label(identifier: &str) -> bool {
@@ -761,4 +785,26 @@ fn escape(text: &str, position: Position) -> String {
         previous = Some(ch);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_literal_argument;
+
+    #[test]
+    fn attributes_cannot_carry_code() {
+        for value in ["red", "8pt", "rgb(\"#ff0000\")", "(1pt, 2pt)", "50%"] {
+            assert!(is_literal_argument("typst:fill", value), "{value}");
+        }
+        for value in [
+            "read(\"/etc/passwd\")",
+            "read (\"/etc/passwd\")",
+            "rgb(read(\"x\"))",
+            "none)[#include \"x\"]",
+            "{1}",
+        ] {
+            assert!(!is_literal_argument("typst:fill", value), "{value}");
+        }
+        assert!(!is_literal_argument("typst:a(b", "1"));
+    }
 }

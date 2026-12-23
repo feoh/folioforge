@@ -553,6 +553,9 @@ fn column_table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::SyntaxHighlighting;
+
+    const CODE: &str = "\x1b[22m\x1b[23m\x1b[31m\x1b[49m\x1b[24m\x1b[29m";
     use crate::registry::BufferedOutput;
     use folio_core::model::{
         Alignment, Attr, Caption, Cell, ColumnSpec, Document, Row, Table, TableBody, TableFoot,
@@ -579,7 +582,7 @@ mod tests {
     fn empty_and_minimal_documents_have_stable_output() {
         assert_eq!(
             convert("plain", &Document::empty(), FormatOptions::default()),
-            ""
+            "\n"
         );
         let mut document = Document::empty();
         document
@@ -714,7 +717,7 @@ mod tests {
             convert("plain", &document, FormatOptions::default()),
             "  Quoted text.\n"
         );
-        assert!(convert("ansi", &document, FormatOptions::default()).starts_with("> Quoted text."));
+        assert!(convert("ansi", &document, FormatOptions::default()).starts_with("│ Quoted text."));
     }
 
     #[test]

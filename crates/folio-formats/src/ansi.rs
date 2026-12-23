@@ -61,7 +61,9 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         marked.push('\n');
     }
     let mut output = apply(&marked, &renderer.changes);
-    output.push_str(RESET);
+    if !output.ends_with(RESET) {
+        output.push_str(RESET);
+    }
     output.push_str(LINK_END);
     output.push('\n');
     Ok(output)
