@@ -89,7 +89,7 @@ fn unspanned_rows<'a>(
 }
 
 /// Every row below the table head, without spans.
-pub(crate) fn unspanned_body<'a>(table: &'a Table) -> impl Iterator<Item = Vec<Option<&'a Cell>>> {
+pub(crate) fn unspanned_body(table: &Table) -> impl Iterator<Item = Vec<Option<&Cell>>> {
     let columns = table.columns.len();
     table
         .bodies
@@ -113,7 +113,7 @@ pub(crate) fn column_alignment(table: &Table, column: usize) -> Alignment {
 }
 
 /// The rows of the table head, without spans.
-pub(crate) fn unspanned_head<'a>(table: &'a Table) -> impl Iterator<Item = Vec<Option<&'a Cell>>> {
+pub(crate) fn unspanned_head(table: &Table) -> impl Iterator<Item = Vec<Option<&Cell>>> {
     unspanned_rows(table.head.rows.iter(), table.columns.len(), 0)
 }
 
