@@ -353,6 +353,7 @@ fn embed_pictures(xml: &str, members: &BTreeMap<String, Vec<u8>>) -> Result<Stri
     let mut reader = XmlReader::from_str(xml);
     let mut output = String::with_capacity(xml.len());
     let mut waiting: Option<String> = None;
+    let mut embedded = 0_u64;
     loop {
         let before = reader.buffer_position() as usize;
         let event = reader.read_event().map_err(malformed)?;
@@ -391,6 +392,13 @@ fn embed_pictures(xml: &str, members: &BTreeMap<String, Vec<u8>>) -> Result<Stri
                     }
                 }
                 output.push('>');
+                // One picture can be shown any number of times.
+                embedded += bytes.len() as u64;
+                if embedded > PackageLimits::default().max_total_bytes {
+                    return Err(fail(
+                        "reference document: its pictures exceed the package limit",
+                    ));
+                }
                 let data = binary_data(bytes);
                 if matches!(event, Event::Empty(_)) {
                     output.push_str(&data);
@@ -428,9 +436,9 @@ impl Reference {
         }
     }
 
-    fn open(bytes: &[u8]) -> Result<Self, FormatError> {
+    fn open(bytes: &[u8], limits: PackageLimits) -> Result<Self, FormatError> {
         let invalid = |error: String| fail(format!("invalid ODT reference document: {error}"));
-        let mut package = Package::open(Cursor::new(bytes), PackageLimits::default())
+        let mut package = Package::open(Cursor::new(bytes), limits)
             .map_err(|error| invalid(error.to_string()))?;
         if package.contains("mimetype") {
             let mimetype = package
@@ -490,11 +498,18 @@ pub(crate) fn build(
             context
                 .check_input_size(bytes.len())
                 .map_err(|error| fail(error.message))?;
-            Reference::open(bytes)?
+            let limits = PackageLimits {
+                max_members: context.max_package_members(),
+                max_total_bytes: context.max_package_bytes(),
+                max_xml_depth: context.max_xml_depth(),
+                ..PackageLimits::default()
+            };
+            Reference::open(bytes, limits)?
         }
         None => Reference::bundled(),
     };
-    let styles = StyleSheet::parse(&reference.styles, metadata::language(document))?;
+    let styles = StyleSheet::parse(&reference.styles, metadata::language(document))
+        .map_err(|error| fail(format!("reference document: styles.xml: {}", error.message)))?;
     let mut options = options.clone();
     options.wrap = WrapMode::None;
     let mut objects = PackagedObjects {
@@ -662,7 +677,12 @@ impl Parts {
         let styles = StyleSheet::parse(styles.as_bytes(), None)?;
         let meta = StyleSheet::parse(self.meta.as_bytes(), None)?;
         let settings = match self.reference.members.get("settings.xml") {
-            Some(bytes) => Some(StyleSheet::parse(bytes, None)?),
+            Some(bytes) => Some(StyleSheet::parse(bytes, None).map_err(|error| {
+                fail(format!(
+                    "reference document: settings.xml: {}",
+                    error.message
+                ))
+            })?),
             None => None,
         };
         let mut namespaces = BTreeMap::new();
@@ -890,16 +910,20 @@ impl StyleSheet {
                     false,
                     None,
                 ),
-                Event::GeneralRef(reference) => (
-                    format!(
-                        "&{};",
-                        reference
-                            .decode()
-                            .map_err(|error| malformed(error.to_string()))?
-                    ),
-                    false,
-                    None,
-                ),
+                Event::GeneralRef(reference) => {
+                    let name = reference
+                        .decode()
+                        .map_err(|error| malformed(error.to_string()))?;
+                    let is_known = reference
+                        .resolve_char_ref()
+                        .map_err(|error| malformed(error.to_string()))?
+                        .is_some()
+                        || quick_xml::escape::resolve_predefined_entity(&name).is_some();
+                    if !is_known {
+                        return Err(malformed(format!("unknown XML entity &{name};")));
+                    }
+                    (format!("&{name};"), false, None)
+                }
                 Event::DocType(_) => return Err(malformed("DOCTYPE is not allowed".into())),
                 Event::Eof => break,
                 Event::Comment(_) | Event::PI(_) | Event::Decl(_) => continue,

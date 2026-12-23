@@ -735,7 +735,8 @@ impl<'a> TextReader<'a> {
                 let mut content = Vec::new();
                 self.inlines(node, &mut content);
                 let target = Target {
-                    url: node.attr(Ns::Xlink, "href").unwrap_or_default().to_owned(),
+                    url: outside_package(node.attr(Ns::Xlink, "href").unwrap_or_default())
+                        .to_owned(),
                     title: node
                         .attr(Ns::Office, "title")
                         .unwrap_or_default()
@@ -815,8 +816,10 @@ impl<'a> TextReader<'a> {
                     }
                 }
                 "image" => {
-                    if let Some(url) = child.attr(Ns::Xlink, "href") {
-                        push_inline(out, frame_image(node, url));
+                    if let Some(url) = child.attr(Ns::Xlink, "href")
+                        && !url.is_empty()
+                    {
+                        push_inline(out, frame_image(node, outside_package(url)));
                     }
                     return;
                 }
@@ -865,6 +868,12 @@ fn empty_span(identifier: String) -> Inline {
         },
         Vec::new(),
     )
+}
+
+/// An address as seen from beside the document. Inside, addresses are relative
+/// to the package itself, so those that leave it go up once.
+fn outside_package(url: &str) -> &str {
+    url.strip_prefix("../").unwrap_or(url)
 }
 
 fn frame_image(frame: &Node, url: &str) -> Inline {

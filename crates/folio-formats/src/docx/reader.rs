@@ -101,6 +101,8 @@ pub(super) struct Notes {
 }
 
 pub(super) struct Parts {
+    /// Names of everything in the package.
+    members: HashSet<String>,
     styles: Styles,
     numbering: Numbering,
     /// Directory of the main document, which relationship targets start from.
@@ -222,6 +224,7 @@ impl Loader<'_> {
         let endnotes = locate("/endnotes").unwrap_or_else(|| sibling("endnotes.xml"));
         let comments = locate("/comments").unwrap_or_else(|| sibling("comments.xml"));
         Ok(Parts {
+            members: self.package.names().map(str::to_owned).collect(),
             styles: self
                 .part(&styles)?
                 .map(|root| Styles::read(&root))
@@ -902,8 +905,11 @@ impl<'a> Converter<'a> {
         };
         let relationship = relationships.get(id).filter(|found| !found.external)?;
         let logical_path = relationship.target.clone();
+        // A picture is in the package or nowhere: its address never leads out.
+        let member = resolve_target(&self.parts.directory, &logical_path)
+            .filter(|member| self.parts.members.contains(member))?;
         self.images.push(EmbeddedImage {
-            member: resolve_target(&self.parts.directory, &logical_path)?,
+            member,
             logical_path: logical_path.clone(),
         });
         let mut attr = Attr::empty();
