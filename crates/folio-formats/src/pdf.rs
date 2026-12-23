@@ -424,7 +424,7 @@ fn run_engine_with_options(
     run_engine_with_timeout_options(executable, engine, input, cwd, options, ENGINE_TIMEOUT)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn run_engine_with_timeout(
     executable: &str,
     engine: &str,

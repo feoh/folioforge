@@ -11,8 +11,6 @@ jobs:
   package:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    env:
-      RUSTUP_TOOLCHAIN: 1.92.0
     strategy:
       fail-fast: false
       matrix:
@@ -34,8 +32,8 @@ jobs:
             archive: zip
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.92.0
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
       - name: Fetch locked dependencies
         run: cargo fetch --locked
       - name: Install GNU tar (macOS)
