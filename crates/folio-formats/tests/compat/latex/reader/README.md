@@ -24,4 +24,10 @@ warning and leave out.
 `floats.tex`, `code.tex`, `citations.tex` and `raw-tex.tex` (read with
 `latex+raw_tex`) are Folioforge-authored documents, one per area of the reader.
 
+`number-by-chapter.tex` and `heading-numbers.tex` (numbers that references show
+with chapters and parts), `latin-1.tex` (a file in that encoding),
+`environments-left-open.tex` (environments that an
+unknown one opens but does not close) and `listings-over-lines.tex` were
+written for Folioforge in the same way.
+
 See `docs/latex-reader.md` for what the reader covers and its limits.

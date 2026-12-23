@@ -570,18 +570,20 @@ impl Parser<'_> {
     }
 
     fn number_heading(&mut self, level: i64, label: Option<&str>) {
-        let mut number = String::new();
-        if level >= 0 {
-            let depth = usize::try_from(level).unwrap_or(0).min(6);
-            self.counters.sections[depth] += 1;
-            self.counters.sections[depth + 1..].fill(0);
-            let first = usize::from(!self.counters.has_chapters);
-            number = self.counters.sections[first.min(depth)..=depth]
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(".");
+        let has_chapters = self.counters.has_chapters;
+        let depth = usize::try_from(level + i64::from(has_chapters)).unwrap_or(0);
+        let heading = &mut self.counters.heading;
+        let depth = depth.min(heading.len());
+        if let Some(last) = depth.checked_sub(1) {
+            heading[last] += 1;
         }
+        heading[depth..].fill(0);
+        self.counters.heading_depth = depth;
+        let number = self.counters.heading[..depth]
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(".");
         if let Some(label) = label {
             self.labels.push((label.to_owned(), number));
         }
@@ -743,10 +745,27 @@ impl Parser<'_> {
     fn unknown_environment(&mut self) -> Parsed<Option<Block>> {
         let position = self.save();
         let name = self.begin()?;
+        // These fail as they are, together with the environment around them.
         if super::math::is_math_environment(&name)
+            || names::babel_language(&name).is_some()
+            || self.theorems.contains_key(&name)
             || matches!(
                 name.as_str(),
-                "center" | "minipage" | "quotation" | "quote" | "verse"
+                "abstract"
+                    | "alltt"
+                    | "center"
+                    | "document"
+                    | "figure"
+                    | "figure*"
+                    | "letter"
+                    | "minipage"
+                    | "proof"
+                    | "quotation"
+                    | "quote"
+                    | "sloppypar"
+                    | "subfigure"
+                    | "table"
+                    | "verse"
             )
         {
             return self.unexpected();
@@ -929,12 +948,9 @@ impl Parser<'_> {
         if let Some(placement) = placement.filter(|_| name != "subfigure") {
             attr = attributes(&[("latex-placement", &placement)]);
         }
-        if float.label.is_some() {
-            self.counters.figures += 1;
-        }
         if let Some(label) = float.label {
-            self.labels
-                .push((label.clone(), self.counters.figures.to_string()));
+            let number = self.counters.next_figure();
+            self.labels.push((label.clone(), number));
             attr.identifier = label;
         }
         let content = blocks.into_iter().filter_map(figure_block).collect();
@@ -953,9 +969,8 @@ impl Parser<'_> {
 
     fn count_table(&mut self, float: &Float) {
         if let Some(label) = &float.label {
-            self.counters.tables += 1;
-            self.labels
-                .push((label.clone(), self.counters.tables.to_string()));
+            let number = self.counters.next_table();
+            self.labels.push((label.clone(), number));
         }
     }
 
@@ -1063,8 +1078,7 @@ impl Parser<'_> {
             .theorem_counts
             .entry(theorem.counter.clone())
             .or_default();
-        *count += 1;
-        let number = count.to_string();
+        let number = self.counters.next_theorem(count);
         if theorem.style == TheoremStyle::Plain {
             super::finish::emphasize(&mut blocks);
         }

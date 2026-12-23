@@ -686,8 +686,14 @@ impl Parser<'_> {
                 out.push(Inline::Code(Attr::empty(), code));
             }
             "Verb" | "lstinline" => {
+                self.accept('*')?;
                 let options = self.option_pairs()?;
-                let code = self.delimited_code()?;
+                let code = if name == "lstinline" {
+                    self.skip_spaces()?;
+                    self.listing_code()?
+                } else {
+                    self.delimited_code()?
+                };
                 let classes = options
                     .iter()
                     .filter(|(key, _)| key == "language")
@@ -702,9 +708,10 @@ impl Parser<'_> {
                 ));
             }
             "mintinline" => {
+                self.accept('*')?;
                 self.option_tokens()?;
                 let language = self.group_text()?;
-                let code = self.delimited_code()?;
+                let code = self.listing_code()?;
                 out.push(Inline::Code(class(&language), code));
             }
             "foreignlanguage" => {
@@ -841,7 +848,16 @@ impl Parser<'_> {
     }
 
     /// `{code}` or `|code|` with any delimiter, as written.
+    /// Code between delimiters or in braces that may run over lines.
+    fn listing_code(&mut self) -> Parsed<String> {
+        Ok(self.code_until_delimiter(true)?.replace('\n', " "))
+    }
+
     pub(super) fn delimited_code(&mut self) -> Parsed<String> {
+        self.code_until_delimiter(false)
+    }
+
+    fn code_until_delimiter(&mut self, across_lines: bool) -> Parsed<String> {
         let Some(token) = self.peek_raw() else {
             return self.unexpected();
         };
@@ -853,7 +869,7 @@ impl Parser<'_> {
         }
         self.next_raw()?;
         let delimiter = token.text(&self.text).chars().next().unwrap_or('|');
-        self.verbatim_until(None, delimiter, false)
+        self.verbatim_until(None, delimiter, across_lines)
     }
 
     /// The text of a `{...}` group holding a URL: `%` is not a comment, user
