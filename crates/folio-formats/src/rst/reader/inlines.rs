@@ -407,7 +407,7 @@ fn is_email_char(ch: char) -> bool {
     ch.is_alphanumeric() || "!\"#$%&'*+-/=?^_{|}~;".contains(ch)
 }
 
-impl Parser<'_> {
+impl Parser<'_, '_> {
     /// Pandoc's `atStart`: markup cannot start right after a `str`.
     fn at_start(&self) -> bool {
         self.last_str_end != Some(self.pos)
@@ -1078,9 +1078,16 @@ impl Parser<'_> {
         }
         self.pos = start;
         if let Some(contents) = self.unmarked_interpreted_text() {
-            let role = self
-                .role_name()
-                .unwrap_or_else(|| self.st.default_role.clone());
+            let role = match self.role_name() {
+                Some(role) => role,
+                // What follows a colon has to be a role.
+                None if self.peek() == Some(':') => {
+                    self.pos = start;
+                    self.last_str_end = save_last;
+                    return None;
+                }
+                None => self.st.default_role.clone(),
+            };
             self.last_str_end = save_last;
             let mut rendered = self.role(&contents, &role);
             if let Some(suffix) = self.interpreted_suffix() {
@@ -1140,11 +1147,13 @@ impl Parser<'_> {
             return None;
         }
         let name_start = self.pos;
-        while self
-            .peek()
-            .is_some_and(|ch| ch.is_alphanumeric() || "-_+.".contains(ch))
-        {
-            self.pos += 1;
+        // Single punctuation characters may stand before letters and digits.
+        loop {
+            let separator = usize::from(self.peek().is_some_and(|ch| "-_+:.".contains(ch)));
+            if !self.peek_at(separator).is_some_and(char::is_alphanumeric) {
+                break;
+            }
+            self.pos += separator + 1;
         }
         if self.pos == name_start || !self.eat(':') {
             self.pos = start;

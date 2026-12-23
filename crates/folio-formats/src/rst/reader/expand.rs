@@ -1,496 +1,355 @@
-//! Bounded source expansion for RST includes and Sphinx toctrees.
+//! Source files that a document brings in with `include` and `toctree`.
 //!
-//! Expansion happens before the ordinary reader, so references across pages
-//! are resolved by the same document-wide pass. Local source reads are gated
-//! by `ConversionContext` path grants and byte/time quotas.
-use super::MAX_DEPTH;
+//! Their blocks are read where the directive stands, with the same parser
+//! state, so references across files resolve in the document-wide pass. Files
+//! are read only through `ConversionContext`, within its grants and quotas.
+use super::Parser;
+use super::directives::Directive;
 use crate::registry::FormatError;
+use folio_core::model::{Attr, Block, DiagnosticCode};
 use folio_core::resource::ConversionContext;
 use std::path::{Path, PathBuf};
 
 const MAX_EXPANSION_DEPTH: usize = 32;
-/// Maximum source size after RST include expansion.
+/// Maximum source size with all included files.
 pub const MAX_EXPANDED_BYTES: usize = 64 * 1024 * 1024;
+/// What a file counts for beyond its size, so that small files which include
+/// each other several times reach the limit as well.
+const FILE_COST: usize = 1024;
 
-pub(super) fn expand(
-    source: &str,
+/// The files being read and what they may still bring in.
+pub(in crate::rst) struct Sources<'c> {
+    context: &'c mut ConversionContext,
+    /// Directory of the current file.
+    base: PathBuf,
+    /// Files being read, outermost first.
+    open: Vec<PathBuf>,
+    remaining_bytes: usize,
     tab_stop: usize,
-    context: &mut ConversionContext,
-) -> Result<String, FormatError> {
-    let mut expander = Expander {
-        context,
-        tab_stop,
-        stack: Vec::new(),
-        expanded_bytes: source.len(),
-    };
-    if source.len() > MAX_EXPANDED_BYTES {
-        return Err(FormatError::new(
-            "rst",
-            "source expansion byte limit exceeded",
-        ));
-    }
-    if let Some(path) = expander.context.source_path() {
-        expander.stack.push(path);
-    }
-    let base = expander.context.input_base().to_owned();
-    expander.expand_text(source, &base, 0)
+    /// The first problem that ends the conversion.
+    failure: Option<FormatError>,
 }
 
-struct Expander<'a> {
-    context: &'a mut ConversionContext,
-    tab_stop: usize,
-    stack: Vec<PathBuf>,
-    expanded_bytes: usize,
-}
-
-impl Expander<'_> {
-    fn expand_text(
-        &mut self,
-        source: &str,
-        base: &Path,
-        depth: usize,
-    ) -> Result<String, FormatError> {
-        if depth > MAX_EXPANSION_DEPTH || depth > MAX_DEPTH {
-            return Err(FormatError::new(
-                "rst",
-                format!("source expansion exceeds depth limit {MAX_EXPANSION_DEPTH}"),
-            ));
+impl<'c> Sources<'c> {
+    pub(super) fn new(
+        source_bytes: usize,
+        tab_stop: usize,
+        context: &'c mut ConversionContext,
+    ) -> Self {
+        Self {
+            base: context.input_base().to_owned(),
+            open: context.source_path().into_iter().collect(),
+            remaining_bytes: MAX_EXPANDED_BYTES.saturating_sub(source_bytes),
+            tab_stop,
+            failure: None,
+            context,
         }
-        let lines: Vec<&str> = source.split_inclusive('\n').collect();
-        let mut output = String::with_capacity(source.len());
-        let mut index = 0;
-        while index < lines.len() {
-            if let Some((indent, label, argument)) = directive(lines[index]) {
-                if label == "include" || label == "toctree" {
-                    let (body, next) = directive_body(&lines, index + 1, indent);
-                    let replacement = if label == "include" {
-                        self.include(argument, &body, base, depth + 1)?
-                    } else {
-                        self.toctree(&body, base, depth + 1)?
-                    };
-                    self.account(replacement.len())?;
-                    output.push_str(&replacement);
-                    if !replacement.is_empty() {
-                        if !replacement.ends_with('\n') {
-                            output.push('\n');
-                        }
-                        if !replacement.ends_with("\n\n") {
-                            output.push('\n');
-                        }
-                    }
-                    index = next;
-                    continue;
-                }
-            }
-            output.push_str(lines[index]);
-            index += 1;
-        }
-        Ok(output)
     }
 
-    fn include(
-        &mut self,
-        argument: &str,
-        body: &[String],
-        base: &Path,
-        depth: usize,
-    ) -> Result<String, FormatError> {
-        let target = argument.trim();
-        if target.is_empty() {
-            return Err(FormatError::new("rst", "include directive has no target"));
-        }
-        let fields = fields(body, "include")?;
-        let supported = [
-            "start-line",
-            "end-line",
-            "start-after",
-            "end-before",
-            "literal",
-            "code",
-            "tab-width",
-            "encoding",
-        ];
-        reject_unknown_fields(&fields, &supported, "include")?;
-        if fields.get("literal").is_some_and(|value| !value.is_empty()) {
-            return Err(FormatError::new("rst", "include :literal: takes no value"));
-        }
-        let encoding = fields
-            .get("encoding")
-            .map(String::as_str)
-            .unwrap_or("utf-8");
-        if !encoding.eq_ignore_ascii_case("utf-8") && !encoding.eq_ignore_ascii_case("utf8") {
-            return Err(FormatError::new(
-                "rst",
-                format!("unsupported include encoding {encoding:?}; only UTF-8 is supported"),
-            ));
-        }
-        let requested = Path::new(target);
-        let (path, bytes) = self
-            .context
-            .read_source_file(base, requested)
-            .map_err(|error| FormatError::new("rst", error.to_string()))?;
-        self.enter(&path)?;
-        let text = std::str::from_utf8(&bytes).map_err(|error| {
-            FormatError::new("rst", format!("included source is not UTF-8: {error}"))
-        })?;
-        let selected = select_lines(text, &fields)?;
-        let tabs = fields
-            .get("tab-width")
-            .map(|value| parse_positive(value, "include :tab-width:"))
-            .transpose()?;
-        let selected = match tabs {
-            Some(width) => expand_tabs(&selected, width),
-            None => selected,
-        };
-        let selected = super::normalize_fragment(&selected, true, self.tab_stop)
-            .map_err(|message| FormatError::new("rst", message))?;
-        if fields.contains_key("literal") && fields.contains_key("code") {
-            return Err(FormatError::new(
-                "rst",
-                "include :literal: and :code: cannot be combined",
-            ));
-        }
-        let code = fields.get("code").map(String::as_str);
-        if let Some(language) = code
-            && (language.is_empty()
-                || !language
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '_' | '.' | '-')))
-        {
-            return Err(FormatError::new(
-                "rst",
-                "include :code: has an unsafe language name",
-            ));
-        }
-        let replacement = if fields.contains_key("literal") || code.is_some() {
-            literal_block(&selected, code)
-        } else {
-            self.expand_text(&selected, path.parent().unwrap_or(base), depth)?
-        };
-        self.leave();
-        Ok(replacement)
+    pub(super) fn into_result(self) -> Result<(), FormatError> {
+        self.failure.map_or(Ok(()), Err)
     }
 
-    fn toctree(
-        &mut self,
-        body: &[String],
-        base: &Path,
-        depth: usize,
-    ) -> Result<String, FormatError> {
-        let fields = fields(body, "toctree")?;
-        let supported = [
-            "maxdepth",
-            "caption",
-            "name",
-            "class",
-            "hidden",
-            "titlesonly",
-            "glob",
-            "numbered",
-            "reversed",
-            "includehidden",
-        ];
-        reject_unknown_fields(&fields, &supported, "toctree")?;
-        if fields.contains_key("glob") {
-            return Err(FormatError::new(
-                "rst",
-                "Sphinx toctree :glob: expansion is not supported; list targets explicitly",
-            ));
-        }
-        if let Some(maxdepth) = fields.get("maxdepth") {
-            parse_positive_or_zero(maxdepth, "toctree :maxdepth:")?;
-        }
-        for flag in ["hidden", "titlesonly", "glob", "reversed", "includehidden"] {
-            if fields.get(flag).is_some_and(|value| !value.is_empty()) {
-                return Err(FormatError::new(
-                    "rst",
-                    format!("toctree option :{flag}: does not take a value"),
-                ));
-            }
-        }
-        let entries = body
-            .iter()
-            .map(|line| line.trim())
-            .filter(|line| !line.is_empty() && !line.starts_with(':'))
-            .collect::<Vec<_>>();
-        if entries.is_empty() {
-            return Err(FormatError::new("rst", "toctree has no entries"));
-        }
-        let mut pages = Vec::new();
-        for entry in entries {
-            let target = toctree_target(entry)?;
-            if target == "self" {
-                return Err(FormatError::new(
-                    "rst",
-                    "Sphinx toctree self targets are not supported for source expansion",
-                ));
-            }
-            if target.contains("://") || target.starts_with("mailto:") {
-                return Err(FormatError::new(
-                    "rst",
-                    format!("external toctree target {target:?} cannot be expanded"),
-                ));
-            }
-            let requested = toctree_path(&target);
-            let (path, bytes) = self
-                .context
-                .read_source_file(base, &requested)
-                .map_err(|error| FormatError::new("rst", error.to_string()))?;
-            self.enter(&path)?;
-            let text = std::str::from_utf8(&bytes).map_err(|error| {
-                FormatError::new("rst", format!("toctree source is not UTF-8: {error}"))
-            })?;
-            let text = super::normalize_fragment(text, true, self.tab_stop)
-                .map_err(|message| FormatError::new("rst", message))?;
-            let expanded = self.expand_text(&text, path.parent().unwrap_or(base), depth)?;
-            self.leave();
-            pages.push(expanded);
-        }
-        Ok(pages.join("\n\n"))
+    pub(super) fn fail<T>(&mut self, message: impl Into<String>) -> Option<T> {
+        self.failure
+            .get_or_insert_with(|| FormatError::new("rst", message.into()));
+        None
     }
 
-    fn enter(&mut self, path: &Path) -> Result<(), FormatError> {
-        if self.stack.iter().any(|active| active == path) {
-            return Err(FormatError::new(
-                "rst",
-                format!("source expansion cycle detected at {}", path.display()),
-            ));
+    /// Text of a file named by an `include`. A file that cannot be read is
+    /// left out with a warning; loops and exceeded quotas are failures.
+    fn included(&mut self, target: &str) -> Option<(PathBuf, String)> {
+        if self.failure.is_some() {
+            return None;
         }
-        self.stack.push(path.to_owned());
-        Ok(())
-    }
-
-    fn leave(&mut self) {
-        self.stack.pop();
-    }
-
-    fn account(&mut self, bytes: usize) -> Result<(), FormatError> {
-        self.expanded_bytes = self
-            .expanded_bytes
-            .checked_add(bytes)
-            .ok_or_else(|| FormatError::new("rst", "source expansion byte count overflow"))?;
-        if self.expanded_bytes > MAX_EXPANDED_BYTES {
-            return Err(FormatError::new(
-                "rst",
-                "source expansion byte limit exceeded",
-            ));
-        }
-        Ok(())
-    }
-}
-
-fn directive(line: &str) -> Option<(usize, &str, &str)> {
-    let trimmed = line.trim_start_matches([' ', '\t']);
-    let indent = line.len() - trimmed.len();
-    let content = trimmed.strip_prefix(".. ")?;
-    let (label, argument) = content.split_once("::")?;
-    let label = label.trim();
-    if label.is_empty()
-        || !label
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
-    {
-        return None;
-    }
-    Some((indent, label, argument.trim()))
-}
-
-fn directive_body(lines: &[&str], start: usize, indent: usize) -> (Vec<String>, usize) {
-    let mut body = Vec::new();
-    let mut index = start;
-    while index < lines.len() {
-        let raw = lines[index].trim_end_matches(['\r', '\n']);
-        if raw.trim().is_empty() {
-            body.push(String::new());
-            index += 1;
-            continue;
-        }
-        let leading = raw.len() - raw.trim_start_matches([' ', '\t']).len();
-        if leading <= indent {
-            break;
-        }
-        body.push(raw.trim_start().to_owned());
-        index += 1;
-    }
-    while body.last().is_some_and(String::is_empty) {
-        body.pop();
-    }
-    (body, index)
-}
-
-fn fields(
-    body: &[String],
-    directive: &str,
-) -> Result<std::collections::BTreeMap<String, String>, FormatError> {
-    let mut fields = std::collections::BTreeMap::new();
-    for line in body {
-        let line = line.trim();
-        if let Some(field) = line.strip_prefix(':') {
-            let (name, value) = field.split_once(':').ok_or_else(|| {
-                FormatError::new("rst", format!("malformed {directive} option {line:?}"))
-            })?;
-            if name.is_empty() || name.contains(char::is_whitespace) {
-                return Err(FormatError::new(
-                    "rst",
-                    format!("malformed {directive} option {line:?}"),
-                ));
-            }
-            if fields
-                .insert(name.to_owned(), value.trim().to_owned())
-                .is_some()
+        let cause = match self.context.read_source_file(&self.base, Path::new(target)) {
+            Ok((path, bytes)) => match String::from_utf8(bytes) {
+                Ok(text) => return self.charged(path, text),
+                Err(error) => error.to_string(),
+            },
+            Err(error)
+                if matches!(
+                    error.code,
+                    DiagnosticCode::ResourceNotFound | DiagnosticCode::ResourceDenied
+                ) =>
             {
-                return Err(FormatError::new(
-                    "rst",
-                    format!("duplicate {directive} option {name:?}"),
-                ));
+                error.to_string()
             }
+            Err(error) => return self.fail(error.to_string()),
+        };
+        self.context.warn(
+            DiagnosticCode::ResourceNotFound,
+            format!("could not load include file {target}"),
+            Some(cause),
+        );
+        None
+    }
+
+    fn page(&mut self, target: &str) -> Option<(PathBuf, String)> {
+        if self.failure.is_some() {
+            return None;
+        }
+        match self
+            .context
+            .read_source_file(&self.base, &toctree_path(target))
+        {
+            Ok((path, bytes)) => match String::from_utf8(bytes) {
+                Ok(text) => self.charged(path, text),
+                Err(error) => self.fail(format!("toctree source is not UTF-8: {error}")),
+            },
+            Err(error) => self.fail(error.to_string()),
         }
     }
-    Ok(fields)
-}
 
-fn reject_unknown_fields(
-    fields: &std::collections::BTreeMap<String, String>,
-    supported: &[&str],
-    directive: &str,
-) -> Result<(), FormatError> {
-    if let Some(name) = fields
-        .keys()
-        .find(|name| !supported.contains(&name.as_str()))
-    {
-        return Err(FormatError::new(
-            "rst",
-            format!("unsupported {directive} option {name:?}"),
-        ));
-    }
-    Ok(())
-}
-
-fn select_lines(
-    text: &str,
-    fields: &std::collections::BTreeMap<String, String>,
-) -> Result<String, FormatError> {
-    let mut selected = text;
-    if let Some(marker) = fields.get("start-after") {
-        let (_, after) = selected.split_once(marker).ok_or_else(|| {
-            FormatError::new(
-                "rst",
-                format!("include start-after marker {marker:?} not found"),
-            )
-        })?;
-        selected = after;
-    }
-    if let Some(marker) = fields.get("end-before") {
-        let (before, _) = selected.split_once(marker).ok_or_else(|| {
-            FormatError::new(
-                "rst",
-                format!("include end-before marker {marker:?} not found"),
-            )
-        })?;
-        selected = before;
-    }
-    if fields.contains_key("start-line") || fields.contains_key("end-line") {
-        if fields.contains_key("start-after") || fields.contains_key("end-before") {
-            return Err(FormatError::new(
-                "rst",
-                "include line ranges cannot be combined with marker ranges",
+    fn charged(&mut self, path: PathBuf, text: String) -> Option<(PathBuf, String)> {
+        let cost = text.len().saturating_add(FILE_COST);
+        let Some(remaining) = self.remaining_bytes.checked_sub(cost) else {
+            return self.fail("source expansion byte limit exceeded");
+        };
+        self.remaining_bytes = remaining;
+        if self.open.contains(&path) {
+            return self.fail(format!(
+                "source expansion cycle detected at {}",
+                path.display()
             ));
         }
-        let lines: Vec<&str> = selected.lines().collect();
-        let start = fields
-            .get("start-line")
-            .map(|value| parse_nonnegative(value, "include :start-line:"))
-            .transpose()?
-            .unwrap_or(0);
-        let end = fields
-            .get("end-line")
-            .map(|value| parse_nonnegative(value, "include :end-line:"))
-            .transpose()?
-            .unwrap_or(lines.len());
-        if start > end || end > lines.len() {
-            return Err(FormatError::new(
-                "rst",
-                "include line range is outside the source",
+        if self.open.len() > MAX_EXPANSION_DEPTH {
+            return self.fail(format!(
+                "source expansion exceeds depth limit {MAX_EXPANSION_DEPTH}"
             ));
         }
-        return Ok(lines[start..end].join("\n"));
+        Some((path, text))
     }
-    Ok(selected.to_owned())
 }
 
-fn parse_nonnegative(value: &str, option: &str) -> Result<usize, FormatError> {
-    value
-        .parse::<usize>()
-        .map_err(|_| FormatError::new("rst", format!("{option} expects a non-negative integer")))
-}
-
-fn parse_positive(value: &str, option: &str) -> Result<usize, FormatError> {
-    let parsed = parse_nonnegative(value, option)?;
-    if parsed == 0 {
-        return Err(FormatError::new(
-            "rst",
-            format!("{option} must be positive"),
-        ));
-    }
-    Ok(parsed)
-}
-
-fn parse_positive_or_zero(value: &str, option: &str) -> Result<usize, FormatError> {
-    parse_nonnegative(value, option)
-}
-
-fn expand_tabs(text: &str, width: usize) -> String {
-    text.lines()
-        .map(|line| {
-            let mut column = 0;
-            let mut expanded = String::new();
-            for ch in line.chars() {
-                if ch == '\t' {
-                    let spaces = width - column % width;
-                    expanded.extend(std::iter::repeat_n(' ', spaces));
-                    column += spaces;
-                } else {
-                    expanded.push(ch);
-                    column += 1;
-                }
-            }
-            expanded
+impl Parser<'_, '_> {
+    /// `.. include::`, or `None` where Pandoc sees a comment instead.
+    pub(super) fn include(&mut self, directive: &Directive) -> Option<Vec<Block>> {
+        let target = directive.argument();
+        if target.is_empty() || !directive.body.is_empty() {
+            return None;
+        }
+        let loaded = self.st.sources.included(target);
+        let is_code = ["code", "literal"]
+            .iter()
+            .any(|name| directive.field(name).is_some());
+        let Some((path, text)) = loaded else {
+            return Some(if is_code {
+                vec![included_code(directive, "")]
+            } else {
+                Vec::new()
+            });
+        };
+        let text = text.trim_start_matches('\u{feff}').replace('\r', "");
+        let mut lines: Vec<&str> = text.lines().collect();
+        if !is_code {
+            select_range(&mut lines, directive);
+        }
+        select_between(&mut lines, directive);
+        let mut selected = String::with_capacity(text.len() + 1);
+        for line in lines {
+            selected.push_str(line);
+            selected.push('\n');
+        }
+        Some(if is_code {
+            vec![included_code(directive, &selected)]
+        } else {
+            self.source_blocks(path, &selected)
         })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn literal_block(text: &str, language: Option<&str>) -> String {
-    let mut output = match language {
-        Some(language) => format!(".. code-block:: {language}\n\n"),
-        None => "::\n\n".to_owned(),
-    };
-    for line in text.lines() {
-        output.push_str("    ");
-        output.push_str(line);
-        output.push('\n');
     }
-    output
-}
 
-fn toctree_target(entry: &str) -> Result<String, FormatError> {
-    if let Some(open) = entry.find('<') {
-        if let Some(close) = entry[open + 1..].find('>') {
-            let target = entry[open + 1..open + 1 + close].trim();
-            if target.is_empty() {
-                return Err(FormatError::new(
-                    "rst",
-                    format!("malformed toctree entry {entry:?}"),
-                ));
+    /// Sphinx's `.. toctree::`, replaced by the pages it lists.
+    pub(super) fn toctree(&mut self, directive: &Directive) -> Vec<Block> {
+        let entries = match toctree_entries(directive) {
+            Ok(entries) => entries,
+            Err(message) => {
+                self.st.sources.fail::<()>(message);
+                return Vec::new();
             }
-            return Ok(target.to_owned());
+        };
+        let mut blocks = Vec::new();
+        for entry in entries {
+            if let Some((path, text)) = self.st.sources.page(&entry) {
+                blocks.extend(self.source_blocks(path, &text));
+            }
         }
-        return Err(FormatError::new(
-            "rst",
-            format!("malformed toctree entry {entry:?}"),
-        ));
+        blocks
     }
-    Ok(entry.to_owned())
+
+    /// Blocks of another file, whose own includes start from its directory.
+    fn source_blocks(&mut self, path: PathBuf, text: &str) -> Vec<Block> {
+        let text = match super::normalize(text, true, self.st.sources.tab_stop) {
+            Ok(text) => text,
+            Err(message) => {
+                self.st.sources.fail::<()>(message);
+                return Vec::new();
+            }
+        };
+        self.st.steps = self.st.steps.saturating_add(text.len().saturating_mul(64));
+        let base = path.parent().unwrap_or(Path::new("")).to_owned();
+        let outer = std::mem::replace(&mut self.st.sources.base, base);
+        self.st.sources.open.push(path);
+        let blocks = self.parse_blocks_text(&text, false);
+        self.st.sources.open.pop();
+        self.st.sources.base = outer;
+        blocks
+    }
+}
+
+/// The lines from `start-line` to `end-line`, which count from one, or from
+/// the end if negative. A value that is no number is ignored.
+fn select_range(lines: &mut Vec<&str>, directive: &Directive) {
+    let count = lines.len() as i64;
+    let line = |name: &str| {
+        let value = directive.field(name)?;
+        let number: i64 = match value.strip_prefix('-') {
+            Some(digits) => -parse_digits(digits.trim_start())?,
+            None => parse_digits(&value)?,
+        };
+        Some(if number < 0 { count + number } else { number })
+    };
+    let first = line("start-line").unwrap_or(1) - 1;
+    if let Some(last) = line("end-line") {
+        let last = first.max(0).saturating_add((last - first).max(0));
+        lines.truncate(usize::try_from(last).unwrap_or(usize::MAX));
+    }
+    let first = usize::try_from(first).unwrap_or(0).min(lines.len());
+    lines.drain(..first);
+}
+
+fn parse_digits(text: &str) -> Option<i64> {
+    text.bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| text.parse::<i32>().ok())?
+        .map(i64::from)
+}
+
+/// The lines after the first with `start-after`, up to the next with
+/// `end-before`.
+fn select_between(lines: &mut Vec<&str>, directive: &Directive) {
+    let position = |lines: &[&str], marker: &str| lines.iter().position(|l| l.contains(marker));
+    if let Some(marker) = directive.field("start-after") {
+        let start = position(lines, &marker).map_or(lines.len(), |index| index + 1);
+        lines.drain(..start);
+    }
+    if let Some(marker) = directive.field("end-before")
+        && let Some(end) = position(lines, &marker)
+    {
+        lines.truncate(end);
+    }
+}
+
+fn included_code(directive: &Directive, text: &str) -> Block {
+    let mut classes: Vec<String> = directive
+        .field("code")
+        .or_else(|| directive.field("literal"))
+        .filter(|language| !language.is_empty())
+        .into_iter()
+        .collect();
+    let raw = |value: &str| match value.trim_end_matches('\n') {
+        "" => String::new(),
+        value => format!("{value}\n\n"),
+    };
+    let mut key_values: Vec<(String, String)> = directive
+        .fields
+        .iter()
+        .filter(|(key, _)| !matches!(key.as_str(), "name" | "class" | "number-lines"))
+        .map(|(key, value)| (key.clone(), raw(value)))
+        .collect();
+    if let Some((_, start)) = directive
+        .fields
+        .iter()
+        .find(|(key, _)| key == "number-lines")
+    {
+        classes.push("numberLines".to_owned());
+        let start = raw(start);
+        if !start.is_empty() {
+            key_values.push(("startFrom".to_owned(), start));
+        }
+    }
+    classes.extend(directive.classes());
+    Block::CodeBlock(
+        Attr {
+            identifier: directive.name(),
+            classes,
+            key_values,
+        },
+        text.to_owned(),
+    )
+}
+
+/// The pages that a `toctree` lists. Options that would need Sphinx itself
+/// are errors.
+fn toctree_entries(directive: &Directive) -> Result<Vec<String>, String> {
+    const OPTIONS: &[&str] = &[
+        "maxdepth",
+        "caption",
+        "name",
+        "class",
+        "hidden",
+        "titlesonly",
+        "glob",
+        "numbered",
+        "reversed",
+        "includehidden",
+    ];
+    if let Some((name, _)) = directive
+        .fields
+        .iter()
+        .find(|(name, _)| !OPTIONS.contains(&name.as_str()))
+    {
+        return Err(format!("unsupported toctree option {name:?}"));
+    }
+    if directive.field("glob").is_some() {
+        return Err(
+            "Sphinx toctree :glob: expansion is not supported; list targets explicitly".into(),
+        );
+    }
+    if directive
+        .field("maxdepth")
+        .is_some_and(|depth| depth.parse::<usize>().is_err())
+    {
+        return Err("toctree :maxdepth: expects a non-negative integer".into());
+    }
+    for flag in ["hidden", "titlesonly", "reversed", "includehidden"] {
+        if directive.field(flag).is_some_and(|value| !value.is_empty()) {
+            return Err(format!("toctree option :{flag}: does not take a value"));
+        }
+    }
+    let entries = directive
+        .argument()
+        .lines()
+        .chain(directive.body.lines())
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(toctree_target)
+        .collect::<Result<Vec<_>, _>>()?;
+    if entries.is_empty() {
+        return Err("toctree has no entries".into());
+    }
+    for target in &entries {
+        if target == "self" {
+            return Err(
+                "Sphinx toctree self targets are not supported for source expansion".into(),
+            );
+        }
+        if target.contains("://") || target.starts_with("mailto:") {
+            return Err(format!(
+                "external toctree target {target:?} cannot be expanded"
+            ));
+        }
+    }
+    Ok(entries)
+}
+
+fn toctree_target(entry: &str) -> Result<String, String> {
+    let Some((_, rest)) = entry.split_once('<') else {
+        return Ok(entry.to_owned());
+    };
+    match rest.split_once('>').map(|(target, _)| target.trim()) {
+        Some(target) if !target.is_empty() => Ok(target.to_owned()),
+        _ => Err(format!("malformed toctree entry {entry:?}")),
+    }
 }
 
 fn toctree_path(target: &str) -> PathBuf {
@@ -507,6 +366,8 @@ fn toctree_path(target: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::{FormatOptions, Reader};
+    use crate::rst::RstReader;
     use folio_core::resource::{ResourceOptions, ResourceQuotas};
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -536,6 +397,13 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The document as text in Pandoc's native form.
+    fn read(source: &str, context: &mut ConversionContext) -> Result<String, FormatError> {
+        RstReader
+            .read(source.as_bytes(), &FormatOptions::default(), context)
+            .map(|document| format!("{:?}", document.blocks))
     }
 
     fn new_context(tree: &TempTree, input: &str) -> ConversionContext {
@@ -595,66 +463,85 @@ mod tests {
         .unwrap();
         let source = fs::read_to_string(tree.path().join("index.rst")).unwrap();
         let mut context = new_context(&tree, tree.path().join("index.rst").to_str().unwrap());
-        let expanded = expand(&source, 4, &mut context).unwrap();
-        assert!(expanded.contains("Child\n====="));
-        assert!(expanded.contains("Included\n--------"));
-        assert!(expanded.contains("The included paragraph."));
-        assert!(!expanded.contains(".. toctree::"));
-        assert!(!expanded.contains(".. include::"));
+        let blocks = read(&source, &mut context).unwrap();
+        assert!(blocks.contains("Header(1, Attr { identifier: \"child\""));
+        assert!(blocks.contains("Header(2, Attr { identifier: \"included\""));
+        assert!(blocks.contains("paragraph."));
+        assert!(!blocks.contains("toctree"));
+        assert!(context.take_warnings().is_empty());
     }
 
     #[test]
-    fn include_line_ranges_and_literals_are_bounded_and_not_reparsed() {
+    fn include_literals_are_not_parsed() {
         let tree = TempTree::new();
-        fs::write(tree.path().join("source.txt"), "one\ntwo\nthree\n").unwrap();
+        fs::write(tree.path().join("source.txt"), "one\n*two*\n").unwrap();
         let mut context = new_context(&tree, "stdin.rst");
-        let expanded = expand(
-            ".. include:: source.txt\n   :start-line: 1\n   :end-line: 2\n   :literal:\n",
-            4,
-            &mut context,
-        )
-        .unwrap();
-        assert!(expanded.contains("    two"));
-        assert!(!expanded.contains("one"));
-        assert!(!expanded.contains("three"));
+        let source = "* item\n\n  .. include:: source.txt\n     :literal:\n\n::\n\n  .. include:: source.txt\n";
+        let blocks = read(source, &mut context).unwrap();
+        assert!(blocks.contains(r#""one\n*two*\n""#));
+        assert!(blocks.contains(r#"".. include:: source.txt""#));
     }
 
     #[test]
-    fn source_expansion_reports_cycles_missing_targets_and_unsupported_options() {
+    fn missing_and_denied_includes_warn_and_leave_the_rest() {
+        let tree = TempTree::new();
+        let outside = TempTree::new();
+        fs::write(outside.path().join("secret.rst"), "secret").unwrap();
+        fs::write(tree.path().join("latin.rst"), b"caf\xe9").unwrap();
+        for (target, reason) in [
+            ("missing.rst".to_owned(), "not found"),
+            ("latin.rst".to_owned(), "utf-8"),
+            (
+                outside.path().join("secret.rst").display().to_string(),
+                "outside explicitly allowed roots",
+            ),
+        ] {
+            let mut context = new_context(&tree, "stdin.rst");
+            let source = format!("Before\n\n.. include:: {target}\n\nAfter\n");
+            let blocks = read(&source, &mut context).unwrap();
+            assert!(blocks.contains("Before") && blocks.contains("After"));
+            assert!(!blocks.contains("secret"));
+            let warnings = context.take_warnings();
+            assert_eq!(warnings.len(), 1, "{target}");
+            let warning = warnings[0].to_string();
+            assert!(warning.contains("could not load include file"), "{warning}");
+            assert!(warning.contains(reason), "{warning}");
+        }
+    }
+
+    #[test]
+    fn source_expansion_reports_cycles_and_unsupported_toctrees() {
         let tree = TempTree::new();
         fs::write(tree.path().join("index.rst"), ".. include:: index.rst\n").unwrap();
         let source = fs::read_to_string(tree.path().join("index.rst")).unwrap();
         let mut context = new_context(&tree, tree.path().join("index.rst").to_str().unwrap());
-        assert!(
-            expand(&source, 4, &mut context)
-                .unwrap_err()
-                .message
-                .contains("cycle")
-        );
+        let error = read(&source, &mut context).unwrap_err();
+        assert!(error.message.contains("cycle"));
 
+        for (source, expected) in [
+            (".. toctree::\n   :glob:\n\n   *.rst\n", "glob"),
+            (
+                ".. toctree::\n\n   Broken <target\n",
+                "malformed toctree entry",
+            ),
+            (".. toctree::\n\n   missing\n", "not found"),
+        ] {
+            let mut context = new_context(&tree, "stdin.rst");
+            let error = read(source, &mut context).unwrap_err();
+            assert!(error.message.contains(expected), "{}", error.message);
+        }
+    }
+
+    #[test]
+    fn repeated_includes_reach_a_limit() {
+        let tree = TempTree::new();
+        for level in 0..20 {
+            let next = format!(".. include:: {}.rst\n\n", level + 1);
+            fs::write(tree.path().join(format!("{level}.rst")), next.repeat(8)).unwrap();
+        }
         let mut context = new_context(&tree, "stdin.rst");
-        let missing = expand(".. include:: missing.rst\n", 4, &mut context).unwrap_err();
-        assert!(missing.message.contains("not found"));
-
-        let mut context = new_context(&tree, "stdin.rst");
-        let unsupported =
-            expand(".. toctree::\n   :glob:\n\n   *.rst\n", 4, &mut context).unwrap_err();
-        assert!(unsupported.message.contains("glob"));
-
-        let malformed = expand(".. include::\n", 4, &mut context).unwrap_err();
-        assert!(malformed.message.contains("no target"));
-
-        let malformed = expand(".. toctree::\n\n   Broken <target\n", 4, &mut context).unwrap_err();
-        assert!(malformed.message.contains("malformed toctree entry"));
-
-        let outside = TempTree::new();
-        fs::write(outside.path().join("secret.rst"), "secret").unwrap();
-        let denied_source = format!(
-            ".. include:: {}\n",
-            outside.path().join("secret.rst").display()
-        );
-        let denied = expand(&denied_source, 4, &mut context).unwrap_err();
-        assert!(denied.message.contains("outside explicitly allowed roots"));
+        let error = read(".. include:: 0.rst\n", &mut context).unwrap_err();
+        assert!(error.message.contains("quota"), "{}", error.message);
     }
 
     #[test]
@@ -671,7 +558,7 @@ mod tests {
         let root = tree.path().join("page0.rst");
         let source = fs::read_to_string(&root).unwrap();
         let mut context = new_context(&tree, root.to_str().unwrap());
-        let error = expand(&source, 4, &mut context).unwrap_err();
+        let error = read(&source, &mut context).unwrap_err();
         assert!(error.message.contains("depth limit"));
     }
 }

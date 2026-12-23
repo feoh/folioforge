@@ -6,26 +6,30 @@ use super::{Parser, is_space};
 use folio_core::model::{Attr, Block, Caption, Inline, MathType, Target};
 
 /// A parsed directive before interpretation.
-struct Directive {
+pub(super) struct Directive {
     label: String,
     top: String,
-    fields: Vec<(String, String)>,
-    body: String,
+    pub(super) fields: Vec<(String, String)>,
+    pub(super) body: String,
 }
 
 impl Directive {
-    fn field(&self, name: &str) -> Option<String> {
+    pub(super) fn argument(&self) -> &str {
+        trim(&self.top)
+    }
+
+    pub(super) fn field(&self, name: &str) -> Option<String> {
         self.fields
             .iter()
             .find(|(key, _)| key == name)
             .map(|(_, value)| trim(value).to_owned())
     }
 
-    fn name(&self) -> String {
+    pub(super) fn name(&self) -> String {
         self.field("name").unwrap_or_default()
     }
 
-    fn classes(&self) -> Vec<String> {
+    pub(super) fn classes(&self) -> Vec<String> {
         words(&self.field("class").unwrap_or_default())
     }
 
@@ -201,14 +205,18 @@ const ADMONITIONS: &[&str] = &[
     "warning",
 ];
 
-impl Parser<'_> {
+impl Parser<'_, '_> {
     /// `.. name:: ...` as a block.
     pub(super) fn directive(&mut self) -> Option<Vec<Block>> {
         if !self.eat_str("..") {
             return None;
         }
         let directive = self.directive_parts()?;
-        Some(self.interpret(directive))
+        match directive.label.as_str() {
+            "include" => self.include(&directive),
+            "toctree" => Some(self.toctree(&directive)),
+            _ => Some(self.interpret(directive)),
+        }
     }
 
     /// `.. |name| directive:: ...`: registered, producing no blocks.
@@ -273,15 +281,12 @@ impl Parser<'_> {
                 break;
             }
             match self.peek() {
-                Some(ch) if ch.is_alphanumeric() || "-_+:.".contains(ch) => self.pos += 1,
+                Some(ch) if ch.is_alphabetic() || ch == '-' => self.pos += 1,
                 _ => return None,
             }
         }
         let label: String = self.c[label_start..self.pos].iter().collect();
         self.pos += 2;
-        if !matches!(self.peek(), Some(' ' | '\t' | '\n')) {
-            return None;
-        }
         self.skip_spaces();
         let mut top = self.any_line().unwrap_or_default();
         loop {
@@ -587,6 +592,26 @@ impl Parser<'_> {
                     }
                 }
                 contents
+            }
+            "list-table" => {
+                let title = self.parse_inline_text(&directive.top);
+                let rows = self.parse_blocks_text(&body, false);
+                let table = super::tables::list_table(
+                    title,
+                    rows,
+                    &directive.field("widths").unwrap_or_default(),
+                    directive
+                        .field("header-rows")
+                        .and_then(|rows| rows.parse().ok())
+                        .unwrap_or(0),
+                );
+                match table {
+                    Ok(table) => vec![table],
+                    Err(message) => {
+                        self.st.sources.fail::<()>(message);
+                        Vec::new()
+                    }
+                }
             }
             "class" => {
                 let attr = Attr {

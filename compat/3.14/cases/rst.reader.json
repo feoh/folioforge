@@ -554,5 +554,52 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-includes",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/rst-includes.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/rst-includes.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader-includes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "ould not load include file no-such-file.rst",
+      "ould not load include file lost.rst",
+      "ould not load include file no-such-file.txt"
+    ]
+  },
+  {
+    "id": "rst-reader-list-tables",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/rst-list-tables.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/rst-list-tables.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader-list-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-domain-roles",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/rst-domain-roles.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/rst-domain-roles.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader-domain-roles",
+      "rst-reader-directive-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

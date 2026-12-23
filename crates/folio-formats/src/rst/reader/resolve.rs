@@ -11,7 +11,7 @@ const REF: &str = "##REF##";
 const SUBST: &str = "##SUBST##";
 const NOTE: &str = "##NOTE##";
 
-pub(super) fn references(blocks: &mut [Block], state: &mut State) {
+pub(super) fn references(blocks: &mut [Block], state: &mut State<'_>) {
     let mut anonymous = std::mem::take(&mut state.anonymous_keys).into_iter();
     walk_blocks(blocks, &mut |inline| {
         let Inline::Link(_, label, target) = inline else {
@@ -49,7 +49,7 @@ pub(super) fn references(blocks: &mut [Block], state: &mut State) {
 }
 
 /// Pandoc's `lookupKey`, following `name_` indirections and stopping at loops.
-fn lookup(state: &State, key: &str, seen: &mut Vec<String>) -> Target {
+fn lookup(state: &State<'_>, key: &str, seen: &mut Vec<String>) -> Target {
     match state.keys.get(key) {
         None => Target::default(),
         Some(target) => {
@@ -59,7 +59,7 @@ fn lookup(state: &State, key: &str, seen: &mut Vec<String>) -> Target {
     }
 }
 
-fn follow(state: &State, target: Target, seen: &mut Vec<String>) -> Target {
+fn follow(state: &State<'_>, target: Target, seen: &mut Vec<String>) -> Target {
     if target.title.is_empty()
         && target.url.chars().count() > 1
         && let Some(name) = target.url.strip_suffix('_')
@@ -73,7 +73,7 @@ fn follow(state: &State, target: Target, seen: &mut Vec<String>) -> Target {
     target
 }
 
-pub(super) fn notes(blocks: &mut [Block], state: &mut State) {
+pub(super) fn notes(blocks: &mut [Block], state: &mut State<'_>) {
     let mut notes = std::mem::take(&mut state.notes);
     walk_blocks(blocks, &mut |inline| {
         let Inline::Link(_, _, target) = inline else {
