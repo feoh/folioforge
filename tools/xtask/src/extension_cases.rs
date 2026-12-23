@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 
+/// The manifest's conversion option that these cases measure.
+pub(super) const OPTION: &str = "+EXTENSION/-EXTENSION";
 pub(super) const SWEEP_KEY: &str = "extension_sweep";
 /// Every expanded case carries this feature.
 pub(super) const FEATURE: &str = "extension-overrides";

@@ -43,6 +43,10 @@ target/debug/xtask compat matrix --readers rst,org --writers rst,org --either \
 `--readers` and `--writers` together select the pairs on both lists; with `--either`, a pair on one list is enough. Each difference is printed as one `DIFF reader→writer: detail` line, and a filtered run also prints a `MISSING_ADAPTER` line for each pair Folioforge does not register.
 
 
+### Extension sweeps
+
+`cases/extensions.reader.json` and `extensions.writer.json` hold `extension_sweep` rows instead of single cases. A row names its formats and passage files; the runner expands it into two cases for every extension `manifest.json` lists for each format, one with the bare name (the default) and one with the extension flipped (the override), with IDs `ext-{reader|writer}-FORMAT-EXTENSION-{default|override}`. Nothing expected is checked in: each case is compared live with the reference. A unit test fails if a listed extension lacks either case. See `crates/folio-formats/tests/compat/extensions/README.md`. Cases of a `reader`, `writer` or `matrix` run use the same `--jobs` threads as matrix fixtures (`reader` and `writer` use the default).
+
 `compare_as` values `zip-default-look` and `xml-default-look` are for the one case per Office format that runs without a shared reference document. They leave out the parts and elements that hold the look (`tools/xtask/src/default_look.rs` lists them), compare all other members, content and relationships exactly, and fail if Pandoc defines a style name that Folioforge does not.
 
 The archive must match `manifest.json`'s Linux amd64 SHA-256 and the executable must report exactly `pandoc 3.14`. An optional `--folioforge /absolute/path/to/folioforge` selects a non-default candidate; otherwise the runner uses `target/debug/folioforge`. The reference process has an isolated temporary `HOME`/`XDG_DATA_HOME`, `C.UTF-8`, UTC and a PATH containing only the reference binary directory; `PANDOC_DATA_DIR` points to an isolated empty directory inside that temporary home, so caller-installed templates/data cannot affect the run; the reference's built-in defaults remain the pinned executable's embedded data. The candidate receives the same locale/timezone and isolated home but an empty PATH, so it cannot find the reference by accident. Inputs run from their fixture directory. No expected files are updated or written by the runner.
@@ -84,7 +88,7 @@ Only the first three count as complete. A difference outranks everything else, a
 - A case whose `candidate_exit` differs from `expected_exit` still passes the runner, but the ledger records it as `candidate_gap` with cause `exit-status difference on malformed input`.
 - A result counts only on the route its case declares. `compat reader json` also runs JSON-to-writer cases with JSON output; the ledger ignores and counts those.
 - A crossed matrix fixture sets its route's status alongside any registered cases. It sets a direction's status only when the other side is JSON, because otherwise it cannot show which side differs.
-- An option is `matched` only when its cases pass, each of its flags is used by some case, and the manifest declares no remaining limitation.
+- An option is `matched` only when its cases pass, each of its flags is used by some case (the `+EXTENSION/-EXTENSION` row is measured by the extension sweep instead), and the manifest declares no remaining limitation.
 
 A loss becomes `reference_loss` only when its case pins `reference_loss_text`: plain ASCII words that are in the source fixture and that Pandoc drops. On every run, the runner checks that each text is in the source and absent from the pinned reference's output, and fails the case otherwise. Punctuation is not allowed because it may only have been escaped, and ZIP and PDF cases cannot use the field because their bytes are compressed. A feature name containing `loss`, or a report's `observed_lossy` status, is not evidence.
 
