@@ -628,8 +628,12 @@ pub(crate) fn sections(blocks: &[Block]) -> Result<Vec<Block>, String> {
     collect_sections(&mut blocks.iter().cloned().collect(), None, 0)
 }
 
-/// The heading and content of a section made by [`sections`].
-pub(crate) fn section_parts(block: &Block) -> Option<(&Attr, i64, &Attr, &[Inline], &[Block])> {
+/// A section's own attributes, then the level, attributes and text of its
+/// heading, then its content.
+type SectionParts<'a> = (&'a Attr, i64, &'a Attr, &'a [Inline], &'a [Block]);
+
+/// The parts of a section made by [`sections`].
+pub(crate) fn section_parts(block: &Block) -> Option<SectionParts<'_>> {
     let Block::Div(section, children) = block else {
         return None;
     };

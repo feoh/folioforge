@@ -534,10 +534,14 @@ fn native_writer_bounds_nesting_and_wraps_long_constructors() {
         standalone: true,
         ..FormatOptions::default()
     };
-    let error = NativeWriter
+    NativeWriter
         .write(&document, &options, &mut context(), &mut output)
-        .unwrap_err();
-    assert!(error.to_string().contains("standalone native output"));
+        .unwrap();
+    assert!(
+        String::from_utf8(output.main)
+            .unwrap()
+            .contains("( \"keywords\" , MetaString \"A\" )")
+    );
 
     let document =
         folio_formats::json::decode(include_bytes!("compat/native/writer/metadata-probe.json"))
