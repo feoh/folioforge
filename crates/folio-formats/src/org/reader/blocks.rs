@@ -1,0 +1,1214 @@
+//! Org headings, lists, tables, greater blocks and document settings.
+
+use super::inlines::{self, Notes};
+use super::{Extensions, MAX_NESTING};
+use crate::layout::blocks::{children_mut, edit_inline_lists};
+use crate::registry::FormatError;
+use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
+use folio_core::model::{
+    Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
+    ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
+};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// Marks a link to a name until the anchors of the document are known.
+pub(super) const NAMED_LINK: &str = "folioforge-named-link";
+
+/// Headings below this level become list items.
+const HEADING_LEVELS: usize = 3;
+
+pub(super) fn read_document(
+    lines: &[&str],
+    extensions: Extensions,
+) -> Result<Document, FormatError> {
+    let (body, notes) = split_notes(lines);
+    let mut state = State {
+        extensions,
+        metadata: BTreeMap::new(),
+        notes: HashMap::new(),
+        identifiers: IdentifierRegistry::default(),
+        todo: vec!["TODO".into()],
+        done: vec!["DONE".into()],
+        heading_levels: HEADING_LEVELS,
+        show_todo: true,
+        show_tags: true,
+        affiliated: Affiliated::default(),
+        depth: 0,
+    };
+    for line in lines {
+        state.settings(line);
+    }
+    for (label, contents) in notes {
+        let blocks = state.blocks(&contents)?;
+        state.notes.insert(label, blocks);
+    }
+    for (name, source) in inline_notes(&body) {
+        let contents = vec![Block::Para(state.inlines(&source))];
+        state.notes.entry(name).or_insert(contents);
+    }
+    let mut blocks = state.sections(&body)?;
+    let mut anchors = HashSet::new();
+    collect_anchors(&blocks, &mut anchors);
+    resolve_names(&mut blocks, &anchors);
+    let mut document = Document::empty();
+    document.api_version = vec![1, 23, 1, 2];
+    document.metadata = state.metadata;
+    document.blocks = blocks;
+    Ok(document)
+}
+
+/// Keywords that describe the element after them.
+#[derive(Default)]
+struct Affiliated {
+    source: Vec<String>,
+    name: String,
+    caption: Vec<String>,
+    attributes: Vec<(String, String)>,
+}
+
+struct State {
+    extensions: Extensions,
+    metadata: BTreeMap<String, MetaValue>,
+    notes: HashMap<String, Vec<Block>>,
+    identifiers: IdentifierRegistry,
+    todo: Vec<String>,
+    done: Vec<String>,
+    heading_levels: usize,
+    show_todo: bool,
+    show_tags: bool,
+    affiliated: Affiliated,
+    depth: usize,
+}
+
+type NoteSource<'a> = Vec<(String, Vec<&'a str>)>;
+
+/// Take the note definitions out of the text.
+fn split_notes<'a>(lines: &[&'a str]) -> (Vec<&'a str>, NoteSource<'a>) {
+    let mut body = Vec::new();
+    let mut notes: NoteSource<'a> = Vec::new();
+    let mut at = 0;
+    while at < lines.len() {
+        let Some((label, first)) = note_start(lines[at]) else {
+            body.push(lines[at]);
+            at += 1;
+            continue;
+        };
+        let mut contents = vec![first];
+        at += 1;
+        let mut blank = 0;
+        while at < lines.len() {
+            let line = lines[at];
+            if note_start(line).is_some() || heading(line).is_some() {
+                break;
+            }
+            blank = if line.trim().is_empty() { blank + 1 } else { 0 };
+            if blank == 2 {
+                break;
+            }
+            contents.push(line);
+            at += 1;
+        }
+        body.push("");
+        notes.push((label.to_owned(), contents));
+    }
+    (body, notes)
+}
+
+fn note_start(line: &str) -> Option<(&str, &str)> {
+    let (label, rest) = line.strip_prefix("[fn:")?.split_once(']')?;
+    let plain = !label.is_empty() && !label.contains([':', ' ']);
+    plain.then_some((label, rest))
+}
+
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let stars = line.len() - line.trim_start_matches('*').len();
+    let rest = &line[stars..];
+    (stars > 0 && rest.starts_with(' ')).then(|| (stars, rest.trim()))
+}
+
+/// `#+name: value`, with the name in lower case.
+fn keyword(line: &str) -> Option<(String, &str)> {
+    let rest = line.trim_start().strip_prefix("#+")?;
+    let end = rest.find([':', ' ', '\t'])?;
+    if !rest[end..].starts_with(':') || end == 0 {
+        return None;
+    }
+    Some((rest[..end].to_lowercase(), rest[end + 1..].trim()))
+}
+
+fn block_start(line: &str) -> Option<(String, &str)> {
+    let rest = line.trim_start().strip_prefix("#+")?;
+    let start = rest
+        .get(..6)
+        .filter(|start| start.eq_ignore_ascii_case("begin_"))?;
+    let rest = &rest[start.len()..];
+    let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    (end > 0).then(|| (rest[..end].to_lowercase(), rest[end..].trim()))
+}
+
+fn drawer_start(line: &str) -> Option<&str> {
+    let name = line.trim().strip_prefix(':')?.strip_suffix(':')?;
+    let plain = name
+        .chars()
+        .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'));
+    (!name.is_empty() && plain && !name.eq_ignore_ascii_case("end")).then_some(name)
+}
+
+fn is_rule(line: &str) -> bool {
+    let line = line.trim();
+    line.len() >= 5 && line.chars().all(|ch| ch == '-')
+}
+
+#[derive(Clone, Copy)]
+struct ItemStart {
+    ordered: bool,
+    indent: usize,
+    /// Columns before the text of the item.
+    offset: usize,
+}
+
+fn item_start(line: &str) -> Option<ItemStart> {
+    let text = line.trim_start_matches(' ');
+    let indent = line.len() - text.len();
+    let digits = text.len()
+        - text
+            .trim_start_matches(|ch: char| ch.is_ascii_digit())
+            .len();
+    let (ordered, width) = if digits > 0 && text[digits..].starts_with(['.', ')']) {
+        (true, digits + 1)
+    } else if text.starts_with(['-', '+']) || (indent > 0 && text.starts_with('*')) {
+        (false, 1)
+    } else {
+        return None;
+    };
+    let rest = &text[width..];
+    (rest.is_empty() || rest.starts_with(' ')).then_some(ItemStart {
+        ordered,
+        indent,
+        offset: indent + width + usize::from(!rest.is_empty()),
+    })
+}
+
+/// Whether the line ends a paragraph above it.
+fn interrupts(line: &str) -> bool {
+    line.trim().is_empty()
+        || heading(line).is_some()
+        || item_start(line).is_some()
+        || is_rule(line)
+        || line.trim_start().starts_with('|')
+        || line.trim_start().starts_with(": ")
+        || line.trim() == ":"
+        || line.trim_start().starts_with("#+")
+        || line.trim_start().starts_with("# ")
+        || line.trim() == "#"
+        || drawer_start(line).is_some()
+}
+
+pub(super) fn source_language(name: &str) -> String {
+    match name {
+        "C" => "c",
+        "C++" => "cpp",
+        "emacs-lisp" => "commonlisp",
+        "js" => "javascript",
+        "lisp" => "commonlisp",
+        "R" => "r",
+        "sh" => "bash",
+        "sqlite" => "sql",
+        name => name,
+    }
+    .to_owned()
+}
+
+fn plain_list() -> ListAttributes {
+    ListAttributes {
+        start: 1,
+        style: ListNumberStyle::DefaultStyle,
+        delimiter: ListNumberDelimiter::DefaultDelim,
+    }
+}
+
+fn class_attr(classes: &[&str]) -> Attr {
+    Attr {
+        classes: classes.iter().map(|class| (*class).to_owned()).collect(),
+        ..Attr::empty()
+    }
+}
+
+struct Heading {
+    title: Vec<Inline>,
+    /// The title without its state and tags, which name the section.
+    name: Vec<Inline>,
+    attr: Attr,
+    tags: Vec<String>,
+}
+
+impl State {
+    fn inlines(&self, source: &str) -> Vec<Inline> {
+        inlines::parse(
+            source,
+            self.extensions,
+            &Notes {
+                definitions: &self.notes,
+            },
+        )
+    }
+
+    /// Settings that apply to the whole document.
+    fn settings(&mut self, line: &str) {
+        let Some((name, value)) = keyword(line) else {
+            return;
+        };
+        match name.as_str() {
+            "options" => self.export_options(value),
+            "todo" | "seq_todo" | "typ_todo" => {
+                let (todo, done) = value
+                    .split_once('|')
+                    .unwrap_or_else(|| value.trim().rsplit_once(' ').unwrap_or(("", value)));
+                let split = |words: &str| words.split_whitespace().map(str::to_owned).collect();
+                self.todo = split(todo);
+                self.done = split(done);
+            }
+            _ => {}
+        }
+    }
+
+    fn export_options(&mut self, value: &str) {
+        for option in value.split_whitespace() {
+            let Some((name, setting)) = option.rsplit_once(':') else {
+                continue;
+            };
+            let enabled = setting != "nil";
+            match name {
+                "^" => {
+                    self.extensions.scripts = enabled;
+                    self.extensions.braced_scripts_only = setting == "{}";
+                }
+                "-" => self.extensions.special_strings = enabled,
+                "'" => self.extensions.smart_quotes = enabled,
+                "e" => self.extensions.entities = enabled,
+                "*" => self.extensions.emphasis = enabled,
+                "f" => self.extensions.notes = enabled,
+                "todo" => self.show_todo = enabled,
+                "tags" => self.show_tags = enabled,
+                "H" => self.heading_levels = setting.parse().unwrap_or(HEADING_LEVELS),
+                _ => {}
+            }
+        }
+    }
+
+    /// Store document metadata; `false` when the keyword is not metadata.
+    fn meta(&mut self, name: &str, value: &str) -> bool {
+        let raw = |format: &str| vec![Inline::RawInline(format.into(), value.to_owned())];
+        let (key, contents) = match name {
+            "title" | "subtitle" | "author" | "date" | "keywords" | "description" => {
+                (name, self.inlines(value))
+            }
+            "header-includes" => (name, self.inlines(value)),
+            "latex_header" => ("header-includes", raw("latex")),
+            "html_head" => ("header-includes", raw("html")),
+            "language" | "email" | "creator" | "latex_class" => {
+                let key = match name {
+                    "language" => "lang",
+                    "latex_class" => "documentclass",
+                    name => name,
+                };
+                self.metadata
+                    .insert(key.into(), MetaValue::String(value.to_owned()));
+                return true;
+            }
+            "bibliography" => {
+                let entry = self
+                    .metadata
+                    .entry(name.into())
+                    .or_insert_with(|| MetaValue::List(Vec::new()));
+                if let MetaValue::List(values) = entry {
+                    values.push(MetaValue::String(value.to_owned()));
+                }
+                return true;
+            }
+            "options" | "todo" | "seq_todo" | "typ_todo" | "macro" | "link" | "startup"
+            | "results" | "include" => return true,
+            _ => return false,
+        };
+        match self.metadata.get_mut(key) {
+            Some(MetaValue::Inlines(inlines)) => {
+                inlines.push(Inline::SoftBreak);
+                inlines.extend(contents);
+            }
+            _ => {
+                self.metadata
+                    .insert(key.into(), MetaValue::Inlines(contents));
+            }
+        }
+        true
+    }
+
+    /// The text before the first heading and the tree of headings.
+    fn sections(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
+        let first = lines
+            .iter()
+            .position(|line| heading(line).is_some())
+            .unwrap_or(lines.len());
+        let mut blocks = self.blocks(&lines[..first])?;
+        let mut at = first;
+        while let Some((level, title)) = lines.get(at).and_then(|line| heading(line)) {
+            let end = section_end(lines, at, level);
+            blocks.extend(self.section(level, title, &lines[at + 1..end])?);
+            at = end;
+        }
+        Ok(blocks)
+    }
+
+    fn section(
+        &mut self,
+        level: usize,
+        title: &str,
+        lines: &[&str],
+    ) -> Result<Vec<Block>, FormatError> {
+        let (properties, skipped) = properties(lines);
+        let lines = &lines[skipped..];
+        let head = self.heading(title, properties);
+        let hidden = title.starts_with("COMMENT ") || head.tags.iter().any(|tag| tag == "noexport");
+        if hidden {
+            return Ok(Vec::new());
+        }
+        if level <= self.heading_levels {
+            let mut attr = head.attr;
+            if self.extensions.auto_identifiers && attr.identifier.is_empty() {
+                let options = IdentifierOptions {
+                    auto: true,
+                    ..Default::default()
+                };
+                attr.identifier = self.identifiers.register(options, &head.name);
+            }
+            let level = i64::try_from(level).unwrap_or(i64::MAX);
+            let mut blocks = vec![Block::Header(level, attr, head.title)];
+            blocks.extend(self.sections(lines)?);
+            return Ok(blocks);
+        }
+        // Deep headings become one numbered list; siblings join it.
+        let mut item = vec![Block::Para(head.title)];
+        item.extend(self.sections(lines)?);
+        Ok(vec![Block::OrderedList(plain_list(), vec![item])])
+    }
+
+    fn heading(&mut self, title: &str, properties: Vec<(String, String)>) -> Heading {
+        let mut title = title;
+        let mut tags: Vec<String> = Vec::new();
+        let last = title.rsplit(char::is_whitespace).next().unwrap_or("");
+        if last.len() > 2 && last.starts_with(':') && last.ends_with(':') {
+            tags = last
+                .split(':')
+                .filter(|tag| !tag.is_empty())
+                .map(str::to_owned)
+                .collect();
+            title = title[..title.len() - last.len()].trim_end();
+        }
+        let mut contents = Vec::new();
+        let (word, rest) = title.split_once(' ').unwrap_or((title, ""));
+        let state = if self.todo.iter().any(|name| name == word) {
+            Some("todo")
+        } else if self.done.iter().any(|name| name == word) {
+            Some("done")
+        } else {
+            None
+        };
+        if let Some(state) = state {
+            title = rest.trim_start();
+            if self.show_todo {
+                contents.push(Inline::Span(
+                    class_attr(&[state, word]),
+                    vec![Inline::Str(word.to_owned())],
+                ));
+                contents.push(Inline::Space);
+            }
+        }
+        let name = self.inlines(title);
+        contents.extend(name.iter().cloned());
+        if self.show_tags {
+            for (index, tag) in tags.iter().enumerate() {
+                contents.push(if index == 0 {
+                    Inline::Space
+                } else {
+                    Inline::Str("\u{a0}".into())
+                });
+                contents.push(Inline::Span(
+                    Attr {
+                        key_values: vec![("tag-name".into(), tag.clone())],
+                        ..class_attr(&["tag"])
+                    },
+                    vec![Inline::SmallCaps(vec![Inline::Str(tag.clone())])],
+                ));
+            }
+        }
+        let mut attr = Attr::empty();
+        for (key, value) in properties {
+            match key.to_lowercase().as_str() {
+                "custom_id" => attr.identifier = value,
+                "class" => {
+                    attr.classes = value.split_whitespace().map(str::to_owned).collect();
+                }
+                _ => attr.key_values.push((key.to_lowercase(), value)),
+            }
+        }
+        Heading {
+            title: contents,
+            name,
+            attr,
+            tags,
+        }
+    }
+
+    fn blocks(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
+        if self.depth == MAX_NESTING {
+            return Err(FormatError::new("org", "block nesting exceeds 64 levels"));
+        }
+        self.depth += 1;
+        let outer = std::mem::take(&mut self.affiliated);
+        let mut blocks = Vec::new();
+        let mut at = 0;
+        while at < lines.len() {
+            at += self.element(&lines[at..], &mut blocks)?;
+        }
+        self.flush(&mut blocks);
+        self.affiliated = outer;
+        self.depth -= 1;
+        Ok(blocks)
+    }
+
+    /// Keep keywords that nothing followed as raw Org.
+    fn flush(&mut self, out: &mut Vec<Block>) {
+        for line in std::mem::take(&mut self.affiliated).source {
+            if !line.to_lowercase().starts_with("#+attr_") {
+                out.push(Block::RawBlock("org".into(), line));
+            }
+        }
+    }
+
+    /// Read one element and return how many lines it took.
+    fn element(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Result<usize, FormatError> {
+        let line = lines[0];
+        let text = line.trim();
+        if text.is_empty() {
+            self.flush(out);
+            return Ok(1);
+        }
+        if let Some((name, arguments)) = block_start(line) {
+            return self.greater_block(&name, arguments, lines, out);
+        }
+        if let Some((name, value)) = keyword(line) {
+            self.keyword(&name, value, line, out);
+            return Ok(1);
+        }
+        if text.starts_with("# ") || text == "#" {
+            return Ok(1);
+        }
+        if text.starts_with('|') || text.starts_with("+-") {
+            return Ok(self.table(lines, out));
+        }
+        if let Some(start) = item_start(line) {
+            self.flush(out);
+            return self.list(start, lines, out);
+        }
+        if text.starts_with(": ") || text == ":" {
+            self.flush(out);
+            return Ok(fixed_width(lines, out));
+        }
+        if let Some(name) = drawer_start(line)
+            && let Some(end) = lines
+                .iter()
+                .position(|line| line.trim().eq_ignore_ascii_case(":end:"))
+        {
+            let contents = self.blocks(&lines[1..end])?;
+            if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
+                out.push(Block::Div(
+                    class_attr(&[&name.to_uppercase(), "drawer"]),
+                    contents,
+                ));
+            }
+            return Ok(end + 1);
+        }
+        if is_rule(line) {
+            self.flush(out);
+            out.push(Block::HorizontalRule);
+            return Ok(1);
+        }
+        if let Some(taken) = self.latex_environment(lines, out) {
+            return Ok(taken);
+        }
+        let count = lines
+            .iter()
+            .enumerate()
+            .position(|(index, line)| {
+                interrupts(line) || (index > 0 && line.trim_start().starts_with("\\begin{"))
+            })
+            .unwrap_or(lines.len())
+            .max(1);
+        self.paragraph(&lines[..count], out);
+        Ok(count)
+    }
+
+    fn paragraph(&mut self, lines: &[&str], out: &mut Vec<Block>) {
+        let source: Vec<&str> = lines.iter().map(|line| line.trim_start()).collect();
+        let contents = self.inlines(&source.join("\n"));
+        if let [Inline::Image(..)] = contents.as_slice() {
+            let affiliated = std::mem::take(&mut self.affiliated);
+            let attributes = affiliated.attributes;
+            if !affiliated.caption.is_empty() {
+                let attr = Attr {
+                    identifier: affiliated.name,
+                    key_values: attributes,
+                    ..Attr::empty()
+                };
+                let caption = Caption {
+                    short: None,
+                    long: vec![Block::Plain(self.inlines(&affiliated.caption.join(" ")))],
+                };
+                out.push(Block::Figure(attr, caption, vec![Block::Plain(contents)]));
+                return;
+            }
+            let mut contents = contents;
+            if let Some(Inline::Image(attr, _, _)) = contents.first_mut() {
+                attr.identifier = affiliated.name;
+                attr.key_values = attributes;
+            }
+            out.push(Block::Para(contents));
+            return;
+        }
+        self.flush(out);
+        if !contents.is_empty() {
+            out.push(Block::Para(contents));
+        }
+    }
+
+    fn keyword(&mut self, name: &str, value: &str, line: &str, out: &mut Vec<Block>) {
+        if self.meta(name, value) {
+            return;
+        }
+        match name {
+            "name" | "label" => self.affiliated.name = value.to_owned(),
+            "caption" => self.affiliated.caption.push(value.to_owned()),
+            "attr_html" => self.affiliated.attributes.extend(arguments(value)),
+            _ if name.starts_with("attr_") => {}
+            _ => {
+                self.flush(out);
+                out.push(Block::RawBlock("org".into(), line.trim().to_owned()));
+                return;
+            }
+        }
+        self.affiliated.source.push(line.trim().to_owned());
+    }
+
+    fn latex_environment(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Option<usize> {
+        let name = lines[0]
+            .trim()
+            .strip_prefix("\\begin{")?
+            .strip_suffix('}')?;
+        let closing = format!("\\end{{{name}}}");
+        let end = lines.iter().position(|line| line.contains(&closing))?;
+        if !lines[end].trim().ends_with(&closing) {
+            return None;
+        }
+        self.flush(out);
+        let source = lines[..=end].join("\n");
+        let math = matches!(
+            name.trim_end_matches('*'),
+            "equation"
+                | "align"
+                | "gather"
+                | "multline"
+                | "eqnarray"
+                | "math"
+                | "displaymath"
+                | "flalign"
+                | "alignat"
+        );
+        out.push(if math {
+            Block::Para(vec![Inline::RawInline("latex".into(), source)])
+        } else {
+            Block::RawBlock("latex".into(), source + "\n")
+        });
+        Some(end + 1)
+    }
+
+    fn greater_block(
+        &mut self,
+        name: &str,
+        arguments_: &str,
+        lines: &[&str],
+        out: &mut Vec<Block>,
+    ) -> Result<usize, FormatError> {
+        let closing = format!("#+end_{name}");
+        let end = lines
+            .iter()
+            .position(|line| line.trim().eq_ignore_ascii_case(&closing));
+        let Some(end) = end else {
+            self.paragraph(&lines[..1], out);
+            return Ok(1);
+        };
+        let dedented = dedent(&lines[1..end]);
+        let contents = if name == "example" {
+            &lines[1..end]
+        } else {
+            &dedented
+        };
+        let affiliated = std::mem::take(&mut self.affiliated);
+        let raw = |format: &str| Block::RawBlock(format.to_owned(), literal(contents));
+        match name {
+            "comment" => {}
+            "src" => {
+                if let Some(block) = source_block(arguments_, &affiliated.name, contents) {
+                    out.push(self.captioned(&affiliated, block));
+                }
+            }
+            "example" => out.push(Block::CodeBlock(Attr::empty(), literal(contents))),
+            "export" => out.push(raw(arguments_.split_whitespace().next().unwrap_or(""))),
+            "html" | "latex" | "ascii" | "beamer" => out.push(raw(name)),
+            "quote" => out.push(Block::BlockQuote(self.blocks(contents)?)),
+            "verse" => {
+                let verses = contents.iter().map(|line| {
+                    let text = line.trim_start_matches(' ');
+                    let indent = "\u{a0}".repeat(line.len() - text.len());
+                    let mut verse = self.inlines(text);
+                    match verse.first_mut() {
+                        Some(Inline::Str(first)) => first.insert_str(0, &indent),
+                        Some(_) if !indent.is_empty() => verse.insert(0, Inline::Str(indent)),
+                        _ => {}
+                    }
+                    verse
+                });
+                out.push(Block::LineBlock(verses.collect()));
+            }
+            "abstract" => {
+                let contents = self.blocks(contents)?;
+                self.metadata
+                    .insert("abstract".into(), MetaValue::Blocks(contents));
+            }
+            _ => {
+                let mut inner = self.blocks(contents)?;
+                if matches!(name, "note" | "warning" | "tip" | "caution" | "important") {
+                    let title = name[..1].to_uppercase() + &name[1..];
+                    let title = vec![Block::Para(vec![Inline::Str(title)])];
+                    inner.insert(0, Block::Div(class_attr(&["title"]), title));
+                }
+                let attr = Attr {
+                    identifier: affiliated.name,
+                    ..class_attr(&[name])
+                };
+                out.push(Block::Div(attr, inner));
+            }
+        }
+        Ok(end + 1)
+    }
+
+    fn captioned(&mut self, affiliated: &Affiliated, block: Block) -> Block {
+        if affiliated.caption.is_empty() {
+            return block;
+        }
+        let caption = self.inlines(&affiliated.caption.join(" "));
+        Block::Div(
+            class_attr(&["captioned-content"]),
+            vec![
+                Block::Div(class_attr(&["caption"]), vec![Block::Plain(caption)]),
+                block,
+            ],
+        )
+    }
+
+    fn list(
+        &mut self,
+        first: ItemStart,
+        lines: &[&str],
+        out: &mut Vec<Block>,
+    ) -> Result<usize, FormatError> {
+        let is_definition = |line: &str| {
+            !first.ordered && (line.contains(" :: ") || line.trim_end().ends_with(" ::"))
+        };
+        let definitions = is_definition(lines[0]);
+        let mut items: Vec<(Vec<Inline>, Vec<Block>)> = Vec::new();
+        let mut start = 1;
+        let mut loose = false;
+        let mut at = 0;
+        while at < lines.len() {
+            let same = item_start(lines[at])
+                .filter(|item| item.indent == first.indent && item.ordered == first.ordered)
+                .filter(|_| is_definition(lines[at]) == definitions);
+            let Some(item) = same else { break };
+            let end = at + item_length(&lines[at..], item.indent);
+            let mut text = lines[at].get(item.offset..).unwrap_or("").trim_start();
+            if at == 0
+                && let Some((number, rest)) = text
+                    .strip_prefix("[@")
+                    .and_then(|text| text.split_once(']'))
+                && let Ok(number) = number.parse()
+            {
+                start = number;
+                text = rest.trim_start();
+            }
+            let mut term = Vec::new();
+            if definitions {
+                let (label, rest) = text.split_once(" ::").unwrap_or((text, ""));
+                term = self.inlines(label.trim());
+                text = rest.trim_start();
+            } else if self.extensions.task_lists {
+                for (mark, sign) in [("[ ]", "☐ "), ("[X]", "☒ "), ("[-]", "☐ ")] {
+                    if let Some(rest) = text.strip_prefix(mark).filter(|rest| rest.starts_with(' '))
+                    {
+                        term.push(Inline::Str(sign.trim_end().to_owned()));
+                        term.push(Inline::Space);
+                        text = rest.trim_start();
+                    }
+                }
+            }
+            let rest = &lines[at + 1..end];
+            let indent = rest
+                .iter()
+                .filter(|line| !line.trim().is_empty())
+                .map(|line| line.len() - line.trim_start_matches(' ').len())
+                .min()
+                .unwrap_or(0);
+            let mut body = vec![text];
+            body.extend(rest.iter().map(|line| line.get(indent..).unwrap_or("")));
+            let trailing = body
+                .iter()
+                .rev()
+                .take_while(|line| line.trim().is_empty())
+                .count();
+            let kept = body.len() - trailing.min(body.len() - 1);
+            let more = lines.get(end).is_some_and(|line| {
+                item_start(line).is_some_and(|item| {
+                    item.indent == first.indent && item.ordered == first.ordered
+                })
+            });
+            if definitions {
+                // Each definition is loose or tight by itself.
+                loose = false;
+            }
+            loose |= trailing > 0 && more && !text.is_empty();
+            let mut contents = self.blocks(&body[..kept])?;
+            loose |= contents.iter().skip(1).any(|block| !is_list(block))
+                || body[..kept].windows(2).any(|pair| {
+                    pair[0].trim().is_empty()
+                        && !pair[1].trim().is_empty()
+                        && !pair[1].starts_with(' ')
+                });
+            if !definitions && !term.is_empty() {
+                match contents.first_mut() {
+                    Some(Block::Para(inlines)) => {
+                        term.append(inlines);
+                        *inlines = std::mem::take(&mut term);
+                    }
+                    _ => contents.insert(0, Block::Para(std::mem::take(&mut term))),
+                }
+            }
+            if definitions && !loose {
+                tighten(&mut contents);
+            }
+            items.push((term, contents));
+            at = end;
+            if trailing > 1 {
+                break;
+            }
+        }
+        if !definitions && !loose {
+            for (_, contents) in &mut items {
+                tighten(contents);
+            }
+        }
+        out.push(if definitions {
+            let items = items.into_iter();
+            Block::DefinitionList(items.map(|(term, body)| (term, vec![body])).collect())
+        } else {
+            let contents = items.into_iter().map(|(_, contents)| contents).collect();
+            if first.ordered {
+                let attributes = ListAttributes {
+                    start,
+                    ..plain_list()
+                };
+                Block::OrderedList(attributes, contents)
+            } else {
+                Block::BulletList(contents)
+            }
+        });
+        Ok(at.max(1))
+    }
+
+    fn table(&mut self, lines: &[&str], out: &mut Vec<Block>) -> usize {
+        let count = lines
+            .iter()
+            .position(|line| !line.trim_start().starts_with(['|', '+']))
+            .unwrap_or(lines.len());
+        let affiliated = std::mem::take(&mut self.affiliated);
+        let mut columns: Vec<(Alignment, Option<f64>)> = Vec::new();
+        let mut head = Vec::new();
+        let mut rows: Vec<Vec<Vec<Inline>>> = Vec::new();
+        for line in &lines[..count] {
+            let line = line.trim();
+            if line.starts_with("|-") || line.starts_with("+-") {
+                if head.is_empty() && !rows.is_empty() {
+                    head = std::mem::take(&mut rows);
+                }
+                continue;
+            }
+            let cells = split_row(line);
+            if columns.is_empty()
+                && let Some(specs) = column_cookies(&cells)
+            {
+                columns = specs;
+                continue;
+            }
+            rows.push(cells.iter().map(|cell| self.inlines(cell)).collect());
+        }
+        if rows.is_empty() {
+            std::mem::swap(&mut head, &mut rows);
+        }
+        let width = head.iter().chain(&rows).map(Vec::len).max().unwrap_or(0);
+        columns.resize(width, (Alignment::Default, None));
+        let total: f64 = columns.iter().filter_map(|(_, width)| *width).sum();
+        let row = |cells: Vec<Vec<Inline>>| {
+            let mut cells: Vec<Cell> = cells
+                .into_iter()
+                .map(|contents| Cell {
+                    attr: Attr::empty(),
+                    alignment: Alignment::Default,
+                    row_span: 1,
+                    column_span: 1,
+                    blocks: if contents.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![Block::Plain(contents)]
+                    },
+                })
+                .collect();
+            while cells.len() < width {
+                cells.push(Cell {
+                    attr: Attr::empty(),
+                    alignment: Alignment::Default,
+                    row_span: 1,
+                    column_span: 1,
+                    blocks: Vec::new(),
+                });
+            }
+            Row {
+                attr: Attr::empty(),
+                cells,
+            }
+        };
+        let caption = if affiliated.caption.is_empty() {
+            Vec::new()
+        } else {
+            vec![Block::Plain(self.inlines(&affiliated.caption.join(" ")))]
+        };
+        out.push(Block::Table(Box::new(Table {
+            attr: Attr {
+                identifier: affiliated.name,
+                ..Attr::empty()
+            },
+            caption: Caption {
+                short: None,
+                long: caption,
+            },
+            columns: columns
+                .into_iter()
+                .map(|(alignment, width)| ColumnSpec {
+                    alignment,
+                    width: width.map(|width| width / total),
+                })
+                .collect(),
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: head.into_iter().map(row).collect(),
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows: rows.into_iter().map(row).collect(),
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        })));
+        count
+    }
+}
+
+fn tighten(blocks: &mut [Block]) {
+    for block in blocks {
+        if let Block::Para(inlines) = block {
+            *block = Block::Plain(std::mem::take(inlines));
+        }
+    }
+}
+
+fn is_list(block: &Block) -> bool {
+    matches!(
+        block,
+        Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)
+    )
+}
+
+/// Notes defined where they are used, as `[fn:name: text]`.
+fn inline_notes(lines: &[&str]) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for line in lines {
+        for (start, _) in line.match_indices("[fn:") {
+            let rest = &line[start + 4..];
+            if let Some((name, text)) = rest.split_once(':')
+                && let Some((text, _)) = text.split_once(']')
+                && !name.is_empty()
+                && !name.contains([']', ' '])
+            {
+                found.push((name.to_owned(), text.trim().to_owned()));
+            }
+        }
+    }
+    found
+}
+
+fn section_end(lines: &[&str], at: usize, level: usize) -> usize {
+    lines[at + 1..]
+        .iter()
+        .position(|line| heading(line).is_some_and(|(other, _)| other <= level))
+        .map_or(lines.len(), |offset| at + 1 + offset)
+}
+
+/// The property drawer and planning lines right below a heading.
+fn properties(lines: &[&str]) -> (Vec<(String, String)>, usize) {
+    let mut at = lines
+        .iter()
+        .take_while(|line| {
+            ["SCHEDULED:", "DEADLINE:", "CLOSED:"]
+                .iter()
+                .any(|name| line.trim_start().starts_with(name))
+        })
+        .count();
+    let mut found = Vec::new();
+    let opens = lines
+        .get(at)
+        .is_some_and(|line| line.trim().eq_ignore_ascii_case(":properties:"));
+    let end = lines
+        .iter()
+        .position(|line| line.trim().eq_ignore_ascii_case(":end:"));
+    if let (true, Some(end)) = (opens, end) {
+        for line in &lines[at + 1..end] {
+            if let Some((key, value)) = line
+                .trim()
+                .strip_prefix(':')
+                .and_then(|line| line.split_once(':'))
+            {
+                found.push((key.to_owned(), value.trim().to_owned()));
+            }
+        }
+        at = end + 1;
+    }
+    (found, at)
+}
+
+/// Lines that belong to the item at the top.
+fn item_length(lines: &[&str], indent: usize) -> usize {
+    let mut blank = 0;
+    for (index, line) in lines.iter().enumerate().skip(1) {
+        if line.trim().is_empty() {
+            blank += 1;
+            if blank == 2 {
+                return index + 1;
+            }
+            continue;
+        }
+        blank = 0;
+        if line.len() - line.trim_start_matches(' ').len() <= indent {
+            return index;
+        }
+    }
+    lines.len()
+}
+
+fn fixed_width(lines: &[&str], out: &mut Vec<Block>) -> usize {
+    let mut code = String::new();
+    let mut count = 0;
+    for line in lines {
+        let Some(text) = line
+            .trim_start()
+            .strip_prefix(':')
+            .filter(|text| text.is_empty() || text.starts_with(' '))
+        else {
+            break;
+        };
+        code.push_str(text.strip_prefix(' ').unwrap_or(text));
+        code.push('\n');
+        count += 1;
+    }
+    out.push(Block::CodeBlock(Attr::empty(), code));
+    count
+}
+
+/// The lines without the indentation they share.
+fn dedent<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    let indent = lines
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.len() - line.trim_start_matches(' ').len())
+        .min()
+        .unwrap_or(0);
+    lines
+        .iter()
+        .map(|line| line.get(indent..).unwrap_or(""))
+        .collect()
+}
+
+/// Block contents without the quoting commas of Org.
+fn literal(lines: &[&str]) -> String {
+    let mut out = String::new();
+    for line in lines {
+        let text = line.trim_start();
+        let bare = text.trim_start_matches(',');
+        let quoted = text.starts_with(',') && (bare.starts_with('*') || bare.starts_with("#+"));
+        if quoted {
+            out.push_str(&line[..line.len() - text.len()]);
+            out.push_str(&text[1..]);
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// `:key value` pairs.
+fn arguments(source: &str) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for word in source.split_whitespace() {
+        if let Some(key) = word.strip_prefix(':').filter(|key| !key.is_empty()) {
+            found.push((key.to_owned(), String::new()));
+        } else if let Some((_, value)) = found.last_mut() {
+            if !value.is_empty() {
+                value.push(' ');
+            }
+            value.push_str(word);
+        }
+    }
+    found
+}
+
+fn source_block(source: &str, name: &str, contents: &[&str]) -> Option<Block> {
+    let (language, rest) = source
+        .split_once(char::is_whitespace)
+        .unwrap_or((source, ""));
+    let mut key_values = arguments(rest);
+    let exports = key_values
+        .iter()
+        .find(|(key, _)| key == "exports")
+        .map(|(_, value)| value.as_str());
+    if matches!(exports, Some("none" | "results")) {
+        return None;
+    }
+    let mut attr = Attr {
+        identifier: name.to_owned(),
+        ..Attr::empty()
+    };
+    // Pandoc 3.14 drops the attributes when switches such as `-n` are given.
+    if !language.is_empty() && !rest.trim_start().starts_with(['-', '+']) {
+        let translated = source_language(language);
+        if translated != language {
+            key_values.insert(0, ("org-language".into(), language.to_owned()));
+        }
+        attr.classes.push(translated);
+        attr.key_values = key_values;
+    }
+    Some(Block::CodeBlock(attr, literal(contents)))
+}
+
+fn split_row(line: &str) -> Vec<String> {
+    let line = line.strip_prefix('|').unwrap_or(line);
+    let line = line.strip_suffix('|').unwrap_or(line);
+    line.split('|').map(|cell| cell.trim().to_owned()).collect()
+}
+
+/// `<l>`, `<r10>` and `<10>` cells that set alignment and width.
+fn column_cookies(cells: &[String]) -> Option<Vec<(Alignment, Option<f64>)>> {
+    let mut found = false;
+    let mut specs = Vec::new();
+    for cell in cells {
+        if cell.is_empty() {
+            specs.push((Alignment::Default, None));
+            continue;
+        }
+        let cookie = cell.strip_prefix('<')?.strip_suffix('>')?;
+        let (alignment, digits) = match cookie.chars().next()? {
+            'l' => (Alignment::Left, &cookie[1..]),
+            'r' => (Alignment::Right, &cookie[1..]),
+            'c' => (Alignment::Center, &cookie[1..]),
+            _ => (Alignment::Default, cookie),
+        };
+        let width = if digits.is_empty() {
+            None
+        } else {
+            Some(digits.parse().ok()?)
+        };
+        found = true;
+        specs.push((alignment, width));
+    }
+    found.then_some(specs)
+}
+
+fn collect_anchors(blocks: &[Block], anchors: &mut HashSet<String>) {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
+                anchors.insert(attr.identifier.clone());
+            }
+            Block::Figure(attr, _, _) => {
+                anchors.insert(attr.identifier.clone());
+            }
+            Block::Table(table) => {
+                anchors.insert(table.attr.identifier.clone());
+            }
+            Block::Div(attr, inner) => {
+                anchors.insert(attr.identifier.clone());
+                collect_anchors(inner, anchors);
+            }
+            _ => {}
+        }
+    }
+    crate::layout::blocks::visit_inlines(blocks, &mut |inlines| {
+        for inline in inlines {
+            if let Inline::Span(attr, _) = inline {
+                anchors.insert(attr.identifier.clone());
+            }
+        }
+    });
+}
+
+/// Turn links to names into links to anchors, or mark them as spurious.
+fn resolve_names(blocks: &mut [Block], anchors: &HashSet<String>) {
+    fn resolve(inlines: &mut [Inline], anchors: &HashSet<String>) {
+        for inline in inlines {
+            if let Inline::Note(blocks) = inline {
+                resolve_names(blocks, anchors);
+            } else if let Some(inner) = children_mut(inline) {
+                resolve(inner, anchors);
+            }
+            let Inline::Link(attr, label, target) = inline else {
+                continue;
+            };
+            if attr.classes != [NAMED_LINK] {
+                continue;
+            }
+            if anchors.contains(&target.url) {
+                attr.classes.clear();
+                target.url.insert(0, '#');
+            } else {
+                *inline = Inline::Span(
+                    Attr {
+                        key_values: vec![("target".into(), target.url.clone())],
+                        ..class_attr(&["spurious-link"])
+                    },
+                    vec![Inline::Emph(std::mem::take(label))],
+                );
+            }
+        }
+    }
+    edit_inline_lists(blocks, &mut |inlines| resolve(inlines, anchors));
+}
