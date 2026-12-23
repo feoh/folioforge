@@ -1,61 +1,42 @@
 # AsciiDoc reader
 
-Folioforge registers a native `asciidoc` reader backed by `acdc-parser` (parser
-only; Folioforge does not invoke Asciidoctor or Pandoc). This is a bounded
-compatibility subset, not a claim of full AsciiDoc or Pandoc parity.
+Folioforge reads AsciiDoc with its own parser
+(`crates/folio-formats/src/asciidoc/reader/`). The target is what Pandoc 3.14
+produces, which often differs from Asciidoctor: the behavior below was
+observed from the pinned Pandoc binary.
 
-The current subset covers document title/author and declared attributes,
-sections and identifiers, paragraphs, common inline formatting and links,
-source/listing/literal blocks, example/sidebar/quote blocks, admonitions,
-ordered and unordered lists, tables, image references, and ordinary `include::`
-directives. Escaped attribute references are protected from parser
-substitution. Selected Pandoc extensions for generated identifiers and
-East-Asian line breaks are accepted. Fixtures under
-`crates/folio-formats/tests/compat/asciidoc/reader/` and `compat/3.14/cases/`
-record the tested behavior.
+## Grammar notes
 
-Local includes are read only through `ConversionContext::read_source_file` and
-therefore require a granted root. Include cycles, conditional or option-bearing
-includes, unsupported preprocessor directives, malformed includes, and access
-outside the grant fail explicitly. Limits are 1 MiB for the original source,
-16 MiB for expanded source, 16 include levels, 64 nested blocks, and a
-30-second include-expansion budget. The parsed input is never evaluated as an
-Asciidoctor program. Local images use the normal bounded resource resolver and
-are embedded in the document model; remote images remain references and are
-not fetched.
+- Malformed markup is text. A delimited block without a closing line, a table
+  whose last row is short, or attributes that cannot be read all become
+  paragraphs. Text that cannot be any block, such as a second `= Title` or
+  block attributes with nothing after them, is an error (exit status 64).
+- A closing line has to follow a block directly. After a blank line the same
+  delimiter opens a nested block.
+- Phrases are recognized left to right. A single mark opens after white space,
+  punctuation or other markup, and closes before white space, punctuation or
+  `+`. A backslash keeps the mark in the text.
+- Document attributes take effect in reading order and their values are not
+  parsed again. `include::` and `ifdef::` do not expand attributes;
+  `ifdef::`, `ifndef::` and `ifeval::` are ordinary text.
+- Heading levels are the enclosing section's written level plus one.
+- Passthroughs are read as HTML.
+- Cell style, spans and repeats follow the specification before the separator.
+  Nested `!===` tables are text.
 
-The adapter rejects unknown extensions and unsupported block or inline nodes
-rather than silently discarding them. Paragraph, non-table delimited-block,
-and list titles are represented as Pandoc's title-class `Div` preceding the
-titled content, matching pinned Pandoc 3.14 probes. A titled
-AsciiDoc table uses Pandoc's table caption (`Caption.long`); untitled tables
-retain an empty caption. Passthrough semantics beyond the modeled raw-inline
-form, callout lists, audio/video, conditional preprocessing, and full attribute
-substitution are not claimed.
+## Files and limits
 
-## Verified probes
+Includes are read only through `ConversionContext::read_source_file` and need
+a granted root. A missing, denied or cyclic include is an error, as in Pandoc.
+Inside listings only `include::path[]` is expanded. Local images that can be
+read are kept with the document; others stay references.
 
-| Feature | Evidence | Result |
-| --- | --- | --- |
-| Metadata, escaped attributes, anchored heading/xref, source attributes, and table | `reader/ordinary.adoc` | Pandoc 3.14 JSON differential passes |
-| Source blocks, example/quote/admonition block styles | `reader/blocks.adoc` | Pandoc 3.14 JSON differential passes |
-| Paragraph and source-block titles | `reader/block-title.adoc`, `reader/titled-source.adoc` | Pandoc 3.14 JSON differentials pass; titles are a `Div` with class `title` before the block |
-| Table titles | `reader/titled-table.adoc`; untitled table in `reader/ordinary.adoc` | Pinned Pandoc 3.14 differential passes; a table title is `Caption.long`, while untitled tables retain an empty caption |
-| Ordered, unordered, and description-list titles | `reader/titled-list.adoc`, `reader/titled-description.adoc` | Pandoc 3.14 JSON differential passes; titles are a `Div` with class `title` before the list |
-| Empty and minimal input | `reader/empty.adoc`, `reader/minimal.adoc` | Pandoc 3.14 JSON differentials pass |
-| Granted local include | `reader/include.adoc` and nested fragment | Pandoc 3.14 JSON differential passes; include `path` is the canonical absolute file path in the AST |
-| Included source tabs and source blocks | `reader/include-tabs/`, `reader/include-source/` | Included source-block tabs are retained in a `CodeBlock`; default, `--tab-stop=8`, `--preserve-tabs`, and the included source-block `--tab-stop=2` case pass against Pandoc 3.14 |
-| Local image media and digest side table | `reader/image.adoc`, `reader/diagram.svg` | Offline test confirms retained bytes, digest reference, and logical path |
-| Identifier and East-Asian extension matrix | `reader/identifiers.adoc`, `reader/east-asian.adoc` | Pinned on/off snapshots pass; Pandoc 3.14 still generates AsciiDoc section IDs with `-auto_identifiers`, and `ascii_identifiers` does not alter this probe |
-| Path traversal denial, malformed include, unknown extension, and source-size quota | `asciidoc_reader.rs` | Explicit errors checked; denied include does not alter/read the outside sentinel |
-| Modern/legacy writer distinction and deprecated `asciidoctor` alias | existing `asciidoc_conformance` and writer fixtures | Modern and alias outputs match; legacy output differs |
+The source may hold 1 MiB; included text, attribute expansion and repeated
+cells may each add 16 MiB. Includes nest 16 deep and blocks and phrases 64.
+Reading ambiguous markup is charged against a budget proportional to the size
+of the source, and the reader stops with an error when it runs out.
 
-The include path is intentionally absolute in the Pandoc AST when the input is
-passed by absolute path; the differential runner launches both readers from the
-same fixture directory. These pinned cases are evidence only for the checked
-fixtures; they do not imply general compatibility.
-
-Run the reader oracle suite with:
+Run the oracle cases with:
 
 ```sh
 cargo run --locked --offline -p xtask -- compat reader asciidoc \

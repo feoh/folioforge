@@ -15,6 +15,7 @@ mod expand;
 pub use expand::MAX_EXPANDED_BYTES;
 mod inlines;
 pub(crate) use inlines::{escape_uri, is_uri};
+pub(crate) use resolve::{walk_blocks, walk_inlines};
 mod resolve;
 mod tables;
 

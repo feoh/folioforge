@@ -293,5 +293,51 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-phrases",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/phrases.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/phrases.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "asciidoc-reader-inline-markup",
+      "asciidoc-reader-attributes",
+      "asciidoc-reader-macros"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-structure",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/structure.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/structure.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "asciidoc-reader-blocks",
+      "asciidoc-reader-lists",
+      "asciidoc-reader-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-tables",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/asciidoc/reader/tables.adoc",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/reader/tables.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "asciidoc-reader-table"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
