@@ -140,6 +140,12 @@ elif kind == 'zip':
     with zipfile.ZipFile(filename) as archive:
         names=archive.namelist()
         if len(names)!=len(set(names)): raise ValueError('duplicate ZIP member names')
+        # EPUB and ODF readers look for the media type at a fixed place.
+        if 'mimetype' in names:
+            member=archive.getinfo('mimetype')
+            if names[0]!='mimetype' or member.header_offset!=0: raise ValueError('mimetype is not the first ZIP member')
+            if member.compress_type!=zipfile.ZIP_STORED: raise ValueError('mimetype is compressed')
+            if member.extra: raise ValueError('mimetype has an extra field')
         result={}
         for name in sorted(names):
             payload=archive.read(name)
@@ -2888,6 +2894,43 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("EPUB~1media~1image.png"), "{error}");
+    }
+
+    #[test]
+    fn zip_comparison_requires_a_stored_mimetype_at_the_start() {
+        if !has_python3() {
+            eprintln!("skipping ZIP structural test: python3 unavailable");
+            return;
+        }
+        let scratch = Scratch::new().unwrap();
+        let create = |name: &str, order: &[&str], compression: &str| {
+            let path = scratch.0.join(name);
+            let script = "import sys,zipfile\nwith zipfile.ZipFile(sys.argv[1],'w') as z:\n for name in sys.argv[3:]: z.writestr(name,'application/epub+zip',compress_type=int(sys.argv[2]))";
+            let result = Command::new("python3")
+                .args(["-c", script])
+                .arg(&path)
+                .arg(compression)
+                .args(order)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            std::fs::read(path).unwrap()
+        };
+        let check = |reference: &[u8], candidate: &[u8]| {
+            compare("zip", reference, candidate, &scratch, "mimetype", &config())
+        };
+        let correct = create("correct.epub", &["mimetype", "a.txt"], "0");
+        let late = create("late.epub", &["a.txt", "mimetype"], "0");
+        let compressed = create("compressed.epub", &["mimetype", "a.txt"], "8");
+        assert!(check(&correct, &correct).is_ok());
+        let error = check(&correct, &late).unwrap_err();
+        assert!(error.contains("not the first ZIP member"), "{error}");
+        let error = check(&correct, &compressed).unwrap_err();
+        assert!(error.contains("mimetype is compressed"), "{error}");
     }
 
     #[test]
