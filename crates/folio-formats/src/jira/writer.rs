@@ -148,7 +148,7 @@ impl Converter {
             }
             Block::HorizontalRule => out.push(JiraBlock::Rule),
             Block::Table(table) => out.push(self.table(table)),
-            Block::Div(attr, children) => {
+            Block::Div(attr, children) | Block::Figure(attr, _, children) => {
                 let is_panel = !attr.key_values.is_empty()
                     || attr.classes.iter().any(|class| class == "panel");
                 if self.in_panel || !is_panel {
@@ -165,7 +165,6 @@ impl Converter {
                     out.push(JiraBlock::Panel(parameters.join("|"), content));
                 }
             }
-            Block::Figure(attr, _, children) => out.extend(self.anchored(attr, children)),
         }
     }
 

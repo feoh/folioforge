@@ -67,6 +67,17 @@ pub(crate) fn curly_quotes(kind: QuoteType) -> (char, char) {
     }
 }
 
+/// `inlines` without the spaces at either end.
+pub(crate) fn trim_spaces(mut inlines: &[Inline]) -> &[Inline] {
+    while let [Inline::Space | Inline::SoftBreak, rest @ ..] = inlines {
+        inlines = rest;
+    }
+    while let [rest @ .., Inline::Space | Inline::SoftBreak] = inlines {
+        inlines = rest;
+    }
+    inlines
+}
+
 /// The label text when `inlines` is unformatted, so it can be compared with a
 /// link target; `None` as soon as the label carries any markup.
 pub(crate) fn unformatted_label(inlines: &[Inline]) -> Option<String> {
@@ -101,63 +112,77 @@ pub(crate) fn page_target(url: &str) -> &str {
 
 /// Blocks squeezed into one run of inlines, with a line break between blocks.
 pub(crate) fn blocks_to_inlines(blocks: &[Block]) -> Vec<Inline> {
-    let mut out = Vec::new();
-    for (index, block) in blocks.iter().enumerate() {
+    let parts = blocks.iter().map(block_to_inlines).collect();
+    join_lines(parts)
+}
+
+/// Join `lines` with line breaks, which absorb the spaces next to them.
+fn join_lines(lines: Vec<Vec<Inline>>) -> Vec<Inline> {
+    let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+    let mut out: Vec<Inline> = Vec::new();
+    for (index, line) in lines.into_iter().enumerate() {
+        let mut line = line.into_iter().peekable();
         if index > 0 {
+            if out.last().is_some_and(is_space) {
+                out.pop();
+            }
             out.push(Inline::LineBreak);
+            line.next_if(is_space);
         }
-        match block {
-            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-                out.extend_from_slice(inlines);
+        out.extend(line);
+    }
+    out
+}
+
+fn block_to_inlines(block: &Block) -> Vec<Inline> {
+    let mut out = Vec::new();
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+            out.extend_from_slice(inlines);
+        }
+        Block::LineBlock(lines) => {
+            return join_lines(lines.clone());
+        }
+        Block::CodeBlock(attr, code) => out.push(Inline::Code(attr.clone(), code.clone())),
+        Block::RawBlock(format, text) => {
+            out.push(Inline::RawInline(format.clone(), text.clone()));
+        }
+        Block::BlockQuote(children) | Block::Div(_, children) | Block::Figure(_, _, children) => {
+            out.extend(blocks_to_inlines(children))
+        }
+        Block::OrderedList(_, items) | Block::BulletList(items) => {
+            for item in items {
+                out.extend(blocks_to_inlines(item));
             }
-            Block::LineBlock(lines) => {
-                for (index, line) in lines.iter().enumerate() {
-                    if index > 0 {
-                        out.push(Inline::LineBreak);
-                    }
-                    out.extend_from_slice(line);
+        }
+        Block::DefinitionList(items) => {
+            for (term, definitions) in items {
+                out.extend_from_slice(term);
+                out.push(Inline::Str(":".to_owned()));
+                out.push(Inline::Space);
+                for definition in definitions {
+                    out.extend(blocks_to_inlines(definition));
                 }
             }
-            Block::CodeBlock(attr, code) => out.push(Inline::Code(attr.clone(), code.clone())),
-            Block::RawBlock(format, text) => {
-                out.push(Inline::RawInline(format.clone(), text.clone()));
-            }
-            Block::BlockQuote(children)
-            | Block::Div(_, children)
-            | Block::Figure(_, _, children) => out.extend(blocks_to_inlines(children)),
-            Block::OrderedList(_, items) | Block::BulletList(items) => {
-                for item in items {
-                    out.extend(blocks_to_inlines(item));
-                }
-            }
-            Block::DefinitionList(items) => {
-                for (term, definitions) in items {
-                    out.extend_from_slice(term);
-                    out.push(Inline::Str(":".to_owned()));
-                    out.push(Inline::Space);
-                    for definition in definitions {
-                        out.extend(blocks_to_inlines(definition));
-                    }
-                }
-            }
-            Block::HorizontalRule => {}
-            Block::Table(table) => {
-                let rows = table.head.rows.iter().chain(
-                    table
-                        .bodies
+        }
+        Block::HorizontalRule => {}
+        Block::Table(table) => {
+            let rows = table.head.rows.iter().chain(
+                table
+                    .bodies
+                    .iter()
+                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
+                    .chain(&table.foot.rows),
+            );
+            let lines = rows
+                .map(|row| {
+                    row.cells
                         .iter()
-                        .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
-                        .chain(&table.foot.rows),
-                );
-                for (index, row) in rows.enumerate() {
-                    if index > 0 {
-                        out.push(Inline::LineBreak);
-                    }
-                    for cell in &row.cells {
-                        out.extend(blocks_to_inlines(&cell.blocks));
-                    }
-                }
-            }
+                        .flat_map(|cell| blocks_to_inlines(&cell.blocks))
+                        .collect()
+                })
+                .collect();
+            return join_lines(lines);
         }
     }
     out

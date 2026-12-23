@@ -24,6 +24,10 @@ pub(crate) struct Mark {
 pub(crate) struct Layout {
     output: String,
     gap: Gap,
+    /// The first text followed a requested line end.
+    starts_with_break: bool,
+    /// No space can stand at the current place.
+    at_opening: bool,
 }
 
 impl Layout {
@@ -32,16 +36,20 @@ impl Layout {
         if text.is_empty() {
             return;
         }
+        if self.output.is_empty() {
+            self.starts_with_break = self.gap >= Gap::Line;
+        }
         match std::mem::take(&mut self.gap) {
             Gap::None => {}
             Gap::Space => {
-                if !self.output.is_empty() && !self.output.ends_with('\n') {
+                if !self.at_opening && !self.output.is_empty() && !self.output.ends_with('\n') {
                     self.output.push(' ');
                 }
             }
             Gap::Line => self.end_with_newlines(1),
             Gap::Blank => self.end_with_newlines(2),
         }
+        self.at_opening = false;
         self.output.push_str(text);
     }
 
@@ -65,6 +73,12 @@ impl Layout {
         }
     }
 
+    /// Like [`Self::mark`]; spaces before the next text are dropped.
+    pub(crate) fn open(&mut self) -> Mark {
+        self.at_opening = true;
+        self.mark()
+    }
+
     pub(crate) fn has_text_since(&self, mark: Mark) -> bool {
         self.output.len() > mark.length
     }
@@ -80,6 +94,25 @@ impl Layout {
         while self.has_text_since(mark) && self.output.ends_with('\n') {
             self.output.pop();
         }
+    }
+
+    /// Forget the breaks requested since `mark` if no text was written.
+    pub(crate) fn drop_leading_breaks(&mut self, mark: Mark) {
+        if !self.has_text_since(mark) {
+            self.gap = mark.gap;
+        }
+    }
+
+    pub(crate) fn starts_with_break(&self) -> bool {
+        self.starts_with_break
+    }
+
+    /// The output with a line end requested after the last text.
+    pub(crate) fn finish_line(mut self) -> String {
+        if self.gap >= Gap::Line {
+            self.end_with_newlines(1);
+        }
+        self.output
     }
 
     pub(crate) fn finish(mut self) -> String {

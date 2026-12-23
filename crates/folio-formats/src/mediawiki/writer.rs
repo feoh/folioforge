@@ -10,7 +10,8 @@ use crate::wiki::html::{add_style, attributes, escape};
 use crate::wiki::languages::highlighted_language;
 use crate::wiki::layout::Layout;
 use crate::wiki::{
-    curly_quotes, is_autolink, is_uri, page_target, pixels, stringify, unformatted_label,
+    curly_quotes, is_autolink, is_uri, page_target, pixels, stringify, trim_spaces,
+    unformatted_label,
 };
 use crate::writer::WrapMode;
 use folio_core::model::{
@@ -91,7 +92,7 @@ impl Renderer {
     /// Blocks that sit directly between two pieces of markup.
     fn enclosed(&mut self, open: &str, blocks: &[Block], close: &str) {
         self.out.text(open);
-        let start = self.out.mark();
+        let start = self.out.open();
         self.blocks(blocks);
         self.out.chomp(start);
         self.out.text(close);
@@ -140,7 +141,7 @@ impl Renderer {
             }
             Block::BlockQuote(children) => {
                 self.out.text("<blockquote>");
-                let start = self.out.mark();
+                let start = self.out.open();
                 self.blocks(children);
                 self.out.chomp(start);
                 self.out.line();
@@ -324,7 +325,7 @@ impl Renderer {
 
     /// Rows whose first `head_columns` columns are header cells.
     fn table_rows(&mut self, table: &Table, rows: &[Row], head_columns: usize) {
-        let mut grid = SectionGrid::new(table.columns.len(), rows.len());
+        let mut grid = SectionGrid::new(table.columns.len(), rows.len(), head_columns);
         for row in rows {
             self.out.text(&format!("|-{}", attributes(&row.attr)));
             self.out.line();
@@ -448,6 +449,7 @@ impl Renderer {
     }
 
     fn link(&mut self, label: &[Inline], url: &str) {
+        let label = trim_spaces(label);
         if is_uri(url) {
             if is_autolink(label, url) {
                 self.out.text(url);
@@ -472,6 +474,7 @@ impl Renderer {
         target: &Target,
         figure_title: Option<&str>,
     ) {
+        let label = trim_spaces(label);
         if is_uri(&target.url) {
             self.has_notes |= contains_note(label);
             self.out

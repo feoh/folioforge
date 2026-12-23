@@ -122,9 +122,9 @@ impl Renderer {
 
     fn table(&mut self, table: &Table) -> String {
         let mut output = String::new();
-        let caption = self.inlines(&blocks_to_inlines(&table.caption.long));
+        let caption = blocks_to_inlines(&table.caption.long);
         if !caption.is_empty() {
-            output.push_str(&caption);
+            output.push_str(&self.inlines(&caption));
             output.push('\n');
         }
         let outer = std::mem::replace(&mut self.in_table, true);
@@ -139,7 +139,7 @@ impl Renderer {
         let head: Option<Vec<String>> = if has_head {
             unspanned_head(table).next().map(|row| {
                 row.iter()
-                    .map(|cell| cell.map(|cell| stringify_blocks(&cell.blocks)))
+                    .map(|cell| cell.map(|cell| escape(&stringify_blocks(&cell.blocks))))
                     .map(Option::unwrap_or_default)
                     .collect()
             })

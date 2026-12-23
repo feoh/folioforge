@@ -230,17 +230,17 @@ impl Writer for BbcodeWriter {
 struct Renderer {
     dialect: Dialect,
     out: Layout,
-    /// Finished notes with the number each was announced under.
-    notes: Vec<(usize, String)>,
+    /// Finished notes, each with the number it was announced under.
+    notes: Vec<String>,
     in_list: bool,
 }
 
 impl Renderer {
     /// Run `contents` on an empty output and return what it wrote.
-    fn separately(&mut self, contents: impl FnOnce(&mut Self)) -> String {
+    fn separately(&mut self, contents: impl FnOnce(&mut Self)) -> Layout {
         let outer = std::mem::take(&mut self.out);
         contents(self);
-        std::mem::replace(&mut self.out, outer).finish()
+        std::mem::replace(&mut self.out, outer)
     }
 
     fn write_notes(&mut self) {
@@ -249,10 +249,8 @@ impl Renderer {
         }
         self.out.blank();
         self.out.text(self.dialect.rule());
-        for (number, text) in std::mem::take(&mut self.notes) {
+        for text in std::mem::take(&mut self.notes) {
             self.out.blank();
-            self.out.text(&format!("({number})"));
-            self.out.space();
             self.out.text(&text);
         }
     }
@@ -263,6 +261,8 @@ impl Renderer {
             self.block(block);
             if self.out.has_text_since(start) {
                 self.out.blank();
+            } else {
+                self.out.drop_leading_breaks(start);
             }
         }
     }
@@ -506,8 +506,10 @@ impl Renderer {
             Inline::Image(attr, label, target) => self.image(attr, label, target),
             Inline::Note(blocks) => {
                 let number = self.notes.len() + 1;
-                let text = self.separately(|this| this.blocks(blocks));
-                self.notes.push((number, text));
+                let note = self.separately(|this| this.blocks(blocks));
+                let separator = if note.starts_with_break() { "\n" } else { " " };
+                let text = format!("({number}){separator}{}", note.finish());
+                self.notes.push(text.trim_end_matches(' ').to_owned());
                 self.out.text(&format!("({number})"));
             }
         }
@@ -535,13 +537,14 @@ impl Renderer {
             Dialect::Steam => return,
             Dialect::PhpBb => {}
             Dialect::FluxBb => {
-                let alt = self.separately(|this| this.inlines(label));
+                let alt = self.separately(|this| this.inlines(label)).finish_line();
                 if !alt.is_empty() {
                     open.push_str(&format!("={}", alt.replace(['[', ']'], "")));
                 }
             }
             Dialect::Generic | Dialect::Hubzilla | Dialect::XenForo => {
-                let alt = stringify(label);
+                let label = ascii_punctuation(&stringify(label));
+                let alt = label.trim();
                 if !alt.is_empty() {
                     open.push_str(&format!(" alt=\"{alt}\""));
                 }

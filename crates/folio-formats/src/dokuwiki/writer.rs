@@ -110,8 +110,8 @@ impl Renderer {
                 self.quotes -= 1;
                 text
             }
-            Block::BulletList(items) => self.list('*', items),
-            Block::OrderedList(_, items) => self.list('-', items),
+            Block::BulletList(items) => self.bullet_list(items),
+            Block::OrderedList(_, items) => self.ordered_list(items),
             Block::DefinitionList(items) => self.definition_list(items),
             Block::HorizontalRule => "\n----\n".to_owned(),
             Block::Table(table) => self.table(table),
@@ -162,27 +162,39 @@ impl Renderer {
         items.join("\n") + self.after_list_free_block()
     }
 
-    fn list(&mut self, marker: char, items: &[Vec<Block>]) -> String {
+    fn bullet_list(&mut self, items: &[Vec<Block>]) -> String {
         self.lists += 1;
-        let items = items.iter().map(|item| self.list_item(item)).collect();
-        self.list_items(marker, items)
+        let items = items
+            .iter()
+            .map(|item| match item.as_slice() {
+                [
+                    text @ (Block::Plain(_) | Block::Para(_)),
+                    code @ Block::CodeBlock(_, _),
+                ] => self.block(text) + &self.block(code),
+                item => {
+                    let parts: Vec<_> = item.iter().map(|block| self.block(block)).collect();
+                    list_item(item, &parts.join("\n"))
+                }
+            })
+            .collect();
+        self.list_items('*', items)
     }
 
-    fn list_item(&mut self, item: &[Block]) -> String {
-        if !is_simple_item(item) {
-            let parts: Vec<_> = item.iter().map(|block| self.block(block)).collect();
-            return format!("<WRAP>\n{}\n</WRAP>", parts.join("\n"));
-        }
-        match item {
-            [text, code @ Block::CodeBlock(_, _)] => self.block(text) + &self.block(code),
-            _ => {
-                let parts: Vec<_> = item.iter().map(|block| self.block(block)).collect();
-                parts.join("\n")
-            }
-        }
+    /// The quote marks of an enclosing block quote stand before the numbers
+    /// only, not inside the items.
+    fn ordered_list(&mut self, items: &[Vec<Block>]) -> String {
+        let quotes = std::mem::take(&mut self.quotes);
+        self.lists += 1;
+        let items = items
+            .iter()
+            .map(|item| list_item(item, &self.blocks(item)))
+            .collect();
+        self.quotes = quotes;
+        self.list_items('-', items)
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> String {
+        let quotes = std::mem::take(&mut self.quotes);
         self.lists += 1;
         let items = items
             .iter()
@@ -202,14 +214,15 @@ impl Renderer {
                 }
             })
             .collect();
+        self.quotes = quotes;
         self.list_items('*', items)
     }
 
     fn table(&mut self, table: &Table) -> String {
         let mut output = String::new();
-        let caption = self.inlines(&blocks_to_inlines(&table.caption.long));
+        let caption = blocks_to_inlines(&table.caption.long);
         if !caption.is_empty() {
-            output.push_str(&caption);
+            output.push_str(&self.inlines(&caption));
             output.push('\n');
         }
         let has_head = has_head(table);
@@ -233,6 +246,7 @@ impl Renderer {
 
     fn table_row(&mut self, cells: &[Option<&Cell>]) -> Vec<String> {
         let outer = std::mem::replace(&mut self.in_cell, true);
+        let quotes = std::mem::take(&mut self.quotes);
         let cells = cells
             .iter()
             .map(|cell| {
@@ -241,6 +255,7 @@ impl Renderer {
             })
             .collect();
         self.in_cell = outer;
+        self.quotes = quotes;
         cells
     }
 
@@ -341,6 +356,15 @@ fn geshi_language(class: &str) -> &str {
         "sqlpostgresql" => "postgresql",
         "xorg" => "xorgconf",
         class => class,
+    }
+}
+
+/// `text` is the rendered `item`.
+fn list_item(item: &[Block], text: &str) -> String {
+    if is_simple_item(item) {
+        text.to_owned()
+    } else {
+        format!("<WRAP>\n{text}\n</WRAP>")
     }
 }
 

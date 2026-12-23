@@ -17,13 +17,16 @@ pub(crate) struct SectionGrid {
     /// Rows each column is still covered by a cell from an earlier row.
     covered: Vec<usize>,
     rows_left: usize,
+    /// No cell reaches from a row header column into the columns after it.
+    head_columns: usize,
 }
 
 impl SectionGrid {
-    pub(crate) fn new(columns: usize, rows: usize) -> Self {
+    pub(crate) fn new(columns: usize, rows: usize, head_columns: usize) -> Self {
         Self {
             covered: vec![0; columns],
             rows_left: rows,
+            head_columns,
         }
     }
 
@@ -44,7 +47,12 @@ impl SectionGrid {
                 .map_or(1, |cell| span(cell.row_span))
                 .min(self.rows_left.max(1));
             let wanted = cell.map_or(1, |cell| span(cell.column_span));
-            let free = self.covered[column..]
+            let boundary = if column < self.head_columns {
+                self.head_columns.min(columns)
+            } else {
+                columns
+            };
+            let free = self.covered[column..boundary]
                 .iter()
                 .take(wanted)
                 .take_while(|covered| **covered == 0)
@@ -68,8 +76,9 @@ impl SectionGrid {
 fn unspanned_rows<'a>(
     rows: impl ExactSizeIterator<Item = &'a Row>,
     columns: usize,
+    head_columns: usize,
 ) -> impl Iterator<Item = Vec<Option<&'a Cell>>> {
-    let mut grid = SectionGrid::new(columns, rows.len());
+    let mut grid = SectionGrid::new(columns, rows.len(), head_columns);
     rows.map(move |row| {
         let mut cells = vec![None; columns];
         for placed in grid.place(row) {
@@ -85,9 +94,15 @@ pub(crate) fn unspanned_body<'a>(table: &'a Table) -> impl Iterator<Item = Vec<O
     table
         .bodies
         .iter()
-        .flat_map(|body| [&body.intermediate_head, &body.body_rows])
-        .chain([&table.foot.rows])
-        .flat_map(move |rows| unspanned_rows(rows.iter(), columns))
+        .flat_map(|body| {
+            let head_columns = usize::try_from(body.row_head_columns).unwrap_or(0);
+            [
+                (&body.intermediate_head, 0),
+                (&body.body_rows, head_columns),
+            ]
+        })
+        .chain([(&table.foot.rows, 0)])
+        .flat_map(move |(rows, head_columns)| unspanned_rows(rows.iter(), columns, head_columns))
 }
 
 pub(crate) fn column_alignment(table: &Table, column: usize) -> Alignment {
@@ -99,7 +114,7 @@ pub(crate) fn column_alignment(table: &Table, column: usize) -> Alignment {
 
 /// The rows of the table head, without spans.
 pub(crate) fn unspanned_head<'a>(table: &'a Table) -> impl Iterator<Item = Vec<Option<&'a Cell>>> {
-    unspanned_rows(table.head.rows.iter(), table.columns.len())
+    unspanned_rows(table.head.rows.iter(), table.columns.len(), 0)
 }
 
 /// Whether the table has a header line: a first head row with any content.
@@ -178,7 +193,7 @@ mod tests {
     #[test]
     fn spans_are_clipped_to_the_section_and_short_rows_are_filled() {
         let rows = [row(&[(1, 1), (9, 1)]), row(&[(1, 9), (1, 1)]), row(&[])];
-        let mut grid = SectionGrid::new(3, rows.len());
+        let mut grid = SectionGrid::new(3, rows.len(), 0);
         let shape = |cells: Vec<PlacedCell<'_>>| {
             cells
                 .iter()
@@ -204,5 +219,17 @@ mod tests {
             shape(grid.place(&rows[2])),
             [(0, 1, 1, false), (2, 1, 1, false)]
         );
+    }
+
+    #[test]
+    fn row_headers_do_not_reach_into_the_body() {
+        let row = row(&[(1, 2), (1, 2)]);
+        let mut grid = SectionGrid::new(3, 1, 1);
+        let spans: Vec<_> = grid
+            .place(&row)
+            .iter()
+            .map(|cell| (cell.column, cell.column_span))
+            .collect();
+        assert_eq!(spans, [(0, 1), (1, 2)]);
     }
 }
