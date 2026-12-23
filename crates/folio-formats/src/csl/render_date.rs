@@ -7,11 +7,7 @@ use super::style::{DateElement, DatePart, DatePartName, Format, ShownParts, Term
 
 impl Evaluator<'_> {
     pub(super) fn date(&mut self, element: &DateElement, format: &Format) -> Node {
-        if self
-            .substituted
-            .iter()
-            .any(|done| *done == element.variable)
-        {
+        if self.substituted.contains(&element.variable) {
             return Node::Empty;
         }
         let Some(date) = self.entry.item.date(&element.variable) else {

@@ -2636,6 +2636,121 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
 }
 
 #[test]
+fn unsupported_conversion_options_fail_explicitly() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let unsupported_reference = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "--reference-doc=reference.odt",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_reference.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_reference.stderr)
+            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx")
+    );
+    assert!(unsupported_reference.stdout.is_empty());
+    let target = "epub";
+    let unavailable_office_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            target,
+            "--reference-doc=reference.odt",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(
+        !unavailable_office_target.status.success(),
+        "--reference-doc unexpectedly succeeded for {target}"
+    );
+    assert!(
+        String::from_utf8_lossy(&unavailable_office_target.stderr)
+            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx"),
+        "{target}: {}",
+        String::from_utf8_lossy(&unavailable_office_target.stderr)
+    );
+    assert!(
+        unavailable_office_target.stdout.is_empty(),
+        "{target} wrote partial output"
+    );
+
+    let unsafe_engine_option = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "pdf",
+            "--pdf-engine-opt=-shell-escape",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsafe_engine_option.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsafe_engine_option.stderr)
+            .contains("unsupported --pdf-engine-opt")
+    );
+    assert!(unsafe_engine_option.stdout.is_empty());
+
+    let wrong_engine_option_target = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "html",
+            "--pdf-engine-opt=-file-line-error",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!wrong_engine_option_target.status.success());
+    assert!(
+        String::from_utf8_lossy(&wrong_engine_option_target.stderr).contains("only for PDF output")
+    );
+    assert!(wrong_engine_option_target.stdout.is_empty());
+
+    let unsupported_engine_option = run_with_stdin(
+        &[
+            "-f",
+            "markdown",
+            "-t",
+            "pdf",
+            "--pdf-engine=weasyprint",
+            "--pdf-engine-opt=-file-line-error",
+        ],
+        b"text\n",
+        &home,
+    );
+    assert!(!unsupported_engine_option.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported_engine_option.stderr)
+            .contains("supported only for pdflatex, xelatex, and lualatex")
+    );
+    assert!(unsupported_engine_option.stdout.is_empty());
+
+    let offline_webtex = run_with_stdin(
+        &["-f", "markdown", "-t", "html", "--math-method=webtex"],
+        b"$x^2$\n",
+        &home,
+    );
+    assert!(offline_webtex.status.success());
+    let html = String::from_utf8_lossy(&offline_webtex.stdout);
+    assert!(html.contains("https://latex.codecogs.com/png.latex?"));
+    assert!(html.contains("%5Ctextstyle%20x%5E2"));
+    assert!(offline_webtex.stderr.is_empty());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn help_and_version_are_process_level_commands() {
     let help = Command::new(binary()).arg("--help").output().unwrap();
     assert!(help.status.success());

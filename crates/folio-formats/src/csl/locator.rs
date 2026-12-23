@@ -245,11 +245,7 @@ fn balanced(characters: &[char], start: usize) -> Option<usize> {
             '(' => expected.push(')'),
             '[' => expected.push(']'),
             '{' => expected.push('}'),
-            ')' | ']' | '}' => {
-                if expected.pop() != Some(*character) {
-                    return None;
-                }
-            }
+            ')' | ']' | '}' if expected.pop() != Some(*character) => return None,
             _ => {}
         }
         if expected.is_empty() {
