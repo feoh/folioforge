@@ -41,8 +41,9 @@ impl Contents<'_> {
             let id = format!("toc-li-{next}");
             let mut label = style.inlines(&without_links_and_notes(&entry.title));
             if let Some(number) = &entry.number {
+                let space = if label.is_empty() { "" } else { "\u{a0}" };
                 label = format!(
-                    "<span class=\"section-header-number\">{}</span>\u{a0}{label}",
+                    "<span class=\"section-header-number\">{}</span>{space}{label}",
                     escape_text(number)
                 );
             }
@@ -154,8 +155,8 @@ pub(super) fn landmarks(title_page: bool, contents: bool, cover: bool) -> String
             "titlepage",
             "Title Page",
         ),
-        (contents, "#toc", "toc", "Table of Contents"),
         (cover, "text/cover.xhtml", "cover", "Cover"),
+        (contents, "#toc", "toc", "Table of Contents"),
     ]
     .into_iter()
     .filter(|(present, ..)| *present)

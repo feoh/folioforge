@@ -130,7 +130,6 @@ impl Writer for EpubWriter {
         crate::html::warn_about_math(document, options, context);
 
         let mut blocks = document.blocks.clone();
-        chapters::identify_sections(&mut blocks);
         let title = match document.metadata.get("title") {
             Some(MetaValue::Inlines(title)) => title.clone(),
             Some(value) => first_title(value),
@@ -138,6 +137,7 @@ impl Writer for EpubWriter {
         };
         let plain_title = Some(crate::xml_doc::text_of(&title)).filter(|title| !title.is_empty());
         chapters::add_first_heading(&mut blocks, title);
+        chapters::identify_sections(&mut blocks);
         if self.version == Version::Epub2 {
             walk::blocks(&mut blocks, &mut Html4Attributes);
         }
@@ -336,7 +336,14 @@ pub(super) fn with_metadata_options(document: &Document, options: &FormatOptions
 
 pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
     match value {
-        MetaValue::List(values) => values.first().map(first_title).unwrap_or_default(),
+        MetaValue::List(values) => match values.first() {
+            Some(title @ MetaValue::Map(_)) => first_title(title),
+            _ => values
+                .iter()
+                .filter(|title| !matches!(title, MetaValue::Map(_)))
+                .flat_map(first_title)
+                .collect(),
+        },
         MetaValue::Map(fields) => fields.get("text").map(first_title).unwrap_or_default(),
         MetaValue::Inlines(inlines) => inlines.clone(),
         MetaValue::Blocks(blocks) => crate::xml_doc::blocks_to_inlines(blocks),

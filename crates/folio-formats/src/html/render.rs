@@ -362,19 +362,17 @@ impl<'a> Renderer<'a> {
                 &div.identifier
             },
         );
-        push_classes(
-            &mut attributes,
-            kinds
-                .iter()
-                .copied()
-                .chain(heading.classes.iter().map(String::as_str))
-                .chain(
-                    div.classes
-                        .iter()
-                        .map(String::as_str)
-                        .filter(|class| *class != "section"),
-                ),
-        );
+        let classes = kinds
+            .iter()
+            .copied()
+            .chain(heading.classes.iter().map(String::as_str))
+            .chain(
+                div.classes
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|class| *class != "section"),
+            );
+        push_classes(&mut attributes, classes);
         attributes.extend(key_values(
             borrow_pairs(div)
                 .filter(|(name, _)| attribute(heading, name).is_none())
