@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" default-locale="en-GB">
+  <info><title>Folioforge test style that collapses year suffixes</title><id>folioforge-collapse</id><updated>2026-12-23T00:00:00+00:00</updated></info>
+  <macro name="author"><names variable="author"><name form="short"/></names></macro>
+  <macro name="maybe"><choose><if type="bill"><text variable="publisher"/></if></choose></macro>
+  <citation collapse="year-suffix" after-collapse-delimiter="| " year-suffix-delimiter="," disambiguate-add-year-suffix="true">
+    <layout prefix="(" suffix=")" delimiter="; "><group delimiter=" "><text macro="author"/><date variable="issued"><date-part name="year"/></date><text variable="locator" prefix="p"/></group></layout>
+  </citation>
+  <bibliography subsequent-author-substitute="---">
+    <layout suffix="."><group delimiter=". "><names variable="author"><name name-as-sort-order="all" initialize-with=" "/></names><text variable="title" quotes="true"/><text variable="edition"/><group><text term="in" text-case="capitalize-first"/><text macro="maybe"/><text variable="container-title"/></group><date variable="issued"><date-part name="month" prefix="["/><date-part name="year" prefix=" ("/></date></group></layout>
+  </bibliography>
+</style>

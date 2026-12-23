@@ -568,7 +568,11 @@ impl<'p> Namesakes<'p> {
         }
         let owner = shared.initials.get(person.initials.as_str());
         let given = person.given.as_deref().unwrap_or_default();
-        let is_initials = given.split_whitespace().collect::<String>() == person.initials;
+        let letters = |text: &str| {
+            let kept = text.chars().filter(|c| *c != '.' && !c.is_whitespace());
+            kept.collect::<String>()
+        };
+        let is_initials = letters(given) == letters(&person.initials);
         if owner == Some(&Some(person.id)) {
             Some(GivenLevel::Initials)
         } else if !full {

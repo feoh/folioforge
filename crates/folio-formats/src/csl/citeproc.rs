@@ -50,8 +50,14 @@ fn process_within(
         .or_else(|| style.default_locale.clone())
         .unwrap_or_else(|| "en-US".into());
     let locales = Locales::select(&style.locales, &language)?;
-    let mut collected = Collected::default();
+    let mut collected = Collected {
+        groups: Vec::new(),
+        nocite: Vec::new(),
+        note: 0,
+        budget,
+    };
     collected.document(document);
+    budget.check()?;
     let mut report = CiteprocReport::default();
 
     let (items, by_id) = cited_items(document, &collected, &mut report);
@@ -357,14 +363,14 @@ trait Visitor {
 }
 
 /// The citations of a document, numbered by the notes they are or would be in.
-#[derive(Default)]
-struct Collected {
+struct Collected<'a> {
     groups: Vec<Group>,
     nocite: Vec<String>,
     note: i64,
+    budget: &'a Budget,
 }
 
-impl Collected {
+impl Collected<'_> {
     fn document(&mut self, document: &mut Document) {
         for (key, value) in &mut document.metadata {
             let cited = self.groups.len();
@@ -381,7 +387,7 @@ impl Collected {
     }
 }
 
-impl Visitor for Collected {
+impl Visitor for Collected<'_> {
     fn enter_note(&mut self) {
         self.note += 1;
     }
@@ -405,6 +411,13 @@ impl Visitor for Collected {
             self.inlines(&mut citation.prefix, place);
             self.inlines(&mut citation.suffix, place);
             citation.note_number = self.note;
+        }
+        // Citations inside others are copied with each of them.
+        let affixes = |citation: &Citation| {
+            budget::weight(&citation.prefix) + budget::weight(&citation.suffix)
+        };
+        if !self.budget.hold(citations.iter().map(affixes).sum()) {
+            return;
         }
         self.groups[index] = Group {
             citations: citations.clone(),

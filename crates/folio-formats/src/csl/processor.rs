@@ -309,6 +309,8 @@ impl<'a> Processor<'a> {
         for item in items {
             // Every item takes delimiters and affixes of the layout.
             budget.copy(self.style.citation.text);
+            budget.inlines(&item.prefix);
+            budget.inlines(&item.suffix);
             budget.check()?;
             let mut groups = Vec::new();
             let (node, number) = match item.entry {
