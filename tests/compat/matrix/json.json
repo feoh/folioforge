@@ -40,6 +40,109 @@
    "t": "MetaBool",
    "c": true
   },
+  "references": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaMap",
+     "c": {
+      "author": {
+       "t": "MetaList",
+       "c": [
+        {
+         "t": "MetaMap",
+         "c": {
+          "family": {
+           "t": "MetaInlines",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Quill"
+            }
+           ]
+          },
+          "given": {
+           "t": "MetaInlines",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Mara"
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "container-title": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Shore"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "Notes"
+        }
+       ]
+      },
+      "id": {
+       "t": "MetaString",
+       "c": "quill2023"
+      },
+      "issued": {
+       "t": "MetaString",
+       "c": "2023"
+      },
+      "title": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Limpet"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "counts"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "at"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "Gannet"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "Cove"
+        }
+       ]
+      },
+      "type": {
+       "t": "MetaString",
+       "c": "article-journal"
+      }
+     }
+    }
+   ]
+  },
   "title": {
    "t": "MetaInlines",
    "c": [

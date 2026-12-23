@@ -12,6 +12,39 @@
     <entry key="draft">
       <MetaBool value="true" />
     </entry>
+    <entry key="references">
+      <MetaList>
+        <MetaMap>
+          <entry key="author">
+            <MetaList>
+              <MetaMap>
+                <entry key="family">
+                  <MetaInlines>Quill</MetaInlines>
+                </entry>
+                <entry key="given">
+                  <MetaInlines>Mara</MetaInlines>
+                </entry>
+              </MetaMap>
+            </MetaList>
+          </entry>
+          <entry key="container-title">
+            <MetaInlines>Shore Notes</MetaInlines>
+          </entry>
+          <entry key="id">
+            <MetaString>quill2023</MetaString>
+          </entry>
+          <entry key="issued">
+            <MetaString>2023</MetaString>
+          </entry>
+          <entry key="title">
+            <MetaInlines>Limpet counts at Gannet Cove</MetaInlines>
+          </entry>
+          <entry key="type">
+            <MetaString>article-journal</MetaString>
+          </entry>
+        </MetaMap>
+      </MetaList>
+    </entry>
     <entry key="title">
       <MetaInlines>Tidepool survey handbook</MetaInlines>
     </entry>
