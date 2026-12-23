@@ -57,29 +57,25 @@ pub struct Slide {
 /// is followed by a non-header content block, also inside Divs. Defaults to level 6 if no such
 /// header exists. An explicit level, including zero, takes precedence.
 pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
-    fn shallowest_with_content(blocks: &[Block]) -> i64 {
-        blocks
-            .iter()
-            .enumerate()
-            .map(|(index, block)| match block {
-                Block::Header(level, _, _) => {
-                    let followed_by_content = blocks.get(index + 1).is_some_and(|next| {
-                        !matches!(next, Block::Header(_, _, _) | Block::HorizontalRule)
-                    });
-                    if followed_by_content && *level >= 1 {
-                        *level
-                    } else {
-                        6
+    fn shallowest_with_content(blocks: &[Block], mut least: i64) -> i64 {
+        let mut blocks = blocks.iter().peekable();
+        while let Some(block) = blocks.next() {
+            match block {
+                Block::Header(level, _, _) if (1..least).contains(level) => {
+                    let is_content =
+                        |next: &&Block| !matches!(next, Block::Header(..) | Block::HorizontalRule);
+                    // Pandoc does not look into the content that it finds.
+                    if blocks.next_if(is_content).is_some() {
+                        least = *level;
                     }
                 }
-                Block::Div(_, children) => shallowest_with_content(children),
-                _ => 6,
-            })
-            .min()
-            .unwrap_or(6)
-            .min(6)
+                Block::Div(_, children) => least = shallowest_with_content(children, least),
+                _ => {}
+            }
+        }
+        least
     }
-    explicit.unwrap_or_else(|| shallowest_with_content(&document.blocks) as u8)
+    explicit.unwrap_or_else(|| shallowest_with_content(&document.blocks, 6) as u8)
 }
 
 /// Split top-level AST blocks into writer-facing slides without mutating the

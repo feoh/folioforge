@@ -275,7 +275,7 @@ impl FormatOptions {
                 self.top_level_division = None;
             }
         }
-        if !(html || epub || beamer || slides) {
+        if !(html || epub || beamer || slides || writer == "pptx") {
             self.incremental = None;
         }
         if self.list_of_figures || self.list_of_tables {

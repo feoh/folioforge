@@ -96,7 +96,7 @@ fn toc_list(
     out.close("ul");
 }
 
-fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
+pub(crate) fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut output = Vec::new();
     for inline in inlines {
         match inline {
@@ -105,6 +105,30 @@ fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
             Inline::Emph(children) => output.push(Inline::Emph(without_links_and_notes(children))),
             Inline::Strong(children) => {
                 output.push(Inline::Strong(without_links_and_notes(children)));
+            }
+            Inline::Underline(children) => {
+                output.push(Inline::Underline(without_links_and_notes(children)));
+            }
+            Inline::Strikeout(children) => {
+                output.push(Inline::Strikeout(without_links_and_notes(children)));
+            }
+            Inline::Superscript(children) => {
+                output.push(Inline::Superscript(without_links_and_notes(children)));
+            }
+            Inline::Subscript(children) => {
+                output.push(Inline::Subscript(without_links_and_notes(children)));
+            }
+            Inline::SmallCaps(children) => {
+                output.push(Inline::SmallCaps(without_links_and_notes(children)));
+            }
+            Inline::Quoted(kind, children) => {
+                output.push(Inline::Quoted(*kind, without_links_and_notes(children)));
+            }
+            Inline::Cite(citations, children) => {
+                output.push(Inline::Cite(
+                    citations.clone(),
+                    without_links_and_notes(children),
+                ));
             }
             Inline::Span(attr, children) => {
                 output.push(Inline::Span(
