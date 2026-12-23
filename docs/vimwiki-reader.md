@@ -45,5 +45,4 @@ Images are references only. Targets are kept verbatim (apart from rewriting `loc
 ## Known limitations
 
 - **Nesting limit.** Rule nesting is capped at 400 levels. For example, about 200 directly nested `[[a|[[a|…` links make Folioforge fail with a `nesting exceeds the limit` error, while Pandoc still produces output. This is a deliberate resource bound, not parity.
-- **Entity decoding in bare URIs and e-mail addresses.** Numeric references and the names `amp`, `lt`, `gt`, `quot`, `apos`, `nbsp` (plus upper-case `AMP`, `LT`, `GT`, `QUOT`) are decoded. Pandoc consults the full HTML5 entity table, so other named entities inside a bare URL (for example `&lang;`) stay literal in Folioforge.
 - **Wide-character table.** `east_asian_line_breaks` uses a built-in table of East Asian wide and fullwidth ranges. Code points whose width classification differs from Pandoc's `doclayout` table may break differently.

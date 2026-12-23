@@ -8,7 +8,7 @@
 - `src/mediawiki/dialect.rs` holds the block and inline rules. The parser follows the backtracking order of the Pandoc 3.14 reader. Each rule restores its position and shared state (external-link counter, categories, header identifiers, behavior switches) when it fails. List items, table cells and caption text are collected as raw text first, then parsed by a sub-parser whose first line is not in column one. That is how markers anchored to column one (headings, `*`/`#`, tables, preformatted text) apply only on later lines.
 - `src/mediawiki/inlines.rs` reproduces the pandoc-types builder behavior the output depends on: `Str`/`Space` merging, trimming, `stringify` for titles, and `encode` for preformatted code runs.
 - `src/mediawiki/table.rs` builds wikitables. It derives column specs from the first row (alignment and `width` percentages scaled by the table width), converts cell attributes, clips and pads spans, and turns single-paragraph cells into `Plain` when every cell qualifies.
-- `src/mediawiki/lexicon.rs` holds the fixed vocabularies, which were probed from the oracle: block-level tags, raw inline tags, behavior switches, image namespaces and options, URI schemes, and named entities.
+- `src/mediawiki/lexicon.rs` holds the fixed vocabularies, which were probed from the oracle: block-level tags, raw inline tags, behavior switches, and image namespaces and options. Character references and URI schemes are shared with the DokuWiki and Creole readers.
 
 Link target parsing is separate from the visible label. The page name is normalized on its own: whitespace runs and repeated or trailing `_` collapse to single underscores. The label is parsed as inline content, then extended by an alphabetic link trail. The link title is the label's `stringify`.
 
@@ -19,7 +19,7 @@ Link target parsing is separate from the visible label. The page name is normali
 | `auto_identifiers` | on | Pandoc-style header identifiers with `_` separators and `_N` duplicate suffixes; `section` for empty text | `headings.expected.json`, `headings-no-identifiers.expected.json` |
 | `gfm_auto_identifiers` | off | GitHub-style identifiers (`-` separators, `-N` duplicate suffixes) | `headings-gfm-identifiers.expected.json` |
 
-Pandoc also lists `ascii_identifiers`, `east_asian_line_breaks` and `smart` for this reader. Folioforge does not implement them, and requesting any of them is an error (`unsupported extension`). It does not silently ignore them.
+`ascii_identifiers`, `east_asian_line_breaks` and `smart` (double quotes only, as in Pandoc) are supported and off by default. The case `mediawiki-reader-extensions-*` pins them.
 
 ## Behavior covered by pinned probes
 
@@ -42,8 +42,6 @@ The probe set only pins behavior. While developing, the reader was also compared
 
 ## Limitations
 
-- Named character references cover HTML 4 and common HTML5 names, including the pinned `&check;` bare-URI case. Other rarer HTML5 names may stay literal where Pandoc decodes them.
-- URI schemes are a fixed subset of the IANA registry (the common ones plus every scheme the probes use). A bare `scheme:` that Pandoc accepts but the subset does not list stays plain text.
 - Every wikitable nested in a cell is parsed twice, as Pandoc parses it. That doubles side effects the same way (external-link numbers, duplicate header identifiers), but the work grows exponentially with nesting depth. In local measurements Pandoc 3.14 took about 16 s for 18 nested tables and did not finish 20 within 20 s. Folioforge has a work budget proportional to input size; once it is used up, parsing stops with `markup is too complex to parse`.
 - Markup nested deeper than the conversion's depth quota (512 by default) fails with `markup is nested more than 512 levels deep` instead of overflowing the stack. Pandoc accepts some such inputs, for example 2,000 nested `<sup>` elements.
 - Failed inline rule attempts are memoized, so unclosed nested constructs (`[[a|[[a|…`, `{{a|{{a|…`, `<sup><sup>…`) parse in polynomial time. Pandoc did not finish on 50 levels of these within 30 s, so its output on them is unknown.

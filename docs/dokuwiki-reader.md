@@ -38,7 +38,7 @@ Defaults match `pandoc --list-extensions=dokuwiki`: only `smart` is enabled.
 | `gfm_auto_identifiers` | implemented (only effective with `auto_identifiers`, as in the reference) | `dokuwiki-reader-gfm-auto-identifiers`; `extension_overrides_match_pinned_reference` checks it alone is a no-op |
 | `east_asian_line_breaks` | implemented as a post-read pass (after identifiers) | `dokuwiki-reader-east-asian-line-breaks`, `dokuwiki-reader-east-asian-breaks-default` |
 | `raw_html` | accepted; no effect, as in the reference | `dokuwiki-reader-raw-html-extension` |
-| `ascii_identifiers`, `tex_math_dollars` | **not implemented**; requests are rejected with an "unknown extension" error rather than silently ignored | `unsupported_reference_extensions_are_rejected_not_ignored` |
+| `ascii_identifiers`, `tex_math_dollars` | implemented, off by default | `dokuwiki-reader-extensions-*` |
 
 ## Differential evidence
 
