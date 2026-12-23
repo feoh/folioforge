@@ -181,8 +181,7 @@ impl Parser<'_> {
                 && self.source.text[at..].starts_with('`')
                 && self.code_fence(at).is_some())
             || (!self.ext.blank_before_header
-                && !self.ext.literate_haskell
-                && self.source.text[at..].starts_with('#'))
+                && self.source.text[at..].starts_with(self.atx_mark()))
             || (self.ext.lists_without_preceding_blankline
                 && !self.in_list_item
                 && (self.list_start(at).is_some() || self.closes_html_block(at)))
@@ -203,9 +202,7 @@ impl Parser<'_> {
             || ((self.in_list_item || self.ext.lists_without_preceding_blankline)
                 && self.list_start(next).is_some())
             || (!self.ext.blank_before_blockquote && self.is_quote(next))
-            || (!self.ext.blank_before_header
-                && !self.ext.literate_haskell
-                && line.starts_with('#'))
+            || (!self.ext.blank_before_header && line.starts_with(self.atx_mark()))
             || (self.ext.backtick_code_blocks
                 && line.starts_with('`')
                 && self.code_fence(next).is_some())
@@ -561,17 +558,21 @@ impl Parser<'_> {
     // Headings
 
     fn heading(&mut self, out: &mut Vec<Block>) -> bool {
-        // In literate Haskell a `#` in the first column belongs to the compiler.
         self.setext_heading(out)
-            || (!self.ext.literate_haskell && self.rest().starts_with('#') && self.atx_heading(out))
+            || (self.rest().starts_with(self.atx_mark()) && self.atx_heading(out))
+    }
+
+    /// In literate Haskell a `#` in the first column belongs to the compiler.
+    fn atx_mark(&self) -> char {
+        if self.ext.literate_haskell { '=' } else { '#' }
     }
 
     fn atx_heading(&mut self, out: &mut Vec<Block>) -> bool {
         let text = self.text();
         let start = self.source.pos;
         let level = text[start..]
-            .bytes()
-            .take_while(|byte| *byte == b'#')
+            .chars()
+            .take_while(|ch| *ch == self.atx_mark())
             .count();
         let after = start + level;
         let next = text[after..].chars().next();
@@ -615,7 +616,7 @@ impl Parser<'_> {
             let after = &text[at + length + 1..line_end];
             if after
                 .trim_matches(' ')
-                .trim_matches('#')
+                .trim_matches(self.atx_mark())
                 .trim_matches(scan::BLANK)
                 .is_empty()
             {
@@ -628,7 +629,8 @@ impl Parser<'_> {
             }
         }
         if atx {
-            at += text[at..].bytes().take_while(|byte| *byte == b'#').count();
+            let marks = text[at..].chars().take_while(|ch| *ch == self.atx_mark());
+            at += marks.count();
         }
         at += scan::spaces(&text[at..]);
         if self.ext.header_attributes

@@ -821,7 +821,7 @@ impl Parser<'_> {
             }
             return true;
         }
-        if self.wikilink(out) {
+        if self.wikilink(false, out) {
             return true;
         }
         let Some(close) = self.matching_bracket(start) else {
@@ -853,6 +853,9 @@ impl Parser<'_> {
     fn image(&mut self, out: &mut Vec<Inline>) -> bool {
         if !self.rest().starts_with("![") {
             return false;
+        }
+        if self.wikilink(true, out) {
+            return true;
         }
         let start = self.source.pos + 1;
         let Some(close) = self.matching_bracket(start) else {
@@ -1109,17 +1112,18 @@ impl Parser<'_> {
         }
     }
 
-    fn wikilink(&mut self, out: &mut Vec<Inline>) -> bool {
+    fn wikilink(&mut self, image: bool, out: &mut Vec<Inline>) -> bool {
         let after = self.ext.wikilinks_title_after_pipe;
-        if !(after || self.ext.wikilinks_title_before_pipe) || !self.rest().starts_with("[[") {
+        let open = if image { "![[" } else { "[[" };
+        if !(after || self.ext.wikilinks_title_before_pipe) || !self.rest().starts_with(open) {
             return false;
         }
-        let rest = &self.rest()[2..];
+        let rest = &self.rest()[open.len()..];
         let Some(length) = rest.find("]]") else {
             return false;
         };
         let body = &rest[..length];
-        if body.contains(['\n', '[', ']']) {
+        if body.is_empty() || body.contains(['\n', '[', ']']) {
             return false;
         }
         let (url, title) = match body.split_once('|') {
@@ -1131,15 +1135,13 @@ impl Parser<'_> {
             classes: vec!["wikilink".into()],
             ..Attr::empty()
         };
-        let link = Inline::Link(
-            attr,
-            text_inlines(title),
-            Target {
-                url: url.to_owned(),
-                title: String::new(),
-            },
-        );
-        self.source.pos += 2 + length + 2;
+        let target = Target {
+            url: url.to_owned(),
+            title: String::new(),
+        };
+        let kind = if image { Inline::Image } else { Inline::Link };
+        let link = kind(attr, text_inlines(title), target);
+        self.source.pos += open.len() + length + 2;
         sequence::push(out, link);
         true
     }

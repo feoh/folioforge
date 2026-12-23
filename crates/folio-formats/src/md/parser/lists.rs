@@ -184,7 +184,10 @@ impl Parser<'_> {
             label_number(label, expected.map(|(style, _)| style))?
         };
         if label == "#" && delimiter == Period {
-            delimiter = expected.map_or(DefaultDelim, |(_, delimiter)| delimiter);
+            delimiter = expected
+                .map(|(_, delimiter)| delimiter)
+                .filter(|delimiter| matches!(delimiter, Period))
+                .unwrap_or(DefaultDelim);
         }
         if let Some((expected_style, expected_delimiter)) = expected {
             let same_delimiter = delimiter == expected_delimiter

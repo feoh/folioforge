@@ -249,17 +249,28 @@ fn group(text: &str, open: char, close: char) -> Option<usize> {
 fn command(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix('\\')?;
     let length = rest
-        .find(|ch: char| !ch.is_ascii_alphabetic())
+        .find(|ch: char| !ch.is_alphabetic())
         .unwrap_or(rest.len());
     (length > 0).then(|| (&rest[..length], 1 + length))
 }
 
-fn arguments(text: &str, mut at: usize) -> usize {
+/// The end of the arguments from `at` on. Once a command has the `expected`
+/// groups, only more groups can follow, with no space before them.
+fn arguments(text: &str, mut at: usize, expected: usize) -> usize {
+    let start = at;
+    let mut groups = 0;
     loop {
-        let next = skip_spaces(text, at);
-        let Some(length) =
-            group(&text[next..], '{', '}').or_else(|| group(&text[next..], '[', ']'))
-        else {
+        let is_open = groups < expected.max(1);
+        let next = if is_open { skip_spaces(text, at) } else { at };
+        let length = if let Some(length) = group(&text[next..], '{', '}') {
+            groups += 1;
+            length
+        } else if let Some(length) = group(&text[next..], '[', ']').filter(|_| is_open) {
+            length
+        } else if groups == 0 && at > start {
+            // Options without a group take the space after them.
+            return next;
+        } else {
             return at;
         };
         at = next + length;
@@ -317,7 +328,13 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
         let empty_group = text[starred..].starts_with("{}");
         return Some(starred + if empty_group { 2 } else { 0 });
     }
-    let end = arguments(text, starred);
+    let required = required_arguments(name);
+    let expected = match name {
+        "newcommand" | "renewcommand" | "providecommand" | "DeclareMathOperator" => 2,
+        "newenvironment" | "renewenvironment" => 3,
+        _ => required,
+    };
+    let end = arguments(text, starred, expected);
     let groups = {
         let mut at = starred;
         let mut groups = 0;
@@ -332,8 +349,12 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
         }
         groups
     };
-    let unclosed = text[skip_spaces(text, end)..].starts_with('{');
-    (groups >= required_arguments(name) && !unclosed).then_some(end)
+    let unclosed = if groups == 0 {
+        text[skip_spaces(text, end)..].starts_with('{')
+    } else {
+        text[end..].starts_with('{')
+    };
+    (groups >= required && !unclosed).then_some(end)
 }
 
 /// A command usable inside a paragraph, with its arguments.
@@ -474,7 +495,7 @@ pub(super) fn collect_macros(text: &str, macros: &mut Macros) {
 }
 
 fn new_command(text: &str) -> Option<(String, Macro, usize)> {
-    let mut at = usize::from(text.starts_with('*'));
+    let mut at = skip_spaces(text, usize::from(text.starts_with('*')));
     let target = if text[at..].starts_with('{') {
         let length = group(&text[at..], '{', '}')?;
         let name = text[at + 1..at + length - 1].trim().strip_prefix('\\')?;
@@ -487,12 +508,13 @@ fn new_command(text: &str) -> Option<(String, Macro, usize)> {
     };
     let mut arguments = 0;
     let mut default = None;
+    at = skip_spaces(text, at);
     if let Some(length) = group(&text[at..], '[', ']') {
         arguments = text[at + 1..at + length - 1].trim().parse().ok()?;
-        at += length;
+        at = skip_spaces(text, at + length);
         if let Some(length) = group(&text[at..], '[', ']') {
             default = Some(text[at + 1..at + length - 1].to_owned());
-            at += length;
+            at = skip_spaces(text, at + length);
         }
     }
     let length = group(&text[at..], '{', '}')?;
