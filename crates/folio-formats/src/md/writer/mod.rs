@@ -77,7 +77,16 @@ impl Writer for MarkdownWriter {
         for value in document.metadata.values() {
             renderer.metadata_notes(value)?;
         }
-        let body = renderer.blocks(&document.blocks)?;
+        // The bibliography at the end comes back from the citations.
+        let blocks = match document.blocks.split_last() {
+            Some((Block::Div(attr, _), before))
+                if attr.identifier == "refs" && renderer.on("citations") =>
+            {
+                before
+            }
+            _ => &document.blocks,
+        };
+        let body = renderer.blocks(blocks)?;
         let notes = renderer.notes()?;
         let columns = crate::layout::blocks::wrap_columns(options);
         let mut output = String::new();

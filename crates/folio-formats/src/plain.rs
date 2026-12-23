@@ -142,11 +142,12 @@ impl Renderer<'_> {
             }
             Block::BlockQuote(children) => cat![nest(2, self.blocks(children)), blankline()],
             Block::Div(_, children) => self.blocks(children),
-            Block::Figure(_, caption, children) => {
-                if let [Block::Plain(inlines)] = children.as_slice()
-                    && let [Inline::Image(_, alt, _)] = inlines.as_slice()
-                    && !alt.is_empty()
-                    && !caption.long.is_empty()
+            Block::Figure(attr, caption, children) => {
+                // The caption stands for an image that has no attributes.
+                if *attr == Attr::empty()
+                    && let [Block::Plain(inlines)] = children.as_slice()
+                    && let [Inline::Image(image, alt, _)] = inlines.as_slice()
+                    && *image == Attr::empty()
                 {
                     let content = self.blocks(&caption.long).chomp();
                     self.inlines(alt);
