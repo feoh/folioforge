@@ -46,6 +46,11 @@ pub(crate) trait Objects {
         false
     }
 
+    /// The name to write for an element identifier.
+    fn identifier(&self, identifier: &str) -> String {
+        identifier.to_owned()
+    }
+
     /// The address to write for a link target.
     fn link_target(&self, url: &str) -> String {
         url.to_owned()
@@ -212,6 +217,8 @@ pub(crate) struct ContentWriter<'a> {
     marks: BTreeSet<Mark>,
     text_styles: Vec<BTreeSet<Mark>>,
     paragraph_styles: Vec<ParagraphStyle>,
+    /// Styles of individually aligned table cells, by column style.
+    cell_styles: BTreeMap<(String, &'static str), String>,
     list_styles: BTreeMap<(u8, u8), (usize, ListAttributes)>,
     tables: Vec<TableStyle>,
     quote_level: usize,
@@ -233,6 +240,7 @@ impl<'a> ContentWriter<'a> {
             marks: BTreeSet::new(),
             text_styles: Vec::new(),
             paragraph_styles: Vec::new(),
+            cell_styles: BTreeMap::new(),
             list_styles: BTreeMap::new(),
             tables: Vec::new(),
             quote_level: 0,
@@ -271,12 +279,11 @@ impl<'a> ContentWriter<'a> {
     fn styled_block(&mut self, style: &str, block: &Block) -> Result<Doc, FormatError> {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                let mut parts = Vec::new();
-                for part in self.separate_display_math(inlines) {
-                    let content = self.inlines(&part)?;
-                    parts.push(paragraph(style, content));
+                if let Some(parts) = self.separate_display_math(inlines) {
+                    return self.blocks(&parts);
                 }
-                Ok(vcat(parts))
+                let content = self.inlines(inlines)?;
+                Ok(paragraph(style, content))
             }
             other => self.block(other),
         }
@@ -290,7 +297,10 @@ impl<'a> ContentWriter<'a> {
                 {
                     return Ok(Doc::default());
                 }
-                self.body_paragraphs(inlines)
+                if let Some(parts) = self.separate_display_math(inlines) {
+                    return self.blocks(&parts);
+                }
+                self.body_paragraph(inlines)
             }
             Block::LineBlock(lines) => {
                 let mut joined = Vec::new();
@@ -325,7 +335,7 @@ impl<'a> ContentWriter<'a> {
             }
             Block::BulletList(items) => {
                 self.first_paragraph = true;
-                let style = if starts_tight(items) {
+                let style = if self.starts_tight(items) {
                     "List_20_Bullet_20_Tight"
                 } else {
                     "List_20_Bullet"
@@ -352,7 +362,7 @@ impl<'a> ContentWriter<'a> {
                     format!(
                         "<text:h text:style-name=\"Heading_20_{level}\" text:outline-level=\"{level}\">"
                     ),
-                    bookmarked(&attr.identifier, content, false),
+                    bookmarked(&self.objects.identifier(&attr.identifier), content, false),
                     "</text:h>"
                 ])
             }
@@ -369,41 +379,43 @@ impl<'a> ContentWriter<'a> {
         }
     }
 
-    fn body_paragraphs(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        let mut parts = Vec::new();
-        for part in self.separate_display_math(inlines) {
-            let style = if std::mem::take(&mut self.first_paragraph) {
-                "First_20_paragraph"
-            } else {
-                "Text_20_body"
-            };
-            let content = self.inlines(&part)?;
-            if self.objects.separates_display_math()
-                && matches!(part.as_slice(), [Inline::Math(MathType::DisplayMath, _)])
-            {
-                self.first_paragraph = true;
-            }
-            parts.push(paragraph(style, content));
-        }
-        Ok(vcat(parts))
+    fn body_paragraph(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        // Notes inside the paragraph can hold material that opens a section.
+        let content = self.inlines(inlines)?;
+        let style = if std::mem::take(&mut self.first_paragraph) {
+            "First_20_paragraph"
+        } else {
+            "Text_20_body"
+        };
+        Ok(paragraph(style, content))
     }
 
-    fn separate_display_math(&self, inlines: &[Inline]) -> Vec<Vec<Inline>> {
+    /// A paragraph around each display formula and each stretch of text
+    /// between them, if the formulas share the paragraph with anything.
+    fn separate_display_math(&self, inlines: &[Inline]) -> Option<Vec<Block>> {
         let is_display = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
         if !self.objects.separates_display_math()
             || inlines.len() == 1
             || !inlines.iter().any(is_display)
         {
-            return vec![inlines.to_vec()];
+            return None;
         }
-        let mut parts = Vec::new();
-        for chunk in inlines.chunk_by(|left, right| !is_display(left) && !is_display(right)) {
-            let trimmed = crate::layout::blocks::trim_inlines(chunk);
-            if !trimmed.is_empty() {
-                parts.push(trimmed.to_vec());
-            }
+        Some(
+            inlines
+                .chunk_by(|left, right| !is_display(left) && !is_display(right))
+                .map(crate::layout::blocks::trim_inlines)
+                .filter(|part| !part.is_empty())
+                .map(|part| Block::Para(part.to_vec()))
+                .collect(),
+        )
+    }
+
+    /// Whether a list is compact, going by how its first item begins.
+    fn starts_tight(&self, items: &[Vec<Block>]) -> bool {
+        match items.first().and_then(|item| item.first()) {
+            Some(Block::Plain(inlines)) => self.separate_display_math(inlines).is_none(),
+            _ => false,
         }
-        parts
     }
 
     fn quotation(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
@@ -451,7 +463,7 @@ impl<'a> ContentWriter<'a> {
         } else {
             format!(" text:start-value=\"{}\"", attributes.start)
         };
-        let style = if starts_tight(items) {
+        let style = if self.starts_tight(items) {
             "List_20_Number_20_Tight"
         } else {
             "List_20_Number"
@@ -510,7 +522,7 @@ impl<'a> ContentWriter<'a> {
     ) -> Result<Doc, FormatError> {
         let mut parts = Vec::new();
         for (term, definitions) in items {
-            let tight = if starts_tight(definitions) {
+            let tight = if self.starts_tight(definitions) {
                 "_20_Tight"
             } else {
                 ""
@@ -610,7 +622,7 @@ impl<'a> ContentWriter<'a> {
             cat![
                 format!(
                     "<text:section text:name=\"{}\">",
-                    escape(&attr.identifier)
+                    escape(&self.objects.identifier(&attr.identifier))
                 ),
                 content,
                 "</text:section>"
@@ -627,17 +639,25 @@ impl<'a> ContentWriter<'a> {
         }
     }
 
-    fn aligned_style(&mut self, parent: &str, alignment: Alignment) -> Option<String> {
-        let alignment = match alignment {
-            Alignment::Center => "center",
-            Alignment::Right => "end",
-            Alignment::Left | Alignment::Default => return None,
-        };
+    fn aligned_style(&mut self, parent: &str, alignment: &'static str) -> String {
         self.paragraph_styles.push(ParagraphStyle::Aligned {
             parent: parent.to_owned(),
             alignment,
         });
-        Some(format!("P{}", self.paragraph_styles.len()))
+        format!("P{}", self.paragraph_styles.len())
+    }
+
+    fn cell_style(&mut self, column_style: String, alignment: Alignment) -> String {
+        let Some(alignment) = text_alignment(alignment) else {
+            return column_style;
+        };
+        let key = (column_style, alignment);
+        if let Some(name) = self.cell_styles.get(&key) {
+            return name.clone();
+        }
+        let name = self.aligned_style(&key.0, alignment);
+        self.cell_styles.insert(key, name.clone());
+        name
     }
 
     fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
@@ -665,9 +685,9 @@ impl<'a> ContentWriter<'a> {
             table
                 .columns
                 .iter()
-                .map(|column| {
-                    self.aligned_style(base, column.alignment)
-                        .unwrap_or_else(|| base.to_owned())
+                .map(|column| match text_alignment(column.alignment) {
+                    Some(alignment) => self.aligned_style(base, alignment),
+                    None => base.to_owned(),
                 })
                 .collect()
         };
@@ -738,7 +758,7 @@ impl<'a> ContentWriter<'a> {
                     .get(index)
                     .cloned()
                     .unwrap_or_else(|| "Table_20_Contents".into());
-                let style = self.aligned_style(&base, cell.alignment).unwrap_or(base);
+                let style = self.cell_style(base, cell.alignment);
                 let mut spans = String::new();
                 if cell.column_span > 1 {
                     let _ = write!(
@@ -774,7 +794,10 @@ impl<'a> ContentWriter<'a> {
     }
 
     fn highlighted(&mut self, attr: &Attr, code: &str) -> Option<Vec<Vec<(TokenKind, String)>>> {
-        if self.options.syntax_highlighting == SyntaxHighlighting::None {
+        if matches!(
+            self.options.syntax_highlighting,
+            SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+        ) {
             return None;
         }
         let custom = attr.classes.iter().find_map(|class| {
@@ -1004,9 +1027,7 @@ impl<'a> ContentWriter<'a> {
         let number = self.notes;
         self.notes += 1;
         let outer = std::mem::take(&mut self.marks);
-        let first_paragraph = self.first_paragraph;
         let content = self.styled_blocks("Footnote", blocks);
-        self.first_paragraph = first_paragraph;
         self.marks = outer;
         Ok(cat![
             format!(
@@ -1037,7 +1058,8 @@ impl<'a> ContentWriter<'a> {
         if attr.classes.iter().any(|class| class == "mark") {
             wrap("Highlighted");
         }
-        Ok(bookmarked(&attr.identifier, content, children.is_empty()))
+        let is_point = content.is_empty();
+        Ok(bookmarked(&self.objects.identifier(&attr.identifier), content, is_point))
     }
 
     /// The `style:style` and `text:list-style` elements for everything written
@@ -1203,6 +1225,14 @@ fn text_properties(marks: &BTreeSet<Mark>) -> String {
         .collect()
 }
 
+fn text_alignment(alignment: Alignment) -> Option<&'static str> {
+    match alignment {
+        Alignment::Center => Some("center"),
+        Alignment::Right => Some("end"),
+        Alignment::Left | Alignment::Default => None,
+    }
+}
+
 fn bookmarked(identifier: &str, content: Doc, is_point: bool) -> Doc {
     if identifier.is_empty() {
         return content;
@@ -1216,13 +1246,6 @@ fn bookmarked(identifier: &str, content: Doc, is_point: bool) -> Doc {
         content,
         format!("<text:bookmark-end text:name=\"{name}\" />")
     ]
-}
-
-fn starts_tight(items: &[Vec<Block>]) -> bool {
-    matches!(
-        items.first().and_then(|item| item.first()),
-        Some(Block::Plain(_))
-    )
 }
 
 /// Spreadsheet-style column names: A to Z, then AA and so on.

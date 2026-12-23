@@ -207,13 +207,14 @@ pub(crate) fn body(
     if options.table_of_contents {
         parts.push(table_of_contents(options.toc_depth, front.toc_title));
     }
-    parts.push(if content.is_empty() {
-        text("\n")
-    } else {
-        content
-    });
+    let is_empty = content.is_empty();
+    parts.push(content);
     parts.push(text(includes.after.trim_end_matches('\n')));
-    Ok(cat![vcat(parts), cr()].render(wrap_columns(options)))
+    let mut body = cat![vcat(parts), cr()].render(wrap_columns(options));
+    if is_empty {
+        body.push('\n');
+    }
+    Ok(body)
 }
 
 /// A complete content document around rendered body text.

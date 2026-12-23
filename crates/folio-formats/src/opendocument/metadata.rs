@@ -115,7 +115,14 @@ pub(super) fn office_meta(document: &Document) -> String {
         _ => field("description"),
     };
     let keywords = match document.metadata.get("keywords") {
-        list @ Some(MetaValue::List(_)) => plain_list(list).join(", "),
+        Some(MetaValue::List(values)) => values
+            .iter()
+            .map(|value| match value {
+                MetaValue::String(_) => String::new(),
+                value => plain(value),
+            })
+            .collect::<Vec<_>>()
+            .join(", "),
         _ => String::new(),
     };
     let authors = plain_list(document.metadata.get("author")).join("; ");

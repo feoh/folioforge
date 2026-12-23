@@ -278,7 +278,7 @@
   </office:styles>
   <office:automatic-styles>
     <style:page-layout style:name="FolioforgePage">
-      <style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" style:print-orientation="portrait" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2.3cm" fo:margin-right="2.3cm"/>
+      <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" style:print-orientation="portrait" fo:margin-top="0.9in" fo:margin-bottom="0.9in" fo:margin-left="1in" fo:margin-right="1in"/>
       <style:footer-style>
         <style:header-footer-properties fo:min-height="0.8cm" fo:margin-top="0.4cm"/>
       </style:footer-style>

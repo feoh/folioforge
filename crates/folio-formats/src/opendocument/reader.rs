@@ -20,8 +20,39 @@ use std::{
     io::Cursor,
 };
 
-const MAX_REPEATED_SPACES: usize = 10_000;
-const MAX_TABLE_CELLS: usize = 1_000_000;
+/// Memory, in approximate bytes, that repeat counts, spans and row padding may
+/// add to a document beyond what its source spells out.
+const EXPANSION_BUDGET: usize = 64 * 1024 * 1024;
+const CELL_COST: usize = 256;
+const COLUMN_COST: usize = 32;
+const INLINE_COST: usize = 64;
+
+/// What is left of the document's [`EXPANSION_BUDGET`].
+struct Budget {
+    remaining: usize,
+    exhausted: bool,
+}
+
+impl Budget {
+    /// Pay for up to `wanted` units and return how many the budget covers.
+    fn afford(&mut self, wanted: usize, unit_cost: usize) -> usize {
+        let granted = wanted.min(self.remaining / unit_cost.max(1));
+        self.remaining -= granted * unit_cost;
+        self.exhausted |= granted < wanted;
+        granted
+    }
+}
+
+/// Approximate size of what an element turns into, before any repetition.
+fn source_cost(node: &Node) -> usize {
+    node.content
+        .iter()
+        .map(|part| match part {
+            Content::Text(text) => INLINE_COST + text.len(),
+            Content::Element(child) => source_cost(child),
+        })
+        .fold(CELL_COST, usize::saturating_add)
+}
 
 /// Inline elements whose content is kept without any markup of their own.
 const TRANSPARENT_FIELDS: &[&str] = &[
@@ -146,7 +177,15 @@ impl Reader for OpenDocumentReader {
         }
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
-        document.blocks = TextReader::new(&styles, &objects).blocks(content);
+        let mut text = TextReader::new(&styles, &objects);
+        document.blocks = text.blocks(content);
+        if text.budget.exhausted {
+            context.warn(
+                DiagnosticCode::NodeLimitExceeded,
+                "repeated or spanned content exceeds the expansion limit and was cut short",
+                None,
+            );
+        }
         attach_media(&mut document, context, &package_media, is_package);
         Ok(document)
     }
@@ -360,6 +399,7 @@ struct TextReader<'a> {
     /// Identifier written for each bookmark or reference name.
     anchors: HashMap<String, String>,
     used_identifiers: HashSet<String>,
+    budget: Budget,
 }
 
 impl<'a> TextReader<'a> {
@@ -373,6 +413,10 @@ impl<'a> TextReader<'a> {
             list_counters: HashMap::new(),
             anchors: HashMap::new(),
             used_identifiers: HashSet::new(),
+            budget: Budget {
+                remaining: EXPANSION_BUDGET,
+                exhausted: false,
+            },
         }
     }
 
@@ -501,8 +545,7 @@ impl<'a> TextReader<'a> {
     fn table(&mut self, node: &'a Node) -> Block {
         let mut head = Vec::new();
         let mut body = Vec::new();
-        let mut remaining = MAX_TABLE_CELLS;
-        self.table_rows(node, false, &mut head, &mut body, &mut remaining);
+        self.table_rows(node, false, &mut head, &mut body);
         let columns = head
             .iter()
             .chain(&body)
@@ -512,8 +555,8 @@ impl<'a> TextReader<'a> {
                     .fold(0usize, usize::saturating_add)
             })
             .max()
-            .unwrap_or(0)
-            .min(MAX_TABLE_CELLS);
+            .unwrap_or(0);
+        let columns = self.budget.afford(columns, COLUMN_COST);
         Block::Table(Box::new(Table {
             attr: Attr::empty(),
             caption: Caption {
@@ -529,13 +572,13 @@ impl<'a> TextReader<'a> {
             ],
             head: TableHead {
                 attr: Attr::empty(),
-                rows: lay_out_rows(head, columns),
+                rows: lay_out_rows(head, columns, &mut self.budget),
             },
             bodies: vec![TableBody {
                 attr: Attr::empty(),
                 row_head_columns: 0,
                 intermediate_head: Vec::new(),
-                body_rows: lay_out_rows(body, columns),
+                body_rows: lay_out_rows(body, columns, &mut self.budget),
             }],
             foot: TableFoot {
                 attr: Attr::empty(),
@@ -550,35 +593,39 @@ impl<'a> TextReader<'a> {
         in_head: bool,
         head: &mut Vec<Vec<Cell>>,
         body: &mut Vec<Vec<Cell>>,
-        remaining: &mut usize,
     ) {
         for child in node.elements().filter(|child| child.ns == Ns::Table) {
             match child.name.as_str() {
-                "table-header-rows" => self.table_rows(child, true, head, body, remaining),
-                "table-rows" | "table-row-group" => {
-                    self.table_rows(child, in_head, head, body, remaining);
-                }
+                "table-header-rows" => self.table_rows(child, true, head, body),
+                "table-rows" | "table-row-group" => self.table_rows(child, in_head, head, body),
                 "table-row" => {
-                    let row = self.table_cells(child, remaining);
-                    let copies = count_attribute(child, "number-rows-repeated").max(1);
+                    let before = self.budget.remaining;
+                    let row = self.table_cells(child);
+                    let copies = self.extra_copies(child, "number-rows-repeated", before);
                     let rows = if in_head { &mut *head } else { &mut *body };
-                    for _ in 1..copies {
-                        if row.len() >= *remaining {
-                            break;
-                        }
-                        *remaining -= row.len().max(1);
-                        rows.push(row.clone());
-                    }
-                    rows.push(row);
+                    rows.extend(std::iter::repeat_n(row, copies + 1));
                 }
                 _ => {}
             }
         }
     }
 
-    fn table_cells(&mut self, row: &'a Node, remaining: &mut usize) -> Vec<Cell> {
+    /// How many more times to repeat an element that has just been read. A copy
+    /// costs its source plus whatever was expanded inside it.
+    fn extra_copies(&mut self, node: &Node, attribute: &str, budget_before: usize) -> usize {
+        let wanted = count_attribute(node, attribute).saturating_sub(1);
+        if wanted == 0 {
+            return 0;
+        }
+        let expanded = budget_before - self.budget.remaining;
+        self.budget
+            .afford(wanted, source_cost(node).saturating_add(expanded))
+    }
+
+    fn table_cells(&mut self, row: &'a Node) -> Vec<Cell> {
         let mut cells = Vec::new();
         for node in row.children_named(Ns::Table, "table-cell") {
+            let before = self.budget.remaining;
             let mut blocks = self.unfinished_blocks(node);
             tighten(&mut blocks);
             finish_figures(&mut blocks);
@@ -594,9 +641,8 @@ impl<'a> TextReader<'a> {
                 column_span: span("number-columns-spanned"),
                 blocks,
             };
-            let copies = count_attribute(node, "number-columns-repeated").clamp(1, *remaining + 1);
-            *remaining = remaining.saturating_sub(copies);
-            cells.extend(std::iter::repeat_n(cell, copies));
+            let copies = self.extra_copies(node, "number-columns-repeated", before);
+            cells.extend(std::iter::repeat_n(cell, copies + 1));
         }
         cells
     }
@@ -682,9 +728,10 @@ impl<'a> TextReader<'a> {
                 });
             }
             "s" => {
-                let count = node.attr(Ns::Text, "c").map_or(1, |count| {
-                    count.parse().unwrap_or(1).min(MAX_REPEATED_SPACES)
-                });
+                let count = node
+                    .attr(Ns::Text, "c")
+                    .map_or(1, |count| count.parse().unwrap_or(1));
+                let count = self.budget.afford(count, INLINE_COST);
                 extend_inlines(out, vec![Inline::Space; count]);
             }
             "tab" => push_inline(out, Inline::Space),
@@ -851,7 +898,7 @@ fn frame_image(frame: &Node, url: &str) -> Inline {
 
 /// Place cells on a grid of `columns`, dropping cells that do not fit, cutting
 /// spans at the table edges and filling the gaps with empty cells.
-fn lay_out_rows(rows: Vec<Vec<Cell>>, columns: usize) -> Vec<Row> {
+fn lay_out_rows(rows: Vec<Vec<Cell>>, columns: usize, budget: &mut Budget) -> Vec<Row> {
     let row_count = rows.len();
     let mut covered = vec![0usize; columns];
     rows.into_iter()
@@ -863,22 +910,30 @@ fn lay_out_rows(rows: Vec<Vec<Cell>>, columns: usize) -> Vec<Row> {
             let mut column = 0;
             while column < columns {
                 if covered[column] > 0 {
+                    if budget.afford(1, 1) == 0 {
+                        break;
+                    }
                     covered[column] -= 1;
                     column += 1;
                     continue;
                 }
-                let room = covered[column..]
+                let mut cell = match source.next() {
+                    Some(cell) => cell,
+                    None if budget.afford(1, CELL_COST) == 0 => break,
+                    None => Cell {
+                        attr: Attr::empty(),
+                        alignment: Alignment::Default,
+                        row_span: 1,
+                        column_span: 1,
+                        blocks: Vec::new(),
+                    },
+                };
+                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let width = covered[column..]
                     .iter()
+                    .take(span)
                     .take_while(|rows| **rows == 0)
                     .count();
-                let mut cell = source.next().unwrap_or(Cell {
-                    attr: Attr::empty(),
-                    alignment: Alignment::Default,
-                    row_span: 1,
-                    column_span: 1,
-                    blocks: Vec::new(),
-                });
-                let width = usize::try_from(cell.column_span).unwrap_or(1).clamp(1, room);
                 let height = usize::try_from(cell.row_span)
                     .unwrap_or(1)
                     .clamp(1, rows_left);

@@ -28,8 +28,8 @@ const DEFAULT_STYLES: &str = include_str!("../../reference/odt-styles.xml");
 const DEFAULT_RDF: &str = include_str!("../../reference/odt-manifest.rdf");
 const MAX_XML_DEPTH: usize = 512;
 
-/// Text width Pandoc resolves percentages against when both are given.
-const PAGE_WIDTH_INCHES: f64 = 6.5;
+/// Text width assumed when the reference document does not lay out a page.
+const DEFAULT_TEXT_WIDTH: f64 = 6.5;
 
 struct Entry {
     path: String,
@@ -42,13 +42,16 @@ struct PackagedObjects<'a> {
     document: &'a Document,
     context: &'a mut ConversionContext,
     embed: bool,
+    /// Width between the page margins, in inches.
+    text_width: f64,
     entries: Vec<Entry>,
     formulas: Vec<String>,
     warnings: Vec<(DiagnosticCode, String)>,
 }
 
 impl PackagedObjects<'_> {
-    fn load(&mut self, url: &str) -> Result<MediaAsset, String> {
+    /// The bytes behind an image, or why the image is unavailable.
+    fn load(&mut self, url: &str) -> Result<Result<MediaAsset, String>, FormatError> {
         let stored = self
             .document
             .media_references
@@ -56,12 +59,24 @@ impl PackagedObjects<'_> {
             .find(|reference| reference.logical_path == url)
             .and_then(|reference| self.document.media.get(&reference.digest));
         if let Some(asset) = stored {
-            return Ok(asset.clone());
+            return Ok(Ok(asset.clone()));
         }
         match self.context.resolve(url) {
-            Ok(ResolvedResource::Embedded { asset, .. }) => Ok(asset),
-            Ok(ResolvedResource::Remote(_)) => Err("remote resources are not fetched".into()),
-            Err(error) => Err(error.to_string()),
+            Ok(ResolvedResource::Embedded { asset, .. }) => Ok(Ok(asset)),
+            Ok(ResolvedResource::Remote(_)) => {
+                Ok(Err("remote resources are not fetched".into()))
+            }
+            Err(error)
+                if matches!(
+                    error.code,
+                    DiagnosticCode::ResourceLimitExceeded
+                        | DiagnosticCode::MediaLimitExceeded
+                        | DiagnosticCode::ResourceTimeout
+                ) =>
+            {
+                Err(fail(error.to_string()))
+            }
+            Err(error) => Ok(Err(error.to_string())),
         }
     }
 }
@@ -75,7 +90,7 @@ fn has_scheme(url: &str) -> bool {
     })
 }
 
-fn frame_size(attr: &Attr, bytes: &[u8]) -> (String, bool) {
+fn frame_size(attr: &Attr, bytes: &[u8], text_width: f64) -> (String, bool) {
     let natural = ImageSize::read(bytes);
     let (width, height) = natural.map_or((100.0, 100.0), ImageSize::points);
     let ratio = width / height;
@@ -104,7 +119,7 @@ fn frame_size(attr: &Attr, bytes: &[u8]) -> (String, bool) {
             show_number(percent)
         )),
         (Some(Length::Percent(percent)), Some(_)) => {
-            let width = percent / 100.0 * PAGE_WIDTH_INCHES;
+            let width = percent / 100.0 * text_width;
             size(round_number(width), round_number(width / ratio))
         }
         (Some(Length::Inches(width)), Some(Length::Percent(_))) => {
@@ -176,7 +191,7 @@ const FORMULA_SETTINGS: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>
 
 impl Objects for PackagedObjects<'_> {
     fn picture(&mut self, attr: &Attr, target: &Target) -> Result<Picture, FormatError> {
-        let asset = match self.load(&target.url) {
+        let asset = match self.load(&target.url)? {
             Ok(asset) => asset,
             Err(reason) => {
                 self.warn(DiagnosticCode::ResourceNotFound, format!(
@@ -186,7 +201,7 @@ impl Objects for PackagedObjects<'_> {
                 return Ok(Picture::Description);
             }
         };
-        let (attributes, sized) = frame_size(attr, &asset.bytes);
+        let (attributes, sized) = frame_size(attr, &asset.bytes, self.text_width);
         if !sized {
             self.warn(DiagnosticCode::ResourceNotFound, format!(
                 "could not determine the image size of {}",
@@ -271,9 +286,21 @@ impl Objects for PackagedObjects<'_> {
         true
     }
 
+    /// Editors only accept names that begin with a letter.
+    fn identifier(&self, identifier: &str) -> String {
+        if identifier.is_empty() || identifier.starts_with(char::is_alphabetic) {
+            identifier.to_owned()
+        } else {
+            format!("id_{identifier}")
+        }
+    }
+
     /// Addresses inside a package are relative to the package itself, so ones
     /// relative to its directory need to leave it first.
     fn link_target(&self, url: &str) -> String {
+        if let Some(fragment) = url.strip_prefix('#') {
+            return format!("#{}", self.identifier(fragment));
+        }
         if self.embed || has_scheme(url) {
             return url.to_owned();
         }
@@ -375,6 +402,7 @@ pub(crate) fn build(
         }
         None => Reference::bundled(),
     };
+    let styles = StyleSheet::parse(&reference.styles, metadata::language(document))?;
     let mut options = options.clone();
     options.wrap = WrapMode::None;
     let includes = Includes::read(&options)?;
@@ -382,6 +410,7 @@ pub(crate) fn build(
         document,
         context,
         embed,
+        text_width: styles.text_width().unwrap_or(DEFAULT_TEXT_WIDTH),
         entries: Vec::new(),
         formulas: Vec::new(),
         warnings: Vec::new(),
@@ -401,11 +430,10 @@ pub(crate) fn build(
         context.warn(code, warning, None);
     }
     let token_styles = match &options.syntax_highlighting {
-        SyntaxHighlighting::None => String::new(),
+        SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic => String::new(),
         SyntaxHighlighting::Style(name) => highlight_styles::token_styles(name),
         _ => highlight_styles::token_styles("pygments"),
     };
-    let styles = StyleSheet::parse(&reference.styles, metadata::language(document))?;
     Ok(Parts {
         content,
         styles: styles
@@ -815,6 +843,24 @@ impl StyleSheet {
             return Err(malformed("unclosed element".into()));
         }
         Ok(sheet)
+    }
+
+    /// Width between the margins of the first page layout, in inches.
+    fn text_width(&self) -> Option<f64> {
+        let layouts = self.section("office:automatic-styles")?;
+        let xml = layouts.pieces.iter().find_map(|piece| match piece {
+            Piece::Element { xml, .. } if xml.contains("<style:page-layout-properties") => {
+                Some(xml.as_str())
+            }
+            _ => None,
+        })?;
+        let start = xml.find("<style:page-layout-properties")?;
+        let tag = &xml[start..start + xml[start..].find('>')?];
+        let inches = |name: &str| {
+            let (_, value) = tag.split_once(&format!(" {name}=\""))?;
+            Length::parse(value.split('"').next()?)?.inches()
+        };
+        Some(inches("fo:page-width")? - inches("fo:margin-left")? - inches("fo:margin-right")?)
     }
 
     fn section(&self, tag: &str) -> Option<&Section> {

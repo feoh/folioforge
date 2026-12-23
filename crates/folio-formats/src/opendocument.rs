@@ -51,7 +51,11 @@ impl Writer for OpenDocumentWriter {
                 standalone::document_content(&writer.automatic_styles(), &body)
             } else {
                 let body = writer.blocks(&document.blocks)?;
-                cat![body, cr()].render(wrap_columns(options))
+                if body.is_empty() {
+                    "\n".to_owned()
+                } else {
+                    cat![body, cr()].render(wrap_columns(options))
+                }
             }
         };
         for (code, warning) in objects.warnings {

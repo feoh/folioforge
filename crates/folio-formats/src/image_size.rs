@@ -91,6 +91,10 @@ fn jpeg(bytes: &[u8]) -> Option<ImageSize> {
         return None;
     }
     let (mut horizontal_dpi, mut vertical_dpi) = (72.0, 72.0);
+    // Pandoc only recognizes JPEG data by a JFIF or Exif segment.
+    if !matches!(bytes.get(6..10)?, b"JFIF" | b"Exif") {
+        return None;
+    }
     let mut offset = 2usize;
     loop {
         while *bytes.get(offset)? == 0xff && *bytes.get(offset + 1)? == 0xff {
@@ -206,7 +210,7 @@ impl Length {
             .and_then(|(_, value)| Self::parse(value))
     }
 
-    fn inches(self) -> Option<f64> {
+    pub(crate) fn inches(self) -> Option<f64> {
         match self {
             Self::Inches(inches) => Some(inches),
             Self::Percent(_) => None,
