@@ -553,7 +553,8 @@ fn drop_final_period(inlines: &mut [Inline]) {
             Inline::Emph(children)
             | Inline::Strong(children)
             | Inline::Underline(children)
-            | Inline::SmallCaps(children),
+            | Inline::SmallCaps(children)
+            | Inline::Link(_, children, _),
         ) => drop_final_period(children),
         // The last string of a quotation is its closing mark.
         Some(Inline::Span(_, children)) => {

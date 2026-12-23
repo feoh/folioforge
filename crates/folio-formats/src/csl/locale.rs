@@ -178,10 +178,17 @@ fn archived(locale: &citationberg::Locale) -> Result<Locale, String> {
     let root = super::style::root_element(&content).ok_or("empty locale")?;
     let mut locale = read(root)?;
     // Styles write these names either way.
-    for (hyphenated, spaced) in [("and-others", "and others"), ("sub-verbo", "sub verbo")] {
+    for (one, other) in [
+        ("and-others", "and others"),
+        ("sub-verbo", "sub verbo"),
+        ("sub verbo", "sub-verbo"),
+    ] {
         for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
-            if let Some(terms) = locale.terms.get(&(hyphenated.to_owned(), form)).cloned() {
-                locale.terms.insert((spaced.to_owned(), form), terms);
+            if let Some(terms) = locale.terms.get(&(one.to_owned(), form)).cloned() {
+                locale
+                    .terms
+                    .entry((other.to_owned(), form))
+                    .or_insert(terms);
             }
         }
     }
@@ -230,6 +237,9 @@ impl Locales {
                 loaded.push(file);
             }
         }
+        // An unknown language gets everything from English.
+        let known = own > 0 || loaded.iter().any(|file| *file != "en-US");
+        let language = if known { language } else { "en-US" };
         Ok(Self {
             language: language.to_owned(),
             archived: own,

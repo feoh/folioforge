@@ -291,7 +291,7 @@ impl<'a> Processor<'a> {
             }
         }
         for chunk in &mut chunks {
-            chunk.retain(|piece| !piece.is_blank());
+            chunk.retain(|piece| self.link_citations || !piece.is_blank());
         }
         chunks.retain(|chunk| !chunk.is_empty());
         if author.is_empty() && chunks.iter().flatten().all(|piece| piece.node.is_empty()) {
@@ -507,7 +507,8 @@ impl<'a> Processor<'a> {
     }
 
     fn linked(&self, piece: &Piece<'_>, inlines: Vec<Inline>) -> Vec<Inline> {
-        if self.link_citations && !inlines.is_empty() {
+        // A citation without output still links to its reference.
+        if self.link_citations {
             vec![link(&format!("#ref-{}", piece.item.id), inlines)]
         } else {
             inlines
@@ -516,10 +517,10 @@ impl<'a> Processor<'a> {
 
     /// An item with its prefix and suffix.
     fn finished(&self, piece: &Piece<'_>) -> Vec<Inline> {
-        let core = self.linked(piece, piece.node.render());
         if piece.is_name() {
-            return core;
+            return piece.node.render();
         }
+        let core = self.linked(piece, piece.node.render());
         let mut output = piece.item.prefix.clone();
         if !output.is_empty() && !core.is_empty() {
             append(&mut output, vec![Inline::Space]);
