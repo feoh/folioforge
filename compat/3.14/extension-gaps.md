@@ -11,17 +11,6 @@ with `manifest.json`. These are open differences, not permitted normalizations.
 | --- | --- | --- |
 | `sourcepos` in the readers `commonmark`, `commonmark_x`, `gfm` and `djot` | `printf '# a\n' \| folioforge -f commonmark+sourcepos -t native` | The readers do not keep source ranges, so it stays an error. The writers of these formats accept it, as it changes nothing there. |
 
-## Accepted, but not honored in every combination
-
-| Extension | Reproduction | Difference |
-| --- | --- | --- |
-| `shortcut_reference_links` in the Markdown and notebook writers | `printf '[a](b) c\n' \| pandoc -t markdown-shortcut_reference_links --reference-links` | Pandoc writes `[a][]`, Folioforge `[a]`. |
-| `literate_haskell` in the LaTeX and Beamer writers | `extension-effects.json` with `-t latex+literate_haskell -s` | Pandoc loads `listings` in the preamble. |
-| `literate_haskell` in the HTML and EPUB writers | the same document with `-t html+literate_haskell --syntax-highlighting=none` | Pandoc ends the code with a line end. |
-| `gfm_auto_identifiers` in the EPUB writers | a title with an em dash and `-t epub+gfm_auto_identifiers --shift-heading-level-by=1` | The identifier made for the title page chapter differs. |
-
-`extension-effects.json` is in `crates/folio-formats/tests/compat/options/`.
-
 ## Differences found by extension probes that also occur without extensions
 
 Feed the input on standard input to both tools.
@@ -46,4 +35,5 @@ Feed the input on standard input to both tools.
 | a control character in text, `-t plain` | writes it | writes its visible symbol |
 | a note in the title with `lang: en-GB`, `-t docx` | sets the language of the note's text | does not |
 | an `author` of one `MetaBlocks` paragraph, `-f json -t docx` or `-t pptx` | no author line | an author line |
-| links without text to figures and headings, `-t docbook` | `<xref>` | `<link>` |
+| `### ` and a heading whose link tag is wider than the line, `-t vimdoc --toc -s` | keeps the indentation: `  ... \|tag\|` | ` \|tag\|` |
+| `{"t":"Space"}` first in a heading, `-f json -t vimdoc` | no space before the heading | writes the space |
