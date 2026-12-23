@@ -359,3 +359,14 @@ fn rejects_truncated_xml() {
             .is_err()
     );
 }
+
+#[test]
+fn footnotes_repeat_a_bounded_amount_of_text() {
+    let source = format!(
+        "<article><body><p>{}</p></body><back><fn-group><fn id='n'><p>{}</p></fn></fn-group></back></article>",
+        "<xref ref-type='fn' rid='n'/>".repeat(100),
+        "x".repeat(1_000_000)
+    );
+    let error = read_with_options(&source, &FormatOptions::default()).unwrap_err();
+    assert!(error.message.contains("byte limit"), "{}", error.message);
+}

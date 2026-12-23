@@ -89,6 +89,18 @@ impl Element {
         })
     }
 
+    /// Number of elements and pieces of text, with this element.
+    pub(crate) fn node_count(&self) -> usize {
+        1 + self
+            .children
+            .iter()
+            .map(|child| match child {
+                Content::Element(element) => element.node_count(),
+                Content::Text(_) => 1,
+            })
+            .sum::<usize>()
+    }
+
     /// All character data below this element.
     pub(crate) fn text(&self) -> String {
         let mut text = String::new();
@@ -451,6 +463,37 @@ impl Parser {
                 rest = after;
             }
         }
+    }
+}
+
+/// Bounds the text and nodes that a reader copies from one place of a
+/// document to others. Content that is used once never reaches the limits.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CopyBudget {
+    max_nodes: usize,
+    nodes: usize,
+    bytes: usize,
+}
+
+impl CopyBudget {
+    pub(crate) fn new(max_nodes: usize) -> Self {
+        Self {
+            max_nodes,
+            nodes: 0,
+            bytes: 0,
+        }
+    }
+
+    pub(crate) fn charge(&mut self, nodes: usize, bytes: usize) -> Result<(), String> {
+        self.nodes = self.nodes.saturating_add(nodes);
+        self.bytes = self.bytes.saturating_add(bytes);
+        if self.nodes > self.max_nodes {
+            return Err(format!("exceeds the {} node limit", self.max_nodes));
+        }
+        if self.bytes > MAX_XML_BYTES {
+            return Err(format!("exceeds the {MAX_XML_BYTES} byte limit"));
+        }
+        Ok(())
     }
 }
 

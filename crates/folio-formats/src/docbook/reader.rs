@@ -3,7 +3,8 @@
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tab_options::normalize_source;
 use crate::xml_tree::{
-    Content, Element, Inlines, MATHML, MAX_XML_BYTES, parse_with_html_entities, trimmed, words,
+    Content, CopyBudget, Element, Inlines, MATHML, MAX_XML_BYTES, parse_with_html_entities,
+    trimmed, words,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
@@ -39,8 +40,8 @@ impl Reader for DocBookReader {
             MAX_XML_BYTES,
         )
         .map_err(error)?;
-        let content =
-            parse_with_html_entities(&source, context.validation_limits()).map_err(error)?;
+        let limits = context.validation_limits();
+        let content = parse_with_html_entities(&source, limits).map_err(error)?;
         let mut identified = HashMap::new();
         for child in &content {
             if let Content::Element(element) = child {
@@ -52,6 +53,7 @@ impl Reader for DocBookReader {
             metadata: BTreeMap::new(),
             at_root: true,
             verbatim: false,
+            copies: CopyBudget::new(limits.max_nodes),
             is_book: false,
             level: 0,
             quote: QuoteType::DoubleQuote,
@@ -65,7 +67,10 @@ impl Reader for DocBookReader {
             return Err(error(message));
         }
         // Parts are above level one, so everything moves down below them.
-        let shallowest = shallowest_heading(&blocks);
+        let mut shallowest = 1;
+        visit_headings(&mut blocks, &mut |level| {
+            shallowest = shallowest.min(*level)
+        });
         if shallowest < 1 {
             visit_headings(&mut blocks, &mut |level| *level += 1 - shallowest);
         }
@@ -88,15 +93,6 @@ fn index_identifiers<'a>(element: &'a Element, identified: &mut HashMap<&'a str,
     for child in element.elements() {
         index_identifiers(child, identified);
     }
-}
-
-fn shallowest_heading(blocks: &[Block]) -> i64 {
-    let mut shallowest = 1;
-    let mut blocks = blocks.to_vec();
-    visit_headings(&mut blocks, &mut |level| {
-        shallowest = shallowest.min(*level)
-    });
-    shallowest
 }
 
 /// Visit the level of every heading, wherever it is.
@@ -176,6 +172,7 @@ struct DocBook<'a> {
     at_root: bool,
     /// Whether spaces and line ends in text are kept.
     verbatim: bool,
+    copies: CopyBudget,
     is_book: bool,
     /// Level of the enclosing section.
     level: i64,
@@ -351,6 +348,17 @@ fn is_section(name: &str) -> bool {
 }
 
 impl DocBook<'_> {
+    /// Whether content that stands elsewhere may be repeated once more.
+    fn may_copy(&mut self, what: &str, nodes: usize, bytes: usize) -> bool {
+        match self.copies.charge(nodes, bytes) {
+            Ok(()) => true,
+            Err(message) => {
+                self.error = Some(format!("{what} {message}"));
+                false
+            }
+        }
+    }
+
     fn content_blocks(&mut self, element: &Element) -> Vec<Block> {
         element
             .children
@@ -378,6 +386,10 @@ impl DocBook<'_> {
             } else {
                 blocks.len()
             };
+            let shown = shown.min(blocks.len());
+            if !self.may_copy("role", shown, role.len().saturating_mul(shown)) {
+                return blocks;
+            }
             for block in blocks.iter_mut().take(shown) {
                 match block {
                     Block::Div(attr, _) | Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
@@ -954,6 +966,10 @@ impl DocBook<'_> {
         let Some(role) = element.attribute("role") else {
             return inlines;
         };
+        let bytes = role.len().saturating_mul(inlines.len());
+        if !self.may_copy("role", inlines.len(), bytes) {
+            return inlines;
+        }
         for inline in &mut inlines {
             match inline {
                 Inline::Code(attr, _)
@@ -1161,16 +1177,20 @@ impl DocBook<'_> {
                 inlines.push(Inline::LineBreak);
             }
         }
-        let titles: Vec<Vec<Inline>> = element
+        let titles: Vec<(Vec<Inline>, usize)> = element
             .named("segtitle")
             .map(|title| {
+                let bytes = title.text().len();
                 let mut title = Inlines::from(trimmed(self.content_inlines(title)));
                 title.push(Inline::Str(":".into()));
-                title.0
+                (title.0, bytes)
             })
             .collect();
         for item in element.named("seglistitem") {
-            for (title, segment) in titles.iter().zip(item.named("seg")) {
+            for ((title, bytes), segment) in titles.iter().zip(item.named("seg")) {
+                if !self.may_copy("segment title", title.len(), *bytes) {
+                    return Vec::new();
+                }
                 inlines.push(Inline::Strong(title.clone()));
                 inlines.push(Inline::Space);
                 inlines.extend(self.content_inlines(segment));
@@ -1182,6 +1202,10 @@ impl DocBook<'_> {
 
     fn cross_reference(&mut self, element: &Element) -> Inline {
         let target = element.value("linkend");
+        if self.error.is_some() {
+            // Labels can be long; do not copy more of them in vain.
+            return link(Attr::empty(), Vec::new(), String::new());
+        }
         let end_term = element
             .attribute("endterm")
             .and_then(|term| self.identified.get(term))
@@ -1191,7 +1215,12 @@ impl DocBook<'_> {
                 .get(target)
                 .map_or_else(|| "???".into(), |element| reference_label(element))
         });
-        link(Attr::empty(), words(&label), format!("#{target}"))
+        let content = if self.may_copy("reference label", 1, label.len()) {
+            words(&label)
+        } else {
+            Vec::new()
+        };
+        link(Attr::empty(), content, format!("#{target}"))
     }
 
     fn metadata_field(&mut self, element: &Element) {

@@ -326,3 +326,25 @@ fn docbook_alias_and_empty_minimal_malformed_inputs() {
             .is_err()
     );
 }
+
+#[test]
+fn docbook_bounds_text_that_references_repeat() {
+    let label = "x".repeat(1_000_000);
+    let xml = format!(
+        "<article><section id=\"s\" xreflabel=\"{label}\"/><para>{}</para></article>",
+        "<xref linkend=\"s\"/>".repeat(100)
+    );
+    let error = read_xml(xml.as_bytes()).unwrap_err();
+    assert!(error.contains("reference label exceeds"), "{error}");
+}
+
+#[test]
+fn docbook_shifts_every_heading_below_a_part() {
+    let document = read_xml(
+        b"<book><part><title>P</title><chapter><title>C</title><para>x<footnote><section><title>N</title></section></footnote></para></chapter></part></book>",
+    )
+    .unwrap();
+    assert_eq!(document["blocks"][0]["c"][0], 1);
+    assert_eq!(document["blocks"][1]["c"][0], 2);
+    assert_eq!(document["blocks"][2]["c"][1]["c"][0]["c"][0], 3);
+}

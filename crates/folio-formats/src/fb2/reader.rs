@@ -2,7 +2,7 @@
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tab_options::normalize_source;
-use crate::xml_tree::{Content, Element, Inlines, XLINK, parse, words};
+use crate::xml_tree::{Content, CopyBudget, Element, Inlines, XLINK, parse, words};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use folio_core::model::{
@@ -51,7 +51,7 @@ impl Reader for Fb2Reader {
         let mut reader = Fb2 {
             level: 1,
             notes: HashMap::new(),
-            note_budget: limits.max_nodes,
+            copies: CopyBudget::new(limits.max_nodes),
             metadata: BTreeMap::new(),
             error: None,
         };
@@ -63,9 +63,12 @@ impl Reader for Fb2Reader {
             .flat_map(|body| body.named("section"))
         {
             if let Some(identifier) = section.attribute("id") {
-                let blocks = reader.note(section);
-                let nodes = node_count(section);
-                notes.insert(identifier, Note { blocks, nodes });
+                let note = Note {
+                    blocks: reader.note(section),
+                    nodes: section.node_count(),
+                    bytes: section.text().len(),
+                };
+                notes.insert(identifier, note);
             }
         }
         for element in root.elements() {
@@ -109,10 +112,6 @@ fn root_element(content: &[Content]) -> Result<&Element, String> {
 
 fn is_notes(body: &Element) -> bool {
     body.value("name") == "notes"
-}
-
-fn node_count(element: &Element) -> usize {
-    1 + element.elements().map(node_count).sum::<usize>()
 }
 
 /// Keep an embedded file under its identifier. Data that cannot be decoded
@@ -187,14 +186,14 @@ const STANZA: &[&str] = &["title", "subtitle", "v"];
 struct Note {
     blocks: Vec<Block>,
     nodes: usize,
+    bytes: usize,
 }
 
 struct Fb2<'a> {
     /// Level of the headings of the current section.
     level: i64,
     notes: HashMap<&'a str, Note>,
-    /// Nodes that references may still copy from notes.
-    note_budget: usize,
+    copies: CopyBudget,
     metadata: BTreeMap<String, MetaValue>,
     error: Option<String>,
 }
@@ -364,11 +363,10 @@ impl Fb2<'_> {
                         .strip_prefix('#')
                         .and_then(|identifier| self.notes.get(identifier))
                 {
-                    let Some(rest) = self.note_budget.checked_sub(note.nodes) else {
-                        self.error = Some("note expansion exceeds the node limit".into());
+                    if let Err(message) = self.copies.charge(note.nodes, note.bytes) {
+                        self.error = Some(format!("note expansion {message}"));
                         return None;
-                    };
-                    self.note_budget = rest;
+                    }
                     return Some(Inline::Note(note.blocks.clone()));
                 }
                 let target = Target {

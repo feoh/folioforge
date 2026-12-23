@@ -3,7 +3,8 @@
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tab_options::normalize_source;
 use crate::xml_tree::{
-    Content, Element, Inlines, MATHML, MAX_XML_BYTES, XLINK, fitted_rows, parse, trimmed, words,
+    Content, CopyBudget, Element, Inlines, MATHML, MAX_XML_BYTES, XLINK, fitted_rows, parse,
+    trimmed, words,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
@@ -47,8 +48,7 @@ impl Reader for JatsReader {
         };
         let mut reader = Jats {
             footnotes: HashMap::new(),
-            max_nodes: limits.max_nodes,
-            footnote_budget: limits.max_nodes,
+            copies: CopyBudget::new(limits.max_nodes),
             metadata: BTreeMap::new(),
             is_book: false,
             in_figure: false,
@@ -79,13 +79,12 @@ fn error(message: impl Into<String>) -> FormatError {
 struct Footnote {
     blocks: Vec<Block>,
     nodes: usize,
+    bytes: usize,
 }
 
 struct Jats<'a> {
     footnotes: HashMap<&'a str, Footnote>,
-    max_nodes: usize,
-    /// Nodes that references may still copy from footnotes.
-    footnote_budget: usize,
+    copies: CopyBudget,
     metadata: BTreeMap<String, MetaValue>,
     is_book: bool,
     /// Captions are dropped in a figure, up to the end of a nested one.
@@ -93,17 +92,6 @@ struct Jats<'a> {
     /// Level of the enclosing section.
     level: i64,
     error: Option<String>,
-}
-
-fn node_count(element: &Element) -> usize {
-    1 + element
-        .children
-        .iter()
-        .map(|child| match child {
-            Content::Element(element) => node_count(element),
-            Content::Text(_) => 1,
-        })
-        .sum::<usize>()
 }
 
 fn identifier_attr(element: &Element) -> Attr {
@@ -276,7 +264,8 @@ impl<'a> Jats<'a> {
                     if let Some(identifier) = note.attribute("id") {
                         let footnote = Footnote {
                             blocks: self.content_blocks(note),
-                            nodes: node_count(note),
+                            nodes: note.node_count(),
+                            bytes: note.text().len(),
                         };
                         footnotes.insert(identifier, footnote);
                     }
@@ -437,6 +426,12 @@ impl<'a> Jats<'a> {
     fn quotation(&mut self, element: &Element) -> Vec<Block> {
         let mut blocks = self.content_blocks(element);
         if let Some(attribution) = element.child("attrib") {
+            // The attribution is also part of the content.
+            let bytes = attribution.text().len();
+            if let Err(message) = self.copies.charge(attribution.node_count(), bytes) {
+                self.error = Some(format!("attribution {message}"));
+                return Vec::new();
+            }
             let mut inlines = Inlines::from(vec![Inline::Str("— ".into())]);
             inlines.extend(self.content_inlines(attribution));
             blocks.push(Block::Para(inlines.0));
@@ -685,14 +680,10 @@ impl<'a> Jats<'a> {
         if kind == Some("fn")
             && let Some(footnote) = self.footnotes.get(target)
         {
-            let Some(rest) = self.footnote_budget.checked_sub(footnote.nodes) else {
-                self.error = Some(format!(
-                    "footnote expansion exceeds the {} node limit",
-                    self.max_nodes
-                ));
+            if let Err(message) = self.copies.charge(footnote.nodes, footnote.bytes) {
+                self.error = Some(format!("footnote expansion {message}"));
                 return Vec::new();
-            };
-            self.footnote_budget = rest;
+            }
             return vec![Inline::Note(footnote.blocks.clone())];
         }
         let content = self.content_inlines(element);
