@@ -1,5 +1,9 @@
-//! OPML outline writer for heading-structured documents.
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+//! OPML outline writer: sections become outline items, with their content as
+//! Markdown notes.
+use crate::html::HtmlWriter;
+use crate::md::writer::{MarkdownWriter, Profile};
+use crate::registry::{ArtifactSink, BufferedOutput, FormatError, FormatOptions, Writer};
+use crate::xml_doc::{section_parts, sections};
 use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 
@@ -10,10 +14,18 @@ impl Writer for OpmlWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let outlines = collect_outlines(document)?;
+        let mut outlines = Outlines {
+            output: String::new(),
+            context,
+        };
+        let content = sections(&document.blocks).map_err(error)?;
+        for block in &content {
+            outlines.section(block, 0)?;
+        }
+        let body = outlines.output;
         let mut output = String::new();
         if options.standalone {
             output.push_str(
@@ -26,101 +38,82 @@ impl Writer for OpmlWriter {
             output.push_str("</dateModified>\n    <ownerName>");
             xml_text(&meta_text(document, "author"), &mut output);
             output.push_str("</ownerName>\n  </head>\n  <body>\n");
-        }
-        let mut depth = 0usize;
-        let mut levels = Vec::new();
-        for outline in &outlines {
-            while levels.last().is_some_and(|level| *level >= outline.level) {
-                levels.pop();
-                depth -= 1;
-                indent(&mut output, depth);
-                output.push_str("</outline>\n");
-            }
-            indent(&mut output, depth);
-            output.push_str("<outline text=\"");
-            let mut escaped = String::new();
-            opml_title(&outline.title, &mut escaped);
-            xml_attribute(&escaped, &mut output);
-            output.push('\"');
-            if !outline.body.is_empty() {
-                output.push_str(" _note=\"");
-                let mut escaped = String::new();
-                opml_note(&outline.body, &mut escaped);
-                xml_attribute(&escaped, &mut output);
-                output.push('\"');
-            }
-            output.push_str(">\n");
-            depth += 1;
-            levels.push(outline.level);
-        }
-        while depth > 0 {
-            depth -= 1;
-            levels.pop();
-            indent(&mut output, depth);
-            output.push_str("</outline>\n");
-        }
-        if options.standalone {
+            output.push_str(&body);
             output.push_str("  </body>\n</opml>\n");
+        } else if body.is_empty() {
+            output.push('\n');
+        } else {
+            output = body;
         }
         sink.write_main(output.as_bytes())
-            .map_err(|error| FormatError::new("opml", format!("failed writing output: {error}")))
+            .map_err(|e| error(format!("failed writing output: {e}")))
     }
 }
 
-struct Outline {
-    level: i64,
-    title: String,
-    body: String,
+fn error(message: impl Into<String>) -> FormatError {
+    FormatError::new("opml", message)
 }
 
-fn collect_outlines(document: &Document) -> Result<Vec<Outline>, FormatError> {
-    let mut outlines: Vec<Outline> = Vec::new();
-    for block in &document.blocks {
-        match block {
-            Block::Header(level, _, inlines) => outlines.push(Outline {
-                level: (*level).max(1),
-                title: inline_text(inlines),
-                body: String::new(),
-            }),
-            Block::Plain(inlines) | Block::Para(inlines) => {
-                if let Some(outline) = outlines.last_mut() {
-                    if !outline.body.is_empty() {
-                        outline.body.push('\n');
-                    }
-                    outline.body.push_str(&inline_text(inlines));
-                }
-            }
-            _ => {}
+struct Outlines<'a> {
+    output: String,
+    context: &'a mut ConversionContext,
+}
+
+impl Outlines<'_> {
+    /// One outline item. Its note holds the blocks before its first
+    /// subsection; blocks that belong to no section are left out.
+    fn section(&mut self, block: &Block, depth: usize) -> Result<(), FormatError> {
+        let Some((_, _, _, title, content)) = section_parts(block) else {
+            return Ok(());
+        };
+        let end = content
+            .iter()
+            .position(|block| section_parts(block).is_some())
+            .unwrap_or(content.len());
+        let (text, subsections) = content.split_at(end);
+        indent(&mut self.output, depth);
+        self.output.push_str("<outline text=\"");
+        let title = self.render(&HtmlWriter::new("html5"), vec![Block::Plain(title.to_vec())])?;
+        attribute(&title, &mut self.output);
+        if !text.is_empty() {
+            self.output.push_str("\" _note=\"");
+            let note = self.render(&MarkdownWriter(Profile::Markdown), text.to_vec())?;
+            attribute(&note, &mut self.output);
         }
+        self.output.push_str("\">\n");
+        for block in subsections {
+            self.section(block, depth + 1)?;
+        }
+        indent(&mut self.output, depth);
+        self.output.push_str("</outline>\n");
+        Ok(())
     }
-    Ok(outlines)
+
+    fn render(&mut self, writer: &dyn Writer, blocks: Vec<Block>) -> Result<String, FormatError> {
+        let document = Document {
+            api_version: vec![1, 23, 1, 2],
+            blocks,
+            ..Document::empty()
+        };
+        let mut output = BufferedOutput::default();
+        writer.write(
+            &document,
+            &FormatOptions::default(),
+            self.context,
+            &mut output,
+        )?;
+        let text = String::from_utf8(output.main).map_err(|e| error(e.to_string()))?;
+        Ok(text.trim_end().to_owned())
+    }
+}
+
+/// An attribute value on one line of output.
+fn attribute(value: &str, output: &mut String) {
+    output.push_str(&crate::xml_doc::escape(value).replace('\n', "&#10;"));
 }
 
 fn inline_text(inlines: &[Inline]) -> String {
-    let mut output = String::new();
-    for inline in inlines {
-        match inline {
-            Inline::Str(text) => output.push_str(text),
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak => output.push(' '),
-            Inline::Emph(items)
-            | Inline::Underline(items)
-            | Inline::Strong(items)
-            | Inline::Strikeout(items)
-            | Inline::Superscript(items)
-            | Inline::Subscript(items)
-            | Inline::SmallCaps(items)
-            | Inline::Quoted(_, items)
-            | Inline::Cite(_, items)
-            | Inline::Span(_, items) => output.push_str(&inline_text(items)),
-            Inline::Code(_, text) | Inline::Math(_, text) => output.push_str(text),
-            Inline::Link(_, label, _) | Inline::Image(_, label, _) => {
-                output.push_str(&inline_text(label))
-            }
-            Inline::RawInline(_, text) => output.push_str(text),
-            Inline::Note(_) => {}
-        }
-    }
-    output
+    crate::xml_doc::text_of(inlines)
 }
 
 fn meta_text(document: &Document, key: &str) -> String {
@@ -203,40 +196,10 @@ fn meta_value_text(value: &MetaValue) -> String {
     }
 }
 
-fn opml_title(value: &str, output: &mut String) {
-    for character in value.chars() {
-        match character {
-            '&' => output.push_str("&amp;"),
-            other => output.push(other),
-        }
-    }
-}
-
-fn opml_note(value: &str, output: &mut String) {
-    for character in value.chars() {
-        match character {
-            '"' => output.push_str("\\\""),
-            other => output.push(other),
-        }
-    }
-}
-
 fn xml_text(value: &str, output: &mut String) {
     for character in value.chars() {
         match character {
             '&' => output.push_str("&amp;"),
-            '<' => output.push_str("&lt;"),
-            '>' => output.push_str("&gt;"),
-            other => output.push(other),
-        }
-    }
-}
-
-fn xml_attribute(value: &str, output: &mut String) {
-    for character in value.chars() {
-        match character {
-            '&' => output.push_str("&amp;"),
-            '"' => output.push_str("&quot;"),
             '<' => output.push_str("&lt;"),
             '>' => output.push_str("&gt;"),
             other => output.push(other),
