@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 type Options = Vec<(String, String)>;
 
 /// The reference metadata for `item`, or `None` for an `@xdata` entry.
-pub(super) fn reference(item: &Item, profile: Profile) -> Option<MetaValue> {
+pub(super) fn reference(item: &Item, profile: Profile) -> Option<BTreeMap<String, MetaValue>> {
     if item.entry_type == "xdata" {
         return None;
     }
@@ -32,7 +32,7 @@ pub(super) fn reference(item: &Item, profile: Profile) -> Option<MetaValue> {
     entry.read();
     let mut map = entry.variables;
     map.insert("id".into(), MetaValue::String(item.id.clone()));
-    Some(MetaValue::Map(map))
+    Some(map)
 }
 
 struct Entry<'a> {

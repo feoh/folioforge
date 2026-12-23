@@ -307,7 +307,7 @@ fn wrap(wrapper: Wrapper, inlines: Vec<Inline>) -> Inline {
 
 /// Pandoc's `Builder.text`: runs of space, tab, CR and LF become `Space`, or
 /// `SoftBreak` when the run contains a line ending; everything else is `Str`.
-pub(super) fn text_inlines(text: &str) -> Vec<Inline> {
+pub(crate) fn text_inlines(text: &str) -> Vec<Inline> {
     let is_space = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
     let mut inlines = Vec::new();
     let mut rest = text;

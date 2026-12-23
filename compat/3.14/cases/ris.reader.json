@@ -96,5 +96,6 @@
     "expected_exit": 64,
     "expected_errors": ["unexpected"],
     "expected_warnings": []
-  }
+  },
+  {"id": "ris-reader-fields", "reader": "ris", "writer": "json", "input": "crates/folio-formats/tests/compat/ris/reader/fields.ris", "json_document": "crates/folio-formats/tests/compat/ris/reader/fields.expected.json", "compare_as": "json", "feature_ids": ["ris-reader", "field-mapping", "names", "dates"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

@@ -19,6 +19,12 @@ use folio_core::model::{Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 
+/// A person in plain text, as `First von Last`, `von Last, First` or
+/// `von Last, Jr, First`.
+pub(crate) fn person_name(text: &str) -> MetaValue {
+    names::plain_name(text)
+}
+
 #[derive(Clone, Copy)]
 enum Profile {
     Bibtex,

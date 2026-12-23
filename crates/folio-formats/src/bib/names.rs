@@ -47,6 +47,19 @@ impl Name {
 
 /// One name from a name list, as reference metadata.
 pub(super) fn name(inlines: Vec<Inline>, options: &[(String, String)]) -> MetaValue {
+    parse_name(inlines, options, true)
+}
+
+/// One name in plain text, whose initials stay together.
+pub(super) fn plain_name(text: &str) -> MetaValue {
+    parse_name(crate::csl::text_inlines(text), &[], false)
+}
+
+fn parse_name(
+    inlines: Vec<Inline>,
+    options: &[(String, String)],
+    separate_initials: bool,
+) -> MetaValue {
     match inlines.as_slice() {
         [Inline::Str(text)] if text == "others" => {
             return Name {
@@ -65,6 +78,11 @@ pub(super) fn name(inlines: Vec<Inline>, options: &[(String, String)]) -> MetaVa
         [Inline::Str(text), ..] if text.contains('=') => return extended_name(inlines).into_meta(),
         _ => {}
     }
+    let inlines = if separate_initials {
+        split_initials(inlines)
+    } else {
+        inlines
+    };
     let option_set = |key: &str| {
         options
             .iter()
@@ -72,7 +90,7 @@ pub(super) fn name(inlines: Vec<Inline>, options: &[(String, String)]) -> MetaVa
             .is_some_and(|(_, value)| value == "true" || value.is_empty())
     };
     let use_prefix = option_set("useprefix");
-    let pieces = split_str_when(split_initials(inlines), |c| c == ',' || c == NBSP);
+    let pieces = split_str_when(inlines, |c| c == ',' || c == NBSP);
     let comma_parts: Vec<Vec<Vec<Inline>>> =
         split_when(pieces, |inline| *inline == Inline::Str(",".into()))
             .into_iter()

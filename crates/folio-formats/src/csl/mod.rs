@@ -11,12 +11,54 @@ mod json;
 mod markup;
 mod reader;
 
+pub(crate) use markup::text_inlines;
 pub use reader::{CslJsonReader, read};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Document, Inline, MetaValue};
+use folio_core::model::{Block, Citation, CitationMode, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use serde_json::{Map, Number, Value};
+use std::collections::BTreeMap;
+
+/// A document that holds a bibliography and cites all of it.
+pub(crate) fn references_document(references: Vec<BTreeMap<String, MetaValue>>) -> Document {
+    let mut document = Document::empty();
+    document.api_version = vec![1, 23, 1, 2];
+    let citation = Citation {
+        id: "*".into(),
+        mode: CitationMode::NormalCitation,
+        prefix: Vec::new(),
+        suffix: Vec::new(),
+        note_number: 0,
+        hash: 0,
+    };
+    let text = vec![Inline::Str("[@*]".into())];
+    document.metadata.insert(
+        "nocite".into(),
+        MetaValue::Inlines(vec![Inline::Cite(vec![citation], text)]),
+    );
+    let references = references.into_iter().map(MetaValue::Map).collect();
+    document
+        .metadata
+        .insert("references".into(), MetaValue::List(references));
+    document
+}
+
+/// Append `a`, `b`, ... to the second and later items that share an id. After
+/// `z` the suffixes go on through the following code points.
+pub(crate) fn disambiguate_ids(references: &mut [BTreeMap<String, MetaValue>]) {
+    let mut seen: BTreeMap<String, u32> = BTreeMap::new();
+    for reference in references {
+        let Some(MetaValue::String(id)) = reference.get_mut("id") else {
+            continue;
+        };
+        let count = seen.entry(id.clone()).or_default();
+        if *count > 0 {
+            id.extend(char::from_u32(u32::from('a') + *count - 1));
+        }
+        *count += 1;
+    }
+}
 
 pub struct CslJsonWriter;
 
@@ -50,7 +92,7 @@ pub(crate) fn references_json(document: &Document) -> Vec<Value> {
     }
 }
 
-fn meta_map(values: &std::collections::BTreeMap<String, MetaValue>, date_parts: bool) -> Value {
+fn meta_map(values: &BTreeMap<String, MetaValue>, date_parts: bool) -> Value {
     let mut output = Map::new();
     for (key, value) in values {
         output.insert(

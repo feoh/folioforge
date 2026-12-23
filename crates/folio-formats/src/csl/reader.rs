@@ -9,7 +9,7 @@
 use super::json::{self, Json};
 use super::{date, markup};
 use crate::registry::{FormatError, FormatOptions, Reader};
-use folio_core::model::{Citation, CitationMode, Document, Inline, MetaValue, QuoteType};
+use folio_core::model::{Document, Inline, MetaValue, QuoteType};
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 use unicode_width::UnicodeWidthChar;
@@ -54,26 +54,7 @@ impl Reader for CslJsonReader {
 pub fn read(source: &str) -> Result<Document, FormatError> {
     let references = references(&normalize_source(source))
         .map_err(|message| FormatError::new(FORMAT, message))?;
-    let mut document = Document::empty();
-    document.api_version = vec![1, 23, 1, 2];
-    document.metadata.insert(
-        "nocite".into(),
-        MetaValue::Inlines(vec![Inline::Cite(
-            vec![Citation {
-                id: "*".into(),
-                mode: CitationMode::NormalCitation,
-                prefix: Vec::new(),
-                suffix: Vec::new(),
-                note_number: 0,
-                hash: 0,
-            }],
-            vec![Inline::Str("[@*]".into())],
-        )]),
-    );
-    document
-        .metadata
-        .insert("references".into(), MetaValue::List(references));
-    Ok(document)
+    Ok(super::references_document(references))
 }
 
 /// Prepare text input the way the reference command line does before any
@@ -104,7 +85,7 @@ fn normalize_source(source: &str) -> String {
     normalized
 }
 
-fn references(source: &str) -> Result<Vec<MetaValue>, String> {
+fn references(source: &str) -> Result<Vec<BTreeMap<String, MetaValue>>, String> {
     let value = json::parse(source)?;
     let (items, base) = match &value {
         Json::Array(items) => (items, "$"),
@@ -279,7 +260,7 @@ impl Variables {
 /// the note's own position, so they override `id`, `author`, `DOI`, `issued`
 /// and other keys sorting before "note" but yield to `title`, `type`, `URL`
 /// and other keys sorting after it.
-fn reference(item: &Json, path: &str) -> Result<MetaValue, String> {
+fn reference(item: &Json, path: &str) -> Result<BTreeMap<String, MetaValue>, String> {
     let Json::Object(members) = item else {
         return Err(format!(
             "Error in {path}: parsing Map failed, expected Object, but encountered {}",
@@ -336,7 +317,7 @@ fn reference(item: &Json, path: &str) -> Result<MetaValue, String> {
     if let Some(note) = note {
         output.insert("note".into(), MetaValue::String(note));
     }
-    Ok(MetaValue::Map(output))
+    Ok(output)
 }
 
 fn identifier_text(value: &Json, path: &str) -> Result<String, String> {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xml><records><record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><titles><title><style face="normal">A </style><style face="italic" font="d">b c</style><style face="bold"> d</style> &amp; x&#233; <i>q</i></title></titles></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><titles><title>
+  A
+   b   c	d  </title></titles></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><titles><title></title></titles><volume/><abstract> </abstract><pages></pages></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><titles><title>a</title><title>b</title></titles><volume>1</volume><volume>2</volume></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><titles><title>a</title></titles><titles><secondary-title>b</secondary-title><title>c</title></titles></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><dates><year>2019</year><year>2020</year></dates></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><dates><year>2019a</year></dates></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><dates><year>-5</year></dates></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><contributors><authors><author>Vane, Ida, Jr.</author></authors></contributors></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><contributors><authors><author>van der Berg, Jan</author></authors></contributors></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><contributors><authors><author>others</author></authors></contributors></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><contributors><authors><author>A, B</author></authors><authors><author>C, D</author></authors></contributors><contributors><authors><author>E, F</author></authors></contributors></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><foreign-keys><key app="EN" db-id="x">99</key></foreign-keys></record>
+<record><ref-type name="Journal Article">17</ref-type></record>
+<record><ref-type name="Journal Article">17</ref-type></record>
+<record><ref-type name="Journal Article">17</ref-type><titles><title>x</title></titles></record>
+<record><rec-number>1</rec-number><ref-type>Book</ref-type></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><x><volume>5</volume></x><titles><x><title>t</title></x></titles></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><titles><title>It's "q" -- *x* &lt;i&gt;y&lt;/i&gt;</title></titles></record>
+<record><rec-number>1</rec-number><ref-type name="Journal Article">17</ref-type><titles><title><![CDATA[a <b> c]]></title></titles></record>
+</records></xml>
