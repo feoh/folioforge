@@ -1,14 +1,15 @@
 //! Plain-text writer: Markdown's block layout without its markup.
 use crate::layout::grid::{GridOptions, grid_table};
+use crate::layout::references::References;
 use crate::layout::{
     Doc, Justify, blankline, blocks as shared, cat, cr, hang, nest, rect, space, text, vcat, vsep,
 };
 use crate::md::writer::reads_as_marker;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::writer::sanitize_terminal_text;
+use crate::writer::{WrapMode, sanitize_terminal_text};
 use folio_core::model::{
     Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
-    Table,
+    Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -51,24 +52,17 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> String {
         in_list: false,
         capitals: false,
         notes: Vec::new(),
+        written_notes: 0,
+        links: References::default(),
     };
-    let mut body = renderer.blocks(&document.blocks);
-    let mut index = 0;
-    while index < renderer.notes.len() {
-        let content = std::mem::take(&mut renderer.notes[index]);
-        index += 1;
-        let gap = match content.first() {
-            None | Some(Block::Plain(_) | Block::Para(_)) => space(),
-            Some(_) => cr(),
-        };
-        let content = renderer.blocks(&content);
-        body.push(cat![
-            blankline(),
-            format!("[{index}]"),
-            gap,
-            content,
-            blankline()
-        ]);
+    let mut body = Doc::default();
+    let blocks = &document.blocks;
+    for range in shared::note_ranges(blocks, options.markup.reference_location) {
+        let part = renderer.blocks(&blocks[range]);
+        let notes = renderer.notes();
+        let columns = Some(options.columns).filter(|_| options.wrap != WrapMode::None);
+        let links = renderer.links.definitions(columns, |_| Doc::default());
+        body.push(cat![part, notes, links]);
     }
     let mut output = body.render(shared::wrap_columns(options));
     output.truncate(output.trim_end_matches('\n').len());
@@ -82,9 +76,42 @@ struct Renderer<'a> {
     in_list: bool,
     capitals: bool,
     notes: Vec<Vec<Block>>,
+    /// How many of the notes are written.
+    written_notes: usize,
+    /// Targets to list after the text, which does not refer to them.
+    links: References,
 }
 
 impl Renderer<'_> {
+    /// The notes since the last call.
+    fn notes(&mut self) -> Doc {
+        let mut notes = Doc::default();
+        while self.written_notes < self.notes.len() {
+            let content = std::mem::take(&mut self.notes[self.written_notes]);
+            self.written_notes += 1;
+            let index = self.written_notes;
+            let gap = match content.first() {
+                None | Some(Block::Plain(_) | Block::Para(_)) => space(),
+                Some(_) => cr(),
+            };
+            let content = self.blocks(&content);
+            notes.push(cat![
+                blankline(),
+                format!("[{index}]"),
+                gap,
+                content,
+                blankline()
+            ]);
+        }
+        notes
+    }
+
+    fn list_link(&mut self, content: &Doc, target: &Target, attr: &Attr) {
+        if self.options.markup.reference_links {
+            self.links.label(&content.render(None), target, attr);
+        }
+    }
+
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::default();
         for (index, block) in blocks.iter().enumerate() {
@@ -344,8 +371,17 @@ impl Renderer<'_> {
             | Inline::Underline(children)
             | Inline::Strong(children)
             | Inline::Cite(_, children)
-            | Inline::Span(_, children)
-            | Inline::Link(_, children, _) => self.inlines(children),
+            | Inline::Span(_, children) => self.inlines(children),
+            Inline::Link(attr, children, target) => {
+                let content = self.inlines(children);
+                let is_address = matches!(children.as_slice(), [Inline::Str(text)]
+                    if shared::is_uri(&target.url)
+                        && (*text == target.url || target.url.strip_prefix("mailto:") == Some(text)));
+                if !is_address {
+                    self.list_link(&content, target, attr);
+                }
+                content
+            }
             Inline::SmallCaps(children) => {
                 let outer = std::mem::replace(&mut self.capitals, true);
                 let content = self.inlines(children);
@@ -386,7 +422,11 @@ impl Renderer<'_> {
             Inline::Image(_, alt, target) if matches!(alt.as_slice(), [Inline::Str(text)] if *text == target.url) => {
                 "[]".into()
             }
-            Inline::Image(_, alt, _) => cat!["[", self.inlines(alt), "]"],
+            Inline::Image(attr, alt, target) => {
+                let content = self.inlines(alt);
+                self.list_link(&content, target, attr);
+                cat!["[", content, "]"]
+            }
             Inline::Note(content) => {
                 self.notes.push(content.clone());
                 format!("[{}]", self.notes.len()).into()

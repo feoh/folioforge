@@ -411,6 +411,16 @@ pub fn assign_header_ids(document: &Document, options: IdentifierOptions) -> Doc
 /// `shift_by` values.
 pub fn shift_header_levels(document: &Document, shift_by: i64) -> Document {
     let mut output = document.clone();
+    // Shifted by one, a top-level heading at the start is the title.
+    if shift_by == -1 && matches!(output.blocks.first(), Some(Block::Header(1, ..))) {
+        let Block::Header(_, _, title) = output.blocks.remove(0) else {
+            unreachable!("the first block is a heading");
+        };
+        output.metadata.insert(
+            "title".to_owned(),
+            folio_core::model::MetaValue::Inlines(title),
+        );
+    }
     shift_blocks(&mut output.blocks, shift_by);
     output
 }

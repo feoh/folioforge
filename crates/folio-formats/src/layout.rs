@@ -6,6 +6,7 @@
 
 pub mod blocks;
 pub mod grid;
+pub(crate) mod references;
 
 use unicode_width::UnicodeWidthStr;
 

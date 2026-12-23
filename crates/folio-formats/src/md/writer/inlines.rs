@@ -1,6 +1,7 @@
 //! Inline rendering.
 use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
+use crate::layout::references::continues_reference;
 use crate::layout::{Doc, blocks as shape, cat, cr, space, text};
 use crate::registry::{FormatError, MathMethod};
 use crate::writer::WrapMode;
@@ -64,7 +65,14 @@ impl Renderer<'_> {
                 out.push("\\!");
                 continue;
             }
-            out.push(self.inline(inline)?);
+            if matches!(inline, Inline::Link(..)) {
+                let shortcut = !continues_reference(&inlines[index + 1..]);
+                let outer = std::mem::replace(&mut self.shortcut, shortcut);
+                out.push(self.inline(inline)?);
+                self.shortcut = outer;
+            } else {
+                out.push(self.inline(inline)?);
+            }
             // A digit after `$` would keep it from closing the formula.
             if matches!(inline, Inline::Math(MathType::InlineMath, _))
                 && let Some(Inline::Str(after)) = next
@@ -447,16 +455,17 @@ impl Renderer<'_> {
         let marked_uri = attr.identifier.is_empty()
             && attr.key_values.is_empty()
             && matches!(attr.classes.as_slice(), [class] if class == "uri" || class == "email");
-        let unmarked = is_empty_attr(attr);
-        if !markua
-            && (unmarked || marked_uri)
+        let is_automatic = (is_empty_attr(attr) || marked_uri)
             && shape::is_uri(&target.url)
-            && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address)
-        {
+            && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address);
+        if !markua && is_automatic {
             return Ok(text(&format!("<{address}>")));
         }
         if markua {
             let contents = self.inlines(label)?;
+            if !is_automatic {
+                self.list_markua_reference(&contents, target, attr);
+            }
             let mut attr = attr.clone();
             if !target.title.is_empty() {
                 attr.key_values
@@ -468,6 +477,9 @@ impl Renderer<'_> {
                 format!("]({})", target.url),
                 escape::markua_attributes(&attr),
             ]);
+        }
+        if self.options.markup.reference_links {
+            return self.reference(attr, label, target);
         }
         let Some(suffix) = self
             .link_attributes(attr)
@@ -485,6 +497,33 @@ impl Renderer<'_> {
         ])
     }
 
+    /// Pandoc lists Markua's link targets without referring to the list.
+    fn list_markua_reference(&mut self, contents: &Doc, target: &Target, attr: &Attr) {
+        if self.options.markup.reference_links {
+            self.references.label(&contents.render(None), target, attr);
+        }
+    }
+
+    /// A link whose target is listed later.
+    fn reference(
+        &mut self,
+        attr: &Attr,
+        label: &[Inline],
+        target: &Target,
+    ) -> Result<Doc, FormatError> {
+        let contents = self.inlines(label)?;
+        let shown = contents.render(None);
+        let name = self.references.label(&shown, target, attr);
+        let suffix = if name != shown {
+            format!("[{name}]")
+        } else if self.shortcut {
+            String::new()
+        } else {
+            "[]".to_owned()
+        };
+        Ok(cat!["[", contents, "]", suffix])
+    }
+
     pub(super) fn image(
         &mut self,
         attr: &Attr,
@@ -492,7 +531,9 @@ impl Renderer<'_> {
         target: &Target,
     ) -> Result<Doc, FormatError> {
         if self.variant == Variant::Markua {
-            let contents = self.inlines(label)?.render(None);
+            let contents = self.inlines(label)?;
+            self.list_markua_reference(&contents, target, attr);
+            let contents = contents.render(None);
             let mut attr = attr.clone();
             let mut keys = Vec::new();
             if !contents.is_empty() {
@@ -513,6 +554,9 @@ impl Renderer<'_> {
             let image = Inline::Image(attr.clone(), label.to_vec(), target.clone());
             return Ok(text(&html::inline(&image, self.options, self.context)?));
         };
+        if self.options.markup.reference_links {
+            return Ok(cat!["!", self.reference(attr, label, target)?]);
+        }
         let contents = self.inlines(label)?;
         Ok(cat![
             "![",

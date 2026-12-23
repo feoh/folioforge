@@ -9,7 +9,8 @@ mod tables;
 
 pub(crate) use inlines::reads_as_marker;
 
-use crate::layout::{Doc, cat};
+use crate::layout::references::References;
+use crate::layout::{Doc, blankline, cat};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
@@ -147,6 +148,11 @@ struct Renderer<'a> {
     /// Whether `<` and `>` are escaped with a backslash.
     angle_brackets: bool,
     notes: Vec<Vec<Block>>,
+    /// How many of the notes are written.
+    written_notes: usize,
+    references: References,
+    /// Whether a label alone is a link here.
+    shortcut: bool,
     identifiers: IdentifierRegistry,
     depth: usize,
     in_list: bool,
@@ -170,6 +176,9 @@ impl<'a> Renderer<'a> {
             context,
             angle_brackets,
             notes: Vec::new(),
+            written_notes: 0,
+            references: References::default(),
+            shortcut: true,
             identifiers: IdentifierRegistry::default(),
             depth: 0,
             in_list: false,
@@ -178,11 +187,37 @@ impl<'a> Renderer<'a> {
 
     /// The blocks and the notes they collected.
     fn body(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
-        let body = self.blocks(blocks)?;
-        let notes = self.notes()?;
-        Ok(cat![body.chomp(), notes]
+        let mut body = Doc::default();
+        let position = self.options.markup.reference_location;
+        for range in crate::layout::blocks::note_ranges(blocks, position) {
+            let end = range.end;
+            let part = self.blocks_in(blocks, range)?;
+            let after = cat![self.notes()?, self.link_definitions()];
+            body.push(if after.is_empty() {
+                part
+            } else {
+                cat![part.chomp(), after]
+            });
+            if end < blocks.len() {
+                body.push(blankline());
+            }
+        }
+        Ok(body
+            .chomp()
             .nestle()
             .render(crate::layout::blocks::wrap_columns(self.options)))
+    }
+
+    fn link_definitions(&mut self) -> Doc {
+        let keeps_attributes = self.on("link_attributes") || self.on("attributes");
+        let columns = Some(self.options.columns).filter(|_| self.options.wrap != WrapMode::None);
+        self.references.definitions(columns, |attr| {
+            if keeps_attributes && !blocks::is_empty_attr(attr) {
+                escape::breakable_attributes(attr)
+            } else {
+                Doc::default()
+            }
+        })
     }
 
     fn metadata_notes(&mut self, value: &MetaValue) -> Result<(), FormatError> {

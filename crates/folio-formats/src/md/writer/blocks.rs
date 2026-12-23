@@ -220,6 +220,15 @@ fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
 impl Renderer<'_> {
     /// Render a block sequence, keeping adjacent lists and code apart.
     pub(super) fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        self.blocks_in(blocks, 0..blocks.len())
+    }
+
+    /// Render part of a block sequence, with what follows it in view.
+    pub(super) fn blocks_in(
+        &mut self,
+        blocks: &[Block],
+        range: std::ops::Range<usize>,
+    ) -> Result<Doc, FormatError> {
         if self.depth >= MAX_DEPTH {
             return Err(self.error(format!(
                 "block nesting exceeds the writer limit of {MAX_DEPTH}"
@@ -227,7 +236,7 @@ impl Renderer<'_> {
         }
         self.depth += 1;
         let mut out = Doc::default();
-        for (index, block) in blocks.iter().enumerate() {
+        for (index, block) in blocks.iter().enumerate().take(range.end).skip(range.start) {
             let next = blocks.get(index + 1);
             let part = match (block, next) {
                 // Text before a list or other block still needs its blank line,
@@ -699,9 +708,12 @@ impl Renderer<'_> {
             &flattened
         };
         let contents = self.inlines(inlines)?.nowrap();
+        let setext = level < 3 && self.options.markup.setext_headings;
         let plain = attr.classes.is_empty() && attr.key_values.is_empty();
         let implied = plain && automatic;
-        let suffix = if is_empty_attr(attr) || implied || self.variant == Variant::Markua {
+        let suffix = if self.variant == Variant::Markua && setext {
+            escape::markua_attributes(attr)
+        } else if is_empty_attr(attr) || implied || self.variant == Variant::Markua {
             String::new()
         } else if self.on("header_attributes") || self.on("attributes") {
             format!(" {}", escape::attributes(attr))
@@ -710,10 +722,17 @@ impl Renderer<'_> {
         } else {
             String::new()
         };
-        if keeps_breaks {
+        if keeps_breaks || setext {
             let mark = if level == 1 { "=" } else { "-" };
             let width = contents.offset();
-            return Ok(cat![contents, cr(), mark.repeat(width), blankline()]);
+            let suffix = if setext { suffix } else { String::new() };
+            return Ok(cat![
+                contents,
+                suffix,
+                cr(),
+                mark.repeat(width),
+                blankline()
+            ]);
         }
         let before = if self.variant == Variant::Markua && !is_empty_attr(attr) {
             cat![self.markua_attr(attr), cr()]
@@ -855,9 +874,9 @@ impl Renderer<'_> {
     /// Render collected notes; notes found while rendering join the queue.
     pub(super) fn notes(&mut self) -> Result<Doc, FormatError> {
         let mut out = Doc::default();
-        let mut index = 0;
-        while let Some(note) = self.notes.get(index).cloned() {
-            index += 1;
+        while let Some(note) = self.notes.get(self.written_notes).cloned() {
+            self.written_notes += 1;
+            let index = self.written_notes;
             let contents = self.blocks(&note)?.chomp();
             let code = matches!(note.first(), Some(Block::CodeBlock(..)));
             let gap = if !code {

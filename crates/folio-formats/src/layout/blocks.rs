@@ -490,3 +490,26 @@ pub fn is_punctuation(ch: char) -> bool {
         _ => false,
     }
 }
+
+/// Parts of a document after each of which its notes are written.
+pub(crate) fn note_ranges(
+    blocks: &[Block],
+    position: crate::registry::BlockPosition,
+) -> Vec<std::ops::Range<usize>> {
+    use crate::registry::BlockPosition;
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for index in 1..blocks.len() {
+        let ends = match position {
+            BlockPosition::Block => true,
+            BlockPosition::Section => matches!(blocks[index], Block::Header(..)),
+            BlockPosition::Document => false,
+        };
+        if ends {
+            ranges.push(start..index);
+            start = index;
+        }
+    }
+    ranges.push(start..blocks.len());
+    ranges
+}

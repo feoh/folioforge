@@ -8,7 +8,7 @@ use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
     Doc, blankline, blanklines, cat, cr, hang, nest, space, text, vcat, vsep, width,
 };
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, BlockPosition, FormatError, FormatOptions, Writer};
 use crate::tiki::identifiers::{
     IdentifierOptions, IdentifierRegistry, haskell_is_space, is_alpha_num,
 };
@@ -35,6 +35,8 @@ impl Writer for MuseWriter {
             automatic_identifiers: extension(options, "auto_identifiers", true),
             identifiers: IdentifierRegistry::default(),
             notes: Vec::new(),
+            written_notes: 0,
+            note_position: options.markup.reference_location,
             top_level: true,
             outside_lists: true,
             one_line: false,
@@ -62,6 +64,9 @@ struct State<'a> {
     automatic_identifiers: bool,
     identifiers: IdentifierRegistry,
     notes: Vec<Vec<Block>>,
+    /// How many of the notes are written.
+    written_notes: usize,
+    note_position: BlockPosition,
     /// Lists must be indented here, and text cannot start one by accident.
     top_level: bool,
     /// Inside lists and notes headings are plain text.
@@ -82,15 +87,17 @@ struct Position {
 
 impl State<'_> {
     fn note_definitions(&mut self) -> Doc {
+        let position = std::mem::replace(&mut self.note_position, BlockPosition::Document);
         let mut definitions = Vec::new();
-        let mut index = 0;
-        while index < self.notes.len() {
-            let note = std::mem::take(&mut self.notes[index]);
-            index += 1;
+        while self.written_notes < self.notes.len() {
+            let note = std::mem::take(&mut self.notes[self.written_notes]);
+            self.written_notes += 1;
+            let index = self.written_notes;
             let marker = format!("[{index}] ");
             let contents = self.blocks(&note);
             definitions.push(hang(marker.len(), marker.as_str(), contents));
         }
+        self.note_position = position;
         vsep(definitions)
     }
 
@@ -101,7 +108,23 @@ impl State<'_> {
             if previous.is_some_and(|previous| would_merge(previous, block)) {
                 whole.push(blanklines(2));
             }
-            let contents = self.block(block);
+            // Notes stay out of the middle of lists and tables.
+            let position = self.note_position;
+            if !matches!(block, Block::BlockQuote(_) | Block::Div(..)) {
+                self.note_position = BlockPosition::Document;
+            }
+            let mut contents = self.block(block);
+            self.note_position = position;
+            match self.note_position {
+                BlockPosition::Block => {
+                    contents = cat![vsep([contents, self.note_definitions()]), blankline()];
+                }
+                // Even the notes of the heading itself come before it.
+                BlockPosition::Section if matches!(block, Block::Header(..)) => {
+                    contents = vsep([self.note_definitions(), contents]);
+                }
+                BlockPosition::Section | BlockPosition::Document => {}
+            }
             if !contents.is_empty() {
                 if !whole.is_empty() {
                     whole.push(cr());
