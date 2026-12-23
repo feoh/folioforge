@@ -1031,7 +1031,11 @@ impl Parser<'_> {
             return Ok(());
         }
         if name == "write" {
+            // The stream number may bring the group with it.
             self.skip_length()?;
+            if self.after_brace {
+                return Ok(());
+            }
             if !self.peek_is('{')? {
                 return self.unexpected();
             }

@@ -94,6 +94,14 @@ fn latex_reader_areas_match_pinned_reference_json() {
 }
 
 #[test]
+fn commands_with_a_stream_number_are_skipped() {
+    let document = read_source(br"a \write18{ls} b \write{x} c", &options(None)).unwrap();
+    let text = document["blocks"].to_string();
+    assert!(!text.contains("ls") && !text.contains("18"), "{text}");
+    assert_eq!(document["blocks"].as_array().unwrap().len(), 3);
+}
+
+#[test]
 fn hostile_latex_stays_within_quotas() {
     let laughs = (b'b'..=b'j')
         .map(|name| {
