@@ -6,8 +6,27 @@ use super::style::{
 };
 use crate::xml_tree::{self, Element as Xml};
 use folio_core::model::ValidationLimits;
-use hayagriva::citationberg;
 use std::collections::{HashMap, HashSet};
+
+macro_rules! bundled_locales {
+    ($($language:literal)*) => {
+        &[$((
+            $language,
+            include_str!(concat!("../../data/csl/locales/locales-", $language, ".xml")),
+        )),*]
+    };
+}
+
+/// The unmodified locale files of the CSL project, parsed only when a document
+/// needs them. See `LICENSES.md`.
+const BUNDLED: &[(&str, &str)] = bundled_locales!(
+    "af-ZA" "ar" "bal-PK" "bg-BG" "brh-PK" "ca-AD" "cs-CZ" "cy-GB" "da-DK" "de-AT" "de-CH"
+    "de-DE" "el-GR" "en-GB" "en-US" "es-CL" "es-ES" "es-MX" "et-EE" "eu" "fa-IR" "fi-FI"
+    "fr-CA" "fr-FR" "gl-ES" "he-IL" "hi-IN" "hr-HR" "hu-HU" "hy-AM" "id-ID" "is-IS" "it-IT"
+    "ja-JP" "km-KH" "ko-KR" "la" "lij-IT" "lt-LT" "lv-LV" "mn-MN" "ms-MY" "nb-NO" "nl-NL"
+    "nn-NO" "pa-PK" "pl-PL" "pt-BR" "pt-PT" "ro-RO" "ru-RU" "sk-SK" "sl-SI" "sr-Cyrl-RS"
+    "sr-Latn-RS" "sv-SE" "th-TH" "tl-PH" "tr-TR" "uk-UA" "vi-VN" "zh-CN" "zh-TW"
+);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Gender {
@@ -31,6 +50,14 @@ pub(super) struct Term {
     ordinal_match: Option<OrdinalMatch>,
 }
 
+impl Term {
+    /// Whether the term may stand with a noun of a gender. Anything may stand
+    /// with a noun that has none.
+    fn agrees(&self, gender: Option<Gender>) -> bool {
+        gender.is_none() || self.gender_form.is_none_or(|own| Some(own) == gender)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct DateForm {
     pub(super) form: LocalizedDate,
@@ -49,15 +76,15 @@ pub(super) struct Locale {
     punctuation_in_quote: Option<bool>,
 }
 
-/// The locales that apply to a document, most specific first.
+/// The locales that apply to a document, most specific first: those of the
+/// style, then one bundled file. As in Pandoc, a term that the file lacks is not
+/// taken from another one.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Locales {
     pub(super) language: String,
     chain: Vec<Locale>,
     /// Where the locales of the style end in the chain.
-    archived: usize,
-    /// Where the English terms that fill gaps start in the chain.
-    fallback: usize,
+    styled: usize,
 }
 
 pub(super) fn read(source: &Xml) -> Result<Locale, String> {
@@ -113,30 +140,35 @@ pub(super) fn read(source: &Xml) -> Result<Locale, String> {
     Ok(locale)
 }
 
-/// The dialect that stands for a language given without a region.
+/// The dialect that stands for a language given without a region. Languages
+/// that Pandoc leaves in English when they have no region are not listed.
 fn primary_dialect(language: &str) -> Option<&'static str> {
     Some(match language {
         "af" => "af-ZA",
         "bg" => "bg-BG",
         "ca" => "ca-AD",
         "cs" => "cs-CZ",
+        "cy" => "cy-GB",
         "da" => "da-DK",
         "de" => "de-DE",
         "el" => "el-GR",
         "en" => "en-US",
         "es" => "es-ES",
         "et" => "et-EE",
+        "eu" => "eu",
         "fa" => "fa-IR",
         "fi" => "fi-FI",
         "fr" => "fr-FR",
         "he" => "he-IL",
         "hr" => "hr-HR",
         "hu" => "hu-HU",
+        "id" => "id-ID",
         "is" => "is-IS",
         "it" => "it-IT",
         "ja" => "ja-JP",
         "km" => "km-KH",
         "ko" => "ko-KR",
+        "la" => "la",
         "lt" => "lt-LT",
         "lv" => "lv-LV",
         "mn" => "mn-MN",
@@ -149,7 +181,7 @@ fn primary_dialect(language: &str) -> Option<&'static str> {
         "ru" => "ru-RU",
         "sk" => "sk-SK",
         "sl" => "sl-SI",
-        "sr" => "sr-RS",
+        "sr" => "sr-Cyrl-RS",
         "sv" => "sv-SE",
         "th" => "th-TH",
         "tr" => "tr-TR",
@@ -161,24 +193,26 @@ fn primary_dialect(language: &str) -> Option<&'static str> {
 }
 
 fn base(language: &str) -> &str {
-    language.split('-').next().unwrap_or(language)
+    language.split(['-', '_']).next().unwrap_or(language)
 }
 
-/// The archived locale as XML, so that it is read like a style's own locale.
-fn archived(locale: &citationberg::Locale) -> Result<Locale, String> {
-    let file = citationberg::LocaleFile {
-        version: "1.0".into(),
-        lang: locale
-            .lang
-            .clone()
-            .unwrap_or_else(|| citationberg::LocaleCode("en-US".into())),
-        info: None,
-        terms: locale.terms.clone(),
-        date: locale.date.clone(),
-        style_options: locale.style_options,
-    };
-    let source = file.to_xml().map_err(|error| error.to_string())?;
-    let content = xml_tree::parse(&source, ValidationLimits::default())?;
+/// The language and region of a tag. As Pandoc does, the choice of a file
+/// ignores scripts, variants and extensions.
+fn language_and_region(tag: &str) -> String {
+    let mut subtags = tag.split(['-', '_']);
+    let language = subtags.next().unwrap_or(tag);
+    let region = subtags
+        .take_while(|subtag| subtag.len() > 1)
+        .find(|subtag| subtag.len() == 2 || subtag.bytes().all(|byte| byte.is_ascii_digit()));
+    match region {
+        Some(region) => format!("{language}-{region}"),
+        None => language.to_owned(),
+    }
+}
+
+fn bundled(source: &str) -> Result<Locale, String> {
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let content = xml_tree::parse(source, ValidationLimits::default())?;
     let root = super::style::root_element(&content).ok_or("empty locale")?;
     let mut locale = read(root)?;
     // Styles write these names either way.
@@ -217,37 +251,25 @@ impl Locales {
             chain.extend(style.iter().filter(|locale| same(locale, wanted)).cloned());
         }
         let own = chain.len();
-        let available = hayagriva::archive::locales();
-        let mut files: Vec<&str> = vec![language];
-        files.extend(primary_dialect(base));
+        let exact = language_and_region(language);
+        let mut files: Vec<&str> = vec![&exact];
+        files.extend(primary_dialect(&base.to_ascii_lowercase()));
         files.push("en-US");
-        let mut loaded: Vec<&str> = Vec::new();
-        let mut fallback = None;
-        for file in files {
-            if file == "en-US" && !loaded.is_empty() {
-                fallback.get_or_insert(chain.len());
-            }
-            if loaded.iter().any(|name| name.eq_ignore_ascii_case(file)) {
-                continue;
-            }
-            let locale = available.iter().find(|locale| {
-                locale
-                    .lang
-                    .as_ref()
-                    .is_some_and(|code| code.0.eq_ignore_ascii_case(file))
-            });
-            if let Some(locale) = locale {
-                chain.push(archived(locale)?);
-                loaded.push(file);
-            }
-        }
+        let (file, source) = files
+            .iter()
+            .find_map(|wanted| {
+                BUNDLED
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+            })
+            .ok_or("the English locale is missing")?;
+        chain.push(bundled(source)?);
         // An unknown language gets everything from English.
-        let known = own > 0 || loaded.iter().any(|file| *file != "en-US");
+        let known = own > 0 || *file != "en-US";
         let language = if known { language } else { "en-US" };
         Ok(Self {
             language: language.to_owned(),
-            archived: own,
-            fallback: fallback.unwrap_or(chain.len()),
+            styled: own,
             chain,
         })
     }
@@ -258,15 +280,7 @@ impl Locales {
 
     /// A term in the wanted form or the form that CSL falls back to.
     pub(super) fn term(&self, name: &str, form: TermForm) -> Option<&Term> {
-        self.term_after(0, name, form)
-    }
-
-    /// Find a term from a place in the chain on. Every form in the wanted
-    /// language comes before the English terms.
-    fn term_after(&self, start: usize, name: &str, form: TermForm) -> Option<&Term> {
-        let fallback = self.fallback.max(start);
-        Self::find_term(&self.chain[start..fallback], name, form)
-            .or_else(|| Self::find_term(&self.chain[fallback..], name, form))
+        Self::find_term(&self.chain, name, form)
     }
 
     fn find_term<'a>(chain: &'a [Locale], name: &str, form: TermForm) -> Option<&'a Term> {
@@ -275,7 +289,7 @@ impl Locales {
             let key = (name.to_owned(), form);
             if let Some(term) = chain
                 .iter()
-                .find_map(|locale| locale.terms.get(&key).and_then(|terms| terms.first()))
+                .find_map(|locale| locale.terms.get(&key).and_then(|terms| terms.last()))
             {
                 return Some(term);
             }
@@ -302,21 +316,22 @@ impl Locales {
         self.term(name, TermForm::Long)?.gender
     }
 
+    /// The last definition of a long term that is accepted.
+    fn last_accepted(&self, name: &str, accepted: impl Fn(&Term) -> bool) -> Option<&Term> {
+        let key = (name.to_owned(), TermForm::Long);
+        let terms = self
+            .chain
+            .iter()
+            .find_map(|locale| locale.terms.get(&key))?;
+        terms.iter().rev().find(|term| accepted(term))
+    }
+
+    /// The suffix of an ordinal number, chosen as Pandoc does: term by term
+    /// through the chain, and the general `ordinal` term without regard to
+    /// gender.
     pub(super) fn ordinal_suffix(&self, number: i64, gender: Option<Gender>) -> &str {
         let find = |name: &str, accepted: &dyn Fn(&Term) -> bool| {
-            let key = (name.to_owned(), TermForm::Long);
-            // A locale that has ordinals of its own replaces all inherited ones.
-            let locale = self.chain.iter().find(|locale| {
-                locale
-                    .terms
-                    .contains_key(&("ordinal".into(), TermForm::Long))
-            })?;
-            let terms = locale.terms.get(&key)?;
-            [gender, None].iter().find_map(|gender| {
-                terms
-                    .iter()
-                    .find(|term| term.gender_form == *gender && accepted(term))
-            })
+            self.last_accepted(name, |term| term.agrees(gender) && accepted(term))
         };
         let whole = (number < 100).then(|| {
             find(&format!("ordinal-{number:02}"), &|term| {
@@ -324,7 +339,12 @@ impl Locales {
             })
         });
         let two = find(&format!("ordinal-{:02}", number % 100), &|term| {
-            number % 100 >= 10 && term.ordinal_match != Some(OrdinalMatch::WholeNumber)
+            // `ordinal-00` to `ordinal-09` stand for two digits only if they say so.
+            match term.ordinal_match {
+                Some(OrdinalMatch::LastTwoDigits) => true,
+                Some(OrdinalMatch::WholeNumber) => false,
+                _ => number % 100 >= 10,
+            }
         });
         let one = find(&format!("ordinal-{:02}", number % 10), &|term| {
             !matches!(
@@ -336,12 +356,15 @@ impl Locales {
             .flatten()
             .or(two)
             .or(one)
-            .or_else(|| find("ordinal", &|_| true))
+            .or_else(|| self.last_accepted("ordinal", |_| true))
             .map_or("", |term| term.single.as_str())
     }
 
-    pub(super) fn long_ordinal(&self, number: i64) -> Option<&str> {
-        self.text(&format!("long-ordinal-{number:02}"), TermForm::Long, false)
+    pub(super) fn long_ordinal(&self, number: i64, gender: Option<Gender>) -> Option<&str> {
+        self.last_accepted(&format!("long-ordinal-{number:02}"), |term| {
+            term.agrees(gender)
+        })
+        .map(|term| term.single.as_str())
     }
 
     pub(super) fn date(&self, form: LocalizedDate) -> Option<&DateForm> {
@@ -383,9 +406,7 @@ impl Locales {
         let mut words = Vec::new();
         for label in super::locator::LABELS {
             for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
-                if let Some(term) =
-                    Self::find_term(&self.chain[self.archived..self.fallback], label, form)
-                {
+                if let Some(term) = Self::find_term(&self.chain[self.styled..], label, form) {
                     for word in [&term.single, &term.multiple] {
                         words.push((word.to_lowercase(), *label));
                     }

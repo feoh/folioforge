@@ -63,6 +63,52 @@ fn the_default_style_groups_sorts_and_disambiguates() {
 }
 
 #[test]
+fn bundled_locales_give_dates_names_and_locators_of_each_language() {
+    for language in [
+        "de-DE",
+        "de-AT",
+        "fr-FR",
+        "es-ES",
+        "pt-PT",
+        "pt-BR",
+        "ja",
+        "zh-CN",
+        "zh-TW",
+        "ar",
+        "ru",
+        "sr-Latn-RS",
+    ] {
+        let source = format!("locales/{language}.md");
+        let arguments = ["-t", "plain", "--wrap=none", "-C", &source];
+        assert_matches(&arguments, &format!("locales/{language}.chicago.txt"));
+        assert_matches(
+            &[&arguments[..], &["--csl=locales/terms.csl"]].concat(),
+            &format!("locales/{language}.terms.txt"),
+        );
+    }
+}
+
+#[test]
+fn missing_terms_and_ordinal_genders_are_handled_as_pandoc_does() {
+    for language in [
+        "en-US", "de-CH", "it-IT", "nl-NL", "he-IL", "ms-MY", "ru-RU", "fr-FR", "lt-LT",
+    ] {
+        let source = format!("locales/rules-{language}.md");
+        assert_matches(
+            &[
+                "-t",
+                "plain",
+                "--wrap=none",
+                "-C",
+                "--csl=locales/rules.csl",
+                &source,
+            ],
+            &format!("locales/rules-{language}.txt"),
+        );
+    }
+}
+
+#[test]
 fn note_styles_place_footnotes_after_punctuation() {
     for name in ["notes", "names", "nested", "apart"] {
         let source = format!("{name}.md");

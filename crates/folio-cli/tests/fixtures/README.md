@@ -28,6 +28,12 @@ Written by Folioforge contributors for `tests/citations.rs`: documents with thei
 - `grouping.numbers.native`: `pandoc -f markdown -t native -C --csl=numbers.csl grouping.md`
 - `latex.natbib.tex` and `latex.biblatex.tex`: `pandoc -f markdown -t latex --natbib latex.md` and the same with `--biblatex`
 
+`citations/locales/` was written for Folioforge: documents in several languages with their own references, and the styles `terms.csl` and `rules.csl`. The expected files are the output of the pinned Pandoc 3.14 binary:
+
+- `X.chicago.txt`: `pandoc -f markdown -t plain --wrap=none -C X.md`
+- `X.terms.txt`: the same with `--csl=terms.csl`
+- `rules-X.txt`: `pandoc -f markdown -t plain --wrap=none -C --csl=rules.csl rules-X.md`
+
 `citations/combined.md` was written for Folioforge. The other `citations/combined.*`
 files are what Pandoc 3.14 writes for it with the options listed in
 `citations_work_with_the_options_of_the_output` in `citations.rs`.

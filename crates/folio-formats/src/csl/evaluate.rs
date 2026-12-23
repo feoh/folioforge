@@ -674,7 +674,7 @@ impl<'a> Evaluator<'a> {
                     NumberForm::Roman => {
                         number::to_roman(number).unwrap_or_else(|| word.to_owned())
                     }
-                    NumberForm::LongOrdinal => match self.locales.long_ordinal(number) {
+                    NumberForm::LongOrdinal => match self.locales.long_ordinal(number, gender) {
                         Some(long) if number <= 10 && self.budget.copy(long.len()) => {
                             long.to_owned()
                         }

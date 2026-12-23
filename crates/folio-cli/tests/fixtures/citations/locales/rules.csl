@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text">
+  <info><title>Folioforge authored locale rule test style</title><id>https://folioforge.test/csl/locale-rules</id></info>
+  <locale xml:lang="en">
+    <terms>
+      <term name="volume" gender="masculine">volume</term>
+      <term name="issue" gender="feminine">issue</term>
+      <term name="month-03" gender="masculine">March</term>
+      <term name="long-ordinal-02">neuter second</term>
+      <term name="long-ordinal-02" gender-form="masculine">masculine second</term>
+      <term name="long-ordinal-02" gender-form="feminine">feminine second</term>
+      <term name="ordinal-01" gender-form="masculine">M</term>
+      <term name="ordinal-01" gender-form="feminine">F</term>
+    </terms>
+  </locale>
+  <citation><layout><text variable="title"/></layout></citation>
+  <bibliography>
+    <layout>
+      <group delimiter=" | ">
+        <text term="graphic"/>
+        <text term="hearing"/>
+        <text term="and others"/>
+        <number variable="volume" form="ordinal"/>
+        <number variable="issue" form="ordinal"/>
+        <number variable="edition" form="ordinal"/>
+        <number variable="volume" form="long-ordinal"/>
+        <number variable="issue" form="long-ordinal"/>
+        <number variable="edition" form="long-ordinal"/>
+        <date variable="issued"><date-part name="day" form="ordinal" suffix=" "/><date-part name="month"/></date>
+      </group>
+    </layout>
+  </bibliography>
+</style>

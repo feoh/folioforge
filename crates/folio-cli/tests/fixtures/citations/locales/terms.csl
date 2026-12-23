@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text">
+  <info><title>Folioforge authored locale term test style</title><id>https://folioforge.test/csl/locale-terms</id></info>
+  <citation et-al-min="4" et-al-use-first="1">
+    <layout prefix="(" suffix=")" delimiter="; ">
+      <group delimiter=", ">
+        <names variable="author"><name form="short" and="text"/></names>
+        <group delimiter=" "><label variable="locator" form="short"/><text variable="locator"/></group>
+      </group>
+    </layout>
+  </citation>
+  <bibliography et-al-min="4" et-al-use-first="1">
+    <layout suffix=".">
+      <group delimiter=" | ">
+        <names variable="author"><name and="symbol"/></names>
+        <names variable="editor"><label form="verb" suffix=" "/><name and="text"/></names>
+        <names variable="translator"><name/><label form="short" prefix=" (" suffix=")"/></names>
+        <date variable="issued" form="text"/>
+        <date variable="accessed" form="numeric"/>
+        <date variable="issued"><date-part name="day" form="ordinal" suffix=" "/><date-part name="month" suffix=" "/><date-part name="year"/></date>
+        <group delimiter=" "><number variable="edition" form="ordinal"/><label variable="edition"/></group>
+        <group delimiter=" "><number variable="volume" form="long-ordinal"/><label variable="volume" form="short"/></group>
+        <group delimiter=" "><label variable="issue"/><number variable="issue"/></group>
+        <group delimiter=" "><label variable="page" form="short"/><text variable="page"/></group>
+        <group delimiter=" "><text term="accessed"/><text variable="URL"/></group>
+        <text variable="title" quotes="true"/>
+        <text term="no date" form="short"/>
+      </group>
+    </layout>
+  </bibliography>
+</style>

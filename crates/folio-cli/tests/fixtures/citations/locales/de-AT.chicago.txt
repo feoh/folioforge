@@ -1,0 +1,11 @@
+(Adler 2001, Kap. 2)
+
+(Diaz u. a. 2003; Katz und Lund 2004, chap. 4)
+
+Adler (2001, Kap. 2) (Katz und Lund 2004, vol. 2)
+
+Adler, Ida. 2001. Alpha. 2. Aufl. Herausgegeben von Eva Braun. Übersetzt von Aldo Conti. Bd. 3. Verlag. http://example.org/a.
+
+Diaz, Ana, Bo Eco, Cy Fox, u. a. 2003. „Beta“. Journal 21 (1): 101–9.
+
+Katz, Hal, und Io Lund. 2004. „Gamma“. In Delta, 11. Aufl., herausgegeben von Ja Mora und Ku Nagy.

@@ -263,7 +263,7 @@ impl Evaluator<'_> {
                 let Some(day) = get(2) else {
                     return Node::Empty;
                 };
-                self.day(day, get(1), &part.form)
+                self.day(day, &part.form)
             }
         };
         self.styled(self.text(&text), &format)
@@ -300,13 +300,12 @@ impl Evaluator<'_> {
         }
     }
 
-    fn day(&self, day: i64, month: Option<i64>, form: &str) -> String {
+    fn day(&self, day: i64, form: &str) -> String {
         match form {
             "numeric-leading-zeros" => format!("{day:02}"),
             "ordinal" if day == 1 || !self.locales.limit_ordinals_to_day_one() => {
-                let gender =
-                    month.and_then(|month| self.locales.gender(&format!("month-{month:02}")));
-                format!("{day}{}", self.locales.ordinal_suffix(day, gender))
+                // Pandoc ignores the gender of the month.
+                format!("{day}{}", self.locales.ordinal_suffix(day, None))
             }
             _ => day.to_string(),
         }

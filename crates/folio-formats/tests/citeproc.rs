@@ -4,6 +4,10 @@ use folio_core::model::{
 };
 use folio_formats::csl::{Abbreviations, citeproc};
 use folio_formats::json;
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
 
 fn process(document: &mut Document, style: &str) -> Result<citeproc::CiteprocReport, String> {
     citeproc::process(document, Some(style), Abbreviations::default())
@@ -119,7 +123,49 @@ fn author_date_year_suffix_disambiguation_matches_pandoc_314_oracle() {
 }
 
 #[test]
-fn archived_locales_are_found_whatever_the_case_of_their_name() {
+fn bundled_locale_files_are_the_ones_recorded_in_licenses() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/csl/locales");
+    let actual = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            let hash = Sha256::digest(fs::read(entry.path()).unwrap());
+            let hash = hash.iter().map(|byte| format!("{byte:02x}"));
+            (
+                entry.file_name().into_string().unwrap(),
+                hash.collect::<String>(),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let recorded = include_str!("../../../LICENSES.md")
+        .lines()
+        .filter_map(|line| line.split_once("  locales-"))
+        .map(|(hash, name)| (format!("locales-{name}"), hash.to_owned()))
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(actual, recorded);
+}
+
+#[test]
+fn every_bundled_locale_is_read() {
+    let licenses = include_str!("../../../LICENSES.md");
+    let languages = licenses
+        .lines()
+        .filter_map(|line| line.split_once("  locales-")?.1.strip_suffix(".xml"));
+    let mut read = 0;
+    for language in languages {
+        let source = style(r#"<text term="page"/>"#, "").replacen(
+            "class=\"in-text\"",
+            &format!("class=\"in-text\" default-locale=\"{language}\""),
+            1,
+        );
+        process(&mut slice(), &source).unwrap();
+        read += 1;
+    }
+    assert_eq!(read, 63);
+}
+
+#[test]
+fn bundled_locales_are_found_whatever_the_case_of_their_name() {
     for language in ["de-DE", "DE-de", "de"] {
         let source = style(r#"<text term="page"/>"#, "").replacen(
             "class=\"in-text\"",
