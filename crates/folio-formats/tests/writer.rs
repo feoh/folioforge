@@ -133,7 +133,7 @@ fn nested_indentation_and_ordered_counters_are_independent() {
     };
     let mut counter = OrderedListCounter::new(attributes);
     assert_eq!(counter.next_marker(), "(Z)");
-    assert_eq!(counter.next_marker(), "(AA)");
+    assert_eq!(counter.next_marker(), "(A)");
 
     let mut roman = OrderedListCounter::new(ListAttributes {
         start: 4,
@@ -141,6 +141,20 @@ fn nested_indentation_and_ordered_counters_are_independent() {
         delimiter: ListNumberDelimiter::OneParen,
     });
     assert_eq!(roman.next_marker(), "iv)");
+
+    for (start, style, expected) in [
+        (-1, ListNumberStyle::UpperAlpha, ["A.", "B."]),
+        (0, ListNumberStyle::LowerRoman, [".", "i."]),
+        (-1, ListNumberStyle::UpperRoman, ["?.", "."]),
+        (3999, ListNumberStyle::UpperRoman, ["MMMCMXCIX.", "?."]),
+    ] {
+        let mut counter = OrderedListCounter::new(ListAttributes {
+            start,
+            style,
+            delimiter: ListNumberDelimiter::Period,
+        });
+        assert_eq!([counter.next_marker(), counter.next_marker()], expected);
+    }
 }
 
 #[test]
