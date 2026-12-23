@@ -257,7 +257,7 @@ fn only_a_refused_file_is_reported_as_a_file_access_failure() {
         let error = reader
             .read(source.as_bytes(), &FormatOptions::default(), &mut context)
             .unwrap_err();
-        assert_eq!(error.file_access_denied, file, "{source}: {error}");
+        assert_eq!(error.exit_status, file.then_some(1), "{source}: {error}");
     }
 }
 

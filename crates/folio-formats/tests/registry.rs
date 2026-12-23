@@ -193,7 +193,7 @@ impl Writer for TestWriter {
         sink.write_main(b"test").map_err(|error| FormatError {
             format: "test".into(),
             message: error.to_string(),
-            file_access_denied: false,
+            exit_status: None,
         })
     }
 }

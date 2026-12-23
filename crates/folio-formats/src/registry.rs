@@ -569,16 +569,16 @@ impl Default for FormatOptions {
 pub struct FormatError {
     pub format: String,
     pub message: String,
-    /// The reader refused to open a file that the input names. Pandoc exits 1,
-    /// not with the reader's status, when it cannot open such a file.
-    pub file_access_denied: bool,
+    /// Pandoc's exit status for this failure, where it is not the usual one of
+    /// the reader or writer.
+    pub exit_status: Option<i32>,
 }
 impl FormatError {
     pub(crate) fn new(format: &str, message: impl Into<String>) -> Self {
         Self {
             format: format.to_owned(),
             message: message.into(),
-            file_access_denied: false,
+            exit_status: None,
         }
     }
 }

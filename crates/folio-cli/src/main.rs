@@ -10,8 +10,8 @@ mod options;
 use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
 use folio_formats::registry::{
-    ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatOptions, FormatRegistry,
-    MarkupOptions, OutputKind, ReadingOptions,
+    ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
+    FormatRegistry, MarkupOptions, OutputKind, ReadingOptions,
 };
 use folio_formats::template::{TemplateContext, TemplateOptions, TemplateValue};
 use folio_formats::{ConversionContext, ResourceOptions};
@@ -711,7 +711,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
                 &mut context,
                 &mut buffer,
             )
-            .map_err(|error| error.to_string())?;
+            .map_err(writer_failure)?;
         if rewrite_text {
             let mut text = String::from_utf8(buffer.main)
                 .map_err(|_| format!("{} output is not UTF-8", to.0))?;
@@ -739,11 +739,16 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             })?;
         }
     } else {
+        let mut status = None;
         deliver(destination, &to.0, |sink| {
             writer
                 .write_owned(document, &writer_adapter_options, &mut context, sink)
-                .map_err(io::Error::other)
-        })?;
+                .map_err(|error| {
+                    status = error.exit_status;
+                    io::Error::other(error)
+                })
+        })
+        .map_err(|message| Failure::new(status.unwrap_or(1), message))?;
         finish_warnings(&mut context, &mut warnings, &messages)?;
     }
     if let Some(extracted) = extracted {
@@ -752,6 +757,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .map_err(|error| format!("cannot extract media: {error}"))?;
     }
     Ok(())
+}
+
+fn writer_failure(error: FormatError) -> Failure {
+    Failure::new(error.exit_status.unwrap_or(1), error.to_string())
 }
 
 /// Readers of formats that contain their images.

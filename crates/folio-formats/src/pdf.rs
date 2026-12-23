@@ -4,14 +4,16 @@
 //! it never invokes Pandoc. Engines run directly (without a shell) in a private
 //! per-conversion directory, with bounded elapsed time and output size.
 
+mod images;
 mod untrusted;
 
 use crate::registry::{
     ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
     PdfEngineOption, Writer,
 };
-use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
-use folio_core::model::{Block, Document, Inline, MetaValue, Row};
+use crate::walk::{self, Part};
+use crate::writer::{InlineEvent, walk_document_inlines};
+use folio_core::model::{Document, Inline};
 use folio_core::resource::ConversionContext;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -128,25 +130,12 @@ impl Writer for PdfWriter {
                 "PDF writer extensions are not supported",
             ));
         }
-        let mut has_image = false;
-        let mut has_raw_inline = false;
         let mut has_math = false;
         walk_document_inlines(document, &mut |event| {
-            match event {
-                InlineEvent::Start(InlineStart::Image(..)) => has_image = true,
-                InlineEvent::Raw(..) => has_raw_inline = true,
-                InlineEvent::Math(..) => has_math = true,
-                _ => {}
-            }
+            has_math |= matches!(event, InlineEvent::Math(..));
             Ok::<(), std::convert::Infallible>(())
         })
         .expect("infallible inline visitor");
-        if has_image {
-            return Err(FormatError::new(
-                "pdf",
-                "images are not supported until referenced media can be staged into the isolated engine directory",
-            ));
-        }
         let route = resolve_route(options.pdf_engine.as_deref())?;
         if !options.pdf_engine_options.is_empty()
             && !matches!(route.engine, "pdflatex" | "xelatex" | "lualatex")
@@ -156,7 +145,7 @@ impl Writer for PdfWriter {
                 "--pdf-engine-opt is supported only for pdflatex, xelatex, and lualatex routes",
             ));
         }
-        if has_raw_inline || document_has_raw_block(document) {
+        if has_raw_markup(document, route.intermediate) {
             return Err(FormatError::new(
                 "pdf",
                 "raw markup is unsupported because PDF engines execute intermediate source",
@@ -173,12 +162,13 @@ impl Writer for PdfWriter {
                 "math is unsupported with TeX-based PDF engines until engine input is sandboxed",
             ));
         }
-        let document = untrusted::without_outside_references(
+        let mut document = untrusted::without_outside_references(
             document,
             &options.template.metadata,
             route.intermediate,
             context,
         );
+        let images = images::stage(&mut document, route.intermediate, context)?;
         let intermediate = render_intermediate(&document, options, route, context)?;
         let temp = TempDir::create().map_err(|error| {
             FormatError::new(
@@ -196,6 +186,12 @@ impl Writer for PdfWriter {
             )
         })?;
 
+        for image in images {
+            fs::write(temp.path.join(&image.name), &image.bytes).map_err(|error| {
+                FormatError::new("pdf", format!("cannot stage an image: {error}"))
+            })?;
+        }
+
         let executable = options.pdf_engine.as_deref().unwrap_or(route.engine);
         run_engine_with_options(
             executable,
@@ -204,6 +200,16 @@ impl Writer for PdfWriter {
             temp.path.as_path(),
             &options.pdf_engine_options,
         )?;
+        // TeX writes no PDF for a document without pages, and Pandoc then
+        // writes nothing.
+        if route.intermediate == Intermediate::Latex
+            && fs::metadata(&output_path).map_or(true, |metadata| metadata.len() == 0)
+            && log_says_no_pages(&temp.path.join("document.log"))
+        {
+            return sink.write_main(&[]).map_err(|error| {
+                FormatError::new("pdf", format!("failed writing PDF output: {error}"))
+            });
+        }
         let metadata = fs::metadata(&output_path).map_err(|error| {
             FormatError::new(
                 "pdf",
@@ -247,8 +253,9 @@ fn resolve_route(engine: Option<&str>) -> Result<EngineRoute, FormatError> {
         .iter()
         .copied()
         .find(|route| route.engine == name)
-        .ok_or_else(|| {
-            FormatError::new(
+        .ok_or_else(|| FormatError {
+            exit_status: Some(6),
+            ..FormatError::new(
                 "pdf",
                 format!("unsupported PDF engine {executable:?}; choose a documented engine"),
             )
@@ -301,93 +308,45 @@ fn render_intermediate(
     Ok(output.main)
 }
 
-fn document_has_raw_block(document: &Document) -> bool {
-    blocks_have_raw_markup(&document.blocks) || document.metadata.values().any(meta_has_raw_block)
+/// Whether the intermediate document would carry source that the input wrote
+/// for the engine to execute. Raw markup of other formats is left out by the
+/// writer of the intermediate document.
+fn has_raw_markup(document: &Document, intermediate: Intermediate) -> bool {
+    let reaches_engine = |format: &str| {
+        let format = format.to_ascii_lowercase();
+        match intermediate {
+            Intermediate::Latex => matches!(format.as_str(), "latex" | "tex"),
+            Intermediate::Context => matches!(format.as_str(), "context" | "tex"),
+            Intermediate::Html => {
+                format.starts_with("html")
+                    || matches!(
+                        format.as_str(),
+                        "slidy" | "s5" | "slideous" | "dzslides" | "revealjs" | "tex" | "latex"
+                    )
+            }
+            Intermediate::Ms => format == "ms",
+            Intermediate::Typst => format == "typst",
+        }
+    };
+    let mut found = false;
+    walk::document(&mut document.clone(), &mut |part| match part {
+        Part::RawBlock(format, _) | Part::Inline(Inline::RawInline(format, _)) => {
+            found |= reaches_engine(format);
+        }
+        _ => {}
+    });
+    found
 }
 
-fn meta_has_raw_block(value: &MetaValue) -> bool {
-    match value {
-        MetaValue::Map(values) => values.values().any(meta_has_raw_block),
-        MetaValue::List(values) => values.iter().any(meta_has_raw_block),
-        MetaValue::Blocks(blocks) => blocks_have_raw_markup(blocks),
-        MetaValue::Inlines(inlines) => inlines_have_raw_block(inlines),
-        MetaValue::Bool(_) | MetaValue::String(_) => false,
-    }
-}
-
-fn blocks_have_raw_markup(blocks: &[Block]) -> bool {
-    blocks.iter().any(|block| match block {
-        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-            inlines_have_raw_block(inlines)
-        }
-        Block::LineBlock(lines) => lines.iter().any(|line| inlines_have_raw_block(line)),
-        Block::RawBlock(_, _) => true,
-        Block::BlockQuote(children) | Block::Div(_, children) => blocks_have_raw_markup(children),
-        Block::OrderedList(_, items) | Block::BulletList(items) => {
-            items.iter().any(|item| blocks_have_raw_markup(item))
-        }
-        Block::DefinitionList(items) => items.iter().any(|(term, definitions)| {
-            inlines_have_raw_block(term)
-                || definitions
-                    .iter()
-                    .any(|definition| blocks_have_raw_markup(definition))
-        }),
-        Block::Table(table) => {
-            inlines_have_raw_block(table.caption.short.as_deref().unwrap_or_default())
-                || blocks_have_raw_markup(&table.caption.long)
-                || rows_have_raw_markup(&table.head.rows)
-                || table.bodies.iter().any(|body| {
-                    rows_have_raw_markup(&body.intermediate_head)
-                        || rows_have_raw_markup(&body.body_rows)
-                })
-                || rows_have_raw_markup(&table.foot.rows)
-        }
-        Block::Figure(_, caption, content) => {
-            inlines_have_raw_block(caption.short.as_deref().unwrap_or_default())
-                || blocks_have_raw_markup(&caption.long)
-                || blocks_have_raw_markup(content)
-        }
-        Block::CodeBlock(_, _) | Block::HorizontalRule => false,
-    })
-}
-
-fn rows_have_raw_markup(rows: &[Row]) -> bool {
-    rows.iter().any(|row| {
-        row.cells
-            .iter()
-            .any(|cell| blocks_have_raw_markup(&cell.blocks))
-    })
-}
-
-fn inlines_have_raw_block(inlines: &[Inline]) -> bool {
-    inlines.iter().any(|inline| match inline {
-        Inline::Emph(children)
-        | Inline::Underline(children)
-        | Inline::Strong(children)
-        | Inline::Strikeout(children)
-        | Inline::Superscript(children)
-        | Inline::Subscript(children)
-        | Inline::SmallCaps(children)
-        | Inline::Quoted(_, children)
-        | Inline::Span(_, children)
-        | Inline::Link(_, children, _)
-        | Inline::Image(_, children, _) => inlines_have_raw_block(children),
-        Inline::Cite(citations, children) => {
-            inlines_have_raw_block(children)
-                || citations.iter().any(|citation| {
-                    inlines_have_raw_block(&citation.prefix)
-                        || inlines_have_raw_block(&citation.suffix)
-                })
-        }
-        Inline::Note(blocks) => blocks_have_raw_markup(blocks),
-        Inline::Str(_)
-        | Inline::Code(_, _)
-        | Inline::Math(_, _)
-        | Inline::RawInline(_, _)
-        | Inline::Space
-        | Inline::SoftBreak
-        | Inline::LineBreak => false,
-    })
+/// Whether a TeX engine's log says that the document had no pages.
+fn log_says_no_pages(log: &Path) -> bool {
+    let mut bytes = Vec::new();
+    File::open(log)
+        .and_then(|file| file.take(MAX_ENGINE_OUTPUT).read_to_end(&mut bytes))
+        .is_ok()
+        && String::from_utf8_lossy(&bytes)
+            .to_ascii_lowercase()
+            .contains("no pages of output")
 }
 
 fn run_engine_with_options(
@@ -503,8 +462,13 @@ fn run_engine_with_timeout_options(
         command.stdout(Stdio::from(pdf_stdout));
     }
     command.stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| {
-        FormatError::new(
+    let mut child = command.spawn().map_err(|error| FormatError {
+        exit_status: Some(if error.kind() == io::ErrorKind::NotFound {
+            47
+        } else {
+            43
+        }),
+        ..FormatError::new(
             "pdf",
             format!("PDF engine {executable:?} is unavailable or could not start: {error}"),
         )
@@ -567,13 +531,16 @@ fn run_engine_with_timeout_options(
     let stderr = stderr_reader.join().unwrap_or_default();
     if !status.success() {
         let diagnostic = if stderr.is_empty() { stdout } else { stderr };
-        return Err(FormatError::new(
-            "pdf",
-            format!(
-                "PDF engine {engine:?} failed ({status}): {}",
-                String::from_utf8_lossy(&diagnostic).trim()
-            ),
-        ));
+        return Err(FormatError {
+            exit_status: Some(43),
+            ..FormatError::new(
+                "pdf",
+                format!(
+                    "PDF engine {engine:?} failed ({status}): {}",
+                    String::from_utf8_lossy(&diagnostic).trim()
+                ),
+            )
+        });
     }
     Ok(())
 }

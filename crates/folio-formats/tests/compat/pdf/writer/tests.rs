@@ -426,28 +426,151 @@ fn tex_math_is_rejected_until_external_engine_input_is_sandboxed() {
     assert!(output.main.is_empty());
 }
 
-#[test]
-fn image_documents_fail_before_an_engine_can_silently_drop_the_asset() {
-    let document = json::decode(include_bytes!("../../asciidoc/writer/figure-probe.json")).unwrap();
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really pixels";
+
+fn image(url: &str, attributes: &[(&str, &str)]) -> Inline {
+    let attr = Attr {
+        key_values: attributes
+            .iter()
+            .map(|(name, value)| ((*name).into(), (*value).into()))
+            .collect(),
+        ..Attr::empty()
+    };
+    Inline::Image(
+        attr,
+        vec![Inline::Str("description".into())],
+        folio_core::model::Target {
+            url: url.into(),
+            title: String::new(),
+        },
+    )
+}
+
+/// Convert `images` with a fake `engine` whose input directory is `scratch`, and
+/// return the intermediate document the engine was given.
+fn engine_input(
+    scratch: &Scratch,
+    engine: &str,
+    images: Vec<Inline>,
+) -> Result<(String, Vec<String>), String> {
+    let executable = fake_engine(scratch, engine, "success");
+    let inputs = scratch.0.join("inputs");
     let mut context = ConversionContext::new(ResourceOptions {
-        input_base: PathBuf::from("."),
-        allowed_roots: Vec::new(),
+        input_base: inputs.clone(),
+        allowed_roots: vec![inputs],
         search_paths: Vec::new(),
         quotas: Default::default(),
         source: None,
     })
     .unwrap();
-    let mut output = BufferedOutput::default();
-    let error = PdfWriter
+    let options = FormatOptions {
+        pdf_engine: Some(executable.to_string_lossy().into_owned()),
+        ..FormatOptions::default()
+    };
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(images));
+    PdfWriter
         .write(
             &document,
-            &FormatOptions::default(),
+            &options,
             &mut context,
-            &mut output,
+            &mut BufferedOutput::default(),
         )
-        .unwrap_err();
-    assert!(error.to_string().contains("images are not supported"));
-    assert!(output.main.is_empty());
+        .map_err(|error| error.to_string())?;
+    let warnings = context
+        .take_warnings()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let input = fs::read_to_string(scratch.0.join("input.log")).unwrap();
+    Ok((input, warnings))
+}
+
+#[test]
+fn an_engine_sees_chosen_names_for_the_images_it_is_given() {
+    let scratch = Scratch::new();
+    fs::create_dir(scratch.0.join("inputs")).unwrap();
+    fs::write(scratch.0.join("inputs/tide-map.dat"), PNG).unwrap();
+    let images = vec![image("tide-map.dat", &[]), image("tide-map.dat", &[])];
+    let (input, _) = engine_input(&scratch, "pdflatex", images).unwrap();
+    assert_eq!(input.matches("{image0.png}").count(), 2, "{input}");
+    assert!(!input.contains("tide-map"), "{input}");
+}
+
+#[test]
+fn an_image_that_may_not_be_read_is_replaced_by_its_description() {
+    for url in [
+        "../private.png",
+        "/etc/hostname",
+        "file:///etc/hostname",
+        "https://example.test/remote.png",
+        "missing.png",
+    ] {
+        let scratch = Scratch::new();
+        fs::create_dir(scratch.0.join("inputs")).unwrap();
+        fs::write(scratch.0.join("private.png"), PNG).unwrap();
+        let (input, warnings) = engine_input(&scratch, "pdflatex", vec![image(url, &[])]).unwrap();
+        assert!(input.contains("description"), "{url}: {input}");
+        assert!(!input.contains("includegraphics{"), "{url}: {input}");
+        assert!(
+            !input.contains("private") && !input.contains("hostname"),
+            "{url}"
+        );
+        assert_eq!(warnings.len(), 1, "{url}: {warnings:?}");
+    }
+}
+
+#[test]
+fn an_image_is_typed_by_its_content_and_nothing_is_converted() {
+    for (engine, content) in [
+        ("pdflatex", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
+        ("wkhtmltopdf", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
+        ("pdflatex", "%!PS-Adobe-3.0 EPSF-3.0"),
+        ("groff", "%!PS-Adobe-3.0 EPSF-3.0"),
+        ("pdflatex", "GIF89a"),
+        ("wkhtmltopdf", "%PDF-1.5"),
+    ] {
+        let scratch = Scratch::new();
+        fs::create_dir(scratch.0.join("inputs")).unwrap();
+        fs::write(scratch.0.join("inputs/picture.png"), content).unwrap();
+        let error = engine_input(&scratch, engine, vec![image("picture.png", &[])]).unwrap_err();
+        assert!(error.contains("cannot put image"), "{engine}: {error}");
+    }
+}
+
+#[test]
+fn an_html_engine_is_given_image_bytes_and_no_attribute_that_can_fetch() {
+    let scratch = Scratch::new();
+    fs::create_dir(scratch.0.join("inputs")).unwrap();
+    fs::write(scratch.0.join("inputs/map.png"), PNG).unwrap();
+    let images = vec![image(
+        "map.png",
+        &[
+            ("srcset", "file:///etc/hostname 2x"),
+            ("onerror", "location='file:///etc/hostname'"),
+            ("width", "40px"),
+        ],
+    )];
+    let (input, _) = engine_input(&scratch, "wkhtmltopdf", images).unwrap();
+    assert!(input.contains("src=\"data:image/png;base64,"), "{input}");
+    assert!(
+        !input.contains("hostname") && input.contains("width"),
+        "{input}"
+    );
+}
+
+#[test]
+fn an_image_dimension_cannot_carry_source_to_an_engine() {
+    let scratch = Scratch::new();
+    fs::create_dir(scratch.0.join("inputs")).unwrap();
+    fs::write(scratch.0.join("inputs/map.png"), PNG).unwrap();
+    let images = vec![image(
+        "map.png",
+        &[("width", "1in]{x}\\input{private}["), ("height", "2in")],
+    )];
+    let (input, _) = engine_input(&scratch, "pdflatex", images).unwrap();
+    assert!(!input.contains("private"), "{input}");
+    assert!(input.contains("height=2in"), "{input}");
 }
 
 #[test]

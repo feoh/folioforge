@@ -110,7 +110,7 @@ impl Reader for TypstReader {
                 .map_err(|_| Failure::from("internal error: the reader panicked".to_owned()))?
         })
         .map_err(|failure| FormatError {
-            file_access_denied: failure.file_access_denied,
+            exit_status: failure.file_access_denied.then_some(1),
             ..FormatError::new("typst", failure.message)
         })?;
         if let Some(diagnostic) = context.validate_document(&document).first() {
