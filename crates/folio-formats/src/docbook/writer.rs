@@ -1,7 +1,13 @@
 //! DocBook 4 and 5 output from the shared document model.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
+use crate::xml_doc::{
+    Attributes, XmlDoc, attribute, blocks_to_inlines, code_language, dimension, email_link, escape,
+    is_tight, section_depth, section_parts, sections, shallowest_heading, simple_table, text_of,
+    visit_blocks, xml_id,
+};
 use folio_core::model::{
-    Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MetaValue, Table,
+    Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
+    MetaValue, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -14,6 +20,15 @@ pub enum DocBookVersion {
 #[derive(Clone, Copy, Debug)]
 pub struct DocBookWriter(pub DocBookVersion);
 
+const NAMESPACES: [(&str, &str); 2] = [
+    ("xmlns", "http://docbook.org/ns/docbook"),
+    ("xmlns:xlink", "http://www.w3.org/1999/xlink"),
+];
+
+/// Most layout tokens in one document. Figures with several blocks repeat
+/// their content, so nesting them grows the output quickly.
+const MAX_TOKENS: usize = 50_000_000;
+
 impl Writer for DocBookWriter {
     fn write(
         &self,
@@ -22,253 +37,683 @@ impl Writer for DocBookWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut out = String::new();
+        let mut writer = DocBook {
+            doc: XmlDoc::new(options),
+            version: self.0,
+            division: options
+                .top_level_division
+                .unwrap_or(TopLevelDivision::Default),
+            shallowest: shallowest_heading(document),
+            standalone: options.standalone,
+        };
         if options.standalone {
-            out.push_str("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n");
-            match self.0 {
-                DocBookVersion::V4 => out.push_str("<!DOCTYPE article PUBLIC \"-//OASIS//DTD DocBook EBNF Module V1.1CR1//EN\"\n                  \"http://www.oasis-open.org/docbook/xml/mathml/1.1CR1/dbmathml.dtd\">\n<article>\n"),
-                DocBookVersion::V5 => out.push_str("<!DOCTYPE article>\n<article\n  xmlns=\"http://docbook.org/ns/docbook\" version=\"5.0\"\n  xmlns:mml=\"http://www.w3.org/1998/Math/MathML\"\n  xmlns:xlink=\"http://www.w3.org/1999/xlink\" >\n"),
+            writer.front_matter(document);
+        }
+        writer.blocks(&sections(&document.blocks).map_err(error)?)?;
+        if options.standalone {
+            writer.doc.close_block("article");
+        }
+        sink.write_main(writer.doc.render().as_bytes())
+            .map_err(|e| error(format!("failed writing output: {e}")))
+    }
+}
+
+fn error(message: impl Into<String>) -> FormatError {
+    FormatError::new("docbook", message)
+}
+
+struct DocBook {
+    doc: XmlDoc,
+    version: DocBookVersion,
+    division: TopLevelDivision,
+    shallowest: i64,
+    standalone: bool,
+}
+
+impl DocBook {
+    fn front_matter(&mut self, document: &Document) {
+        self.doc
+            .raw("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n");
+        let info = match self.version {
+            DocBookVersion::V4 => {
+                self.doc.raw("<!DOCTYPE article PUBLIC \"-//OASIS//DTD DocBook EBNF Module V1.1CR1//EN\"\n                  \"http://www.oasis-open.org/docbook/xml/mathml/1.1CR1/dbmathml.dtd\">\n");
+                self.doc.open_block("article", &[]);
+                "articleinfo"
             }
-            let title = document
-                .metadata
-                .get("title")
-                .map(meta_text)
-                .unwrap_or_default();
-            if self.0 == DocBookVersion::V4 {
-                out.push_str("  <articleinfo>\n    <title>");
-                text(&title, &mut out);
-                out.push_str("</title>\n  </articleinfo>\n");
-            } else {
-                out.push_str("  <info>\n    <title>");
-                text(&title, &mut out);
-                out.push_str("</title>\n  </info>\n");
+            DocBookVersion::V5 => {
+                self.doc.raw("<!DOCTYPE article>\n<article\n  xmlns=\"http://docbook.org/ns/docbook\" version=\"5.0\"\n  xmlns:mml=\"http://www.w3.org/1998/Math/MathML\"\n  xmlns:xlink=\"http://www.w3.org/1999/xlink\" ");
+                self.doc.raw(">");
+                self.doc.indent();
+                "info"
+            }
+        };
+        self.doc.open_block(info, &[]);
+        self.doc.open("title", &[]);
+        match document.metadata.get("title") {
+            Some(MetaValue::Inlines(title)) => self.inlines(title),
+            Some(MetaValue::String(title)) => self.doc.text(title),
+            _ => {}
+        }
+        self.doc.close("title");
+        self.doc.close_block(info);
+        self.doc.fresh_line();
+    }
+
+    fn id_name(&self) -> &'static str {
+        match self.version {
+            DocBookVersion::V4 => "id",
+            DocBookVersion::V5 => "xml:id",
+        }
+    }
+
+    fn id_attribute(&self, identifier: &str) -> Attributes {
+        if identifier.is_empty() {
+            Vec::new()
+        } else {
+            vec![attribute(self.id_name(), xml_id(identifier))]
+        }
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<(), FormatError> {
+        for block in blocks {
+            self.block(block)?;
+        }
+        Ok(())
+    }
+
+    /// Blocks of a container that holds paragraphs, not bare text.
+    fn paragraphs(&mut self, blocks: &[Block]) -> Result<(), FormatError> {
+        for block in blocks {
+            match block {
+                Block::Plain(inlines) => {
+                    self.doc.fresh_line();
+                    self.paragraph(&[], inlines);
+                    self.doc.fresh_line();
+                }
+                other => self.block(other)?,
             }
         }
-        let base = usize::from(options.standalone);
-        let mut levels = Vec::new();
-        let division = options
-            .top_level_division
-            .unwrap_or(TopLevelDivision::Default);
-        let blocks = crate::passes::section_blocks(document, division)
-            .map_err(|message| FormatError::new("docbook", message))?;
-        for block in &blocks {
-            if let Block::Header(depth, attr, title) = block {
-                section_start(
-                    *depth,
-                    (attr, title),
-                    self.0,
-                    &mut out,
-                    &mut levels,
-                    base,
-                    !options.standalone && *depth == division.depth(1),
-                );
+        Ok(())
+    }
+
+    fn paragraph(&mut self, attributes: &[(String, String)], inlines: &[Inline]) {
+        if has_line_break(inlines) {
+            self.doc.flush_start();
+            self.doc.unwrapped_start();
+            self.element("literallayout", attributes, inlines);
+            self.doc.unwrapped_end();
+            self.doc.flush_end();
+        } else {
+            self.doc.open_block("para", attributes);
+            self.inlines(inlines);
+            self.doc.close_block("para");
+        }
+    }
+
+    fn block(&mut self, block: &Block) -> Result<(), FormatError> {
+        if self.doc.token_count() > MAX_TOKENS {
+            return Err(error("output exceeds the size limit"));
+        }
+        self.doc.fresh_line();
+        match block {
+            Block::Plain(inlines) => self.inlines(inlines),
+            Block::Para(inlines) => self.paragraph(&[], inlines),
+            Block::LineBlock(lines) => {
+                self.doc.open("literallayout", &[]);
+                for (index, line) in lines.iter().enumerate() {
+                    if index > 0 {
+                        self.doc.fresh_line();
+                    }
+                    self.inlines(line);
+                }
+                self.doc.close("literallayout");
+            }
+            // Only headings that open a section are written.
+            Block::Header(..) | Block::HorizontalRule => {}
+            Block::Div(attr, children) => {
+                if section_parts(block).is_some() {
+                    self.section(block)?;
+                } else {
+                    self.division(attr, children)?;
+                }
+            }
+            Block::BlockQuote(children) => {
+                self.doc.open_block("blockquote", &[]);
+                self.blocks(children)?;
+                self.doc.close_block("blockquote");
+            }
+            Block::CodeBlock(attr, code) => {
+                let language = code_language(attr)
+                    .map(|language| attribute("language", language))
+                    .into_iter()
+                    .collect::<Vec<_>>();
+                self.doc.open("programlisting", &language);
+                self.doc.fresh_line();
+                self.doc.flush_start();
+                self.doc.text(code);
+                self.doc.fresh_line();
+                self.doc.close("programlisting");
+                self.doc.flush_end();
+            }
+            Block::RawBlock(format, markup) => {
+                if format == "docbook" || format == "html" && self.version == DocBookVersion::V4 {
+                    self.doc.raw(markup);
+                }
+            }
+            Block::BulletList(items) => {
+                let mut attributes = Vec::new();
+                if is_tight(items) {
+                    attributes.push(attribute("spacing", "compact"));
+                }
+                self.list("itemizedlist", &attributes, items)?;
+            }
+            Block::OrderedList(style, items) => {
+                if !items.is_empty() {
+                    let attributes = ordered_list_attributes(style, is_tight(items));
+                    self.list("orderedlist", &attributes, items)?;
+                }
+            }
+            Block::DefinitionList(items) => self.definition_list(items)?,
+            Block::Figure(attr, caption, body) => self.figure(attr, caption, body)?,
+            Block::Table(table) => self.table(table)?,
+        }
+        self.doc.fresh_line();
+        Ok(())
+    }
+
+    fn section(&mut self, block: &Block) -> Result<(), FormatError> {
+        let Some((section, level, attr, title, content)) = section_parts(block) else {
+            return Ok(());
+        };
+        let depth = section_depth(level, self.shallowest, self.division);
+        let tag = match (depth, self.version) {
+            (..=-1, _) => "part".to_owned(),
+            (0, _) => "chapter".to_owned(),
+            (1..=5, DocBookVersion::V4) => format!("sect{depth}"),
+            (1..=5, DocBookVersion::V5) => "section".to_owned(),
+            _ => "simplesect".to_owned(),
+        };
+        let mut attributes = Vec::new();
+        if !self.standalone && self.version == DocBookVersion::V5 && depth == self.division.depth(1)
+        {
+            attributes.extend(NAMESPACES.map(|(name, value)| attribute(name, value)));
+        }
+        attributes.extend(self.id_attribute(&section.identifier));
+        let roles: Vec<_> = attr
+            .classes
+            .iter()
+            .filter(|class| *class == "unnumbered")
+            .chain(
+                attr.key_values
+                    .iter()
+                    .filter(|(name, _)| name == "role")
+                    .map(|(_, role)| role),
+            )
+            .map(String::as_str)
+            .collect();
+        if !roles.is_empty() {
+            attributes.push(attribute("role", roles.join(" ")));
+        }
+        attributes.extend(
+            attr.key_values
+                .iter()
+                .filter(|(name, _)| section_attribute(name, self.version))
+                .cloned(),
+        );
+        self.doc.open_block(&tag, &attributes);
+        self.doc.open("title", &[]);
+        self.inlines(title);
+        self.doc.close("title");
+        if content.is_empty() {
+            self.block(&Block::Para(Vec::new()))?;
+        } else {
+            self.blocks(content)?;
+        }
+        self.doc.close_block(&tag);
+        Ok(())
+    }
+
+    fn division(&mut self, attr: &Attr, children: &[Block]) -> Result<(), FormatError> {
+        let attributes = self.id_attribute(&attr.identifier);
+        let admonition = attr
+            .classes
+            .first()
+            .filter(|class| {
+                matches!(
+                    class.as_str(),
+                    "caution" | "danger" | "important" | "note" | "tip" | "warning"
+                )
+            })
+            .cloned();
+        if let Some(tag) = admonition {
+            self.doc.open_block(&tag, &attributes);
+            let mut children = children;
+            if let Some((Block::Div(title, content), rest)) = children.split_first()
+                && title.classes == ["title"]
+            {
+                self.doc.open("title", &[]);
+                match content.as_slice() {
+                    [Block::Plain(inlines) | Block::Para(inlines)] => self.inlines(inlines),
+                    content => self.unbroken_blocks(content)?,
+                }
+                self.doc.close("title");
+                children = rest;
+            }
+            self.paragraphs(children)?;
+            self.doc.close_block(&tag);
+        } else if let [Block::Para(inlines)] = children {
+            self.paragraph(&attributes, inlines);
+        } else {
+            if !attributes.is_empty() {
+                self.doc.empty("anchor", &attributes);
+            }
+            self.paragraphs(children)?;
+        }
+        Ok(())
+    }
+
+    /// Blocks that start and end inside a line of markup.
+    fn unbroken_blocks(&mut self, blocks: &[Block]) -> Result<(), FormatError> {
+        let mut nested = Self {
+            doc: self.doc.nested(),
+            ..*self
+        };
+        nested.blocks(blocks)?;
+        self.doc.append(nested.doc);
+        Ok(())
+    }
+
+    fn list(
+        &mut self,
+        tag: &str,
+        attributes: &[(String, String)],
+        items: &[Vec<Block>],
+    ) -> Result<(), FormatError> {
+        self.doc.open_block(tag, attributes);
+        for item in items {
+            self.list_item(item)?;
+        }
+        self.doc.close_block(tag);
+        Ok(())
+    }
+
+    fn list_item(&mut self, blocks: &[Block]) -> Result<(), FormatError> {
+        self.doc.fresh_line();
+        self.doc.open_block("listitem", &[]);
+        self.paragraphs(blocks)?;
+        self.doc.close_block("listitem");
+        self.doc.fresh_line();
+        Ok(())
+    }
+
+    fn definition_list(
+        &mut self,
+        items: &[(Vec<Inline>, Vec<Vec<Block>>)],
+    ) -> Result<(), FormatError> {
+        let mut attributes = Vec::new();
+        if is_tight(items.iter().flat_map(|(_, definitions)| definitions)) {
+            attributes.push(attribute("spacing", "compact"));
+        }
+        self.doc.open_block("variablelist", &attributes);
+        for (term, definitions) in items {
+            self.doc.fresh_line();
+            self.doc.open_block("varlistentry", &[]);
+            self.doc.open_block("term", &[]);
+            self.inlines(term);
+            self.doc.close_block("term");
+            self.list_item(&definitions.concat())?;
+            self.doc.close_block("varlistentry");
+        }
+        self.doc.close_block("variablelist");
+        Ok(())
+    }
+
+    fn figure(
+        &mut self,
+        attr: &Attr,
+        caption: &Caption,
+        body: &[Block],
+    ) -> Result<(), FormatError> {
+        let mut has_formal_block = false;
+        visit_blocks(body, &mut |block| {
+            has_formal_block |= matches!(block, Block::Table(_) | Block::Figure(..));
+        });
+        if has_formal_block {
+            return self.division(attr, &[body, &caption.long].concat());
+        }
+        let is_lone_image = |block: &Block| {
+            matches!(block, Block::Plain(inlines)
+                if matches!(inlines.as_slice(), [Inline::Image(..)]))
+        };
+        if body.is_empty() || self.version == DocBookVersion::V4 && !body.iter().any(is_lone_image)
+        {
+            return Ok(());
+        }
+        self.doc.open_block("figure", &[]);
+        self.doc.open("title", &[]);
+        self.inlines(&blocks_to_inlines(&caption.long));
+        self.doc.close("title");
+        self.doc.fresh_line();
+        // Pandoc writes the whole body again for each block that is not a
+        // lone image, except in DocBook 4, where such blocks have no place.
+        let mut whole_body: Option<XmlDoc> = None;
+        for block in body {
+            if let Block::Plain(inlines) = block
+                && let [Inline::Image(attr, alternate, target)] = inlines.as_slice()
+            {
+                self.doc.open_block("mediaobject", &[]);
+                self.image_object(attr, &target.url, "");
+                if !alternate.is_empty() {
+                    self.doc.fresh_line();
+                    self.doc.open("textobject", &[]);
+                    self.doc.open("phrase", &[]);
+                    self.inlines(alternate);
+                    self.doc.close("phrase");
+                    self.doc.close("textobject");
+                }
+                self.doc.close_block("mediaobject");
                 continue;
             }
-            block_out(block, self.0, &mut out, &mut levels, base)?;
+            if self.version == DocBookVersion::V4 {
+                continue;
+            }
+            if whole_body.is_none() {
+                let mut nested = Self {
+                    doc: self.doc.nested(),
+                    ..*self
+                };
+                nested.blocks(body)?;
+                whole_body = Some(nested.doc);
+            }
+            if let Some(rendered) = &whole_body {
+                if self.doc.token_count() + rendered.token_count() > MAX_TOKENS {
+                    return Err(error("output exceeds the size limit"));
+                }
+                self.doc.append(rendered.clone());
+            }
         }
-        while let Some(level) = levels.pop() {
-            close_empty_section(&mut out, base + levels.len() + 1);
-            indent(&mut out, base + levels.len());
-            section_end(level, self.0, &mut out);
-            out.push('\n');
+        self.doc.close_block("figure");
+        Ok(())
+    }
+
+    fn table(&mut self, table: &Table) -> Result<(), FormatError> {
+        let caption = blocks_to_inlines(&table.caption.long);
+        let tag = if caption.is_empty() {
+            "informaltable"
+        } else {
+            "table"
+        };
+        self.doc.open_block(tag, &[]);
+        if !caption.is_empty() {
+            self.doc.open("title", &[]);
+            self.inlines(&caption);
+            self.doc.close("title");
+            self.doc.fresh_line();
         }
-        if options.standalone {
-            out.push_str("</article>\n");
+        self.doc.open_block(
+            "tgroup",
+            &[attribute("cols", table.columns.len().to_string())],
+        );
+        for column in &table.columns {
+            let mut attributes = Vec::new();
+            if let Some(width) = column.width.filter(|width| *width != 0.0) {
+                attributes.push(attribute(
+                    "colwidth",
+                    format!("{:.0}*", (width * 100.0).trunc()),
+                ));
+            }
+            attributes.push(attribute(
+                "align",
+                match column.alignment {
+                    Alignment::Default | Alignment::Left => "left",
+                    Alignment::Right => "right",
+                    Alignment::Center => "center",
+                },
+            ));
+            self.doc.fresh_line();
+            self.doc.empty("colspec", &attributes);
         }
-        sink.write_main(out.as_bytes())
-            .map_err(|e| FormatError::new("docbook", format!("failed writing output: {e}")))
+        self.doc.fresh_line();
+        let rows = simple_table(table).map_err(error)?;
+        if let Some(header) = &rows.header
+            && header.iter().any(|cell| !cell.is_empty())
+        {
+            self.doc.open_block("thead", &[]);
+            self.table_row(header)?;
+            self.doc.close_block("thead");
+            self.doc.fresh_line();
+        }
+        self.doc.open_block("tbody", &[]);
+        for row in &rows.rows {
+            self.table_row(row)?;
+        }
+        self.doc.close_block("tbody");
+        self.doc.close_block("tgroup");
+        self.doc.close_block(tag);
+        Ok(())
+    }
+
+    fn table_row(&mut self, cells: &[&[Block]]) -> Result<(), FormatError> {
+        self.doc.fresh_line();
+        self.doc.open_block("row", &[]);
+        for cell in cells {
+            self.doc.fresh_line();
+            self.doc.open_block("entry", &[]);
+            self.blocks(cell)?;
+            self.doc.close_block("entry");
+        }
+        self.doc.close_block("row");
+        Ok(())
+    }
+
+    fn image_object(&mut self, attr: &Attr, url: &str, title: &str) {
+        self.doc.open_block("imageobject", &[]);
+        if !title.is_empty() {
+            self.doc.open_block("objectinfo", &[]);
+            self.doc.open("title", &[]);
+            self.doc.text(title);
+            self.doc.close("title");
+            self.doc.close_block("objectinfo");
+            self.doc.fresh_line();
+        }
+        let mut attributes = vec![attribute("fileref", url)];
+        attributes.extend(id_and_role(attr));
+        for (name, output) in [("width", "width"), ("height", "depth")] {
+            attributes.extend(dimension(attr, name).map(|value| attribute(output, value)));
+        }
+        self.doc.empty("imagedata", &attributes);
+        self.doc.close_block("imageobject");
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) {
+        for inline in inlines {
+            self.inline(inline);
+        }
+    }
+
+    fn element(&mut self, tag: &str, attributes: &[(String, String)], children: &[Inline]) {
+        self.doc.open(tag, attributes);
+        self.inlines(children);
+        self.doc.close(tag);
+    }
+
+    fn emphasis(&mut self, role: &str, children: &[Inline]) {
+        self.element("emphasis", &[attribute("role", role)], children);
+    }
+
+    fn inline(&mut self, inline: &Inline) {
+        match inline {
+            Inline::Str(text) => self.doc.text(text),
+            Inline::Space => self.doc.space(),
+            // DocBook output never keeps the line breaks of the source.
+            Inline::SoftBreak => self.doc.space(),
+            Inline::LineBreak => self.doc.newline(),
+            Inline::Emph(children) => self.element("emphasis", &[], children),
+            Inline::Strong(children) => self.emphasis("strong", children),
+            Inline::Strikeout(children) => self.emphasis("strikethrough", children),
+            Inline::SmallCaps(children) => self.emphasis("smallcaps", children),
+            Inline::Underline(children) => self.emphasis("underline", children),
+            Inline::Superscript(children) => self.element("superscript", &[], children),
+            Inline::Subscript(children) => self.element("subscript", &[], children),
+            Inline::Quoted(_, children) => self.element("quote", &[], children),
+            Inline::Cite(_, children) => self.inlines(children),
+            Inline::Span(attr, children) => {
+                if !attr.identifier.is_empty() {
+                    let attributes = self.id_attribute(&attr.identifier);
+                    self.doc.empty("anchor", &attributes);
+                }
+                self.inlines(children);
+            }
+            Inline::Code(_, text) => {
+                self.doc.open("literal", &[]);
+                self.doc.text(text);
+                self.doc.close("literal");
+            }
+            Inline::Math(kind, source) => self.math(*kind, source),
+            Inline::RawInline(format, markup) => {
+                if matches!(format.as_str(), "docbook" | "html") {
+                    self.doc.raw(markup);
+                }
+            }
+            Inline::Link(attr, label, target) => self.link(attr, label, target),
+            Inline::Image(attr, alternate, target) => {
+                self.doc.open_block("inlinemediaobject", &[]);
+                self.image_object(attr, &target.url, &target.title);
+                if !alternate.is_empty() {
+                    self.doc.fresh_line();
+                    self.doc.open_block("textobject", &[]);
+                    self.doc.open("phrase", &[]);
+                    self.doc.text(&text_of(alternate));
+                    self.doc.close("phrase");
+                    self.doc.close_block("textobject");
+                }
+                self.doc.close_block("inlinemediaobject");
+            }
+            Inline::Note(blocks) => {
+                self.doc.open_block("footnote", &[]);
+                // Block errors are size limits, which the next block reports.
+                let _ = self.blocks(blocks);
+                self.doc.close_block("footnote");
+            }
+        }
+    }
+
+    fn math(&mut self, kind: MathType, source: &str) {
+        let (tag, delimiter) = match kind {
+            MathType::InlineMath => ("inlineequation", "$"),
+            MathType::DisplayMath => ("informalequation", "$$"),
+        };
+        if let Some(mathml) = crate::xml_doc::prefixed_mathml(source, kind) {
+            self.doc.open(tag, &[]);
+            self.doc.raw(&format!("<mml:math>{mathml}</mml:math>"));
+            self.doc.close(tag);
+        } else {
+            self.doc.text(&format!("{delimiter}{source}{delimiter}"));
+        }
+    }
+
+    fn link(&mut self, attr: &Attr, label: &[Inline], target: &Target) {
+        if let Some((address, labelled)) = email_link(label, &target.url) {
+            let email = format!("<email>{}</email>", escape(address));
+            if labelled {
+                self.doc.raw(&email);
+            } else {
+                self.inlines(label);
+                self.doc.space();
+                self.doc.raw(&format!("({email})"));
+            }
+            return;
+        }
+        let (tag, address) = match (target.url.strip_prefix('#'), self.version) {
+            (Some(fragment), _) => ("link", attribute("linkend", xml_id(fragment))),
+            (None, DocBookVersion::V4) => ("ulink", attribute("url", target.url.as_str())),
+            (None, DocBookVersion::V5) => ("link", attribute("xlink:href", target.url.as_str())),
+        };
+        let mut attributes = vec![address];
+        attributes.extend(id_and_role(attr));
+        self.element(tag, &attributes, label);
     }
 }
 
-fn block_out(
-    block: &Block,
-    version: DocBookVersion,
-    out: &mut String,
-    levels: &mut Vec<i64>,
-    base: usize,
-) -> Result<(), FormatError> {
-    match block {
-        Block::Plain(i) | Block::Para(i) => {
-            let depth = base + levels.len();
-            indent(out, depth);
-            if i.iter().any(inline_has_line_break) {
-                out.push_str("<literallayout>");
-                inlines_mode(i, version, out, true);
-                out.push_str("</literallayout>\n");
-            } else {
-                out.push_str("<para>\n");
-                indent(out, depth + 1);
-                inlines(i, version, out);
-                out.push('\n');
-                indent(out, depth);
-                out.push_str("</para>\n");
-            }
-        }
-        Block::Header(level, attr, title) => {
-            section_start(*level, (attr, title), version, out, levels, base, false);
-        }
-        Block::CodeBlock(_, code) => {
-            let depth = base + levels.len();
-            indent(out, depth);
-            out.push_str("<programlisting>\n");
-            text(code, out);
-            out.push('\n');
-            out.push_str("</programlisting>\n");
-        }
-        Block::BlockQuote(children) => {
-            let depth = base + levels.len();
-            indent(out, depth);
-            out.push_str("<blockquote>\n");
-            let mut quote_levels = Vec::new();
-            let quote_blocks = children
-                .iter()
-                .filter(|child| !matches!(child, Block::Header(..)))
-                .cloned()
-                .collect::<Vec<_>>();
-            blocks_inline_children(&quote_blocks, version, out, &mut quote_levels, depth + 1)?;
-            while let Some(level) = quote_levels.pop() {
-                indent(out, depth + 1 + quote_levels.len());
-                section_end(level, version, out);
-                out.push('\n');
-            }
-            indent(out, depth);
-            out.push_str("</blockquote>\n");
-        }
-        Block::BulletList(items) | Block::OrderedList(_, items) => {
-            let depth = base + levels.len();
-            indent(out, depth);
-            match block {
-                Block::BulletList(_) => out.push_str("<itemizedlist spacing=\"compact\">\n"),
-                Block::OrderedList(attributes, _) => ordered_list_open(*attributes, out),
-                _ => unreachable!(),
-            }
-            for item in items {
-                indent(out, depth + 1);
-                out.push_str("<listitem>\n");
-                for child in item {
-                    block_out(child, version, out, levels, base + 2)?;
-                }
-                indent(out, depth + 1);
-                out.push_str("</listitem>\n");
-            }
-            indent(out, depth);
-            out.push_str(if matches!(block, Block::BulletList(_)) {
-                "</itemizedlist>\n"
-            } else {
-                "</orderedlist>\n"
-            });
-        }
-        Block::HorizontalRule => out.push_str("<bridgehead> </bridgehead>\n"),
-        Block::Table(t) => table(t, version, out, base + levels.len())?,
-        Block::Div(_, children) => {
-            for b in children {
-                block_out(b, version, out, levels, base)?;
-            }
-        }
-        // Pandoc 3.14's DocBook 4 writer omits Figure nodes, while DocBook 5
-        // renders figures with a title and body.
-        Block::Figure(_, _, _) if version == DocBookVersion::V4 => out.push('\n'),
-        Block::Figure(_, caption, children) => {
-            let depth = base + levels.len();
-            indent(out, depth);
-            out.push_str("<figure>\n");
-            if !caption.long.is_empty() {
-                indent(out, depth + 1);
-                out.push_str("<title>");
-                for (index, block) in caption.long.iter().enumerate() {
-                    if index > 0 {
-                        out.push('\n');
-                        indent(out, depth + 1);
-                    }
-                    match block {
-                        Block::Plain(items) | Block::Para(items) => {
-                            let mut text = String::new();
-                            inlines_mode(items, version, &mut text, true);
-                            let continuation_indent = "  ".repeat(depth + 1);
-                            out.push_str(&text.replace('\n', &format!("\n{continuation_indent}")));
-                        }
-                        _ => {
-                            return Err(FormatError::new(
-                                "docbook",
-                                "figure caption contains unsupported block content",
-                            ));
-                        }
-                    }
-                }
-                out.push_str("</title>\n");
-            }
-            for child in children {
-                block_out(child, version, out, levels, base + 1)?;
-            }
-            indent(out, depth);
-            out.push_str("</figure>\n");
-        }
-        Block::LineBlock(lines) => {
-            out.push_str("<literallayout>");
-            for l in lines {
-                inlines(l, version, out);
-                out.push('\n');
-            }
-            out.push_str("</literallayout>\n");
-        }
-        Block::DefinitionList(entries) => {
-            out.push_str("<variablelist>");
-            for (term, defs) in entries {
-                out.push_str("<varlistentry><term>");
-                inlines(term, version, out);
-                out.push_str("</term><listitem>");
-                for d in defs {
-                    for b in d {
-                        block_out(b, version, out, levels, base)?;
-                    }
-                }
-                out.push_str("</listitem></varlistentry>");
-            }
-            out.push_str("</variablelist>");
-        }
-        Block::RawBlock(format, raw) if format.eq_ignore_ascii_case("docbook") => out.push_str(raw),
-        Block::RawBlock(_, _) => {}
+fn id_and_role(attr: &Attr) -> Attributes {
+    let mut attributes = Vec::new();
+    if !attr.identifier.is_empty() {
+        attributes.push(attribute("id", xml_id(&attr.identifier)));
     }
-    Ok(())
+    if !attr.classes.is_empty() {
+        attributes.push(attribute("role", attr.classes.join(" ")));
+    }
+    attributes
 }
-fn ordered_list_open(attributes: ListAttributes, out: &mut String) {
-    out.push_str("<orderedlist");
-    let numeration = match attributes.style {
+
+/// Heading attributes that DocBook sections have too.
+fn section_attribute(name: &str, version: DocBookVersion) -> bool {
+    match version {
+        DocBookVersion::V4 => matches!(
+            name,
+            "label"
+                | "status"
+                | "remap"
+                | "xreflabel"
+                | "arch"
+                | "condition"
+                | "conformance"
+                | "os"
+                | "revision"
+                | "security"
+                | "vendor"
+                | "lang"
+        ),
+        DocBookVersion::V5 => matches!(
+            name,
+            "label"
+                | "status"
+                | "annotations"
+                | "remap"
+                | "version"
+                | "xml:base"
+                | "xml:lang"
+                | "xreflabel"
+                | "linkend"
+                | "linkends"
+                | "xlink:href"
+                | "xlink:title"
+                | "xlink:role"
+                | "xlink:arcrole"
+                | "xlink:show"
+                | "xlink:actuate"
+                | "xlink:type"
+                | "xlink:label"
+                | "xlink:from"
+                | "xlink:to"
+        ),
+    }
+}
+
+fn ordered_list_attributes(style: &ListAttributes, tight: bool) -> Attributes {
+    let numeration = match style.style {
         ListNumberStyle::DefaultStyle => None,
-        ListNumberStyle::Example | ListNumberStyle::Decimal => Some("arabic"),
-        ListNumberStyle::LowerRoman => Some("lowerroman"),
-        ListNumberStyle::UpperRoman => Some("upperroman"),
+        ListNumberStyle::Decimal | ListNumberStyle::Example => Some("arabic"),
         ListNumberStyle::LowerAlpha => Some("loweralpha"),
         ListNumberStyle::UpperAlpha => Some("upperalpha"),
+        ListNumberStyle::LowerRoman => Some("lowerroman"),
+        ListNumberStyle::UpperRoman => Some("upperroman"),
     };
-    if let Some(numeration) = numeration {
-        out.push_str(" numeration=\"");
-        out.push_str(numeration);
-        out.push('"');
+    let mut attributes: Attributes = numeration
+        .map(|numeration| attribute("numeration", numeration))
+        .into_iter()
+        .collect();
+    if tight {
+        attributes.push(attribute("spacing", "compact"));
     }
-    out.push_str(" spacing=\"compact\"");
-    if attributes.start != 1 {
-        out.push_str(" startingnumber=\"");
-        out.push_str(&attributes.start.to_string());
-        out.push('"');
+    if style.start != 1 {
+        attributes.push(attribute("startingnumber", style.start.to_string()));
     }
-    out.push_str(">\n");
+    attributes
 }
 
-fn blocks_inline_children(
-    children: &[Block],
-    v: DocBookVersion,
-    out: &mut String,
-    levels: &mut Vec<i64>,
-    base: usize,
-) -> Result<(), FormatError> {
-    for b in children {
-        block_out(b, v, out, levels, base)?;
-    }
-    Ok(())
-}
-fn inline_has_line_break(inline: &Inline) -> bool {
-    match inline {
+fn has_line_break(inlines: &[Inline]) -> bool {
+    inlines.iter().any(|inline| match inline {
         Inline::LineBreak => true,
         Inline::Emph(children)
         | Inline::Underline(children)
@@ -279,364 +724,9 @@ fn inline_has_line_break(inline: &Inline) -> bool {
         | Inline::SmallCaps(children)
         | Inline::Quoted(_, children)
         | Inline::Cite(_, children)
-        | Inline::Span(_, children) => children.iter().any(inline_has_line_break),
-        Inline::Link(_, label, _) | Inline::Image(_, label, _) => {
-            label.iter().any(inline_has_line_break)
-        }
+        | Inline::Link(_, children, _)
+        | Inline::Image(_, children, _)
+        | Inline::Span(_, children) => has_line_break(children),
         _ => false,
-    }
-}
-
-fn inlines(items: &[Inline], version: DocBookVersion, out: &mut String) {
-    inlines_mode(items, version, out, false);
-}
-
-fn inlines_mode(
-    items: &[Inline],
-    version: DocBookVersion,
-    out: &mut String,
-    line_break_as_newline: bool,
-) {
-    for item in items {
-        match item {
-            Inline::Str(s) => text(s, out),
-            Inline::Space => out.push(' '),
-            Inline::SoftBreak => out.push('\n'),
-            Inline::LineBreak if line_break_as_newline => out.push('\n'),
-            Inline::LineBreak => out.push_str("<literallayout/>"),
-            Inline::Emph(c) => wrap("emphasis", c, version, out, line_break_as_newline),
-            Inline::Strong(c) => {
-                out.push_str("<emphasis role=\"strong\">");
-                inlines_mode(c, version, out, line_break_as_newline);
-                out.push_str("</emphasis>");
-            }
-            Inline::Underline(c) => {
-                out.push_str("<emphasis role=\"underline\">");
-                inlines_mode(c, version, out, line_break_as_newline);
-                out.push_str("</emphasis>");
-            }
-            Inline::Strikeout(c) => {
-                out.push_str("<emphasis role=\"strikethrough\">");
-                inlines_mode(c, version, out, line_break_as_newline);
-                out.push_str("</emphasis>");
-            }
-            Inline::Superscript(c) => wrap("superscript", c, version, out, line_break_as_newline),
-            Inline::Subscript(c) => wrap("subscript", c, version, out, line_break_as_newline),
-            Inline::SmallCaps(c) => {
-                out.push_str("<phrase role=\"small-caps\">");
-                inlines_mode(c, version, out, line_break_as_newline);
-                out.push_str("</phrase>");
-            }
-            Inline::Quoted(_, c) | Inline::Cite(_, c) | Inline::Span(_, c) => {
-                inlines_mode(c, version, out, line_break_as_newline)
-            }
-            Inline::Code(_, s) => {
-                out.push_str("<literal>");
-                text(s, out);
-                out.push_str("</literal>");
-            }
-            Inline::Math(_, s) => {
-                out.push_str("<inlineequation><mathphrase>");
-                text(s, out);
-                out.push_str("</mathphrase></inlineequation>");
-            }
-            Inline::RawInline(f, s) if f.eq_ignore_ascii_case("docbook") => out.push_str(s),
-            Inline::RawInline(_, s) => text(s, out),
-            Inline::Link(attr, label, target) => {
-                if let Some(id) = target.url.strip_prefix('#') {
-                    out.push_str("<link linkend=\"");
-                    attribute(id, out);
-                    out.push_str("\">");
-                    inlines_mode(label, version, out, line_break_as_newline);
-                    out.push_str("</link>");
-                } else {
-                    if version == DocBookVersion::V5 {
-                        out.push_str("<link xlink:href=\"");
-                    } else {
-                        out.push_str("<ulink url=\"");
-                    }
-                    attribute(&target.url, out);
-                    out.push_str("\">");
-                    inlines_mode(label, version, out, line_break_as_newline);
-                    out.push_str(if version == DocBookVersion::V5 {
-                        "</link>"
-                    } else {
-                        "</ulink>"
-                    });
-                }
-                let _ = attr;
-            }
-            Inline::Image(_, alt, target) => {
-                out.push_str("<inlinemediaobject>\n          <imageobject>\n            <imagedata fileref=\"");
-                attribute(&target.url, out);
-                out.push_str(
-                    "\" />\n          </imageobject>\n          <textobject>\n            <phrase>",
-                );
-                inlines_mode(alt, version, out, line_break_as_newline);
-                out.push_str("</phrase>\n          </textobject>\n        </inlinemediaobject>");
-            }
-            Inline::Note(_) => {}
-        }
-    }
-}
-fn wrap(
-    tag: &str,
-    children: &[Inline],
-    v: DocBookVersion,
-    out: &mut String,
-    line_break_as_newline: bool,
-) {
-    out.push('<');
-    out.push_str(tag);
-    out.push('>');
-    inlines_mode(children, v, out, line_break_as_newline);
-    out.push_str("</");
-    out.push_str(tag);
-    out.push('>');
-}
-fn table(
-    t: &Table,
-    version: DocBookVersion,
-    out: &mut String,
-    depth: usize,
-) -> Result<(), FormatError> {
-    let tag = if t.caption.long.is_empty() && t.caption.short.is_none() {
-        "informaltable"
-    } else {
-        "table"
-    };
-    indent(out, depth);
-    out.push('<');
-    out.push_str(tag);
-    out.push_str(">\n");
-    indent(out, depth + 1);
-    out.push_str("<tgroup cols=\"");
-    out.push_str(&t.columns.len().max(1).to_string());
-    out.push_str("\">\n");
-    for column in &t.columns {
-        indent(out, depth + 2);
-        out.push_str("<colspec align=\"");
-        out.push_str(match column.alignment {
-            folio_core::model::Alignment::Right => "right",
-            folio_core::model::Alignment::Center => "center",
-            _ => "left",
-        });
-        out.push_str("\" />\n");
-    }
-    if !t.head.rows.is_empty() {
-        indent(out, depth + 2);
-        out.push_str("<thead>\n");
-        for row in &t.head.rows {
-            table_row(row, version, out, depth + 3)?;
-        }
-        indent(out, depth + 2);
-        out.push_str("</thead>\n");
-    }
-    indent(out, depth + 2);
-    out.push_str("<tbody>\n");
-    for body in &t.bodies {
-        for row in &body.body_rows {
-            table_row(row, version, out, depth + 3)?;
-        }
-    }
-    indent(out, depth + 2);
-    out.push_str("</tbody>\n");
-    if !t.foot.rows.is_empty() {
-        indent(out, depth + 2);
-        out.push_str("<tfoot>\n");
-        for row in &t.foot.rows {
-            table_row(row, version, out, depth + 3)?;
-        }
-        indent(out, depth + 2);
-        out.push_str("</tfoot>\n");
-    }
-    indent(out, depth + 1);
-    out.push_str("</tgroup>\n");
-    indent(out, depth);
-    out.push_str("</");
-    out.push_str(tag);
-    out.push_str(">\n");
-    Ok(())
-}
-fn table_row(
-    row: &folio_core::model::Row,
-    version: DocBookVersion,
-    out: &mut String,
-    depth: usize,
-) -> Result<(), FormatError> {
-    indent(out, depth);
-    out.push_str("<row>\n");
-    for cell in &row.cells {
-        indent(out, depth + 1);
-        out.push_str("<entry>\n");
-        for block in &cell.blocks {
-            if !table_cell_block_supported(block) {
-                return Err(FormatError::new(
-                    "docbook",
-                    "table cell contains unsupported block content",
-                ));
-            }
-            if let Block::Plain(items) | Block::Para(items) = block {
-                indent(out, depth + 2);
-                let has_line_break = items.iter().any(inline_has_line_break);
-                let mut contents = String::new();
-                inlines_mode(items, version, &mut contents, has_line_break);
-                if has_line_break {
-                    let continuation_indent = format!("\n{}", "  ".repeat(depth + 2));
-                    out.push_str(&contents.replace('\n', &continuation_indent));
-                } else {
-                    out.push_str(&contents);
-                }
-                out.push('\n');
-            } else {
-                let mut cell_levels = Vec::new();
-                block_out(block, version, out, &mut cell_levels, depth + 2)?;
-            }
-        }
-        indent(out, depth + 1);
-        out.push_str("</entry>\n");
-    }
-    indent(out, depth);
-    out.push_str("</row>\n");
-    Ok(())
-}
-fn table_cell_block_supported(block: &Block) -> bool {
-    match block {
-        Block::Plain(_) | Block::Para(_) | Block::CodeBlock(..) => true,
-        Block::BulletList(items) | Block::OrderedList(_, items) => {
-            items.iter().flatten().all(table_cell_block_supported)
-        }
-        _ => false,
-    }
-}
-/// Element name for a section at `depth` in the part/chapter/section hierarchy.
-fn section_element(depth: i64, version: DocBookVersion) -> String {
-    match (depth, version) {
-        (..=-1, _) => "part".into(),
-        (0, _) => "chapter".into(),
-        (1..=5, DocBookVersion::V4) => format!("sect{depth}"),
-        (1..=5, DocBookVersion::V5) => "section".into(),
-        _ => "simplesect".into(),
-    }
-}
-
-/// Close sections that end here, then open one for this heading.
-fn section_start(
-    depth: i64,
-    (attr, title): (&Attr, &[Inline]),
-    version: DocBookVersion,
-    out: &mut String,
-    levels: &mut Vec<i64>,
-    base: usize,
-    declare_namespaces: bool,
-) {
-    while levels.last().is_some_and(|open| *open >= depth) {
-        let closed = levels.pop().unwrap();
-        close_empty_section(out, base + levels.len() + 1);
-        indent(out, base + levels.len());
-        section_end(closed, version, out);
-        out.push('\n');
-    }
-    indent(out, base + levels.len());
-    out.push('<');
-    out.push_str(&section_element(depth, version));
-    if declare_namespaces && version == DocBookVersion::V5 {
-        out.push_str(
-            " xmlns=\"http://docbook.org/ns/docbook\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"",
-        );
-    }
-    id_attr(&attr.identifier, version, out);
-    let role = attr
-        .key_values
-        .iter()
-        .find(|(name, _)| name == "role")
-        .map(|(_, role)| role.as_str())
-        .or_else(|| {
-            attr.classes
-                .iter()
-                .any(|class| class == "unnumbered")
-                .then_some("unnumbered")
-        });
-    if let Some(role) = role {
-        out.push_str(" role=\"");
-        attribute(role, out);
-        out.push('"');
-    }
-    out.push_str(">\n");
-    indent(out, base + levels.len() + 1);
-    out.push_str("<title>");
-    inlines(title, version, out);
-    out.push_str("</title>\n");
-    levels.push(depth);
-}
-
-/// DocBook sections need content, so an empty one gets an empty paragraph.
-fn close_empty_section(out: &mut String, depth: usize) {
-    if out.ends_with("</title>\n") {
-        indent(out, depth);
-        out.push_str("<para>\n");
-        indent(out, depth);
-        out.push_str("</para>\n");
-    }
-}
-
-fn section_end(depth: i64, version: DocBookVersion, out: &mut String) {
-    out.push_str("</");
-    out.push_str(&section_element(depth, version));
-    out.push('>');
-}
-fn id_attr(id: &str, v: DocBookVersion, out: &mut String) {
-    if !id.is_empty() {
-        out.push_str(if v == DocBookVersion::V5 {
-            " xml:id=\""
-        } else {
-            " id=\""
-        });
-        attribute(id, out);
-        out.push('"');
-    }
-}
-fn indent(out: &mut String, depth: usize) {
-    for _ in 0..depth {
-        out.push_str("  ");
-    }
-}
-fn text(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            _ => out.push(c),
-        }
-    }
-}
-fn attribute(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            _ => out.push(c),
-        }
-    }
-}
-fn meta_text(m: &MetaValue) -> String {
-    match m {
-        MetaValue::String(s) => s.clone(),
-        MetaValue::Inlines(v) => v
-            .iter()
-            .map(|i| {
-                if let Inline::Str(s) = i {
-                    s.as_str()
-                } else {
-                    ""
-                }
-            })
-            .collect(),
-        MetaValue::List(v) => v.iter().map(meta_text).collect::<Vec<_>>().join(", "),
-        MetaValue::Bool(b) => b.to_string(),
-        _ => String::new(),
-    }
+    })
 }

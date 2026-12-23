@@ -1,0 +1,867 @@
+//! Document layout and structure shared by the XML writers.
+//!
+//! [`XmlDoc`] collects markup as layout tokens and fills lines when rendered,
+//! so markup itself never breaks and only spaces of the source text do.
+
+use crate::registry::{FormatOptions, TopLevelDivision};
+use crate::writer::WrapMode;
+use folio_core::model::{
+    Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    MathType, QuoteType, Row, Table, TableBody,
+};
+use std::collections::VecDeque;
+use unicode_width::UnicodeWidthStr;
+
+/// Attributes in output order.
+pub(crate) type Attributes = Vec<(String, String)>;
+
+/// Deepest nesting of container sections.
+const MAX_SECTION_DEPTH: usize = 512;
+
+/// Most cells a table may have after short rows are filled up.
+const MAX_GRID_CELLS: usize = 4_000_000;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Token {
+    Text(String),
+    /// A place where a line may break; otherwise one space.
+    Space,
+    /// Start a new line unless already at the start of one.
+    FreshLine,
+    Newline,
+    Indent,
+    Dedent,
+    /// Lines between these markers start at the left margin.
+    FlushStart,
+    FlushEnd,
+}
+
+#[derive(Clone)]
+pub(crate) struct XmlDoc {
+    tokens: Vec<Token>,
+    columns: Option<usize>,
+    preserve_breaks: bool,
+    unwrapped: usize,
+}
+
+impl XmlDoc {
+    pub(crate) fn new(options: &FormatOptions) -> Self {
+        Self {
+            tokens: Vec::new(),
+            columns: (options.wrap == WrapMode::Auto).then_some(options.columns),
+            preserve_breaks: options.wrap == WrapMode::Preserve,
+            unwrapped: 0,
+        }
+    }
+
+    /// Verbatim markup; line breaks in it stay.
+    pub(crate) fn raw(&mut self, markup: &str) {
+        let mut lines = markup.split('\n');
+        if let Some(first) = lines.next() {
+            self.push_text(first);
+        }
+        for line in lines {
+            self.tokens.push(Token::Newline);
+            self.push_text(line);
+        }
+    }
+
+    fn push_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if let Some(Token::Text(last)) = self.tokens.last_mut() {
+            last.push_str(text);
+        } else {
+            self.tokens.push(Token::Text(text.to_owned()));
+        }
+    }
+
+    pub(crate) fn text(&mut self, text: &str) {
+        self.raw(&escape(text));
+    }
+
+    pub(crate) fn space(&mut self) {
+        if self.unwrapped > 0 {
+            self.push_text(" ");
+        } else {
+            self.tokens.push(Token::Space);
+        }
+    }
+
+    /// A line break of the source text that has no meaning in the output.
+    pub(crate) fn soft_break(&mut self) {
+        if self.preserve_breaks {
+            self.fresh_line();
+        } else {
+            self.space();
+        }
+    }
+
+    pub(crate) fn newline(&mut self) {
+        self.tokens.push(Token::Newline);
+    }
+
+    pub(crate) fn fresh_line(&mut self) {
+        self.tokens.push(Token::FreshLine);
+    }
+
+    pub(crate) fn open(&mut self, tag: &str, attributes: &[(String, String)]) {
+        let markup = start_tag(tag, attributes);
+        self.raw(&format!("{markup}>"));
+    }
+
+    pub(crate) fn close(&mut self, tag: &str) {
+        self.push_text(&format!("</{tag}>"));
+    }
+
+    pub(crate) fn empty(&mut self, tag: &str, attributes: &[(String, String)]) {
+        let markup = start_tag(tag, attributes);
+        self.raw(&format!("{markup} />"));
+    }
+
+    /// An element that holds only text.
+    pub(crate) fn element_text(&mut self, tag: &str, attributes: &[(String, String)], text: &str) {
+        self.open(tag, attributes);
+        self.text(text);
+        self.close(tag);
+    }
+
+    /// Open an element whose content is indented on its own lines.
+    pub(crate) fn open_block(&mut self, tag: &str, attributes: &[(String, String)]) {
+        self.open(tag, attributes);
+        self.tokens.push(Token::Indent);
+        self.fresh_line();
+    }
+
+    /// Indent what follows, for a start tag written with [`Self::raw`].
+    pub(crate) fn indent(&mut self) {
+        self.tokens.push(Token::Indent);
+        self.fresh_line();
+    }
+
+    pub(crate) fn close_block(&mut self, tag: &str) {
+        self.fresh_line();
+        self.tokens.push(Token::Dedent);
+        self.close(tag);
+    }
+
+    pub(crate) fn flush_start(&mut self) {
+        self.tokens.push(Token::FlushStart);
+    }
+
+    pub(crate) fn flush_end(&mut self) {
+        self.tokens.push(Token::FlushEnd);
+    }
+
+    pub(crate) fn unwrapped_start(&mut self) {
+        self.unwrapped += 1;
+    }
+
+    pub(crate) fn unwrapped_end(&mut self) {
+        self.unwrapped -= 1;
+    }
+
+    /// An empty document with the same layout settings.
+    pub(crate) fn nested(&self) -> Self {
+        Self {
+            tokens: Vec::new(),
+            ..*self
+        }
+    }
+
+    /// Add another document without its outer line starts.
+    pub(crate) fn append(&mut self, other: Self) {
+        let is_edge = |token: &Token| matches!(token, Token::FreshLine);
+        let end = other
+            .tokens
+            .iter()
+            .rposition(|token| !is_edge(token))
+            .map_or(0, |last| last + 1);
+        self.tokens.extend(
+            other
+                .tokens
+                .into_iter()
+                .take(end)
+                .skip_while(|token| is_edge(token)),
+        );
+    }
+
+    pub(crate) fn token_count(&self) -> usize {
+        self.tokens.len()
+    }
+
+    /// Lay out the document with exactly one final newline.
+    pub(crate) fn render(&self) -> String {
+        let mut output = String::new();
+        let mut column = 0usize;
+        let mut indent = 0usize;
+        let mut flush = 0usize;
+        let mut index = 0;
+        while let Some(token) = self.tokens.get(index) {
+            index += 1;
+            match token {
+                Token::Text(text) => {
+                    if column == 0 && flush == 0 {
+                        output.extend(std::iter::repeat_n(' ', indent));
+                        column = indent;
+                    }
+                    output.push_str(text);
+                    column += UnicodeWidthStr::width(text.as_str());
+                }
+                Token::Space => {
+                    let next = self.tokens[index..].iter().find(|token| {
+                        !matches!(
+                            token,
+                            Token::Space
+                                | Token::Indent
+                                | Token::Dedent
+                                | Token::FlushStart
+                                | Token::FlushEnd
+                        )
+                    });
+                    if matches!(next, None | Some(Token::FreshLine | Token::Newline)) || column == 0
+                    {
+                        continue;
+                    }
+                    if matches!(self.tokens.get(index), Some(Token::Space)) {
+                        continue;
+                    }
+                    if self
+                        .columns
+                        .is_some_and(|columns| column + 1 + self.width_to_break(index) > columns)
+                    {
+                        output.push('\n');
+                        column = 0;
+                    } else {
+                        output.push(' ');
+                        column += 1;
+                    }
+                }
+                Token::FreshLine => {
+                    if column > 0 {
+                        output.push('\n');
+                        column = 0;
+                    }
+                }
+                Token::Newline => {
+                    output.push('\n');
+                    column = 0;
+                }
+                Token::Indent => indent += 2,
+                Token::Dedent => indent = indent.saturating_sub(2),
+                Token::FlushStart => flush += 1,
+                Token::FlushEnd => flush = flush.saturating_sub(1),
+            }
+        }
+        if !output.ends_with('\n') {
+            output.push('\n');
+        }
+        output
+    }
+
+    fn width_to_break(&self, from: usize) -> usize {
+        self.tokens[from..]
+            .iter()
+            .take_while(|token| !matches!(token, Token::Space | Token::FreshLine | Token::Newline))
+            .map(|token| match token {
+                Token::Text(text) => UnicodeWidthStr::width(text.as_str()),
+                _ => 0,
+            })
+            .sum()
+    }
+}
+
+fn start_tag(tag: &str, attributes: &[(String, String)]) -> String {
+    let mut markup = format!("<{tag}");
+    for (name, value) in attributes {
+        markup.push(' ');
+        markup.push_str(name);
+        markup.push_str("=\"");
+        markup.push_str(&escape(value));
+        markup.push('"');
+    }
+    markup
+}
+
+/// Escape text or an attribute value, dropping characters XML 1.0 forbids.
+pub(crate) fn escape(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => output.push_str("&amp;"),
+            '<' => output.push_str("&lt;"),
+            '>' => output.push_str("&gt;"),
+            '"' => output.push_str("&quot;"),
+            '\u{9}'
+            | '\u{a}'
+            | '\u{d}'
+            | '\u{20}'..='\u{d7ff}'
+            | '\u{e000}'..='\u{fffd}'
+            | '\u{10000}'..='\u{10ffff}' => output.push(character),
+            _ => {}
+        }
+    }
+    output
+}
+
+pub(crate) fn attribute(name: &str, value: impl Into<String>) -> (String, String) {
+    (name.to_owned(), value.into())
+}
+
+/// An identifier in a form that XML accepts at its start.
+pub(crate) fn xml_id(identifier: &str) -> String {
+    if identifier.chars().next().is_none_or(char::is_alphabetic) {
+        identifier.to_owned()
+    } else {
+        format!("id_{identifier}")
+    }
+}
+
+pub(crate) fn key_value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
+    attr.key_values
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
+}
+
+/// Language of a code block or code span: a class that names a language is
+/// kept as written, and a file extension becomes the name of its language.
+pub(crate) fn code_language(attr: &Attr) -> Option<String> {
+    attr.classes.iter().find_map(|class| {
+        crate::highlight::reference_language(class).map(|language| {
+            if language.eq_ignore_ascii_case(class) {
+                class.clone()
+            } else {
+                language.to_owned()
+            }
+        })
+    })
+}
+
+/// The content of a MathML `math` element with the `mml:` prefix, or nothing
+/// when the TeX source has no MathML equivalent.
+pub(crate) fn prefixed_mathml(source: &str, kind: MathType) -> Option<String> {
+    let mathml = crate::math::tex_to_mathml(source, kind).ok()?;
+    let (_, body) = mathml.split_once("<semantics>")?;
+    let (body, _) = body.split_once("<annotation")?;
+    let mut output = String::with_capacity(body.len() * 2);
+    let mut rest = body;
+    while let Some(start) = rest.find('<') {
+        let (text, tag) = rest.split_at(start + 1);
+        output.push_str(text);
+        rest = match tag.strip_prefix('/') {
+            Some(name) => {
+                output.push('/');
+                name
+            }
+            None => tag,
+        };
+        output.push_str("mml:");
+    }
+    output.push_str(rest);
+    Some(output)
+}
+
+/// The address of a `mailto:` link, and whether the label is that address.
+pub(crate) fn email_link<'a>(label: &[Inline], url: &'a str) -> Option<(&'a str, bool)> {
+    let address = url.strip_prefix("mailto:")?;
+    let labelled = matches!(label, [Inline::Str(text)] if text == address);
+    Some((address, labelled))
+}
+
+/// An image dimension in its canonical spelling.
+pub(crate) fn dimension(attr: &Attr, name: &str) -> Option<String> {
+    let (number, unit) = parse_dimension(key_value(attr, name)?)?;
+    Some(match unit {
+        "" | "px" => format!("{}px", number.trunc()),
+        "%" => format!("{}%", haskell_double(number)),
+        _ => format!("{}{unit}", short_decimal(number)),
+    })
+}
+
+/// Split a dimension into its number and unit; no unit means pixels.
+pub(crate) fn parse_dimension(value: &str) -> Option<(f64, &str)> {
+    let end = value
+        .find(|character: char| !character.is_ascii_digit() && character != '.')
+        .unwrap_or(value.len());
+    let (number, unit) = value.split_at(end);
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, "0"));
+    if whole.is_empty() || fraction.is_empty() || fraction.contains('.') {
+        return None;
+    }
+    let number: f64 = number.parse().ok()?;
+    let unit = unit.trim_start();
+    matches!(
+        unit,
+        "" | "px" | "%" | "cm" | "mm" | "in" | "inch" | "em" | "pt" | "pc"
+    )
+    .then_some((number, if unit == "inch" { "in" } else { unit }))
+}
+
+/// At most five decimals, without trailing zeros.
+pub(crate) fn short_decimal(number: f64) -> String {
+    let text = format!("{number:.5}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// The shortest spelling of a double in Haskell's notation.
+pub(crate) fn haskell_double(number: f64) -> String {
+    if number == 0.0 || (0.1..1e7).contains(&number.abs()) {
+        return format!("{number:?}");
+    }
+    let text = format!("{number:e}");
+    match text.split_once('e') {
+        Some((mantissa, exponent)) if !mantissa.contains('.') => {
+            format!("{mantissa}.0e{exponent}")
+        }
+        _ => text,
+    }
+}
+
+/// Text without markup, on one line; quotation marks are kept.
+pub(crate) fn text_of(inlines: &[Inline]) -> String {
+    fn collect(inlines: &[Inline], output: &mut String) {
+        for inline in inlines {
+            match inline {
+                Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
+                    output.push_str(text);
+                }
+                Inline::Space | Inline::SoftBreak | Inline::LineBreak => output.push(' '),
+                Inline::Quoted(kind, children) => {
+                    let (open, close) = quotation_marks(*kind);
+                    output.push(open);
+                    collect(children, output);
+                    output.push(close);
+                }
+                Inline::Emph(children)
+                | Inline::Underline(children)
+                | Inline::Strong(children)
+                | Inline::Strikeout(children)
+                | Inline::Superscript(children)
+                | Inline::Subscript(children)
+                | Inline::SmallCaps(children)
+                | Inline::Cite(_, children)
+                | Inline::Link(_, children, _)
+                | Inline::Image(_, children, _)
+                | Inline::Span(_, children) => collect(children, output),
+                Inline::Note(_) | Inline::RawInline(..) => {}
+            }
+        }
+    }
+    let mut output = String::new();
+    collect(inlines, &mut output);
+    output
+}
+
+pub(crate) fn quotation_marks(kind: QuoteType) -> (char, char) {
+    match kind {
+        QuoteType::DoubleQuote => ('“', '”'),
+        QuoteType::SingleQuote => ('‘', '’'),
+    }
+}
+
+/// The inlines of several blocks with a line break between blocks.
+pub(crate) fn blocks_to_inlines(blocks: &[Block]) -> Vec<Inline> {
+    let mut output = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        if index > 0 {
+            output.push(Inline::LineBreak);
+        }
+        output.extend(block_to_inlines(block));
+    }
+    output
+}
+
+fn block_to_inlines(block: &Block) -> Vec<Inline> {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+            inlines.clone()
+        }
+        Block::LineBlock(lines) => lines.join(&Inline::LineBreak),
+        Block::CodeBlock(attr, text) => vec![Inline::Code(attr.clone(), text.clone())],
+        Block::RawBlock(format, text) => vec![Inline::RawInline(format.clone(), text.clone())],
+        Block::BlockQuote(children) | Block::Div(_, children) | Block::Figure(_, _, children) => {
+            blocks_to_inlines(children)
+        }
+        Block::OrderedList(_, items) | Block::BulletList(items) => items
+            .iter()
+            .flat_map(|item| blocks_to_inlines(item))
+            .collect(),
+        Block::DefinitionList(items) => {
+            let mut output = Vec::new();
+            for (term, definitions) in items {
+                output.extend_from_slice(term);
+                output.extend([Inline::Str(":".into()), Inline::Space]);
+                for definition in definitions {
+                    output.extend(blocks_to_inlines(definition));
+                }
+            }
+            output
+        }
+        Block::Table(table) => {
+            let mut output = Vec::new();
+            for (index, row) in table_rows(table).enumerate() {
+                if index > 0 {
+                    output.push(Inline::LineBreak);
+                }
+                for cell in &row.cells {
+                    output.extend(blocks_to_inlines(&cell.blocks));
+                }
+            }
+            output
+        }
+        Block::HorizontalRule => Vec::new(),
+    }
+}
+
+/// Number of a list item with its punctuation. Letters start over after `z`,
+/// and numbers that Roman numerals cannot write become a question mark.
+pub(crate) fn list_marker(attributes: &ListAttributes, index: usize) -> String {
+    let number = attributes
+        .start
+        .saturating_add(i64::try_from(index).unwrap_or(i64::MAX));
+    let letter = |first: u8| {
+        let place = attributes.start.max(1) - 1 + i64::try_from(index).unwrap_or(0);
+        let offset = u8::try_from(place % 26).unwrap_or(0);
+        char::from(first + offset).to_string()
+    };
+    let label = match attributes.style {
+        ListNumberStyle::DefaultStyle | ListNumberStyle::Decimal | ListNumberStyle::Example => {
+            number.to_string()
+        }
+        ListNumberStyle::LowerAlpha => letter(b'a'),
+        ListNumberStyle::UpperAlpha => letter(b'A'),
+        ListNumberStyle::LowerRoman => roman(number).to_lowercase(),
+        ListNumberStyle::UpperRoman => roman(number),
+    };
+    match attributes.delimiter {
+        ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period => format!("{label}."),
+        ListNumberDelimiter::OneParen => format!("{label})"),
+        ListNumberDelimiter::TwoParens => format!("({label})"),
+    }
+}
+
+fn roman(mut number: i64) -> String {
+    if !(0..4000).contains(&number) {
+        return "?".into();
+    }
+    let mut output = String::new();
+    for (value, digits) in [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ] {
+        while number >= value {
+            output.push_str(digits);
+            number -= value;
+        }
+    }
+    output
+}
+
+fn table_rows(table: &Table) -> impl Iterator<Item = &Row> {
+    table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+        )
+        .chain(&table.foot.rows)
+}
+
+/// Turn headings into nested containers.
+///
+/// A section becomes a `Div` whose first block is its heading; no other `Div`
+/// in the result starts with a heading. An existing `Div` that holds just one
+/// section takes that section's place and keeps its own identifier.
+pub(crate) fn sections(blocks: &[Block]) -> Result<Vec<Block>, String> {
+    collect_sections(&mut blocks.iter().cloned().collect(), None, 0)
+}
+
+/// The heading and content of a section made by [`sections`].
+pub(crate) fn section_parts(block: &Block) -> Option<(&Attr, i64, &Attr, &[Inline], &[Block])> {
+    let Block::Div(section, children) = block else {
+        return None;
+    };
+    let (Block::Header(level, attr, title), content) = children.split_first()? else {
+        return None;
+    };
+    Some((section, *level, attr, title, content))
+}
+
+fn collect_sections(
+    blocks: &mut VecDeque<Block>,
+    inside: Option<i64>,
+    depth: usize,
+) -> Result<Vec<Block>, String> {
+    if depth > MAX_SECTION_DEPTH {
+        return Err(format!(
+            "section nesting exceeds {MAX_SECTION_DEPTH} levels"
+        ));
+    }
+    let mut output = Vec::new();
+    while let Some(block) = blocks.pop_front() {
+        if inside.is_some_and(|level| ends_section(&block, level)) {
+            blocks.push_front(block);
+            break;
+        }
+        match block {
+            Block::Header(level, attr, title) => {
+                let section = Attr {
+                    identifier: attr.identifier.clone(),
+                    ..Attr::empty()
+                };
+                let mut content = vec![Block::Header(level, attr, title)];
+                content.append(&mut collect_sections(blocks, Some(level), depth + 1)?);
+                output.push(Block::Div(section, content));
+            }
+            Block::Div(attr, children) => {
+                let becomes_section = is_single_section(&children)
+                    && !attr.classes.iter().any(|class| {
+                        matches!(class.as_str(), "cell" | "column" | "columns" | "fragment")
+                    });
+                let mut children = collect_sections(&mut children.into(), None, depth + 1)?;
+                if becomes_section && let Some(Block::Div(section, _)) = children.first_mut() {
+                    if !attr.identifier.is_empty() {
+                        section.identifier = attr.identifier;
+                    }
+                    output.append(&mut children);
+                } else {
+                    output.push(Block::Div(attr, children));
+                }
+            }
+            other => output.push(other),
+        }
+    }
+    Ok(output)
+}
+
+fn is_single_section(blocks: &[Block]) -> bool {
+    let Some((Block::Header(level, _, _), rest)) = blocks.split_first() else {
+        return false;
+    };
+    !rest.iter().any(|block| ends_section(block, *level))
+}
+
+/// Whether `block` starts a section at `level` or shallower.
+fn ends_section(mut block: &Block, level: i64) -> bool {
+    loop {
+        match block {
+            Block::Header(other, _, _) => return *other <= level,
+            Block::Div(_, children) => match children.first() {
+                Some(first) => block = first,
+                None => return false,
+            },
+            _ => return false,
+        }
+    }
+}
+
+/// The level of the shallowest heading anywhere in the document's blocks.
+pub(crate) fn shallowest_heading(document: &Document) -> i64 {
+    let mut shallowest = i64::MAX;
+    visit_blocks(&document.blocks, &mut |block| {
+        if let Block::Header(level, _, _) = block {
+            shallowest = shallowest.min(*level);
+        }
+    });
+    if shallowest == i64::MAX {
+        1
+    } else {
+        shallowest
+    }
+}
+
+/// Position of a heading below the top-level division, counted from the
+/// shallowest heading of the document.
+pub(crate) fn section_depth(level: i64, shallowest: i64, division: TopLevelDivision) -> i64 {
+    division.depth(level.saturating_sub(shallowest).saturating_add(1))
+}
+
+/// Visit every block, including those in notes, captions and table cells.
+pub(crate) fn visit_blocks<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Block)) {
+    for block in blocks {
+        visit(block);
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                visit_notes(inlines, visit);
+            }
+            Block::LineBlock(lines) => lines.iter().for_each(|line| visit_notes(line, visit)),
+            Block::BlockQuote(children) | Block::Div(_, children) => visit_blocks(children, visit),
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                items.iter().for_each(|item| visit_blocks(item, visit));
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    visit_notes(term, visit);
+                    definitions
+                        .iter()
+                        .for_each(|definition| visit_blocks(definition, visit));
+                }
+            }
+            Block::Figure(_, caption, children) => {
+                visit_blocks(&caption.long, visit);
+                visit_blocks(children, visit);
+            }
+            Block::Table(table) => {
+                visit_blocks(&table.caption.long, visit);
+                for cell in table_rows(table).flat_map(|row| &row.cells) {
+                    visit_blocks(&cell.blocks, visit);
+                }
+            }
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+        }
+    }
+}
+
+fn visit_notes<'a>(inlines: &'a [Inline], visit: &mut dyn FnMut(&'a Block)) {
+    for inline in inlines {
+        match inline {
+            Inline::Note(blocks) => visit_blocks(blocks, visit),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => visit_notes(children, visit),
+            Inline::Str(_)
+            | Inline::Code(..)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(..)
+            | Inline::RawInline(..) => {}
+        }
+    }
+}
+
+/// A cell at its place in the table grid; `cell` is absent where the source
+/// row was too short.
+pub(crate) struct GridCell<'a> {
+    pub(crate) cell: Option<&'a Cell>,
+    pub(crate) column: usize,
+    pub(crate) column_span: usize,
+    pub(crate) row_span: usize,
+}
+
+/// Fit the rows of one table section to the table's columns: spans are cut to
+/// the space there is, extra cells are dropped and short rows filled up.
+pub(crate) fn grid_rows(
+    rows: &[Row],
+    columns: usize,
+) -> Result<Vec<(&Attr, Vec<GridCell<'_>>)>, String> {
+    if rows.len().saturating_mul(columns) > MAX_GRID_CELLS {
+        return Err(format!("table grid exceeds {MAX_GRID_CELLS} cells"));
+    }
+    let mut occupied = vec![0usize; columns];
+    let mut grid = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let mut cells = row.cells.iter();
+        let mut placed = Vec::new();
+        let mut column = 0;
+        while column < columns {
+            if occupied[column] > 0 {
+                occupied[column] -= 1;
+                column += 1;
+                continue;
+            }
+            let free = occupied[column..]
+                .iter()
+                .take_while(|rows| **rows == 0)
+                .count();
+            let cell = cells.next();
+            let span = |span: Option<i64>, limit: usize| {
+                span.and_then(|span| usize::try_from(span).ok())
+                    .unwrap_or(1)
+                    .clamp(1, limit)
+            };
+            let column_span = span(cell.map(|cell| cell.column_span), free);
+            let row_span = span(cell.map(|cell| cell.row_span), rows.len() - index);
+            occupied[column..column + column_span].fill(row_span - 1);
+            placed.push(GridCell {
+                cell,
+                column,
+                column_span,
+                row_span,
+            });
+            column += column_span;
+        }
+        grid.push((&row.attr, placed));
+    }
+    Ok(grid)
+}
+
+/// A table without spans, for formats that only have plain rows and cells.
+pub(crate) struct SimpleTable<'a> {
+    pub(crate) header: Option<Vec<&'a [Block]>>,
+    pub(crate) rows: Vec<Vec<&'a [Block]>>,
+}
+
+/// Spread spanned cells over the grid, leaving the covered places empty. Only
+/// the first header row stays a header.
+pub(crate) fn simple_table(table: &Table) -> Result<SimpleTable<'_>, String> {
+    let columns = table.columns.len();
+    let mut rows = Vec::new();
+    let mut head = simple_rows(&table.head.rows, columns)?.into_iter();
+    let header = head.next();
+    rows.extend(head);
+    for TableBody {
+        intermediate_head,
+        body_rows,
+        ..
+    } in &table.bodies
+    {
+        rows.extend(simple_rows(intermediate_head, columns)?);
+        rows.extend(simple_rows(body_rows, columns)?);
+    }
+    rows.extend(simple_rows(&table.foot.rows, columns)?);
+    Ok(SimpleTable { header, rows })
+}
+
+fn simple_rows(rows: &[Row], columns: usize) -> Result<Vec<Vec<&[Block]>>, String> {
+    Ok(grid_rows(rows, columns)?
+        .into_iter()
+        .map(|(_, cells)| {
+            let mut row: Vec<&[Block]> = vec![&[]; columns];
+            for placed in cells {
+                row[placed.column] = placed.cell.map_or(&[], |cell| &cell.blocks);
+            }
+            row
+        })
+        .collect())
+}
+
+/// Whether a table head or foot has no content and can be left out.
+pub(crate) fn rows_are_empty(rows: &[Row]) -> bool {
+    rows.iter()
+        .flat_map(|row| &row.cells)
+        .all(|cell| cell.blocks.is_empty())
+}
+
+/// Whether list items are set without space between them.
+pub(crate) fn is_tight<'a>(items: impl IntoIterator<Item = &'a Vec<Block>>) -> bool {
+    items
+        .into_iter()
+        .all(|item| matches!(item.first(), None | Some(Block::Plain(_))))
+}
