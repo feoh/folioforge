@@ -218,13 +218,14 @@ impl Writer for BbcodeWriter {
             dialect: self.0,
             out: Layout::default(),
             notes: Vec::new(),
+            written_notes: 0,
             in_list: false,
         };
-        let variables = template::begin(document, options, &mut renderer)?;
-        renderer.notes.clear();
         renderer.blocks(&document.blocks);
         renderer.write_notes();
-        let body = renderer.out.finish();
+        let body = std::mem::take(&mut renderer.out).finish();
+        // Notes in metadata only take the next numbers.
+        let variables = template::begin(document, options, &mut renderer)?;
         let output =
             template::finish_text(self.0.name(), options, variables, &body, Default::default())?;
         sink.write_main(output.as_bytes()).map_err(|error| {
@@ -251,6 +252,8 @@ struct Renderer {
     out: Layout,
     /// Finished notes, each with the number it was announced under.
     notes: Vec<String>,
+    /// How many notes came before those.
+    written_notes: usize,
     in_list: bool,
 }
 
@@ -268,6 +271,7 @@ impl Renderer {
         }
         self.out.blank();
         self.out.text(self.dialect.rule());
+        self.written_notes += self.notes.len();
         for text in std::mem::take(&mut self.notes) {
             self.out.blank();
             self.out.text(&text);
@@ -524,7 +528,7 @@ impl Renderer {
             Inline::Link(_, label, target) => self.link(label, &target.url),
             Inline::Image(attr, label, target) => self.image(attr, label, target),
             Inline::Note(blocks) => {
-                let number = self.notes.len() + 1;
+                let number = self.written_notes + self.notes.len() + 1;
                 let note = self.separately(|this| this.blocks(blocks));
                 let separator = if note.starts_with_break() { "\n" } else { " " };
                 let text = format!("({number}){separator}{}", note.finish());

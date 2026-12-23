@@ -42,6 +42,7 @@ impl Writer for RstWriter {
             links: Vec::new(),
             unnamed_images: 0,
             raw_tex: false,
+            has_math: false,
             columns: options.columns,
         };
         // The notes of the title are numbered here and then once more as the
@@ -64,6 +65,9 @@ impl Writer for RstWriter {
         parts.push(state.image_definitions());
         if let Some(variables) = &mut variables {
             variables.define("titleblock", title);
+            if state.has_math {
+                variables.define("math", true);
+            }
             if state.raw_tex {
                 variables.define("rawtex", true);
             }
@@ -146,6 +150,7 @@ struct State<'a> {
     links: Vec<(Vec<Inline>, Target)>,
     unnamed_images: usize,
     raw_tex: bool,
+    has_math: bool,
     columns: usize,
 }
 
@@ -686,6 +691,10 @@ impl State<'_> {
                 } else {
                     format!("``{code}``")
                 })
+            }
+            Inline::Math(..) if !self.has_math => {
+                self.has_math = true;
+                self.inline(inline)
             }
             Inline::Math(MathType::InlineMath, source) => text(&format!(":math:`{source}`")),
             Inline::Math(MathType::DisplayMath, source) if source.contains('\n') => cat![

@@ -9,3 +9,5 @@ Nothing here comes from Pandoc's tests.
 `image-label-notes.json`, `at-signs.json`, `sentence-brackets.json`, `repeated-identifier.json`, `rules-before-slides.json`, `bibliography-between-sections.json` and `contents-of-parts.json` were made the same way. They cover differences found by converting one document with random combinations of options.
 
 `line-ends-of-the-source.json`, `lists-in-definitions.json`, `notes-before-headings.json`, `fragile-captions.json` and `wrapped-block-attributes.json` were made the same way.
+
+`computed-variables.json`, `control-characters.json` and `computed.template` were written for Folioforge. They cover variables that writers set and control characters in metadata.

@@ -38,6 +38,7 @@ impl Writer for OrgWriter {
             task_lists: extension(options, "task_lists", true),
             citations: extension(options, "citations", true),
             notes: Vec::new(),
+            has_math: false,
         };
         let mut variables = template::begin(document, options, &mut state)?;
         if let Some(variables) = &mut variables {
@@ -45,6 +46,11 @@ impl Writer for OrgWriter {
         }
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();
+        if let Some(variables) = &mut variables
+            && state.has_math
+        {
+            variables.define("math", true);
+        }
         let output = template::finish("org", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("org", format!("failed writing output: {error}")))
@@ -58,6 +64,7 @@ struct State<'a> {
     special_strings: bool,
     smart: bool,
     smart_quotes: bool,
+    has_math: bool,
     task_lists: bool,
     citations: bool,
     notes: Vec<Vec<Block>>,
@@ -492,6 +499,10 @@ impl State<'_> {
             Inline::Code(_, code) => {
                 let mark = if code.contains('=') { '~' } else { '=' };
                 text(&format!("{mark}{code}{mark}"))
+            }
+            Inline::Math(..) if !self.has_math => {
+                self.has_math = true;
+                self.inline(inline)
             }
             Inline::Math(MathType::InlineMath, source) => text(&format!("\\({source}\\)")),
             Inline::Math(MathType::DisplayMath, source) => text(&format!("\\[{source}\\]")),
