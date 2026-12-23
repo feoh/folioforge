@@ -624,6 +624,9 @@ impl Renderer<'_> {
             self.list_target(&contents, target, attr);
             return Ok(cat!["[", contents, "]"]);
         }
+        if self.on_wikilinks() && attr.classes.iter().any(|class| class == "wikilink") {
+            return Ok(text(&format!("!{}", self.wikilink(label, &target.url))));
+        }
         let contents = self.image_label(label)?;
         if self.options.markup.reference_links {
             return Ok(cat!["!", self.reference(attr, contents, target)]);

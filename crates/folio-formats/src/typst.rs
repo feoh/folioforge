@@ -698,18 +698,12 @@ impl Renderer {
     }
 
     fn link(&self, children: &[Inline], target: &str) -> Doc {
-        if let Some(identifier) = target.strip_prefix('#') {
-            let destination = if is_plain_label(identifier) {
-                format!("<{identifier}>")
-            } else {
-                format!("label({})", string(identifier))
-            };
-            return self
-                .inlines(children, Position::Inside)
-                .nowrap()
-                .inside(format!("#link({destination})["), "]");
-        }
-        let open = format!("#link({})", string(target));
+        let destination = match target.strip_prefix('#') {
+            Some(identifier) if is_plain_label(identifier) => format!("<{identifier}>"),
+            Some(identifier) => format!("label({})", string(identifier)),
+            None => string(target),
+        };
+        let open = format!("#link({destination})");
         if let [Inline::Str(text)] = children
             && text == target
         {

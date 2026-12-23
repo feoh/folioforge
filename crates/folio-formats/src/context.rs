@@ -620,10 +620,6 @@ impl Renderer<'_> {
     }
 
     fn link(&mut self, children: &[Inline], target: &str) -> Doc {
-        if let Some(identifier) = target.strip_prefix('#') {
-            let content = self.inlines(children);
-            return content.inside("\\goto{", format!("}}[{}]", label(identifier)));
-        }
         let address = target.replace('#', "\\#").replace('%', "\\%");
         if let [Inline::Str(text)] = children
             && *text == crate::latex::escape::percent_decode(target)
@@ -633,6 +629,10 @@ impl Renderer<'_> {
             return Doc::text(&format!(
                 "\\useURL[url{number}][{address}]\\from[url{number}]"
             ));
+        }
+        if let Some(identifier) = target.strip_prefix('#') {
+            let content = self.inlines(children);
+            return content.inside("\\goto{", format!("}}[{}]", label(identifier)));
         }
         self.inlines(children)
             .inside("\\goto{", format!("}}[url({address})]"))

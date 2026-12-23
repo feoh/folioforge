@@ -1038,13 +1038,9 @@ impl Renderer<'_> {
             let index = self.written_notes;
             let prefix = &self.options.identifier_prefix;
             let contents = self.blocks(&note)?.chomp();
-            let code = match note.first() {
-                None | Some(Block::Plain(_) | Block::Para(_)) => false,
-                Some(first) => {
-                    self.variant == Variant::Plain || matches!(first, Block::CodeBlock(..))
-                }
-            };
-            let gap = if !code {
+            let starts_with_text =
+                matches!(note.first(), None | Some(Block::Plain(_) | Block::Para(_)));
+            let gap = if starts_with_text {
                 Doc::from(" ")
             } else if self.variant == Variant::Markua {
                 blankline()
