@@ -5,13 +5,13 @@ use crate::{
         code_tokens,
         package::{TOKEN_STYLES, metadata_inlines},
     },
-    passes::{build_section_outline, effective_slide_level, outline_to_toc},
+    passes::effective_slide_level,
     registry::FormatOptions,
     tiki::identifiers::{IdentifierOptions, IdentifierRegistry},
-    xml_doc::quotation_marks,
+    xml_doc::{blocks_to_inlines, quotation_marks, section_parts, sections, simple_table},
 };
 use folio_core::model::{
-    Alignment, Attr, Block, Document, Inline, ListAttributes, MathType, MetaValue, Row, Table,
+    Alignment, Attr, Block, Document, Inline, ListAttributes, MathType, MetaValue, Table, Target,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -168,9 +168,41 @@ fn is_image(inline: &Inline) -> bool {
     }
 }
 
+fn is_display(inline: &Inline) -> bool {
+    match inline {
+        Inline::Math(MathType::DisplayMath, _) => true,
+        Inline::Span(_, content) => {
+            matches!(content.as_slice(), [Inline::Math(MathType::DisplayMath, _)])
+        }
+        _ => false,
+    }
+}
+
+/// Content with each displayed formula apart from the text around it.
+fn display_parts(content: &[Inline]) -> Vec<&[Inline]> {
+    if !content.iter().any(is_display) {
+        return vec![content];
+    }
+    let is_space = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+    content
+        .chunk_by(|left, right| is_display(left) == is_display(right))
+        .filter_map(|part| {
+            let start = part.iter().take_while(is_space).count();
+            let end = part.len() - part[start..].iter().rev().take_while(is_space).count();
+            (start < end).then(|| &part[start..end])
+        })
+        .collect()
+}
+
+/// Whether a paragraph is a picture. One with a displayed formula is split
+/// into paragraphs before pictures are looked for.
+fn leads_with_image(content: &[Inline]) -> bool {
+    content.first().is_some_and(is_image) && !content.iter().any(is_display)
+}
+
 fn starts_with_image(block: &Block) -> bool {
     match block {
-        Block::Plain(content) | Block::Para(content) => content.first().is_some_and(is_image),
+        Block::Plain(content) | Block::Para(content) => leads_with_image(content),
         Block::Figure(..) => true,
         _ => false,
     }
@@ -198,10 +230,8 @@ fn is_blank_inline(inline: &Inline) -> bool {
         | Inline::Subscript(content)
         | Inline::SmallCaps(content)
         | Inline::Quoted(_, content)
-        | Inline::Cite(_, content)
-        | Inline::Link(_, content, _)
         | Inline::Span(_, content) => content.iter().all(is_blank_inline),
-        Inline::Image(..) => false,
+        Inline::Cite(..) | Inline::Link(..) | Inline::Image(..) => false,
         Inline::Note(blocks) => blocks.iter().all(is_blank_block),
         Inline::Space | Inline::SoftBreak | Inline::LineBreak => true,
     }
@@ -233,6 +263,82 @@ fn is_list(block: &Block) -> bool {
         block,
         Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)
     )
+}
+
+/// Move the speaker notes out of blocks, however deep they are.
+fn take_notes(blocks: &mut Vec<Block>, notes: &mut Vec<Block>) {
+    let mut kept = Vec::with_capacity(blocks.len());
+    for mut block in std::mem::take(blocks) {
+        if is_notes(&block) {
+            notes.push(block);
+            continue;
+        }
+        match &mut block {
+            Block::Plain(content) | Block::Para(content) | Block::Header(_, _, content) => {
+                take_inline_notes(content, notes);
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    take_inline_notes(line, notes);
+                }
+            }
+            Block::BlockQuote(blocks) | Block::Div(_, blocks) => take_notes(blocks, notes),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                for item in items {
+                    take_notes(item, notes);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    take_inline_notes(term, notes);
+                    for definition in definitions {
+                        take_notes(definition, notes);
+                    }
+                }
+            }
+            Block::Figure(_, caption, blocks) => {
+                take_notes(&mut caption.long, notes);
+                take_notes(blocks, notes);
+            }
+            Block::Table(table) => {
+                take_notes(&mut table.caption.long, notes);
+                let bodies = table
+                    .bodies
+                    .iter_mut()
+                    .flat_map(|body| body.intermediate_head.iter_mut().chain(&mut body.body_rows));
+                let rows = table.head.rows.iter_mut().chain(bodies);
+                for row in rows.chain(&mut table.foot.rows) {
+                    for cell in &mut row.cells {
+                        take_notes(&mut cell.blocks, notes);
+                    }
+                }
+            }
+            Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+        }
+        kept.push(block);
+    }
+    *blocks = kept;
+}
+
+fn take_inline_notes(content: &mut [Inline], notes: &mut Vec<Block>) {
+    for inline in content {
+        match inline {
+            Inline::Note(blocks) => take_notes(blocks, notes),
+            Inline::Emph(content)
+            | Inline::Underline(content)
+            | Inline::Strong(content)
+            | Inline::Strikeout(content)
+            | Inline::Superscript(content)
+            | Inline::Subscript(content)
+            | Inline::SmallCaps(content)
+            | Inline::Quoted(_, content)
+            | Inline::Cite(_, content)
+            | Inline::Link(_, content, _)
+            | Inline::Image(_, content, _)
+            | Inline::Span(_, content) => take_inline_notes(content, notes),
+            _ => {}
+        }
+    }
 }
 
 /// Join neighboring runs of one format.
@@ -268,6 +374,7 @@ struct Builder<'a> {
     run: RunFormat,
     paragraph: ParagraphFormat,
     incremental: bool,
+    in_quoted_list: bool,
     in_speaker_notes: bool,
     in_notes_slide: bool,
     notes: Vec<Vec<Block>>,
@@ -409,26 +516,7 @@ impl Builder<'_> {
                 vec![self.text_paragraph(&content)]
             }
             Block::CodeBlock(attr, text) => vec![self.code_paragraph(attr, text)],
-            Block::BlockQuote(blocks) => {
-                // A quoted list is one whose items appear one by one, or the
-                // reverse if that is what lists do here.
-                if blocks.first().is_some_and(is_list) {
-                    let incremental = !self.incremental;
-                    return self
-                        .with_incremental(incremental, |builder| builder.paragraphs(blocks));
-                }
-                let format = ParagraphFormat {
-                    margin: Some(QUOTE_MARGIN),
-                    indent: Some(0),
-                    ..self.paragraph.clone()
-                };
-                self.with_paragraph(format, |builder| {
-                    builder.with_run(
-                        |run| run.size = Some(QUOTE_SIZE),
-                        |builder| builder.paragraphs(blocks),
-                    )
-                })
-            }
+            Block::BlockQuote(blocks) => self.quotation(blocks),
             Block::Header(_, attr, content) => {
                 self.register_anchor(&attr.identifier);
                 let pieces =
@@ -444,19 +532,11 @@ impl Builder<'_> {
             Block::BulletList(items) => self.list(items, Marker::Bullet),
             Block::OrderedList(attributes, items) => self.list(items, Marker::Number(*attributes)),
             Block::DefinitionList(items) => {
-                let mut output = Vec::new();
-                for (term, definitions) in items {
-                    let term = self.with_run(
-                        |run| run.bold = true,
-                        |builder| builder.text_paragraph(term),
-                    );
-                    output.push(term);
-                    for definition in definitions {
-                        output
-                            .extend(self.block_paragraphs(&Block::BlockQuote(definition.clone())));
-                    }
-                }
-                output
+                let format = ParagraphFormat {
+                    incremental: self.lists_are_incremental(),
+                    ..self.paragraph.clone()
+                };
+                self.with_paragraph(format, |builder| builder.definitions(items))
             }
             Block::Div(attr, blocks) => {
                 let has = |name: &str| attr.classes.iter().any(|class| class == name);
@@ -478,28 +558,57 @@ impl Builder<'_> {
         }
     }
 
-    /// A displayed formula stands in a paragraph of its own.
-    fn math_paragraphs(&mut self, content: &[Inline]) -> Vec<Paragraph> {
-        let is_display = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
-        if !content.iter().any(is_display) {
-            return vec![self.text_paragraph(content)];
+    /// A list at the start of a quotation is not quoted: its items appear one
+    /// by one if those of other lists do not, and the other way around.
+    fn quotation(&mut self, blocks: &[Block]) -> Vec<Paragraph> {
+        if let Some((list, rest)) = blocks.split_first().filter(|(first, _)| is_list(first)) {
+            let outer = std::mem::replace(&mut self.in_quoted_list, true);
+            let mut output = self.block_paragraphs(list);
+            self.in_quoted_list = outer;
+            output.append(&mut self.quotation(rest));
+            return output;
         }
+        let format = ParagraphFormat {
+            margin: Some(QUOTE_MARGIN),
+            indent: Some(0),
+            ..self.paragraph.clone()
+        };
+        self.with_paragraph(format, |builder| {
+            builder.with_run(
+                |run| run.size = Some(QUOTE_SIZE),
+                |builder| builder.paragraphs(blocks),
+            )
+        })
+    }
+
+    fn definitions(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Vec<Paragraph> {
         let mut output = Vec::new();
-        for part in content.chunk_by(|left, right| is_display(left) == is_display(right)) {
-            let is_space = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
-            let start = part.iter().take_while(is_space).count();
-            let end = part.len() - part[start..].iter().rev().take_while(is_space).count();
-            if start < end {
-                output.push(self.text_paragraph(&part[start..end]));
+        for (term, definitions) in items {
+            output.push(self.with_run(
+                |run| run.bold = true,
+                |builder| builder.text_paragraph(term),
+            ));
+            for definition in definitions {
+                output.append(&mut self.quotation(definition));
             }
         }
         output
     }
 
+    /// A displayed formula stands in a paragraph of its own.
+    fn math_paragraphs(&mut self, content: &[Inline]) -> Vec<Paragraph> {
+        display_parts(content)
+            .into_iter()
+            .map(|part| self.text_paragraph(part))
+            .collect()
+    }
+
     fn code_paragraph(&mut self, attr: &Attr, text: &str) -> Paragraph {
         let format = ParagraphFormat {
+            marker: None,
             margin: None,
             indent: Some(0),
+            incremental: false,
             ..self.paragraph.clone()
         };
         let mut run = self.run.clone();
@@ -510,7 +619,10 @@ impl Builder<'_> {
         match code_tokens(self.options, attr, source) {
             Some(tokens) => {
                 for (name, text) in tokens {
-                    let mut run = run.clone();
+                    let mut run = RunFormat {
+                        code: true,
+                        ..RunFormat::default()
+                    };
                     if let Some((_, emphasis, color)) =
                         TOKEN_STYLES.iter().find(|(style, ..)| *style == name)
                     {
@@ -536,12 +648,16 @@ impl Builder<'_> {
         }
     }
 
+    fn lists_are_incremental(&self) -> bool {
+        self.incremental != self.in_quoted_list
+    }
+
     fn list(&mut self, items: &[Vec<Block>], marker: Marker) -> Vec<Paragraph> {
         let format = ParagraphFormat {
             marker: Some(marker),
             margin: None,
             indent: None,
-            incremental: self.incremental,
+            incremental: self.lists_are_incremental(),
             ..self.paragraph.clone()
         };
         let continuation = ParagraphFormat {
@@ -583,13 +699,11 @@ impl Builder<'_> {
         }))
     }
 
-    fn shape(&mut self, block: &Block) -> Shape {
+    fn shape(&mut self, block: &Block) -> Result<Shape, String> {
         match block {
-            Block::Plain(content) | Block::Para(content)
-                if content.first().is_some_and(is_image) =>
-            {
+            Block::Plain(content) | Block::Para(content) if leads_with_image(content) => {
                 if let Some(picture) = self.picture(&content[0]) {
-                    return picture;
+                    return Ok(picture);
                 }
             }
             Block::Figure(_, _, blocks) => {
@@ -597,55 +711,52 @@ impl Builder<'_> {
                     return self.shape(block);
                 }
             }
-            Block::Table(table) => return Shape::Table(self.grid(table)),
+            Block::Table(table) => return Ok(Shape::Table(self.grid(table)?)),
             Block::RawBlock(format, text) if is_openxml(format) => {
-                return Shape::Raw(text.clone());
+                return Ok(Shape::Raw(text.clone()));
             }
             _ => {}
         }
-        Shape::Text(self.block_paragraphs(block))
+        Ok(Shape::Text(self.block_paragraphs(block)))
     }
 
-    fn cells(&mut self, table: &Table, row: &Row) -> Vec<Vec<Paragraph>> {
-        let mut cells = Vec::with_capacity(table.columns.len());
-        for (column, spec) in table.columns.iter().enumerate() {
-            let blocks = row
-                .cells
-                .get(column)
-                .map_or(&[] as &[Block], |cell| cell.blocks.as_slice());
-            let format = ParagraphFormat {
-                alignment: Some(spec.alignment),
-                ..ParagraphFormat::default()
-            };
-            cells.push(self.with_paragraph(format, |builder| builder.paragraphs(blocks)));
-        }
-        cells
+    fn cells(&mut self, table: &Table, row: &[&[Block]]) -> Vec<Vec<Paragraph>> {
+        row.iter()
+            .zip(&table.columns)
+            .map(|(blocks, column)| {
+                let format = ParagraphFormat {
+                    alignment: Some(column.alignment),
+                    ..ParagraphFormat::default()
+                };
+                self.with_paragraph(format, |builder| builder.paragraphs(blocks))
+            })
+            .collect()
     }
 
-    fn grid(&mut self, table: &Table) -> Grid {
-        let caption = crate::xml_doc::blocks_to_inlines(&table.caption.long);
+    fn grid(&mut self, table: &Table) -> Result<Grid, String> {
+        let caption: Vec<Block> = table
+            .caption
+            .long
+            .iter()
+            .flat_map(|block| match block {
+                Block::Plain(content) | Block::Para(content) => display_parts(content)
+                    .into_iter()
+                    .map(|part| Block::Plain(part.to_vec()))
+                    .collect(),
+                block => vec![block.clone()],
+            })
+            .collect();
+        let caption = blocks_to_inlines(&caption);
         let caption = self.pieces(&caption);
-        let head = table.head.rows.first();
-        let is_empty = head.is_none_or(|row| row.cells.iter().all(|cell| cell.blocks.is_empty()));
-        let head = head.filter(|_| !is_empty).map(|row| self.cells(table, row));
-        let mut rows = Vec::new();
-        for row in table
-            .head
+        let simple = simple_table(table)?;
+        let head = simple.header.map(|row| self.cells(table, &row));
+        let rows = simple
             .rows
             .iter()
-            .skip(1)
-            .chain(
-                table
-                    .bodies
-                    .iter()
-                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-            )
-            .chain(&table.foot.rows)
-        {
-            rows.push(self.cells(table, row));
-        }
+            .map(|row| self.cells(table, row))
+            .collect();
         let widths: Option<Vec<f64>> = table.columns.iter().map(|column| column.width).collect();
-        Grid {
+        Ok(Grid {
             widths: widths
                 .filter(|widths| widths.iter().all(|width| *width > 0.0))
                 .unwrap_or_default(),
@@ -653,13 +764,13 @@ impl Builder<'_> {
             head,
             rows,
             caption,
-        }
+        })
     }
 
-    fn shapes(&mut self, blocks: &[Block]) -> Vec<Shape> {
+    fn shapes(&mut self, blocks: &[Block]) -> Result<Vec<Shape>, String> {
         let mut output: Vec<Shape> = Vec::new();
         for block in blocks {
-            match self.shape(block) {
+            match self.shape(block)? {
                 Shape::Text(paragraphs) if paragraphs.is_empty() => {}
                 Shape::Text(mut paragraphs) => {
                     if let Some(Shape::Text(previous)) = output.last_mut() {
@@ -671,7 +782,7 @@ impl Builder<'_> {
                 shape => output.push(shape),
             }
         }
-        output
+        Ok(output)
     }
 
     fn register_anchor(&mut self, identifier: &str) {
@@ -713,15 +824,16 @@ impl Builder<'_> {
                         finish(&mut current);
                     }
                 }
-                Block::Plain(content) | Block::Para(content)
-                    if content.first().is_some_and(is_image) =>
-                {
+                Block::Plain(content) | Block::Para(content) if leads_with_image(content) => {
                     if !is_heading_only(&current) && current.iter().any(is_not_text) {
                         finish(&mut current);
                     }
                     current.push(Block::Para(content[..1].to_vec()));
-                    current.extend_from_slice(&blocks[index..index + notes]);
-                    index += notes;
+                    // Notes belong to what stands right before them.
+                    if content.len() == 1 {
+                        current.extend_from_slice(&blocks[index..index + notes]);
+                        index += notes;
+                    }
                     finish(&mut current);
                     if content.len() > 1 {
                         current.push(Block::Para(content[1..].to_vec()));
@@ -767,13 +879,20 @@ impl Builder<'_> {
                     format.link = None;
                 }
             }
+            paragraph.pieces = joined(std::mem::take(&mut paragraph.pieces));
         }
         output
     }
 
-    fn slide(&mut self, id: SlideId, blocks: &[Block]) -> Slide {
+    fn slide(&mut self, id: SlideId, blocks: &[Block]) -> Result<Slide, String> {
         self.slide = id;
-        let (notes, blocks): (Vec<Block>, Vec<Block>) = blocks.iter().cloned().partition(is_notes);
+        let mut blocks = blocks.to_vec();
+        // Notes inside other blocks come before the slide's own.
+        let (own, rest): (Vec<Block>, Vec<Block>) = blocks.into_iter().partition(is_notes);
+        blocks = rest;
+        let mut notes = Vec::new();
+        take_notes(&mut blocks, &mut notes);
+        notes.extend(own);
         let notes = self.speaker_notes(&notes);
         let mut background = None;
         let layout = match blocks.split_first() {
@@ -789,7 +908,7 @@ impl Builder<'_> {
                 if *level < self.slide_level {
                     Layout::Section(heading)
                 } else {
-                    match self.body(rest) {
+                    match self.body(rest)? {
                         Layout::Content(_, shapes) => Layout::Content(heading, shapes),
                         Layout::TwoColumn(_, columns) => Layout::TwoColumn(heading, columns),
                         Layout::Comparison(_, columns) => Layout::Comparison(heading, columns),
@@ -800,28 +919,32 @@ impl Builder<'_> {
                     }
                 }
             }
-            _ => self.body(&blocks),
+            _ => self.body(&blocks)?,
         };
-        Slide {
+        Ok(Slide {
             id,
             layout,
             notes,
             background,
-        }
+        })
     }
 
-    fn body(&mut self, blocks: &[Block]) -> Layout {
+    fn body(&mut self, blocks: &[Block]) -> Result<Layout, String> {
+        let is_column = |attr: &Attr| attr.classes.iter().any(|class| class == "column");
         if let Some(block @ Block::Div(_, columns)) = blocks.first()
             && is_columns(block)
-            && let [
-                Block::Div(left, left_blocks),
-                Block::Div(right, right_blocks),
-                ..,
-            ] = columns.as_slice()
-            && [left, right]
-                .iter()
-                .all(|attr| attr.classes.iter().any(|class| class == "column"))
+            && let Some(Block::Div(left, left_blocks)) = columns.first()
+            && is_column(left)
         {
+            // A column has room for what would fit on one slide.
+            let first = |blocks: &[Block]| self.split(blocks).into_iter().next();
+            let right_blocks = match columns.get(1) {
+                Some(Block::Div(right, right_blocks)) if is_column(right) => right_blocks,
+                _ => {
+                    let blocks = first(left_blocks).unwrap_or_default();
+                    return Ok(Layout::Content(Vec::new(), self.shapes(&blocks)?));
+                }
+            };
             let split =
                 |blocks: &[Block]| blocks.iter().position(is_not_text).unwrap_or(blocks.len());
             let compares = [left_blocks, right_blocks].iter().any(|blocks| {
@@ -829,30 +952,34 @@ impl Builder<'_> {
                 text > 0 && text < blocks.len()
             });
             if !compares {
-                let left = self.shapes(left_blocks);
-                return Layout::TwoColumn(Vec::new(), [left, self.shapes(right_blocks)]);
+                // That is, if both columns have content.
+                let (left_blocks, right_blocks) = first(left_blocks)
+                    .zip(first(right_blocks))
+                    .unwrap_or_else(|| (left_blocks.clone(), right_blocks.clone()));
+                let left = self.shapes(&left_blocks)?;
+                let right = self.shapes(&right_blocks)?;
+                return Ok(Layout::TwoColumn(Vec::new(), [left, right]));
             }
             let mut column = |blocks: &[Block]| {
                 let (text, content) = blocks.split_at(split(blocks));
-                let text = self.shapes(text);
-                [text, self.shapes(content)]
+                Ok::<_, String>([self.shapes(text)?, self.shapes(content)?])
             };
-            let left = column(left_blocks);
-            return Layout::Comparison(Vec::new(), [left, column(right_blocks)]);
+            let columns = [column(left_blocks)?, column(right_blocks)?];
+            return Ok(Layout::Comparison(Vec::new(), columns));
         }
         if blocks.iter().all(is_blank_block) {
-            return Layout::Blank;
+            return Ok(Layout::Blank);
         }
         if self.in_notes_slide {
             self.run.size = Some(NOTE_SIZE);
         }
         let text = blocks.iter().position(is_not_text).unwrap_or(blocks.len());
-        if text > 0 && blocks.get(text).is_some_and(starts_with_image) {
+        if text > 0 && !self.in_notes_slide && blocks.get(text).is_some_and(starts_with_image) {
             let (text, content) = blocks.split_at(text);
-            let text = self.shapes(text);
-            return Layout::Captioned(Vec::new(), [text, self.shapes(content)]);
+            let parts = [self.shapes(text)?, self.shapes(content)?];
+            return Ok(Layout::Captioned(Vec::new(), parts));
         }
-        Layout::Content(Vec::new(), self.shapes(blocks))
+        Ok(Layout::Content(Vec::new(), self.shapes(blocks)?))
     }
 
     fn metadata_slide(&mut self, metadata: &BTreeMap<String, MetaValue>) -> Option<Slide> {
@@ -919,9 +1046,7 @@ impl Builder<'_> {
             }
             Shape::Table(grid) => {
                 self.resolve_pieces(&mut grid.caption);
-                for cell in grid.head.iter_mut().chain(&mut grid.rows).flatten() {
-                    resolve(cell);
-                }
+                // As in Pandoc, links in cells are not looked at.
             }
             Shape::Raw(_) => {}
         }
@@ -973,11 +1098,21 @@ fn is_blank_shape(shape: &Shape) -> bool {
 
 /// Whether nothing would show on a slide.
 fn is_empty_slide(slide: &Slide) -> bool {
-    if !slide.notes.is_empty() {
+    if !slide.notes.is_empty() || slide.background.is_some() {
         return false;
     }
     let (heading, mut shapes): (_, Box<dyn Iterator<Item = &Shape>>) = match &slide.layout {
-        Layout::Metadata { .. } => return false,
+        Layout::Metadata {
+            title,
+            subtitle,
+            authors,
+            date,
+        } => {
+            return [title, subtitle, date]
+                .into_iter()
+                .chain(authors)
+                .all(|pieces| is_blank_pieces(pieces));
+        }
         Layout::Section(heading) => (heading, Box::new(std::iter::empty())),
         Layout::Content(heading, shapes) => (heading, Box::new(shapes.iter())),
         Layout::TwoColumn(heading, parts) | Layout::Captioned(heading, parts) => {
@@ -1001,6 +1136,48 @@ fn anchors(blocks: &[Block]) -> BTreeSet<&str> {
     found
 }
 
+/// Items of the table of contents: the sections, without those that are not
+/// to be listed.
+fn contents_entries(blocks: &[Block], depth: usize) -> Vec<Vec<Block>> {
+    let mut items = Vec::new();
+    for block in blocks {
+        let Some((section, level, attr, title, content)) = section_parts(block) else {
+            // A container of just one other container is looked into.
+            if let Block::Div(_, inner) = block
+                && let [Block::Div(..)] = inner.as_slice()
+            {
+                items.append(&mut contents_entries(inner, depth));
+            }
+            continue;
+        };
+        if usize::try_from(level).is_ok_and(|level| level > depth)
+            || attr.classes.iter().any(|class| class == "unlisted")
+        {
+            continue;
+        }
+        let title = crate::html::without_links_and_notes(title);
+        let title = if section.identifier.is_empty() {
+            title
+        } else {
+            vec![Inline::Link(
+                Attr::empty(),
+                title,
+                Target {
+                    url: format!("#{}", section.identifier),
+                    title: String::new(),
+                },
+            )]
+        };
+        let mut item = vec![Block::Plain(title)];
+        let children = contents_entries(content, depth);
+        if !children.is_empty() {
+            item.push(Block::BulletList(children));
+        }
+        items.push(item);
+    }
+    items
+}
+
 /// A numbered note as it stands on the slide of notes.
 fn note_blocks(number: usize, blocks: &[Block]) -> Vec<Block> {
     let label = Inline::Str(format!("{number}."));
@@ -1018,7 +1195,7 @@ fn note_blocks(number: usize, blocks: &[Block]) -> Vec<Block> {
     }
 }
 
-pub(super) fn build(document: &Document, options: &FormatOptions) -> Vec<Slide> {
+pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<Slide>, String> {
     let metadata = &document.metadata;
     let mut builder = Builder {
         slide_level: i64::from(effective_slide_level(document, options.slide_level)),
@@ -1027,6 +1204,7 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Vec<Slide> 
         run: RunFormat::default(),
         paragraph: ParagraphFormat::default(),
         incremental: options.incremental.unwrap_or(false),
+        in_quoted_list: false,
         in_speaker_notes: false,
         in_notes_slide: false,
         notes: Vec::new(),
@@ -1048,7 +1226,7 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Vec<Slide> 
     let front = slides.len();
     let groups = builder.split(blocks);
     for (index, group) in groups.iter().enumerate() {
-        slides.push(builder.slide(SlideId::Body(index), group));
+        slides.push(builder.slide(SlideId::Body(index), group)?);
     }
 
     let mut endnotes = Vec::new();
@@ -1068,40 +1246,31 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Vec<Slide> 
             &title,
         );
         endnotes.push(Block::Header(builder.slide_level, attr, title));
-        for (index, note) in std::mem::take(&mut builder.notes).iter().enumerate() {
+        for (index, note) in builder.notes.iter().enumerate() {
             endnotes.extend(note_blocks(index + 1, note));
         }
     }
     if options.table_of_contents {
-        let outline = build_section_outline(
-            &Document {
-                blocks: blocks.iter().chain(&endnotes).cloned().collect(),
-                ..Document::empty()
-            },
-            false,
-        );
-        let contents: Vec<_> = outline
-            .into_iter()
-            .filter(|entry| {
-                usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
-            })
-            .collect();
-        let mut blocks = vec![Block::Header(
-            builder.slide_level,
-            Attr::empty(),
-            heading("toc-title", "Table of Contents"),
-        )];
-        blocks.extend(outline_to_toc(&contents));
-        let slide = builder.slide(SlideId::Contents, &blocks);
+        let content: Vec<_> = blocks.iter().chain(&endnotes).cloned().collect();
+        let entries = contents_entries(&sections(&content)?, options.toc_depth);
+        let blocks = [
+            Block::Header(
+                builder.slide_level,
+                Attr::empty(),
+                heading("toc-title", "Table of Contents"),
+            ),
+            Block::BulletList(entries),
+        ];
+        let slide = builder.slide(SlideId::Contents, &blocks)?;
         slides.insert(front, slide);
     }
     if !endnotes.is_empty() {
         builder.in_notes_slide = true;
-        slides.push(builder.slide(SlideId::Notes, &endnotes));
+        slides.push(builder.slide(SlideId::Notes, &endnotes)?);
     }
     slides.retain(|slide| !is_empty_slide(slide));
     for slide in &mut slides {
         builder.resolve_slide(slide);
     }
-    slides
+    Ok(slides)
 }

@@ -47,7 +47,7 @@ fn text_body(paragraphs: &str) -> String {
 }
 
 /// Formulas need a namespace that PowerPoint 2007 does not know.
-fn with_alternative(shape: String) -> String {
+pub(super) fn with_alternative(shape: String) -> String {
     if !shape.contains("<a14:m>") {
         return shape;
     }
@@ -81,6 +81,8 @@ fn number_marker(attributes: &ListAttributes) -> String {
 struct Slot {
     kinds: &'static [&'static str],
     index: usize,
+    /// Whether shapes around a table divide the area among them.
+    is_shared: bool,
 }
 
 pub(super) struct SlideShapes<'a, 'b> {
@@ -89,6 +91,8 @@ pub(super) struct SlideShapes<'a, 'b> {
     relationships: &'a mut SlideRelationships,
     content: String,
     animated: Vec<AnimatedShape>,
+    /// Identifiers of the shapes written for the current part of the layout.
+    shape_ids: Vec<String>,
 }
 
 impl<'a, 'b> SlideShapes<'a, 'b> {
@@ -103,6 +107,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             relationships,
             content: String::new(),
             animated: Vec::new(),
+            shape_ids: Vec::new(),
         }
     }
 
@@ -142,6 +147,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                     &Slot {
                         kinds: CONTENT,
                         index: 0,
+                        is_shared: true,
                     },
                 )?;
             }
@@ -153,6 +159,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                         &Slot {
                             kinds: CONTENT,
                             index,
+                            is_shared: false,
                         },
                     )?;
                 }
@@ -160,12 +167,20 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             Layout::Comparison(heading, columns) => {
                 self.heading(TITLE, heading);
                 for (index, [text, content]) in columns.iter().enumerate() {
-                    self.shapes(text, &Slot { kinds: TEXT, index })?;
+                    self.shapes(
+                        text,
+                        &Slot {
+                            kinds: TEXT,
+                            index,
+                            is_shared: false,
+                        },
+                    )?;
                     self.shapes(
                         content,
                         &Slot {
                             kinds: CONTENT,
                             index,
+                            is_shared: false,
                         },
                     )?;
                 }
@@ -177,6 +192,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                     &Slot {
                         kinds: TEXT,
                         index: 0,
+                        is_shared: false,
                     },
                 )?;
                 self.shapes(
@@ -184,6 +200,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                     &Slot {
                         kinds: CONTENT,
                         index: 0,
+                        is_shared: false,
                     },
                 )?;
             }
@@ -209,10 +226,12 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
     fn shapes(&mut self, shapes: &[Shape], slot: &Slot) -> Result<(), String> {
         let area = self.layout.frame(slot.kinds, slot.index);
         let has_table = shapes.iter().any(|shape| matches!(shape, Shape::Table(_)));
-        if !has_table || shapes.len() == 1 {
+        let has_text = shapes.iter().any(|shape| matches!(shape, Shape::Text(_)));
+        if !(slot.is_shared && has_table && has_text) {
             for shape in shapes {
                 self.shape(shape, slot, area, false)?;
             }
+            self.animate(shapes.iter());
             return Ok(());
         }
         // Shapes around a table share the area by how much they hold.
@@ -220,7 +239,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             .iter()
             .map(|shape| match shape {
                 Shape::Text(paragraphs) => paragraphs.len() as f64,
-                Shape::Table(grid) => (grid.rows.len() + 1) as f64 / 2.0,
+                Shape::Table(grid) => ((grid.rows.len() + 1) as f64 / 2.0).max(1.0),
                 Shape::Picture(_) => 2.0,
                 Shape::Raw(_) => 1.0,
             })
@@ -230,11 +249,13 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
         for (shape, weight) in shapes.iter().zip(weights) {
             let height = (area.height as f64 * weight / total - GAP).round_ties_even() as i64;
             let frame = Frame { y, height, ..area };
-            if !matches!(shape, Shape::Picture(_)) {
+            // Pandoc finds no room for pictures and raw shapes here.
+            if matches!(shape, Shape::Text(_) | Shape::Table(_)) {
                 self.shape(shape, slot, frame, true)?;
             }
             y += height + GAP as i64;
         }
+        self.animate(shapes.iter());
         Ok(())
     }
 
@@ -276,17 +297,29 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
         };
         let shape = placeholder.filled(&text_body(&body), Some(&properties));
         self.content.push_str(&with_alternative(shape));
-        let animated: Vec<_> = paragraphs
-            .iter()
-            .enumerate()
-            .filter(|(_, paragraph)| paragraph.format.incremental)
-            .map(|(index, _)| index)
-            .collect();
-        if !animated.is_empty() {
-            self.animated.push(AnimatedShape {
-                shape_id: placeholder.shape_id.clone(),
-                paragraphs: animated,
-            });
+        self.shape_ids.push(placeholder.shape_id.clone());
+    }
+
+    /// Animate the incremental paragraphs of these shapes. Like Pandoc, take
+    /// the identifier at the same place in the output, which is another
+    /// shape's where a caption or raw markup comes before.
+    fn animate<'s>(&mut self, shapes: impl Iterator<Item = &'s Shape>) {
+        for (shape, shape_id) in shapes.zip(std::mem::take(&mut self.shape_ids)) {
+            let Shape::Text(paragraphs) = shape else {
+                continue;
+            };
+            let paragraphs: Vec<_> = paragraphs
+                .iter()
+                .enumerate()
+                .filter(|(_, paragraph)| paragraph.format.incremental)
+                .map(|(index, _)| index)
+                .collect();
+            if !paragraphs.is_empty() {
+                self.animated.push(AnimatedShape {
+                    shape_id,
+                    paragraphs,
+                });
+            }
         }
     }
 
@@ -442,6 +475,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             escape(&description),
             transform("a:xfrm", frame)
         ));
+        self.shape_ids.push("0".to_owned());
         if has_caption {
             self.caption(&picture.description, area);
         }
@@ -468,6 +502,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             text_body(&paragraph)
         );
         self.content.push_str(&with_alternative(shape));
+        self.shape_ids.push("1".to_owned());
     }
 
     fn table(&mut self, grid: &Grid, area: Frame) {
@@ -486,13 +521,22 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                 .map(|width| (width / total * area.width as f64).round_ties_even() as i64)
                 .collect()
         };
+        let widths = if grid.widths.is_empty() && grid.head.is_none() && grid.rows.is_empty() {
+            Vec::new()
+        } else {
+            widths
+        };
         let columns: String = widths
             .iter()
             .map(|width| format!("<a:gridCol w=\"{}\" />", emu(*width)))
             .collect();
         let head = grid.head.is_some();
         let mut rows = String::new();
-        for (index, row) in grid.head.iter().chain(&grid.rows).enumerate() {
+        let shown_head = grid
+            .head
+            .as_ref()
+            .filter(|row| row.iter().any(|cell| !cell.is_empty()));
+        for (index, row) in shown_head.into_iter().chain(&grid.rows).enumerate() {
             rows.push_str("<a:tr h=\"0\">");
             for cell in row {
                 let content: String = cell
@@ -504,7 +548,11 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                 } else {
                     content
                 };
-                let border = if head && index == 0 { "<a:tcPr />" } else { "" };
+                let border = if shown_head.is_some() && index == 0 {
+                    "<a:tcPr />"
+                } else {
+                    ""
+                };
                 rows.push_str(&format!(
                     "<a:tc><a:txBody><a:bodyPr /><a:lstStyle />{content}</a:txBody>{border}</a:tc>"
                 ));
@@ -517,6 +565,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             u8::from(head)
         );
         self.content.push_str(&with_alternative(shape));
+        self.shape_ids.push("6".to_owned());
         if has_caption {
             self.caption(&grid.caption, area);
         }

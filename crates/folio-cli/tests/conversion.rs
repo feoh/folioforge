@@ -2685,7 +2685,7 @@ fn unsupported_conversion_options_fail_explicitly() {
             .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx")
     );
     assert!(unsupported_reference.stdout.is_empty());
-    let target = "pptx";
+    let target = "epub";
     let unavailable_office_target = run_with_stdin(
         &[
             "-f",

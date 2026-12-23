@@ -85,7 +85,7 @@ fn encode(
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, String> {
     let reference = Reference::open(options.reference_doc.as_deref(), context)?;
-    let slides = build(document, options);
+    let slides = build(document, options)?;
     let mut output = Output {
         document,
         context,
@@ -302,6 +302,9 @@ impl Output<'_> {
             .iter()
             .map(|paragraph| shapes.paragraph(paragraph))
             .collect();
+        let text = shapes::with_alternative(format!(
+            "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes Placeholder 2\" /><p:cNvSpPr><a:spLocks noGrp=\"1\" /></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\" /></p:nvPr></p:nvSpPr><p:spPr /><p:txBody><a:bodyPr /><a:lstStyle />{text}</p:txBody></p:sp>"
+        ));
         let field = escape(&self.reference.number_field);
         self.add(
             format!("ppt/notesSlides/notesSlide{page}.xml"),
@@ -309,7 +312,7 @@ impl Output<'_> {
                 concat!(
                     "{declaration}<p:notes {namespaces}><p:cSld><p:spTree>{tree}",
                     "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Slide Image Placeholder 1\" /><p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\" /></p:cNvSpPr><p:nvPr><p:ph type=\"sldImg\" /></p:nvPr></p:nvSpPr><p:spPr /></p:sp>",
-                    "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes Placeholder 2\" /><p:cNvSpPr><a:spLocks noGrp=\"1\" /></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\" /></p:nvPr></p:nvSpPr><p:spPr /><p:txBody><a:bodyPr /><a:lstStyle />{text}</p:txBody></p:sp>",
+                    "{text}",
                     "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Slide Number Placeholder 3\" /><p:cNvSpPr><a:spLocks noGrp=\"1\" /></p:cNvSpPr><p:nvPr><p:ph type=\"sldNum\" sz=\"quarter\" idx=\"10\" /></p:nvPr></p:nvSpPr><p:spPr /><p:txBody><a:bodyPr /><a:lstStyle /><a:p><a:fld id=\"{field}\" type=\"slidenum\"><a:rPr lang=\"en-US\" /><a:t>{number}</a:t></a:fld><a:endParaRPr lang=\"en-US\" /></a:p></p:txBody></p:sp>",
                     "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping /></p:clrMapOvr></p:notes>",
                 ),
