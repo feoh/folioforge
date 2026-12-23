@@ -162,12 +162,25 @@ impl Evaluator<'_> {
             let start = self.single(start, date, parts, delimiter);
             return Node::Join(String::new(), vec![start, Node::text("–")]);
         }
+        let shown = |value: &[i64], part: &DatePart| {
+            !self.date_part(value, date, part, true, true).is_empty()
+        };
+        // Parts that both dates share. The last one gives up its suffix.
+        let shared = |parts: &[DatePart]| {
+            let last = parts.iter().rposition(|part| shown(end, part));
+            parts
+                .iter()
+                .enumerate()
+                .map(|(index, part)| self.date_part(end, date, part, true, last != Some(index)))
+                .collect::<Vec<_>>()
+        };
         // The largest part that differs decides what is repeated.
         let differing = [DatePartName::Year, DatePartName::Month, DatePartName::Day]
             .into_iter()
+            .filter(|name| parts.iter().any(|part| part.name == *name))
             .find(|name| value(start, *name) != value(end, *name));
         let Some(differing) = differing else {
-            return self.single(start, date, parts, delimiter);
+            return Node::Join(delimiter.to_owned(), shared(parts));
         };
         let repeated = |part: &DatePart| match differing {
             DatePartName::Year => true,
@@ -183,36 +196,29 @@ impl Evaluator<'_> {
             .find(|part| part.name == differing)
             .and_then(|part| part.range_delimiter.clone())
             .unwrap_or_else(|| "–".to_owned());
-        let nodes = |value: &[i64], range: std::ops::RangeInclusive<usize>, trim: bool| {
-            let shown = |part: &DatePart| !self.date_part(value, date, part, true, true).is_empty();
-            let last = parts[range.clone()].iter().rposition(shown);
-            parts[range]
-                .iter()
-                .enumerate()
-                .map(|(index, part)| {
-                    self.date_part(
-                        value,
-                        date,
-                        part,
-                        trim || index > 0,
-                        !trim || last.is_none_or(|last| index < last),
-                    )
-                })
-                .collect::<Vec<_>>()
+        let varying = &parts[first..=last];
+        let nodes = |value: &[i64], opens: bool, closes: bool| {
+            let first = varying.iter().position(|part| shown(value, part));
+            let last = varying.iter().rposition(|part| shown(value, part));
+            let nodes = varying.iter().enumerate().map(|(index, part)| {
+                let prefix = opens || first != Some(index);
+                let suffix = closes || last != Some(index);
+                self.date_part(value, date, part, prefix, suffix)
+            });
+            Node::Join(delimiter.to_owned(), nodes.collect())
         };
-        let from = Node::Join(delimiter.to_owned(), nodes(start, first..=last, true));
-        let to = Node::Join(delimiter.to_owned(), nodes(end, first..=last, false));
+        // At the end of the date only a single part keeps its suffix.
+        let single = varying.iter().filter(|part| shown(end, part)).count() == 1;
+        let followed = parts[last + 1..].iter().any(|part| shown(end, part));
+        let from = nodes(start, true, false);
+        let to = nodes(end, false, followed || (single && !from.is_empty()));
         let middle = Node::Join(dash, vec![from, to]);
         let mut all = parts[..first]
             .iter()
             .map(|part| self.date_part(start, date, part, true, true))
             .collect::<Vec<_>>();
         all.push(middle);
-        all.extend(
-            parts[last + 1..]
-                .iter()
-                .map(|part| self.date_part(end, date, part, true, true)),
-        );
+        all.extend(shared(&parts[last + 1..]));
         Node::Join(delimiter.to_owned(), all)
     }
 
