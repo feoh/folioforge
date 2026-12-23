@@ -4,9 +4,22 @@ use super::locale::Locale;
 use crate::xml_tree::{self, Content, Element as Xml};
 use folio_core::model::ValidationLimits;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Deepest element nesting accepted in a style.
 const MAX_STYLE_DEPTH: usize = 128;
+
+/// Bytes in the attributes of an element, which its evaluation may copy.
+fn attribute_text(source: &Xml) -> usize {
+    source.attributes.iter().map(|(_, value)| value.len()).sum()
+}
+
+/// Like [`attribute_text`], with the elements inside that are not evaluated on
+/// their own.
+pub(super) fn text_with_parts(source: &Xml) -> usize {
+    let parts = source.elements().filter(|part| part.name != "substitute");
+    attribute_text(source) + parts.map(text_with_parts).sum::<usize>()
+}
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Format {
@@ -130,6 +143,8 @@ pub(super) enum Kind {
 pub(super) struct Element {
     pub(super) kind: Kind,
     pub(super) format: Format,
+    /// Bytes in its attributes.
+    pub(super) text: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -160,7 +175,9 @@ pub(super) struct Names {
     pub(super) et_al: Option<EtAl>,
     pub(super) label: Option<Label>,
     pub(super) label_first: bool,
-    pub(super) substitute: Vec<Element>,
+    pub(super) substitute: Rc<[Element]>,
+    /// Bytes in the attributes of this and of its parts.
+    pub(super) text: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -217,6 +234,20 @@ pub(super) struct NameOptions {
 }
 
 impl NameOptions {
+    /// Bytes in these options.
+    pub(super) fn text(&self) -> usize {
+        [
+            &self.delimiter,
+            &self.names_delimiter,
+            &self.initialize_with,
+            &self.sort_separator,
+        ]
+        .into_iter()
+        .flatten()
+        .map(String::len)
+        .sum()
+    }
+
     /// These options where set, and `outer` for the rest.
     pub(super) fn or(&self, outer: &Self) -> Self {
         Self {
@@ -257,7 +288,7 @@ pub(super) enum Match {
     None,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Position {
     First,
     Subsequent,
@@ -286,6 +317,8 @@ pub(super) struct Branch {
     pub(super) matching: Match,
     pub(super) conditions: Vec<Condition>,
     pub(super) children: Vec<Element>,
+    /// Bytes in its attributes.
+    pub(super) text: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -326,6 +359,8 @@ pub(super) struct Area {
     pub(super) sort: Vec<SortKey>,
     pub(super) format: Format,
     pub(super) children: Vec<Element>,
+    /// Bytes in the attributes that apply to every reference.
+    pub(super) text: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -418,6 +453,7 @@ pub(super) fn parse(source: &str) -> Result<Parsed, String> {
         return Ok(Parsed::Dependent(parent));
     }
     let outer = name_options(root, true);
+    let outer_text = attribute_text(root);
     let mut style = Style {
         is_note: root.value("class") == "note",
         default_locale: root.attribute("default-locale").map(str::to_owned),
@@ -440,10 +476,13 @@ pub(super) fn parse(source: &str) -> Result<Parsed, String> {
             "locale" => style.locales.push(super::locale::read(child)?),
             "citation" => {
                 style.citation = area(child, &outer)?;
+                style.citation.text += outer_text;
                 style.citation_options = citation_options(child);
             }
             "bibliography" => {
-                style.bibliography = Some(area(child, &outer)?);
+                let mut bibliography = area(child, &outer)?;
+                bibliography.text += outer_text;
+                style.bibliography = Some(bibliography);
                 style.bibliography_options = bibliography_options(child);
             }
             _ => {}
@@ -502,6 +541,7 @@ fn area(source: &Xml, outer: &NameOptions) -> Result<Area, String> {
         sort,
         format: format(layout),
         children: elements(layout)?,
+        text: attribute_text(source) + attribute_text(layout),
     })
 }
 
@@ -658,7 +698,7 @@ pub(super) fn term_form(value: &str) -> TermForm {
     }
 }
 
-fn elements(source: &Xml) -> Result<Vec<Element>, String> {
+fn elements<T: FromIterator<Element>>(source: &Xml) -> Result<T, String> {
     source.elements().map(element).collect()
 }
 
@@ -724,15 +764,21 @@ fn element(source: &Xml) -> Result<Element, String> {
                         },
                         conditions: conditions(branch),
                         children: elements(branch)?,
+                        text: attribute_text(branch),
                     })
                 })
                 .collect::<Result<_, String>>()?,
         ),
         other => return Err(format!("unknown rendering element {other}")),
     };
+    let text = match kind {
+        Kind::Names(_) | Kind::Date(_) => text_with_parts(source),
+        _ => attribute_text(source),
+    };
     Ok(Element {
         kind,
         format: format(source),
+        text,
     })
 }
 
@@ -803,8 +849,9 @@ fn names(source: &Xml) -> Result<Names, String> {
         },
         substitute: match source.child("substitute") {
             Some(substitute) => elements(substitute)?,
-            None => Vec::new(),
+            None => Rc::default(),
         },
+        text: text_with_parts(source),
     })
 }
 

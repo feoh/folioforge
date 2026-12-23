@@ -1,5 +1,6 @@
 //! Sorting of bibliography entries and of the items in a citation.
 
+use super::budget::Budget;
 use super::collation::{self, CollationKey};
 use super::evaluate::{Cite, Entry, Evaluator, Mode};
 use super::item::Date;
@@ -10,6 +11,7 @@ use super::style::{
 };
 use folio_core::model::Inline;
 use std::cmp::Ordering;
+use std::rc::Rc;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Key {
@@ -17,18 +19,28 @@ pub(super) enum Key {
     Text(CollationKey),
 }
 
+/// Budget units for a byte of a sort key, which takes more room than text.
+const KEY_BYTE: u64 = 48;
+
 /// The keys of one entry. Missing variables sort last in either direction,
 /// but a macro without output counts as empty text.
 pub(super) fn keys(
     style: &Style,
     locales: &Locales,
+    budget: &Budget,
     area: &Area,
     entry: &Entry,
-    cite: &Cite,
 ) -> Result<Vec<Option<Key>>, String> {
+    let cite = Cite::default();
     area.sort
         .iter()
-        .map(|key| sort_key(style, locales, area, entry, cite, key))
+        .map(|key| {
+            let held = budget.held();
+            let evaluator = Evaluator::new(style, locales, budget, entry, &cite, Mode::Sort, area);
+            let (key, size) = sort_key(evaluator, key)?;
+            budget.release(held, size);
+            Ok(key)
+        })
         .collect()
 }
 
@@ -59,49 +71,50 @@ pub(super) fn compare(area: &Area, left: &[Option<Key>], right: &[Option<Key>]) 
     Ordering::Equal
 }
 
-fn sort_key(
-    style: &Style,
-    locales: &Locales,
-    area: &Area,
-    entry: &Entry,
-    cite: &Cite,
-    key: &SortKey,
-) -> Result<Option<Key>, String> {
-    let mut evaluator = Evaluator::new(style, locales, entry, cite, Mode::Sort, area);
+/// A sort key and the budget units that it holds.
+fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>, u64), String> {
     evaluator.sort_names = key.names.clone();
-    let text = match &key.target {
+    let entry = evaluator.entry;
+    let budget = evaluator.budget;
+    let (text, is_macro) = match &key.target {
         SortTarget::Variable(name) if name == "citation-number" => {
-            return Ok(Some(Key::Number(entry.number)));
+            return Ok((Some(Key::Number(entry.number)), 0));
         }
         SortTarget::Variable(name) => {
-            if let Some(date) = entry.item.date(name) {
+            let text = if let Some(date) = entry.item.date(name) {
                 sortable_date(date, 3)
             } else if entry.item.names(name).is_some() {
                 let names = Element {
                     kind: Kind::Names(Box::new(whole_names(name))),
                     format: Format::default(),
+                    text: name.len(),
                 };
-                plain(&evaluator.element(&names).render())
+                plain(&evaluator.element(&names).render(budget))
             } else {
                 evaluator.value(name).unwrap_or_default()
-            }
+            };
+            (text, false)
         }
         SortTarget::Macro(name) => {
             let element = Element {
                 kind: Kind::Macro(name.clone()),
                 format: Format::default(),
+                text: name.len(),
             };
-            let text = plain(&evaluator.element(&element).render());
-            return match evaluator.error {
-                Some(error) => Err(error),
-                None => Ok(Some(Key::Text(collation::key(&text, &locales.language)))),
-            };
+            let text = plain(&evaluator.element(&element).render(budget));
+            (text, true)
         }
     };
     if let Some(error) = evaluator.error {
         return Err(error);
     }
-    Ok((!text.is_empty()).then(|| Key::Text(collation::key(&text, &locales.language))))
+    let size = text.len() as u64 * KEY_BYTE;
+    budget.hold(size);
+    budget.check()?;
+    let language = &evaluator.locales.language;
+    let shown = is_macro || !text.is_empty();
+    let key = shown.then(|| Key::Text(collation::key(&text, language)));
+    Ok((key, size))
 }
 
 /// Text without the marks that formatted quotations would get.
@@ -139,7 +152,8 @@ fn whole_names(variable: &str) -> Names {
         et_al: None,
         label: None,
         label_first: false,
-        substitute: Vec::new(),
+        substitute: Rc::default(),
+        text: variable.len(),
     }
 }
 

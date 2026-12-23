@@ -5,6 +5,9 @@ use super::item::Date;
 use super::output::{Node, Tag};
 use super::style::{DateElement, DatePart, DatePartName, Format, ShownParts, TermForm};
 
+/// Budget units for a part of a date, apart from its text.
+const PART: u64 = 1000;
+
 impl Evaluator<'_> {
     pub(super) fn date(&mut self, element: &DateElement, format: &Format) -> Node {
         if self.substituted.contains(&element.variable) {
@@ -13,7 +16,15 @@ impl Evaluator<'_> {
         let Some(date) = self.entry.item.date(&element.variable) else {
             return Node::Empty;
         };
+        let localized = element.localized.and_then(|form| self.locales.date(form));
+        if !localized.is_none_or(|localized| self.budget.copy(localized.text)) {
+            return Node::Empty;
+        }
         let (localized, parts) = self.date_parts(element);
+        // A range looks at every part a few times.
+        if !self.budget.hold(parts.len() as u64 * PART) {
+            return Node::Empty;
+        }
         if self.mode == Mode::Sort {
             let has = |name: DatePartName| parts.iter().any(|part| part.name == name);
             let precision = if has(DatePartName::Day) {
@@ -23,16 +34,16 @@ impl Evaluator<'_> {
             } else {
                 1
             };
-            return Node::text(&super::sort::sortable_date(date, precision));
+            return self.text(&super::sort::sortable_date(date, precision));
         }
         if self.substituting {
-            self.substituted.push(element.variable.clone());
+            self.substituted.insert(element.variable.clone());
         }
         let year = parts
             .iter()
             .position(|part| part.name == DatePartName::Year);
         let node = match (date.parts.as_slice(), &date.literal) {
-            (_, Some(literal)) if !literal.is_empty() => Node::text(literal),
+            (_, Some(literal)) if !literal.is_empty() => self.text(literal),
             ([], _) => return Node::Empty,
             ([only], _) => {
                 let node = self.single(only, date, &parts, &localized.delimiter);
@@ -243,7 +254,7 @@ impl Evaluator<'_> {
                 self.day(day, get(1), &part.form)
             }
         };
-        self.styled(Node::text(&text), &format)
+        self.styled(self.text(&text), &format)
     }
 
     fn year(&self, year: i64) -> String {

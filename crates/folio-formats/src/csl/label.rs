@@ -2,6 +2,19 @@
 
 use super::item::Item;
 
+/// How much text [`label`] looks at.
+pub(super) fn text_size(item: &Item) -> usize {
+    let own = match item.variables.get("citation-label") {
+        Some(super::item::Variable::Text(text)) => text.len(),
+        _ => 0,
+    };
+    let names = item.all_names().next().unwrap_or_default();
+    let family = names
+        .iter()
+        .map(|name| 1 + name.family.as_ref().map_or(0, String::len));
+    own + family.sum::<usize>()
+}
+
 /// The label, or nothing when the names it would use have no family name.
 pub(super) fn label(item: &Item) -> Option<String> {
     if let Some(label) = item.variables.get("citation-label") {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" default-locale="en-US">
+  <info>
+    <title>Folioforge test style that shows every name</title>
+    <id>folioforge-full-names</id>
+    <updated>2026-12-23T00:00:00+00:00</updated>
+  </info>
+  <citation disambiguate-add-names="true" disambiguate-add-givenname="true" disambiguate-add-year-suffix="true" givenname-disambiguation-rule="by-cite">
+    <layout prefix="(" suffix=")" delimiter="; ">
+      <names variable="author"><name form="short" and="text" initialize-with=". "/></names>
+      <date variable="issued" prefix=" "><date-part name="year"/></date>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout suffix="."><names variable="author"><name/></names><text variable="title" prefix=". "/></layout>
+  </bibliography>
+</style>

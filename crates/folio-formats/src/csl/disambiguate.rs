@@ -1,14 +1,21 @@
 //! Telling apart references whose citations would look the same.
+//!
+//! Showing more names or more of the given names never makes citations alike
+//! that differed before. So the first name that helps can be searched for
+//! without rendering the citations again for every name before it.
 
 use super::processor::Processor;
-use super::render_names::{GivenLevel, Person, name_key, short_key};
+use super::render_names::{GivenLevel, Person};
 use super::style::{GivenNameRule, Position};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
-/// Most renderings that one document spends on disambiguation.
-const MAX_RENDERINGS: usize = 200_000;
-/// Most names that are added to a citation to make it unique.
-const MAX_ADDED_NAMES: usize = 100;
+/// Renderings kept for each use of a reference.
+const MAX_RECENT: usize = 3;
+/// Budget units for looking at one name or copying what is known about it.
+const NAME_UNITS: u64 = 64;
+/// Budget units for looking up how much of a given name is shown.
+const LEVEL_UNITS: u64 = 512;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Disambiguation {
@@ -16,215 +23,407 @@ pub(super) struct Disambiguation {
     pub(super) shown_names: Option<usize>,
     /// People whose short names show more of the given name, with how often
     /// the citation named them before.
-    pub(super) given: HashMap<(String, usize), GivenLevel>,
+    pub(super) given: HashMap<(usize, usize), GivenLevel>,
     pub(super) year_suffix: Option<usize>,
     pub(super) condition: bool,
+    /// Differs between any two states that may render differently.
+    revision: u64,
 }
 
 /// A cited reference in one of the positions it is cited in.
 type Use = (usize, Position);
 
+/// How a use of a reference looks without locators and affixes.
+struct Rendering {
+    revision: u64,
+    names_only: bool,
+    text: Rc<str>,
+    people: Vec<Person>,
+}
+
+/// What is known about references at some point, to return to it.
+type States = Vec<(usize, Disambiguation)>;
+
+/// When to stop expanding given names.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Extent {
+    /// After the first position that tells some uses apart.
+    FirstSplit,
+    /// As soon as one use is unique.
+    FirstUnique,
+    /// When nothing is left to tell apart.
+    Full,
+}
+
+/// A change that made at least one use unique or split a class.
+struct Progress {
+    states: States,
+    left: Vec<Use>,
+}
+
+/// Given names to show for the names at one position.
+struct Expansion {
+    position: usize,
+    levels: Vec<(usize, (usize, usize), GivenLevel)>,
+}
+
+struct Disambiguator<'p, 'a> {
+    processor: &'p mut Processor<'a>,
+    recent: HashMap<Use, VecDeque<Rc<Rendering>>>,
+    last_revision: u64,
+    /// Compare citations by the names they show, without "et al.".
+    names_only: bool,
+}
+
 impl Processor<'_> {
     pub(super) fn disambiguate(&mut self, uses: &[Use]) -> Result<(), String> {
-        let options = self.style.citation_options.clone();
-        let mut renderings = 0;
-        let mut seen: Vec<Use> = Vec::new();
-        let mut known = BTreeSet::new();
-        for (entry, position) in uses {
-            if known.insert((*entry, *position as u8)) {
-                seen.push((*entry, *position));
-            }
-        }
+        let budget = self.budget;
+        let held = budget.held();
+        let disambiguator = Disambiguator {
+            processor: self,
+            recent: HashMap::new(),
+            last_revision: 0,
+            names_only: false,
+        };
+        disambiguator.run(uses)?;
+        budget.release(held, 0);
+        budget.check()
+    }
+}
+
+impl Disambiguator<'_, '_> {
+    fn run(mut self, uses: &[Use]) -> Result<(), String> {
+        let options = self.processor.style.citation_options.clone();
+        let mut known = HashSet::new();
+        let seen = uses
+            .iter()
+            .copied()
+            .filter(|used| known.insert(*used))
+            .collect::<Vec<_>>();
         if options.add_given_name && options.given_name_rule != GivenNameRule::ByCite {
             self.expand_all_names(options.given_name_rule, &seen)?;
         }
         let by_cite = options.add_given_name && options.given_name_rule == GivenNameRule::ByCite;
         if options.add_names || by_cite {
-            for mut group in self.ambiguous(&seen, &mut renderings)? {
+            for mut group in self.ambiguous(&seen)? {
                 if by_cite {
-                    group = self.add_given_names(group, &mut renderings)?;
+                    group = self.add_given_names(group, Extent::FirstSplit)?;
                 }
                 if options.add_names && !group.is_empty() {
                     self.names_only = true;
-                    let added = self.add_names(group.clone(), by_cite, &mut renderings);
+                    self.add_names(group.clone(), by_cite)?;
                     self.names_only = false;
-                    added?;
                     if by_cite {
-                        for class in self.ambiguous(&group, &mut renderings)? {
-                            self.add_given_names(class, &mut renderings)?;
+                        for class in self.ambiguous(&group)? {
+                            self.add_given_names(class, Extent::FirstSplit)?;
                         }
                     }
                 }
             }
         }
         if options.add_year_suffix {
-            for group in self.ambiguous(&seen, &mut renderings)? {
+            for group in self.ambiguous(&seen)? {
                 let mut entries = group.iter().map(|(entry, _)| *entry).collect::<Vec<_>>();
-                entries.sort_unstable_by_key(|entry| self.order[*entry]);
+                entries.sort_unstable_by_key(|entry| self.processor.order[*entry]);
                 entries.dedup();
                 if entries
                     .iter()
-                    .any(|entry| self.entries[*entry].disambiguation.year_suffix.is_some())
+                    .any(|entry| self.state(*entry).year_suffix.is_some())
                 {
                     continue;
                 }
                 for (index, entry) in entries.into_iter().enumerate() {
-                    self.entries[entry].disambiguation.year_suffix = Some(index);
+                    self.change(entry).year_suffix = Some(index);
                 }
             }
         }
-        for group in self.ambiguous(&seen, &mut renderings)? {
+        for group in self.ambiguous(&seen)? {
             for (entry, _) in group {
-                self.entries[entry].disambiguation.condition = true;
+                self.change(entry).condition = true;
             }
         }
         Ok(())
     }
 
-    /// Groups of uses that look the same but cite different references.
-    fn ambiguous(&self, uses: &[Use], renderings: &mut usize) -> Result<Vec<Vec<Use>>, String> {
-        let mut classes = self
-            .classes(uses, renderings)?
-            .into_values()
-            .filter(|class| is_ambiguous(class))
-            .collect::<Vec<_>>();
-        classes.sort_by_key(|class| class[0].0);
-        Ok(classes)
+    fn state(&self, entry: usize) -> &Disambiguation {
+        &self.processor.entries[entry].disambiguation
     }
 
-    fn classes(
-        &self,
-        uses: &[Use],
-        renderings: &mut usize,
-    ) -> Result<BTreeMap<String, Vec<Use>>, String> {
-        let mut classes: BTreeMap<String, Vec<Use>> = BTreeMap::new();
-        for (entry, position) in uses {
-            *renderings += 1;
-            let text = if *renderings > MAX_RENDERINGS {
-                format!("{entry}")
-            } else {
-                self.plain_citation(*entry, *position)?
-            };
-            if text.is_empty() {
-                continue;
-            }
-            classes.entry(text).or_default().push((*entry, *position));
+    /// The state of a reference, to be changed.
+    fn change(&mut self, entry: usize) -> &mut Disambiguation {
+        self.last_revision += 1;
+        let state = &mut self.processor.entries[entry].disambiguation;
+        state.revision = self.last_revision;
+        state
+    }
+
+    fn states(&self, uses: &[Use]) -> States {
+        let mut known = HashSet::new();
+        let entries = uses.iter().map(|(entry, _)| *entry);
+        let states = entries
+            .filter(|entry| known.insert(*entry))
+            .map(|entry| (entry, self.state(entry).clone()))
+            .collect::<States>();
+        let given = states.iter().map(|(_, state)| 1 + state.given.len());
+        self.processor.budget.spend_each(given.sum(), NAME_UNITS);
+        states
+    }
+
+    fn restore(&mut self, states: States) {
+        for (entry, state) in states {
+            self.processor.entries[entry].disambiguation = state;
         }
-        Ok(classes)
+    }
+
+    fn rendering(&mut self, used: Use) -> Result<Rc<Rendering>, String> {
+        let (entry, position) = used;
+        let revision = self.state(entry).revision;
+        let names_only = self.names_only;
+        let recent = self.recent.entry(used).or_default();
+        if let Some(known) = recent
+            .iter()
+            .find(|known| known.revision == revision && known.names_only == names_only)
+        {
+            return Ok(Rc::clone(known));
+        }
+        let (text, people) = self.processor.plain_citation(entry, position, names_only)?;
+        let rendering = Rc::new(Rendering {
+            revision,
+            names_only,
+            text: text.into(),
+            people,
+        });
+        if recent.len() == MAX_RECENT {
+            recent.pop_front();
+        }
+        recent.push_back(Rc::clone(&rendering));
+        Ok(rendering)
+    }
+
+    /// Groups of uses that look the same but cite different references.
+    fn ambiguous(&mut self, uses: &[Use]) -> Result<Vec<Vec<Use>>, String> {
+        Ok(only_ambiguous(self.classes(uses)?))
+    }
+
+    /// Groups of uses that look the same, without those that show nothing.
+    fn classes(&mut self, uses: &[Use]) -> Result<Vec<Vec<Use>>, String> {
+        let mut classes: BTreeMap<Rc<str>, Vec<Use>> = BTreeMap::new();
+        for used in uses {
+            let rendering = self.rendering(*used)?;
+            if !rendering.text.is_empty() {
+                let class = classes.entry(Rc::clone(&rendering.text)).or_default();
+                class.push(*used);
+            }
+        }
+        Ok(classes.into_values().collect())
     }
 
     /// Show one more name at a time until the references can be told apart, as
     /// far as more names help at all.
-    fn add_names(
-        &mut self,
-        mut group: Vec<Use>,
-        given_names: bool,
-        renderings: &mut usize,
-    ) -> Result<(), String> {
+    fn add_names(&mut self, mut group: Vec<Use>, given_names: bool) -> Result<(), String> {
         let most = group
             .iter()
             .map(|(entry, _)| self.most_names(*entry))
             .max()
-            .unwrap_or(0)
-            .min(MAX_ADDED_NAMES);
-        let mut classes = self.classes(&group, renderings)?.len();
-        for shown in 1..=most {
-            let before = group
-                .iter()
-                .map(|(entry, _)| (*entry, self.entries[*entry].disambiguation.clone()))
-                .collect::<Vec<_>>();
-            for (entry, _) in &group {
-                self.entries[*entry].disambiguation.shown_names = Some(shown);
-            }
-            let mut left = Vec::new();
-            for class in self.ambiguous(&group, renderings)? {
-                left.extend(if given_names {
-                    self.try_given_names(class, renderings)?
-                } else {
-                    class
-                });
-            }
-            let split = self.classes(&group, renderings)?.len();
-            if split <= classes && left.len() == group.len() {
-                for (entry, disambiguation) in before {
-                    self.entries[entry].disambiguation = disambiguation;
+            .unwrap_or(0);
+        let mut shown = 1;
+        while !group.is_empty() && shown <= most {
+            let classes = self.classes(&group)?.len();
+            let mut progress = self.try_names(&group, shown, given_names, classes, Extent::Full)?;
+            if progress.is_none() {
+                let helpful = earliest(shown + 1, most, |shown| {
+                    let probe =
+                        self.try_names(&group, shown, given_names, classes, Extent::FirstUnique)?;
+                    Ok(probe.is_some())
+                })?;
+                if let Some(helpful) = helpful {
+                    shown = helpful;
+                    progress = self.try_names(&group, shown, given_names, classes, Extent::Full)?;
                 }
-                continue;
             }
-            group = left;
-            if group.is_empty() {
+            let Some(progress) = progress else {
                 break;
-            }
-            classes = self.classes(&group, renderings)?.len();
+            };
+            self.restore(progress.states);
+            group = progress.left;
+            shown += 1;
         }
         Ok(())
     }
 
-    /// Expand given names, but keep them only when that settles every use.
-    /// Returns the uses that still need more names.
-    fn try_given_names(
+    /// What showing this many names would do for a group that had some number
+    /// of classes, or nothing when it would not help.
+    fn try_names(
         &mut self,
-        class: Vec<Use>,
-        renderings: &mut usize,
-    ) -> Result<Vec<Use>, String> {
-        let before = class
-            .iter()
-            .map(|(entry, _)| (*entry, self.entries[*entry].disambiguation.given.clone()))
-            .collect::<Vec<_>>();
-        let left = self.add_given_names(class, renderings)?;
-        if !left.is_empty() {
-            for (entry, given) in before {
-                self.entries[entry].disambiguation.given = given;
+        group: &[Use],
+        shown: usize,
+        given_names: bool,
+        classes: usize,
+        extent: Extent,
+    ) -> Result<Option<Progress>, String> {
+        let named = self.count_named(group)?;
+        let before = self.states(group);
+        for (entry, _) in &before {
+            self.change(*entry).shown_names = Some(shown);
+        }
+        if self.count_named(group)? == named {
+            // The citations already showed that many names.
+            self.restore(before);
+            return Ok(None);
+        }
+        let split = self.classes(group)?;
+        let more_classes = split.len() > classes;
+        let ambiguous = only_ambiguous(split);
+        let mut unique = ambiguous.iter().map(Vec::len).sum::<usize>() < group.len();
+        let mut left = Vec::new();
+        for class in ambiguous {
+            if !given_names || (extent == Extent::FirstUnique && (more_classes || unique)) {
+                left.extend(class);
+                continue;
             }
+            let size = class.len();
+            let rest = self.try_given_names(class, extent)?;
+            unique |= rest.len() < size;
+            left.extend(rest);
+        }
+        let progress = (more_classes || unique).then(|| Progress {
+            states: self.states(group),
+            left,
+        });
+        self.restore(before);
+        Ok(progress)
+    }
+
+    fn count_named(&mut self, uses: &[Use]) -> Result<usize, String> {
+        let mut count = 0;
+        for used in uses {
+            count += self.rendering(*used)?.people.len();
+        }
+        Ok(count)
+    }
+
+    /// Expand given names, but keep them only when that settles every use or
+    /// when they are the first. Returns the uses that still need more names.
+    fn try_given_names(&mut self, class: Vec<Use>, extent: Extent) -> Result<Vec<Use>, String> {
+        let before = self.states(&class);
+        let first = before.iter().all(|(_, state)| state.given.is_empty());
+        let left = self.add_given_names(class, extent)?;
+        if !left.is_empty() && !first {
+            self.restore(before);
         }
         Ok(left)
     }
 
     fn most_names(&self, entry: usize) -> usize {
-        let lists = self.entries[entry].item.all_names();
+        let lists = self.processor.entries[entry].item.all_names();
         lists.map(<[_]>::len).max().unwrap_or(0)
     }
 
-    /// Expand the names that the uses show, one position at a time, until they
-    /// can be told apart. Returns the uses that still cannot.
-    fn add_given_names(
-        &mut self,
-        mut group: Vec<Use>,
-        renderings: &mut usize,
-    ) -> Result<Vec<Use>, String> {
-        let mut position = 0;
-        while !group.is_empty() {
-            let mut shown = Vec::with_capacity(group.len());
-            for (entry, cited) in &group {
-                shown.push((*entry, self.people(*entry, *cited)?));
+    /// Expand the names that the uses show, one position at a time. Returns the
+    /// uses that still cannot be told apart.
+    fn add_given_names(&mut self, class: Vec<Use>, extent: Extent) -> Result<Vec<Use>, String> {
+        let mut left = Vec::new();
+        let mut pending = vec![(class, 0)];
+        while let Some((class, position)) = pending.pop() {
+            // These hold as long as the class stays together.
+            let expansions = self.expansions(&class, position)?;
+            let Some(last) = expansions.len().checked_sub(1) else {
+                left.extend(class);
+                continue;
+            };
+            let before = self.states(&class);
+            let splits = |count: usize, disambiguator: &mut Self| {
+                disambiguator.restore(before.clone());
+                disambiguator.expand(&expansions[..=count]);
+                Ok::<_, String>(disambiguator.classes(&class)?.len() != 1)
+            };
+            let mut end = 0;
+            if !splits(0, self)? {
+                end = earliest(1, last, |end| splits(end, self))?.unwrap_or(last);
+                splits(end, self)?;
             }
-            if shown.iter().all(|(_, people)| people.len() <= position) {
-                break;
+            let ambiguous = self.ambiguous(&class)?;
+            if ambiguous.len() == 1 && ambiguous[0].len() == class.len() {
+                left.extend(class);
+                continue;
             }
-            let people = shown
-                .iter()
-                .filter_map(|(_, people)| people.get(position).cloned())
-                .collect::<Vec<_>>();
-            for (entry, own) in &shown {
-                if let Some(person) = own.get(position)
-                    && let Some(level) = level(person, &people, true)
-                {
-                    // The same person may already have been named.
-                    let key = name_key(&person.name);
-                    let given = &mut self.entries[*entry].disambiguation.given;
-                    for repeated in 0..=person.repeated {
-                        given.insert((key.clone(), repeated), level);
+            let still = ambiguous.iter().map(Vec::len).sum::<usize>();
+            let done = match extent {
+                Extent::FirstSplit => true,
+                Extent::FirstUnique => still < class.len(),
+                Extent::Full => false,
+            };
+            if done {
+                left.extend(ambiguous.concat());
+                left.extend(pending.into_iter().flat_map(|(class, _)| class));
+                return Ok(left);
+            }
+            let position = expansions[end].position + 1;
+            pending.extend(ambiguous.into_iter().rev().map(|class| (class, position)));
+        }
+        Ok(left)
+    }
+
+    fn expand(&mut self, expansions: &[Expansion]) {
+        for (entry, person, level) in expansions.iter().flat_map(|step| &step.levels) {
+            self.change(*entry).given.insert(*person, *level);
+        }
+    }
+
+    /// The given names to show from a position on, without the positions where
+    /// that changes nothing.
+    fn expansions(&mut self, group: &[Use], start: usize) -> Result<Vec<Expansion>, String> {
+        let mut shown = Vec::with_capacity(group.len());
+        for used in group {
+            shown.push((used.0, self.rendering(*used)?));
+        }
+        let budget = self.processor.budget;
+        let most = shown.iter().map(|(_, rendering)| rendering.people.len());
+        let most = most.max().unwrap_or(0);
+        let mut changed: HashMap<(usize, (usize, usize)), GivenLevel> = HashMap::new();
+        let mut expansions = Vec::new();
+        for position in start..most {
+            if !budget.spend_each(shown.len(), NAME_UNITS) {
+                budget.check()?;
+            }
+            let here = || {
+                shown.iter().filter_map(move |(entry, rendering)| {
+                    Some((*entry, rendering.people.get(position)?))
+                })
+            };
+            let first = here().next().map(|(_, person)| person.identity.id);
+            if here().all(|(_, person)| Some(person.identity.id) == first) {
+                continue;
+            }
+            budget.spend_each(shown.len(), LEVEL_UNITS);
+            let mut namesakes = Namesakes::default();
+            for (_, person) in here() {
+                namesakes.add(person);
+            }
+            let mut levels = Vec::new();
+            for (entry, person) in here() {
+                let Some(level) = namesakes.level(person, true) else {
+                    continue;
+                };
+                budget.spend_each(1 + person.repeated, LEVEL_UNITS);
+                budget.check()?;
+                // The same person may already have been named.
+                for repeated in 0..=person.repeated {
+                    let person = (person.identity.id, repeated);
+                    let before = changed
+                        .get(&(entry, person))
+                        .or_else(|| self.state(entry).given.get(&person));
+                    if before != Some(&level) {
+                        changed.insert((entry, person), level);
+                        levels.push((entry, person, level));
                     }
                 }
             }
-            group = self
-                .ambiguous(&group, renderings)?
-                .into_iter()
-                .flatten()
-                .collect();
-            position += 1;
+            if !levels.is_empty() {
+                expansions.push(Expansion { position, levels });
+            }
         }
-        Ok(group)
+        Ok(expansions)
     }
 
     /// Give every name that several people share its given name, throughout
@@ -235,33 +434,28 @@ impl Processor<'_> {
             GivenNameRule::PrimaryName | GivenNameRule::PrimaryNameWithInitials
         );
         let full = matches!(rule, GivenNameRule::AllNames | GivenNameRule::PrimaryName);
-        let mut shown = Vec::new();
-        let mut by_short: HashMap<String, Vec<Person>> = HashMap::new();
-        for (entry, position) in uses {
-            let mut people = self.people(*entry, *position)?;
-            if primary {
-                people.truncate(1);
-            }
-            for person in &people {
-                let known = by_short.entry(short_key(&person.name)).or_default();
-                let key = name_key(&person.name);
-                if known.iter().all(|other| name_key(&other.name) != key) {
-                    known.push(person.clone());
+        let mut shown = Vec::with_capacity(uses.len());
+        for used in uses {
+            shown.push((used.0, self.rendering(*used)?));
+        }
+        let people = |rendering: &'_ Rc<Rendering>| {
+            let count = if primary { 1 } else { usize::MAX };
+            count.min(rendering.people.len())
+        };
+        let mut known = HashSet::new();
+        let mut namesakes = Namesakes::default();
+        for (_, rendering) in &shown {
+            for person in &rendering.people[..people(rendering)] {
+                if known.insert(person.identity.id) {
+                    namesakes.add(person);
                 }
             }
-            shown.push((*entry, people));
         }
-        for (entry, people) in shown {
-            for person in people {
-                let others = by_short
-                    .get(&short_key(&person.name))
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                if let Some(level) = level(&person, others, full) {
-                    self.entries[entry]
-                        .disambiguation
-                        .given
-                        .insert((name_key(&person.name), person.repeated), level);
+        for (entry, rendering) in &shown {
+            for person in &rendering.people[..people(rendering)] {
+                if let Some(level) = namesakes.level(person, full) {
+                    let person = (person.identity.id, person.repeated);
+                    self.change(*entry).given.insert(person, level);
                 }
             }
         }
@@ -269,30 +463,110 @@ impl Processor<'_> {
     }
 }
 
-/// How much of a given name separates a person from the others.
-fn level(person: &Person, others: &[Person], full: bool) -> Option<GivenLevel> {
-    let short = short_key(&person.name);
-    let key = name_key(&person.name);
-    let mut rivals = others
-        .iter()
-        .filter(|other| short_key(&other.name) == short && name_key(&other.name) != key)
-        .peekable();
-    if rivals.peek().is_none() || person.name.given.is_none() {
-        return None;
-    }
-    if rivals
-        .clone()
-        .all(|rival| rival.name.given == person.name.given)
-    {
-        return None;
-    }
-    if person.initials.is_some() && (!full || rivals.all(|rival| rival.initials != person.initials))
-    {
-        return Some(GivenLevel::Initials);
-    }
-    Some(GivenLevel::Full)
+/// People by the short name that they share.
+#[derive(Default)]
+struct Namesakes<'p> {
+    by_short: HashMap<usize, SharedName<'p>>,
 }
 
-fn is_ambiguous(class: &[Use]) -> bool {
-    class.iter().any(|(entry, _)| *entry != class[0].0)
+struct SharedName<'p> {
+    first: &'p Person,
+    several: bool,
+    givens_differ: bool,
+    /// Who has these initials, or nothing when several people do.
+    initials: HashMap<&'p str, Option<usize>>,
+}
+
+impl<'p> Namesakes<'p> {
+    fn add(&mut self, person: &'p Person) {
+        let id = person.identity.id;
+        let shared = self
+            .by_short
+            .entry(person.identity.short)
+            .or_insert_with(|| SharedName {
+                first: person,
+                several: false,
+                givens_differ: false,
+                initials: HashMap::new(),
+            });
+        shared.several |= shared.first.identity.id != id;
+        shared.givens_differ |= shared.first.identity.given != person.identity.given;
+        if let Some(initials) = &person.initials {
+            let owner = shared.initials.entry(initials).or_insert(Some(id));
+            if *owner != Some(id) {
+                *owner = None;
+            }
+        }
+    }
+
+    /// How much of a given name separates a person from the others.
+    fn level(&self, person: &Person, full: bool) -> Option<GivenLevel> {
+        let shared = self.by_short.get(&person.identity.short)?;
+        if !shared.several || !shared.givens_differ || person.identity.given.is_none() {
+            return None;
+        }
+        let Some(initials) = person.initials.as_deref() else {
+            return Some(GivenLevel::Full);
+        };
+        let unique = shared.initials.get(initials) == Some(&Some(person.identity.id));
+        Some(if unique || !full {
+            GivenLevel::Initials
+        } else {
+            GivenLevel::Full
+        })
+    }
+}
+
+fn only_ambiguous(mut classes: Vec<Vec<Use>>) -> Vec<Vec<Use>> {
+    classes.retain(|class| class.iter().any(|(entry, _)| *entry != class[0].0));
+    classes.sort_by_key(|class| class[0].0);
+    classes
+}
+
+/// The smallest number that passes a test, given that every larger number then
+/// does too. The first few numbers are the likely ones.
+fn earliest(
+    first: usize,
+    last: usize,
+    mut test: impl FnMut(usize) -> Result<bool, String>,
+) -> Result<Option<usize>, String> {
+    if first > last || !test(last)? {
+        return Ok(None);
+    }
+    let mut best = last;
+    let mut low = first;
+    let mut stride = 0;
+    while low < best {
+        let middle = low + (best - low) / 2;
+        let probe = middle.min(low.saturating_add(stride));
+        if test(probe)? {
+            best = probe;
+            stride = usize::MAX;
+        } else {
+            low = probe + 1;
+            stride = stride.saturating_mul(2).saturating_add(1);
+        }
+    }
+    Ok(Some(best))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::earliest;
+
+    #[test]
+    fn the_earliest_match_takes_few_tries() {
+        for last in [0, 1, 2, 7, 1000] {
+            for wanted in 0..=last + 1 {
+                let mut tries = 0;
+                let found = earliest(0, last, |number| {
+                    tries += 1;
+                    Ok(number >= wanted)
+                });
+                let expected = (wanted <= last).then_some(wanted);
+                assert_eq!(found, Ok(expected), "{wanted} of {last}");
+                assert!(tries <= 22, "{tries} tries for {wanted} of {last}");
+            }
+        }
+    }
 }

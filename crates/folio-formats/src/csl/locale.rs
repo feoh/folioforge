@@ -2,11 +2,12 @@
 
 use super::style::{
     DatePart, Element, Format, LocalizedDate, TermForm, date_parts, format, term_form,
+    text_with_parts,
 };
 use crate::xml_tree::{self, Element as Xml};
 use folio_core::model::ValidationLimits;
 use hayagriva::citationberg;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Gender {
@@ -35,6 +36,8 @@ pub(super) struct DateForm {
     pub(super) form: LocalizedDate,
     pub(super) format: Format,
     pub(super) parts: Vec<DatePart>,
+    /// Bytes in its attributes and those of its parts.
+    pub(super) text: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -97,6 +100,7 @@ pub(super) fn read(source: &Xml) -> Result<Locale, String> {
                 },
                 format: format(child),
                 parts: date_parts(child),
+                text: text_with_parts(child),
             }),
             "style-options" => {
                 let option = |name: &str| child.attribute(name).map(|value| value == "true");
@@ -399,21 +403,20 @@ pub(super) fn mentions(
     variable: &str,
 ) -> bool {
     use super::style::Kind;
-    let mut seen: Vec<&str> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     let mut pending: Vec<&Element> = elements.iter().collect();
     while let Some(element) = pending.pop() {
         match &element.kind {
             Kind::Variable { name, .. } if name == variable => return true,
             Kind::Number { variable: name, .. } if name == variable => return true,
-            Kind::Macro(name) if !seen.contains(&name.as_str()) => {
-                seen.push(name);
+            Kind::Macro(name) if seen.insert(name) => {
                 pending.extend(macros.get(name).into_iter().flatten());
             }
             Kind::Group(children) => pending.extend(children),
             Kind::Choose(branches) => {
                 pending.extend(branches.iter().flat_map(|branch| &branch.children));
             }
-            Kind::Names(names) => pending.extend(&names.substitute),
+            Kind::Names(names) => pending.extend(names.substitute.iter()),
             _ => {}
         }
     }
