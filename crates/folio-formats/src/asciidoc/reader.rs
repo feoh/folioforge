@@ -11,6 +11,7 @@ mod inlines;
 mod session;
 mod tables;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
@@ -19,12 +20,6 @@ use std::borrow::Cow;
 
 /// Maximum size of a primary AsciiDoc source, before reader expansion.
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
-const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-];
 
 pub struct AsciiDocReader;
 
@@ -78,10 +73,6 @@ fn normalize_tabs(
 }
 
 impl Reader for AsciiDocReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -94,7 +85,8 @@ impl Reader for AsciiDocReader {
         let source = std::str::from_utf8(source)
             .map_err(|error| failure(format!("input is not valid UTF-8: {error}")))?;
         let source = normalize_tabs(source, options.tab_stop.unwrap_or(4), options.preserve_tabs)?;
-        let east_asian_line_breaks = east_asian_line_breaks(options)?;
+        let east_asian_line_breaks =
+            Extensions::of_reader("asciidoc", options)?.has("east_asian_line_breaks");
         let mut session = Session::new(context, source.len());
         let (header, mut blocks) = blocks::document(&source, &mut session)?;
         session.resolve_counters(&mut blocks);
@@ -117,18 +109,4 @@ impl Reader for AsciiDocReader {
             None => Ok(document),
         }
     }
-}
-
-/// Pandoc lists the identifier extensions for AsciiDoc but they change nothing.
-fn east_asian_line_breaks(options: &FormatOptions) -> Result<bool, FormatError> {
-    let mut enabled = false;
-    for extension in &options.extensions {
-        if !EXTENSIONS.contains(&extension.name.as_str()) {
-            return Err(failure(format!("unknown extension {:?}", extension.name)));
-        }
-        if extension.name == "east_asian_line_breaks" {
-            enabled = extension.enabled;
-        }
-    }
-    Ok(enabled)
 }

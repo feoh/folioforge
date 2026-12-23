@@ -37,3 +37,5 @@ Variants: `NAME.standalone.expected.json` adds `--standalone`; `east-asian-on.ex
 The independently authored `expansion/` fixture is not a Pandoc AST snapshot: it exercises bounded local includes, nested toctrees, and native Markdown/AsciiDoc conversion, including the intentional toctree expansion difference documented in `docs/rst-reader.md`.
 
 Known gaps beyond these probes are listed in `docs/rst-reader.md`.
+
+`quotations-in-cells.rst` was written for Folioforge; its expected JSON is the output of the pinned Pandoc 3.14. It covers cells that are indented as a whole.

@@ -24,6 +24,7 @@ pub mod docx;
 pub mod dokuwiki;
 pub mod endnote;
 pub mod epub;
+pub mod extensions;
 pub mod fb2;
 pub mod haddock;
 pub mod highlight;

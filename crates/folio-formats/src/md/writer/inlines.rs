@@ -3,8 +3,9 @@ use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
 use crate::layout::references::continues_reference;
 use crate::layout::{Doc, blocks as shape, cat, cr, space, text};
+use crate::plain::{subscript, superscript};
 use crate::registry::{FormatError, MathMethod};
-use crate::writer::WrapMode;
+use crate::writer::{WrapMode, sanitize_terminal_text};
 use folio_core::model::DiagnosticCode;
 use folio_core::model::{Attr, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 
@@ -26,7 +27,7 @@ fn code_span(code: &str) -> String {
 
 /// Text that could start a list or quote if a line break came before it.
 /// `unescaped` is for writers that print `*` and `>` as they are.
-pub(crate) fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
+fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
     match inline {
         Inline::Str(text) => {
             matches!(text.as_str(), "-" | "+" | "1." | "1)")
@@ -44,11 +45,12 @@ impl Renderer<'_> {
             )));
         }
         self.depth += 1;
+        let unescaped = matches!(self.variant, Variant::Markua | Variant::Plain);
         let mut out = Doc::default();
         for (index, inline) in inlines.iter().enumerate() {
             let next = inlines.get(index + 1);
             if matches!(inline, Inline::Space | Inline::SoftBreak)
-                && next.is_some_and(|next| reads_as_marker(next, self.variant == Variant::Markua))
+                && next.is_some_and(|next| reads_as_marker(next, unescaped))
                 && matches!(
                     inlines.get(index + 2),
                     Some(Inline::Space | Inline::SoftBreak)
@@ -57,8 +59,8 @@ impl Renderer<'_> {
                 out.push(" ");
                 continue;
             }
-            // `!` directly before a link would turn it into an image.
-            if let (Inline::Str(source), Some(Inline::Link(..))) = (inline, next)
+            // `!` directly before brackets would turn them into an image.
+            if let (Inline::Str(source), Some(Inline::Link(..) | Inline::Span(..))) = (inline, next)
                 && let Some(before) = source.strip_suffix('!')
             {
                 out.push(self.string(before));
@@ -77,7 +79,7 @@ impl Renderer<'_> {
             if matches!(inline, Inline::Math(MathType::InlineMath, _))
                 && let Some(Inline::Str(after)) = next
                 && after.starts_with(|ch: char| ch.is_ascii_digit())
-                && self.variant != Variant::Markua
+                && !unescaped
             {
                 out.push(self.raw_inline("html", "<!-- -->"));
             }
@@ -89,7 +91,7 @@ impl Renderer<'_> {
     fn string(&self, source: &str) -> Doc {
         let mut escaped = self.escape(source);
         if self.on("smart") && self.variant != Variant::Markua {
-            escaped = escape::unsmart(&escaped);
+            escaped = escape::unsmart(&escaped, self.on("old_dashes"));
         }
         if self.options.markup.ascii && self.variant != Variant::Markua {
             escaped = crate::ascii::entity_references(&escaped);
@@ -99,6 +101,7 @@ impl Renderer<'_> {
 
     fn inline(&mut self, inline: &Inline) -> Result<Doc, FormatError> {
         let markua = self.variant == Variant::Markua;
+        let plain = self.variant == Variant::Plain;
         Ok(match inline {
             Inline::Str(source) => self.string(source),
             Inline::Space => space(),
@@ -110,7 +113,7 @@ impl Renderer<'_> {
                 }
             }
             Inline::LineBreak => {
-                let mark = if markua || self.on("hard_line_breaks") {
+                let mark = if markua || plain || self.on("hard_line_breaks") {
                     ""
                 } else if self.variant == Variant::CommonMark || self.on("escaped_line_breaks") {
                     "\\"
@@ -119,6 +122,21 @@ impl Renderer<'_> {
                 };
                 cat![mark, cr()]
             }
+            Inline::Emph(inner) if plain => {
+                if self.on("gutenberg") && !self.in_inline_math {
+                    self.delimited("_", inner, "_")?
+                } else {
+                    self.inlines(inner)?
+                }
+            }
+            Inline::Strong(inner) if plain => {
+                if self.on("gutenberg") {
+                    self.in_capitals(inner)?
+                } else {
+                    self.inlines(inner)?
+                }
+            }
+            Inline::Underline(inner) if plain => self.inlines(inner)?,
             Inline::Emph(inner) => {
                 // Emphasis within emphasis reads as none.
                 if let [Inline::Emph(inner)] = inner.as_slice() {
@@ -136,7 +154,9 @@ impl Renderer<'_> {
                     } else {
                         cat!["[", contents, "]{.underline}"]
                     }
-                } else if !markua && (self.on("native_spans") || self.on("raw_html")) {
+                } else if !markua && self.on("native_spans") {
+                    self.tagged("<span class=\"underline\">", inner, "</span>")?
+                } else if !markua && self.on("raw_html") {
                     self.tagged("<u>", inner, "</u>")?
                 } else {
                     self.delimited("*", inner, "*")?
@@ -154,14 +174,12 @@ impl Renderer<'_> {
             Inline::Superscript(inner) => self.script("^", "superscript", "sup", inner)?,
             Inline::Subscript(inner) => self.script("~", "subscript", "sub", inner)?,
             Inline::SmallCaps(inner) => {
-                if self.on("bracketed_spans") {
+                if markua || plain || !(self.on("native_spans") || self.on("raw_html")) {
+                    self.in_capitals(inner)?
+                } else if self.on("bracketed_spans") {
                     cat!["[", self.inlines(inner)?, "]{.smallcaps}"]
-                } else if !markua && (self.on("native_spans") || self.on("raw_html")) {
-                    self.tagged("<span class=\"smallcaps\">", inner, "</span>")?
                 } else {
-                    let mut upper = inner.clone();
-                    upper.iter_mut().for_each(capitalize);
-                    self.inlines(&upper)?
+                    self.tagged("<span class=\"smallcaps\">", inner, "</span>")?
                 }
             }
             Inline::Quoted(kind, inner) => {
@@ -182,6 +200,7 @@ impl Renderer<'_> {
                 let (open, close) = (mark(open), mark(close));
                 cat![open, self.inlines(inner)?, close]
             }
+            Inline::Code(_, code) if plain => text(&sanitize_terminal_text(code)),
             Inline::Code(attr, code) => {
                 let mut out = text(&code_span(code));
                 if markua {
@@ -219,6 +238,12 @@ impl Renderer<'_> {
             }
             Inline::Span(attr, inner) => self.span(attr, inner)?,
         })
+    }
+
+    pub(super) fn in_capitals(&mut self, inner: &[Inline]) -> Result<Doc, FormatError> {
+        let mut capitals = inner.to_vec();
+        capitalize(&mut capitals);
+        self.inlines(&capitals)
     }
 
     /// Markup around contents; spaces at the edges move outside it.
@@ -268,10 +293,9 @@ impl Renderer<'_> {
         } else if self.on("raw_html") {
             cat![format!("<{tag}>"), contents, format!("</{tag}>")]
         } else {
+            let shifted = if tag == "sup" { superscript } else { subscript };
             let rendered = contents.render(None);
-            let shifted: Option<String> =
-                rendered.chars().map(|ch| shifted_digit(ch, tag)).collect();
-            match shifted {
+            match rendered.chars().map(shifted).collect::<Option<String>>() {
                 Some(shifted) => text(&shifted),
                 None if tag == "sup" => cat!["^(", contents, ")"],
                 None => cat!["_(", contents, ")"],
@@ -346,7 +370,10 @@ impl Renderer<'_> {
         }
         match crate::texmath::tex_to_inlines(source) {
             Ok(inlines) => {
-                let contents = self.inlines(&inlines)?;
+                let outer = std::mem::replace(&mut self.in_inline_math, !display);
+                let contents = self.inlines(&inlines);
+                self.in_inline_math = outer;
+                let contents = contents?;
                 Ok(if display {
                     cat![cr(), contents, cr()]
                 } else {
@@ -396,10 +423,9 @@ impl Renderer<'_> {
     // Citations
 
     fn cite(&mut self, citations: &[Citation], fallback: &[Inline]) -> Result<Doc, FormatError> {
-        let Some((first, rest)) = citations
-            .split_first()
-            .filter(|_| self.on("citations") && self.variant == Variant::Markdown)
-        else {
+        let Some((first, rest)) = citations.split_first().filter(|_| {
+            self.on("citations") && matches!(self.variant, Variant::Markdown | Variant::Plain)
+        }) else {
             return self.inlines(fallback);
         };
         if first.mode == CitationMode::AuthorInText {
@@ -472,13 +498,23 @@ impl Renderer<'_> {
         let is_automatic = (is_empty_attr(attr) || marked_uri)
             && shape::is_uri(&target.url)
             && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address);
+        if self.variant == Variant::Plain {
+            let contents = self.inlines(label)?;
+            if !(shape::is_uri(&target.url) && shown == Some(address)) {
+                self.list_target(&contents, target, attr);
+            }
+            return Ok(contents);
+        }
         if !markua && is_automatic {
             return Ok(text(&format!("<{address}>")));
+        }
+        if self.on_wikilinks() && attr.classes.iter().any(|class| class == "wikilink") {
+            return Ok(text(&self.wikilink(label, &target.url)));
         }
         if markua {
             let contents = self.inlines(label)?;
             if !is_automatic {
-                self.list_markua_reference(&contents, target, attr);
+                self.list_target(&contents, target, attr);
             }
             let mut attr = attr.clone();
             if !target.title.is_empty() {
@@ -512,8 +548,23 @@ impl Renderer<'_> {
         ])
     }
 
-    /// Pandoc lists Markua's link targets without referring to the list.
-    fn list_markua_reference(&mut self, contents: &Doc, target: &Target, attr: &Attr) {
+    fn on_wikilinks(&self) -> bool {
+        self.on("wikilinks_title_after_pipe") || self.on("wikilinks_title_before_pipe")
+    }
+
+    fn wikilink(&self, label: &[Inline], url: &str) -> String {
+        let label = shape::stringify(label);
+        if label == url {
+            format!("[[{url}]]")
+        } else if self.on("wikilinks_title_after_pipe") {
+            format!("[[{url}|{label}]]")
+        } else {
+            format!("[[{label}|{url}]]")
+        }
+    }
+
+    /// List a link target to which the text does not refer.
+    fn list_target(&mut self, contents: &Doc, target: &Target, attr: &Attr) {
         if self.options.markup.reference_links {
             self.references.label(&contents.render(None), target, attr);
         }
@@ -542,7 +593,7 @@ impl Renderer<'_> {
     ) -> Result<Doc, FormatError> {
         if self.variant == Variant::Markua {
             let contents = self.image_label(label)?;
-            self.list_markua_reference(&contents, target, attr);
+            self.list_target(&contents, target, attr);
             let contents = contents.render(None);
             let mut attr = attr.clone();
             let mut keys = Vec::new();
@@ -564,6 +615,17 @@ impl Renderer<'_> {
             let image = Inline::Image(attr.clone(), label.to_vec(), target.clone());
             return Ok(text(&html::inline(&image, self.options, self.context)?));
         };
+        if self.variant == Variant::Plain {
+            if matches!(label, [Inline::Str(shown)] if *shown == target.url) {
+                return Ok("[]".into());
+            }
+            let contents = self.image_label(label)?;
+            self.list_target(&contents, target, attr);
+            return Ok(cat!["[", contents, "]"]);
+        }
+        if self.on_wikilinks() && attr.classes.iter().any(|class| class == "wikilink") {
+            return Ok(text(&format!("!{}", self.wikilink(label, &target.url))));
+        }
         let contents = self.image_label(label)?;
         if self.options.markup.reference_links {
             return Ok(cat!["!", self.reference(attr, contents, target)]);
@@ -619,6 +681,9 @@ impl Renderer<'_> {
         if self.on("mark") && attr.classes == ["mark"] && attr.key_values.is_empty() {
             return Ok(cat!["==", contents, "=="]);
         }
+        if self.variant == Variant::Plain {
+            return Ok(contents);
+        }
         if self.on("bracketed_spans") {
             return Ok(cat![
                 "[",
@@ -635,6 +700,20 @@ impl Renderer<'_> {
             ]);
         }
         Ok(contents)
+    }
+}
+
+fn capitalize(inlines: &mut Vec<Inline>) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => *text = text.to_uppercase(),
+            Inline::Note(blocks) => shape::edit_inline_lists(blocks, &mut capitalize),
+            inline => {
+                if let Some(inner) = shape::children_mut(inline) {
+                    capitalize(inner);
+                }
+            }
+        }
     }
 }
 
@@ -691,23 +770,4 @@ fn percent_encode(source: &str) -> String {
             _ => format!("%{byte:02X}"),
         })
         .collect()
-}
-
-fn capitalize(inline: &mut Inline) {
-    if let Inline::Str(text) = inline {
-        *text = text.to_uppercase();
-    } else if let Some(inner) = shape::children_mut(inline) {
-        inner.iter_mut().for_each(capitalize);
-    }
-}
-
-/// Unicode superscript or subscript form of a digit or sign.
-fn shifted_digit(ch: char, tag: &str) -> Option<char> {
-    let index = "0123456789+-=() ".find(ch)?;
-    let forms = if tag == "sup" {
-        "\u{2070}\u{b9}\u{b2}\u{b3}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}\u{207a}\u{207b}\u{207c}\u{207d}\u{207e} "
-    } else {
-        "\u{2080}\u{2081}\u{2082}\u{2083}\u{2084}\u{2085}\u{2086}\u{2087}\u{2088}\u{2089}\u{208a}\u{208b}\u{208c}\u{208d}\u{208e} "
-    };
-    forms.chars().nth(index)
 }

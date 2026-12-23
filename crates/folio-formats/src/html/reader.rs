@@ -8,6 +8,7 @@ mod smart;
 mod tables;
 
 use super::tags::{Tag, tokenize};
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use builder::Inlines;
 use folio_core::model::{Block, Document, Inline, MetaValue};
@@ -21,29 +22,27 @@ const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 pub struct HtmlReader;
 
 impl Reader for HtmlReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        matches!(
-            name,
-            "auto_identifiers"
-                | "ascii_identifiers"
-                | "gfm_auto_identifiers"
-                | "empty_paragraphs"
-                | "epub_html_exts"
-                | "line_blocks"
-                | "native_divs"
-                | "native_spans"
-                | "raw_html"
-                | "smart"
-                | "tex_math_dollars"
-                | "tex_math_double_backslash"
-                | "tex_math_single_backslash"
-        )
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
+        context: &mut ConversionContext,
+    ) -> Result<Document, FormatError> {
+        self.read_with(
+            source,
+            options,
+            Extensions::of_reader("html", options)?,
+            context,
+        )
+    }
+}
+
+impl HtmlReader {
+    pub(crate) fn read_with(
+        &self,
+        source: &[u8],
+        options: &FormatOptions,
+        extensions: Extensions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let fail = |message: String| FormatError::new("html", message);
@@ -56,28 +55,24 @@ impl Reader for HtmlReader {
             .map_err(|error| fail(format!("input is not UTF-8: {error}")))?;
         let tab_stop = options.tab_stop.unwrap_or(4);
         let source = normalize_source(source, tab_stop, options.preserve_tabs).map_err(fail)?;
-        let has_extension = |name: &str, default: bool| {
-            options
-                .extensions
-                .iter()
-                .rev()
-                .find(|extension| extension.name == name)
-                .map_or(default, |extension| extension.enabled)
-        };
         let tags = tokenize(&source);
-        let notes = note_sources(&tags, has_extension("epub_html_exts", false));
+        let notes = note_sources(&tags, extensions.has("epub_html_exts"));
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
-        let base = read_metadata(&tags, &mut document);
+        let base = read_metadata(
+            &tags,
+            &Parser::new(&tags, &notes, &extensions),
+            &mut document,
+        );
         let main_parts = main_elements(&tags);
         if main_parts.is_empty() {
-            let mut parser = Parser::new(&tags, &notes, options);
+            let mut parser = Parser::new(&tags, &notes, &extensions);
             parser.base.clone_from(&base);
             document.blocks = parser.document_blocks();
             check(parser)?;
         }
         for part in main_parts {
-            let mut parser = Parser::new(&tags[..part.end], &notes, options);
+            let mut parser = Parser::new(&tags[..part.end], &notes, &extensions);
             parser.base.clone_from(&base);
             parser.index = part.start;
             document.blocks.extend(parser.document_blocks());
@@ -93,9 +88,9 @@ impl Reader for HtmlReader {
         crate::passes::assign_header_ids_in_place(
             &mut document.blocks,
             crate::passes::IdentifierOptions {
-                enabled: has_extension("auto_identifiers", true),
-                gfm: has_extension("gfm_auto_identifiers", false),
-                ascii_only: has_extension("ascii_identifiers", false),
+                enabled: extensions.has("auto_identifiers"),
+                gfm: extensions.has("gfm_auto_identifiers"),
+                ascii_only: extensions.has("ascii_identifiers"),
             },
         );
         drop_repeated_identifiers(&mut document.blocks);
@@ -152,7 +147,7 @@ fn main_elements(tags: &[Tag]) -> Vec<Range<usize>> {
 }
 
 /// Read the document head and return the base address, if it has one.
-fn read_metadata(tags: &[Tag], document: &mut Document) -> Option<String> {
+fn read_metadata(tags: &[Tag], parser: &Parser<'_>, document: &mut Document) -> Option<String> {
     let mut base = None;
     let mut head_end = 0;
     for (index, tag) in tags.iter().enumerate() {
@@ -173,7 +168,7 @@ fn read_metadata(tags: &[Tag], document: &mut Document) -> Option<String> {
             "title" if index < head_end => {
                 let mut title = Inlines::default();
                 if let Some(Tag::Text(text)) = tags.get(index + 1) {
-                    title.push_text(text);
+                    parser.text(text, &mut title);
                 }
                 let title = title.trimmed();
                 if !title.is_empty() {

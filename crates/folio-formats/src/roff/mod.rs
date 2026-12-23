@@ -13,40 +13,28 @@ mod tbl;
 mod unicode;
 pub(crate) mod writer;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
-use folio_core::model::{Attr, Block, Document, Inline};
+use crate::tiki::{IdentifierOptions, IdentifierRegistry};
+use folio_core::model::{Attr, Block, Document};
 use folio_core::resource::ConversionContext;
-use std::collections::HashSet;
 
 pub struct ManReader;
 
 impl Reader for ManReader {
-    /// `east_asian_line_breaks` is accepted as a no-op: the man reader joins
-    /// source lines with `Space`, never `SoftBreak`, so the extension has no
-    /// input to act on.
-    fn supports_extension(&self, name: &str) -> bool {
-        matches!(name, "auto_identifiers" | "east_asian_line_breaks")
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let mut auto_identifiers = true;
-        for extension in &options.extensions {
-            if extension.name == "auto_identifiers" {
-                auto_identifiers = extension.enabled;
-            }
-        }
-        read_man(source, auto_identifiers)
+        read_man(source, Extensions::of_reader("man", options)?.identifiers())
     }
 }
 
 /// Read man source. Invalid UTF-8 is decoded as Latin-1, as the reference
 /// reader does; a byte-order mark and carriage returns are dropped.
-pub fn read_man(source: &[u8], auto_identifiers: bool) -> Result<Document, FormatError> {
+fn read_man(source: &[u8], identifiers: IdentifierOptions) -> Result<Document, FormatError> {
     let decoded = match std::str::from_utf8(source) {
         Ok(text) => text.to_owned(),
         Err(_) => source.iter().map(|byte| char::from(*byte)).collect(),
@@ -68,8 +56,8 @@ pub fn read_man(source: &[u8], auto_identifiers: bool) -> Result<Document, Forma
     })?;
     let parsed = man::parse(&tokens).map_err(|message| FormatError::new("man", message))?;
     let mut blocks = parsed.blocks;
-    if auto_identifiers {
-        assign_identifiers(&mut blocks, &mut HashSet::new());
+    if identifiers.auto {
+        assign_identifiers(&mut blocks, identifiers, &mut IdentifierRegistry::default());
     }
     Ok(Document {
         api_version: vec![1, 23, 1, 2],
@@ -79,75 +67,35 @@ pub fn read_man(source: &[u8], auto_identifiers: bool) -> Result<Document, Forma
     })
 }
 
-/// Give every header a unique identifier in document order, using Pandoc's
-/// default `auto_identifiers` scheme.
-fn assign_identifiers(blocks: &mut [Block], used: &mut HashSet<String>) {
+fn assign_identifiers(
+    blocks: &mut [Block],
+    options: IdentifierOptions,
+    used: &mut IdentifierRegistry,
+) {
     for block in blocks {
         match block {
             Block::Header(_, attr, inlines) => {
-                let base = identifier_base(inlines);
-                let mut identifier = base.clone();
-                let mut suffix = 1;
-                while used.contains(&identifier) {
-                    identifier = format!("{base}-{suffix}");
-                    suffix += 1;
-                }
-                used.insert(identifier.clone());
                 *attr = Attr {
-                    identifier,
+                    identifier: used.register(options, inlines),
                     ..Attr::empty()
                 };
             }
-            Block::BlockQuote(inner) | Block::Div(_, inner) => assign_identifiers(inner, used),
+            Block::BlockQuote(inner) | Block::Div(_, inner) => {
+                assign_identifiers(inner, options, used)
+            }
             Block::BulletList(items) | Block::OrderedList(_, items) => {
                 for item in items {
-                    assign_identifiers(item, used);
+                    assign_identifiers(item, options, used);
                 }
             }
             Block::DefinitionList(items) => {
                 for (_, definitions) in items {
                     for definition in definitions {
-                        assign_identifiers(definition, used);
+                        assign_identifiers(definition, options, used);
                     }
                 }
             }
             _ => {}
         }
     }
-}
-
-fn identifier_base(inlines: &[Inline]) -> String {
-    let lowered = inlines::stringify(inlines).to_lowercase();
-    let filtered: String = lowered
-        .chars()
-        .filter(|c| {
-            haskell_is_space(*c) || unicode::is_alpha_num(*c) || matches!(c, '_' | '-' | '.')
-        })
-        .collect();
-    let joined = filtered
-        .split(haskell_is_space)
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    let identifier = joined.trim_start_matches(|c: char| !unicode::is_alpha(c));
-    if identifier.is_empty() {
-        "section".to_owned()
-    } else {
-        identifier.to_owned()
-    }
-}
-
-/// Haskell's `Data.Char.isSpace`: ASCII whitespace, no-break space, and the
-/// Unicode space separators (but not line/paragraph separators).
-fn haskell_is_space(c: char) -> bool {
-    matches!(
-        c,
-        ' ' | '\t'..='\r'
-            | '\u{A0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
-            | '\u{202F}'
-            | '\u{205F}'
-            | '\u{3000}'
-    )
 }

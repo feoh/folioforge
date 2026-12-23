@@ -1,8 +1,9 @@
 //! Dialect options and the entry point of the Markdown reader.
+use crate::extensions::Extensions;
+use crate::registry::Direction;
 use folio_core::model::{Block, Document};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::OnceLock;
 
 const DEFAULT_MAX_DEPTH: usize = 512;
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -56,21 +57,15 @@ pub struct MarkdownWarning {
 
 #[derive(Clone, Debug)]
 pub struct MarkdownOptions {
-    extensions: HashMap<String, bool>,
+    extensions: Extensions,
     pub max_depth: usize,
     /// Pandoc's default reader line width, used by grid-table column widths.
     pub columns: usize,
     /// Tab stop used for indentation and code-block content normalization.
     pub tab_stop: usize,
     pub reading: crate::registry::ReadingOptions,
-}
-
-fn pinned_format_inventory() -> &'static serde_json::Value {
-    static INVENTORY: OnceLock<serde_json::Value> = OnceLock::new();
-    INVENTORY.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../compat/3.14/manifest.json"))
-            .expect("the checked-in Pandoc compatibility inventory is valid JSON")
-    })
+    /// Directory to put before relative link targets.
+    pub link_base: Option<String>,
 }
 
 impl Default for MarkdownOptions {
@@ -82,15 +77,15 @@ impl Default for MarkdownOptions {
 impl MarkdownOptions {
     /// Construct the reader defaults recorded in the pinned Pandoc inventory.
     pub fn for_format(format: &str) -> Result<Self, MarkdownError> {
-        Self::pinned("readers", format)
+        Self::pinned(Direction::Input, format)
     }
 
     /// Construct the writer defaults recorded in the pinned Pandoc inventory.
     pub fn for_writer_format(format: &str) -> Result<Self, MarkdownError> {
-        Self::pinned("writers", format)
+        Self::pinned(Direction::Output, format)
     }
 
-    fn pinned(direction: &str, format: &str) -> Result<Self, MarkdownError> {
+    fn pinned(direction: Direction, format: &str) -> Result<Self, MarkdownError> {
         let known = matches!(
             format,
             "markdown"
@@ -103,37 +98,22 @@ impl MarkdownOptions {
                 | "gfm"
                 | "ipynb"
                 | "markua"
+                | "plain"
         );
-        let extensions = pinned_format_inventory()[direction]
-            .as_array()
-            .filter(|_| known)
-            .and_then(|formats| formats.iter().find(|entry| entry["name"] == format))
-            .and_then(|entry| entry["extensions"].as_array())
-            .ok_or_else(|| MarkdownError {
+        if !known {
+            return Err(MarkdownError {
                 line: 0,
                 message: format!("unknown Markdown profile {format:?}"),
-            })?
-            .iter()
-            .filter_map(|extension| {
-                Some((
-                    extension["name"].as_str()?.to_owned(),
-                    extension["enabled"].as_bool()?,
-                ))
-            })
-            .collect();
+            });
+        }
         Ok(Self {
-            extensions,
+            extensions: Extensions::defaults(direction, format),
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
             tab_stop: 4,
             reading: crate::registry::ReadingOptions::default(),
+            link_base: None,
         })
-    }
-
-    /// Whether the format has the extension and this implementation honors it.
-    pub fn supports_extension(&self, name: &str) -> bool {
-        const NOT_IMPLEMENTED: &[&str] = &["gutenberg", "rebase_relative_paths", "sourcepos"];
-        self.extensions.contains_key(name) && !NOT_IMPLEMENTED.contains(&name)
     }
 
     /// Apply Pandoc-style ordered `+extension` / `-extension` overrides.
@@ -142,35 +122,22 @@ impl MarkdownOptions {
         overrides: &[crate::registry::ExtensionOverride],
     ) -> Result<Self, MarkdownError> {
         for override_ in overrides {
-            if !self.supports_extension(&override_.name) {
-                return Err(MarkdownError {
-                    line: 0,
-                    message: format!("unknown Markdown extension {:?}", override_.name),
-                });
-            }
-            *self
-                .extensions
-                .get_mut(&override_.name)
-                .expect("supported extension is present in the format profile") = override_.enabled;
+            self.set_extension(&override_.name, override_.enabled)?;
         }
         Ok(self)
     }
 
     pub fn extension_enabled(&self, name: &str) -> bool {
-        self.extensions.get(name).copied().unwrap_or(false)
+        self.extensions.has(name)
     }
 
     pub fn set_extension(&mut self, name: &str, enabled: bool) -> Result<(), MarkdownError> {
-        if !self.supports_extension(name) {
+        if !self.extensions.set(name, enabled) {
             return Err(MarkdownError {
                 line: 0,
                 message: format!("unknown Markdown extension {name:?}"),
             });
         }
-        *self
-            .extensions
-            .get_mut(name)
-            .expect("supported extension is present in the format profile") = enabled;
         Ok(())
     }
 }

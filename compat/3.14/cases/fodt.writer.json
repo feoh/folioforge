@@ -334,5 +334,202 @@
     "expected_warnings": []
   },
   {"id": "fodt-writer-reference-template", "reader": "json", "writer": "fodt", "input": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "json_document": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/template.ott"], "normalization_exceptions": ["fodt-meta-timestamps"], "compare_as": "xml", "feature_ids": ["fodt-writer", "reference-doc", "reference-template", "image-sizes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "fodt-writer-default-look", "reader": "json", "writer": "fodt", "input": "tests/compat/docx/writer/reference-probe.json", "json_document": "tests/compat/docx/writer/reference-probe.json", "writer_options": [], "normalization_exceptions": ["fodt-meta-timestamps"], "compare_as": "xml-default-look", "feature_ids": ["fodt-writer", "default-reference-document"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "fodt-writer-default-look", "reader": "json", "writer": "fodt", "input": "tests/compat/docx/writer/reference-probe.json", "json_document": "tests/compat/docx/writer/reference-probe.json", "writer_options": [], "normalization_exceptions": ["fodt-meta-timestamps"], "compare_as": "xml-default-look", "feature_ids": ["fodt-writer", "default-reference-document"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "fodt-writer-extension-empty-paragraphs-on",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt+empty_paragraphs",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-extension-empty-paragraphs-off",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt-empty_paragraphs",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-extension-native-numbering-on",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt+native_numbering",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "native-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-extension-native-numbering-off",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt-native_numbering",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "native-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-extension-xrefs-name-on",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt+xrefs_name",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "xrefs-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-extension-xrefs-name-off",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt-xrefs_name",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "xrefs-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-extension-xrefs-number-on",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt+xrefs_number",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "xrefs-number"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-extension-xrefs-number-off",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "fodt-xrefs_number",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "xrefs-number"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-definition-quotations",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/definition-quotations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/definition-quotations.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer",
+      "definition-quotations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

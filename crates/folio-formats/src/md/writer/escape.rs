@@ -2,6 +2,7 @@
 use super::{Renderer, Variant};
 use crate::layout::blocks::begins_with_ordered_marker;
 use crate::layout::{Doc, Node, space};
+use crate::writer::sanitize_terminal_text;
 use folio_core::model::Attr;
 
 /// Length of an ordered-list marker that starts the text.
@@ -87,7 +88,7 @@ pub(super) fn markua_attributes(attr: &Attr, prefix: &str) -> String {
     }
     for (key, value) in &attr.key_values {
         parts.push(
-            if matches!(key.as_str(), "alt" | "title") && !value.starts_with('"') {
+            if matches!(key.as_str(), "alt" | "title" | "caption") && !value.starts_with('"') {
                 format!("{key}: \"{value}\"")
             } else {
                 format!("{key}: {value}")
@@ -102,14 +103,19 @@ pub(super) fn markua_attributes(attr: &Attr, prefix: &str) -> String {
 }
 
 /// Undo typographic characters that the `smart` extension restores.
-pub(super) fn unsmart(text: &str) -> String {
+pub(super) fn unsmart(text: &str, old_dashes: bool) -> String {
+    let (en, em) = if old_dashes {
+        ("-", "--")
+    } else {
+        ("--", "---")
+    };
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         match ch {
             '\u{2018}' | '\u{2019}' => out.push('\''),
             '\u{201c}' | '\u{201d}' => out.push('"'),
-            '\u{2013}' => out.push_str("--"),
-            '\u{2014}' => out.push_str("---"),
+            '\u{2013}' => out.push_str(en),
+            '\u{2014}' => out.push_str(em),
             '\u{2026}' => out.push_str("..."),
             _ => out.push(ch),
         }
@@ -137,8 +143,10 @@ pub(super) fn drop_text(contents: &mut Doc, mut length: usize) {
 
 impl Renderer<'_> {
     pub(super) fn escape(&self, source: &str) -> String {
-        if self.variant == Variant::Markua {
-            return escape_markua(source);
+        match self.variant {
+            Variant::Markua => return escape_markua(source),
+            Variant::Plain => return sanitize_terminal_text(source),
+            Variant::Markdown | Variant::CommonMark => {}
         }
         let mut out = String::with_capacity(source.len());
         let mut previous = None;
@@ -201,7 +209,7 @@ impl Renderer<'_> {
                     || !(self.on("intraword_underscores") || self.variant == Variant::CommonMark)
             }
             '|' => self.on("pipe_tables"),
-            '^' => self.on("superscript") || self.on("inline_notes"),
+            '^' => self.on("superscript"),
             '~' => self.on("subscript") || (self.on("strikeout") && next == Some('~')),
             '$' => self.on("tex_math_dollars"),
             '\'' | '"' => self.on("smart"),

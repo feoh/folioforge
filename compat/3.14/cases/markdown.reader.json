@@ -362,5 +362,144 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-definition-boundaries",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/definition-boundaries.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/definition-boundaries.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "definition-lists",
+      "lists-after-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-definition-boundaries-with-four-space-rule",
+    "reader": "markdown+four_space_rule",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/definition-boundaries.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/definition-boundaries.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "definition-lists",
+      "lists-after-definitions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-list-numbers",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/list-numbers.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/list-numbers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "example-lists",
+      "fancy-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-tex-arguments",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/tex-arguments.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/tex-arguments.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "raw-tex",
+      "latex-macros"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-wikilink-images-with-wikilinks-title-after-pipe",
+    "reader": "markdown+wikilinks_title_after_pipe",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/wikilink-images.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/wikilink-images-with-wikilinks-title-after-pipe.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "wikilinks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-wikilink-images-with-wikilinks-title-before-pipe",
+    "reader": "markdown+wikilinks_title_before_pipe",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/wikilink-images.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/wikilink-images-with-wikilinks-title-before-pipe.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "wikilinks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-wikilink-images-wikilinks-title-after-pipe",
+    "reader": "markdown-wikilinks_title_after_pipe",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/wikilink-images.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/wikilink-images-wikilinks-title-after-pipe.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "wikilinks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-literate-headings-with-literate-haskell",
+    "reader": "markdown+literate_haskell",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/literate-headings.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/literate-headings-with-literate-haskell.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "literate-haskell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-literate-headings-literate-haskell",
+    "reader": "markdown-literate_haskell",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/literate-headings.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/literate-headings-literate-haskell.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "literate-haskell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

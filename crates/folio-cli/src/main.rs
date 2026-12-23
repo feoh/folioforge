@@ -574,10 +574,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     writer_adapter_options.section_divs = cli.section_divs;
     writer_adapter_options.cite_method = cli.citations.method;
     if cli.citations.citeproc > 0
-        && registry
-            .writer(&to.0)
-            .map_err(|error| error.to_string())?
-            .supports_extension("citations")
+        && folio_formats::extensions::accepts(Direction::Output, &to.0, "citations")
     {
         // The citations are text by now, not markup for the target to process.
         writer_adapter_options.extensions.push(ExtensionOverride {

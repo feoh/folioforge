@@ -80,6 +80,64 @@ pub(crate) fn caption_list_titles(language: &str) -> (&'static str, &'static str
         )
 }
 
+/// What a figure and a table are called before their number, by primary
+/// language subtag, or by script for Chinese.
+const CAPTION_LABELS: &[(&str, &str, &str)] = &[
+    ("ar", "شكل", "جدول"),
+    ("bg", "Фигура", "Таблица"),
+    ("ca", "Figura", "Taula"),
+    ("cs", "Obrázek", "Tabulka"),
+    ("da", "Figur", "Tabel"),
+    ("de", "Abbildung", "Tabelle"),
+    ("el", "Σχήμα", "Πίνακας"),
+    ("en", "Figure", "Table"),
+    ("eo", "Figuro", "Tabelo"),
+    ("es", "Figura", "Cuadro"),
+    ("et", "Joonis", "Tabel"),
+    ("eu", "Irudia", "Taula"),
+    ("fa", "شكل", "جدول"),
+    ("fi", "Kuva", "Taulukko"),
+    ("fr", "Figure", "Tableau"),
+    ("gl", "Figura", "Cadro"),
+    ("he", "איור", "טבלה"),
+    ("hr", "Slika", "Tablica"),
+    ("hu", "ábra", "táblázat"),
+    ("is", "Mynd", "Tafla"),
+    ("it", "Figura", "Tabella"),
+    ("ja", "図", "表"),
+    ("ko", "그림", "표"),
+    ("lt", "pav.", "lentelė"),
+    ("lv", "Att.", "Tabula"),
+    ("nb", "Figur", "Tabell"),
+    ("nl", "Figuur", "Tabel"),
+    ("nn", "Figur", "Tabell"),
+    ("no", "Figur", "Tabell"),
+    ("pl", "Rysunek", "Tabela"),
+    ("pt", "Figura", "Tabela"),
+    ("ro", "Figura", "Tabela"),
+    ("ru", "Рис.", "Таблица"),
+    ("sk", "Obr.", "Tabuľka"),
+    ("sl", "Slika", "Tabela"),
+    ("sr", "Слика", "Табела"),
+    ("sv", "Figur", "Tabell"),
+    ("tr", "Şekil", "Tablo"),
+    ("uk", "Рис.", "Табл."),
+    ("vi", "Hình", "Bảng"),
+    ("zh-Hans", "图", "表"),
+    ("zh-Hant", "圖", "表"),
+];
+
+/// What figures and tables are called; nothing in a language without terms.
+pub(crate) fn caption_labels(language: &str) -> (&'static str, &'static str) {
+    let primary = language.split(['-', '_']).next().unwrap_or_default();
+    CAPTION_LABELS
+        .iter()
+        .find(|(code, ..)| {
+            code.eq_ignore_ascii_case(primary) || code.eq_ignore_ascii_case(language)
+        })
+        .map_or(("", ""), |(_, figure, table)| (figure, table))
+}
+
 /// Like the reference, leave the heading out in a language without a term, and
 /// use English when the name is not that of a language.
 pub(crate) fn abstract_title(language: &str) -> &'static str {

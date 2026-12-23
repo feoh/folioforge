@@ -13,40 +13,25 @@ mod markup;
 mod pandoc;
 mod table;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 use unicode_width::UnicodeWidthChar;
 
-/// The only extension Pandoc 3.14 lists for `haddock` input (off by default).
-const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
 const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
 pub struct HaddockReader;
 
 impl Reader for HaddockReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let mut east_asian_line_breaks = false;
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "east_asian_line_breaks" => east_asian_line_breaks = extension.enabled,
-                other => {
-                    return Err(FormatError::new(
-                        "haddock",
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
-        }
+        let east_asian_line_breaks =
+            Extensions::of_reader("haddock", options)?.has("east_asian_line_breaks");
         if source.len() > MAX_NORMALIZED_SOURCE_BYTES {
             return Err(FormatError::new(
                 "haddock",

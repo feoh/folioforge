@@ -44,7 +44,7 @@ mod epub {
             .register(
                 "epub",
                 &[],
-                &["epub"],
+                &[],
                 Some(Box::new(crate::epub::EpubReader)),
                 Some(Box::new(crate::epub::writer::EpubWriter::epub3("epub"))),
             )
@@ -77,7 +77,7 @@ mod docx {
             .register(
                 "docx",
                 &[],
-                &["docx"],
+                &[],
                 Some(Box::new(crate::docx::DocxReader)),
                 Some(Box::new(crate::docx::writer::DocxWriter)),
             )
@@ -93,7 +93,7 @@ mod pptx {
             .register(
                 "pptx",
                 &[],
-                &["pptx"],
+                &[],
                 Some(Box::new(crate::pptx::PptxReader)),
                 Some(Box::new(crate::pptx::PptxWriter)),
             )
@@ -127,7 +127,7 @@ mod docbook4 {
             .register(
                 "docbook4",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 None,
                 Some(Box::new(crate::docbook::writer::DocBookWriter(
                     crate::docbook::writer::DocBookVersion::V4,
@@ -145,7 +145,7 @@ mod docbook5 {
             .register(
                 "docbook5",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 None,
                 Some(Box::new(crate::docbook::writer::DocBookWriter(
                     crate::docbook::writer::DocBookVersion::V5,
@@ -243,12 +243,7 @@ mod asciidoc {
             .register(
                 "asciidoc",
                 &[],
-                &[
-                    "ascii_identifiers",
-                    "auto_identifiers",
-                    "east_asian_line_breaks",
-                    "gfm_auto_identifiers",
-                ],
+                &[],
                 Some(Box::new(crate::asciidoc::AsciiDocReader)),
                 Some(Box::new(crate::asciidoc::AsciiDocWriter)),
             )
@@ -264,7 +259,7 @@ mod asciidoc_legacy {
             .register(
                 "asciidoc_legacy",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 None,
                 Some(Box::new(crate::asciidoc::AsciiDocLegacyWriter)),
             )
@@ -280,7 +275,7 @@ mod asciidoctor {
             .register(
                 "asciidoctor",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 None,
                 Some(Box::new(crate::asciidoc::AsciidoctorWriter)),
             )
@@ -296,7 +291,7 @@ mod xlsx {
             .register(
                 "xlsx",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 Some(Box::new(crate::xlsx::XlsxReader)),
                 None,
             )
@@ -354,11 +349,7 @@ mod jats_profiles {
                 .register(
                     name,
                     &[],
-                    &[
-                        "auto_identifiers",
-                        "east_asian_line_breaks",
-                        "element_citations",
-                    ],
+                    &[],
                     None,
                     Some(Box::new(crate::jats::JatsWriter { profile })),
                 )
@@ -411,13 +402,7 @@ mod tei {
 
     pub(super) fn register(registry: &mut FormatRegistry) {
         registry
-            .register(
-                "tei",
-                &[],
-                &["east_asian_line_breaks"],
-                None,
-                Some(Box::new(crate::tei::TeiWriter)),
-            )
+            .register("tei", &[], &[], None, Some(Box::new(crate::tei::TeiWriter)))
             .expect("built-in TEI writer name is unique");
     }
 }
@@ -517,7 +502,7 @@ mod muse {
             .register(
                 "muse",
                 &[],
-                &["amuse"],
+                &[],
                 Some(Box::new(crate::muse::MuseReader)),
                 Some(Box::new(crate::muse::MuseWriter)),
             )
@@ -533,7 +518,7 @@ mod context {
             .register(
                 "context",
                 &[],
-                &["ctx"],
+                &[],
                 None,
                 Some(Box::new(crate::context::ContextWriter)),
             )
@@ -549,14 +534,7 @@ mod org {
             .register(
                 "org",
                 &[],
-                &[
-                    "citations",
-                    "fancy_lists",
-                    "smart",
-                    "smart_quotes",
-                    "special_strings",
-                    "task_lists",
-                ],
+                &[],
                 Some(Box::new(crate::org::OrgReader)),
                 Some(Box::new(crate::org::OrgWriter)),
             )
@@ -620,7 +598,7 @@ mod latex {
             .register(
                 "latex",
                 &[],
-                &["latex_macros", "raw_tex"],
+                &[],
                 Some(Box::new(crate::latex::reader::LatexReader)),
                 Some(Box::new(crate::latex::LatexWriter)),
             )
@@ -636,7 +614,7 @@ mod rst {
             .register(
                 "rst",
                 &[],
-                &["smart", "literate_haskell"],
+                &[],
                 Some(Box::new(crate::rst::RstReader)),
                 Some(Box::new(crate::rst::RstWriter)),
             )
@@ -668,15 +646,7 @@ mod dokuwiki {
             .register(
                 "dokuwiki",
                 &[],
-                &[
-                    "ascii_identifiers",
-                    "auto_identifiers",
-                    "east_asian_line_breaks",
-                    "gfm_auto_identifiers",
-                    "raw_html",
-                    "smart",
-                    "tex_math_dollars",
-                ],
+                &[],
                 Some(Box::new(crate::dokuwiki::DokuWikiReader)),
                 Some(Box::new(crate::dokuwiki::DokuWikiWriter)),
             )
@@ -692,13 +662,7 @@ mod mediawiki {
             .register(
                 "mediawiki",
                 &[],
-                &[
-                    "ascii_identifiers",
-                    "auto_identifiers",
-                    "east_asian_line_breaks",
-                    "gfm_auto_identifiers",
-                    "smart",
-                ],
+                &[],
                 Some(Box::new(crate::mediawiki::MediaWikiReader)),
                 Some(Box::new(crate::mediawiki::MediaWikiWriter)),
             )
@@ -714,7 +678,7 @@ mod jira {
             .register(
                 "jira",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 Some(Box::new(crate::jira::JiraReader)),
                 Some(Box::new(crate::jira::JiraWriter)),
             )
@@ -730,7 +694,7 @@ mod xwiki {
             .register(
                 "xwiki",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 None,
                 Some(Box::new(crate::xwiki::XwikiWriter)),
             )
@@ -746,7 +710,7 @@ mod zimwiki {
             .register(
                 "zimwiki",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 None,
                 Some(Box::new(crate::zimwiki::ZimWikiWriter)),
             )
@@ -762,7 +726,7 @@ mod textile {
             .register(
                 "textile",
                 &[],
-                &["smart"],
+                &[],
                 Some(Box::new(crate::textile::TextileReader)),
                 Some(Box::new(crate::textile::TextileWriter)),
             )
@@ -778,7 +742,7 @@ mod fb2 {
             .register(
                 "fb2",
                 &[],
-                &["fb2"],
+                &[],
                 Some(Box::new(crate::fb2::Fb2Reader)),
                 Some(Box::new(crate::fb2::writer::Fb2Writer)),
             )
@@ -794,7 +758,7 @@ mod opendocument {
             .register(
                 "opendocument",
                 &[],
-                &["empty_paragraphs", "native_numbering"],
+                &[],
                 // Pandoc 3.14 has no `opendocument` reader; only `odt` and `fodt` read.
                 None,
                 Some(Box::new(crate::opendocument::OpenDocumentWriter)),
@@ -811,7 +775,7 @@ mod fodt {
             .register(
                 "fodt",
                 &[],
-                &["empty_paragraphs", "native_numbering"],
+                &[],
                 Some(Box::new(crate::opendocument::OpenDocumentReader)),
                 Some(Box::new(crate::opendocument::FodtWriter)),
             )
@@ -827,7 +791,7 @@ mod odt {
             .register(
                 "odt",
                 &[],
-                &["empty_paragraphs", "native_numbering"],
+                &[],
                 Some(Box::new(crate::opendocument::OpenDocumentReader)),
                 Some(Box::new(crate::odt::OdtWriter)),
             )
@@ -859,7 +823,7 @@ mod native {
             .register(
                 "native",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 Some(Box::new(crate::native::NativeReader)),
                 Some(Box::new(crate::native::NativeWriter)),
             )
@@ -899,7 +863,7 @@ mod bbcode_profiles {
                 .register(
                     name,
                     &[],
-                    &["east_asian_line_breaks"],
+                    &[],
                     None,
                     Some(Box::new(crate::bbcode::BbcodeWriter::for_name(name))),
                 )
@@ -935,39 +899,11 @@ mod commonmark_profiles {
             ("commonmark_x", crate::common::Profile::CommonMarkX),
             ("gfm", crate::common::Profile::Gfm),
         ] {
-            let extensions = match profile {
-                crate::common::Profile::CommonMark => &["raw_html"][..],
-                crate::common::Profile::CommonMarkX => &[
-                    "attributes",
-                    "definition_lists",
-                    "fenced_divs",
-                    "footnotes",
-                    "implicit_header_references",
-                    "pipe_tables",
-                    "raw_attribute",
-                    "raw_html",
-                    "strikeout",
-                    "subscript",
-                    "superscript",
-                    "task_lists",
-                    "tex_math_dollars",
-                ][..],
-                crate::common::Profile::Gfm => &[
-                    "autolink_bare_uris",
-                    "footnotes",
-                    "pipe_tables",
-                    "raw_attribute",
-                    "raw_html",
-                    "strikeout",
-                    "task_lists",
-                    "tex_math_gfm",
-                ][..],
-            };
             registry
                 .register(
                     name,
                     &[],
-                    extensions,
+                    &[],
                     Some(Box::new(crate::common::CommonMarkReader(profile))),
                     Some(Box::new(
                         crate::md::writer::MarkdownWriter::new(name)
@@ -1014,7 +950,7 @@ mod icml {
             .register(
                 "icml",
                 &[],
-                &["east_asian_line_breaks"],
+                &[],
                 None,
                 Some(Box::new(crate::icml::IcmlWriter)),
             )
@@ -1030,7 +966,7 @@ mod csv {
             .register(
                 "csv",
                 &[],
-                &["csv"],
+                &[],
                 Some(Box::new(crate::delim::DelimitedReader::csv())),
                 None,
             )
@@ -1046,7 +982,7 @@ mod tsv {
             .register(
                 "tsv",
                 &[],
-                &["tsv"],
+                &[],
                 Some(Box::new(crate::delim::DelimitedReader::tsv())),
                 None,
             )
@@ -1059,13 +995,7 @@ mod pod {
 
     pub(super) fn register(registry: &mut FormatRegistry) {
         registry
-            .register(
-                "pod",
-                &[],
-                &["pod"],
-                Some(Box::new(crate::pod::PodReader)),
-                None,
-            )
+            .register("pod", &[], &[], Some(Box::new(crate::pod::PodReader)), None)
             .expect("built-in POD reader name is unique");
     }
 }
@@ -1078,7 +1008,7 @@ mod endnotexml {
             .register(
                 "endnotexml",
                 &[],
-                &["xml"],
+                &[],
                 Some(Box::new(crate::endnote::EndNoteXmlReader)),
                 None,
             )
@@ -1091,13 +1021,7 @@ mod ris {
 
     pub(super) fn register(registry: &mut FormatRegistry) {
         registry
-            .register(
-                "ris",
-                &[],
-                &["ris"],
-                Some(Box::new(crate::ris::RisReader)),
-                None,
-            )
+            .register("ris", &[], &[], Some(Box::new(crate::ris::RisReader)), None)
             .expect("built-in RIS reader name is unique");
     }
 }
@@ -1126,7 +1050,7 @@ mod tikiwiki {
             .register(
                 "tikiwiki",
                 &[],
-                crate::tiki::EXTENSIONS,
+                &[],
                 Some(Box::new(crate::tiki::TikiWikiReader)),
                 None,
             )
@@ -1142,7 +1066,7 @@ mod vimwiki {
             .register(
                 "vimwiki",
                 &[],
-                crate::vimwiki::EXTENSIONS,
+                &[],
                 Some(Box::new(crate::vimwiki::VimwikiReader)),
                 None,
             )
@@ -1174,7 +1098,7 @@ mod mdoc {
             .register(
                 "mdoc",
                 &[],
-                crate::mdoc::EXTENSIONS,
+                &[],
                 Some(Box::new(crate::mdoc::MdocReader)),
                 None,
             )

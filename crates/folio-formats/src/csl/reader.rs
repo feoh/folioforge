@@ -8,6 +8,7 @@
 
 use super::json::{self, Json};
 use super::{date, markup};
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Document, Inline, MetaValue, QuoteType};
 use folio_core::resource::ConversionContext;
@@ -15,17 +16,12 @@ use std::collections::BTreeMap;
 use unicode_width::UnicodeWidthChar;
 
 const FORMAT: &str = "csljson";
-const EAST_ASIAN_LINE_BREAKS: &str = "east_asian_line_breaks";
 /// Tab stop the reference uses when it expands tabs in text input.
 const TAB_STOP: usize = 4;
 
 pub struct CslJsonReader;
 
 impl Reader for CslJsonReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == EAST_ASIAN_LINE_BREAKS
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -35,12 +31,8 @@ impl Reader for CslJsonReader {
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new(FORMAT, format!("input is not UTF-8: {error}")))?;
         let mut document = read(source)?;
-        let east_asian_line_breaks = options
-            .extensions
-            .iter()
-            .rev()
-            .find(|extension| extension.name == EAST_ASIAN_LINE_BREAKS)
-            .is_some_and(|extension| extension.enabled);
+        let east_asian_line_breaks =
+            Extensions::of_reader("csljson", options)?.has("east_asian_line_breaks");
         if east_asian_line_breaks {
             for value in document.metadata.values_mut() {
                 remove_east_asian_line_breaks(value);
@@ -104,7 +96,7 @@ fn references(source: &str) -> Result<Vec<BTreeMap<String, MetaValue>>, String> 
     items
         .iter()
         .enumerate()
-        .map(|(index, item)| reference(item, &format!("{base}[{index}]")))
+        .map(|(index, item)| reference(item, &format!("{base}[{index}]"), Text::Rich))
         .collect()
 }
 
@@ -260,7 +252,11 @@ impl Variables {
 /// the note's own position, so they override `id`, `author`, `DOI`, `issued`
 /// and other keys sorting before "note" but yield to `title`, `type`, `URL`
 /// and other keys sorting after it.
-fn reference(item: &Json, path: &str) -> Result<BTreeMap<String, MetaValue>, String> {
+pub(super) fn reference(
+    item: &Json,
+    path: &str,
+    style: Text,
+) -> Result<BTreeMap<String, MetaValue>, String> {
     let Json::Object(members) = item else {
         return Err(format!(
             "Error in {path}: parsing Map failed, expected Object, but encountered {}",
@@ -288,7 +284,7 @@ fn reference(item: &Json, path: &str) -> Result<BTreeMap<String, MetaValue>, Str
                         value.type_name()
                     ));
                 };
-                let fields = NoteFields::parse(text, path)?;
+                let fields = NoteFields::parse(text, path, style)?;
                 if let Some(note_id) = fields.id {
                     id = note_id;
                 }
@@ -305,7 +301,7 @@ fn reference(item: &Json, path: &str) -> Result<BTreeMap<String, MetaValue>, Str
                 };
             }
             _ => {
-                if let Some(value) = variable(&lowercase, value, path)? {
+                if let Some(value) = variable(&lowercase, value, path, style)? {
                     variables.set(key, value);
                 }
             }
@@ -336,7 +332,12 @@ fn identifier_text(value: &Json, path: &str) -> Result<String, String> {
 }
 
 /// Read one JSON variable; `Ok(None)` drops an unknown non-scalar variable.
-fn variable(lowercase_name: &str, value: &Json, path: &str) -> Result<Option<MetaValue>, String> {
+fn variable(
+    lowercase_name: &str,
+    value: &Json,
+    path: &str,
+    style: Text,
+) -> Result<Option<MetaValue>, String> {
     let kind = variable_kind(lowercase_name);
     match (kind, value) {
         (Some(VariableKind::Date), value) => {
@@ -346,7 +347,7 @@ fn variable(lowercase_name: &str, value: &Json, path: &str) -> Result<Option<Met
         (Some(VariableKind::Plain), Json::String(text)) => {
             Ok(Some(MetaValue::String(text.clone())))
         }
-        (_, Json::String(text)) => rich_text(text, path).map(Some),
+        (_, Json::String(text)) => rich_text(text, path, style).map(Some),
         (_, Json::Number(number)) => match number.integral() {
             Some(number) => Ok(Some(MetaValue::String(number.to_string()))),
             None => Err(format!(
@@ -361,7 +362,18 @@ fn variable(lowercase_name: &str, value: &Json, path: &str) -> Result<Option<Met
     }
 }
 
-fn rich_text(text: &str, path: &str) -> Result<MetaValue, String> {
+/// How the text of an item is written.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Text {
+    /// With the markup of CSL JSON.
+    Rich,
+    Literal,
+}
+
+fn rich_text(text: &str, path: &str, style: Text) -> Result<MetaValue, String> {
+    if style == Text::Literal {
+        return Ok(MetaValue::Inlines(super::text_inlines(text)));
+    }
     markup::inlines(text).map(MetaValue::Inlines).map_err(|_| {
         format!(
             "Error in {path}: rich text markup is nested more than {} levels deep",
@@ -513,7 +525,7 @@ struct NoteFields<'a> {
 }
 
 impl<'a> NoteFields<'a> {
-    fn parse(note: &'a str, path: &str) -> Result<Self, String> {
+    fn parse(note: &'a str, path: &str, style: Text) -> Result<Self, String> {
         let mut fields = NoteFields {
             id: None,
             kind: None,
@@ -550,7 +562,7 @@ impl<'a> NoteFields<'a> {
                     }
                     Some(VariableKind::Date) => MetaValue::String(date::parse_raw(value).render()),
                     Some(VariableKind::Plain) => MetaValue::String(value.to_owned()),
-                    _ => rich_text(value, path)?,
+                    _ => rich_text(value, path, style)?,
                 },
             };
             fields.variables.push((name.to_owned(), value));

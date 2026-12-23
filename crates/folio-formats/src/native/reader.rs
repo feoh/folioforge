@@ -10,6 +10,7 @@
 
 use super::east_asian;
 use super::haskell::{self, ParseError, Pos, Value};
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tab_options::normalize_source;
 use folio_core::model::{
@@ -19,9 +20,6 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
-
-/// Extensions Pandoc 3.14 accepts for `native` input.
-pub const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
 
 /// Brackets, parentheses and braces allowed per level of the document
 /// model's depth limit. Most model levels need one or two brackets, so this
@@ -33,10 +31,6 @@ const NESTING_PER_DEPTH: usize = 2;
 pub struct NativeReader;
 
 impl Reader for NativeReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -58,12 +52,8 @@ impl Reader for NativeReader {
         context
             .check_input_size(normalized.len())
             .map_err(|error| FormatError::new("native", error.to_string()))?;
-        let mut east_asian_line_breaks = false;
-        for extension in &options.extensions {
-            if extension.name == "east_asian_line_breaks" {
-                east_asian_line_breaks = extension.enabled;
-            }
-        }
+        let east_asian_line_breaks =
+            Extensions::of_reader("native", options)?.has("east_asian_line_breaks");
         let max_nesting = context
             .validation_limits()
             .max_depth

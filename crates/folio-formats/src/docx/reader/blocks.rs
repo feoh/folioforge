@@ -40,6 +40,8 @@ struct ListPosition {
     /// Items are in one list when their numbering definition is the same.
     definition: String,
     kind: ListKind,
+    /// The box that a task list shows as its bullet.
+    task_box: Option<char>,
 }
 
 /// How a paragraph is numbered.
@@ -270,6 +272,13 @@ impl Converter<'_> {
             return;
         }
 
+        let unnumbered;
+        let children = if is_named(&style_name, &CAPTION_STYLES) {
+            unnumbered = without_caption_number(children);
+            unnumbered.as_slice()
+        } else {
+            children
+        };
         let mut content = self.inlines(children);
         self.flush_fields(&mut content);
 
@@ -329,13 +338,29 @@ impl Converter<'_> {
         }
 
         let is_empty = content.is_empty();
+        if let Number::Item(
+            ListPosition {
+                task_box: Some(task_box),
+                ..
+            },
+            _,
+        ) = &number
+            && !is_empty
+        {
+            content.splice(0..0, [Inline::Str(task_box.to_string()), Inline::Space]);
+        }
 
-        let block = if style_name.eq_ignore_ascii_case("compact") && !content.is_empty() {
+        let is_compact = style_name.eq_ignore_ascii_case("compact");
+        let block = if is_compact && !is_empty {
             Block::Plain(content)
         } else {
             Block::Para(content)
         };
         let mut blocks = vec![block];
+        if is_compact && is_empty {
+            // Only paragraphs count as empty ones to keep, not plain text.
+            blocks.clear();
+        }
         if ancestry.iter().any(|name| is_named(name, &QUOTE_STYLES)) {
             blocks = vec![Block::BlockQuote(blocks)];
         }
@@ -529,6 +554,11 @@ impl Converter<'_> {
             level: i64::from(level),
             definition,
             kind,
+            task_box: match resolved.level.text.as_str() {
+                "☐" if kind == ListKind::Bullet => Some('☐'),
+                "☒" if kind == ListKind::Bullet => Some('☒'),
+                _ => None,
+            },
         };
         Number::Item(position, resolved.level.indentation.left)
     }
@@ -1174,13 +1204,43 @@ fn is_empty_paragraph(block: &Block) -> bool {
     }
 }
 
+/// The contents of a caption after its number, which a simple field shows. Any
+/// label before the number is lost with it, but not a link target.
+fn without_caption_number<'e>(children: &[&'e Element]) -> Vec<&'e Element> {
+    let Some(number) = children
+        .iter()
+        .position(|child| child.name == "w:fldSimple")
+    else {
+        return children.to_vec();
+    };
+    let targets = children[..number]
+        .iter()
+        .filter(|child| child.name == "w:bookmarkStart");
+    targets.chain(&children[number + 1..]).copied().collect()
+}
+
 /// Append a block, joining quotations and code that follow each other.
 fn push_block(output: &mut Vec<Block>, block: Block) {
     match (output.last_mut(), block) {
         (Some(Block::BlockQuote(left)), Block::BlockQuote(right)) => left.extend(right),
+        (_, block) => push_item_block(output, block),
+    }
+}
+
+/// Append a block of a list item, where only code joins the code before it.
+fn push_item_block(output: &mut Vec<Block>, block: Block) {
+    match (output.last_mut(), block) {
         (Some(Block::CodeBlock(attr, left)), Block::CodeBlock(other, right)) if *attr == other => {
             left.push('\n');
             left.push_str(&right);
+        }
+        // The same code in a container that tells its style.
+        (Some(Block::Div(attr, left)), Block::Div(other, right))
+            if *attr == other
+                && matches!(left.last(), Some(Block::CodeBlock(..)))
+                && matches!(right.first(), Some(Block::CodeBlock(..))) =>
+        {
+            right.into_iter().for_each(|block| push_block(left, block));
         }
         (_, block) => output.push(block),
     }
@@ -1216,7 +1276,7 @@ fn close_innermost(open: &mut Vec<OpenList>, output: &mut Vec<Block>) {
         return;
     };
     match open.last_mut().and_then(|list| list.items.last_mut()) {
-        Some(parent) => push_block(&mut parent.blocks, block),
+        Some(parent) => push_item_block(&mut parent.blocks, block),
         None => output.push(block),
     }
 }
@@ -1229,7 +1289,8 @@ fn flush_list(run: &mut Vec<Piece>, output: &mut Vec<Block>, keep_empty: bool) {
             Piece::Item(position, blocks) => {
                 while let Some(item) = open.last().and_then(|list| list.items.last()) {
                     let same = item.position.level == position.level
-                        && item.position.definition == position.definition;
+                        && (item.position.definition == position.definition
+                            || item.position.task_box.is_some() && position.task_box.is_some());
                     if item.position.level < position.level || same {
                         break;
                     }
@@ -1262,9 +1323,26 @@ fn flush_list(run: &mut Vec<Piece>, output: &mut Vec<Block>, keep_empty: bool) {
                     {
                         close_innermost(&mut open, output);
                     }
-                    if open.is_empty() {
+                    // Checked and unchecked items share a list, but no
+                    // definition that their continuation could resume.
+                    let is_mixed = open.last().is_some_and(|list| {
+                        list.items.last().is_some_and(|last| {
+                            last.position.level == position.level
+                                && last.position.task_box.is_some()
+                                && list.items.iter().any(|item| {
+                                    item.position.definition != last.position.definition
+                                })
+                        })
+                    });
+                    if is_mixed {
+                        close_innermost(&mut open, output);
+                    }
+                    if open.is_empty() || is_mixed {
                         let item = ListItem {
-                            position,
+                            position: ListPosition {
+                                task_box: None,
+                                ..position
+                            },
                             blocks: vec![],
                         };
                         open.push(OpenList { items: vec![item] });
@@ -1276,7 +1354,7 @@ fn flush_list(run: &mut Vec<Piece>, output: &mut Vec<Block>, keep_empty: bool) {
                 };
                 for block in blocks {
                     if keep_empty || !is_empty_paragraph(&block) {
-                        push_block(target, block);
+                        push_item_block(target, block);
                     }
                 }
             }

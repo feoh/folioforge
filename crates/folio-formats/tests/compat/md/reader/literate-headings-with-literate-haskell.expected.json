@@ -1,0 +1,98 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "gates",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Gates"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "#"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "not"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "a"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "heading"
+        }
+      ]
+    },
+    {
+      "t": "CodeBlock",
+      "c": [
+        [
+          "",
+          [
+            "haskell",
+            "literate"
+          ],
+          []
+        ],
+        "depth = 3"
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        2,
+        [
+          "weirs",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Weirs"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Text"
+        }
+      ]
+    }
+  ]
+}

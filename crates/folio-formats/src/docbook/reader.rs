@@ -21,10 +21,6 @@ const MAX_TABLE_CELLS: usize = 4_000_000;
 pub struct DocBookReader;
 
 impl Reader for DocBookReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        matches!(name, "xml" | "dbk")
-    }
-
     fn read(
         &self,
         source: &[u8],

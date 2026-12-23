@@ -1,0 +1,1 @@
+{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Para", "c": [{"t": "Str", "c": "Text"}]}, {"t": "BlockQuote", "c": [{"t": "Div", "c": [["refs", [], []], [{"t": "Para", "c": [{"t": "Str", "c": "Kept."}]}]]}]}]}

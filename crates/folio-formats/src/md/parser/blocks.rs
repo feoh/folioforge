@@ -54,6 +54,9 @@ impl Parser<'_> {
     fn block(&mut self, out: &mut Vec<Block>) {
         let indent = scan::spaces(self.rest());
         let first = self.source.text[self.source.pos + indent..].chars().next();
+        if self.ext.literate_haskell && indent == 0 && self.literate_code(out) {
+            return;
+        }
         let nonindent = indent < self.options.tab_stop;
         if nonindent && matches!(first, Some('`' | '~')) && self.code_block(out) {
             return;
@@ -74,9 +77,6 @@ impl Parser<'_> {
             return;
         }
         if self.heading(out) {
-            return;
-        }
-        if self.ext.literate_haskell && indent == 0 && self.literate_code(out) {
             return;
         }
         if first == Some('<') && indent == 0 && self.html_block(out) {
@@ -180,10 +180,11 @@ impl Parser<'_> {
             || (self.ext.backtick_code_blocks
                 && self.source.text[at..].starts_with('`')
                 && self.code_fence(at).is_some())
-            || (!self.ext.blank_before_header && self.source.text[at..].starts_with('#'))
+            || (!self.ext.blank_before_header
+                && self.source.text[at..].starts_with(self.atx_mark()))
             || (self.ext.lists_without_preceding_blankline
                 && !self.in_list_item
-                && self.list_start(at).is_some())
+                && (self.list_start(at).is_some() || self.closes_html_block(at)))
             || (self.ext.native_divs
                 && self.html_block.as_deref() == Some("div")
                 && self.closes_html_block(at))
@@ -201,7 +202,7 @@ impl Parser<'_> {
             || ((self.in_list_item || self.ext.lists_without_preceding_blankline)
                 && self.list_start(next).is_some())
             || (!self.ext.blank_before_blockquote && self.is_quote(next))
-            || (!self.ext.blank_before_header && line.starts_with('#'))
+            || (!self.ext.blank_before_header && line.starts_with(self.atx_mark()))
             || (self.ext.backtick_code_blocks
                 && line.starts_with('`')
                 && self.code_fence(next).is_some())
@@ -378,26 +379,36 @@ impl Parser<'_> {
             code.push_str(rest[..length].trim_end_matches('\n'));
             self.source.pos = start + "\\begin{code}\n".len() + length + "\\end{code}".len();
         } else {
-            let mark = if text[start..].starts_with("> ") {
-                "> "
-            } else if text[start..].starts_with("< ") {
-                "< "
-            } else {
+            // An HTML tag can also start in the first column.
+            let is_track = |at: usize, mark: char| {
+                text[at..]
+                    .strip_prefix(mark)
+                    .is_some_and(|rest| mark == '>' || !rest.starts_with(char::is_alphabetic))
+            };
+            let Some(mark) = ['>', '<'].into_iter().find(|mark| is_track(start, *mark)) else {
                 return false;
             };
-            if mark == "< " {
+            if mark == '<' {
                 classes.pop();
             }
             let mut at = start;
-            while text[at..].starts_with(&mark[..1]) {
+            let mut lines = Vec::new();
+            while is_track(at, mark) {
                 let end = self.line_end(at);
-                let line = &text[at + 1..end];
-                if !code.is_empty() {
-                    code.push('\n');
-                }
-                code.push_str(line.strip_prefix(' ').unwrap_or(line));
+                lines.push(&text[at + 1..end]);
                 at = (end + 1).min(text.len());
             }
+            let indented = lines
+                .iter()
+                .all(|line| line.is_empty() || line.starts_with(' '));
+            let lines = lines.iter().map(|line| {
+                if indented {
+                    line.get(1..).unwrap_or("")
+                } else {
+                    line
+                }
+            });
+            code = lines.collect::<Vec<_>>().join("\n");
             if !self.blank_at(at) {
                 return false;
             }
@@ -547,15 +558,21 @@ impl Parser<'_> {
     // Headings
 
     fn heading(&mut self, out: &mut Vec<Block>) -> bool {
-        self.setext_heading(out) || (self.rest().starts_with('#') && self.atx_heading(out))
+        self.setext_heading(out)
+            || (self.rest().starts_with(self.atx_mark()) && self.atx_heading(out))
+    }
+
+    /// In literate Haskell a `#` in the first column belongs to the compiler.
+    fn atx_mark(&self) -> char {
+        if self.ext.literate_haskell { '=' } else { '#' }
     }
 
     fn atx_heading(&mut self, out: &mut Vec<Block>) -> bool {
         let text = self.text();
         let start = self.source.pos;
         let level = text[start..]
-            .bytes()
-            .take_while(|byte| *byte == b'#')
+            .chars()
+            .take_while(|ch| *ch == self.atx_mark())
             .count();
         let after = start + level;
         let next = text[after..].chars().next();
@@ -599,7 +616,7 @@ impl Parser<'_> {
             let after = &text[at + length + 1..line_end];
             if after
                 .trim_matches(' ')
-                .trim_matches('#')
+                .trim_matches(self.atx_mark())
                 .trim_matches(scan::BLANK)
                 .is_empty()
             {
@@ -612,7 +629,8 @@ impl Parser<'_> {
             }
         }
         if atx {
-            at += text[at..].bytes().take_while(|byte| *byte == b'#').count();
+            let marks = text[at..].chars().take_while(|ch| *ch == self.atx_mark());
+            at += marks.count();
         }
         at += scan::spaces(&text[at..]);
         if self.ext.header_attributes
@@ -995,6 +1013,9 @@ impl Parser<'_> {
                 if gap > 0 {
                     url.push(' ');
                     at += gap;
+                    if text[at..].starts_with('[') {
+                        return false;
+                    }
                 }
                 // A space that is neither blank nor part of a URL ends the
                 // attempt: this is not a definition.
@@ -1042,7 +1063,7 @@ impl Parser<'_> {
         let link = LinkTarget {
             attr,
             target: Target {
-                url: scan::escape_uri(url.trim_matches(scan::BLANK)),
+                url: self.rebased(scan::escape_uri(url.trim_matches(scan::BLANK))),
                 title,
             },
             label: label.clone(),

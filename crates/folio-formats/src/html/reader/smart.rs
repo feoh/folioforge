@@ -84,7 +84,12 @@ impl Smart<'_, '_, '_> {
                 }
                 '-' => {
                     after_word = false;
-                    let (dash, length) = if rest.starts_with("---") {
+                    let old = self.parser.has_extension("old_dashes");
+                    let (dash, length) = if old && rest.starts_with("--") {
+                        ("\u{2014}", 2)
+                    } else if old && next.is_some_and(|next| next.is_ascii_digit()) {
+                        ("\u{2013}", 1)
+                    } else if rest.starts_with("---") {
                         ("\u{2014}", 3)
                     } else if rest.starts_with("--") {
                         ("\u{2013}", 2)

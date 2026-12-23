@@ -19,12 +19,6 @@ const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 pub struct CreoleReader;
 
 impl Reader for CreoleReader {
-    /// `east_asian_line_breaks` only removes soft breaks, and this reader
-    /// never produces them, so either setting yields the same document.
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "east_asian_line_breaks"
-    }
-
     fn read(
         &self,
         source: &[u8],

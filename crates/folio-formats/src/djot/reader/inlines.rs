@@ -11,6 +11,7 @@
 //! up as.
 use super::ast::{Container, Inline, InlineKind, Target};
 use super::attr::{self, Attr};
+use super::is_space;
 use std::collections::BTreeMap;
 
 /// Containers allowed inside one another; later passes recurse once per level.
@@ -345,10 +346,7 @@ impl Parser {
         if content_end < self.chars.len() && self.peek(0) == Some('{') && self.peek(1) == Some('=')
         {
             let mut end = self.pos + 2;
-            while end < self.chars.len()
-                && self.chars[end] != '}'
-                && !self.chars[end].is_whitespace()
-            {
+            while end < self.chars.len() && self.chars[end] != '}' && !is_space(self.chars[end]) {
                 end += 1;
             }
             if end > self.pos + 2 && self.chars.get(end) == Some(&'}') {
@@ -614,7 +612,7 @@ impl Parser {
                 brace: false,
             }
         }) {
-            if self.prev().is_some_and(char::is_whitespace) {
+            if self.prev().is_some_and(is_space) {
                 self.kill_from(slot);
             } else if !self.is_empty_content(slot) {
                 self.close_container(slot, delim.container());
@@ -624,7 +622,7 @@ impl Parser {
         }
         if self
             .peek(1)
-            .is_some_and(|next| !next.is_whitespace() && next != '}')
+            .is_some_and(|next| !is_space(next) && next != '}')
             && !self.attributes_at(self.pos + 1)
         {
             self.open(OpenKind::Delim {
@@ -709,7 +707,7 @@ impl Parser {
             }
             return;
         }
-        let can_close = self.prev().is_some_and(|prev| !prev.is_whitespace());
+        let can_close = self.prev().is_some_and(|prev| !is_space(prev));
         if can_close && top_is_quote {
             let slot = self.openers.len() - 1;
             self.close_container(slot, Container::DoubleQuoted);
@@ -733,13 +731,13 @@ impl Parser {
         }
         let prev = self.prev();
         let next = self.peek(1);
-        let can_close = prev.is_some_and(|prev| !prev.is_whitespace())
-            && !next.is_some_and(char::is_alphanumeric);
+        let can_close =
+            prev.is_some_and(|prev| !is_space(prev)) && !next.is_some_and(char::is_alphanumeric);
         if can_close && top_is_quote {
             let slot = self.openers.len() - 1;
             self.close_container(slot, Container::SingleQuoted);
         } else if prev
-            .is_none_or(|prev| prev.is_whitespace() || matches!(prev, '"' | '(' | '[' | '{'))
+            .is_none_or(|prev| is_space(prev) || matches!(prev, '"' | '\'' | '(' | '[' | '{'))
         {
             self.open(OpenKind::SingleQuote);
         } else {
@@ -832,7 +830,7 @@ pub(super) fn normalize_label(label: &str) -> String {
     let mut out = String::with_capacity(label.len());
     let mut in_space = false;
     for ch in label.chars() {
-        if ch.is_whitespace() {
+        if is_space(ch) {
             if !in_space {
                 out.push(' ');
             }

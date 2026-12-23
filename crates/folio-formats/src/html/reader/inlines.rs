@@ -92,7 +92,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn text(&self, text: &str, out: &mut Inlines) {
+    pub fn text(&self, text: &str, out: &mut Inlines) {
         if self.position.in_code {
             if !text.is_empty() {
                 let text = if self.has_extension("smart") {
@@ -108,8 +108,11 @@ impl<'a> Parser<'a> {
                 if index > 0 {
                     out.push(Inline::LineBreak);
                 }
-                if !line.is_empty() {
-                    out.push(Inline::Str(line.replace(' ', "\u{a0}")));
+                let line = line.replace(' ', "\u{a0}");
+                if self.has_extension("smart") {
+                    out.append(super::smart::read(self, &line).into_vec());
+                } else if !line.is_empty() {
+                    out.push(Inline::Str(line));
                 }
             }
         } else if self.has_extension("smart") {
@@ -136,8 +139,35 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// TeX between delimiters that an extension enables.
+    /// A reference or a math environment, for the `raw_tex` extension.
+    fn raw_tex_at(&self, source: &str) -> Option<(Inline, usize)> {
+        if !source.starts_with('\\') || !self.has_extension("raw_tex") {
+            return None;
+        }
+        let argument = |command: &str| {
+            let rest = source.strip_prefix(command)?.trim_start_matches(' ');
+            let (argument, after) = rest.strip_prefix('{')?.split_once('}')?;
+            Some((argument, source.len() - after.len()))
+        };
+        let length = if let Some((_, length)) = argument("\\ref").or_else(|| argument("\\eqref")) {
+            length
+        } else {
+            let (name, start) = argument("\\begin")?;
+            let end = format!("\\end{{{name}}}");
+            if !crate::texmath::is_math_environment(name) {
+                return None;
+            }
+            start + source[start..].find(&end)? + end.len()
+        };
+        let raw = Inline::RawInline("tex".into(), source[..length].to_owned());
+        Some((raw, length))
+    }
+
+    /// TeX between delimiters or in environments that an extension enables.
     pub fn math_at(&self, source: &str) -> Option<(Inline, usize)> {
+        if let Some(raw) = self.raw_tex_at(source) {
+            return Some(raw);
+        }
         const DELIMITERS: [(&str, &str, &str, MathType); 6] = [
             ("tex_math_dollars", "$$", "$$", MathType::DisplayMath),
             ("tex_math_dollars", "$", "$", MathType::InlineMath),

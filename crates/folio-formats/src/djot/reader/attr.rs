@@ -1,5 +1,7 @@
 //! Djot attributes (`{#id .class key=value %comment%}`) and their merge rules.
 
+use super::is_space;
+
 /// An ordered djot attribute list, kept as key/value pairs the way the
 /// reference library stores it: `class` values accumulate, any other
 /// repeated key moves to the end with its newest value.
@@ -92,7 +94,7 @@ pub(super) fn scan(chars: &[char], start: usize) -> Scan {
     let mut attr = Attr::default();
     let mut i = start + 1;
     loop {
-        while i < chars.len() && chars[i].is_whitespace() {
+        while i < chars.len() && is_space(chars[i]) {
             i += 1;
         }
         let Some(&ch) = chars.get(i) else {

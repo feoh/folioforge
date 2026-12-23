@@ -106,5 +106,37 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-extension-east-asian-line-breaks-on",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "revealjs+east_asian_line_breaks",
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-extension-east-asian-line-breaks-off",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "revealjs-east_asian_line_breaks",
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

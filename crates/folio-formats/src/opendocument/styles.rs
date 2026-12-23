@@ -76,6 +76,8 @@ pub(super) struct Style {
     pub text: Option<TextProps>,
     /// Whether `fo:margin-left` indents far enough to read as a quotation.
     quote_margin: Option<bool>,
+    /// Whether the style only stands for formatting without a name.
+    automatic: bool,
 }
 
 /// Properties a style is compared with when no enclosing style applies.
@@ -159,6 +161,29 @@ fn list_level(node: &Node) -> Option<(usize, ListLevel)> {
     ))
 }
 
+/// Style names spell characters that names in XML cannot have as `_20_`.
+fn decode_name(name: &str) -> String {
+    let mut decoded = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some((before, after)) = rest.split_once('_') {
+        decoded.push_str(before);
+        let character = after.split_once('_').and_then(|(code, rest)| {
+            let character = u32::from_str_radix(code, 16)
+                .ok()
+                .and_then(char::from_u32)?;
+            Some((character, rest))
+        });
+        if let Some((character, after)) = character {
+            decoded.push(character);
+            rest = after;
+        } else {
+            decoded.push('_');
+            rest = after;
+        }
+    }
+    decoded + rest
+}
+
 impl Styles {
     /// Add the styles below a document root, overriding earlier ones by name.
     /// Returns whether the root declares any style container.
@@ -172,13 +197,13 @@ impl Styles {
             }
             found = true;
             for node in container.elements() {
-                self.add(node);
+                self.add(node, container.name == "automatic-styles");
             }
         }
         found
     }
 
-    fn add(&mut self, node: &Node) {
+    fn add(&mut self, node: &Node, automatic: bool) {
         let text = node
             .child(Ns::Style, "text-properties")
             .map(TextProps::read);
@@ -204,6 +229,7 @@ impl Styles {
                     parent: attribute("parent-style-name"),
                     text,
                     quote_margin,
+                    automatic,
                 },
             );
         } else if node.is(Ns::Text, "list-style") {
@@ -231,6 +257,25 @@ impl Styles {
             next = style.parent.as_deref();
             Some((name, style))
         })
+    }
+
+    pub fn is_automatic(&self, name: &str) -> bool {
+        self.get(name).is_some_and(|style| style.automatic)
+    }
+
+    /// The name that the author of a document sees for a style, or for the one
+    /// that automatic formatting starts from.
+    pub fn display_name(&self, name: &str) -> Option<String> {
+        let named = if self.is_automatic(name) {
+            let (_, last) = self
+                .chain(name)
+                .take_while(|(_, style)| style.automatic)
+                .last()?;
+            last.parent.as_deref()?
+        } else {
+            name
+        };
+        Some(decode_name(named))
     }
 
     pub fn is_preformatted(&self, name: &str) -> bool {

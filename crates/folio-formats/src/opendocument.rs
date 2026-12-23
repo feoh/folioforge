@@ -43,7 +43,8 @@ impl Writer for OpenDocumentWriter {
         let mut objects = LinkedObjects::default();
         let output = {
             let mut writer = ContentWriter::new(options, &mut objects);
-            standalone::set_direction(&mut writer, &document.metadata);
+            standalone::set_locale(&mut writer, &document.metadata);
+            writer.find_link_targets(&document.blocks);
             if crate::template::is_wanted(options) {
                 standalone::content_document(
                     &mut writer,
@@ -81,7 +82,10 @@ impl Writer for FodtWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let output = parts::build(document, options, context, true)?.flatten()?;
+        let mut output = parts::build(document, options, context, true)?.flatten()?;
+        if !crate::template::is_wanted(options) {
+            output.push('\n');
+        }
         sink.write_main(output.as_bytes())
             .map_err(|error| fail(format!("write fodt: {error}")))
     }

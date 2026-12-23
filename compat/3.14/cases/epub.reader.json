@@ -244,5 +244,395 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-auto-identifiers-on",
+    "reader": "epub+auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-auto-identifiers-off",
+    "reader": "epub-auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-ascii-identifiers-on",
+    "reader": "epub+auto_identifiers+ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-ascii-identifiers-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-ascii-identifiers-off",
+    "reader": "epub+auto_identifiers-ascii_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-gfm-auto-identifiers-on",
+    "reader": "epub+auto_identifiers+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-gfm-auto-identifiers-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-gfm-auto-identifiers-off",
+    "reader": "epub+auto_identifiers-gfm_auto_identifiers",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-east-asian-line-breaks-on",
+    "reader": "epub+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-east-asian-line-breaks-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-east-asian-line-breaks-off",
+    "reader": "epub-east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-empty-paragraphs-on",
+    "reader": "epub+empty_paragraphs",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-empty-paragraphs-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-empty-paragraphs-off",
+    "reader": "epub-empty_paragraphs",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-epub-html-exts-on",
+    "reader": "epub+epub_html_exts",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "epub-html-exts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-epub-html-exts-off",
+    "reader": "epub-epub_html_exts",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-epub-html-exts-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "epub-html-exts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-line-blocks-on",
+    "reader": "epub+line_blocks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-line-blocks-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "line-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-line-blocks-off",
+    "reader": "epub-line_blocks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "line-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-native-divs-on",
+    "reader": "epub+native_divs",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "native-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-native-divs-off",
+    "reader": "epub-native_divs",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-native-divs-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "native-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-native-spans-on",
+    "reader": "epub+native_spans",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "native-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-native-spans-off",
+    "reader": "epub-native_spans",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-native-spans-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "native-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-smart-on",
+    "reader": "epub+smart",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-smart-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "smart"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-smart-off",
+    "reader": "epub-smart",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "smart"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-tex-math-dollars-on",
+    "reader": "epub+tex_math_dollars",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-tex-math-dollars-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "tex-math-dollars"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-tex-math-dollars-off",
+    "reader": "epub-tex_math_dollars",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "tex-math-dollars"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-tex-math-double-backslash-on",
+    "reader": "epub+tex_math_double_backslash",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-tex-math-double-backslash-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "tex-math-double-backslash"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-tex-math-double-backslash-off",
+    "reader": "epub-tex_math_double_backslash",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "tex-math-double-backslash"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-tex-math-single-backslash-on",
+    "reader": "epub+tex_math_single_backslash",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-tex-math-single-backslash-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "tex-math-single-backslash"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-reader-extension-tex-math-single-backslash-off",
+    "reader": "epub-tex_math_single_backslash",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/epub/reader/extensions.epub",
+    "json_document": "crates/folio-formats/tests/compat/epub/reader/extensions-auto-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "epub-reader",
+      "tex-math-single-backslash"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

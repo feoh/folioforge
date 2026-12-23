@@ -9,19 +9,11 @@
 //! `docs/muse-reader.md`.
 use super::grammar::{Abort, MAX_DEPTH, Parser};
 use super::notes::Notes;
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::identifiers::IdentifierOptions;
 use folio_core::model::{Document, MetaValue};
 use folio_core::resource::ConversionContext;
-
-/// Reader extensions Pandoc 3.14 lists for `muse`.
-pub const READER_EXTENSIONS: &[&str] = &[
-    "amuse",
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-];
 
 /// The grammar recurses once per block; parsing runs on a thread whose
 /// stack fits [`MAX_DEPTH`] nested rules. Only touched pages are committed.
@@ -40,10 +32,6 @@ struct MuseOptions {
 }
 
 impl Reader for MuseReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        READER_EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -83,38 +71,19 @@ impl Reader for MuseReader {
 
 /// Apply ordered extension overrides to the `muse` defaults.
 fn muse_options(options: &FormatOptions) -> Result<MuseOptions, FormatError> {
-    let mut muse = MuseOptions {
+    let extensions = Extensions::of_reader("muse", options)?;
+    let muse = MuseOptions {
         tab_stop: options.tab_stop.unwrap_or(4),
         preserve_tabs: options.preserve_tabs,
-        amuse: true,
-        identifiers: IdentifierOptions {
-            auto: true,
-            gfm: false,
-            ascii: false,
-        },
-        east_asian_line_breaks: false,
+        amuse: extensions.has("amuse"),
+        identifiers: extensions.identifiers(),
+        east_asian_line_breaks: extensions.has("east_asian_line_breaks"),
     };
     if muse.tab_stop == 0 {
         return Err(FormatError::new(
             "muse",
             "tab stop must be greater than zero",
         ));
-    }
-    for extension in &options.extensions {
-        let enabled = extension.enabled;
-        match extension.name.as_str() {
-            "amuse" => muse.amuse = enabled,
-            "auto_identifiers" => muse.identifiers.auto = enabled,
-            "gfm_auto_identifiers" => muse.identifiers.gfm = enabled,
-            "ascii_identifiers" => muse.identifiers.ascii = enabled,
-            "east_asian_line_breaks" => muse.east_asian_line_breaks = enabled,
-            other => {
-                return Err(FormatError::new(
-                    "muse",
-                    format!("unknown extension {other:?}"),
-                ));
-            }
-        }
     }
     Ok(muse)
 }

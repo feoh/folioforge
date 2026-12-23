@@ -4,6 +4,7 @@
 #[path = "opml_writer.rs"]
 mod writer;
 
+use crate::extensions::Extensions;
 use crate::html::HtmlReader;
 use crate::markdown::{MarkdownOptions, parse as parse_markdown};
 use crate::registry::{ExtensionOverride, FormatError, FormatOptions, Reader};
@@ -26,14 +27,16 @@ const TITLE_EXTENSIONS: [&str; 7] = [
     "native_spans",
 ];
 
+/// Words in notes that a non-breaking space follows: fewer than in Markdown.
+const NOTE_ABBREVIATIONS: [&str; 28] = [
+    "Capt.", "Dr.", "Gen.", "Gov.", "Hon.", "M.A.", "M.D.", "Mr.", "Mrs.", "Ms.", "Ph.D.", "Pres.",
+    "Prof.", "Rep.", "Rev.", "Sen.", "Sgt.", "St.", "cf.", "ch.", "cp.", "e.g.", "i.e.", "p.",
+    "pp.", "sec.", "vol.", "vs.",
+];
+
 pub struct OpmlReader;
 
 impl Reader for OpmlReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        MarkdownOptions::for_format("markdown")
-            .is_ok_and(|options| options.supports_extension(name))
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -54,6 +57,9 @@ impl Reader for OpmlReader {
         let mut note_options = MarkdownOptions::for_format("markdown")
             .and_then(|markdown| markdown.apply_overrides(&options.extensions))
             .map_err(|e| fail(e.to_string()))?;
+        // `--columns` does not reach notes; their tables are measured for 80.
+        note_options.columns = 80;
+        note_options.reading.abbreviations = Some(NOTE_ABBREVIATIONS.map(str::to_owned).into());
         if let Some(tab_stop) = options.tab_stop {
             note_options.tab_stop = tab_stop;
         }
@@ -137,8 +143,17 @@ impl Outlines<'_> {
     fn title(&mut self, element: &Element) -> Result<Vec<Inline>, FormatError> {
         let text = element.value("text");
         let title = if text.contains(|character: char| !character.is_alphanumeric()) {
+            let mut extensions = Extensions::of_reader("html", &self.title_options)?;
+            if self.note_options.extension_enabled("old_dashes") {
+                extensions = extensions.with("old_dashes");
+            }
             let title = HtmlReader
-                .read(text.as_bytes(), &self.title_options, self.context)
+                .read_with(
+                    text.as_bytes(),
+                    &self.title_options,
+                    extensions,
+                    self.context,
+                )
                 .map_err(|e| fail(e.message))?;
             crate::xml_doc::blocks_to_inlines(&title.blocks)
         } else {

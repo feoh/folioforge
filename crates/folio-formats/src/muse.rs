@@ -6,5 +6,5 @@ mod notes;
 mod reader;
 mod writer;
 
-pub use reader::{MuseReader, READER_EXTENSIONS};
+pub use reader::MuseReader;
 pub use writer::MuseWriter;

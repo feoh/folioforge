@@ -2,19 +2,23 @@
 
 use super::{Array, Class, ColumnAlignment, Expr, FractionKind, Limits, Style, tex};
 
-pub(crate) fn tex_to_eqn(source: &str) -> Result<String, String> {
-    Ok(sequence(tex::parse(source)?.sequence()))
+pub(crate) fn tex_to_eqn(source: &str, display: bool) -> Result<String, String> {
+    Ok(sequence(tex::parse(source)?.sequence(), display))
 }
 
-fn sequence(expressions: &[Expr]) -> String {
-    expressions.iter().map(render).collect::<Vec<_>>().join(" ")
+fn sequence(expressions: &[Expr], display: bool) -> String {
+    expressions
+        .iter()
+        .map(|expression| render(expression, display))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Braces around anything of more than one word.
-fn braced(expression: &Expr) -> String {
+fn braced(expression: &Expr, display: bool) -> String {
     let content = match expression {
-        Expr::Group(inner) => sequence(inner),
-        other => render(other),
+        Expr::Group(inner) => sequence(inner, display),
+        other => render(other, display),
     };
     if content.is_empty() {
         return if matches!(expression, Expr::Identifier(_)) {
@@ -45,7 +49,7 @@ fn is_wrapped(content: &str) -> bool {
     false
 }
 
-fn render(expression: &Expr) -> String {
+fn render(expression: &Expr, display: bool) -> String {
     match expression {
         Expr::Number(text) => text.clone(),
         Expr::Identifier(text) => text.chars().map(symbol).collect(),
@@ -72,31 +76,42 @@ fn render(expression: &Expr) -> String {
             _ => format!("back {}", -width / 10),
         },
         Expr::Group(inner) if inner.is_empty() => "{\"\"}".into(),
-        Expr::Group(inner) => format!("{{{}}}", sequence(inner)),
+        Expr::Group(inner) => format!("{{{}}}", sequence(inner, display)),
         Expr::Fraction(FractionKind::NoLine, above, below) => {
-            format!("{} / {}", braced(above), braced(below))
+            format!("{} / {}", braced(above, display), braced(below, display))
         }
-        Expr::Fraction(_, above, below) => format!("{} over {}", braced(above), braced(below)),
-        Expr::Root(None, radicand) => format!("sqrt {}", braced(radicand)),
+        Expr::Fraction(_, above, below) => {
+            format!("{} over {}", braced(above, display), braced(below, display))
+        }
+        Expr::Root(None, radicand) => format!("sqrt {}", braced(radicand, display)),
         Expr::Root(Some(index), radicand) => {
-            format!("\"\" sup {} sqrt {}", braced(index), braced(radicand))
+            format!(
+                "\"\" sup {} sqrt {}",
+                braced(index, display),
+                braced(radicand, display)
+            )
         }
         Expr::Script { base, sub, sup } => {
             if sub.is_none()
                 && let Some(Expr::Symbol(Class::Ordinary | Class::Operator, mark)) = sup.as_deref()
                 && let Some(count) = "′″‴⁗".chars().position(|prime| mark.starts_with(prime))
             {
-                return format!("{}{}", braced(base), "'".repeat(count + 1));
+                return format!("{}{}", braced(base, display), "'".repeat(count + 1));
             }
-            attached(base, (" sub ", sub.as_deref()), (" sup ", sup.as_deref()))
+            attached(
+                display,
+                base,
+                (" sub ", sub.as_deref()),
+                (" sup ", sup.as_deref()),
+            )
         }
-        // Scripts of a movable operator are left to eqn's own placement.
         Expr::Stacked {
             limits: Limits::Movable,
             base,
             under,
             over,
-        } => attached(
+        } if !display => attached(
+            display,
             base,
             (" sub ", under.as_deref()),
             (" sup ", over.as_deref()),
@@ -104,6 +119,7 @@ fn render(expression: &Expr) -> String {
         Expr::Stacked {
             base, under, over, ..
         } => attached(
+            display,
             base,
             (" from ", under.as_deref()),
             (" to ", over.as_deref()),
@@ -115,7 +131,7 @@ fn render(expression: &Expr) -> String {
                 _ => mark.chars().map(symbol).collect::<String>(),
             };
             let side = if *above { "to" } else { "from" };
-            format!("{} {side} {mark}", braced(base))
+            format!("{} {side} {mark}", braced(base, display))
         }
         Expr::Delimited(open, content, close) => {
             let delimiter = |text: &str| {
@@ -128,16 +144,16 @@ fn render(expression: &Expr) -> String {
             format!(
                 "left {} {} right {}",
                 delimiter(open),
-                sequence(content),
+                sequence(content, display),
                 delimiter(close)
             )
         }
         Expr::Middle(text) => quoted(text),
         Expr::Scaled(_, content) | Expr::Boxed(content) | Expr::Struck(_, content) => {
-            render(content)
+            render(content, display)
         }
-        Expr::Phantom(content) => format!("hphantom {}", braced(content)),
-        Expr::Array(content) => array(content),
+        Expr::Phantom(content) => format!("hphantom {}", braced(content, display)),
+        Expr::Array(content) => array(content, display),
         Expr::Text(style, text) => {
             let prefix = match style {
                 Style::Normal => "roman ",
@@ -155,12 +171,12 @@ fn render(expression: &Expr) -> String {
                 Style::BoldItalic => "bold italic ",
                 _ => "",
             };
-            format!("{prefix}{{{}}}", sequence(content))
+            format!("{prefix}{{{}}}", sequence(content, display))
         }
     }
 }
 
-fn array(content: &Array) -> String {
+fn array(content: &Array, display: bool) -> String {
     let rows = &content.rows;
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
     let mut out = String::from("matrix{\n");
@@ -173,8 +189,8 @@ fn array(content: &Array) -> String {
             .iter()
             .map(|row| match row.get(index).map(Vec::as_slice) {
                 Some([]) => "{\"\"}".into(),
-                Some([single]) => braced(single),
-                Some(cell) => format!("{{{}}}", sequence(cell)),
+                Some([single]) => braced(single, display),
+                Some(cell) => format!("{{{}}}", sequence(cell, display)),
                 None => String::new(),
             })
             .filter(|cell| !cell.is_empty())
@@ -218,8 +234,8 @@ fn symbol(ch: char) -> String {
         '∑' => "sum",
         '∫' => "int",
         '∏' => "prod",
-        '⋃' => "union",
-        '⋂' => "inter",
+        '⋃' => "inter",
+        '⋂' => "union",
         '·' => "cdot",
         '≪' => "<<",
         '≫' => ">>",
@@ -264,12 +280,17 @@ fn symbol(ch: char) -> String {
     name.to_owned()
 }
 
-fn attached(base: &Expr, low: (&str, Option<&Expr>), high: (&str, Option<&Expr>)) -> String {
-    let mut out = braced(base);
+fn attached(
+    display: bool,
+    base: &Expr,
+    low: (&str, Option<&Expr>),
+    high: (&str, Option<&Expr>),
+) -> String {
+    let mut out = braced(base, display);
     for (word, script) in [low, high] {
         if let Some(script) = script {
             out.push_str(word);
-            out.push_str(&braced(script));
+            out.push_str(&braced(script, display));
         }
     }
     out

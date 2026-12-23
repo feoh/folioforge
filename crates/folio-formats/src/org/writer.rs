@@ -1,7 +1,8 @@
 //! Native Org mode writer.
 
+use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    ends_in_line, escape_uri, extension, is_tight_list, list_markers, soft_break, task_item,
+    ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
 };
 use crate::layout::{
     Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text,
@@ -15,14 +16,11 @@ use folio_core::model::{
     ListNumberDelimiter, ListNumberStyle, MathType, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
+use std::collections::BTreeMap;
 
 pub struct OrgWriter;
 
 impl Writer for OrgWriter {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "citations"
-    }
-
     fn write(
         &self,
         document: &Document,
@@ -30,19 +28,28 @@ impl Writer for OrgWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let extensions = Extensions::of_writer("org", options);
         let mut state = State {
             options,
-            special_strings: extension(options, "special_strings", true),
-            smart: extension(options, "smart", false),
-            smart_quotes: extension(options, "smart_quotes", false),
-            task_lists: extension(options, "task_lists", true),
-            citations: extension(options, "citations", true),
+            special_strings: extensions.has("special_strings"),
+            smart: extensions.has("smart"),
+            smart_quotes: extensions.has("smart_quotes"),
+            task_lists: extensions.has("task_lists"),
+            citations: extensions.has("citations"),
             notes: Vec::new(),
             has_math: false,
         };
         let mut variables = template::begin(document, options, &mut state)?;
         if let Some(variables) = &mut variables {
-            variables.define("options", TemplateValue::Map(Default::default()));
+            // Org has to be told about markup that it does not expect.
+            let mut export = BTreeMap::new();
+            if state.smart_quotes {
+                export.insert("'".to_owned(), "t".into());
+            }
+            if !state.special_strings {
+                export.insert("-".to_owned(), "nil".into());
+            }
+            variables.define("options", TemplateValue::Map(export));
         }
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();
@@ -539,9 +546,7 @@ impl State<'_> {
                 '\u{2014}' if self.special_strings || self.smart => out.push_str("---"),
                 '\u{2013}' if self.special_strings || self.smart => out.push_str("--"),
                 '\u{ad}' if self.special_strings => out.push_str("\\-"),
-                '\u{2019}' if self.special_strings || self.smart || self.smart_quotes => {
-                    out.push('\'');
-                }
+                '\u{2019}' if self.special_strings || self.smart => out.push('\''),
                 _ => out.push(ch),
             }
         }
@@ -584,44 +589,37 @@ impl State<'_> {
                 whole.push(space());
             }
             whole.push(format!("@{}", citation.id));
-            let mut suffix = citation.suffix.clone();
-            if crate::csl::has_locator(&suffix) {
-                // Org needs neither the comma nor the braces of a locator.
-                for mark in [',', '{', '}'] {
-                    remove_mark(&mut suffix, mark);
+            let suffix = match crate::csl::org_locator(&citation.suffix) {
+                Some((locator, rest)) => {
+                    if !locator.is_empty() {
+                        whole.push(space());
+                        whole.push(locator);
+                    }
+                    rest
                 }
-            }
+                None => {
+                    let mut suffix = citation.suffix.clone();
+                    let is_joined = match suffix.first() {
+                        Some(Inline::Space | Inline::SoftBreak) | None => true,
+                        Some(Inline::Str(text)) => {
+                            text.starts_with(|ch: char| ch.is_ascii_punctuation() || !ch.is_ascii())
+                        }
+                        Some(_) => false,
+                    };
+                    if !is_joined {
+                        suffix.splice(..0, [Inline::Str(",".into()), Inline::Space]);
+                    }
+                    suffix
+                }
+            };
             let suffix = trim_empty(&suffix);
             if !suffix.is_empty() {
                 whole.push(space());
-                let mut suffix = self.inlines(suffix);
-                suffix.replace_in_text("\u{a0}", " ");
-                whole.push(suffix);
+                whole.push(self.inlines(suffix));
             }
         }
         whole.push("]");
         whole
-    }
-}
-
-/// Remove a mark once. A comma or opening brace has to start the suffix.
-fn remove_mark(suffix: &mut [Inline], mark: char) {
-    for inline in suffix {
-        match inline {
-            Inline::Str(text) => {
-                if mark == '}' || text.starts_with(mark) {
-                    if let Some(at) = text.find(mark) {
-                        text.remove(at);
-                        return;
-                    }
-                } else if !text.is_empty() {
-                    return;
-                }
-            }
-            Inline::Space | Inline::SoftBreak => {}
-            _ if mark != '}' => return,
-            _ => {}
-        }
     }
 }
 

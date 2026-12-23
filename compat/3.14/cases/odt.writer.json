@@ -444,5 +444,223 @@
     "expected_warnings": []
   },
   {"id": "odt-writer-reference-template", "reader": "json", "writer": "odt", "input": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "json_document": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/template.ott"], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip", "feature_ids": ["odt-writer", "reference-doc", "reference-template", "image-sizes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "odt-writer-default-look", "reader": "json", "writer": "odt", "input": "tests/compat/docx/writer/reference-probe.json", "json_document": "tests/compat/docx/writer/reference-probe.json", "writer_options": [], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip-default-look", "feature_ids": ["odt-writer", "default-reference-document"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "odt-writer-default-look", "reader": "json", "writer": "odt", "input": "tests/compat/docx/writer/reference-probe.json", "json_document": "tests/compat/docx/writer/reference-probe.json", "writer_options": [], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip-default-look", "feature_ids": ["odt-writer", "default-reference-document"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "odt-writer-extension-empty-paragraphs-on",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt+empty_paragraphs",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-extension-empty-paragraphs-off",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt-empty_paragraphs",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-extension-native-numbering-on",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt+native_numbering",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "native-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-extension-native-numbering-off",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt-native_numbering",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "native-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-extension-xrefs-name-on",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt+xrefs_name",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "xrefs-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-extension-xrefs-name-off",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt-xrefs_name",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "xrefs-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-extension-xrefs-number-on",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt+xrefs_number",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "xrefs-number"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-extension-xrefs-number-off",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "odt-xrefs_number",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "xrefs-number"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-definition-quotations",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/definition-quotations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/definition-quotations.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "definition-quotations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-block-metadata",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/block-metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/options/block-metadata.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "block-metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

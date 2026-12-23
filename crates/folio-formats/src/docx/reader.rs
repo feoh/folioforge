@@ -15,6 +15,7 @@ use super::{
     math, symbols,
     xml::{self, Element, Node},
 };
+use crate::extensions::Extensions;
 use crate::{
     package::{NodeBudget, Package, PackageError, PackageLimits},
     registry::{FormatError, FormatOptions, Reader, TrackChanges},
@@ -32,14 +33,6 @@ use std::{
 };
 
 const FORMAT: &str = "docx";
-const EXTENSIONS: [&str; 6] = [
-    "docx",
-    "ascii_identifiers",
-    "auto_identifiers",
-    "empty_paragraphs",
-    "gfm_auto_identifiers",
-    "styles",
-];
 const VERBATIM_STYLE: &str = "verbatim char";
 /// Bytes that references to notes and comments may bring into the text.
 const MAX_REPEATED_TEXT: usize = 64 * 1024 * 1024;
@@ -49,10 +42,6 @@ const EMU_PER_INCH: f64 = 914_400.0;
 pub struct DocxReader;
 
 impl Reader for DocxReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -62,7 +51,7 @@ impl Reader for DocxReader {
         context
             .check_input_size(source.len())
             .map_err(|error| FormatError::new(FORMAT, error.message))?;
-        read(source, ReaderSettings::new(options), context)
+        read(source, ReaderSettings::new(options)?, context)
     }
 }
 
@@ -70,30 +59,24 @@ pub(super) struct ReaderSettings {
     track_changes: TrackChanges,
     styles: bool,
     empty_paragraphs: bool,
+    citations: bool,
     identifiers: IdentifierOptions,
 }
 
 impl ReaderSettings {
-    fn new(options: &FormatOptions) -> Self {
-        let enabled = |name: &str, default: bool| {
-            options
-                .extensions
-                .iter()
-                .rev()
-                .find(|extension| extension.name == name)
-                .map_or(default, |extension| extension.enabled)
-        };
-        Self {
+    fn new(options: &FormatOptions) -> Result<Self, FormatError> {
+        let extensions = Extensions::of_reader(FORMAT, options)?;
+        Ok(Self {
             track_changes: options.track_changes.unwrap_or(TrackChanges::Accept),
-            styles: enabled("styles", false),
-            empty_paragraphs: enabled("empty_paragraphs", false),
+            styles: extensions.has("styles"),
+            empty_paragraphs: extensions.has("empty_paragraphs"),
+            citations: extensions.has("citations"),
             identifiers: IdentifierOptions {
                 // Pandoc's reader names headings whether or not this is on.
                 auto: true,
-                gfm: enabled("gfm_auto_identifiers", false),
-                ascii: enabled("ascii_identifiers", false),
+                ..extensions.identifiers()
             },
-        }
+        })
     }
 }
 
@@ -293,6 +276,7 @@ fn read(
         in_note: false,
         lists: blocks::ListContext::default(),
         fields: Vec::new(),
+        references: BTreeMap::new(),
         list_counters: HashMap::new(),
         anchors: HashMap::new(),
         used_identifiers: HashSet::new(),
@@ -320,6 +304,13 @@ fn read(
         ));
     }
     converter.resolve_anchors(&mut document.blocks);
+    let references = std::mem::take(&mut converter.references);
+    if !references.is_empty() {
+        let references = references.into_values().map(MetaValue::Map).collect();
+        document
+            .metadata
+            .insert("references".into(), MetaValue::List(references));
+    }
     for id in &converter.simplified_comments {
         context.warn(
             DiagnosticCode::InvalidSourceSpan,
@@ -385,6 +376,8 @@ struct Converter<'a> {
     in_note: bool,
     lists: blocks::ListContext,
     fields: Vec<FieldFrame>,
+    /// Items that citation fields describe, by identifier.
+    references: BTreeMap<String, crate::csl::Reference>,
     list_counters: HashMap<(String, u32), i64>,
     /// Bookmark name to the identifier it ended up with.
     anchors: HashMap<String, String>,
@@ -531,9 +524,9 @@ impl<'a> Converter<'a> {
             "w:fldSimple" if element.attr("w:instr").is_none_or(fields::is_unreadable) => {}
             "w:fldSimple" => {
                 let content = self.settled_children(element);
-                let link = element.attr("w:instr").and_then(fields::field_link);
-                let content = match link {
-                    Some(target) => stack(vec![Wrapper::Link(Attr::empty(), target)], content),
+                let instruction = element.attr("w:instr");
+                let content = match instruction.and_then(|text| self.field_meaning(text)) {
+                    Some(meaning) => Self::field_result(meaning, content),
                     None => content,
                 };
                 self.emit(output, content);
@@ -757,10 +750,11 @@ impl<'a> Converter<'a> {
         let font = properties
             .and_then(|properties| properties.child("w:rFonts"))
             .and_then(|fonts| fonts.attr("w:ascii").or_else(|| fonts.attr("w:hAnsi")));
-        let style_name = properties
-            .and_then(|properties| properties.child_val("w:rStyle"))
-            .and_then(|id| self.parts.styles.character_name(id));
-        let is_code = style_name.is_some_and(|name| name.eq_ignore_ascii_case(VERBATIM_STYLE));
+        let style = properties.and_then(|properties| properties.child_val("w:rStyle"));
+        let is_code = style.is_some_and(|id| {
+            let mut names = self.parts.styles.character_names(id);
+            names.any(|name| name.eq_ignore_ascii_case(VERBATIM_STYLE))
+        });
         let mut content = Vec::new();
         let mut code = String::new();
         let mut has_text = false;
@@ -793,7 +787,10 @@ impl<'a> Converter<'a> {
         if has_text || !content.is_empty() || !code.is_empty() {
             self.styled_text(properties, is_code, &mut content, &mut code, output);
         } else if !is_field {
-            self.emit(output, vec![]);
+            let name = style.and_then(|id| self.parts.styles.character_name(id));
+            let shown = name.filter(|_| self.options.styles);
+            let marker = shown.map(|name| Inline::Span(custom_style_attr(name), Vec::new()));
+            self.emit(output, marker.into_iter().collect());
         }
     }
 

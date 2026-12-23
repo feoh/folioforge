@@ -4,7 +4,7 @@ use crate::{
     layout::{Doc, text},
     registry::{FormatError, FormatOptions},
     template::{self, FragmentWriter},
-    xml_doc::{blocks_to_inlines, text_of},
+    xml_doc::{blocks_to_inlines, metadata_text, text_of},
 };
 use folio_core::model::*;
 use std::collections::BTreeMap;
@@ -19,16 +19,16 @@ impl FragmentWriter for ContentWriter<'_> {
     }
 }
 
-/// Write in the direction that the document asks for.
-pub(crate) fn set_direction(
-    writer: &mut ContentWriter<'_>,
-    metadata: &BTreeMap<String, MetaValue>,
-) {
+/// Write in the direction and the language that the document asks for.
+pub(crate) fn set_locale(writer: &mut ContentWriter<'_>, metadata: &BTreeMap<String, MetaValue>) {
     writer.direction = match metadata.get("dir") {
         Some(MetaValue::String(name)) => Direction::parse(name),
         Some(MetaValue::Inlines(name)) => Direction::parse(&text_of(name)),
         _ => None,
     };
+    if let Some(language) = metadata.get("lang") {
+        writer.caption_labels = crate::html::terms::caption_labels(&metadata_text(language));
+    }
 }
 
 /// The abstract, which has a style of its own. It takes its place in the order

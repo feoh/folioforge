@@ -148,9 +148,6 @@ impl Parser<'_> {
         pos += usize::from(open);
         let rest = &text[pos..];
         let (label, example) = if let Some(body) = rest.strip_prefix('@') {
-            if !self.ext.example_lists {
-                return None;
-            }
             let length = body
                 .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_')))
                 .unwrap_or(body.len());
@@ -187,7 +184,10 @@ impl Parser<'_> {
             label_number(label, expected.map(|(style, _)| style))?
         };
         if label == "#" && delimiter == Period {
-            delimiter = expected.map_or(DefaultDelim, |(_, delimiter)| delimiter);
+            delimiter = expected
+                .map(|(_, delimiter)| delimiter)
+                .filter(|delimiter| matches!(delimiter, Period))
+                .unwrap_or(DefaultDelim);
         }
         if let Some((expected_style, expected_delimiter)) = expected {
             let same_delimiter = delimiter == expected_delimiter
@@ -253,11 +253,18 @@ impl Parser<'_> {
             delimiter,
             ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period
         );
-        if !(plain || self.ext.fancy_lists || style == ListNumberStyle::Example) {
+        let accepted = match style {
+            ListNumberStyle::Example => {
+                self.ext.example_lists
+                    && (self.ext.fancy_lists || delimiter == ListNumberDelimiter::Period)
+            }
+            _ => plain || self.ext.fancy_lists,
+        };
+        if !accepted {
             return false;
         }
         // Inside an item, `1984. ...` is more likely prose than a list.
-        if self.in_list_item && number != 1 && style != ListNumberStyle::Example {
+        if self.in_list_item && number != 1 {
             return false;
         }
         let mut items = Vec::new();
@@ -396,7 +403,7 @@ impl Parser<'_> {
         if wanted > 0 && gap >= wanted {
             Some(indent + 1 + wanted)
         } else {
-            (gap > 0).then_some(indent + 1 + gap)
+            (gap > 0 || self.blank_at(at + indent + 1)).then_some(indent + 1 + gap)
         }
     }
 
@@ -437,14 +444,17 @@ impl Parser<'_> {
                 let Some(width) = self.definition_marker(start) else {
                     break;
                 };
-                let (raw, end) = self.definition_text(start + width, width);
+                let indent = if self.ext.four_space_rule { 4 } else { width };
+                let (raw, end) = self.definition_text(start + width, indent);
                 raws.push(raw);
                 at = end;
             }
             let term = sequence::trim(self.nested_inlines(term));
             let mut definitions = Vec::new();
             for raw in raws {
+                let outer = std::mem::replace(&mut self.in_list_item, true);
                 let mut blocks = self.nested_tight_blocks(raw);
+                self.in_list_item = outer;
                 if tight {
                     for block in &mut blocks {
                         if let Block::Para(inlines) = block {
@@ -480,7 +490,10 @@ impl Parser<'_> {
             while at < text.len() && !self.blank_at(at) && !self.closes_container(at) {
                 if scan::spaces(&text[at..]) >= indent {
                     at += indent;
-                } else if self.definition_marker(at).is_some() {
+                } else if self.definition_marker(at).is_some()
+                    || self.list_start(at).is_some()
+                    || self.code_fence(at).is_some()
+                {
                     break;
                 }
                 at = self.copy_line(at, &mut raw);

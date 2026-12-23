@@ -10,6 +10,7 @@ mod dialect;
 pub(crate) mod entities;
 mod identifiers;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::IdentifierOptions;
 use folio_core::model::Document;
@@ -18,22 +19,9 @@ use identifiers::Identifiers;
 
 const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
-/// Extensions Pandoc 3.14 lists for `twiki`.
-const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-    "smart",
-];
-
 pub struct TwikiReader;
 
 impl Reader for TwikiReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -60,26 +48,11 @@ struct Dialect {
 }
 
 fn dialect_options(options: &FormatOptions) -> Result<Dialect, FormatError> {
-    let mut dialect = Dialect::default();
-    dialect.identifiers.auto = true;
-    for extension in &options.extensions {
-        let setting = match extension.name.as_str() {
-            "ascii_identifiers" => &mut dialect.identifiers.ascii,
-            "auto_identifiers" => &mut dialect.identifiers.auto,
-            "gfm_auto_identifiers" => &mut dialect.identifiers.gfm,
-            "smart" => &mut dialect.smart,
-            // This reader has no soft breaks to remove.
-            "east_asian_line_breaks" => continue,
-            other => {
-                return Err(FormatError::new(
-                    "twiki",
-                    format!("unknown extension {other:?}"),
-                ));
-            }
-        };
-        *setting = extension.enabled;
-    }
-    Ok(dialect)
+    let extensions = Extensions::of_reader("twiki", options)?;
+    Ok(Dialect {
+        identifiers: extensions.identifiers(),
+        smart: extensions.has("smart"),
+    })
 }
 
 fn read_text(

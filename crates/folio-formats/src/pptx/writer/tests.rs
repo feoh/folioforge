@@ -1,7 +1,7 @@
 use super::{presentation::Shape, *};
 use crate::package::{Package, PackageLimits};
 use folio_core::{
-    model::{Attr, Inline, Target},
+    model::{Attr, Block, Inline, Target},
     resource::{ResourceOptions, ResourceQuotas},
 };
 use std::io::Cursor;

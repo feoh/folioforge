@@ -11,10 +11,6 @@ const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 pub struct PodReader;
 
 impl Reader for PodReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name.eq_ignore_ascii_case("pod")
-    }
-
     fn read(
         &self,
         source: &[u8],

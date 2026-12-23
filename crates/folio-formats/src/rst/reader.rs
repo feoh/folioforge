@@ -19,23 +19,12 @@ pub(crate) use resolve::{walk_blocks, walk_inlines};
 mod resolve;
 mod tables;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use std::collections::{BTreeMap, HashMap};
-
-/// Extensions Pandoc 3.14 lists for `rst` input. `smart` and
-/// `literate_haskell` are listed but not implemented; enabling them is an
-/// error rather than a silent difference.
-const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-    "literate_haskell",
-    "smart",
-];
 
 /// Nesting limit for block containers and inline recursion, so hostile
 /// input cannot exhaust the native stack.
@@ -44,46 +33,15 @@ pub(super) const MAX_DEPTH: usize = 64;
 pub struct RstReader;
 
 impl Reader for RstReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let mut identifiers = IdentifierOptions {
-            auto: true,
-            gfm: false,
-            ascii: false,
-        };
-        let mut east_asian_line_breaks = false;
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "auto_identifiers" => identifiers.auto = extension.enabled,
-                "gfm_auto_identifiers" => identifiers.gfm = extension.enabled,
-                "ascii_identifiers" => identifiers.ascii = extension.enabled,
-                "east_asian_line_breaks" => east_asian_line_breaks = extension.enabled,
-                "smart" | "literate_haskell" if !extension.enabled => {}
-                "smart" | "literate_haskell" => {
-                    return Err(FormatError::new(
-                        "rst",
-                        format!(
-                            "extension {:?} is not implemented by this reader",
-                            extension.name
-                        ),
-                    ));
-                }
-                other => {
-                    return Err(FormatError::new(
-                        "rst",
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
-        }
+        let extensions = Extensions::of_reader("rst", options)?;
+        let identifiers = extensions.identifiers();
+        let east_asian_line_breaks = extensions.has("east_asian_line_breaks");
         let text = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("rst", format!("input is not valid UTF-8: {error}"))
         })?;
@@ -101,6 +59,8 @@ impl Reader for RstReader {
             expand::Sources::new(text.len(), tab_stop, context),
         );
         state.columns = options.columns;
+        state.smart = extensions.has("smart");
+        state.literate = extensions.has("literate_haskell");
         state.steps = source.len().saturating_mul(64).saturating_add(1024 * 1024);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
@@ -220,6 +180,12 @@ pub(super) struct State<'c> {
     pub(super) too_deep: bool,
     /// How many more characters may be looked at, repeatedly or not.
     pub(super) steps: usize,
+    /// The `smart` extension.
+    pub(super) smart: bool,
+    /// The `literate_haskell` extension.
+    pub(super) literate: bool,
+    /// Number of quotations around the current text.
+    pub(super) quotations: usize,
 }
 
 impl<'c> State<'c> {
@@ -230,6 +196,9 @@ impl<'c> State<'c> {
             anonymous_keys: Vec::new(),
             substitutions: HashMap::new(),
             columns: 72,
+            smart: false,
+            literate: false,
+            quotations: 0,
             roles: HashMap::new(),
             default_role: "title-reference".to_owned(),
             notes: Vec::new(),
@@ -262,6 +231,8 @@ pub(super) struct Parser<'s, 'c> {
     /// inline markup cannot start there.
     pub(super) last_str_end: Option<usize>,
     pub(super) address_free: crate::common::closing::AddressFree,
+    /// The mark of the innermost quotation being read.
+    pub(super) quotation: Option<char>,
 }
 
 impl<'s, 'c> Parser<'s, 'c> {
@@ -273,6 +244,7 @@ impl<'s, 'c> Parser<'s, 'c> {
             list_item,
             last_str_end: None,
             address_free: Default::default(),
+            quotation: None,
         }
     }
 

@@ -274,15 +274,6 @@ pub fn wrap_columns(options: &FormatOptions) -> Option<usize> {
     (options.wrap == WrapMode::Auto).then_some(options.columns)
 }
 
-pub fn extension(options: &FormatOptions, name: &str, default: bool) -> bool {
-    options
-        .extensions
-        .iter()
-        .rev()
-        .find(|extension| extension.name == name)
-        .map_or(default, |extension| extension.enabled)
-}
-
 pub fn trim_inlines(mut inlines: &[Inline]) -> &[Inline] {
     let blank = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
     while let [first, rest @ ..] = inlines
@@ -500,6 +491,22 @@ pub(crate) fn clear_link_identifiers(contents: &mut [Block]) {
             }
         }
     });
+}
+
+/// Inlines with every line break turned into a space.
+pub(crate) fn without_breaks(inlines: &[Inline]) -> Vec<Inline> {
+    let mut line = [Block::Plain(one_line(inlines))];
+    crate::walk::blocks(&mut line, &mut |part| {
+        if let crate::walk::Part::Inline(inline) = part
+            && *inline == Inline::LineBreak
+        {
+            *inline = Inline::Space;
+        }
+    });
+    let [Block::Plain(inlines)] = line else {
+        return Vec::new();
+    };
+    inlines
 }
 
 /// Inlines without the line ends of the source, for text that takes one line.

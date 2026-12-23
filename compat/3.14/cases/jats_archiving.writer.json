@@ -145,5 +145,43 @@
     "compare_as": "text",
     "feature_ids": ["jats-writer", "authors", "abstract", "mixed-inline", "figure-xref"],
     "expected_exit": 0, "expected_errors": [], "expected_warnings": []
+  },
+  {
+    "id": "jats_archiving-writer-extension-element-citations-on",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "writer_spec": "jats_archiving+element_citations",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_archiving-writer",
+      "element-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "jats_archiving-writer-extension-element-citations-off",
+    "reader": "json",
+    "writer": "jats_archiving",
+    "input": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "writer_spec": "jats_archiving-element_citations",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_archiving-writer",
+      "element-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

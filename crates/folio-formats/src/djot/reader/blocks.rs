@@ -10,7 +10,7 @@
 //! identifiers when they close, in document order.
 use super::ast::{Alignment, Block, BlockKind, Cell, ListKind, OrderedDelim, OrderedStyle};
 use super::attr::{self, Attr};
-use super::inlines;
+use super::{inlines, is_space};
 use std::collections::{HashMap, HashSet};
 
 /// Everything the block parser produces.
@@ -219,9 +219,7 @@ fn skip_spaces(line: &[char], mut pos: usize) -> usize {
 }
 
 fn is_blank(line: &[char], pos: usize) -> bool {
-    line[pos.min(line.len())..]
-        .iter()
-        .all(|ch| ch.is_whitespace())
+    line[pos.min(line.len())..].iter().all(|ch| is_space(*ch))
 }
 
 fn rest(line: &[char], pos: usize) -> String {
@@ -229,17 +227,17 @@ fn rest(line: &[char], pos: usize) -> String {
 }
 
 fn trimmed(line: &[char], pos: usize) -> String {
-    rest(line, pos).trim().to_owned()
+    rest(line, pos).trim_matches(is_space).to_owned()
 }
 
 /// Paragraph-like content of a line: leading whitespace removed, trailing
 /// whitespace kept (it matters inside verbatim spans).
 fn content_of(line: &[char], pos: usize) -> String {
-    rest(line, pos).trim_start().to_owned()
+    rest(line, pos).trim_start_matches(is_space).to_owned()
 }
 
 fn join_lines(lines: &[String]) -> String {
-    lines.join("\n").trim_end().to_owned()
+    lines.join("\n").trim_end_matches(is_space).to_owned()
 }
 
 fn count(line: &[char], pos: usize, ch: char) -> usize {
@@ -258,7 +256,7 @@ fn block_quote_marker(line: &[char], pos: usize) -> Option<usize> {
     match line.get(pos + 1) {
         None => Some(pos + 1),
         Some(' ') => Some(pos + 2),
-        Some(ch) if ch.is_whitespace() => Some(pos + 1),
+        Some(ch) if is_space(*ch) => Some(pos + 1),
         Some(_) => None,
     }
 }
@@ -270,7 +268,7 @@ fn heading_level(line: &[char], pos: usize) -> Option<usize> {
     }
     match line.get(pos + level) {
         None => Some(level),
-        Some(ch) if ch.is_whitespace() => Some(level),
+        Some(ch) if is_space(*ch) => Some(level),
         Some(_) => None,
     }
 }
@@ -292,7 +290,7 @@ fn is_thematic_break(line: &[char], pos: usize) -> bool {
     for &ch in &line[pos.min(line.len())..] {
         match ch {
             '-' | '*' => marks += 1,
-            ch if ch.is_whitespace() => {}
+            ch if is_space(ch) => {}
             _ => return false,
         }
     }
@@ -338,7 +336,7 @@ fn ordered_value(style: OrderedStyle, text: &str) -> i64 {
 fn list_marker(line: &[char], pos: usize) -> Option<(Marker, usize)> {
     let followed_by_space = |index: usize| match line.get(index) {
         None => true,
-        Some(ch) => ch.is_whitespace(),
+        Some(ch) => is_space(*ch),
     };
     let first = *line.get(pos)?;
     if matches!(first, '-' | '*' | '+') && followed_by_space(pos + 1) {
@@ -421,7 +419,7 @@ fn list_marker(line: &[char], pos: usize) -> Option<(Marker, usize)> {
 fn table_cells(line: &[char], pos: usize) -> Option<Vec<String>> {
     let pos = skip_spaces(line, pos);
     let mut end = line.len();
-    while end > pos && line[end - 1].is_whitespace() {
+    while end > pos && is_space(line[end - 1]) {
         end -= 1;
     }
     if line.get(pos) != Some(&'|') || end < pos + 1 {
@@ -463,8 +461,8 @@ fn table_cells(line: &[char], pos: usize) -> Option<Vec<String>> {
                 index = stop;
             }
             '|' => {
-                let mut text = cell.trim().to_owned();
-                if text.ends_with('\\') && cell.trim_start().len() > text.len() {
+                let mut text = cell.trim_matches(is_space).to_owned();
+                if text.ends_with('\\') && cell.trim_start_matches(is_space).len() > text.len() {
                     text.push(' ');
                 }
                 cells.push(text);
@@ -520,7 +518,7 @@ fn definition_label(line: &[char], pos: usize) -> Option<(String, usize)> {
 /// closing brace makes them fail.
 fn scan_block_attributes(text: &[char]) -> attr::Scan {
     match attr::scan(text, 0) {
-        attr::Scan::Done(attr, end) if text[end..].iter().all(|ch| ch.is_whitespace()) => {
+        attr::Scan::Done(attr, end) if text[end..].iter().all(|ch| is_space(*ch)) => {
             attr::Scan::Done(attr, end)
         }
         attr::Scan::Done(..) => attr::Scan::Failed,
@@ -534,7 +532,7 @@ fn code_fence(line: &[char], pos: usize) -> Option<(usize, String)> {
         return None;
     }
     let info = trimmed(line, pos + fence);
-    if info.contains('`') || info.contains(char::is_whitespace) {
+    if info.contains('`') || info.contains(is_space) {
         return None;
     }
     Some((fence, info))
@@ -546,7 +544,7 @@ fn div_fence(line: &[char], pos: usize) -> Option<(usize, String)> {
         return None;
     }
     let class = trimmed(line, pos + fence);
-    if class.contains(char::is_whitespace) {
+    if class.contains(is_space) {
         return None;
     }
     Some((fence, class))
@@ -1123,7 +1121,7 @@ impl BlockParser {
                 return;
             }
             Kind::Heading { level, lines } => {
-                let content = self.inlines(join_lines(&lines).trim_start());
+                let content = self.inlines(join_lines(&lines).trim_start_matches(is_space));
                 let mut parent = self.stack.pop().expect("open");
                 self.close_sections(&mut parent, level);
                 parent.sections.push(Section {

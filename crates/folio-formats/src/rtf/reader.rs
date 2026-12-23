@@ -77,10 +77,6 @@ const METADATA_DESTINATIONS: &[&str] = &[
 pub struct RtfReader;
 
 impl Reader for RtfReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "east_asian_line_breaks"
-    }
-
     fn read(
         &self,
         source: &[u8],

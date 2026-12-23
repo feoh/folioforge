@@ -3,6 +3,7 @@
 //! A list item holds one line of text, optionally followed by a nested list or
 //! a code block. Any other item is put in the Wrap plugin's `<WRAP>` markup.
 
+use crate::extensions::Extensions;
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -13,6 +14,7 @@ use crate::wiki::{
 use crate::writer::WrapMode;
 use folio_core::model::{Block, Cell, Document, Inline, MathType, Table};
 use folio_core::resource::ConversionContext;
+use std::borrow::Cow;
 
 pub struct DokuWikiWriter;
 
@@ -26,11 +28,7 @@ impl Writer for DokuWikiWriter {
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
             keep_line_ends: options.wrap == WrapMode::Preserve,
-            keep_html: options
-                .extensions
-                .iter()
-                .rfind(|extension| extension.name == "raw_html")
-                .is_some_and(|extension| extension.enabled),
+            keep_html: Extensions::of_writer("dokuwiki", options).has("raw_html"),
             ..Renderer::default()
         };
         let variables = template::begin(document, options, &mut renderer)?;
@@ -70,8 +68,28 @@ struct Renderer {
     in_cell: bool,
 }
 
+/// Raw blocks in the same format that follow each other are one block.
+fn joined_raw_blocks(blocks: &[Block]) -> Vec<Cow<'_, Block>> {
+    let mut joined: Vec<Cow<'_, Block>> = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        if let Block::RawBlock(format, source) = block
+            && let Some(last) = joined.last_mut()
+            && matches!(last.as_ref(), Block::RawBlock(before, _) if before == format)
+        {
+            if let Block::RawBlock(_, before) = last.to_mut() {
+                before.push('\n');
+                before.push_str(source);
+            }
+            continue;
+        }
+        joined.push(Cow::Borrowed(block));
+    }
+    joined
+}
+
 impl Renderer {
     fn blocks(&mut self, blocks: &[Block]) -> String {
+        let blocks = joined_raw_blocks(blocks);
         let rendered = blocks.iter().map(|block| {
             let mut text = self.block(block);
             if self.in_cell && text.ends_with('\n') {

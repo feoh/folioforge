@@ -1,0 +1,113 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {
+    "author": {
+      "t": "MetaList",
+      "c": []
+    },
+    "date": {
+      "t": "MetaInlines",
+      "c": []
+    },
+    "title": {
+      "t": "MetaInlines",
+      "c": []
+    }
+  },
+  "blocks": [
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Keeper"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "Mr."
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "Weir"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Mr. Weir,"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "c."
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "1931,"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "vol. 2,"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "no."
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "4,"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "Jan."
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "5."
+        }
+      ]
+    }
+  ]
+}

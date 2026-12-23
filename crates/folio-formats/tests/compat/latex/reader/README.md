@@ -31,3 +31,5 @@ unknown one opens but does not close) and `listings-over-lines.tex` were
 written for Folioforge in the same way.
 
 See `docs/latex-reader.md` for what the reader covers and its limits.
+
+`empty-description.tex` and `grouped-definitions.tex` were written for Folioforge; their expected JSON is the output of the pinned Pandoc 3.14. They cover a description list without items and definitions inside groups of the preamble with and without `latex_macros`.

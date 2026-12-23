@@ -258,7 +258,7 @@ fn start_tag(open: &Open, output: &mut String) {
             continue;
         }
         output.push_str("=\"");
-        output.push_str(&super::markup::escape_text(value).replace('"', "&quot;"));
+        output.push_str(&super::markup::escape_attribute(value));
         output.push('"');
     }
 }

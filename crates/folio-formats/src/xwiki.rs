@@ -231,7 +231,7 @@ fn code_macro(attr: &Attr) -> String {
 /// Protect the escape character itself and the doubled characters that switch
 /// formatting on and off.
 fn escape(text: &str) -> String {
-    ["**", "//", "--"]
+    ["**", "//", "--", ",,", "^^"]
         .iter()
         .fold(text.replace('~', "~~"), |text, markup| {
             let (first, second) = markup.split_at(1);

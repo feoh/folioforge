@@ -4,6 +4,7 @@ use super::{
     styles::{Baseline, ListLevel, Styles, TextProps, VerticalPosition},
     xml::{self, Content, Node, Ns},
 };
+use crate::extensions::Extensions;
 use crate::{
     package::{NodeBudget, Package, PackageLimits},
     registry::{FormatError, FormatOptions, Reader},
@@ -127,14 +128,10 @@ const TRANSPARENT_FIELDS: &[&str] = &[
 pub struct OpenDocumentReader;
 
 impl Reader for OpenDocumentReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        matches!(name, "odt" | "fodt")
-    }
-
     fn read(
         &self,
         source: &[u8],
-        _: &FormatOptions,
+        options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let mut styles = Styles::default();
@@ -190,6 +187,7 @@ impl Reader for OpenDocumentReader {
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
         let mut text = TextReader::new(&styles, &objects);
+        text.keeps_styles = Extensions::of_reader("odt", options)?.has("styles");
         document.blocks = text.blocks(content);
         if text.budget.exhausted {
             context.warn(
@@ -397,6 +395,8 @@ fn register_flat_images(
     visit(body, context, media, &mut 0)
 }
 
+const CODE_STYLE: &str = "Source_20_Text";
+
 struct TextReader<'a> {
     styles: &'a Styles,
     objects: &'a HashMap<String, String>,
@@ -410,6 +410,8 @@ struct TextReader<'a> {
     anchors: HashMap<String, String>,
     used_identifiers: HashSet<String>,
     budget: Budget,
+    /// The `styles` extension: keep the names of styles.
+    keeps_styles: bool,
 }
 
 impl<'a> TextReader<'a> {
@@ -427,6 +429,7 @@ impl<'a> TextReader<'a> {
                 remaining: EXPANSION_BUDGET,
                 exhausted: false,
             },
+            keeps_styles: false,
         }
     }
 
@@ -476,11 +479,21 @@ impl<'a> TextReader<'a> {
         let style = node
             .attr(Ns::Text, "style-name")
             .filter(|name| self.styles.get(name).is_some());
+        let container = node
+            .attr(Ns::Text, "style-name")
+            .filter(|_| self.keeps_styles && self.list_level == 0)
+            .and_then(|name| self.styles.display_name(name))
+            .filter(|name| {
+                !matches!(
+                    name.as_str(),
+                    "Standard" | "Table Heading" | "Table Contents"
+                )
+            });
         let mut inlines = Vec::new();
-        self.styled(style, &mut inlines, |reader, out| {
+        self.in_container(style, container.is_some(), &mut inlines, |reader, out| {
             reader.inlines(node, out);
         });
-        match style {
+        let block = match style {
             Some(name) if self.styles.is_preformatted(name) => {
                 Block::CodeBlock(Attr::empty(), stringify(&inlines))
             }
@@ -488,6 +501,10 @@ impl<'a> TextReader<'a> {
                 Block::BlockQuote(vec![Block::Para(inlines)])
             }
             _ => Block::Para(inlines),
+        };
+        match container {
+            Some(name) => Block::Div(custom_style(name), vec![block]),
+            None => block,
         }
     }
 
@@ -655,6 +672,30 @@ impl<'a> TextReader<'a> {
         cells
     }
 
+    /// Read inline content under a style whose name a container may tell. The
+    /// formatting of a named style is then left to the container, and only
+    /// matters for what formatting inside it changes.
+    fn in_container(
+        &mut self,
+        style: Option<&'a str>,
+        is_named: bool,
+        out: &mut Vec<Inline>,
+        content: impl FnOnce(&mut Self, &mut Vec<Inline>),
+    ) {
+        let silent = style
+            .filter(|name| is_named && !self.styles.is_automatic(name) && *name != CODE_STYLE)
+            .and_then(|name| self.styles.get(name));
+        let Some(style) = silent else {
+            self.styled(style, out, content);
+            return;
+        };
+        self.active.extend(style.text);
+        content(self, out);
+        if style.text.is_some() {
+            self.active.pop();
+        }
+    }
+
     /// Read inline content under a style, wrapping it in the markup for every
     /// property in which the style differs from the one enclosing it.
     fn styled(
@@ -667,7 +708,7 @@ impl<'a> TextReader<'a> {
             content(self, out);
             return;
         };
-        if style_name == Some("Source_20_Text") {
+        if style_name == Some(CODE_STYLE) {
             let mut code = Vec::new();
             content(self, &mut code);
             push_inline(out, Inline::Code(Attr::empty(), stringify(&code)));
@@ -731,9 +772,25 @@ impl<'a> TextReader<'a> {
         let name_attribute = node.attr(Ns::Text, "name");
         match node.name.as_str() {
             "span" => {
-                self.styled(node.attr(Ns::Text, "style-name"), out, |reader, out| {
+                let style = node.attr(Ns::Text, "style-name");
+                let container = style
+                    .filter(|_| self.keeps_styles)
+                    .and_then(|name| self.styles.display_name(name))
+                    .filter(|name| {
+                        !matches!(
+                            name.as_str(),
+                            "Emphasis" | "Strong Emphasis" | "Source Text" | "Internet link"
+                        )
+                    });
+                let Some(container) = container else {
+                    self.styled(style, out, |reader, out| reader.inlines(node, out));
+                    return;
+                };
+                let mut content = Vec::new();
+                self.in_container(style, true, &mut content, |reader, out| {
                     reader.inlines(node, out);
                 });
+                out.push(Inline::Span(custom_style(container), content));
             }
             "s" => {
                 let count = node
@@ -965,6 +1022,13 @@ fn lay_out_rows(rows: Vec<Vec<Cell>>, columns: usize, budget: &mut Budget) -> Ve
         .collect()
 }
 
+fn custom_style(name: String) -> Attr {
+    Attr {
+        key_values: vec![("custom-style".into(), name)],
+        ..Attr::empty()
+    }
+}
+
 /// Append a block, joining runs of quotations and of preformatted lines.
 fn push_block(blocks: &mut Vec<Block>, block: Block) {
     match (blocks.last_mut(), block) {
@@ -972,6 +1036,13 @@ fn push_block(blocks: &mut Vec<Block>, block: Block) {
         (Some(Block::CodeBlock(_, code)), Block::CodeBlock(_, more)) => {
             code.push('\n');
             code.push_str(&more);
+        }
+        (Some(Block::Div(attr, code)), Block::Div(other, more))
+            if *attr == other
+                && matches!(code.as_slice(), [Block::CodeBlock(..)])
+                && matches!(more.as_slice(), [Block::CodeBlock(..)]) =>
+        {
+            more.into_iter().for_each(|line| push_block(code, line));
         }
         (_, block) => blocks.push(block),
     }

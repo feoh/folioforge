@@ -7,6 +7,7 @@
 use super::category::{is_letter, is_letter_or_number, is_mark_or_connector};
 use super::entities;
 use super::html::{self, HtmlTag, TagKind, starts_with};
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
@@ -18,17 +19,6 @@ use std::collections::{HashMap, HashSet};
 
 const FORMAT: &str = "textile";
 
-/// Extension names Pandoc 3.14 reports for the Textile reader.
-const KNOWN_EXTENSIONS: [&str; 7] = [
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-    "old_dashes",
-    "raw_tex",
-    "smart",
-];
-
 /// Nesting bound for notes and inline recursion so hostile input cannot
 /// exhaust the stack. Pandoc itself does not terminate on self-referencing
 /// notes; Folioforge leaves the over-deep reference as literal text.
@@ -39,10 +29,6 @@ const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 pub struct TextileReader;
 
 impl Reader for TextileReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        KNOWN_EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -76,6 +62,7 @@ struct TextileExtensions {
     preserve_tabs: bool,
     smart: bool,
     old_dashes: bool,
+    raw_tex: bool,
     auto_identifiers: bool,
     gfm_auto_identifiers: bool,
     ascii_identifiers: bool,
@@ -88,6 +75,7 @@ impl Default for TextileExtensions {
             preserve_tabs: false,
             smart: true,
             old_dashes: true,
+            raw_tex: false,
             auto_identifiers: true,
             gfm_auto_identifiers: false,
             ascii_identifiers: false,
@@ -97,46 +85,24 @@ impl Default for TextileExtensions {
 
 impl TextileExtensions {
     fn from_options(options: &FormatOptions) -> Result<Self, FormatError> {
-        let mut extensions = Self {
-            tab_stop: options.tab_stop.unwrap_or(4),
-            preserve_tabs: options.preserve_tabs,
-            ..Self::default()
-        };
-        if extensions.tab_stop == 0 {
+        let tab_stop = options.tab_stop.unwrap_or(4);
+        if tab_stop == 0 {
             return Err(FormatError::new(
                 FORMAT,
                 "tab stop must be greater than zero",
             ));
         }
-        let mut raw_tex = false;
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "smart" => extensions.smart = extension.enabled,
-                "old_dashes" => extensions.old_dashes = extension.enabled,
-                "auto_identifiers" => extensions.auto_identifiers = extension.enabled,
-                "gfm_auto_identifiers" => extensions.gfm_auto_identifiers = extension.enabled,
-                "ascii_identifiers" => extensions.ascii_identifiers = extension.enabled,
-                // Textile line endings become LineBreak, never SoftBreak, so
-                // the East Asian SoftBreak pass has nothing to remove.
-                "east_asian_line_breaks" => {}
-                // Pandoc delegates raw TeX recognition to its LaTeX reader,
-                // whose per-command argument signatures are not modeled here.
-                "raw_tex" => raw_tex = extension.enabled,
-                other => {
-                    return Err(FormatError::new(
-                        FORMAT,
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
-        }
-        if raw_tex {
-            return Err(FormatError::new(
-                FORMAT,
-                "the raw_tex extension is not implemented for the textile reader",
-            ));
-        }
-        Ok(extensions)
+        let extensions = Extensions::of_reader(FORMAT, options)?;
+        Ok(Self {
+            tab_stop,
+            preserve_tabs: options.preserve_tabs,
+            smart: extensions.has("smart"),
+            old_dashes: extensions.has("old_dashes"),
+            raw_tex: extensions.has("raw_tex"),
+            auto_identifiers: extensions.has("auto_identifiers"),
+            gfm_auto_identifiers: extensions.has("gfm_auto_identifiers"),
+            ascii_identifiers: extensions.has("ascii_identifiers"),
+        })
     }
 }
 
@@ -832,6 +798,7 @@ impl<'a> Parser<'a> {
             .or_else(|| self.comment_block())
             .or_else(|| self.any_list())
             .or_else(|| self.raw_html_block())
+            .or_else(|| self.raw_tex_block())
             .or_else(|| self.table())
             .or_else(|| self.explicit_paragraph());
         if let Some(blocks) = parsed {
@@ -845,6 +812,42 @@ impl<'a> Parser<'a> {
         }
         debug_assert_eq!(self.pos, start);
         Ok(None)
+    }
+
+    /// The text from a backslash on, as far as TeX there can extend.
+    fn tex_source(&mut self) -> Option<String> {
+        /// Characters looked at per step of the reader's budget.
+        const CHARS_PER_STEP: usize = 64;
+        if !self.shared.extensions.raw_tex || self.peek() != Some('\\') {
+            return None;
+        }
+        let rest = &self.s[self.pos..];
+        let end = if starts_with(&self.s, self.pos, "\\begin") {
+            rest.len()
+        } else {
+            rest.windows(2)
+                .position(|pair| pair == ['\n', '\n'])
+                .unwrap_or(rest.len())
+        };
+        let source = rest[..end].iter().collect();
+        self.shared.steps = self.shared.steps.checked_sub(end / CHARS_PER_STEP)?;
+        Some(source)
+    }
+
+    fn raw_tex_block(&mut self) -> Option<Vec<Block>> {
+        let source = self.tex_source()?;
+        let raw = &source[..crate::md::parser::tex::block(&source)?];
+        self.pos += raw.chars().count();
+        self.whitespace();
+        self.blanklines();
+        Some(vec![Block::RawBlock("latex".into(), raw.to_owned())])
+    }
+
+    fn raw_tex_inline(&mut self) -> Option<Vec<Inline>> {
+        let source = self.tex_source()?;
+        let raw = &source[..crate::md::parser::tex::inline_command(&source)?];
+        self.pos += raw.chars().count();
+        Some(vec![Inline::RawInline("latex".into(), raw.to_owned())])
     }
 
     fn code_block_textile(&mut self) -> Option<Vec<Block>> {
@@ -1505,6 +1508,9 @@ impl<'a> Parser<'a> {
     }
 
     fn inline_choice(&mut self) -> Option<Vec<Inline>> {
+        if let Some(parsed) = self.raw_tex_inline() {
+            return Some(parsed);
+        }
         if let Some(parsed) = self.str_inline() {
             return Some(parsed);
         }

@@ -136,6 +136,9 @@ fn parse(
             format!("cannot use {requested:?}: Folioforge does not support Lua formats"),
         ));
     }
+    // The names of formats and extensions are read without regard to case.
+    let requested = requested.to_lowercase();
+    let requested = requested.as_str();
     let base = requested.split(['+', '-']).next().unwrap_or_default();
     if base.is_empty() {
         let message = format!("Error parsing format '{requested}': no name");
@@ -153,13 +156,17 @@ fn parse(
     while let Some(sign) = rest.chars().next() {
         let name = rest[1..].split(['+', '-']).next().unwrap_or_default();
         options.extensions.push(ExtensionOverride {
-            name: name.to_owned(),
+            name: match name {
+                "lhs" => "literate_haskell",
+                name => name,
+            }
+            .to_owned(),
             enabled: sign == '+',
         });
         rest = &rest[1 + name.len()..];
     }
     registry
-        .validate_options(direction, canonical, &options)
+        .validate_options(direction, base, &options)
         .map_err(|error| Failure::new(23, error.to_string()))?;
     Ok((canonical.to_owned(), options))
 }

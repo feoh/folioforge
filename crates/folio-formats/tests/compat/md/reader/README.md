@@ -36,3 +36,5 @@ spans, escapes, empty constructs and unclosed delimiters. The matching
 executable (`pandoc -f FORMAT -t json`). The `markdown` trees are also the
 inputs of the `*-writer-probe-*` cases, whose expected text is produced by the
 pinned executable when the cases run.
+
+`definition-boundaries.md`, `list-numbers.md`, `tex-arguments.md`, `wikilink-images.md`, `literate-headings.md` and `loose-definitions.md` were written for Folioforge. Their expected JSON is the output of the pinned Pandoc 3.14 with the extensions that the case names. They cover where a definition ends, numbers of example and automatic lists, the arguments of TeX commands, and images as wikilinks.

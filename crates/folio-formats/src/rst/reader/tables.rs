@@ -38,7 +38,11 @@ impl Parser<'_, '_> {
         let is_border = |line: &[char]| {
             line.first() == Some(&'+') && line.iter().all(|ch| matches!(ch, '+' | '-' | '='))
         };
-        if lines.len() < 2 || !is_border(&lines[0]) || !is_border(lines.last()?) {
+        if lines.len() < 2
+            || !is_border(&lines[0])
+            || lines[0].contains(&'=')
+            || !is_border(lines.last()?)
+        {
             return None;
         }
         let at =
@@ -82,7 +86,7 @@ impl Parser<'_, '_> {
             .collect();
         let head_line = double_lines.first().copied();
         let foot_line = match double_lines.as_slice() {
-            [_, .., foot, last] if *last == lines.len() - 1 => Some(*foot),
+            [.., foot, last] if *last == lines.len() - 1 => Some(*foot),
             _ => None,
         };
         cells.sort_by_key(|cell| (cell.top, cell.left));
@@ -100,14 +104,14 @@ impl Parser<'_, '_> {
                         .to_owned()
                 })
                 .collect();
-            let indent = text_lines
+            // Any more space than the one after the border is a quotation's.
+            if text_lines
                 .iter()
-                .filter(|line| !line.trim().is_empty())
-                .map(|line| line.len() - line.trim_start_matches(' ').len())
-                .min()
-                .unwrap_or(0);
-            for line in &mut text_lines {
-                *line = line.chars().skip(indent).collect();
+                .all(|line| line.is_empty() || line.starts_with(' '))
+            {
+                for line in &mut text_lines {
+                    *line = line.chars().skip(1).collect();
+                }
             }
             let text = text_lines.join("\n") + "\n\n";
             contents.push(self.parse_blocks_text(&text, false));

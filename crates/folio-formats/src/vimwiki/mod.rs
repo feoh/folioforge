@@ -10,19 +10,12 @@ mod dialect;
 mod inlines;
 mod uri;
 
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 
-/// Extensions Pandoc 3.14 accepts for `vimwiki` input.
 const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
-
-pub const EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-];
 
 /// Extension switches that change vimwiki reader output.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,12 +47,9 @@ impl VimwikiOptions {
     /// change output: generated identifiers only arise for empty header text.
     pub fn from_format_options(options: &FormatOptions) -> Self {
         let mut resolved = Self::default();
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "auto_identifiers" => resolved.auto_identifiers = extension.enabled,
-                "east_asian_line_breaks" => resolved.east_asian_line_breaks = extension.enabled,
-                _ => {}
-            }
+        if let Ok(extensions) = Extensions::of_reader("vimwiki", options) {
+            resolved.auto_identifiers = extensions.has("auto_identifiers");
+            resolved.east_asian_line_breaks = extensions.has("east_asian_line_breaks");
         }
         resolved
     }
@@ -68,10 +58,6 @@ impl VimwikiOptions {
 pub struct VimwikiReader;
 
 impl Reader for VimwikiReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],

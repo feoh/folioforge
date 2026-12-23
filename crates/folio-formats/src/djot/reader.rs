@@ -14,41 +14,31 @@ pub(super) use blocks::identifier;
 mod convert;
 mod inlines;
 
+use crate::extensions::Extensions;
 use crate::md::reader::normalize_source;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 
-/// The extension Pandoc 3.14 lists for `djot` input that this reader
-/// implements (off by default). `sourcepos` is not implemented.
-const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
 const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 
 pub struct DjotReader;
 
 impl Reader for DjotReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let mut east_asian_line_breaks = false;
-        for extension in &options.extensions {
-            match extension.name.as_str() {
-                "east_asian_line_breaks" => east_asian_line_breaks = extension.enabled,
-                other => {
-                    return Err(FormatError::new(
-                        "djot",
-                        format!("unknown extension {other:?}"),
-                    ));
-                }
-            }
+        let extensions = Extensions::of_reader("djot", options)?;
+        if extensions.has("sourcepos") {
+            return Err(FormatError::new(
+                "djot",
+                "extension \"sourcepos\" is not implemented by the djot reader",
+            ));
         }
+        let east_asian_line_breaks = extensions.has("east_asian_line_breaks");
         if source.len() > MAX_SOURCE_BYTES {
             return Err(FormatError::new("djot", "input exceeds the 128 MiB limit"));
         }
@@ -87,6 +77,11 @@ impl Reader for DjotReader {
         crate::md::media::resolve_embedded_images(&mut document, context, "djot")?;
         Ok(document)
     }
+}
+
+/// White space in djot. A non-breaking space is text.
+fn is_space(ch: char) -> bool {
+    matches!(ch, ' ' | '\t' | '\n' | '\r')
 }
 
 fn read_text(text: &str) -> Result<Vec<folio_core::model::Block>, String> {

@@ -166,5 +166,36 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-writer-citation-locators",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/citation-locators.json",
+    "json_document": "crates/folio-formats/tests/compat/options/citation-locators.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "org-writer",
+      "citation-locators"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-writer-citation-locators-smart-quotes-special-strings",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/citation-locators.json",
+    "json_document": "crates/folio-formats/tests/compat/options/citation-locators.json",
+    "writer_spec": "org+smart_quotes-special_strings",
+    "compare_as": "text",
+    "feature_ids": [
+      "org-writer",
+      "citation-locators"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

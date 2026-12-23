@@ -5,25 +5,13 @@
 //! both port the backtracking behaviour of Pandoc 3.14's DokuWiki reader.
 use super::builder::{Inlines, stringify};
 use crate::common::closing::LastMarks;
+use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 use std::collections::HashMap;
 
-/// Extensions that change this reader's output and are implemented here.
-/// `raw_html` is accepted because the reference ignores it for DokuWiki.
-const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "ascii_identifiers",
-    "auto_identifiers",
-    "east_asian_line_breaks",
-    "gfm_auto_identifiers",
-    "raw_html",
-    "smart",
-    "tex_math_dollars",
-];
-/// Pandoc's default DokuWiki reader extensions that are enabled.
-const DEFAULT_ENABLED: &[&str] = &["smart"];
 /// Nesting bound for recursive inline/quote/list rules. Pandoc has no such
 /// bound; deeper constructs are read as literal text instead of exhausting
 /// the stack. Memoised results may reflect the depth at which a position was
@@ -36,10 +24,6 @@ const MAX_NORMALIZED_CHARS: usize = 64 * 1024 * 1024;
 pub struct DokuWikiReader;
 
 impl Reader for DokuWikiReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        SUPPORTED_EXTENSIONS.contains(&name)
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -49,16 +33,8 @@ impl Reader for DokuWikiReader {
         let input = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("dokuwiki", format!("input is not UTF-8: {error}"))
         })?;
-        let enabled = |name: &str| {
-            options
-                .extensions
-                .iter()
-                .rev()
-                .find(|extension| extension.name == name)
-                .map_or(DEFAULT_ENABLED.contains(&name), |extension| {
-                    extension.enabled
-                })
-        };
+        let extensions = Extensions::of_reader("dokuwiki", options)?;
+        let enabled = |name: &str| extensions.has(name);
         let tab_stop = options.tab_stop.unwrap_or(DEFAULT_TAB_STOP);
         let normalized = normalize_input(input, tab_stop, options.preserve_tabs)?;
         let mut parser = Parser::new(&normalized, enabled("smart"), enabled("tex_math_dollars"));

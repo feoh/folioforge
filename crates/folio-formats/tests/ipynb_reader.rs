@@ -1,4 +1,6 @@
 use folio_core::model::{ContentDigest, Document, MediaStore};
+use folio_formats::extensions::accepts;
+use folio_formats::registry::Direction;
 use folio_formats::registry::{ExtensionOverride, FormatOptions, FormatRegistry};
 use folio_formats::{ConversionContext, ResourceOptions};
 use sha2::{Digest, Sha256};
@@ -191,8 +193,8 @@ fn notebook_attachments_and_mime_images_are_kept_with_sha256_media() {
 fn markdown_extensions_are_projected_for_cells_and_unknown_overrides_fail() {
     let registry = FormatRegistry::builtins();
     let reader = registry.reader("ipynb").unwrap();
-    assert!(reader.supports_extension("hard_line_breaks"));
-    assert!(!reader.supports_extension("not_a_real_extension"));
+    assert!(accepts(Direction::Input, "ipynb", "hard_line_breaks"));
+    assert!(!accepts(Direction::Input, "ipynb", "not_a_real_extension"));
     assert_eq!(
         read("extensions.ipynb", &[("hard_line_breaks", true)]),
         reference("extensions.hard-line-breaks.expected.json")

@@ -128,5 +128,51 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-writer-notes-with-other-blocks",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "commonmark_x-writer",
+      "notes-with-other-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-writer-notes-with-other-blocks-wikilinks-title-after-pipe",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/options/notes-with-other-blocks.json",
+    "writer_spec": "commonmark_x+wikilinks_title_after_pipe",
+    "compare_as": "text",
+    "feature_ids": [
+      "commonmark_x-writer",
+      "notes-with-other-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-writer-quotations-breaks-and-captions",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "commonmark_x-writer",
+      "quotations-breaks-and-captions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -4,7 +4,7 @@ use super::inlines::{self, Notes};
 use super::{Extensions, MAX_NESTING};
 use crate::layout::blocks::{children_mut, edit_inline_lists};
 use crate::registry::FormatError;
-use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
+use crate::tiki::identifiers::IdentifierRegistry;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
@@ -167,46 +167,12 @@ fn is_rule(line: &str) -> bool {
 #[derive(Clone, Copy)]
 struct ItemStart {
     ordered: bool,
+    /// How the item is numbered, as far as the `fancy_lists` extension tells.
+    style: ListNumberStyle,
+    delimiter: ListNumberDelimiter,
     indent: usize,
     /// Columns before the text of the item.
     offset: usize,
-}
-
-fn item_start(line: &str) -> Option<ItemStart> {
-    let text = line.trim_start_matches(' ');
-    let indent = line.len() - text.len();
-    let digits = text.len()
-        - text
-            .trim_start_matches(|ch: char| ch.is_ascii_digit())
-            .len();
-    let (ordered, width) = if digits > 0 && text[digits..].starts_with(['.', ')']) {
-        (true, digits + 1)
-    } else if text.starts_with(['-', '+']) || (indent > 0 && text.starts_with('*')) {
-        (false, 1)
-    } else {
-        return None;
-    };
-    let rest = &text[width..];
-    (rest.is_empty() || rest.starts_with(' ')).then_some(ItemStart {
-        ordered,
-        indent,
-        offset: indent + width + usize::from(!rest.is_empty()),
-    })
-}
-
-/// Whether the line ends a paragraph above it.
-fn interrupts(line: &str) -> bool {
-    line.trim().is_empty()
-        || heading(line).is_some()
-        || item_start(line).is_some()
-        || is_rule(line)
-        || line.trim_start().starts_with('|')
-        || line.trim_start().starts_with(": ")
-        || line.trim() == ":"
-        || line.trim_start().starts_with("#+")
-        || line.trim_start().starts_with("# ")
-        || line.trim() == "#"
-        || drawer_start(line).is_some()
 }
 
 pub(super) fn source_language(name: &str) -> String {
@@ -222,6 +188,16 @@ pub(super) fn source_language(name: &str) -> String {
         name => name,
     }
     .to_owned()
+}
+
+/// The number that `[@counter]` sets, which can be a letter.
+fn counter(source: &str) -> Option<i64> {
+    match source.as_bytes() {
+        [letter] if letter.is_ascii_alphabetic() => {
+            Some(i64::from(letter.to_ascii_lowercase() - b'a') + 1)
+        }
+        _ => source.parse().ok(),
+    }
 }
 
 fn plain_list() -> ListAttributes {
@@ -284,7 +260,7 @@ impl State {
                 ends.pop()
             });
             // Nor does a line that a line break runs into.
-            let is_text = !interrupts(lines[at]) || item_start(lines[at]).is_some();
+            let is_text = !self.interrupts(lines[at]) || self.item_start(lines[at]).is_some();
             if is_text
                 && lines[at].trim_end().ends_with("\\\\")
                 && let Some(next) = lines.get(at + 1)
@@ -539,11 +515,8 @@ impl State {
         }
         let head_block = if level <= self.heading_levels {
             let mut attr = head.attr;
-            if self.extensions.auto_identifiers {
-                let options = IdentifierOptions {
-                    auto: true,
-                    ..Default::default()
-                };
+            let options = self.extensions.identifiers;
+            if options.auto {
                 if attr.identifier.is_empty() {
                     attr.identifier = self.identifiers.register(options, &head.name);
                 } else {
@@ -718,7 +691,7 @@ impl State {
         if text.starts_with('|') {
             return Ok(self.table(lines, out));
         }
-        if let Some(start) = item_start(line) {
+        if let Some(start) = self.item_start(line) {
             self.flush(out);
             return self.list(start, lines, out);
         }
@@ -754,14 +727,14 @@ impl State {
                 if index > 0 && lines[index - 1].trim_end().ends_with("\\\\") {
                     return line.trim().is_empty();
                 }
-                interrupts(line) || (index > 0 && line.trim_start().starts_with("\\begin{"))
+                self.interrupts(line) || (index > 0 && line.trim_start().starts_with("\\begin{"))
             })
             .unwrap_or(lines.len())
             .max(1);
         self.paragraph(&lines[..count], out);
         let list_follows = lines
             .get(count)
-            .is_some_and(|line| item_start(line).is_some());
+            .is_some_and(|line| self.item_start(line).is_some());
         if self.items > 0
             && list_follows
             && let Some(last) = out.last_mut()
@@ -830,24 +803,24 @@ impl State {
     }
 
     fn latex_environment(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Option<usize> {
-        let name = lines[0]
-            .trim()
+        let (name, _) = lines[0]
+            .trim_start()
             .strip_prefix("\\begin{")?
-            .strip_suffix('}')?;
+            .split_once('}')?;
         let closing = format!("\\end{{{name}}}");
         let key = (closing.clone(), lines.last()?.as_ptr() as usize);
         if self.unclosed.contains(&key) {
             return None;
         }
-        let Some(end) = lines.iter().position(|line| line.contains(&closing)) else {
+        let Some(end) = lines
+            .iter()
+            .position(|line| line.trim_end().ends_with(&closing))
+        else {
             self.unclosed.insert(key);
             return None;
         };
-        if !lines[end].trim().ends_with(&closing) {
-            return None;
-        }
         self.flush(out);
-        let source = lines[..=end].join("\n");
+        let source = lines[..=end].join("\n").trim_start().to_owned();
         let math = matches!(
             name.trim_end_matches('*'),
             "equation"
@@ -887,6 +860,11 @@ impl State {
         let contents = &dedented;
         let affiliated = std::mem::take(&mut self.affiliated);
         let raw = |format: &str| Block::RawBlock(format.to_owned(), literal(contents));
+        let spelled = lines[0]
+            .trim_start()
+            .get("#+begin_".len()..)
+            .and_then(|rest| rest.get(..name.len()))
+            .unwrap_or(name);
         match name {
             "comment" => {}
             "src" => {
@@ -905,7 +883,10 @@ impl State {
                 };
                 out.push(Block::CodeBlock(attr, literal(contents)));
             }
-            "export" => out.push(raw(arguments_.split_whitespace().next().unwrap_or(""))),
+            "export" => {
+                let format = arguments_.split_whitespace().next().unwrap_or("");
+                out.push(raw(&format.to_lowercase()));
+            }
             "html" | "latex" | "ascii" | "beamer" => out.push(raw(name)),
             "quote" => out.push(Block::BlockQuote(self.blocks(contents)?)),
             "verse" => {
@@ -924,22 +905,24 @@ impl State {
                 });
                 out.push(Block::LineBlock(verses.collect()));
             }
-            "abstract" => {
+            "abstract" if spelled == name => {
                 let contents = self.blocks(contents)?;
                 self.metadata
                     .insert("abstract".into(), MetaValue::Blocks(contents));
             }
             _ => {
                 let mut inner = self.blocks(contents)?;
+                let mut class = spelled;
                 if matches!(name, "note" | "warning" | "tip" | "caution" | "important") {
                     let title = name[..1].to_uppercase() + &name[1..];
                     let title = vec![Block::Para(vec![Inline::Str(title)])];
                     inner.insert(0, Block::Div(class_attr(&["title"]), title));
+                    class = name;
                 }
                 let attr = Attr {
                     identifier: affiliated.name,
                     key_values: arguments(arguments_),
-                    ..class_attr(&[name])
+                    ..class_attr(&[class])
                 };
                 out.push(Block::Div(attr, inner));
             }
@@ -961,6 +944,58 @@ impl State {
         )
     }
 
+    fn item_start(&self, line: &str) -> Option<ItemStart> {
+        let text = line.trim_start_matches(' ');
+        let indent = line.len() - text.len();
+        let digits = text.len()
+            - text
+                .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                .len();
+        let letter = text
+            .chars()
+            .next()
+            .filter(|ch| self.extensions.fancy_lists && ch.is_ascii_alphabetic());
+        let label = if letter.is_some() { 1 } else { digits };
+        let delimiter = text[label..].chars().next().filter(|_| label > 0);
+        let (ordered, width) = if matches!(delimiter, Some('.' | ')')) {
+            (true, label + 1)
+        } else if text.starts_with(['-', '+']) || (indent > 0 && text.starts_with('*')) {
+            (false, 1)
+        } else {
+            return None;
+        };
+        let rest = &text[width..];
+        (rest.is_empty() || rest.starts_with(' ')).then_some(ItemStart {
+            ordered,
+            style: match letter {
+                Some('a'..='z') => ListNumberStyle::LowerAlpha,
+                Some(_) => ListNumberStyle::UpperAlpha,
+                None => ListNumberStyle::Decimal,
+            },
+            delimiter: match delimiter {
+                Some(')') => ListNumberDelimiter::OneParen,
+                _ => ListNumberDelimiter::Period,
+            },
+            indent,
+            offset: indent + width + usize::from(!rest.is_empty()),
+        })
+    }
+
+    /// Whether the line ends a paragraph above it.
+    fn interrupts(&self, line: &str) -> bool {
+        line.trim().is_empty()
+            || heading(line).is_some()
+            || self.item_start(line).is_some()
+            || is_rule(line)
+            || line.trim_start().starts_with('|')
+            || line.trim_start().starts_with(": ")
+            || line.trim() == ":"
+            || line.trim_start().starts_with("#+")
+            || line.trim_start().starts_with("# ")
+            || line.trim() == "#"
+            || drawer_start(line).is_some()
+    }
+
     fn list(
         &mut self,
         first: ItemStart,
@@ -979,7 +1014,8 @@ impl State {
         let mut loose = false;
         let mut at = 0;
         while at < lines.len() {
-            let same = item_start(lines[at])
+            let same = self
+                .item_start(lines[at])
                 .filter(|item| item.indent == first.indent && item.ordered == first.ordered)
                 .filter(|_| !definitions || is_definition(lines[at]));
             let Some(item) = same else { break };
@@ -989,7 +1025,7 @@ impl State {
                 .strip_prefix("[@")
                 .filter(|_| first.ordered)
                 .and_then(|text| text.split_once(']'))
-                && let Ok(number) = number.parse()
+                && let Some(number) = counter(number)
             {
                 if at == 0 {
                     start = number;
@@ -1035,7 +1071,7 @@ impl State {
                 .count();
             let kept = body.len() - trailing;
             let more = lines.get(end).is_some_and(|line| {
-                item_start(line).is_some_and(|item| {
+                self.item_start(line).is_some_and(|item| {
                     item.indent == first.indent && item.ordered == first.ordered
                 })
             });
@@ -1092,9 +1128,17 @@ impl State {
         } else {
             let contents = items.into_iter().map(|(_, contents)| contents).collect();
             if first.ordered {
-                let attributes = ListAttributes {
-                    start,
-                    ..plain_list()
+                let attributes = if self.extensions.fancy_lists {
+                    ListAttributes {
+                        start,
+                        style: first.style,
+                        delimiter: first.delimiter,
+                    }
+                } else {
+                    ListAttributes {
+                        start,
+                        ..plain_list()
+                    }
                 };
                 Block::OrderedList(attributes, contents)
             } else {

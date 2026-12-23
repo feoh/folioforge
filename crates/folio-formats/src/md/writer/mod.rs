@@ -5,9 +5,8 @@ mod escape;
 mod html;
 mod inlines;
 mod metadata;
+pub(crate) mod plain;
 mod tables;
-
-pub(crate) use inlines::reads_as_marker;
 
 use crate::layout::blocks::clear_link_identifiers;
 use crate::layout::references::References;
@@ -28,6 +27,8 @@ enum Variant {
     Markdown,
     CommonMark,
     Markua,
+    /// Markdown's layout without its markup, as far as extensions do not add some.
+    Plain,
 }
 
 /// Writer for one named format of the family.
@@ -49,6 +50,7 @@ impl MarkdownWriter {
             "gfm" => ("gfm", Variant::CommonMark),
             "markua" => ("markua", Variant::Markua),
             "ipynb" => ("ipynb", Variant::Markdown),
+            "plain" => ("plain", Variant::Plain),
             _ => return None,
         };
         Some(Self { format, variant })
@@ -56,11 +58,6 @@ impl MarkdownWriter {
 }
 
 impl Writer for MarkdownWriter {
-    fn supports_extension(&self, name: &str) -> bool {
-        MarkdownOptions::for_writer_format(self.format)
-            .is_ok_and(|options| options.supports_extension(name))
-    }
-
     fn write(
         &self,
         document: &Document,
@@ -101,15 +98,7 @@ impl Writer for MarkdownWriter {
             }
             variables = Some(context);
         }
-        // The bibliography at the end comes back from the citations.
-        let blocks = match document.blocks.split_last() {
-            Some((Block::Div(attr, _), before))
-                if attr.identifier == "refs" && renderer.on("citations") =>
-            {
-                before
-            }
-            _ => &document.blocks,
-        };
+        let blocks = renderer.without_bibliography(&document.blocks);
         let mut body = renderer.body(blocks)?;
         // Notes of the metadata before the first heading start a paragraph.
         if options.markup.reference_location == BlockPosition::Section
@@ -176,6 +165,14 @@ impl FragmentWriter for Renderer<'_> {
         Renderer::inlines(self, inlines)
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        if self.variant == Variant::Plain {
+            let contents = if self.options.markup.reference_location == BlockPosition::Block {
+                self.blocks_and_notes(blocks)
+            } else {
+                Renderer::blocks(self, blocks)
+            };
+            return Ok(contents?.nestle());
+        }
         if self.options.markup.reference_location == BlockPosition::Block && !blocks.is_empty() {
             return Ok(cat![self.blocks_and_notes(blocks)?.chomp(), blankline()]);
         }
@@ -210,6 +207,7 @@ struct Renderer<'a> {
     depth: usize,
     image_depth: usize,
     in_list: bool,
+    in_inline_math: bool,
 }
 
 impl<'a> Renderer<'a> {
@@ -220,8 +218,7 @@ impl<'a> Renderer<'a> {
         context: &'a mut ConversionContext,
     ) -> Self {
         let angle_brackets = writer.variant == Variant::CommonMark
-            || extensions.extension_enabled("all_symbols_escapable")
-            || extensions.extension_enabled("angle_brackets_escapable");
+            || extensions.extension_enabled("all_symbols_escapable");
         Self {
             format: writer.format,
             variant: writer.variant,
@@ -238,12 +235,13 @@ impl<'a> Renderer<'a> {
             depth: 0,
             image_depth: 0,
             in_list: false,
+            in_inline_math: false,
         }
     }
 
     fn table_of_contents(&mut self, document: &Document) -> Result<Doc, FormatError> {
         let mut contents = vec![template::table_of_contents(document, self.options)];
-        if self.variant != Variant::Markdown && !self.on("attributes")
+        if !matches!(self.variant, Variant::Markdown | Variant::Plain) && !self.on("attributes")
             || !(self.on("attributes") || self.on("link_attributes"))
         {
             clear_link_identifiers(&mut contents);
@@ -276,6 +274,19 @@ impl<'a> Renderer<'a> {
             }
         }
         Ok(body)
+    }
+
+    /// The blocks to write: the bibliography at the end comes back from the
+    /// citations.
+    fn without_bibliography<'b>(&self, blocks: &'b [Block]) -> &'b [Block] {
+        match blocks.split_last() {
+            Some((Block::Div(attr, _), before))
+                if attr.identifier == "refs" && self.on("citations") =>
+            {
+                before
+            }
+            _ => blocks,
+        }
     }
 
     /// The notes and link targets since the last call.

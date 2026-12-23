@@ -2275,7 +2275,13 @@ impl<'s> Parser<'s> {
                 "sup" => self
                     .inlines_in_tags("sup")
                     .map(|inlines| vec![Inline::Superscript(inlines)]),
-                "code" | "tt" => self.inlines_in_tags(&tag.name).map(encode),
+                "code" => self.inlines_in_tags("code").map(encode),
+                "tt" => {
+                    let smart = std::mem::replace(&mut self.state.dialect.smart, false);
+                    let contents = self.inlines_in_tags("tt");
+                    self.state.dialect.smart = smart;
+                    contents.map(encode)
+                }
                 "hask" => self.chars_in_tags("hask").map(|text| code("haskell", text)),
                 "kbd" | "mark" => {
                     let class = tag.name.clone();

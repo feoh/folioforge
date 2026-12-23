@@ -65,7 +65,7 @@ struct Extensions {
     special_strings: bool,
     task_lists: bool,
     fancy_lists: bool,
-    auto_identifiers: bool,
+    identifiers: crate::tiki::IdentifierOptions,
     citations: bool,
     /// Export settings of the document.
     scripts: bool,
@@ -77,59 +77,21 @@ struct Extensions {
 
 impl Extensions {
     fn from_options(options: &FormatOptions) -> Result<Self, FormatError> {
-        let mut ext = Self {
-            special_strings: true,
-            task_lists: true,
-            auto_identifiers: true,
-            citations: true,
+        let extensions = crate::extensions::Extensions::of_reader("org", options)?;
+        Ok(Self {
+            smart: extensions.has("smart"),
+            smart_quotes: extensions.has("smart_quotes"),
+            special_strings: extensions.has("special_strings"),
+            task_lists: extensions.has("task_lists"),
+            fancy_lists: extensions.has("fancy_lists"),
+            identifiers: extensions.identifiers(),
+            citations: extensions.has("citations"),
             scripts: true,
+            braced_scripts_only: false,
             entities: true,
             emphasis: true,
             notes: true,
-            ..Self::default()
-        };
-        let mut seen = std::collections::HashSet::new();
-        for override_ in &options.extensions {
-            if !Self::supports(&override_.name) {
-                return Err(FormatError::new(
-                    "org",
-                    format!("unsupported extension {:?}", override_.name),
-                ));
-            }
-            if !seen.insert(override_.name.as_str()) {
-                return Err(FormatError::new(
-                    "org",
-                    format!(
-                        "extension {:?} was specified more than once",
-                        override_.name
-                    ),
-                ));
-            }
-            match override_.name.as_str() {
-                "citations" => ext.citations = override_.enabled,
-                "auto_identifiers" => ext.auto_identifiers = override_.enabled,
-                "smart" => ext.smart = override_.enabled,
-                "smart_quotes" => ext.smart_quotes = override_.enabled,
-                "special_strings" => ext.special_strings = override_.enabled,
-                "task_lists" => ext.task_lists = override_.enabled,
-                "fancy_lists" => ext.fancy_lists = override_.enabled,
-                _ => unreachable!("supports and dispatch must stay synchronized"),
-            }
-        }
-        Ok(ext)
-    }
-
-    fn supports(name: &str) -> bool {
-        matches!(
-            name,
-            "auto_identifiers"
-                | "citations"
-                | "fancy_lists"
-                | "smart"
-                | "smart_quotes"
-                | "special_strings"
-                | "task_lists"
-        )
+        })
     }
 
     fn smart_quotes(self) -> bool {
@@ -145,10 +107,6 @@ impl Extensions {
 pub struct OrgReader;
 
 impl Reader for OrgReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        Extensions::supports(name)
-    }
-
     fn read(
         &self,
         source: &[u8],

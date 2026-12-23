@@ -3,11 +3,14 @@ pub(crate) mod inlines;
 mod numbering;
 pub(crate) mod package;
 pub(crate) mod pictures;
-mod tables;
+pub(crate) mod tables;
 #[cfg(test)]
 mod tests;
 
 use super::xml::escape;
+use crate::extensions::Extensions;
+use crate::html::terms::caption_labels;
+use crate::xml_doc::metadata_text;
 use crate::{
     layout::blocks::task_item,
     registry::{
@@ -49,19 +52,11 @@ impl Writer for DocxWriter {
     }
 }
 
-fn extension_enabled(options: &FormatOptions, name: &str) -> bool {
-    options
-        .extensions
-        .iter()
-        .rev()
-        .find(|extension| extension.name == name)
-        .is_some_and(|extension| extension.enabled)
-}
-
 /// Direct run formatting in effect.
 #[derive(Clone, Debug, Default)]
 struct RunFormat {
     style: Option<String>,
+    east_asian: bool,
     bold: bool,
     italic: bool,
     small_caps: bool,
@@ -78,6 +73,9 @@ impl RunFormat {
         let mut xml = String::new();
         if let Some(style) = &self.style {
             xml.push_str(&format!("<w:rStyle w:val=\"{}\" />", escape(style)));
+        }
+        if self.east_asian {
+            xml.push_str("<w:rFonts w:hint=\"eastAsia\" />");
         }
         if self.bold {
             xml.push_str("<w:b /><w:bCs />");
@@ -111,6 +109,32 @@ impl RunFormat {
         xml
     }
 
+    /// Runs of text in a `tag` element. Words with ideographs stand apart so
+    /// that Word sets them in the East Asian font.
+    fn text_runs(&self, tag: &str, text: &str) -> String {
+        let mut output = String::new();
+        for (index, part) in text
+            .split('\u{ad}')
+            .filter(|part| !part.is_empty())
+            .enumerate()
+        {
+            if index > 0 || text.starts_with('\u{ad}') {
+                output.push_str(&self.run("<w:softHyphen />"));
+            }
+            for (east_asian, piece) in split_east_asian_words(part) {
+                let format = Self {
+                    east_asian,
+                    ..self.clone()
+                };
+                output.push_str(&format.run(&format!(
+                    "<w:{tag} xml:space=\"preserve\">{}</w:{tag}>",
+                    escape(piece)
+                )));
+            }
+        }
+        output
+    }
+
     fn run(&self, content: &str) -> String {
         let properties = self.to_xml();
         if properties.is_empty() {
@@ -119,6 +143,44 @@ impl RunFormat {
             format!("<w:r><w:rPr>{properties}</w:rPr>{content}</w:r>")
         }
     }
+}
+
+fn is_east_asian(character: char) -> bool {
+    matches!(
+        character,
+        '\u{4e00}'..='\u{a4cf}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{fe10}'..='\u{fe1f}'
+            | '\u{fe30}'..='\u{fe6f}'
+            | '\u{ff00}'..='\u{ffee}'
+            | '\u{1b000}'..='\u{1b16f}'
+            | '\u{20000}'..='\u{2a6df}'
+            | '\u{2a700}'..='\u{2ebef}'
+            | '\u{2f800}'..='\u{2fa1f}'
+            | '\u{30000}'..='\u{3134f}'
+    )
+}
+
+/// Split text around the words that have East Asian characters.
+fn split_east_asian_words(text: &str) -> Vec<(bool, &str)> {
+    let mut pieces = Vec::new();
+    let mut plain_start = 0;
+    let mut position = 0;
+    for word in text.split_inclusive(char::is_whitespace) {
+        let trimmed = word.trim_end();
+        if trimmed.contains(is_east_asian) {
+            if plain_start < position {
+                pieces.push((false, &text[plain_start..position]));
+            }
+            plain_start = position + trimmed.len();
+            pieces.push((true, trimmed));
+        }
+        position += word.len();
+    }
+    if plain_start < text.len() {
+        pieces.push((false, &text[plain_start..]));
+    }
+    pieces
 }
 
 /// How an item's paragraphs take part in its list.
@@ -137,6 +199,9 @@ struct BlockFormat {
     list: Option<ListPlace>,
     in_table: bool,
     hanging: bool,
+    /// Space between bibliography lines and entries, in twentieths of a point.
+    line_spacing: Option<i64>,
+    entry_spacing: Option<i64>,
 }
 
 struct DocumentWriter<'a> {
@@ -174,6 +239,12 @@ struct DocumentWriter<'a> {
     custom_paragraph_styles: BTreeMap<String, String>,
     custom_character_styles: BTreeMap<String, String>,
     empty_paragraphs: bool,
+    /// Number captions with fields.
+    native_numbering: bool,
+    captioned_tables: usize,
+    captioned_figures: usize,
+    /// What figures and tables are called.
+    caption_labels: (&'static str, &'static str),
 }
 
 /// A bookmark name Word accepts: at most 40 characters, starting with `_`.
@@ -250,6 +321,16 @@ impl DocumentWriter<'_> {
             Some(true) => xml.push_str("<w:bidi />"),
             Some(false) => xml.push_str("<w:bidi w:val=\"0\" />"),
             None => {}
+        }
+        if format.line_spacing.is_some() || format.entry_spacing.is_some() {
+            xml.push_str("<w:spacing");
+            if let Some(line) = format.line_spacing {
+                xml.push_str(&format!(" w:line=\"{line}\" w:lineRule=\"auto\""));
+            }
+            if let Some(after) = format.entry_spacing {
+                xml.push_str(&format!(" w:after=\"{after}\""));
+            }
+            xml.push_str(" />");
         }
         if format.hanging {
             xml.push_str("<w:ind w:left=\"720\" w:hanging=\"720\" />");
@@ -445,7 +526,7 @@ impl DocumentWriter<'_> {
             }
             Block::Figure(attr, caption, content) => {
                 self.with_bookmark(&attr.identifier, output, |writer, output| {
-                    writer.figure(caption, content, format, run, output);
+                    writer.figure(attr, caption, content, format, run, output);
                 });
                 self.first_paragraph = true;
             }
@@ -658,7 +739,18 @@ impl DocumentWriter<'_> {
         }
         if attr.identifier == "refs" {
             inner.style = Some(self.paragraph_style("Bibliography"));
-            inner.hanging = attr.classes.iter().any(|class| class == "hanging-indent");
+        }
+        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+        if attr.identifier == "refs" || has_class("csl-bib-body") {
+            let spacing = |name, above: f64| {
+                attribute(attr, name)
+                    .and_then(|value| value.parse::<f64>().ok())
+                    .filter(|lines| *lines > above && lines.is_finite())
+                    .map(|lines| (lines * 240.0).round() as i64)
+            };
+            inner.hanging = has_class("hanging-indent");
+            inner.line_spacing = spacing("line-spacing", 1.0);
+            inner.entry_spacing = spacing("entry-spacing", 0.0);
         }
         // The name of a Div that is one section belongs on its heading.
         let named_heading = match children.first() {
@@ -705,6 +797,9 @@ impl DocumentWriter<'_> {
                 style: Some(self.character_style(style)),
                 ..surrounding
             };
+            if style == VERBATIM {
+                return format.text_runs("t", text);
+            }
             format.run(&format!(
                 "<w:t xml:space=\"preserve\">{}</w:t>",
                 escape(text)
@@ -797,6 +892,7 @@ fn encode(
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, String> {
     let reference = Reference::open(options.reference_doc.as_deref(), context)?;
+    let extensions = Extensions::of_writer("docx", options);
     let next_id = reference.first_free_id();
     let mut writer = DocumentWriter {
         options,
@@ -822,7 +918,16 @@ fn encode(
         follows_division: false,
         custom_paragraph_styles: BTreeMap::new(),
         custom_character_styles: BTreeMap::new(),
-        empty_paragraphs: extension_enabled(options, "empty_paragraphs"),
+        empty_paragraphs: extensions.has("empty_paragraphs"),
+        native_numbering: extensions.has("native_numbering"),
+        captioned_tables: 0,
+        captioned_figures: 0,
+        caption_labels: document
+            .metadata
+            .get("lang")
+            .map_or(("Figure", "Table"), |language| {
+                caption_labels(&metadata_text(language))
+            }),
     };
     let body = writer.document_body();
     writer.package(&body)

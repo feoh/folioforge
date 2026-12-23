@@ -4,9 +4,10 @@
 //! targets the original Python tool, which quotes, escapes code and marks
 //! mathematics differently.
 
+use crate::extensions::Extensions;
 use crate::layout::blocks::{
-    all_rows, begins_with_ordered_marker, escape_uri, extension, is_punctuation, is_uri,
-    soft_break, stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
+    all_rows, begins_with_ordered_marker, escape_uri, is_punctuation, is_uri, soft_break,
+    stays_in_section, stem, stringify, task_item, trim_inlines, wrap_columns,
 };
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -69,10 +70,13 @@ fn write_document(
     options: &FormatOptions,
     sink: &mut dyn ArtifactSink,
 ) -> Result<(), FormatError> {
+    let extensions = Extensions::of_writer(format, options);
     let mut state = State {
         options,
         legacy: format == "asciidoc_legacy",
-        automatic_identifiers: extension(options, "auto_identifiers", true),
+        // The older dialects have no extension for it but do the same.
+        automatic_identifiers: format != "asciidoc" || extensions.has("auto_identifiers"),
+        identifier_options: extensions.identifiers(),
         identifiers: IdentifierRegistry::default(),
         bullet_level: 0,
         ordered_level: 0,
@@ -104,6 +108,7 @@ struct State<'a> {
     options: &'a FormatOptions,
     legacy: bool,
     automatic_identifiers: bool,
+    identifier_options: IdentifierOptions,
     identifiers: IdentifierRegistry,
     bullet_level: usize,
     ordered_level: usize,
@@ -179,7 +184,7 @@ impl State<'_> {
                 let automatic = self.identifiers.register(
                     IdentifierOptions {
                         auto: true,
-                        ..Default::default()
+                        ..self.identifier_options
                     },
                     inlines,
                 );

@@ -1,0 +1,76 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "RawBlock",
+      "c": [
+        "html",
+        "<div title=\"keeper&#39;s &quot;log&quot;\">"
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "A"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "RawInline",
+          "c": [
+            "html",
+            "<span title=\"it&#39;s\">"
+          ]
+        },
+        {
+          "t": "Str",
+          "c": "gate"
+        },
+        {
+          "t": "RawInline",
+          "c": [
+            "html",
+            "</span>"
+          ]
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "RawInline",
+          "c": [
+            "html",
+            "<tide mark=\"&#39;low&#39;\">"
+          ]
+        },
+        {
+          "t": "Str",
+          "c": "line"
+        },
+        {
+          "t": "RawInline",
+          "c": [
+            "html",
+            "</tide>"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "RawBlock",
+      "c": [
+        "html",
+        "</div>"
+      ]
+    }
+  ]
+}

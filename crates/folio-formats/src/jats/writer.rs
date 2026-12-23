@@ -1,4 +1,7 @@
 //! JATS article output for the three tag sets.
+use super::element_citations;
+use crate::csl::item::Item;
+use crate::extensions::Extensions;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
@@ -59,6 +62,9 @@ impl Writer for JatsWriter {
             notes: Vec::new(),
             identifier_prefix: &options.identifier_prefix,
             demotes: false,
+            references: Extensions::of_writer(self.profile.format(), options)
+                .has("element_citations")
+                .then(|| element_citations::cited_items(document)),
         };
         let mut variables = template::begin(document, options, &mut jats)?;
         let mut body = sections(&document.blocks).map_err(error)?;
@@ -204,6 +210,8 @@ struct Jats<'a> {
     identifier_prefix: &'a str,
     /// Whether headings here are paragraphs, as in lists and notes.
     demotes: bool,
+    /// What a reference list holds instead of its text, if that is wanted.
+    references: Option<Vec<Item>>,
 }
 
 impl FragmentWriter for Jats<'_> {
@@ -404,7 +412,7 @@ impl Jats<'_> {
     fn division(&mut self, attr: &Attr, children: &[Block]) -> Result<(), FormatError> {
         if attr.identifier == "refs" {
             self.doc.open_block("ref-list", &[]);
-            self.blocks(children)?;
+            self.reference_entries(children)?;
             self.doc.close_block("ref-list");
             return Ok(());
         }
@@ -957,6 +965,14 @@ impl Jats<'_> {
         self.notes.push(note);
     }
 
+    fn reference_entries(&mut self, children: &[Block]) -> Result<(), FormatError> {
+        let Some(items) = self.references.as_ref().filter(|items| !items.is_empty()) else {
+            return self.blocks(children);
+        };
+        element_citations::write(&mut self.doc, self.identifier_prefix, items);
+        Ok(())
+    }
+
     fn back_matter(&mut self, references: Option<References>) -> Result<(), FormatError> {
         if let Some(References { title, block }) = references {
             if section_parts(&block).is_some() {
@@ -964,7 +980,7 @@ impl Jats<'_> {
             } else if let Block::Div(_, children) = &block {
                 self.doc.open_block("ref-list", &[]);
                 self.element("title", &[], &title);
-                self.blocks(children)?;
+                self.reference_entries(children)?;
                 self.doc.close_block("ref-list");
             }
             self.doc.fresh_line();
@@ -1011,7 +1027,7 @@ impl Jats<'_> {
     }
 }
 
-fn id_attribute(prefix: &str, attr: &Attr) -> Attributes {
+pub(super) fn id_attribute(prefix: &str, attr: &Attr) -> Attributes {
     if attr.identifier.is_empty() {
         Vec::new()
     } else {

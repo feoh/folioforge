@@ -1,15 +1,16 @@
 //! Writes model blocks as OpenDocument text content, collecting the automatic
 //! styles the content refers to.
+use crate::extensions::Extensions;
 use crate::registry::CaptionPosition;
 use crate::{
     highlight::{self, TokenKind},
-    layout::{Doc, Node, blocks::extension, cat, cr, flush, nest, space, text, vcat},
+    layout::{Doc, Node, cat, cr, flush, nest, space, text, vcat},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,
     writer::WrapMode,
 };
 use folio_core::model::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 
 /// Character formatting in effect; each distinct set becomes one text style.
@@ -266,7 +267,11 @@ pub(crate) struct ContentWriter<'a> {
     list_styles: BTreeMap<(u8, u8), (usize, ListAttributes)>,
     tables: Vec<TableStyle>,
     quote_level: usize,
+    /// Quotations in a definition are indented even if nothing surrounds it.
+    in_definition: bool,
     pub(crate) direction: Option<Direction>,
+    /// What figures and tables are called.
+    pub(crate) caption_labels: (&'static str, &'static str),
     /// The next body paragraph opens a section or follows other material.
     first_paragraph: bool,
     notes: usize,
@@ -275,10 +280,17 @@ pub(crate) struct ContentWriter<'a> {
     captioned_tables: usize,
     empty_paragraphs: bool,
     native_numbering: bool,
+    /// References to headings and captions show their number.
+    xrefs_number: bool,
+    /// References to headings and captions show their text.
+    xrefs_name: bool,
+    headings: HashSet<String>,
+    captions: HashSet<String>,
 }
 
 impl<'a> ContentWriter<'a> {
     pub(crate) fn new(options: &'a FormatOptions, objects: &'a mut dyn Objects) -> Self {
+        let extensions = Extensions::of_writer("odt", options);
         Self {
             options,
             objects,
@@ -289,14 +301,68 @@ impl<'a> ContentWriter<'a> {
             list_styles: BTreeMap::new(),
             tables: Vec::new(),
             quote_level: 0,
+            in_definition: false,
             direction: None,
+            caption_labels: ("Figure", "Table"),
             first_paragraph: false,
             notes: 0,
             pictures: 0,
             captioned_figures: 0,
             captioned_tables: 0,
-            empty_paragraphs: extension(options, "empty_paragraphs", false),
-            native_numbering: extension(options, "native_numbering", false),
+            empty_paragraphs: extensions.has("empty_paragraphs"),
+            native_numbering: extensions.has("native_numbering"),
+            xrefs_number: extensions.has("xrefs_number"),
+            xrefs_name: extensions.has("xrefs_name"),
+            headings: HashSet::new(),
+            captions: HashSet::new(),
+        }
+    }
+
+    /// Take note of what cross-references in the document can refer to.
+    pub(crate) fn find_link_targets(&mut self, blocks: &[Block]) {
+        if !(self.xrefs_number || self.xrefs_name) {
+            return;
+        }
+        for block in blocks {
+            match block {
+                Block::Header(_, attr, _) => {
+                    self.headings.insert(attr.identifier.clone());
+                }
+                Block::Table(table) => {
+                    self.captions.insert(table.attr.identifier.clone());
+                    for cell in crate::layout::blocks::all_rows(table).flat_map(|row| &row.cells) {
+                        self.find_link_targets(&cell.blocks);
+                    }
+                }
+                Block::Figure(attr, _, children) => {
+                    self.captions.insert(attr.identifier.clone());
+                    self.find_link_targets(children);
+                }
+                Block::BlockQuote(children) | Block::Div(_, children) => {
+                    self.find_link_targets(children);
+                }
+                Block::BulletList(items) | Block::OrderedList(_, items) => {
+                    items.iter().for_each(|item| self.find_link_targets(item));
+                }
+                Block::DefinitionList(items) => items
+                    .iter()
+                    .flat_map(|(_, definitions)| definitions)
+                    .for_each(|definition| self.find_link_targets(definition)),
+                _ => {}
+            }
+        }
+    }
+
+    /// The element that refers to a part of the document, with its formats for
+    /// the number and the text of that part.
+    fn cross_reference(&self, url: &str) -> Option<(&'static str, (&'static str, &'static str))> {
+        let identifier = url.strip_prefix('#').filter(|name| !name.is_empty())?;
+        if self.headings.contains(identifier) {
+            Some(("bookmark-ref", ("number", "text")))
+        } else if self.captions.contains(identifier) {
+            Some(("sequence-ref", ("value", "caption")))
+        } else {
+            None
         }
     }
 
@@ -518,16 +584,17 @@ impl<'a> ContentWriter<'a> {
     fn quotation_style(&mut self) -> String {
         let level = self.quote_level;
         let direction = self.direction;
-        if level <= 1 {
+        if level <= 1 && !self.in_definition {
             return "Quotations".into();
         }
+        let steps = level.saturating_sub(1).max(1);
         let position = self.paragraph_styles.iter().position(|style| {
             matches!(style, ParagraphStyle::Quotation(own, other)
-                if *own == level - 1 && *other == direction)
+                if *own == steps && *other == direction)
         });
         let index = position.unwrap_or_else(|| {
             self.paragraph_styles
-                .push(ParagraphStyle::Quotation(level - 1, direction));
+                .push(ParagraphStyle::Quotation(steps, direction));
             self.paragraph_styles.len() - 1
         });
         format!("P{}", index + 1)
@@ -610,11 +677,13 @@ impl<'a> ContentWriter<'a> {
             };
             let content = self.inlines(term)?;
             parts.push(self.paragraph(&format!("Definition_20_Term{tight}"), content));
+            let outer = std::mem::replace(&mut self.in_definition, true);
             for definition in definitions {
-                parts.push(
-                    self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition)?,
-                );
+                let blocks =
+                    self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition);
+                parts.push(blocks?);
             }
+            self.in_definition = outer;
         }
         Ok(vcat(parts))
     }
@@ -664,7 +733,7 @@ impl<'a> ContentWriter<'a> {
         let mut description = self.caption(&caption.long)?;
         if self.native_numbering {
             description = Self::numbered(
-                "Figure",
+                self.caption_labels.0,
                 "Illustration",
                 &attr.identifier,
                 self.captioned_figures,
@@ -748,7 +817,7 @@ impl<'a> ContentWriter<'a> {
             let mut content = self.caption(&table.caption.long)?;
             if self.native_numbering {
                 content = Self::numbered(
-                    "Table",
+                    self.caption_labels.1,
                     "Table",
                     &table.attr.identifier,
                     self.captioned_tables,
@@ -1060,6 +1129,29 @@ impl<'a> ContentWriter<'a> {
             } else {
                 Doc::default()
             }),
+            Inline::Link(_, children, target)
+                if let Some((element, formats)) = self.cross_reference(&target.url) =>
+            {
+                let name = escape_attribute(&target.url[1..]);
+                let open = |format: &str| {
+                    format!(
+                        "<text:{element} text:reference-format=\"{format}\" text:ref-name=\"{name}\">"
+                    )
+                };
+                let mut parts = Doc::default();
+                if self.xrefs_number {
+                    parts.push(format!("{}</text:{element}>", open(formats.0)));
+                }
+                if self.xrefs_name {
+                    if self.xrefs_number {
+                        parts.push("<text:s />");
+                    }
+                    parts.push(open(formats.1));
+                    parts.push(self.inlines(children)?);
+                    parts.push(format!("</text:{element}>"));
+                }
+                Ok(parts)
+            }
             Inline::Link(_, children, target) => Ok(cat![
                 format!(
                     "<text:a xlink:type=\"simple\" xlink:href=\"{}\" office:name=\"{}\"><text:span text:style-name=\"Definition\">",

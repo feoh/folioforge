@@ -231,6 +231,8 @@ impl Doc {
     /// Turn breakable spaces into literal ones.
     #[must_use]
     pub fn nowrap(mut self) -> Self {
+        self.tokens
+            .dedup_by(|next, token| *next == Token::Space && *token == Token::Space);
         for token in &mut self.tokens {
             if *token == Token::Space {
                 *token = Token::Text(" ".into(), 1);
@@ -239,7 +241,8 @@ impl Doc {
         self
     }
 
-    /// Turn the spaces that follow a matching text into line breaks.
+    /// Turn the spaces that follow a matching text into line breaks. A space
+    /// kept apart by something invisible then starts the line as roff's unbreakable one.
     pub fn break_after(&mut self, matches: impl Fn(&str) -> bool) {
         for index in 1..self.tokens.len() {
             if self.tokens[index] == Token::Space
@@ -247,6 +250,12 @@ impl Doc {
                 && matches(text)
             {
                 self.tokens[index] = Token::NewLine;
+                let is_invisible = |token: &&Token| **token == Token::Control(String::new());
+                let hidden = self.tokens[index + 1..].iter().take_while(is_invisible);
+                let next = index + 1 + hidden.count();
+                if next > index + 1 && self.tokens.get(next) == Some(&Token::Space) {
+                    self.tokens[next] = Token::Text("\\ ".into(), 2);
+                }
             }
         }
     }
@@ -406,7 +415,11 @@ impl Renderer {
                     index = next;
                     let ends_line = tokens[next..]
                         .iter()
-                        .find(|token| !matches!(token, Token::Pop))
+                        .find(|token| match token {
+                            Token::Pop => false,
+                            Token::Control(sequence) => !sequence.is_empty(),
+                            _ => true,
+                        })
                         .is_none_or(|token| {
                             matches!(
                                 token,

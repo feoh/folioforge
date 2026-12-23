@@ -72,9 +72,9 @@ fn number_marker(attributes: &ListAttributes) -> String {
     let start = if attributes.start == 1 {
         String::new()
     } else {
-        format!(" startAt=\"{}\"", attributes.start)
+        format!("startAt=\"{}\" ", attributes.start)
     };
-    format!("<a:buAutoNum type=\"{number}{delimiter}\"{start} />")
+    format!("<a:buAutoNum {start}type=\"{number}{delimiter}\" />")
 }
 
 /// Where a list of shapes goes: which placeholder, and the area it takes.

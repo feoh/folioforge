@@ -511,13 +511,10 @@ pub(crate) fn metadata_inlines(value: &MetaValue) -> Vec<Inline> {
     match value {
         MetaValue::Inlines(content) => content.clone(),
         MetaValue::String(text) => vec![Inline::Str(text.clone())],
-        MetaValue::Blocks(blocks) => blocks
-            .iter()
-            .flat_map(|block| match block {
-                Block::Plain(content) | Block::Para(content) => content.clone(),
-                _ => vec![],
-            })
-            .collect(),
+        MetaValue::Blocks(blocks) => match blocks.as_slice() {
+            [Block::Plain(content) | Block::Para(content)] => content.clone(),
+            _ => vec![],
+        },
         MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => vec![],
     }
 }
@@ -526,8 +523,18 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
     match value {
         MetaValue::Bool(true) => "True".to_owned(),
         MetaValue::Bool(false) => "False".to_owned(),
+        MetaValue::Blocks(blocks) => super::tables::stringify_blocks(blocks),
         other => super::inlines::stringify(&metadata_inlines(other)),
     }
+}
+
+/// Paragraphs of a description, separated the way Office stores line ends.
+pub(crate) fn description(blocks: &[Block]) -> String {
+    let lines: Vec<_> = blocks
+        .iter()
+        .map(|block| super::tables::stringify_blocks(std::slice::from_ref(block)))
+        .collect();
+    lines.join("_x000d_\n")
 }
 
 /// Metadata as the presentation and OpenDocument properties take it: formatted
@@ -560,9 +567,17 @@ pub(crate) fn authors(value: &MetaValue) -> String {
     values
         .iter()
         .filter(|value| !matches!(value, MetaValue::Bool(_)))
-        .map(metadata_text)
+        .map(name_text)
         .collect::<Vec<_>>()
         .join("; ")
+}
+
+/// A title or name, which has to be a single paragraph.
+pub(crate) fn name_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::Blocks(_) => super::inlines::stringify(&metadata_inlines(value)),
+        _ => metadata_text(value),
+    }
 }
 
 pub(crate) fn metadata_list(value: &MetaValue) -> Vec<&MetaValue> {
@@ -929,7 +944,10 @@ impl DocumentWriter<'_> {
         let authors = self.metadata("author").map(authors).unwrap_or_default();
         let mut output = format!(
             "{DECLARATION}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>",
-            escape(&without_bool("title")),
+            escape(&match self.metadata("title") {
+                Some(title @ MetaValue::Blocks(_)) => name_text(title),
+                _ => without_bool("title"),
+            }),
             escape(&authors),
         );
         for (key, tag) in [
@@ -939,10 +957,10 @@ impl DocumentWriter<'_> {
             ("subject", "dc:subject"),
         ] {
             if self.metadata(key).is_some() {
-                let content = if key == "description" {
-                    without_bool(key)
-                } else {
-                    text(key)
+                let content = match self.metadata(key) {
+                    Some(MetaValue::Blocks(blocks)) if key == "description" => description(blocks),
+                    _ if key == "description" => without_bool(key),
+                    _ => text(key),
                 };
                 output.push_str(&format!("<{tag}>{}</{tag}>", escape(&content)));
             }

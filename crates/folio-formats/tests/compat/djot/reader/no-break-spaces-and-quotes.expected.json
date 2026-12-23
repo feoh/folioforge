@@ -1,0 +1,136 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": " depth"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "t": "Str",
+          "c": "of "
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "t": "Str",
+          "c": " "
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "t": "Str",
+          "c": "water"
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Strong",
+          "c": [
+            {
+              "t": "Str",
+              "c": " bold"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Quoted",
+          "c": [
+            {
+              "t": "SingleQuote"
+            },
+            []
+          ]
+        },
+        {
+          "t": "Quoted",
+          "c": [
+            {
+              "t": "SingleQuote"
+            },
+            []
+          ]
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Quoted",
+          "c": [
+            {
+              "t": "SingleQuote"
+            },
+            [
+              {
+                "t": "Quoted",
+                "c": [
+                  {
+                    "t": "SingleQuote"
+                  },
+                  [
+                    {
+                      "t": "Str",
+                      "c": "gate"
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Quoted",
+          "c": [
+            {
+              "t": "SingleQuote"
+            },
+            [
+              {
+                "t": "Str",
+                "c": "a"
+              }
+            ]
+          ]
+        },
+        {
+          "t": "Quoted",
+          "c": [
+            {
+              "t": "SingleQuote"
+            },
+            [
+              {
+                "t": "Str",
+                "c": "b"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

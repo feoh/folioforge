@@ -12,7 +12,7 @@ mod metadata;
 mod scan;
 mod sequence;
 mod tables;
-mod tex;
+pub(crate) mod tex;
 
 use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
@@ -23,6 +23,11 @@ use std::rc::Rc;
 
 /// Upper bound on the source text that note references may replicate.
 const MAX_NOTE_EXPANSION: usize = 64 * 1024 * 1024;
+
+/// Upper bound on the source text of citations inside other citations. Each
+/// one keeps its text besides its parts, so that a level of nesting repeats
+/// everything inside it.
+const MAX_NESTED_CITATIONS: usize = 8 * 1024 * 1024;
 
 macro_rules! extensions {
     ($($name:ident),+ $(,)?) => {
@@ -244,6 +249,10 @@ struct Parser<'o> {
     in_note: bool,
     /// Treat every reference as undefined, as automatic identifiers do.
     unresolved: bool,
+    /// Number of citations around the current text.
+    citation_depth: usize,
+    /// Length of the text of all nested citations so far.
+    nested_citations: usize,
     /// Citations here belong to the enclosing inline note.
     in_inline_note: bool,
     links_allowed: bool,
@@ -331,6 +340,8 @@ impl<'o> Parser<'o> {
             in_list_item: false,
             in_note: false,
             unresolved: false,
+            citation_depth: 0,
+            nested_citations: 0,
             in_inline_note: false,
             links_allowed: true,
             quote: QuoteContext::None,
@@ -499,6 +510,21 @@ impl<'o> Parser<'o> {
         None
     }
 
+    /// A link target as seen from outside the directory of the source.
+    fn rebased(&self, mut url: String) -> String {
+        if let Some(directory) = &self.options.link_base {
+            let scheme = url.find(':').is_some_and(|end| {
+                url[..end]
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
+            });
+            if !scheme {
+                crate::common::rebase_target(directory, &mut url);
+            }
+        }
+        url
+    }
+
     fn has_footnote(&mut self, label: &str) -> bool {
         let found = self.definitions().footnotes.contains_key(label);
         self.incomplete |= !found;
@@ -516,15 +542,9 @@ impl<'o> Parser<'o> {
                 inlines
             });
             let inlines = without_references.as_deref().unwrap_or(inlines);
-            let spelled = self.ext.gfm_auto_identifiers.then(|| {
-                let mut inlines = inlines.to_vec();
-                spell_emoji(&mut inlines);
-                inlines
-            });
-            let inlines = spelled.as_deref().unwrap_or(inlines);
             attr.identifier = self.identifiers.register(
                 IdentifierOptions {
-                    auto: self.ext.auto_identifiers || self.ext.gfm_auto_identifiers,
+                    auto: self.ext.auto_identifiers,
                     gfm: self.ext.gfm_auto_identifiers,
                     ascii: self.ext.ascii_identifiers,
                 },
@@ -533,7 +553,7 @@ impl<'o> Parser<'o> {
         } else {
             self.identifiers.reserve(&attr.identifier);
         }
-        if self.ext.implicit_header_references && !attr.identifier.is_empty() {
+        if self.ext.implicit_header_references {
             self.defined
                 .headings
                 .entry(scan::normalize_label(raw))
@@ -691,33 +711,6 @@ fn renumber_note(blocks: &mut [Block], number: i64) {
                     }
                 }
             }
-            _ => {}
-        }
-    }
-}
-
-/// Replace emoji characters in text by their aliases, as GitHub identifiers do.
-fn spell_emoji(inlines: &mut [Inline]) {
-    for inline in inlines {
-        match inline {
-            Inline::Str(text) => {
-                if let std::borrow::Cow::Owned(spelled) = crate::common::emoji::spell_aliases(text)
-                {
-                    *text = spelled;
-                }
-            }
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Cite(_, children)
-            | Inline::Link(_, children, _)
-            | Inline::Image(_, children, _)
-            | Inline::Span(_, children) => spell_emoji(children),
             _ => {}
         }
     }

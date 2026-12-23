@@ -17,10 +17,6 @@ const FICTION_BOOK: &str = "http://www.gribuser.ru/xml/fictionbook/2.0";
 pub struct Fb2Reader;
 
 impl Reader for Fb2Reader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "fb2"
-    }
-
     fn read(
         &self,
         source: &[u8],

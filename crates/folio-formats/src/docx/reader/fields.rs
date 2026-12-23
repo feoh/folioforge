@@ -4,7 +4,16 @@ use super::{
     Converter,
     inlines::{Wrapper, combine, settle, stack},
 };
-use folio_core::model::{Attr, Inline, Target};
+use folio_core::model::{Attr, Citation, Inline, MetaValue, Target};
+
+/// What a field makes of its result.
+#[derive(Clone, Debug)]
+pub(super) enum Meaning {
+    Link(Target),
+    Citation(Vec<Citation>),
+    /// A list of what is cited, which the text leaves out.
+    Bibliography,
+}
 
 /// A field between its begin and end marks.
 #[derive(Debug, Default)]
@@ -12,7 +21,7 @@ pub(super) struct FieldFrame {
     instruction: String,
     /// The separator was seen, so text is the field's result.
     in_result: bool,
-    link: Option<Target>,
+    meaning: Option<Meaning>,
     content: Vec<Inline>,
 }
 
@@ -104,12 +113,61 @@ pub(super) fn field_link(instruction: &str) -> Option<Target> {
 }
 
 impl Converter<'_> {
+    pub(super) fn field_meaning(&mut self, instruction: &str) -> Option<Meaning> {
+        if let Some(target) = field_link(instruction) {
+            return Some(Meaning::Link(target));
+        }
+        let field = instruction.trim_start().strip_prefix("ADDIN")?;
+        if !self.options.citations {
+            return None;
+        }
+        let field = field.trim_start();
+        let (citations, references) = if let Some(source) = field
+            .strip_prefix("ZOTERO_ITEM CSL_CITATION")
+            .or_else(|| field.strip_prefix("CSL_CITATION"))
+        {
+            crate::csl::word_field_citation(source)?
+        } else if field.starts_with("EN.CITE.DATA") {
+            return None;
+        } else if let Some(source) = field.strip_prefix("EN.CITE") {
+            crate::endnote::word_field_citation(source.trim())?
+        } else if field.starts_with("EN.REFLIST")
+            || field.starts_with("ZOTERO_BIBL")
+            || field.starts_with("Mendeley Bibliography")
+        {
+            return Some(Meaning::Bibliography);
+        } else {
+            return None;
+        };
+        for reference in references {
+            if let Some(MetaValue::String(id)) = reference.get("id") {
+                self.references.insert(id.clone(), reference);
+            }
+        }
+        Some(Meaning::Citation(citations))
+    }
+
+    /// The result of a field, which holds `content`, as part of the text.
+    pub(super) fn field_result(meaning: Meaning, mut content: Vec<Inline>) -> Vec<Inline> {
+        match meaning {
+            Meaning::Link(target) => {
+                settle(&mut content);
+                stack(vec![Wrapper::Link(Attr::empty(), target)], content)
+            }
+            Meaning::Citation(citations) => {
+                settle(&mut content);
+                vec![Inline::Cite(citations, content)]
+            }
+            Meaning::Bibliography => Vec::new(),
+        }
+    }
+
     /// Add content to the innermost field if that is a link, or else to the
     /// text around it.
     pub(super) fn emit(&mut self, output: &mut Vec<Inline>, content: Vec<Inline>) {
         self.previous_anchor = None;
         match self.fields.last_mut() {
-            Some(field) if field.link.is_some() => combine(&mut field.content, content),
+            Some(field) if field.meaning.is_some() => combine(&mut field.content, content),
             _ => combine(output, content),
         }
     }
@@ -117,7 +175,10 @@ impl Converter<'_> {
     /// The settled content of an element inside the text. An open link around
     /// it takes the element as a whole, not its parts.
     pub(super) fn settled_children(&mut self, element: &Element) -> Vec<Inline> {
-        let is_linked = self.fields.last().is_some_and(|field| field.link.is_some());
+        let is_linked = self
+            .fields
+            .last()
+            .is_some_and(|field| field.meaning.is_some());
         let mut outer = Vec::new();
         if is_linked {
             outer = std::mem::take(&mut self.fields);
@@ -138,16 +199,19 @@ impl Converter<'_> {
             Some("separate") => {
                 if let Some(field) = self.fields.last_mut() {
                     field.in_result = true;
-                    field.link = field_link(&field.instruction);
+                    let instruction = std::mem::take(&mut field.instruction);
+                    let meaning = self.field_meaning(&instruction);
+                    if let Some(field) = self.fields.last_mut() {
+                        field.meaning = meaning;
+                    }
                 }
             }
             Some("end") => {
-                if let Some(mut field) = self.fields.pop()
-                    && let Some(target) = field.link
+                if let Some(field) = self.fields.pop()
+                    && let Some(meaning) = field.meaning
                 {
-                    settle(&mut field.content);
-                    let link = stack(vec![Wrapper::Link(Attr::empty(), target)], field.content);
-                    self.emit(output, link);
+                    let result = Self::field_result(meaning, field.content);
+                    self.emit(output, result);
                 }
             }
             _ => {}
@@ -166,11 +230,9 @@ impl Converter<'_> {
     /// End the paragraph's share of the links that stay open after it.
     pub(super) fn flush_fields(&mut self, output: &mut Vec<Inline>) {
         for field in &mut self.fields {
-            if let Some(target) = &field.link {
-                let mut content = std::mem::take(&mut field.content);
-                settle(&mut content);
-                let link = stack(vec![Wrapper::Link(Attr::empty(), target.clone())], content);
-                combine(output, link);
+            if let Some(meaning) = &field.meaning {
+                let content = std::mem::take(&mut field.content);
+                combine(output, Self::field_result(meaning.clone(), content));
             }
         }
     }

@@ -18,7 +18,7 @@
 | `gfm_auto_identifiers` | off | implemented, on/off tested |
 | `ascii_identifiers` | off | implemented, on/off tested |
 | `east_asian_line_breaks` | off | accepted. It has no effect because Textile line ends are `LineBreak`, and the on/off cases confirm Pandoc's output is the same |
-| `raw_tex` | off | **rejected** with `the raw_tex extension is not implemented for the textile reader` |
+| `raw_tex` | off | LaTeX commands and environments become raw TeX. |
 
 Overrides apply in the order given, and unknown extension names are rejected.
 

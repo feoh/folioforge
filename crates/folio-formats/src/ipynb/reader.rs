@@ -21,10 +21,6 @@ type Object = BTreeMap<String, JsonValue>;
 pub struct IpynbReader;
 
 impl Reader for IpynbReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        MarkdownOptions::for_format(FORMAT).is_ok_and(|options| options.supports_extension(name))
-    }
-
     fn read(
         &self,
         source: &[u8],

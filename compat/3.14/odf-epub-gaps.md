@@ -12,7 +12,6 @@ Observed with pinned Pandoc 3.14.
   compare everything but the look, and require every named style of Pandoc's.
 - **Highlighted code.** Token boundaries come from the shared highlighter. Every
   other part of the output matches: compare with `--syntax-highlighting=none`.
-- **`xrefs_name` and `xrefs_number`** are not implemented and are rejected.
 - **StarMath annotations** in formula objects differ in spacing for lone or
   leading operators, for example `$(+)$` and `$\cup \cap$`.
 - A reference document's empty directory entries are not copied.

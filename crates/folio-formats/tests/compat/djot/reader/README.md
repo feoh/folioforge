@@ -16,3 +16,5 @@ tabs inside fenced code with non-ASCII text; its default, width-2, width-8,
 preserve and explicit-false snapshots pin the reader options. Direct-reader
 tests also inject BOM/CRLF and check invalid-width bounds. The tests do not
 claim support for metadata syntax or every Djot extension.
+
+`no-break-spaces-and-quotes.djot` was written for Folioforge; its expected JSON is the output of the pinned Pandoc 3.14. It covers non-breaking spaces at the edges of text and quotation marks next to each other.

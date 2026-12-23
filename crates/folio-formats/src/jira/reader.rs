@@ -15,12 +15,6 @@ pub const MAX_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 pub struct JiraReader;
 
 impl Reader for JiraReader {
-    /// `east_asian_line_breaks` only drops soft breaks; Jira newlines are hard
-    /// breaks, so the extension is accepted and has no effect (as in Pandoc).
-    fn supports_extension(&self, name: &str) -> bool {
-        name == "east_asian_line_breaks"
-    }
-
     /// Images stay references in the AST; `data:` URIs are additionally
     /// decoded into the document's media store under the conversion quotas.
     fn read(

@@ -310,5 +310,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-reader-environments-and-blocks",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/environments-and-blocks.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/environments-and-blocks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "latex-environments",
+      "special-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -162,5 +162,65 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-extension-east-asian-line-breaks-on",
+    "reader": "odt+east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/extensions.odt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/extensions-east-asian-line-breaks-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "odt-reader",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-extension-east-asian-line-breaks-off",
+    "reader": "odt-east_asian_line_breaks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/extensions.odt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/extensions-east-asian-line-breaks-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "odt-reader",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-extension-styles-on",
+    "reader": "odt+styles",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/extensions.odt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/extensions-styles-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "odt-reader",
+      "styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-reader-extension-styles-off",
+    "reader": "odt-styles",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/odf/reader/extensions.odt",
+    "json_document": "crates/folio-formats/tests/compat/odf/reader/extensions-east-asian-line-breaks-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "odt-reader",
+      "styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

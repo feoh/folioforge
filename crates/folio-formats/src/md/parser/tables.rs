@@ -186,10 +186,10 @@ impl Parser<'_> {
     }
 
     pub(super) fn table(&mut self, out: &mut Vec<Block>) -> bool {
-        let start = self.source.pos;
+        let start = self.checkpoint();
         let before = self.table_caption();
         let Some(mut table) = self.table_body() else {
-            self.source.pos = start;
+            self.restore(start);
             return false;
         };
         self.source.pos = self.skip_blank_lines(self.source.pos);
@@ -602,6 +602,7 @@ impl Parser<'_> {
             || !is_grid_border(
                 text[start + indent..self.line_end(start)].trim_end_matches(scan::BLANK),
             )
+            || text[start..self.line_end(start)].contains('=')
         {
             return None;
         }
@@ -786,8 +787,7 @@ impl Grid {
         let (head_end, body_end) = match double.as_slice() {
             [] => (0, rows),
             [.., foot, last] if *last == rows => (double[0], *foot),
-            [head, ..] if *head < rows => (*head, rows),
-            _ => (0, rows),
+            [head, ..] => (*head, rows),
         };
         let marks = &raster[if head_end > 0 { row_edges[head_end] } else { 0 }];
         let alignments = column_edges

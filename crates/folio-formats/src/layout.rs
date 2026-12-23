@@ -253,6 +253,17 @@ impl Doc {
         self
     }
 
+    /// Drop trailing breaks, but keep a space that counts for the width.
+    pub fn chomp_breaks(mut self) -> Doc {
+        while let Some(Node::Cr | Node::NewLine | Node::Blank(_)) = self.0.last() {
+            self.0.pop();
+        }
+        match self.0.last() {
+            Some(Node::Space) => self,
+            _ => self.chomp(),
+        }
+    }
+
     /// Drop leading breaks.
     pub fn nestle(mut self) -> Doc {
         let leading = self
@@ -298,8 +309,6 @@ impl Doc {
 
     /// Forbid line breaks at the spaces outside nested prefixes.
     pub fn nowrap(mut self) -> Doc {
-        self.0
-            .dedup_by(|next, node| *next == Node::Space && *node == Node::Space);
         for node in &mut self.0 {
             if *node == Node::Space {
                 *node = Node::Text(" ".into());

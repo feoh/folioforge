@@ -473,5 +473,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "man-writer-invisible-inlines",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/invisible-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/options/invisible-inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "invisible-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

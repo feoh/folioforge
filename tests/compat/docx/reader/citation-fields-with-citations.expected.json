@@ -1,0 +1,368 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {
+    "references": {
+      "t": "MetaList",
+      "c": [
+        {
+          "t": "MetaMap",
+          "c": {
+            "author": {
+              "t": "MetaList",
+              "c": [
+                {
+                  "t": "MetaMap",
+                  "c": {
+                    "family": {
+                      "t": "MetaString",
+                      "c": "Weir"
+                    },
+                    "given": {
+                      "t": "MetaString",
+                      "c": "Ada"
+                    }
+                  }
+                }
+              ]
+            },
+            "id": {
+              "t": "MetaString",
+              "c": "5"
+            },
+            "issued": {
+              "t": "MetaString",
+              "c": "1931"
+            },
+            "title": {
+              "t": "MetaInlines",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "Lock"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "gates"
+                }
+              ]
+            },
+            "type": {
+              "t": "MetaString",
+              "c": "book"
+            }
+          }
+        },
+        {
+          "t": "MetaMap",
+          "c": {
+            "author": {
+              "t": "MetaList",
+              "c": [
+                {
+                  "t": "MetaMap",
+                  "c": {
+                    "family": {
+                      "t": "MetaString",
+                      "c": "Weir"
+                    },
+                    "given": {
+                      "t": "MetaString",
+                      "c": "Ada"
+                    }
+                  }
+                }
+              ]
+            },
+            "id": {
+              "t": "MetaString",
+              "c": "7"
+            },
+            "issued": {
+              "t": "MetaString",
+              "c": "1931"
+            },
+            "title": {
+              "t": "MetaInlines",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "Lock"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "gates"
+                }
+              ]
+            },
+            "type": {
+              "t": "MetaString",
+              "c": "book"
+            }
+          }
+        },
+        {
+          "t": "MetaMap",
+          "c": {
+            "author": {
+              "t": "MetaList",
+              "c": [
+                {
+                  "t": "MetaMap",
+                  "c": {
+                    "family": {
+                      "t": "MetaString",
+                      "c": "Weir"
+                    },
+                    "given": {
+                      "t": "MetaString",
+                      "c": "Ada"
+                    }
+                  }
+                }
+              ]
+            },
+            "id": {
+              "t": "MetaString",
+              "c": "8"
+            },
+            "issued": {
+              "t": "MetaString",
+              "c": "1931"
+            },
+            "title": {
+              "t": "MetaInlines",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "Lock"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "gates"
+                }
+              ]
+            },
+            "type": {
+              "t": "MetaString",
+              "c": "book"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Zotero"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Cite",
+          "c": [
+            [
+              {
+                "citationId": "7",
+                "citationPrefix": [
+                  {
+                    "t": "Str",
+                    "c": "see"
+                  },
+                  {
+                    "t": "Space"
+                  }
+                ],
+                "citationSuffix": [
+                  {
+                    "t": "Str",
+                    "c": ","
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "chapter"
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "3"
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "and"
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "on"
+                  }
+                ],
+                "citationMode": {
+                  "t": "NormalCitation"
+                },
+                "citationNoteNum": 0,
+                "citationHash": 0
+              },
+              {
+                "citationId": "8",
+                "citationPrefix": [],
+                "citationSuffix": [],
+                "citationMode": {
+                  "t": "SuppressAuthor"
+                },
+                "citationNoteNum": 0,
+                "citationHash": 0
+              }
+            ],
+            [
+              {
+                "t": "Str",
+                "c": "(Weir)"
+              }
+            ]
+          ]
+        },
+        {
+          "t": "Str",
+          "c": "."
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Mendeley"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Cite",
+          "c": [
+            [
+              {
+                "citationId": "7",
+                "citationPrefix": [],
+                "citationSuffix": [],
+                "citationMode": {
+                  "t": "NormalCitation"
+                },
+                "citationNoteNum": 0,
+                "citationHash": 0
+              }
+            ],
+            [
+              {
+                "t": "Str",
+                "c": "[1]"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "EndNote"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Cite",
+          "c": [
+            [
+              {
+                "citationId": "5",
+                "citationPrefix": [],
+                "citationSuffix": [
+                  {
+                    "t": "Str",
+                    "c": ","
+                  },
+                  {
+                    "t": "Space"
+                  },
+                  {
+                    "t": "Str",
+                    "c": "12"
+                  },
+                  {
+                    "t": "Space"
+                  }
+                ],
+                "citationMode": {
+                  "t": "NormalCitation"
+                },
+                "citationNoteNum": 0,
+                "citationHash": 0
+              }
+            ],
+            [
+              {
+                "t": "Str",
+                "c": "(Weir,"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "1931)"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Broken"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "(kept)"
+        }
+      ]
+    }
+  ]
+}

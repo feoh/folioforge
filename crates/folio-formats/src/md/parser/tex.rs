@@ -170,18 +170,28 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
 
 /// Font-size and fill switches take no argument, so a group after one is text.
 const SWITCHES: &[&str] = &[
+    "BooleanFalse",
+    "BooleanTrue",
     "Huge",
     "LARGE",
     "Large",
+    "footnotemark",
     "footnotesize",
+    "hfil",
     "hfill",
+    "hfilneg",
     "huge",
     "large",
+    "newline",
     "normalsize",
+    "ps",
     "scriptsize",
     "small",
     "tiny",
+    "today",
+    "vfil",
     "vfill",
+    "vfilneg",
 ];
 
 fn required_arguments(name: &str) -> usize {
@@ -239,17 +249,28 @@ fn group(text: &str, open: char, close: char) -> Option<usize> {
 fn command(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix('\\')?;
     let length = rest
-        .find(|ch: char| !ch.is_ascii_alphabetic())
+        .find(|ch: char| !ch.is_alphabetic())
         .unwrap_or(rest.len());
     (length > 0).then(|| (&rest[..length], 1 + length))
 }
 
-fn arguments(text: &str, mut at: usize) -> usize {
+/// The end of the arguments from `at` on. Once a command has the `expected`
+/// groups, only more groups can follow, with no space before them.
+fn arguments(text: &str, mut at: usize, expected: usize) -> usize {
+    let start = at;
+    let mut groups = 0;
     loop {
-        let next = skip_spaces(text, at);
-        let Some(length) =
-            group(&text[next..], '{', '}').or_else(|| group(&text[next..], '[', ']'))
-        else {
+        let is_open = groups < expected.max(1);
+        let next = if is_open { skip_spaces(text, at) } else { at };
+        let length = if let Some(length) = group(&text[next..], '{', '}') {
+            groups += 1;
+            length
+        } else if let Some(length) = group(&text[next..], '[', ']').filter(|_| is_open) {
+            length
+        } else if groups == 0 && at > start {
+            // Options without a group take the space after them.
+            return next;
+        } else {
             return at;
         };
         at = next + length;
@@ -303,10 +324,17 @@ fn is_math_environment(text: &str) -> bool {
 /// Length of the control sequence with its arguments, when complete.
 fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
     let starred = length + usize::from(text[length..].starts_with('*'));
-    if SWITCHES.contains(&name) {
-        return Some(starred);
+    if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
+        let empty_group = text[starred..].starts_with("{}");
+        return Some(starred + if empty_group { 2 } else { 0 });
     }
-    let end = arguments(text, starred);
+    let required = required_arguments(name);
+    let expected = match name {
+        "newcommand" | "renewcommand" | "providecommand" | "DeclareMathOperator" => 2,
+        "newenvironment" | "renewenvironment" => 3,
+        _ => required,
+    };
+    let end = arguments(text, starred, expected);
     let groups = {
         let mut at = starred;
         let mut groups = 0;
@@ -321,12 +349,16 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
         }
         groups
     };
-    let unclosed = text[skip_spaces(text, end)..].starts_with('{');
-    (groups >= required_arguments(name) && !unclosed).then_some(end)
+    let unclosed = if groups == 0 {
+        text[skip_spaces(text, end)..].starts_with('{')
+    } else {
+        text[end..].starts_with('{')
+    };
+    (groups >= required && !unclosed).then_some(end)
 }
 
 /// A command usable inside a paragraph, with its arguments.
-pub(super) fn inline_command(text: &str) -> Option<usize> {
+pub(crate) fn inline_command(text: &str) -> Option<usize> {
     if is_math_environment(text) {
         return environment(text);
     }
@@ -356,7 +388,7 @@ pub(super) fn inline_command(text: &str) -> Option<usize> {
 }
 
 /// One environment or stand-alone command.
-fn block(text: &str) -> Option<usize> {
+pub(crate) fn block(text: &str) -> Option<usize> {
     if is_math_environment(text) {
         return None;
     }
@@ -392,9 +424,23 @@ fn block(text: &str) -> Option<usize> {
         }
         _ => end,
     };
-    let rest = &text[skip_spaces(text, end)..];
-    let alone = rest.is_empty() || rest.starts_with('\n') || command(rest).is_some();
-    (alone || BLOCK_COMMANDS.contains(&name) || LEADING_COMMANDS.contains(&name)).then_some(end)
+    if BLOCK_COMMANDS.contains(&name) || LEADING_COMMANDS.contains(&name) {
+        return Some(end);
+    }
+    // Any other command has to end its line or lead to one of those.
+    let next = skip_spaces(text, end);
+    let rest = &text[next..];
+    if rest.is_empty() || rest.starts_with('\n') {
+        return Some(end);
+    }
+    let (following, _) = command(rest)?;
+    let is_block = BLOCK_COMMANDS.contains(&following)
+        || LEADING_COMMANDS.contains(&following)
+        || matches!(
+            following,
+            "def" | "newcommand" | "renewcommand" | "providecommand"
+        );
+    Some(next + block(rest).filter(|_| is_block)?)
 }
 
 /// Consecutive raw TeX blocks at the start of `text`.
@@ -449,7 +495,7 @@ pub(super) fn collect_macros(text: &str, macros: &mut Macros) {
 }
 
 fn new_command(text: &str) -> Option<(String, Macro, usize)> {
-    let mut at = usize::from(text.starts_with('*'));
+    let mut at = skip_spaces(text, usize::from(text.starts_with('*')));
     let target = if text[at..].starts_with('{') {
         let length = group(&text[at..], '{', '}')?;
         let name = text[at + 1..at + length - 1].trim().strip_prefix('\\')?;
@@ -462,12 +508,13 @@ fn new_command(text: &str) -> Option<(String, Macro, usize)> {
     };
     let mut arguments = 0;
     let mut default = None;
+    at = skip_spaces(text, at);
     if let Some(length) = group(&text[at..], '[', ']') {
         arguments = text[at + 1..at + length - 1].trim().parse().ok()?;
-        at += length;
+        at = skip_spaces(text, at + length);
         if let Some(length) = group(&text[at..], '[', ']') {
             default = Some(text[at + 1..at + length - 1].to_owned());
-            at += length;
+            at = skip_spaces(text, at + length);
         }
     }
     let length = group(&text[at..], '{', '}')?;

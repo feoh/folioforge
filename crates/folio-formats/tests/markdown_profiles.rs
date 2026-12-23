@@ -276,7 +276,7 @@ fn format_profiles_keep_defaults_distinct_and_allow_ordered_overrides() {
                 "markdown_github",
                 &FormatOptions {
                     extensions: vec![ExtensionOverride {
-                        name: "gutenberg".into(),
+                        name: "no_such_extension".into(),
                         enabled: false,
                     }],
                     ..Default::default()

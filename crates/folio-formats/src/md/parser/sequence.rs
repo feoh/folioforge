@@ -15,12 +15,13 @@ pub(super) fn push(out: &mut Vec<Inline>, inline: Inline) {
         (last @ Inline::Space, next @ (Inline::SoftBreak | Inline::LineBreak))
         | (last @ Inline::SoftBreak, next @ Inline::LineBreak) => *last = next,
         (Inline::Str(text), Inline::Str(next)) => text.push_str(&next),
+        // Pandoc does not join the text of the two.
         (Inline::Emph(children), Inline::Emph(next))
         | (Inline::Underline(children), Inline::Underline(next))
         | (Inline::Strong(children), Inline::Strong(next))
         | (Inline::Strikeout(children), Inline::Strikeout(next))
         | (Inline::Superscript(children), Inline::Superscript(next))
-        | (Inline::Subscript(children), Inline::Subscript(next)) => extend(children, next),
+        | (Inline::Subscript(children), Inline::Subscript(next)) => children.extend(next),
         (_, inline) => out.push(inline),
     }
 }

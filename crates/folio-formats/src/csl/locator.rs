@@ -2,6 +2,7 @@
 
 use super::rich_text;
 use folio_core::model::Inline;
+use std::ops::Range;
 
 /// Locator labels that Pandoc recognizes in a suffix, by their CSL term names.
 pub(super) const LABELS: &[&str] = &[
@@ -89,7 +90,17 @@ pub(super) fn split(
     words: &[(String, &'static str)],
 ) -> (Option<Locator>, Vec<Inline>) {
     let source = Characters::new(suffix);
-    let characters = &source.characters;
+    match find(&source.characters, words) {
+        Some((locator, place)) => (locator, source.rest(suffix, place.end)),
+        None => (None, suffix.to_vec()),
+    }
+}
+
+/// The locator that starts a suffix, and its place there with any braces.
+fn find(
+    characters: &[char],
+    words: &[(String, &'static str)],
+) -> Option<(Option<Locator>, Range<usize>)> {
     let mut start = 0;
     if characters.first() == Some(&',') {
         start = 1;
@@ -98,9 +109,7 @@ pub(super) fn split(
         start += 1;
     }
     if characters.get(start) == Some(&'{') {
-        let Some(end) = balanced(characters, start) else {
-            return (None, suffix.to_vec());
-        };
+        let end = balanced(characters, start)?;
         let inner = &characters[start + 1..end - 1];
         let skipped = inner.iter().take_while(|c| is_space(**c)).count();
         let (label, offset) = match label(inner, skipped, words) {
@@ -111,18 +120,16 @@ pub(super) fn split(
         let text = inner[offset..].iter().collect::<String>();
         let text = text.trim().to_owned();
         let locator = (!text.is_empty()).then_some(Locator { label, text });
-        return (locator, source.rest(suffix, end));
+        return Some((locator, start..end));
     }
     let (label, first) = match label(characters, start, words) {
         Some((label, next)) => (label, next),
         None => ("page", start),
     };
     let needs_digit = label == "page" && first == start;
-    let Some(mut end) = word(characters, first) else {
-        return (None, suffix.to_vec());
-    };
+    let mut end = word(characters, first)?;
     if needs_digit && !characters[first..end].iter().any(char::is_ascii_digit) {
-        return (None, suffix.to_vec());
+        return None;
     }
     let mut text = characters[first..end].iter().collect::<String>();
     loop {
@@ -144,13 +151,11 @@ pub(super) fn split(
         text.extend(&characters[next..after]);
         end = after;
     }
-    (
-        Some(Locator {
-            label: Some(label),
-            text: plain(&text),
-        }),
-        source.rest(suffix, end),
-    )
+    let locator = Locator {
+        label: Some(label),
+        text: plain(&text),
+    };
+    Some((Some(locator), start..end))
 }
 
 /// Split a suffix by the English words for locators, for writers that have no
@@ -196,8 +201,26 @@ pub(crate) fn page_locator(suffix: &[Inline]) -> Option<(String, Vec<Inline>)> {
     }
 }
 
-pub(crate) fn has_locator(suffix: &[Inline]) -> bool {
-    split_english(suffix).0.is_some()
+/// The locator at the start of a suffix as it is spelled there, without
+/// braces, and the rest of the suffix. Org names more labels than CSL does.
+pub(crate) fn org_locator(suffix: &[Inline]) -> Option<(String, Vec<Inline>)> {
+    const WORDS: &str = "§|§§|¶|¶¶|bk.|bks.|book|chap.|chaps.|chapter|col.|cols.|column|fig.|\
+        figs.|figure|fol.|fols.|folio|l.|ll.|line|n.|nn.|note|no.|nos.|number|op.|opus|p|p.|pp.|\
+        page|para.|paras.|paragraph|pt.|pts.|part|sec.|secs.|section|s.v.|s.vv.|sub verbo|v.|vv.|\
+        verse|vol.|vols.|volume";
+    let words: Vec<_> = WORDS
+        .split('|')
+        .map(|word| (word.to_owned(), "locator"))
+        .collect();
+    let source = Characters::new(suffix);
+    let (_, place) = find(&source.characters, &words)?;
+    let spelled = source.characters[place.clone()].iter().collect::<String>();
+    let spelled = spelled
+        .strip_prefix('{')
+        .and_then(|inner| inner.strip_suffix('}'))
+        .unwrap_or(&spelled);
+    let spelled = plain(spelled).replace('\u{a0}', " ").trim().to_owned();
+    Some((spelled, source.rest(suffix, place.end)))
 }
 
 /// The text of a locator word without the tags that markup in it left.

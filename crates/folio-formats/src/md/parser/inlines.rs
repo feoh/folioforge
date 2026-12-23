@@ -111,10 +111,13 @@ impl Parser<'_> {
         if self.at_end() {
             return true;
         }
+        if self.ext.ignore_line_breaks && !self.ext.hard_line_breaks {
+            return true;
+        }
         self.source.pos += scan::spaces(self.rest());
         if self.ext.hard_line_breaks {
             sequence::push(out, Inline::LineBreak);
-        } else if !self.ext.ignore_line_breaks {
+        } else {
             sequence::push(out, Inline::SoftBreak);
         }
         true
@@ -204,7 +207,7 @@ impl Parser<'_> {
                         }
                         (1, "\u{2013}")
                     }
-                    (true, _) => (run.min(3), "\u{2014}"),
+                    (true, _) => (2, "\u{2014}"),
                     (false, 2) => (2, "\u{2013}"),
                     (false, _) => (3, "\u{2014}"),
                 };
@@ -303,11 +306,11 @@ impl Parser<'_> {
     }
 
     /// Position and counters to return to when a construct does not close.
-    fn checkpoint(&self) -> (usize, usize, i64) {
+    pub(super) fn checkpoint(&self) -> (usize, usize, i64) {
         (self.source.pos, self.source.last_word, self.note_number)
     }
 
-    fn restore(&mut self, (pos, last_word, note_number): (usize, usize, i64)) {
+    pub(super) fn restore(&mut self, (pos, last_word, note_number): (usize, usize, i64)) {
         self.source.pos = pos;
         self.source.last_word = last_word;
         self.note_number = note_number;
@@ -471,9 +474,11 @@ impl Parser<'_> {
             }
             self.source.pos = start;
         }
-        if self.ext.subscript {
+        if self.ext.subscript || self.ext.short_subsuperscripts {
             self.source.pos = start + 1;
-            if let Some(inlines) = self.delimited(Construct::Subscript, "~", false, true) {
+            if self.ext.subscript
+                && let Some(inlines) = self.delimited(Construct::Subscript, "~", false, true)
+            {
                 sequence::push(out, Inline::Subscript(inlines));
                 return true;
             }
@@ -493,9 +498,11 @@ impl Parser<'_> {
         if self.ext.inline_notes && self.rest().starts_with("^[") && self.inline_note(out) {
             return true;
         }
-        if self.ext.superscript {
+        if self.ext.superscript || self.ext.short_subsuperscripts {
             self.source.pos = start + 1;
-            if let Some(inlines) = self.delimited(Construct::Superscript, "^", false, true) {
+            if self.ext.superscript
+                && let Some(inlines) = self.delimited(Construct::Superscript, "^", false, true)
+            {
                 sequence::push(out, Inline::Superscript(inlines));
                 return true;
             }
@@ -814,7 +821,7 @@ impl Parser<'_> {
             }
             return true;
         }
-        if self.wikilink(out) {
+        if self.wikilink(false, out) {
             return true;
         }
         let Some(close) = self.matching_bracket(start) else {
@@ -847,6 +854,9 @@ impl Parser<'_> {
         if !self.rest().starts_with("![") {
             return false;
         }
+        if self.wikilink(true, out) {
+            return true;
+        }
         let start = self.source.pos + 1;
         let Some(close) = self.matching_bracket(start) else {
             return false;
@@ -858,7 +868,9 @@ impl Parser<'_> {
     fn link(&mut self, start: usize, close: usize, image: bool, out: &mut Vec<Inline>) -> bool {
         let text = self.text();
         let label = &text[start + 1..close];
-        let (attr, target, end) = if let Some((target, mut end)) = self.inline_target(close + 1) {
+        let (attr, target, end) = if let Some((mut target, mut end)) = self.inline_target(close + 1)
+        {
+            target.url = self.rebased(target.url);
             let mut attr = Attr::empty();
             if self.ext.link_attributes
                 && let Some((parsed, length)) = attributes(&text[end..])
@@ -1100,17 +1112,18 @@ impl Parser<'_> {
         }
     }
 
-    fn wikilink(&mut self, out: &mut Vec<Inline>) -> bool {
+    fn wikilink(&mut self, image: bool, out: &mut Vec<Inline>) -> bool {
         let after = self.ext.wikilinks_title_after_pipe;
-        if !(after || self.ext.wikilinks_title_before_pipe) || !self.rest().starts_with("[[") {
+        let open = if image { "![[" } else { "[[" };
+        if !(after || self.ext.wikilinks_title_before_pipe) || !self.rest().starts_with(open) {
             return false;
         }
-        let rest = &self.rest()[2..];
+        let rest = &self.rest()[open.len()..];
         let Some(length) = rest.find("]]") else {
             return false;
         };
         let body = &rest[..length];
-        if body.contains(['\n', '[', ']']) {
+        if body.is_empty() || body.contains(['\n', '[', ']']) {
             return false;
         }
         let (url, title) = match body.split_once('|') {
@@ -1122,15 +1135,13 @@ impl Parser<'_> {
             classes: vec!["wikilink".into()],
             ..Attr::empty()
         };
-        let link = Inline::Link(
-            attr,
-            text_inlines(title),
-            Target {
-                url: url.to_owned(),
-                title: String::new(),
-            },
-        );
-        self.source.pos += 2 + length + 2;
+        let target = Target {
+            url: url.to_owned(),
+            title: String::new(),
+        };
+        let kind = if image { Inline::Image } else { Inline::Link };
+        let link = kind(attr, text_inlines(title), target);
+        self.source.pos += open.len() + length + 2;
         sequence::push(out, link);
         true
     }
@@ -1213,6 +1224,16 @@ impl Parser<'_> {
             return false;
         };
         let text = self.text();
+        // A bracketed locator or further citations may follow the key.
+        let open = self.skip_spaces_newline(end);
+        let bracket = (text[open..].starts_with('[') && note_label(&text[open..]).is_none())
+            .then(|| self.matching_bracket(open))
+            .flatten()
+            .filter(|close| !self.is_link_tail(close + 1));
+        // As in Pandoc, they count as a kind of shortcut reference.
+        if bracket.is_some() && !self.ext.shortcut_reference_links {
+            return false;
+        }
         self.note_number += i64::from(!self.in_inline_note);
         let number = self.note_number;
         let mut citations = vec![Citation {
@@ -1225,13 +1246,7 @@ impl Parser<'_> {
         }];
         let mut fallback = vec![Inline::Str(format!("@{}", citations[0].id))];
         self.source.pos = end;
-        // A bracketed locator or further citations may follow the key.
-        let open = self.skip_spaces_newline(end);
-        if text[open..].starts_with('[')
-            && note_label(&text[open..]).is_none()
-            && let Some(close) = self.matching_bracket(open)
-            && !self.is_link_tail(close + 1)
-        {
+        if let Some(close) = bracket {
             let body = &text[open + 1..close];
             let bare = body.trim_start_matches(scan::BLANK);
             let (suffix, rest) = split_first_citation(body);
@@ -1240,7 +1255,9 @@ impl Parser<'_> {
                 let saved = self.checkpoint();
                 let more = self.citation_list(body).or_else(|| {
                     self.restore(saved);
+                    self.citation_depth += 1;
                     let suffix = sequence::trim(self.nested_inlines(suffix.to_owned()));
+                    self.citation_depth -= 1;
                     let more = match rest {
                         Some(rest) => self.citation_list(rest)?,
                         None => Vec::new(),
@@ -1252,7 +1269,8 @@ impl Parser<'_> {
                     Some(more) => {
                         citations.extend(more);
                         sequence::push(&mut fallback, Inline::Space);
-                        sequence::extend(&mut fallback, text_inlines(&text[open..=close]));
+                        let shown = self.citation_text(&text[open..=close]);
+                        sequence::extend(&mut fallback, shown);
                         self.source.pos = close + 1;
                     }
                     None => self.restore(saved),
@@ -1293,15 +1311,35 @@ impl Parser<'_> {
             return false;
         };
         self.source.pos = close + 1;
-        sequence::push(
-            out,
-            Inline::Cite(citations, text_inlines(&text[start..=close])),
-        );
+        let fallback = self.citation_text(&text[start..=close]);
+        sequence::push(out, Inline::Cite(citations, fallback));
         true
+    }
+
+    /// The text of a citation as it was written.
+    fn citation_text(&mut self, text: &str) -> Vec<Inline> {
+        if self.citation_depth > 0 {
+            self.nested_citations = self.nested_citations.saturating_add(text.len());
+            if self.nested_citations > super::MAX_NESTED_CITATIONS {
+                self.fail(
+                    self.source.pos,
+                    "citations inside citations repeat more than 8 MiB of text".into(),
+                );
+                return Vec::new();
+            }
+        }
+        text_inlines(text)
     }
 
     /// `prefix @key suffix; ...`; every part must contain a key.
     fn citation_list(&mut self, body: &str) -> Option<Vec<Citation>> {
+        self.citation_depth += 1;
+        let citations = self.citation_parts(body);
+        self.citation_depth -= 1;
+        citations
+    }
+
+    fn citation_parts(&mut self, body: &str) -> Option<Vec<Citation>> {
         let mut citations = Vec::new();
         for part in split_citations(body) {
             let (at, suppressed) = self.find_key(part)?;
@@ -1482,7 +1520,8 @@ impl Parser<'_> {
         if self.ext.all_symbols_escapable {
             !is_word(ch) && ch != '\n'
         } else {
-            "\\`*_{}[]()>#+-.!".contains(ch) || (self.ext.angle_brackets_escapable && ch == '<')
+            "\\`*_{}[]()>#+-.!".contains(ch)
+                || (self.ext.angle_brackets_escapable && matches!(ch, '<' | '~' | '"'))
         }
     }
 

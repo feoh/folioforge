@@ -178,12 +178,25 @@ fn extensions_match_reference_on_and_off() {
 }
 
 #[test]
-fn unimplemented_and_unknown_extensions_are_rejected() {
-    for name in ["smart", "literate_haskell", "raw_html"] {
-        let error = read_with(b"text\n", &extension(name, true)).unwrap_err();
-        assert!(error.contains(name), "{error}");
-    }
-    assert!(read_with(b"text\n", &extension("smart", false)).is_ok());
+fn unknown_extensions_are_rejected_and_the_others_change_the_text() {
+    let error = read_with(b"text\n", &extension("raw_html", true)).unwrap_err();
+    assert!(error.contains("raw_html"), "{error}");
+    let quoted = |enabled| {
+        let options = extension("smart", enabled);
+        read_with(b"\"text\"\n", &options).unwrap()["blocks"][0]["c"][0]["t"].clone()
+    };
+    assert_eq!(
+        (quoted(true), quoted(false)),
+        ("Quoted".into(), "Str".into())
+    );
+    let code = |enabled| {
+        let options = extension("literate_haskell", enabled);
+        read_with(b"> main\n", &options).unwrap()["blocks"][0]["t"].clone()
+    };
+    assert_eq!(
+        (code(true), code(false)),
+        ("CodeBlock".into(), "Para".into())
+    );
 }
 
 #[test]

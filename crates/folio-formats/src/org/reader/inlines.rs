@@ -545,9 +545,10 @@ impl<'a> Parser<'a> {
     }
 
     fn bare_citation(&mut self) -> Option<Inlines> {
-        if !["cite:", "citep:", "citet:"]
-            .iter()
-            .any(|command| self.starts(command))
+        if !self.extensions.citations
+            || !["cite:", "citep:", "citet:"]
+                .iter()
+                .any(|command| self.starts(command))
         {
             return None;
         }
@@ -558,8 +559,8 @@ impl<'a> Parser<'a> {
         let source = self.slice(self.place.at, end);
         let (command, keys) = source.split_once(':')?;
         let mode = match command {
-            "cite" | "citep" => folio_core::model::CitationMode::NormalCitation,
-            "citet" => folio_core::model::CitationMode::AuthorInText,
+            "citep" => folio_core::model::CitationMode::NormalCitation,
+            "cite" | "citet" => folio_core::model::CitationMode::AuthorInText,
             _ => return None,
         };
         let keys = keys.trim_end_matches(['.', ',', ';', ':']);
@@ -794,7 +795,9 @@ impl<'a> Parser<'a> {
         {
             let name = self.slice(self.place.at + 7, name_end);
             let closing = format!("\\end{{{name}}}");
-            if let Some(end) = self.find(name_end, &closing) {
+            if crate::texmath::is_math_environment(&name)
+                && let Some(end) = self.find(name_end, &closing)
+            {
                 let end = end + closing.chars().count();
                 let found = Inline::RawInline("latex".into(), self.slice(self.place.at, end));
                 self.place.at = end;
@@ -822,6 +825,19 @@ impl<'a> Parser<'a> {
             let found = Inline::Str(text);
             return Some(Inlines::one(found));
         }
+        if matches!(name.as_str(), "LaTeX" | "TeX") {
+            self.place.at = end;
+            if self.starts("{}") {
+                self.place.at += 2;
+            }
+            let found = Inline::RawInline("latex".into(), format!("\\{name}"));
+            return Some(Inlines::one(found));
+        }
+        // The ends of an environment are no commands.
+        if matches!(name.as_str(), "begin" | "end") {
+            self.place.at = end;
+            return Some(Inlines::one(Inline::Str(format!("\\{name}"))));
+        }
         end += usize::from(is_starred);
         loop {
             let spaces = self.chars[end..]
@@ -837,9 +853,15 @@ impl<'a> Parser<'a> {
             };
             end = argument + 1;
         }
-        let found = Inline::RawInline("latex".into(), self.slice(self.place.at, end));
+        let source = self.slice(self.place.at, end);
         self.place.at = end;
-        Some(Inlines::one(found))
+        // Pandoc tries the command as math first.
+        let mut found = Inlines::default();
+        match crate::texmath::tex_to_inlines(&source) {
+            Ok(inlines) => found.append(Inlines(inlines)),
+            Err(_) => found.append(Inlines::one(Inline::RawInline("latex".into(), source))),
+        }
+        Some(found)
     }
 
     fn dollar_math(&mut self) -> Option<Inlines> {
@@ -892,15 +914,23 @@ impl<'a> Parser<'a> {
         {
             return None;
         }
-        let end = (self.place.at + 2..self.chars.len()).find(|&index| {
+        let closes = |index: usize| {
             self.chars[index] == mark
                 && !self.chars[index - 1].is_whitespace()
                 && !self
                     .chars
                     .get(index + 1)
                     .is_some_and(|ch| ch.is_alphanumeric())
-        });
-        let end = end?;
+        };
+        if self.peek(1) == Some(mark) && closes(self.place.at + 1) {
+            if mark == '\'' {
+                return None;
+            }
+            self.place.at += 2;
+            let quoted = Inline::Quoted(QuoteType::DoubleQuote, Vec::new());
+            return Some(Inlines::one(quoted));
+        }
+        let end = (self.place.at + 2..self.chars.len()).find(|index| closes(*index))?;
         let kind = if mark == '"' {
             QuoteType::DoubleQuote
         } else {
@@ -1004,11 +1034,21 @@ fn citations(
     }
     let mut result: Vec<folio_core::model::Citation> = Vec::new();
     let mut common_prefix = Vec::new();
+    let last = rest.matches(';').count();
     for (index, part) in rest.split(';').enumerate() {
         let Some((prefix, key)) = part.split_once('@') else {
-            let text = parse(part, extensions, notes);
+            // Text without a key belongs to all citations, before or after them.
+            if part.is_empty() || (index > 0 && index < last) {
+                return None;
+            }
+            let mut text = parse(part, extensions, notes);
             match result.last_mut() {
-                Some(last) => last.suffix.extend(text),
+                Some(last) => {
+                    if part.starts_with(is_space) {
+                        last.suffix.push(Inline::Space);
+                    }
+                    last.suffix.append(&mut text);
+                }
                 None => common_prefix = text,
             }
             continue;
@@ -1028,7 +1068,7 @@ fn citations(
             .prefix
             .extend(parse(prefix.trim(), extensions, notes));
         citation.suffix = parse(suffix, extensions, notes);
-        if suffix.starts_with(is_space) {
+        if suffix.starts_with(is_space) && mode != CitationMode::AuthorInText {
             citation.suffix.insert(0, Inline::Space);
         }
         result.push(citation);

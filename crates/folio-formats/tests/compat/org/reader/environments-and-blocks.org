@@ -1,0 +1,20 @@
+\begin{tabular}{l}
+gate \\
+\end{tabular}
+Text \begin{note}in line\end{note} and \end{note} or \begin alone.
+
+#+BEGIN_CENTER
+Weir
+#+END_CENTER
+
+#+begin_Aside
+Lock
+#+end_aside
+
+#+BEGIN_NOTE
+Low water
+#+END_NOTE
+
+#+BEGIN_EXPORT HTML
+<hr>
+#+END_EXPORT

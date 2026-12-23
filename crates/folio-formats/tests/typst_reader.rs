@@ -1,3 +1,5 @@
+use folio_formats::extensions::accepts;
+use folio_formats::registry::Direction;
 use folio_formats::registry::{ExtensionOverride, FormatOptions, FormatRegistry};
 use folio_formats::{ConversionContext, ResourceOptions};
 use serde_json::Value;
@@ -387,8 +389,6 @@ fn recursion_and_long_loops_within_the_limits_work() {
 
 #[test]
 fn accepted_extensions_are_recognized() {
-    let registry = FormatRegistry::builtins();
-    let reader = registry.reader("typst").unwrap();
     for name in [
         "ascii_identifiers",
         "auto_identifiers",
@@ -397,6 +397,6 @@ fn accepted_extensions_are_recognized() {
         "gfm_auto_identifiers",
         "smart",
     ] {
-        assert!(reader.supports_extension(name), "{name}");
+        assert!(accepts(Direction::Input, "typst", name), "{name}");
     }
 }

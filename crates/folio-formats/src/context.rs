@@ -1,8 +1,9 @@
 //! Native ConTeXt writer for the modeled document tree.
 
+use crate::extensions::Extensions;
 use crate::highlight::{Token, TokenKind};
 use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
-use crate::layout::blocks::{extension, wrap_columns};
+use crate::layout::blocks::wrap_columns;
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
 };
@@ -14,6 +15,7 @@ use folio_core::model::{
     ListNumberStyle, MathType, QuoteType, Row, Table,
 };
 use folio_core::resource::ConversionContext;
+use std::collections::BTreeSet;
 
 pub struct ContextWriter;
 
@@ -27,15 +29,22 @@ impl Writer for ContextWriter {
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
             options,
+            extensions: Extensions::of_writer("context", options),
             urls: 0,
             enumerations: 0,
             error: None,
             highlights: false,
+            styles: BTreeSet::new(),
         };
         let mut variables = template::begin(document, options, &mut renderer)?;
         let body = renderer.sections(&document.blocks);
         if let Some(variables) = &mut variables {
             define_variables(variables, document, options, renderer.highlights);
+            if !renderer.styles.is_empty() {
+                let styles = renderer.styles.iter();
+                let commands = styles.map(|style| format!("\\definehighlight {style}"));
+                variables.define("emphasis-commands", commands.collect::<String>());
+            }
         }
         if let Some(error) = renderer.error {
             return Err(error);
@@ -51,7 +60,10 @@ impl Writer for ContextWriter {
 struct Renderer<'a> {
     /// Whether there is highlighted code.
     highlights: bool,
+    /// Definitions of the commands for tagged text.
+    styles: BTreeSet<&'static str>,
     options: &'a FormatOptions,
+    extensions: Extensions,
     urls: usize,
     /// Enclosing ordered lists, which pick the default numbering.
     enumerations: usize,
@@ -78,19 +90,13 @@ impl Renderer<'_> {
                 Block::Header(level, attr, title) => {
                     let count = rest
                         .iter()
-                        .position(
-                            |next| matches!(next, Block::Header(inner, _, _) if inner <= level),
-                        )
+                        .position(|next| leading_heading(next).is_some_and(|inner| inner <= *level))
                         .unwrap_or(rest.len());
                     let (content, following) = rest.split_at(count);
                     rest = following;
                     self.section(*level, attr, title, content)
                 }
-                Block::Div(attr, children)
-                    if matches!(children.first(), Some(Block::Header(..))) =>
-                {
-                    self.section_div(attr, children)
-                }
+                Block::Div(attr, children) => self.section_div(attr, children),
                 _ => self.block(block),
             };
             result = result.above(rendered);
@@ -145,8 +151,21 @@ impl Renderer<'_> {
 
     fn block(&mut self, block: &Block) -> Doc {
         match block {
-            Block::Plain(inlines) => self.inlines(inlines),
-            Block::Para(inlines) => self.inlines(inlines).then(Doc::blank()),
+            Block::Plain(inlines) => {
+                let content = self.inlines(inlines);
+                if self.extensions.has("tagging") {
+                    content.inside("\\bpar{}", "\\epar{}")
+                } else {
+                    content
+                }
+            }
+            Block::Para(inlines) => {
+                let mut content = self.inlines(inlines);
+                if self.extensions.has("tagging") {
+                    content = Doc::from("\\bpar").above(content).above("\\epar");
+                }
+                content.then(Doc::blank())
+            }
             Block::LineBlock(lines) => {
                 let mut result = Doc::from("\\startlines").then(Doc::cr());
                 for line in lines {
@@ -177,9 +196,6 @@ impl Renderer<'_> {
                 .above("\\stopblockquote")
                 .then(Doc::blank()),
             Block::Div(attr, children) => {
-                if Section::of_div(attr, children).is_some() {
-                    return self.section_div(attr, children);
-                }
                 let content = self.blocks(children);
                 wrap_div(attr, content)
             }
@@ -195,8 +211,11 @@ impl Renderer<'_> {
                 let tight = items.iter().all(|item| is_tight(item));
                 let options = numbering(*attributes, tight, self.enumerations);
                 self.enumerations += 1;
+                // Pandoc forgets what it saw inside an enumeration.
+                let (urls, highlights) = (self.urls, self.highlights);
                 let list = self.list(&format!("\\startenumerate{options}"), "enumerate", items);
                 self.enumerations -= 1;
+                (self.urls, self.highlights) = (urls, highlights);
                 list
             }
             Block::DefinitionList(items) => {
@@ -257,6 +276,17 @@ impl Renderer<'_> {
         Doc::text(&body).flush().then(Doc::blank())
     }
 
+    fn highlights_code(&self) -> bool {
+        !matches!(
+            self.options.syntax_highlighting,
+            SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+        )
+    }
+
+    fn is_highlighted(&mut self, attr: &Attr, text: &str) -> bool {
+        self.highlights_code() && self.tokens(attr, text).is_some()
+    }
+
     fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
         match crate::highlight::tokenize_classes(
             &self.options.syntax_definition,
@@ -264,11 +294,7 @@ impl Renderer<'_> {
             text,
         ) {
             Ok(tokens) => {
-                self.highlights |= tokens.is_some()
-                    && !matches!(
-                        self.options.syntax_highlighting,
-                        SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
-                    );
+                self.highlights |= tokens.is_some() && self.highlights_code();
                 tokens
             }
             Err(message) => {
@@ -318,6 +344,13 @@ impl Renderer<'_> {
         if !table.attr.identifier.is_empty() {
             arguments.push(format!("reference={{{}}}", label(&table.attr.identifier)).into());
         }
+        if self.extensions.has("ntb") {
+            return joined(arguments)
+                .inside("\\startplacetable[", "]")
+                .above(self.natural_table(table))
+                .above("\\stopplacetable")
+                .then(Doc::blank());
+        }
         let head = self.row_group(&table.head.rows, table);
         let mut body = Doc::empty();
         for section in &table.bodies {
@@ -340,6 +373,68 @@ impl Renderer<'_> {
             .above("\\stopxtable")
             .above("\\stopplacetable")
             .then(Doc::blank())
+    }
+
+    /// A table in the markup of ConTeXt's natural tables.
+    fn natural_table(&mut self, table: &Table) -> Doc {
+        let mut result = Doc::empty();
+        for (index, column) in table.columns.iter().enumerate() {
+            let mut options = format!("align={}", natural_alignment(column.alignment));
+            if let Some(width) = column.width {
+                options.push_str(&format!(",width={{{width:.2}\\textwidth}}"));
+            }
+            let number = index + 1;
+            result = result.above(format!("\\setupTABLE[column][{number}][{options}]"));
+        }
+        let section = |name: &str, rows: Doc| {
+            Doc::from(format!("\\bTABLE{name}"))
+                .above(rows)
+                .above(format!("\\eTABLE{name}"))
+        };
+        let head = self.natural_rows(&table.head.rows, "TH");
+        let mut body = Doc::empty();
+        for part in &table.bodies {
+            body = body
+                .above(self.natural_rows(&part.intermediate_head, "TH"))
+                .above(self.natural_rows(&part.body_rows, "TD"));
+        }
+        let foot = self.natural_rows(&table.foot.rows, "TD");
+        result
+            .above("\\bTABLE")
+            .above(section("head", head))
+            .above(section("body", body))
+            .above(section("foot", foot))
+            .above("\\eTABLE")
+    }
+
+    fn natural_rows(&mut self, rows: &[Row], command: &str) -> Doc {
+        let mut result = Doc::empty();
+        for row in rows {
+            result = result.above("\\bTR");
+            for cell in &row.cells {
+                let mut options = Vec::new();
+                if cell.alignment != Alignment::Default {
+                    options.push(format!("align={}", natural_alignment(cell.alignment)));
+                }
+                if cell.column_span > 1 {
+                    options.push(format!("nc={}", cell.column_span));
+                }
+                if cell.row_span > 1 {
+                    options.push(format!("nr={}", cell.row_span));
+                }
+                let options = if options.is_empty() {
+                    String::new()
+                } else {
+                    format!("[{}]", options.join(","))
+                };
+                let content = self.blocks(&cell.blocks);
+                result = result.above(
+                    content.inside(format!("\\b{command}{options} "), format!("\\e{command}")),
+                );
+            }
+            result = result.above("\\eTR");
+        }
+        result
     }
 
     /// The last row is grouped to keep it with the rule below.
@@ -430,6 +525,18 @@ impl Renderer<'_> {
 
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
+            Inline::Str(text) if self.extensions.has("smart") => {
+                let mut ascii = String::with_capacity(text.len());
+                for ch in escape(text).chars() {
+                    match ch {
+                        '\u{2013}' => ascii.push_str("--"),
+                        '\u{2014}' => ascii.push_str("---"),
+                        '\u{2019}' => ascii.push('\''),
+                        ch => ascii.push(ch),
+                    }
+                }
+                Doc::text(&ascii)
+            }
             Inline::Str(text) => Doc::text(&escape(text)),
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.options.wrap {
@@ -437,6 +544,19 @@ impl Renderer<'_> {
                 WrapMode::Auto | WrapMode::None => Doc::space(),
             },
             Inline::LineBreak => Doc::from("\\crlf").then(Doc::cr()),
+            // Tags need commands that enclose the text.
+            Inline::Emph(children) if self.extensions.has("tagging") => {
+                self.styles.insert("[emph][style={\\em}]");
+                self.command("emph", children)
+            }
+            Inline::Strong(children) if self.extensions.has("tagging") => {
+                self.styles.insert("[strong][style={\\bf}]");
+                self.command("strong", children)
+            }
+            Inline::SmallCaps(children) if self.extensions.has("tagging") => {
+                self.styles.insert("[smallcaps][style={\\setsmallcaps}]");
+                self.command("smallcaps", children)
+            }
             Inline::Emph(children) => self.switch("em", children),
             Inline::Strong(children) => self.switch("bf", children),
             Inline::SmallCaps(children) => self.switch("setsmallcaps", children),
@@ -472,7 +592,9 @@ impl Renderer<'_> {
                 let mut body = self.blocks(content).chomp().nest(2);
                 // Verbatim text cannot be the argument of a command.
                 if content.iter().any(contains_code) {
-                    if self.highlights && matches!(content.last(), Some(Block::CodeBlock(..))) {
+                    if let Some(Block::CodeBlock(attr, code)) = content.last()
+                        && self.is_highlighted(attr, code)
+                    {
                         body.push(Doc::cr());
                     }
                     body.inside("\\startbuffer ", "\\stopbuffer\\footnote{\\getbuffer}")
@@ -498,19 +620,19 @@ impl Renderer<'_> {
     }
 
     fn link(&mut self, children: &[Inline], target: &str) -> Doc {
-        if let Some(identifier) = target.strip_prefix('#') {
-            let content = self.inlines(children);
-            return content.inside("\\goto{", format!("}}[{}]", label(identifier)));
-        }
         let address = target.replace('#', "\\#").replace('%', "\\%");
         if let [Inline::Str(text)] = children
-            && text == target
+            && *text == crate::latex::escape::percent_decode(target)
         {
             self.urls += 1;
             let number = self.urls;
             return Doc::text(&format!(
                 "\\useURL[url{number}][{address}]\\from[url{number}]"
             ));
+        }
+        if let Some(identifier) = target.strip_prefix('#') {
+            let content = self.inlines(children);
+            return content.inside("\\goto{", format!("}}[{}]", label(identifier)));
         }
         self.inlines(children)
             .inside("\\goto{", format!("}}[url({address})]"))
@@ -561,7 +683,10 @@ fn define_variables(
     variables.define("number-sections", options.number_sections);
     variables.define("lof", options.list_of_figures);
     variables.define("lot", options.list_of_tables);
-    variables.define("tagging", extension(options, "tagging", false));
+    variables.define(
+        "tagging",
+        Extensions::of_writer("context", options).has("tagging"),
+    );
     let references = references(&document.blocks);
     variables.define("csl-refs", references.is_some());
     variables.define(
@@ -663,6 +788,17 @@ fn language(tag: &str) -> Option<String> {
         "zh" => "cn".into(),
         _ => primary.to_ascii_lowercase(),
     })
+}
+
+/// The level of the heading that a block starts with.
+fn leading_heading(mut block: &Block) -> Option<i64> {
+    loop {
+        match block {
+            Block::Header(level, _, _) => return Some(*level),
+            Block::Div(_, children) => block = children.first()?,
+            _ => return None,
+        }
+    }
 }
 
 fn wrap_div(attr: &Attr, content: Doc) -> Doc {
@@ -932,6 +1068,14 @@ fn label(identifier: &str) -> String {
     out
 }
 
+fn natural_alignment(alignment: Alignment) -> &'static str {
+    match alignment {
+        Alignment::Left => "right",
+        Alignment::Right | Alignment::Default => "left",
+        Alignment::Center => "middle",
+    }
+}
+
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -947,9 +1091,6 @@ fn escape(text: &str) -> String {
             '[' => "{[}",
             ']' => "{]}",
             '\u{a0}' => "~",
-            '\u{2013}' => "--",
-            '\u{2014}' => "---",
-            '\u{2019}' => "'",
             '\u{2026}' => "\\ldots{}",
             _ => {
                 out.push(ch);
