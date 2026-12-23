@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     html::HtmlReader,
-    package::{Package, PackageLimits},
+    package::{Package, PackageLimits, extra_markup_nodes},
     registry::{ExtensionOverride, FormatError, FormatOptions, Reader},
     xml_tree::{self, Element},
 };
@@ -281,10 +281,17 @@ fn read_chapters<'m>(
     Ok(chapters)
 }
 
-/// Nodes that a chapter can have at most: one for each tag, and one for each
-/// word and each space.
+/// Nodes that a chapter can have at most: one for each tag, more for those of
+/// headings and tables, and one for each word and each space.
 fn most_nodes(chapter: &[u8]) -> usize {
-    let tags = chapter.iter().filter(|byte| **byte == b'<').count();
+    let tags = chapter
+        .split(|byte| *byte == b'<')
+        .skip(1)
+        .map(|tag| {
+            let name = tag.iter().take_while(|byte| byte.is_ascii_alphanumeric());
+            1 + extra_markup_nodes(&name.take(8).map(u8::to_ascii_lowercase).collect::<Vec<_>>())
+        })
+        .sum::<usize>();
     let words = chapter
         .split(|byte| byte.is_ascii_whitespace() || *byte == b'<')
         .filter(|word| !word.is_empty())

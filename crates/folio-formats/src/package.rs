@@ -117,8 +117,24 @@ impl NodeBudget {
         }
         Ok(())
     }
+    /// Charge an element by its local name: 16 nodes for a heading or table, since
+    /// the document model and the writers need so much more for them.
+    pub(crate) fn charge_element(&mut self, name: &[u8]) -> Result<(), String> {
+        self.charge(1 + extra_markup_nodes(name))
+    }
     pub(crate) fn charge_text(&mut self, text: &str) -> Result<(), String> {
         self.charge(2 * text.split_ascii_whitespace().count() + 1)
+    }
+}
+
+/// What an element of a package counts as beyond a node of its own. Its name is
+/// that of a table, row, cell or heading in Office, OpenDocument or HTML markup.
+pub(crate) fn extra_markup_nodes(name: &[u8]) -> usize {
+    match name {
+        b"tbl" | b"table" | b"h" | b"h1" | b"h2" | b"h3" | b"h4" | b"h5" | b"h6" => 15,
+        b"tr" | b"table-row" => 2,
+        b"tc" | b"table-cell" | b"td" | b"th" => 1,
+        _ => 0,
     }
 }
 
@@ -510,21 +526,39 @@ pub fn xml_element_names(bytes: &[u8], max_depth: usize) -> Result<Vec<XmlName>,
 /// Write members in lexical order. The returned bytes are deterministic for
 /// identical inputs and do not contain timestamps from the host clock.
 pub fn write_deterministic(members: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, PackageError> {
+    write_deterministic_with(members, |error| error, Ok)
+}
+
+/// Like [`write_deterministic`], but make the content of each member only when
+/// it is its turn, so that they are not all in memory at once.
+pub(crate) fn write_deterministic_with<'a, T, B: AsRef<[u8]>, E>(
+    members: &'a BTreeMap<String, T>,
+    fail: impl Fn(PackageError) -> E,
+    mut content: impl FnMut(&'a T) -> Result<B, E>,
+) -> Result<Vec<u8>, E> {
     let cursor = Cursor::new(Vec::new());
     let mut writer = ZipWriter::new(cursor);
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .last_modified_time(zip::DateTime::default());
     let mut normalized_names = HashSet::new();
-    for (name, bytes) in members {
-        let name = normalize_name(name)?;
+    for (name, member) in members {
+        let name = normalize_name(name).map_err(&fail)?;
         if !normalized_names.insert(name.clone()) {
-            return Err(PackageError::DuplicateName(name));
+            return Err(fail(PackageError::DuplicateName(name)));
         }
-        writer.start_file(name, options)?;
-        writer.write_all(bytes)?;
+        let bytes = content(member)?;
+        writer
+            .start_file(name, options)
+            .map_err(|error| fail(error.into()))?;
+        writer
+            .write_all(bytes.as_ref())
+            .map_err(|error| fail(error.into()))?;
     }
-    Ok(writer.finish()?.into_inner())
+    Ok(writer
+        .finish()
+        .map_err(|error| fail(error.into()))?
+        .into_inner())
 }
 
 /// Write a deterministic package with a required stored member at index zero.

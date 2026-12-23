@@ -725,9 +725,12 @@ impl Reader for QuotaReader {
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        context
-            .supply_input(source.len())
-            .map_err(|error| FormatError::new(self.name, error.to_string()))?;
+        let supplied = if source.starts_with(b"PK") {
+            context.supply_package(source.len())
+        } else {
+            context.supply_input(source.len())
+        };
+        supplied.map_err(|error| FormatError::new(self.name, error.to_string()))?;
         let cells = CellBudget::new(context.node_allowance().for_filled_table());
         let mut document = cells
             .clone()

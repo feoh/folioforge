@@ -142,7 +142,7 @@ fn element(
     scope: &mut Rc<Scope>,
     budget: &mut NodeBudget,
 ) -> Result<Node, String> {
-    budget.charge(1)?;
+    budget.charge_element(start.local_name().as_ref())?;
     let mut attributes = Vec::new();
     for attribute in start.attributes() {
         budget.charge(1)?;

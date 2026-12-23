@@ -59,6 +59,10 @@ pub const BYTES_PER_NODE_SHARE: u64 = 1_000_000;
 const SMALL_PACKAGE_SHARES: u64 = 4;
 /// Shares that a table may reach by filling up its rows.
 const FILLED_TABLE_SHARES: u64 = 5;
+/// Shares that a document may reach when its headings, tables, rows and cells
+/// count as what they cost. A sheet with two values in its last row reaches
+/// seven of them.
+const WEIGHT_SHARES: u64 = 8;
 /// Shares that no input goes beyond.
 const MAX_NODE_SHARES: u64 = 32;
 
@@ -68,6 +72,8 @@ pub struct NodeAllowance {
     max_nodes: usize,
     /// Bytes that the user supplied, as they were stored.
     supplied: u64,
+    /// Whether they are an archive, in which anything can stand unread.
+    is_package: bool,
 }
 
 impl NodeAllowance {
@@ -94,10 +100,36 @@ impl NodeAllowance {
 
     /// Nodes for a table whose short rows are filled up. A sheet with one
     /// value in its last row already has a million cells. Cells, their blocks
-    /// and rows count too, so two bytes of a CSV file can be five nodes.
+    /// and rows count too, so two bytes of a CSV file can be five nodes. The
+    /// size of an archive says less about its tables.
     pub fn for_filled_table(self) -> usize {
+        let by_size = self.for_text();
         self.for_bytes(FILLED_TABLE_SHARES * BYTES_PER_NODE_SHARE)
-            .max(self.for_text().saturating_mul(3))
+            .max(if self.is_package {
+                by_size
+            } else {
+                by_size.saturating_mul(3)
+            })
+    }
+
+    /// Nodes for the cells that a workbook holds. Two bytes of an archive can be
+    /// a cell with a block and a number in it.
+    pub fn for_workbook(self) -> usize {
+        self.for_filled_table()
+            .max(self.for_text().saturating_mul(2))
+    }
+
+    /// What a document may weigh with the `extra_nodes` of its headings and
+    /// tables, if it may have `max_nodes`. Those can come from the sheets of a
+    /// small archive, which then does not get more for them.
+    fn for_weight(self, max_nodes: usize) -> usize {
+        let nodes = if self.is_package {
+            self.for_text()
+        } else {
+            max_nodes
+        };
+        self.for_bytes(WEIGHT_SHARES * BYTES_PER_NODE_SHARE)
+            .max(nodes.saturating_mul(2))
     }
 }
 
@@ -143,6 +175,7 @@ pub struct ConversionContext {
     validation_limits: ValidationLimits,
     /// Bytes of the inputs and of the files that they include.
     supplied_bytes: u64,
+    is_package: bool,
     included_files: HashSet<PathBuf>,
     started: Instant,
     total_bytes: u64,
@@ -179,6 +212,7 @@ impl ConversionContext {
                 max_depth: options.quotas.max_depth,
             },
             supplied_bytes: 0,
+            is_package: false,
             included_files: HashSet::new(),
             started: Instant::now(),
             total_bytes: 0,
@@ -274,6 +308,11 @@ impl ConversionContext {
         self.supply(size);
         Ok(())
     }
+    /// Like [`Self::supply_input`] for an archive.
+    pub fn supply_package(&mut self, size: usize) -> Result<(), Diagnostic> {
+        self.is_package = true;
+        self.supply_input(size)
+    }
     fn supply(&mut self, size: usize) {
         self.supplied_bytes = self.supplied_bytes.saturating_add(size as u64);
         self.allow_document_nodes(self.node_allowance().for_text());
@@ -282,6 +321,7 @@ impl ConversionContext {
         NodeAllowance {
             max_nodes: self.quotas.max_nodes,
             supplied: self.supplied_bytes,
+            is_package: self.is_package,
         }
     }
     /// Record a non-fatal conversion warning for the CLI or embedding caller.
@@ -301,9 +341,11 @@ impl ConversionContext {
         std::mem::take(&mut self.warnings)
     }
     pub fn validate_document(&self, document: &Document) -> Vec<Diagnostic> {
-        document.validate_grids(
+        let allowance = self.node_allowance();
+        document.validate_weight(
             &self.validation_limits,
-            self.node_allowance().for_filled_table(),
+            allowance.for_filled_table(),
+            allowance.for_weight(self.validation_limits.max_nodes),
         )
     }
     /// Accept a document of up to this many nodes, which a reader took from

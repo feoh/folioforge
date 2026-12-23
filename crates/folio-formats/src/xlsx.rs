@@ -47,6 +47,8 @@ const MAX_REPEATED_TEXT: usize = 64 * 1024 * 1024;
 struct CellBudget {
     /// Cells, the block in each of them, and their inlines.
     nodes: usize,
+    /// The part of them that cells without a value may be.
+    filled: usize,
     /// Text that cells may take from the shared strings.
     shared_bytes: usize,
 }
@@ -57,6 +59,14 @@ impl CellBudget {
             .checked_mul(columns)
             .and_then(|cells| self.nodes.checked_sub(cells))
             .ok_or("workbook covers more cells than the limit allows")?;
+        Ok(())
+    }
+
+    fn charge_filled(&mut self, nodes: usize) -> Result<(), String> {
+        self.filled = self
+            .filled
+            .checked_sub(nodes)
+            .ok_or("workbook has more empty cells than the limit allows")?;
         Ok(())
     }
 
@@ -131,10 +141,12 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Stri
             .child("workbookPr")
             .is_some_and(|properties| is_true(properties.value("date1904"))),
     };
-    let max_nodes = context.node_allowance().for_filled_table();
+    let allowance = context.node_allowance();
+    let max_nodes = allowance.for_workbook();
     context.allow_document_nodes(max_nodes);
     let mut budget = CellBudget {
         nodes: max_nodes,
+        filled: allowance.for_filled_table(),
         shared_bytes: MAX_REPEATED_TEXT,
     };
     let mut document = Document {
@@ -383,6 +395,7 @@ fn sheet_table(
     let (rows, width) = (last_row - first_row + 1, last_column - first_column + 1);
     // Each cell has one block.
     budget.charge(rows, width.saturating_mul(2))?;
+    budget.charge_filled(rows * width * 2 - cells.len().min(rows * width) * 2)?;
 
     let grid = Grid {
         cells,
@@ -477,6 +490,7 @@ impl Grid {
                     blocks: vec![Block::Plain(content)],
                 });
             }
+            cells.shrink_to_fit();
             rows.push(Row {
                 attr: Attr::empty(),
                 cells,
@@ -515,6 +529,7 @@ mod tests {
         };
         let mut budget = CellBudget {
             nodes: limit,
+            filled: limit,
             shared_bytes: MAX_REPEATED_TEXT,
         };
         let mut cells = BTreeMap::new();
@@ -528,6 +543,7 @@ mod tests {
     fn repeated_shared_strings_draw_on_one_budget() {
         let mut budget = CellBudget {
             nodes: 10,
+            filled: 10,
             shared_bytes: 10,
         };
         assert!(budget.charge_shared(6).is_ok());

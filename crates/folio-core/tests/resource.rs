@@ -1,4 +1,4 @@
-use folio_core::model::{Block, DiagnosticCode, Document, Inline};
+use folio_core::model::{Attr, Block, DiagnosticCode, Document, Inline};
 use folio_core::resource::{
     ConversionContext, RemoteReference, ResolvedResource, ResourceOptions, ResourceQuotas,
     validate_media_name,
@@ -357,6 +357,39 @@ fn the_node_limit_grows_with_the_bytes_supplied() {
     assert_eq!(small.for_package(3_000_000), 3 * 17);
     assert_eq!(small.for_package(90_000_000), 4 * 17);
     assert_eq!(small.for_filled_table(), 5 * 17);
+
+    // What an archive is padded with says nothing about its tables.
+    let mut padded = context(tree.path(), limits);
+    padded.supply_package(4_000_000).unwrap();
+    assert_eq!(padded.node_allowance().for_filled_table(), 5 * 17);
+    assert_eq!(padded.node_allowance().for_workbook(), 8 * 17);
+    let mut text = context(tree.path(), limits);
+    text.supply_input(4_000_000).unwrap();
+    assert_eq!(text.node_allowance().for_filled_table(), 12 * 17);
+}
+
+#[test]
+fn headings_and_tables_use_up_the_limit_sooner_than_paragraphs() {
+    let tree = TempTree::new();
+    let mut limits = quotas();
+    limits.max_nodes = 1000;
+    let messages = |block: Block, count: usize| {
+        let mut document = Document::empty();
+        document.blocks = vec![block; count];
+        context(tree.path(), limits)
+            .validate_document(&document)
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect::<Vec<_>>()
+    };
+    let paragraph = Block::Para(Vec::new());
+    assert!(messages(paragraph.clone(), 1000).is_empty());
+    assert_eq!(messages(paragraph, 1001).len(), 1);
+    let heading = Block::Header(1, Attr::empty(), Vec::new());
+    assert!(messages(heading.clone(), 240).is_empty());
+    let found = messages(heading, 300);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].contains("headings and tables"), "{found:?}");
 }
 
 #[test]

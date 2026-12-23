@@ -133,8 +133,8 @@ fn read_element(
     start: &BytesStart<'_>,
     budget: &mut NodeBudget,
 ) -> Result<Element, String> {
-    budget.charge(1)?;
     let (namespace, local) = reader.resolver().resolve_element(start.name());
+    budget.charge_element(local.as_ref())?;
     let mut element = Element {
         name: qualified(&namespace, start.name().as_ref(), local.as_ref()),
         ..Element::default()

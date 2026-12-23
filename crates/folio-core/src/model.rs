@@ -37,15 +37,17 @@ impl Document {
 
     /// Validate resource-policy invariants without rejecting legal AST shapes.
     pub fn validate(&self, limits: &ValidationLimits) -> Vec<Diagnostic> {
-        self.validate_grids(limits, usize::MAX)
+        self.validate_weight(limits, usize::MAX, usize::MAX)
     }
 
     /// [`Self::validate`], which also limits the grids of all tables to
-    /// `max_cells`. Writers fill every row up to the width of its table.
-    pub(crate) fn validate_grids(
+    /// `max_cells`, since writers fill every row up to the width of its table,
+    /// and all nodes to `max_weight` with the [`extra_nodes`] of some.
+    pub(crate) fn validate_weight(
         &self,
         limits: &ValidationLimits,
         max_cells: usize,
+        max_weight: usize,
     ) -> Vec<Diagnostic> {
         let mut diagnostics = Vec::new();
         for (node, span) in &self.source_spans {
@@ -85,6 +87,7 @@ impl Document {
         let mut budget = Budget {
             nodes: limits.max_nodes,
             cells: max_cells,
+            weight: max_weight,
         };
         for (index, block) in self.blocks.iter().enumerate() {
             validate_blocks(
@@ -506,10 +509,46 @@ impl Diagnostic {
     }
 }
 
+/// How many more nodes the expensive parts of a document count as when its
+/// memory is limited. A heading can become a chapter or slide with a file of
+/// its own, and an empty table still has a head, a body and column styles.
+pub mod extra_nodes {
+    pub const HEADING: usize = 32;
+    pub const TABLE: usize = 32;
+    pub const ROW: usize = 3;
+    pub const CELL: usize = 1;
+}
+
 /// What the rest of the document may still have.
 struct Budget {
     nodes: usize,
     cells: usize,
+    weight: usize,
+}
+
+impl Budget {
+    /// Count what something takes beyond a node of its own.
+    fn weigh(&mut self, nodes: usize, diagnostics: &mut Vec<Diagnostic>) -> bool {
+        let Some(weight) = self.weight.checked_sub(nodes) else {
+            report_once(
+                "headings and tables take more memory than the limit allows",
+                diagnostics,
+            );
+            return false;
+        };
+        self.weight = weight;
+        true
+    }
+}
+
+/// Report a node limit, unless that was the last thing reported.
+fn report_once(message: &str, diagnostics: &mut Vec<Diagnostic>) {
+    let is_reported = diagnostics
+        .last()
+        .is_some_and(|last| last.code == DiagnosticCode::NodeLimitExceeded);
+    if !is_reported {
+        diagnostics.push(Diagnostic::new(DiagnosticCode::NodeLimitExceeded, message));
+    }
 }
 
 fn visit(
@@ -527,19 +566,11 @@ fn visit(
         return false;
     }
     if budget.nodes == 0 {
-        let is_reported = diagnostics
-            .last()
-            .is_some_and(|last| last.code == DiagnosticCode::NodeLimitExceeded);
-        if !is_reported {
-            diagnostics.push(Diagnostic::new(
-                DiagnosticCode::NodeLimitExceeded,
-                "document node limit exceeded",
-            ));
-        }
+        report_once("document node limit exceeded", diagnostics);
         return false;
     }
     budget.nodes -= 1;
-    true
+    budget.weigh(1, diagnostics)
 }
 fn validate_inline(
     items: &[Inline],
@@ -612,6 +643,14 @@ fn validate_blocks(
     for (i, block) in blocks.iter().enumerate() {
         let p = format!("{path}[{i}]");
         if !visit(depth, &p, limits, budget, diagnostics) {
+            return;
+        }
+        let extra = match block {
+            Block::Header(..) => extra_nodes::HEADING,
+            Block::Table(_) => extra_nodes::TABLE,
+            _ => 0,
+        };
+        if !budget.weigh(extra, diagnostics) {
             return;
         }
         match block {
@@ -744,6 +783,10 @@ fn validate_blocks(
                     .chain(&table.foot.rows)
                     .enumerate()
                 {
+                    let extra = extra_nodes::ROW + row.cells.len() * extra_nodes::CELL;
+                    if !budget.weigh(extra, diagnostics) {
+                        return;
+                    }
                     for (k, cell) in row.cells.iter().enumerate() {
                         if cell.row_span <= 0 || cell.column_span <= 0 {
                             diagnostics.push(Diagnostic::new(

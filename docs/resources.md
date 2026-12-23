@@ -33,7 +33,11 @@ A fixed number of nodes cannot tell a large document from a small one that expan
 | Text input | one for each byte supplied, at least 1,000,000 and at most 32,000,000 |
 | Included source files | count as supplied bytes, once for each file |
 | Parts of a DOCX, ODT, EPUB, PPTX or XLSX package | one for each inflated byte, at least 1,000,000, and at most 4,000,000 or one for each byte of the archive, whichever is more |
-| Cells of tables, with those that fill up short rows | 5,000,000, or three for each byte supplied if that is more |
+| Cells of tables, with those that fill up short rows | 5,000,000, or three for each byte supplied if that is more; one for each byte of an archive |
+| Values of an XLSX workbook, with the block of each cell | 5,000,000, or two for each byte of the archive if that is more |
+| Weight of the finished document | 8,000,000, or twice the nodes that the input may have if that is more (for an archive: twice its bytes) |
+
+Nodes do not all cost the same. The weight of a document counts a heading or a table as 33 nodes, a row as 3 and a cell as 1 on top of the blocks in it, because a heading can become a chapter or slide with a file of its own, and an empty table still has a head, a body and column styles. `validate_document` checks it before any writer runs. While the parts of a package are read, before the document is built, a table (and a heading of an ODT or EPUB) already counts as 16 nodes, a row as 3 and a cell as 2. A small package can therefore hold about 235,000 headings, 190,000 tables, 800,000 rows or 2,000,000 cells. Padding an archive with data that is not read does not raise these numbers until it is larger than 4 MB.
 
 Elements, attributes and words of DOCX, ODT and PPTX parts all count while the part is read, before the document is built. EPUB chapters are counted by tags and words before they are parsed. Repeated notes and comments in DOCX count each time.
 
@@ -43,19 +47,24 @@ A package may inflate to 64 MiB whatever its compression ratio, because deflate 
 
 A few readers have lower byte limits of their own: AsciiDoc and Typst 1 MiB, LaTeX and Org 8 MiB.
 
-### Memory for each byte of input
+### Peak memory
 
-Peak resident memory of a release build on x86-64 Linux stayed below **1.7 GiB plus 650 bytes for each byte supplied** in every probe. The constant is what the smallest hostile input can reach; the factor is for text that consists of one-letter words. Measured worst cases:
+These are measurements, not a guarantee. A release build on x86-64 Linux converted each input under `ulimit -v 4000000` with a limit of 60 seconds, and `wait4` reported the peak resident memory and the time. The inputs were packages that repeat one piece of markup as often as the limits accept (57 of them: DOCX, ODT, EPUB, PPTX and XLSX with headings, tables, rows, cells, lists, paragraphs, words, images, slides and mixtures of these), each written in 49 output formats, and 19 of them again in 15 formats after random bytes had filled the archive up to 4 MB. No conversion was aborted or took more than 60 seconds.
 
-| Input | Bytes supplied | Inflated | Peak | Per byte supplied | Per inflated byte |
-| --- | --- | --- | --- | --- | --- |
-| JSON table of 5,000,000 cells, written as Org | 578 KB | - | 1,649 MiB | 3,000 | - |
-| XLSX sheets with one value in the last row | 1.1 KB | 1.2 KB | 1,511 MiB | 1,440,000 | 1,320,000 |
-| PPTX with 3,950,000 empty paragraphs | 105 KB | 24 MB | 1,503 MiB | 15,000 | 67 |
-| DOCX, ODT or EPUB with 1,990,000 words, written as PPTX | 18 KB | 4 MB | 1,291 MiB | 76,000 | 340 |
-| TWiki text of one-letter words | 4 MB | - | 2,617 MiB | 650 | - |
+Most conversions of packages up to 4 MB stay below 2 GiB. These went above it, or took longest:
 
-The figures per byte of the small inputs describe the constant, not a growth rate: more of the same is refused. They were measured with `wait4` on conversions that ran under `ulimit -v 4000000`; none was aborted.
+| Input | Output | Peak | Time |
+| --- | --- | --- | --- |
+| XLSX of 1.1 KB, two columns with a value in row 1,141,101 | CommonMark, `markdown_strict` or FB2 | 2,660 MiB | 2.6 s |
+| The same | FODT, `man`, `ms`, ICML or PPTX | 2,050 to 2,310 MiB | up to 10 s |
+| XLSX of 1.1 KB, one column with a value in row 1,595,822 | FB2, CommonMark or `markdown_strict` | 2,170 to 2,350 MiB | 1.8 s |
+| XLSX of 1.1 KB, 16,384 columns and 152 rows | FB2, CommonMark or `markdown_strict` | 2,180 to 2,270 MiB | 1.9 s |
+| PPTX with 3,998,370 empty paragraphs | FB2 or OPML | 2,350 MiB | 1.9 s |
+| DOCX or EPUB table of 2,000 columns and 2,495 short rows | ConTeXt, CommonMark, `markdown_strict` or FODT | 2,080 to 2,260 MiB | up to 9 s |
+| DOCX or ODT table with a row of 1,997,196 cells | ODT or FODT | 2,200 MiB | 4 to 10 s |
+| DOCX with 234,857 headings, a page for each | chunked HTML | 1,600 MiB | 26 s |
+
+Larger inputs may have more nodes, so their peak grows with their size. Among the readers of text, 4 MB of one-letter words in TWiki markup took the most, 2,617 MiB or 650 bytes for each byte. Text of more than about 6 MB that consists only of such words can pass 4 GB.
 
 The elapsed-time limit is checked only around resource access. In a debug build the largest benchmark conversion took about four seconds, but a conversion that needs an image after 30 seconds, on a much slower machine or for an input near 128 MiB, fails with a timeout.
 

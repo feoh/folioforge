@@ -16,7 +16,7 @@ use crate::{
         render::Renderer,
     },
     layout::{Doc, blocks::wrap_columns, text},
-    package::write_deterministic,
+    package::write_deterministic_with,
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
     template::{self, Template, TemplateContext, TemplateValue},
     xml_doc::{text_of, walk_blocks},
@@ -27,7 +27,7 @@ use folio_core::{
 };
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
-use std::{cmp::Ordering, collections::BTreeMap};
+use std::{borrow::Cow, cmp::Ordering, collections::BTreeMap};
 
 const FORMAT: &str = "chunkedhtml";
 const INDEX: &str = "index.html";
@@ -47,6 +47,13 @@ struct Page {
     has_heading: bool,
     /// Position of the page above this one, if that is not the index.
     up: Option<usize>,
+}
+
+/// What a file of the archive holds.
+enum Member {
+    Bytes(Vec<u8>),
+    /// The page at this position.
+    Page(usize),
 }
 
 impl Writer for ChunkedHtmlWriter {
@@ -76,7 +83,9 @@ impl Writer for ChunkedHtmlWriter {
         }
         add_metadata_options(&mut document, options);
         crate::html::warn_about_math(&document, options, context);
-        let mut blocks = document.blocks.clone();
+        let images = image_urls(&document.blocks);
+        let has_math = has_math(&document.blocks);
+        let mut blocks = std::mem::take(&mut document.blocks);
         let document = &document;
         chapters::identify_inner_sections_first(&mut blocks);
         let title = document
@@ -97,19 +106,18 @@ impl Writer for ChunkedHtmlWriter {
             .map_err(fail)?;
         let entries = contents::outline(&flows);
         let split_level = options.book.split_level.unwrap_or(1);
-        let chunks = chapters::split(flows, split_level);
+        let mut chunks = chapters::split(flows, split_level);
         let pages = pages(&chunks, &title, options, split_level)?;
         let mut index = FileIndex::default();
         for (chunk, page) in chunks.iter().zip(&pages) {
             index.add_chapter(chunk, &page.file);
         }
 
-        let site = Site::new(document, options, context)?;
+        let site = Site::new(document, has_math, options, context)?;
         // Every page can show the contents, but only the index does by itself.
         let is_custom = options.template.template.is_some();
         let contents = (options.table_of_contents || is_custom)
             .then(|| site.contents(&entries, &index).into_doc(options.wrap));
-        let mut files = BTreeMap::new();
         let (mut renderer, variables) = site.begin(&title)?;
         let mut body = Markup::default();
         renderer.append_footnotes(&mut body);
@@ -120,13 +128,32 @@ impl Writer for ChunkedHtmlWriter {
             next: pages.first().map(link),
             ..PageParts::default()
         };
-        files.insert(
-            INDEX.to_owned(),
-            site.page(&renderer, variables, index_page)?,
-        );
+        let index_page = site.page(&renderer, variables, index_page)?;
+        let map = json!({
+            "section": {
+                "id": "", "level": "0", "number": null, "path": INDEX, "title": text_of(&title),
+            },
+            "subsections": site_map(&entries, &index),
+        });
+        drop(entries);
+        let mut members = BTreeMap::from([(INDEX.to_owned(), Member::Bytes(index_page.into()))]);
+        for (position, page) in pages.iter().enumerate() {
+            members.insert(page.file.clone(), Member::Page(position));
+        }
+        let map = map.to_string().into_bytes();
+        members.insert("sitemap.json".into(), Member::Bytes(map));
+        add_images(document, &images, context, &mut members)?;
+
         let home = (INDEX, title.as_slice());
-        for (position, chunk) in chunks.into_iter().enumerate() {
+        // There can be a page for every heading, so each is only made when the
+        // archive takes it.
+        let archive = write_deterministic_with(&members, fail, |member| {
+            let position = match member {
+                Member::Bytes(bytes) => return Ok(Cow::Borrowed(bytes.as_slice())),
+                Member::Page(position) => *position,
+            };
             let page = &pages[position];
+            let chunk = std::mem::take(&mut chunks[position]);
             let chunk = if options.section_divs {
                 chunk
             } else {
@@ -163,21 +190,8 @@ impl Writer for ChunkedHtmlWriter {
                     next: pages.get(position + 1).map(link),
                 },
             )?;
-            files.insert(page.file.clone(), html);
-        }
-        let map = json!({
-            "section": {
-                "id": "", "level": "0", "number": null, "path": INDEX, "title": text_of(&title),
-            },
-            "subsections": site_map(&entries, &index),
-        });
-        let mut members = files
-            .into_iter()
-            .map(|(name, html)| (name, html.into_bytes()))
-            .collect::<BTreeMap<_, _>>();
-        members.insert("sitemap.json".into(), map.to_string().into_bytes());
-        add_images(document, context, &mut members)?;
-        let archive = write_deterministic(&members).map_err(fail)?;
+            Ok(Cow::Owned(html.into_bytes()))
+        })?;
         sink.write_main(&archive).map_err(fail)
     }
 
@@ -296,15 +310,28 @@ fn site_map(entries: &[Entry], index: &FileIndex) -> Vec<Value> {
         .collect()
 }
 
+fn image_urls(blocks: &[Block]) -> Vec<String> {
+    let mut urls = Vec::new();
+    crate::xml_doc::visit_images(blocks, &mut |target| urls.push(target.url.clone()));
+    urls
+}
+
+fn has_math(blocks: &[Block]) -> bool {
+    let mut found = false;
+    walk_blocks(blocks, &mut |_| {}, &mut |inline| {
+        found |= matches!(inline, Inline::Math(..));
+    });
+    found
+}
+
 /// Copy the local images that the pages show. Those outside the document's
 /// directory get a name made from their content.
 fn add_images(
     document: &Document,
+    urls: &[String],
     context: &mut ConversionContext,
-    members: &mut BTreeMap<String, Vec<u8>>,
+    members: &mut BTreeMap<String, Member>,
 ) -> Result<(), FormatError> {
-    let mut urls = Vec::new();
-    crate::xml_doc::visit_images(&document.blocks, &mut |target| urls.push(&target.url));
     for url in urls {
         if url.starts_with("data:") {
             continue;
@@ -345,7 +372,9 @@ fn add_images(
                 .unwrap_or_default();
             format!("{digest}{suffix}")
         };
-        members.entry(name).or_insert_with(|| asset.bytes.to_vec());
+        members
+            .entry(name)
+            .or_insert_with(|| Member::Bytes(asset.bytes.to_vec()));
     }
     Ok(())
 }
@@ -388,13 +417,10 @@ struct Site<'a> {
 impl<'a> Site<'a> {
     fn new(
         document: &'a Document,
+        has_math: bool,
         options: &'a FormatOptions,
         context: &ConversionContext,
     ) -> Result<Self, FormatError> {
-        let mut has_math = false;
-        walk_blocks(&document.blocks, &mut |_| {}, &mut |inline| {
-            has_math |= matches!(inline, Inline::Math(..));
-        });
         Ok(Self {
             document,
             options,

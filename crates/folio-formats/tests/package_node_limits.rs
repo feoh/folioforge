@@ -63,7 +63,7 @@ fn docx(body: &str) -> Vec<(&'static str, String)> {
 fn odt(body: &str) -> Vec<(&'static str, String)> {
     let root = |name: &str, content: &str| {
         format!(
-            r#"<office:{name} xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">{content}</office:{name}>"#
+            r#"<office:{name} xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0">{content}</office:{name}>"#
         )
     };
     vec![
@@ -146,6 +146,38 @@ fn words_and_markup_of_every_package_format_count_against_the_node_limit() {
             let error = read(format, &bomb, 400).unwrap_err();
             assert!(error.contains("nodes"), "{format}: {error}");
         }
+    }
+}
+
+#[test]
+fn tables_and_headings_count_as_more_than_their_tags() {
+    type Package = fn(&str) -> Vec<(&'static str, String)>;
+    let markup: [(&str, Package, &str, &str); 4] = [
+        (
+            "docx",
+            docx,
+            "<w:tbl><w:tr><w:tc/></w:tr></w:tbl>",
+            "<w:p/>",
+        ),
+        (
+            "odt",
+            odt,
+            "<table:table><table:table-row><table:table-cell/></table:table-row></table:table>",
+            "<text:p/>",
+        ),
+        (
+            "odt",
+            odt,
+            r#"<text:h text:outline-level="1"/>"#,
+            "<text:p/>",
+        ),
+        ("epub", epub, "<H1>", "<hr>"),
+    ];
+    for (format, package, expensive, plain) in markup {
+        let count = 60;
+        read(format, &package(&plain.repeat(2 * count)), 400).unwrap();
+        let error = read(format, &package(&expensive.repeat(count)), 400).unwrap_err();
+        assert!(error.contains("nodes"), "{format} {expensive}: {error}");
     }
 }
 
