@@ -42,6 +42,9 @@ struct PackagedObjects<'a> {
     document: &'a Document,
     context: &'a mut ConversionContext,
     embed: bool,
+    /// Refer to images instead of including them.
+    link: bool,
+    dpi: u32,
     /// Width between the page margins, in inches.
     text_width: f64,
     entries: Vec<Entry>,
@@ -79,8 +82,7 @@ fn has_scheme(url: &str) -> bool {
     })
 }
 
-fn frame_size(attr: &Attr, bytes: &[u8], text_width: f64) -> (String, bool) {
-    let natural = ImageSize::read(bytes);
+fn frame_size(attr: &Attr, natural: Option<ImageSize>, text_width: f64) -> (String, bool) {
     let (width, height) = natural.map_or((100.0, 100.0), ImageSize::points);
     let ratio = width / height;
     let requested = (
@@ -197,7 +199,11 @@ impl Objects for PackagedObjects<'_> {
                 return Ok(Picture::Description);
             }
         };
-        let (attributes, sized) = frame_size(attr, &asset.bytes, self.text_width);
+        let (attributes, sized) = frame_size(
+            attr,
+            ImageSize::read_at(&asset.bytes, self.dpi),
+            self.text_width,
+        );
         if !sized {
             self.warn(
                 DiagnosticCode::ResourceNotFound,
@@ -215,7 +221,16 @@ impl Objects for PackagedObjects<'_> {
             .map(str::to_owned)
             .or_else(|| asset.media_type.clone())
             .unwrap_or_default();
-        let content = if self.embed {
+        let content = if self.link {
+            // Paths in a package start at the package itself.
+            let is_relative = !target.url.starts_with('/') && !has_scheme(&target.url);
+            let parent = if is_relative && !self.embed {
+                "../"
+            } else {
+                ""
+            };
+            super::content::linked_image(&format!("{parent}{}", target.url))
+        } else if self.embed {
             let encoded = STANDARD.encode(&asset.bytes);
             let mut lines = String::with_capacity(encoded.len() + encoded.len() / 76);
             for (index, character) in encoded.chars().enumerate() {
@@ -413,6 +428,8 @@ pub(crate) fn build(
         document,
         context,
         embed,
+        link: options.markup.link_images,
+        dpi: options.markup.dpi,
         text_width: styles.text_width().unwrap_or(DEFAULT_TEXT_WIDTH),
         entries: Vec::new(),
         formulas: Vec::new(),

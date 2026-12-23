@@ -715,6 +715,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     })
     .and_then(|context| context.with_resource_base(&current_directory))
     .map_err(|error| error.to_string())?;
+    if cli.sandbox {
+        context.deny_local_files();
+    }
     let mut document = input::read(
         &registry,
         &from.0,
@@ -744,6 +747,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             &document,
             pass_options.shift_heading_level_by,
         );
+    }
+    if let Some(dpi) = cli.dpi {
+        folio_formats::walk::apply_dpi(&mut document, &to.0, dpi);
     }
     let extracted = cli
         .extract_media

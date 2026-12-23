@@ -275,8 +275,8 @@ fn boxed_size(corners: [f64; 4]) -> Option<(f64, f64)> {
     (size.0 > 0.0 && size.1 > 0.0).then_some(size)
 }
 
-/// Natural size in points.
-pub(crate) fn natural_size(bytes: &[u8]) -> Option<(f64, f64)> {
+/// Natural size in points when vector images have `dpi` pixels to an inch.
+pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         png_size(bytes)
     } else if bytes.starts_with(b"\xff\xd8") {
@@ -290,7 +290,8 @@ pub(crate) fn natural_size(bytes: &[u8]) -> Option<(f64, f64)> {
     } else if bytes.starts_with(b"%!PS") {
         boxed_size(numbers_after(bytes, b"%%BoundingBox:")?)
     } else {
-        svg_size(bytes)
+        let scale = SCREEN_DPI / f64::from(dpi);
+        svg_size(bytes).map(|(width, height)| (width * scale, height * scale))
     }
 }
 
@@ -381,7 +382,7 @@ impl DocumentWriter<'_> {
             return;
         };
         let picture = &self.pictures[index];
-        let natural = natural_size(&picture.bytes).unwrap_or(UNKNOWN_SIZE);
+        let natural = natural_size(&picture.bytes, self.options.markup.dpi).unwrap_or(UNKNOWN_SIZE);
         let is_vector = picture.media_type == "image/svg+xml";
         let picture_id = picture.id;
         let (width, height) = placed_size(attr, natural, self.reference.text_width());

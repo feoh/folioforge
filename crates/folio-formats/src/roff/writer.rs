@@ -965,7 +965,7 @@ fn points(attr: &Attr) -> String {
             "mm" => 72.0 / 25.4,
             "pt" => 1.0,
             "pc" => 12.0,
-            "em" => 11.0,
+            "em" => 72.0 * 11.0 / 64.0,
             _ => 0.0,
         };
         // Saturates for absurd sizes.

@@ -986,6 +986,7 @@ mod tests {
     fn header_shifts_recurse_and_turn_levels_below_one_into_paragraphs() {
         let document = Document {
             blocks: vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Title".into())]),
                 Block::Header(
                     1,
                     Attr {
@@ -1015,6 +1016,12 @@ mod tests {
         };
 
         let shifted = shift_header_levels(&document, -1);
+        assert_eq!(
+            shifted.metadata.get("title"),
+            Some(&folio_core::model::MetaValue::Inlines(vec![Inline::Str(
+                "Title".into()
+            )]))
+        );
         assert!(matches!(
             &shifted.blocks[0],
             Block::Para(inlines) if inlines == &[Inline::Str("Now a paragraph".into())]

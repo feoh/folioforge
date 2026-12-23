@@ -271,7 +271,8 @@ pub struct MarkupOptions {
     pub setext_headings: bool,
     /// Write reStructuredText tables as `list-table` directives.
     pub list_tables: bool,
-    /// Pixels per inch of images and lengths given in pixels.
+    /// Pixels per inch of vector images. The document's own image sizes are
+    /// already adapted; see [`crate::walk::apply_dpi`].
     pub dpi: u32,
     /// Refer to images from OpenDocument packages instead of including them.
     pub link_images: bool,

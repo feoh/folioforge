@@ -76,6 +76,8 @@ pub struct ConversionContext {
     source: Option<String>,
     input_base: PathBuf,
     resource_base: PathBuf,
+    /// Whether local files stay closed.
+    sandbox: bool,
     allowed_roots: Vec<PathBuf>,
     search_paths: Vec<PathBuf>,
     quotas: ResourceQuotas,
@@ -105,6 +107,7 @@ impl ConversionContext {
         Ok(Self {
             source: options.source,
             resource_base: input_base.clone(),
+            sandbox: false,
             input_base,
             allowed_roots,
             search_paths,
@@ -128,6 +131,10 @@ impl ConversionContext {
     pub fn with_resource_base(mut self, base: &Path) -> Result<Self, Diagnostic> {
         self.resource_base = canonical_dir(base, self.source.as_deref())?;
         Ok(self)
+    }
+    /// Treat every local file that the document names as missing.
+    pub fn deny_local_files(&mut self) {
+        self.sandbox = true;
     }
     /// Go on with another input, whose directory becomes readable.
     pub fn set_source(&mut self, input_base: &Path, source: &str) -> Result<(), Diagnostic> {
@@ -216,6 +223,14 @@ impl ConversionContext {
         requested: &Path,
     ) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
         self.check_time()?;
+        if self.sandbox {
+            return Err(diag(
+                DiagnosticCode::ResourceNotFound,
+                "local files are not available in a sandbox",
+                self.source.as_deref(),
+                None,
+            ));
+        }
         let mut candidates = Vec::new();
         if requested.is_absolute() {
             candidates.push(requested.to_owned());
@@ -453,6 +468,14 @@ impl ConversionContext {
         requested: PathBuf,
         fragment: Option<String>,
     ) -> Result<ResolvedResource, Diagnostic> {
+        if self.sandbox {
+            return Err(diag(
+                DiagnosticCode::ResourceNotFound,
+                "local files are not available in a sandbox",
+                self.source.as_deref(),
+                None,
+            ));
+        }
         let mut candidates = Vec::new();
         if requested.is_absolute() {
             candidates.push(requested.clone());

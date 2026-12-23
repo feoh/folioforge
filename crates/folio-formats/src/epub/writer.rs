@@ -306,12 +306,19 @@ impl Writer for EpubWriter {
         };
         package.add("content.opf", package_document.node().document());
         package.add("toc.ncx", ncx.document());
-        package.add("nav.xhtml", navigation);
+        let escaped = |page: &str| {
+            if options.markup.ascii {
+                crate::ascii::character_references(page)
+            } else {
+                page.to_owned()
+            }
+        };
+        package.add("nav.xhtml", escaped(&navigation));
         for (path, bytes) in stylesheet_paths.iter().zip(stylesheets) {
             package.add(path, bytes);
         }
         for (name, page) in &pages {
-            package.add(&format!("text/{name}"), page.as_bytes());
+            package.add(&format!("text/{name}"), escaped(page).as_bytes());
         }
         for file in &files {
             package.add(&file.path, file.asset.bytes.to_vec());

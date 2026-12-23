@@ -146,6 +146,47 @@ pub fn add_image_extension(content: &mut [Block], extension: &str) {
     });
 }
 
+/// The number of pixels per inch that writers assume.
+const WRITER_DPI: u32 = 96;
+
+/// Change the sizes of images so that writers, which count 96 pixels to an
+/// inch, arrive at the lengths that `dpi` pixels to an inch give.
+pub fn apply_dpi(document: &mut Document, writer: &str, dpi: u32) {
+    let factor = f64::from(dpi) / f64::from(WRITER_DPI);
+    // Formats that measure images in pixels, and formats that use lengths.
+    let (scales_pixels, factor) = match writer {
+        "asciidoc" | "asciidoc_legacy" | "asciidoctor" | "dokuwiki" | "mediawiki" | "t2t"
+        | "textile" | "zimwiki" => (false, factor),
+        "beamer" | "context" | "docx" | "fodt" | "icml" | "latex" | "ms" | "odt" | "rtf"
+        | "texinfo" | "typst" => (true, 1.0 / factor),
+        _ => return,
+    };
+    if dpi == WRITER_DPI {
+        return;
+    }
+    self::document(document, &mut |part| {
+        let Part::Inline(Inline::Image(attr, _, _)) = part else {
+            return;
+        };
+        for (name, value) in &mut attr.key_values {
+            if !matches!(name.as_str(), "width" | "height") {
+                continue;
+            }
+            let split = value
+                .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+                .unwrap_or(value.len());
+            let (number, unit) = value.split_at(split);
+            let in_pixels = matches!(unit.trim(), "" | "px");
+            if unit.trim() == "%" || in_pixels != scales_pixels {
+                continue;
+            }
+            if let Ok(number) = number.parse::<f64>() {
+                *value = format!("{}{unit}", number * factor);
+            }
+        }
+    });
+}
+
 /// Take comments out of raw HTML, which stays even if nothing else is in it.
 pub fn strip_comments(content: &mut [Block]) {
     blocks(content, &mut |part| {
