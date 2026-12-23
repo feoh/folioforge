@@ -1,5 +1,5 @@
 //! Inline rendering.
-use super::blocks::is_empty_attr;
+use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
 use crate::layout::{Doc, blocks as shape, cat, cr, space, text};
 use crate::registry::{FormatError, MathMethod};
@@ -58,7 +58,6 @@ impl Renderer<'_> {
             // `!` directly before a link would turn it into an image.
             if let (Inline::Str(source), Some(Inline::Link(..))) = (inline, next)
                 && let Some(before) = source.strip_suffix('!')
-                && self.variant != Variant::Markua
             {
                 out.push(self.string(before));
                 out.push("\\!");
@@ -240,6 +239,8 @@ impl Renderer<'_> {
         // These marks may not enclose an unescaped space.
         if native || self.variant == Variant::Markdown {
             contents = contents.nowrap();
+        }
+        if self.variant == Variant::Markdown {
             contents.replace_in_text(" ", "\\ ");
         }
         Ok(if native {
@@ -339,7 +340,7 @@ impl Renderer<'_> {
                     Some(error),
                 );
                 let mark = if display { "$$" } else { "$" };
-                let contents = text(&format!("{mark}{source}{mark}"));
+                let contents = self.string(&format!("{mark}{source}{mark}"));
                 Ok(if display {
                     cat![cr(), contents, cr()]
                 } else {
@@ -357,16 +358,14 @@ impl Renderer<'_> {
                 Doc::default()
             };
         }
-        let family =
-            format.starts_with("markdown") || format.starts_with("commonmark") || format == "gfm";
-        if family {
+        if is_markdown(format) {
             return text(raw);
         }
         if self.on("raw_attribute") {
             return text(&format!("{0}{raw}{0}{{={format}}}", backticks(raw)));
         }
-        let html = matches!(format, "html" | "html4" | "html5") && self.on("raw_html");
-        let tex = matches!(format, "tex" | "latex") && self.on("raw_tex");
+        let html = is_html(format) && self.on("raw_html");
+        let tex = is_tex(format) && self.on("raw_tex");
         if html || tex {
             text(raw)
         } else {
@@ -525,7 +524,6 @@ impl Renderer<'_> {
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
         if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
-            && self.variant != Variant::Markua
         {
             return if self.on("emoji") {
                 Ok(text(&format!(":{alias}:")))
@@ -535,12 +533,7 @@ impl Renderer<'_> {
         }
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
-            let attributes = escape::markua_attributes(attr);
-            return Ok(if attributes.is_empty() {
-                contents
-            } else {
-                cat!["`", contents, "`", attributes]
-            });
+            return Ok(cat!["`", contents, "`", escape::markua_attributes(attr)]);
         }
         let contents = self.inlines(inner)?;
         if is_empty_attr(attr) {

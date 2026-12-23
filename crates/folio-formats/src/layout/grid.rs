@@ -268,7 +268,9 @@ impl Lattice {
                 && self.cell_at(row, column - 1) == self.cell_at(row, column)
         };
         for (column, size) in widths.iter().enumerate() {
-            let inside = (row == 0 || joined(row - 1, column))
+            // The top rule marks every column, even where the first row spans.
+            let inside = row > 0
+                && joined(row - 1, column)
                 && (row == self.rows.len() || joined(row, column));
             let closed_left = column > 0 && !open(column - 1);
             line.push(if inside && column > 0 {

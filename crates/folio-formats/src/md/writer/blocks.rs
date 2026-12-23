@@ -13,6 +13,18 @@ pub(super) fn is_empty_attr(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
 }
 
+pub(super) fn is_markdown(format: &str) -> bool {
+    format.starts_with("markdown") || format.starts_with("commonmark") || format == "gfm"
+}
+
+pub(super) fn is_html(format: &str) -> bool {
+    matches!(format, "html" | "html4" | "html5")
+}
+
+pub(super) fn is_tex(format: &str) -> bool {
+    matches!(format, "tex" | "latex")
+}
+
 fn longest_run(source: &str, mark: char) -> usize {
     let mut longest = 0;
     let mut current = 0;
@@ -220,7 +232,7 @@ impl Renderer<'_> {
                 _ => self.block(block)?,
             };
             out.push(part);
-            if matches!(block, Block::RawBlock(..))
+            if matches!(block, Block::RawBlock(format, _) if !self.fences_raw(format))
                 && next.is_some_and(|next| !matches!(next, Block::RawBlock(..) | Block::Plain(_)))
             {
                 out.push(blankline());
@@ -275,7 +287,7 @@ impl Renderer<'_> {
                     return Ok(cat!["> ", blankline()]);
                 }
                 // The blank line that opens a definition list is kept.
-                let contents = if self.on("definition_lists")
+                let contents = if (self.on("definition_lists") || self.variant == Variant::Markua)
                     && matches!(inner.first(), Some(Block::DefinitionList(_)))
                 {
                     cat![Node::Text(String::new()), contents]
@@ -446,53 +458,48 @@ impl Renderer<'_> {
         }
     }
 
+    /// Whether raw content is kept only through the `raw_attribute` syntax.
+    fn fences_raw(&self, format: &str) -> bool {
+        self.on("raw_attribute")
+            && !is_markdown(format)
+            && !(is_html(format) && self.on("raw_html"))
+            && !(is_tex(format) && self.on("raw_tex"))
+    }
+
     fn raw_block(&mut self, format: &str, raw: &str) -> Doc {
-        let literal = |raw: &str| cat![text(raw.trim_end_matches('\n')), cr()];
-        let commonmark = self.variant == Variant::CommonMark;
-        let after = if commonmark {
+        let raw = raw.trim_end_matches('\n');
+        let after = if self.variant == Variant::CommonMark {
             blankline()
         } else {
             Doc::default()
         };
         if self.variant == Variant::Markua {
             return if format == "markua" {
-                literal(raw)
+                cat![text(raw), cr()]
             } else {
                 Doc::default()
             };
         }
-        let family = matches!(
-            format,
-            "markdown"
-                | "markdown_github"
-                | "markdown_phpextra"
-                | "markdown_mmd"
-                | "markdown_strict"
-                | "commonmark"
-                | "commonmark_x"
-                | "gfm"
-        );
-        if family {
-            return cat![literal(raw), after];
+        if is_markdown(format) {
+            return cat![text(raw), cr(), after];
         }
-        if matches!(format, "html" | "html5" | "html4") {
-            if self.on("raw_html") {
-                let raw = if self.on("markdown_attribute") {
-                    html::with_markdown_attribute(raw)
-                } else {
-                    raw.to_owned()
-                };
-                return cat![self.html_block(raw.trim_end_matches('\n')), cr(), after];
-            }
-        } else if matches!(format, "latex" | "tex") && self.on("raw_tex") {
-            return cat![literal(raw), after];
+        if is_html(format) && self.on("raw_html") {
+            let raw = if self.on("markdown_attribute") {
+                html::with_markdown_attribute(raw)
+            } else {
+                raw.to_owned()
+            };
+            return cat![self.html_block(&raw), cr(), after];
+        }
+        if is_tex(format) && self.on("raw_tex") {
+            return cat![text(raw), cr(), after];
         }
         if self.on("raw_attribute") {
             let fence = "`".repeat(3.max(longest_run(raw, '`') + 1));
             return cat![
                 format!("{fence}{{={format}}}"),
                 cr(),
-                text(raw.trim_end_matches('\n')),
+                text(raw),
                 cr(),
                 fence,
                 cr(),
@@ -549,7 +556,8 @@ impl Renderer<'_> {
         // Markua puts attributes and fences on a line of their own.
         let contents = if self.variant == Variant::Markua {
             match item.first() {
-                Some(Block::Header(..)) => cat![cr(), contents],
+                Some(Block::Header(_, attr, _)) if is_empty_attr(attr) => cat![cr(), contents],
+                Some(Block::BlockQuote(_)) => begin_beside(contents, item),
                 _ => contents,
             }
         } else {

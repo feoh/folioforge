@@ -5,7 +5,7 @@ use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{Doc, Justify, blankline, blocks as shape, cat, cr, fill, nest, rect, text};
 use crate::registry::FormatError;
 use crate::writer::WrapMode;
-use folio_core::model::{Alignment, Block, Cell, Row, Table};
+use folio_core::model::{Alignment, Block, Cell, Table};
 
 fn justify(alignment: Alignment) -> Justify {
     match alignment {
@@ -75,7 +75,7 @@ impl Renderer<'_> {
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
         }
         if simple && !relative && (markua || self.on("pipe_tables")) {
-            return Ok(cat![self.pipe_table(table, headed)?, caption, blankline()]);
+            return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
         let flat = !spans
             && table.head.rows.len() <= 1
@@ -93,7 +93,7 @@ impl Renderer<'_> {
         if (simple || (markua && shape::has_simple_cells(table)))
             && (markua || self.on("pipe_tables"))
         {
-            return Ok(cat![self.pipe_table(table, headed)?, caption, blankline()]);
+            return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
         if !markua && self.on("raw_html") {
             // The HTML table carries the caption and its notes itself.
@@ -109,37 +109,49 @@ impl Renderer<'_> {
         Ok(self.blocks(&cell.blocks)?.chomp().nestle())
     }
 
-    fn row(&mut self, row: &Row, columns: usize) -> Result<Vec<Doc>, FormatError> {
-        let mut cells = Vec::with_capacity(columns);
-        for cell in &row.cells {
-            cells.push(self.cell(cell)?);
-            for _ in 1..cell.column_span.clamp(1, columns as i64) {
-                cells.push(Doc::default());
+    /// Every row's cells by column; positions covered by a span stay empty.
+    fn rows(&mut self, table: &Table) -> Result<Vec<Vec<Doc>>, FormatError> {
+        let columns = table.columns.len();
+        // Rows for which each column is still covered from above.
+        let mut covered = vec![0i64; columns];
+        let mut rows = Vec::new();
+        for row in shape::all_rows(table) {
+            let mut cells = vec![Doc::default(); columns];
+            let mut column = 0;
+            let mut covering = Vec::new();
+            for cell in &row.cells {
+                while column < columns && covered[column] > 0 {
+                    column += 1;
+                }
+                if column == columns {
+                    break;
+                }
+                cells[column] = self.cell(cell)?;
+                let width = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let end = column.saturating_add(width).min(columns);
+                covering.push((column..end, cell.row_span.max(1)));
+                column = end;
             }
+            for (range, height) in covering {
+                covered[range].fill(height);
+            }
+            for left in &mut covered {
+                *left = (*left - 1).max(0);
+            }
+            rows.push(cells);
         }
-        cells.resize(columns, Doc::default());
-        Ok(cells)
+        Ok(rows)
     }
 
-    fn body(&mut self, table: &Table) -> Result<Vec<Vec<Doc>>, FormatError> {
-        let columns = table.columns.len();
-        table
-            .head
-            .rows
-            .iter()
-            .skip(1)
-            .chain(shape::body_rows(table))
-            .chain(&table.foot.rows)
-            .map(|row| self.row(row, columns))
-            .collect()
-    }
-
-    fn head(&mut self, table: &Table) -> Result<Vec<Doc>, FormatError> {
-        let columns = table.columns.len();
-        match table.head.rows.first() {
-            Some(row) => self.row(row, columns),
-            None => Ok(vec![Doc::default(); columns]),
-        }
+    /// The heading cells (blank without a head) and the remaining rows.
+    fn head_and_body(&mut self, table: &Table) -> Result<(Vec<Doc>, Vec<Vec<Doc>>), FormatError> {
+        let mut rows = self.rows(table)?;
+        let head = if table.head.rows.is_empty() {
+            vec![Doc::default(); table.columns.len()]
+        } else {
+            rows.remove(0)
+        };
+        Ok((head, rows))
     }
 
     /// Simple and multiline tables: columns marked by dashes.
@@ -149,8 +161,7 @@ impl Renderer<'_> {
         headed: bool,
         multiline: bool,
     ) -> Result<Doc, FormatError> {
-        let head = self.head(table)?;
-        let rows = self.body(table)?;
+        let (head, rows) = self.head_and_body(table)?;
         let unwrapped = self.options.wrap == WrapMode::None;
         // Pandoc measures relative widths against one column less.
         let available = self.options.columns.saturating_sub(1);
@@ -221,11 +232,8 @@ impl Renderer<'_> {
         Ok(out)
     }
 
-    fn pipe_table(&mut self, table: &Table, headed: bool) -> Result<Doc, FormatError> {
-        let mut head = self.head(table)?;
-        if !headed {
-            head = vec![Doc::default(); table.columns.len()];
-        }
+    fn pipe_table(&mut self, table: &Table) -> Result<Doc, FormatError> {
+        let (head, rows) = self.head_and_body(table)?;
         let escape_bars = |cells: Vec<Doc>| -> Vec<String> {
             cells
                 .into_iter()
@@ -233,7 +241,7 @@ impl Renderer<'_> {
                 .collect()
         };
         let head = escape_bars(head);
-        let rows: Vec<Vec<String>> = self.body(table)?.into_iter().map(escape_bars).collect();
+        let rows: Vec<Vec<String>> = rows.into_iter().map(escape_bars).collect();
         let mut widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 std::iter::once(&head)
