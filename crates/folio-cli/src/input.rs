@@ -2,11 +2,11 @@
 
 use crate::MAX_INPUT_BYTES;
 use crate::failure::Failure;
-use crate::walk::{self, Part};
 use folio_core::model::DiagnosticCode;
 use folio_core::model::{Attr, Document, Inline};
 use folio_formats::ConversionContext;
 use folio_formats::registry::{FormatOptions, FormatRegistry};
+use folio_formats::walk::{self, Part};
 use std::env;
 use std::fs::File;
 use std::io::{self, IsTerminal, Read};
@@ -319,7 +319,7 @@ fn scope_identifiers(document: &mut Document, path: &Path, inputs: &[PathBuf]) {
                 };
             }
         }
-        Part::Inline(_) => {}
+        Part::Inline(_) | Part::RawBlock(_, _) => {}
     });
 }
 

@@ -82,6 +82,7 @@ impl Reader for LatexReader {
         }
         let text = normalize_tabs(text, tab_stop, options.preserve_tabs)?;
         let (metadata, mut blocks) = parse_on_dedicated_stack(text, extensions, context)?;
+        crate::walk::add_image_extension(&mut blocks, &options.reading.default_image_extension);
         let mut media = MediaStore::with_limit(128 * 1024 * 1024);
         let mut media_references = Vec::new();
         media::resolve(&mut blocks, context, &mut media, &mut media_references)?;

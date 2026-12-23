@@ -260,6 +260,9 @@ impl Reader for CommonMarkReader {
         };
         document.blocks = parse_normalized_document_blocks(body, &extensions, link_base)
             .map_err(|error| FormatError::new(name, error))?;
+        if options.reading.strip_comments {
+            crate::walk::strip_comments(&mut document.blocks);
+        }
         crate::md::media::resolve_embedded_images(&mut document, context, name)?;
         if extensions.east_asian_line_breaks {
             super::east_asian::remove_soft_breaks(&mut document);

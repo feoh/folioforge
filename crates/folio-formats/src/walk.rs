@@ -3,13 +3,16 @@
 use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Row};
 
 /// What a walk hands over, before the walk goes into its contents.
-pub(crate) enum Part<'a> {
+#[derive(Debug)]
+pub enum Part<'a> {
     Inline(&'a mut Inline),
     /// Attributes of a block other than a figure.
     BlockAttributes(&'a mut Attr),
+    /// Format and content of a raw block.
+    RawBlock(&'a mut String, &'a mut String),
 }
 
-pub(crate) fn document(document: &mut Document, visit: &mut impl FnMut(Part<'_>)) {
+pub fn document(document: &mut Document, visit: &mut impl FnMut(Part<'_>)) {
     blocks(&mut document.blocks, visit);
     for value in document.metadata.values_mut() {
         metadata(value, visit);
@@ -43,7 +46,7 @@ fn caption(caption: &mut folio_core::model::Caption, visit: &mut impl FnMut(Part
     blocks(&mut caption.long, visit);
 }
 
-pub(crate) fn blocks(content: &mut [Block], visit: &mut impl FnMut(Part<'_>)) {
+pub fn blocks(content: &mut [Block], visit: &mut impl FnMut(Part<'_>)) {
     for block in content {
         match block {
             Block::Plain(content) | Block::Para(content) => inlines(content, visit),
@@ -83,7 +86,8 @@ pub(crate) fn blocks(content: &mut [Block], visit: &mut impl FnMut(Part<'_>)) {
                 blocks(content, visit);
             }
             Block::CodeBlock(attr, _) => visit(Part::BlockAttributes(attr)),
-            Block::RawBlock(_, _) | Block::HorizontalRule => {}
+            Block::RawBlock(format, raw) => visit(Part::RawBlock(format, raw)),
+            Block::HorizontalRule => {}
         }
     }
 }
@@ -120,4 +124,41 @@ fn inlines(content: &mut [Inline], visit: &mut impl FnMut(Part<'_>)) {
             | Inline::RawInline(_, _) => {}
         }
     }
+}
+
+/// Give images whose path has no extension the extension `extension`.
+pub fn add_image_extension(content: &mut [Block], extension: &str) {
+    let extension = extension.trim_start_matches('.');
+    if extension.is_empty() {
+        return;
+    }
+    blocks(content, &mut |part| {
+        let Part::Inline(Inline::Image(_, _, target)) = part else {
+            return;
+        };
+        let name = target.url.rsplit('/').next().unwrap_or_default();
+        if !name.contains('.') && !target.url.starts_with("data:") {
+            target.url.push('.');
+            target.url.push_str(extension);
+        }
+    });
+}
+
+/// Take comments out of raw HTML, which stays even if nothing else is in it.
+pub fn strip_comments(content: &mut [Block]) {
+    blocks(content, &mut |part| {
+        let (Part::RawBlock(format, html) | Part::Inline(Inline::RawInline(format, html))) = part
+        else {
+            return;
+        };
+        if format != "html" {
+            return;
+        }
+        while let Some(start) = html.find("<!--") {
+            let Some(length) = html[start..].find("-->") else {
+                break;
+            };
+            html.replace_range(start..start + length + 3, "");
+        }
+    });
 }

@@ -64,16 +64,7 @@ impl PackagedObjects<'_> {
         match self.context.resolve(url) {
             Ok(ResolvedResource::Embedded { asset, .. }) => Ok(Ok(asset)),
             Ok(ResolvedResource::Remote(_)) => Ok(Err("remote resources are not fetched".into())),
-            Err(error)
-                if matches!(
-                    error.code,
-                    DiagnosticCode::ResourceLimitExceeded
-                        | DiagnosticCode::MediaLimitExceeded
-                        | DiagnosticCode::ResourceTimeout
-                ) =>
-            {
-                Err(fail(error.to_string()))
-            }
+            Err(error) if error.code.is_limit() => Err(fail(error.to_string())),
             Err(error) => Ok(Err(error.to_string())),
         }
     }

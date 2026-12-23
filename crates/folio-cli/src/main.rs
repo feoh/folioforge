@@ -5,7 +5,6 @@ mod formats;
 mod input;
 mod media;
 mod options;
-mod walk;
 
 use failure::Failure;
 use folio_core::resource::ResourceQuotas;

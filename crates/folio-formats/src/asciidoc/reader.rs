@@ -949,17 +949,18 @@ impl ReaderState<'_> {
 
     fn image(&mut self, image: &acdc_parser::Image) -> Result<Inline, FormatError> {
         let uri = image.source.to_string();
-        let target = match self.context.resolve(&uri).map_err(|error| {
-            FormatError::new(
-                "asciidoc",
-                format!("image resource could not be resolved: {error}"),
-            )
-        })? {
-            ResolvedResource::Remote(reference) => Target {
-                url: reference.uri,
+        let target = match self.context.resolve(&uri) {
+            Err(error) if error.code.is_limit() => {
+                return Err(FormatError::new(
+                    "asciidoc",
+                    format!("image resource could not be resolved: {error}"),
+                ));
+            }
+            Ok(ResolvedResource::Remote(_)) | Err(_) => Target {
+                url: uri,
                 title: String::new(),
             },
-            ResolvedResource::Embedded { asset, fragment } => {
+            Ok(ResolvedResource::Embedded { asset, fragment }) => {
                 let logical_path = asset.logical_paths.first().cloned().ok_or_else(|| {
                     FormatError::new("asciidoc", "resolved image has no logical media path")
                 })?;

@@ -140,19 +140,8 @@ impl Embedder<'_> {
             match self.context.resolve(url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => Some(asset),
                 Ok(ResolvedResource::Remote(_)) => None,
-                Err(error)
-                    if matches!(
-                        error.code,
-                        DiagnosticCode::ResourceNotFound
-                            | DiagnosticCode::ResourceDenied
-                            | DiagnosticCode::ResourceCycle
-                            | DiagnosticCode::InvalidMediaPath
-                            | DiagnosticCode::InvalidResourceUri
-                    ) =>
-                {
-                    None
-                }
-                Err(error) => return Err(error.to_string()),
+                Err(error) if error.code.is_limit() => return Err(error.to_string()),
+                Err(_) => None,
             }
         };
         let Some(asset) = resolved else {

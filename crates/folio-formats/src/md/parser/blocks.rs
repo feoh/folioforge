@@ -351,7 +351,10 @@ impl Parser<'_> {
         }
         self.source.pos = end;
         out.push(Block::CodeBlock(
-            Attr::empty(),
+            Attr {
+                classes: self.options.reading.indented_code_classes.clone(),
+                ..Attr::empty()
+            },
             code.trim_end_matches('\n').trim_end_matches(' ').to_owned(),
         ));
         true
@@ -762,6 +765,11 @@ impl Parser<'_> {
             return false;
         };
         let start = self.source.pos;
+        if tag.kind == TagKind::Comment && self.options.reading.strip_comments {
+            self.source.pos += tag.length;
+            self.source.pos += scan::spaces(self.rest());
+            return true;
+        }
         if tag.kind == TagKind::Open {
             let verbatim = matches!(tag.name.as_str(), "pre" | "script" | "style" | "textarea");
             if verbatim && let Some(length) = scan::html_balanced(self.rest()) {

@@ -57,7 +57,11 @@ impl Reader for TextileReader {
                 "source exceeds the 128 MiB reader limit",
             ));
         }
-        read_with(input, TextileExtensions::from_options(options)?)
+        let mut document = read_with(input, TextileExtensions::from_options(options)?)?;
+        if options.reading.strip_comments {
+            crate::walk::strip_comments(&mut document.blocks);
+        }
+        Ok(document)
     }
 }
 

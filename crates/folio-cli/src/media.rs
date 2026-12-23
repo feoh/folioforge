@@ -1,9 +1,9 @@
 //! `--extract-media`: images of a document as files of their own.
 
-use crate::walk::{self, Part};
 use folio_core::model::{Attr, DiagnosticCode, Document, Inline, MediaAsset, MediaReference};
 use folio_core::resource::ResolvedResource;
 use folio_formats::ConversionContext;
+use folio_formats::walk::{self, Part};
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
 use std::fs;
@@ -111,15 +111,7 @@ pub(crate) fn extract(
                     let name = file_name(&image.url, &asset);
                     names.insert(image.url.clone(), (name, asset));
                 }
-                Err(error)
-                    if !matches!(
-                        error.code,
-                        DiagnosticCode::ResourceNotFound
-                            | DiagnosticCode::ResourceDenied
-                            | DiagnosticCode::InvalidMediaPath
-                            | DiagnosticCode::InvalidResourceUri
-                    ) =>
-                {
+                Err(error) if error.code.is_limit() => {
                     failure.get_or_insert(error.to_string());
                     return;
                 }
