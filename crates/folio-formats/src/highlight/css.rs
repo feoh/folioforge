@@ -192,6 +192,25 @@ pub(crate) fn rules(name: &str) -> String {
     css
 }
 
+/// The colors of line numbers and their background in one of the built-in
+/// styles.
+pub(super) fn line_number_colors(name: &str) -> (Option<&'static str>, Option<&'static str>) {
+    STYLES
+        .iter()
+        .find(|style| style.name == name)
+        .map_or((None, None), |style| {
+            (style.line_number, style.line_number_background)
+        })
+}
+
+/// The colors of text and background in one of the built-in styles.
+pub(super) fn text_colors(name: &str) -> (Option<&'static str>, Option<&'static str>) {
+    STYLES
+        .iter()
+        .find(|style| style.name == name)
+        .map_or((None, None), |style| (style.text, style.background))
+}
+
 /// Declarations for a color, a background and the letters `b`, `i` and `u`.
 fn declarations(entry: &str) -> String {
     let mut fields = entry.split(' ');

@@ -673,7 +673,13 @@ impl<'a> Engine<'a> {
         } else {
             None
         };
-        let is_tokenized = tokens.is_some();
+        // The built-in lexers count indentation to the token after it.
+        let definitions = &self.options.syntax_definition;
+        let splits_indent = tokens.is_some()
+            && !attr
+                .classes
+                .iter()
+                .any(|class| crate::highlight::find_custom_syntax(definitions, class).is_some());
         let lines = token_lines(tokens, text);
         let mut environment = String::new();
         if has_class(attr, "numberLines") || has_class(attr, "number-lines") {
@@ -689,7 +695,7 @@ impl<'a> Engine<'a> {
         let mut body = format!("\\begin{{Shaded}}\n\\begin{{Highlighting}}[{environment}]\n");
         for line in lines {
             for token in line {
-                push_token(&token, false, is_tokenized, &mut body);
+                push_token(&token, false, splits_indent, &mut body);
             }
             body.push('\n');
         }
@@ -698,31 +704,14 @@ impl<'a> Engine<'a> {
     }
 
     fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
-        for class in &attr.classes {
-            match crate::highlight::tokenize_custom_definitions(
-                &self.options.syntax_definition,
-                class,
-                text,
-            ) {
-                Ok(Some(tokens)) => return Some(tokens),
-                Ok(None) => {}
-                Err(message) => self.fail(message),
-            }
-        }
         if has_class(attr, "nohighlight") || has_class(attr, "no-highlight") {
             return None;
         }
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some())?;
-        match crate::highlight::tokenize(language, text) {
-            Ok(tokens) => tokens,
-            Err(message) => {
+        crate::highlight::tokenize_classes(&self.options.syntax_definition, &attr.classes, text)
+            .unwrap_or_else(|message| {
                 self.fail(message);
                 None
-            }
-        }
+            })
     }
 
     pub fn inlines(&mut self, inlines: &[Inline]) -> Doc {
@@ -868,14 +857,14 @@ impl<'a> Engine<'a> {
             {
                 options = format!("[language={language}]");
             }
-            let delimiter = "\"'!@#|$%^*-_+=:;,.?/~"
+            let delimiter = "!\"'()*,-./:;?@"
                 .chars()
                 .find(|ch| !text.contains(*ch))
-                .unwrap_or('"');
+                .unwrap_or('!');
             let escaped: String = text
                 .chars()
                 .flat_map(|ch| {
-                    let escape = matches!(ch, '\\' | '{' | '}' | '%' | '~' | '_' | '&' | '#');
+                    let escape = matches!(ch, '\\' | '{' | '}' | '%' | '~' | '_' | '&' | '#' | '^');
                     escape.then_some('\\').into_iter().chain([ch])
                 })
                 .collect();

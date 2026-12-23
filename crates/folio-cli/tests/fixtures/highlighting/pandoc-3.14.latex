@@ -1,0 +1,44 @@
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{if}\NormalTok{ x }\KeywordTok{then}\NormalTok{ y }\KeywordTok{End} \KeywordTok{a{-}b} \DataTypeTok{int} \DataTypeTok{INT}\NormalTok{ Char iffy If if}\OperatorTok{{-}}\NormalTok{x}
+\NormalTok{  @}\FunctionTok{ann}\NormalTok{(a}\DocumentationTok{,}\NormalTok{ b) rest @no}
+\AnnotationTok{@bare}\NormalTok{ rest}
+ \PreprocessorTok{\% pre line\_}
+\PreprocessorTok{continued pre}
+\NormalTok{x \% y}
+\DecValTok{1} \FloatTok{2.5} \FloatTok{.5} \FloatTok{3.} \DecValTok{1}\NormalTok{e5 }\FloatTok{2.5f} \DecValTok{10LL} \DecValTok{10ll} \BaseNTok{0x1F} \BaseNTok{017} \DecValTok{08} \DecValTok{12}\NormalTok{abc }\CharTok{\textquotesingle{}a\textquotesingle{}} \CharTok{\textquotesingle{}\textbackslash{}n\textquotesingle{}}\NormalTok{ \textquotesingle{}ab\textquotesingle{} x1}
+\StringTok{"str }\SpecialCharTok{\textbackslash{}n}\StringTok{ }\SpecialCharTok{\textbackslash{}x41}\StringTok{ \textbackslash{}q }\VariableTok{$abc}\StringTok{ }\VariableTok{$}\StringTok{1 end"}\NormalTok{ after}
+\StringTok{"open }\VariableTok{$}
+\NormalTok{next }\StringTok{"cont\textbackslash{}}
+\StringTok{more"}\NormalTok{ z}
+\CommentTok{// note }\AlertTok{TODO}\CommentTok{ done TODOs}
+\NormalTok{a }\CommentTok{/* block}
+\CommentTok{ still "x" */}\NormalTok{ b}
+\ImportTok{\textless{}sys/x.h\textgreater{}} \FunctionTok{foo}\NormalTok{ (}\DecValTok{1}\NormalTok{) }\FunctionTok{bar}\NormalTok{(}\DecValTok{2}\DocumentationTok{,} \StringTok{"s"}\NormalTok{) }\StringTok{q|abc|}\NormalTok{d }\StringTok{q/a b/} \VariableTok{self}\NormalTok{ selfish my\_self}
+\OperatorTok{\textless{}\textless{}EOT}\VerbatimStringTok{ text}
+\VerbatimStringTok{body if}
+\VerbatimStringTok{ EOT}
+\OperatorTok{EOT}
+\NormalTok{done \textasciitilde{}\textasciitilde{} x }\CommentTok{// y}
+\NormalTok{\textasciitilde{}\textasciitilde{}\textasciitilde{}\textasciitilde{} rest}
+\NormalTok{(}\FunctionTok{a}\NormalTok{ (b }\KeywordTok{if}\NormalTok{) c}
+\NormalTok{d) e}
+
+\NormalTok{é }\KeywordTok{if}\NormalTok{ ü \#}\KeywordTok{if}\NormalTok{\# end}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{if}
+\end{Highlighting}
+\end{Shaded}
+
+\VERB|\KeywordTok{if} \DecValTok{1}| \texttt{if} \VERB|\KeywordTok{if}|
+
+\begin{Shaded}
+\begin{Highlighting}[numbers=left,,firstnumber=9,]
+\NormalTok{if}
+\NormalTok{1}
+\end{Highlighting}
+\end{Shaded}

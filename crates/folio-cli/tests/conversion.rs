@@ -2357,10 +2357,7 @@ fn syntax_definition_changes_html_and_latex_tokenization() {
         &home,
     );
     assert!(!invalid.status.success());
-    assert!(
-        String::from_utf8_lossy(&invalid.stderr)
-            .contains("<context> is not allowed at this Skylighting XML path")
-    );
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("requires a context"));
     assert!(invalid.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }

@@ -1,15 +1,19 @@
 //! Bounded language-aware code tokenization shared by native writers.
 
 use folio_core::model::Attr;
-use quick_xml::Reader as XmlReader;
-use quick_xml::events::Event;
 use std::sync::OnceLock;
 use two_face::re_exports::syntect::parsing::{
     ParseState, Scope, ScopeRepository, ScopeStack, SyntaxSet,
 };
 
 pub(crate) mod css;
+mod definition;
 mod lexers;
+pub(crate) mod looks;
+
+pub use definition::{
+    CustomSyntaxDefinition, find_custom_syntax, parse_custom_syntax, tokenize_custom_definitions,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenKind {
@@ -46,6 +50,8 @@ pub enum TokenKind {
     Documentation,
     Information,
     Warning,
+    /// The start or end of a part of the code that belongs together.
+    RegionMarker,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -54,398 +60,36 @@ pub struct Token {
     pub text: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CustomSyntaxDefinition {
-    pub name: String,
-    pub extensions: Vec<String>,
-    contexts: Vec<(String, TokenKind)>,
-    patterns: Vec<SyntaxPattern>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct SyntaxPattern {
-    context: String,
-    text: String,
-    kind: TokenKind,
-    transition: Option<String>,
-    word_detect: bool,
-}
-
-const MAX_SYNTAX_DEFINITION_BYTES: usize = 256 * 1024;
 pub const MAX_SYNTAX_DEFINITIONS: usize = 16;
-const MAX_SYNTAX_PATTERNS: usize = 32;
-const MAX_SYNTAX_PATTERN_BYTES: usize = 32;
-const MAX_CUSTOM_CODE_BYTES: usize = 64 * 1024;
 
-/// Parse the deliberately small, local Skylighting XML subset supported here.
-pub fn parse_custom_syntax(source: &str) -> Result<CustomSyntaxDefinition, String> {
-    if source.len() > MAX_SYNTAX_DEFINITION_BYTES {
-        return Err("syntax definition exceeds the 262144 byte limit".into());
-    }
-    let mut reader = XmlReader::from_str(source);
-    reader.config_mut().trim_text(true);
-    reader.config_mut().expand_empty_elements = true;
-    let mut root_seen = false;
-    let mut highlighting_seen = false;
-    let mut contexts_seen = false;
-    let mut item_datas_seen = false;
-    let mut parents: Vec<String> = Vec::new();
-    let mut current_context: Option<String> = None;
-    let mut contexts = Vec::new();
-    let mut in_item_datas = false;
-    let mut name = None;
-    let mut extensions = Vec::new();
-    let mut patterns = Vec::new();
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(event)) => {
-                let tag = std::str::from_utf8(event.name().as_ref())
-                    .map_err(|_| "syntax definition contains a non-UTF-8 element name")?
-                    .to_owned();
-                if !matches!(
-                    tag.as_str(),
-                    "language"
-                        | "highlighting"
-                        | "contexts"
-                        | "context"
-                        | "StringDetect"
-                        | "WordDetect"
-                        | "DetectChar"
-                        | "Detect2Chars"
-                        | "AnyChar"
-                        | "itemDatas"
-                        | "itemData"
-                ) {
-                    return Err(format!("unsupported Skylighting XML element <{tag}>"));
-                }
-                validate_syntax_parent(&tag, &parents, root_seen)?;
-                let attrs = event
-                    .attributes()
-                    .map(|attribute| {
-                        let attribute =
-                            attribute.map_err(|_| "malformed syntax-definition attribute")?;
-                        let key = std::str::from_utf8(attribute.key.as_ref())
-                            .map_err(|_| "syntax definition contains a non-UTF-8 attribute name")?
-                            .to_owned();
-                        let value = attribute
-                            .decoded_and_normalized_value(
-                                quick_xml::XmlVersion::Implicit1_0,
-                                reader.decoder(),
-                            )
-                            .map_err(|_| "invalid entity or attribute value in syntax definition")?
-                            .into_owned();
-                        Ok::<_, String>((key, value))
-                    })
-                    .collect::<Result<std::collections::BTreeMap<_, _>, _>>()?;
-                if !root_seen {
-                    if tag != "language" {
-                        return Err("syntax definition root element must be language".into());
-                    }
-                    reject_unknown_attributes(&attrs, &["name", "extensions", "version"])?;
-                    if attrs.get("version").is_some_and(|version| version != "1") {
-                        return Err(
-                            "only Skylighting syntax-definition version 1 is supported".into()
-                        );
-                    }
-                    name = attrs.get("name").cloned().filter(|v| !v.is_empty());
-                    extensions = attrs
-                        .get("extensions")
-                        .map(|value| value.split_whitespace().map(str::to_owned).collect())
-                        .unwrap_or_default();
-                    if extensions.is_empty()
-                        || extensions.iter().any(|value| !valid_syntax_name(value))
-                    {
-                        return Err(
-                            "syntax definition requires safe, space-separated extensions".into(),
-                        );
-                    }
-                    root_seen = true;
-                } else if tag == "highlighting" {
-                    if !attrs.is_empty() || highlighting_seen {
-                        return Err(
-                            "syntax definitions require one attribute-free <highlighting> element"
-                                .into(),
-                        );
-                    }
-                    highlighting_seen = true;
-                } else if tag == "contexts" {
-                    if !attrs.is_empty() || contexts_seen {
-                        return Err(
-                            "syntax definitions require one attribute-free <contexts> element"
-                                .into(),
-                        );
-                    }
-                    contexts_seen = true;
-                } else if tag == "context" {
-                    reject_unknown_attributes(&attrs, &["name", "attribute", "lineEndContext"])?;
-                    let context_name = attrs
-                        .get("name")
-                        .filter(|value| valid_syntax_name(value))
-                        .cloned()
-                        .ok_or_else(|| "context requires a safe name".to_owned())?;
-                    if contexts.iter().any(|(name, _)| name == &context_name)
-                        || contexts.len() >= 16
-                        || attrs
-                            .get("lineEndContext")
-                            .is_some_and(|value| value != "#stay")
-                    {
-                        return Err("supported syntax definitions allow at most 16 uniquely named contexts with lineEndContext #stay".into());
-                    }
-                    let attribute = attrs
-                        .get("attribute")
-                        .map(String::as_str)
-                        .unwrap_or("Normal Text");
-                    let default_kind = syntax_token_kind(attribute)
-                        .ok_or_else(|| format!("unsupported context attribute {attribute:?}"))?;
-                    contexts.push((context_name.clone(), default_kind));
-                    current_context = Some(context_name);
-                } else if matches!(
-                    tag.as_str(),
-                    "StringDetect" | "WordDetect" | "DetectChar" | "Detect2Chars" | "AnyChar"
-                ) {
-                    let context = current_context
-                        .clone()
-                        .ok_or_else(|| format!("<{tag}> must be inside a context"))?;
-                    let (pattern_texts, word_detect) = match tag.as_str() {
-                        "Detect2Chars" => {
-                            reject_unknown_attributes(
-                                &attrs,
-                                &["char", "char1", "attribute", "context"],
-                            )?;
-                            let first = attrs
-                                .get("char")
-                                .filter(|value| value.chars().count() == 1)
-                                .ok_or_else(|| {
-                                    "<Detect2Chars> requires a single-character char".to_owned()
-                                })?;
-                            let second = attrs
-                                .get("char1")
-                                .filter(|value| value.chars().count() == 1)
-                                .ok_or_else(|| {
-                                    "<Detect2Chars> requires a single-character char1".to_owned()
-                                })?;
-                            (vec![format!("{first}{second}")], false)
-                        }
-                        "AnyChar" => {
-                            reject_unknown_attributes(&attrs, &["String", "attribute", "context"])?;
-                            let characters = attrs
-                                .get("String")
-                                .filter(|value| !value.is_empty())
-                                .ok_or_else(|| "<AnyChar> requires String".to_owned())?;
-                            let texts = characters
-                                .chars()
-                                .map(|character| character.to_string())
-                                .collect::<Vec<_>>();
-                            (texts, false)
-                        }
-                        _ => {
-                            let key = if tag == "DetectChar" {
-                                "char"
-                            } else {
-                                "String"
-                            };
-                            reject_unknown_attributes(&attrs, &[key, "attribute", "context"])?;
-                            let pattern = attrs
-                                .get(key)
-                                .filter(|value| !value.is_empty())
-                                .cloned()
-                                .ok_or_else(|| format!("<{tag}> requires {key}"))?;
-                            (vec![pattern], tag == "WordDetect")
-                        }
-                    };
-                    if pattern_texts.is_empty()
-                        || pattern_texts
-                            .iter()
-                            .any(|pattern| pattern.len() > MAX_SYNTAX_PATTERN_BYTES)
-                    {
-                        return Err(
-                            "syntax token patterns are empty or exceed the 32 byte limit".into(),
-                        );
-                    }
-                    if patterns.len() + pattern_texts.len() > MAX_SYNTAX_PATTERNS {
-                        return Err("syntax definition exceeds the 32 pattern limit".into());
-                    }
-                    let style = attrs
-                        .get("attribute")
-                        .map(String::as_str)
-                        .unwrap_or("Normal Text");
-                    let kind = syntax_token_kind(style)
-                        .ok_or_else(|| format!("unsupported syntax attribute {style:?}"))?;
-                    let transition = attrs.get("context").cloned();
-                    if transition.as_ref().is_some_and(|value| {
-                        value != "#stay" && value != "#pop" && !valid_syntax_name(value)
-                    }) {
-                        return Err("unsupported syntax context transition".into());
-                    }
-                    patterns.extend(pattern_texts.into_iter().map(|text| SyntaxPattern {
-                        context: context.clone(),
-                        text,
-                        kind,
-                        transition: transition.clone(),
-                        word_detect,
-                    }));
-                } else if tag == "itemDatas" {
-                    if !attrs.is_empty() {
-                        return Err("unsupported attributes on <itemDatas>".into());
-                    }
-                    if item_datas_seen {
-                        return Err("syntax definitions allow one <itemDatas> element".into());
-                    }
-                    item_datas_seen = true;
-                    in_item_datas = true;
-                } else if tag == "itemData" && in_item_datas {
-                    reject_unknown_attributes(&attrs, &["name", "defStyleNum"])?;
-                    if attrs.len() != 2 {
-                        return Err("<itemData> requires name and defStyleNum".into());
-                    }
-                    let item_name = attrs
-                        .get("name")
-                        .ok_or_else(|| "<itemData> requires name".to_owned())?;
-                    let expected_style = syntax_def_style(item_name)
-                        .ok_or_else(|| format!("unsupported Skylighting itemData {item_name:?}"))?;
-                    if attrs.get("defStyleNum").map(String::as_str) != Some(expected_style) {
-                        return Err(format!(
-                            "unsupported defStyleNum for itemData {item_name:?}"
-                        ));
-                    }
-                } else {
-                    return Err(format!("unsupported Skylighting XML element <{tag}>"));
-                }
-                parents.push(tag);
-                if parents.len() > 8 {
-                    return Err("syntax definition XML nesting exceeds 8 levels".into());
-                }
-            }
-            Ok(Event::End(event)) => {
-                let tag = std::str::from_utf8(event.name().as_ref())
-                    .map_err(|_| "syntax definition contains a non-UTF-8 element name")?
-                    .to_owned();
-                let ended = parents
-                    .pop()
-                    .ok_or_else(|| "unexpected closing element in syntax definition".to_owned())?;
-                if ended != tag {
-                    return Err(format!(
-                        "mismatched syntax-definition closing element </{tag}>"
-                    ));
-                }
-                match tag.as_str() {
-                    "context" => current_context = None,
-                    "itemDatas" => in_item_datas = false,
-                    _ => {}
-                }
-            }
-            Ok(Event::DocType(_)) | Ok(Event::GeneralRef(_)) => {
-                return Err("DTD and entity references are forbidden in syntax definitions".into());
-            }
-            Ok(Event::Text(text))
-                if !text
-                    .decode()
-                    .map_err(|_| "invalid syntax-definition text")?
-                    .trim()
-                    .is_empty() =>
-            {
-                return Err("text nodes are unsupported in syntax definitions".into());
-            }
-            Ok(Event::Eof) => break,
-            Ok(Event::Decl(_)) | Ok(Event::Comment(_)) | Ok(Event::Text(_)) => {}
-            Err(_) => return Err("malformed Skylighting XML syntax definition".into()),
-            _ => return Err("unsupported XML construct in syntax definition".into()),
+/// The tokens of code in the language that one of its classes names, from the
+/// syntax definitions given with the document or a built-in lexer. `None`
+/// means that no class names a known language.
+pub fn tokenize_classes<'a>(
+    definitions: &[CustomSyntaxDefinition],
+    classes: impl IntoIterator<Item = &'a String> + Clone,
+    source: &str,
+) -> Result<Option<Vec<Token>>, String> {
+    for class in classes.clone() {
+        let tokens = tokenize_custom_definitions(definitions, class, source)?;
+        if tokens.is_some() {
+            return Ok(tokens);
         }
     }
-    if !parents.is_empty() {
-        return Err("incomplete Skylighting XML syntax definition".into());
-    }
-    let name = name.ok_or_else(|| "syntax definition requires a language name".to_owned())?;
-    if !contexts.iter().any(|(name, _)| name == "Normal") || patterns.is_empty() {
-        return Err(
-            "syntax definition requires a Normal context and at least one token pattern".into(),
-        );
-    }
-    for pattern in &patterns {
-        if let Some(target) = pattern.transition.as_deref()
-            && !matches!(target, "#stay" | "#pop")
-            && !contexts.iter().any(|(name, _)| name == target)
-        {
-            return Err(format!(
-                "syntax context transition targets unknown context {target:?}"
-            ));
-        }
-    }
-    patterns.sort_by_key(|pattern| std::cmp::Reverse(pattern.text.len()));
-    Ok(CustomSyntaxDefinition {
-        name,
-        extensions,
-        contexts,
-        patterns,
-    })
-}
-
-fn validate_syntax_parent(tag: &str, parents: &[String], root_seen: bool) -> Result<(), String> {
-    let is = |expected: &[&str]| {
-        parents
-            .iter()
-            .map(String::as_str)
-            .eq(expected.iter().copied())
+    let Some(class) = classes
+        .into_iter()
+        .find(|class| reference_language(class).is_some())
+    else {
+        return Ok(None);
     };
-    let valid = match tag {
-        "language" => parents.is_empty() && !root_seen,
-        "highlighting" => is(&["language"]),
-        "contexts" | "itemDatas" => is(&["language", "highlighting"]),
-        "context" => is(&["language", "highlighting", "contexts"]),
-        "StringDetect" | "WordDetect" | "DetectChar" | "Detect2Chars" | "AnyChar" => {
-            is(&["language", "highlighting", "contexts", "context"])
-        }
-        "itemData" => is(&["language", "highlighting", "itemDatas"]),
-        _ => false,
-    };
-    if valid {
-        Ok(())
-    } else {
-        Err(format!(
-            "<{tag}> is not allowed at this Skylighting XML path"
-        ))
-    }
-}
-
-fn reject_unknown_attributes(
-    attrs: &std::collections::BTreeMap<String, String>,
-    allowed: &[&str],
-) -> Result<(), String> {
-    if let Some(key) = attrs.keys().find(|key| !allowed.contains(&key.as_str())) {
-        return Err(format!("unsupported syntax-definition attribute {key:?}"));
-    }
-    Ok(())
-}
-fn valid_syntax_name(value: &str) -> bool {
-    !value.is_empty()
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_+-".contains(&b))
-}
-fn syntax_def_style(value: &str) -> Option<&'static str> {
-    Some(match value {
-        "Normal Text" => "dsNormal",
-        "Keyword" => "dsKeyword",
-        "String" => "dsString",
-        "Comment" => "dsComment",
-        "DecVal" => "dsDecVal",
-        "BaseN" => "dsBaseN",
-        "DataType" => "dsDataType",
-        "Function" => "dsFunction",
-        _ => return None,
-    })
-}
-fn syntax_token_kind(value: &str) -> Option<TokenKind> {
-    Some(match value {
-        "Normal Text" => TokenKind::Normal,
-        "Keyword" => TokenKind::Keyword,
-        "String" => TokenKind::String,
-        "Comment" => TokenKind::Comment,
-        "DecVal" | "BaseN" => TokenKind::Number,
-        "DataType" => TokenKind::Type,
-        "Function" => TokenKind::Function,
-        _ => return None,
-    })
+    let tokens = tokenize(class, source)?;
+    // The language is known even if its tokens are not.
+    Ok(Some(tokens.unwrap_or_else(|| {
+        vec![Token {
+            kind: TokenKind::Normal,
+            text: source.to_owned(),
+        }]
+    })))
 }
 
 impl TokenKind {
@@ -482,6 +126,7 @@ impl TokenKind {
             Self::SpecialString => Some("ss"),
             Self::Variable => Some("va"),
             Self::VerbatimString => Some("vs"),
+            Self::RegionMarker => Some("re"),
         }
     }
 
@@ -518,6 +163,7 @@ impl TokenKind {
             Self::SpecialString => "SpecialStringTok",
             Self::Variable => "VariableTok",
             Self::VerbatimString => "VerbatimStringTok",
+            Self::RegionMarker => "RegionMarkerTok",
         }
     }
 }
@@ -910,104 +556,6 @@ fn syntax_set() -> &'static SyntaxSet {
 /// Unknown languages return `Ok(None)` so a writer can render the source
 /// unchanged. Very large source blocks fail explicitly rather than spending an
 /// unbounded amount of time in a syntax grammar.
-pub fn tokenize_custom(
-    definition: &CustomSyntaxDefinition,
-    language: &str,
-    source: &str,
-) -> Result<Option<Vec<Token>>, String> {
-    if !definition
-        .extensions
-        .iter()
-        .any(|extension| extension.eq_ignore_ascii_case(language))
-    {
-        return Ok(None);
-    }
-    if source.len() > MAX_CUSTOM_CODE_BYTES {
-        return Err(format!(
-            "code block exceeds the {} byte custom syntax limit",
-            MAX_CUSTOM_CODE_BYTES
-        ));
-    }
-    if source
-        .split_inclusive('\n')
-        .any(|line| line.len() > MAX_LINE_BYTES)
-    {
-        return Err(format!(
-            "code line exceeds the {} byte syntax-highlighting limit",
-            MAX_LINE_BYTES
-        ));
-    }
-    let mut tokens = Vec::new();
-    let mut offset = 0;
-    let mut current_context = "Normal".to_owned();
-    while offset < source.len() {
-        if let Some(pattern) = definition.patterns.iter().find(|pattern| {
-            pattern.context == current_context
-                && source[offset..].starts_with(&pattern.text)
-                && (!pattern.word_detect
-                    || word_boundary_matches(source, offset, offset + pattern.text.len()))
-        }) {
-            push_token(&mut tokens, pattern.kind, &pattern.text);
-            offset += pattern.text.len();
-            if let Some(transition) = &pattern.transition {
-                match transition.as_str() {
-                    "#stay" => {}
-                    "#pop" => current_context = "Normal".to_owned(),
-                    target => {
-                        if !definition.contexts.iter().any(|(name, _)| name == target) {
-                            return Err(format!(
-                                "syntax context transition targets unknown context {target:?}"
-                            ));
-                        }
-                        current_context = target.to_owned();
-                    }
-                }
-            }
-        } else {
-            let next = source[offset..]
-                .char_indices()
-                .nth(1)
-                .map_or(source.len(), |(i, _)| offset + i);
-            let default_kind = definition
-                .contexts
-                .iter()
-                .find(|(name, _)| name == &current_context)
-                .map_or(TokenKind::Normal, |(_, kind)| *kind);
-            push_token(&mut tokens, default_kind, &source[offset..next]);
-            offset = next;
-        }
-        if tokens.len() > MAX_CODE_TOKENS {
-            return Err("code block exceeds the syntax-highlighting token limit".into());
-        }
-    }
-    Ok(Some(tokens))
-}
-
-/// Select the first supplied definition matching the code-block language.
-pub fn tokenize_custom_definitions(
-    definitions: &[CustomSyntaxDefinition],
-    language: &str,
-    source: &str,
-) -> Result<Option<Vec<Token>>, String> {
-    if definitions.len() > MAX_SYNTAX_DEFINITIONS {
-        return Err(format!(
-            "syntax definitions exceed the {MAX_SYNTAX_DEFINITIONS} file limit"
-        ));
-    }
-    for definition in definitions {
-        if let Some(tokens) = tokenize_custom(definition, language, source)? {
-            return Ok(Some(tokens));
-        }
-    }
-    Ok(None)
-}
-
-fn word_boundary_matches(source: &str, start: usize, end: usize) -> bool {
-    let is_word = |character: char| character == '_' || character.is_alphanumeric();
-    !source[..start].chars().next_back().is_some_and(is_word)
-        && !source[end..].chars().next().is_some_and(is_word)
-}
-
 pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, String> {
     if source.len() > MAX_CODE_BYTES {
         return Err(format!(
@@ -1253,10 +801,7 @@ fn kind_for(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        TokenKind, parse_custom_syntax, start_line, tokenize, tokenize_custom,
-        tokenize_custom_definitions,
-    };
+    use super::{TokenKind, start_line, tokenize};
     use folio_core::model::Attr;
 
     #[test]
@@ -1290,145 +835,6 @@ mod tests {
     #[test]
     fn unknown_languages_are_reported_without_changing_source() {
         assert!(tokenize("not-a-language", "unchanged\n").unwrap().is_none());
-    }
-
-    #[test]
-    fn custom_skylighting_subset_is_bounded_and_tokenizes_contexts() {
-        let source = include_str!("../tests/compat/highlighting/mini.syntax");
-        let definition = parse_custom_syntax(source).unwrap();
-        let tokens = tokenize_custom(&definition, "mini", "let \"glow\"")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            tokens
-                .iter()
-                .map(|token| token.text.as_str())
-                .collect::<String>(),
-            "let \"glow\""
-        );
-        assert!(
-            tokens
-                .iter()
-                .any(|token| token.kind == TokenKind::Keyword && token.text == "let")
-        );
-        assert!(
-            tokens
-                .iter()
-                .any(|token| token.kind == TokenKind::String && token.text == "\"glow\"")
-        );
-        assert!(
-            tokenize_custom(&definition, "unknown", "plain")
-                .unwrap()
-                .is_none()
-        );
-        let compact = "<language name='Mini' extensions='mini'><highlighting><contexts><context name='Normal'><StringDetect String='x' attribute='Keyword'/></context></contexts></highlighting></language>";
-        assert!(parse_custom_syntax(compact).is_ok());
-    }
-
-    #[test]
-    fn repeated_custom_definitions_select_the_first_matching_language() {
-        let mini =
-            parse_custom_syntax(include_str!("../tests/compat/highlighting/mini.syntax")).unwrap();
-        let other =
-            parse_custom_syntax(include_str!("../tests/compat/highlighting/other.syntax")).unwrap();
-        let definitions = [mini.clone(), mini, other];
-        let tokens = tokenize_custom_definitions(&definitions, "other", "go")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            tokens
-                .iter()
-                .map(|token| token.text.as_str())
-                .collect::<String>(),
-            "go"
-        );
-        assert!(
-            tokens
-                .iter()
-                .any(|token| token.kind == TokenKind::Keyword && token.text == "go")
-        );
-        let too_many = vec![definitions[0].clone(); super::MAX_SYNTAX_DEFINITIONS + 1];
-        assert!(
-            tokenize_custom_definitions(&too_many, "mini", "let")
-                .unwrap_err()
-                .contains("16 file limit")
-        );
-    }
-
-    #[test]
-    fn word_detect_uses_unicode_word_boundaries() {
-        let definition = parse_custom_syntax(include_str!(
-            "../tests/compat/highlighting/wordprobe.syntax"
-        ))
-        .unwrap();
-        let source = "letter let let1 1let _let cafélet";
-        let tokens = tokenize_custom(&definition, "wordprobe", source)
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            tokens
-                .iter()
-                .map(|token| token.text.as_str())
-                .collect::<String>(),
-            source
-        );
-        let keywords = tokens
-            .iter()
-            .filter(|token| token.kind == TokenKind::Keyword)
-            .map(|token| token.text.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(keywords, ["let"]);
-    }
-
-    #[test]
-    fn literal_character_patterns_preserve_source_and_styles() {
-        let definition =
-            parse_custom_syntax(include_str!("../tests/compat/highlighting/patterns.syntax"))
-                .unwrap();
-        let source = "+a -b :: c";
-        let tokens = tokenize_custom(&definition, "patterns", source)
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            tokens
-                .iter()
-                .map(|token| token.text.as_str())
-                .collect::<String>(),
-            source
-        );
-        let keywords = tokens
-            .iter()
-            .filter(|token| token.kind == TokenKind::Keyword)
-            .map(|token| token.text.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(keywords, ["+", "-"]);
-        assert!(
-            tokens
-                .iter()
-                .any(|token| token.kind == TokenKind::String && token.text == "::")
-        );
-    }
-
-    #[test]
-    fn custom_skylighting_subset_rejects_dtd_and_unsupported_rules() {
-        let dtd = "<!DOCTYPE language [<!ENTITY x 'unsafe'>]><language name='Mini' extensions='mini'></language>";
-        assert!(
-            parse_custom_syntax(dtd)
-                .unwrap_err()
-                .contains("DTD and entity references are forbidden")
-        );
-        let unsupported = "<language name='Mini' extensions='mini'><highlighting><contexts><context name='Normal'><RegExpr String='.*' attribute='Keyword'></RegExpr></context></contexts></highlighting></language>";
-        assert!(
-            parse_custom_syntax(unsupported)
-                .unwrap_err()
-                .contains("unsupported Skylighting XML element <RegExpr>")
-        );
-        let misplaced_context = "<language name='Mini' extensions='mini'><context name='Normal'><StringDetect String='x' attribute='Keyword'></StringDetect></context></language>";
-        assert!(
-            parse_custom_syntax(misplaced_context)
-                .unwrap_err()
-                .contains("<context> is not allowed")
-        );
     }
 
     #[test]

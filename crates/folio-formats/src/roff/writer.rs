@@ -240,7 +240,20 @@ impl<'a> Roff<'a> {
 
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
         self.first_paragraph = true;
-        let tokens = self.tokens(attr, text);
+        let mut tokens = self.tokens(attr, text);
+        if tokens.is_none()
+            && !self.is_man()
+            && self.options.syntax_highlighting != SyntaxHighlighting::None
+            && attr
+                .classes
+                .iter()
+                .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"))
+        {
+            tokens = Some(vec![crate::highlight::Token {
+                kind: TokenKind::Normal,
+                text: text.to_owned(),
+            }]);
+        }
         let is_highlighted = tokens.is_some();
         let mut lines = Vec::new();
         for line in token_lines(tokens, text) {
@@ -254,7 +267,7 @@ impl<'a> Roff<'a> {
                 if !is_highlighted {
                     out.push_str(&content);
                 } else if self.is_man() {
-                    match man_font(token.kind) {
+                    match man_font(self.options.style_name(), token.kind) {
                         Some(font) => out.push_str(&format!("\\f[{font}]{content}\\f[R]")),
                         None => out.push_str(&content),
                     }
@@ -280,11 +293,11 @@ impl<'a> Roff<'a> {
         if self.options.syntax_highlighting == SyntaxHighlighting::None {
             return None;
         }
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some())?;
-        match crate::highlight::tokenize(language, text) {
+        match crate::highlight::tokenize_classes(
+            &self.options.syntax_definition,
+            &attr.classes,
+            text,
+        ) {
             Ok(tokens) => tokens,
             Err(message) => {
                 let format = if self.is_man() { "man" } else { "ms" };
@@ -980,11 +993,14 @@ fn points(attr: &Attr) -> String {
     out
 }
 
-fn man_font(kind: TokenKind) -> Option<&'static str> {
-    match kind {
-        TokenKind::Keyword | TokenKind::ControlFlow => Some("B"),
-        TokenKind::Comment => Some("I"),
-        _ => None,
+/// The font for a token of a style, unless it is the regular one.
+fn man_font(style: &str, kind: TokenKind) -> Option<&'static str> {
+    let look = crate::highlight::looks::look(style, kind);
+    match (look.bold, look.italic || look.underlined) {
+        (true, true) => Some("BI"),
+        (true, false) => Some("B"),
+        (false, true) => Some("I"),
+        (false, false) => None,
     }
 }
 

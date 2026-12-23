@@ -9,7 +9,6 @@ mod tests;
 
 use super::xml::escape;
 use crate::{
-    highlight::{Token, TokenKind},
     layout::blocks::task_item,
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
 };
@@ -727,21 +726,10 @@ pub(crate) fn code_tokens(
     if matches!(options.syntax_highlighting, SyntaxHighlighting::None) {
         return None;
     }
-    let language = attr
-        .classes
-        .iter()
-        .find(|class| crate::highlight::reference_language(class).is_some())?;
     let tokens =
-        crate::highlight::tokenize_custom_definitions(&options.syntax_definition, language, code)
+        crate::highlight::tokenize_classes(&options.syntax_definition, &attr.classes, code)
             .ok()
-            .flatten()
-            .or_else(|| crate::highlight::tokenize(language, code).ok().flatten())
-            .unwrap_or_else(|| {
-                vec![Token {
-                    kind: TokenKind::Normal,
-                    text: code.to_owned(),
-                }]
-            });
+            .flatten()?;
     Some(
         tokens
             .into_iter()

@@ -317,6 +317,28 @@ pub struct BookOptions {
 }
 
 impl FormatOptions {
+    /// The built-in style that shows highlighted code.
+    pub fn style_name(&self) -> &str {
+        match &self.syntax_highlighting {
+            SyntaxHighlighting::Style(name) => name,
+            _ => "pygments",
+        }
+    }
+
+    /// Most formats have no highlighting of their own, and write plain code
+    /// when asked for the idiomatic form.
+    pub fn project_highlighting(&mut self, writer: &str) {
+        let has_own = matches!(writer, "beamer" | "latex" | "pdf" | "revealjs");
+        if self.syntax_highlighting != SyntaxHighlighting::Idiomatic || has_own {
+            return;
+        }
+        self.syntax_highlighting = if writer == "typst" {
+            SyntaxHighlighting::Default
+        } else {
+            SyntaxHighlighting::None
+        };
+    }
+
     /// Drop section and slide options that have no effect on `writer`, as
     /// Pandoc does, and name the first one that Pandoc honors for this writer
     /// but Folioforge does not implement yet.

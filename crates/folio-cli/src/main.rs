@@ -45,7 +45,7 @@ fn read_local_file(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
 fn load_syntax_definition(
     path: &Path,
 ) -> Result<folio_formats::highlight::CustomSyntaxDefinition, String> {
-    const MAX_BYTES: u64 = 256 * 1024;
+    const MAX_BYTES: u64 = 1024 * 1024;
     let metadata = fs::metadata(path).map_err(|error| {
         format!(
             "failed inspecting syntax definition {}: {error}",
@@ -74,11 +74,16 @@ fn load_syntax_definition(
             )
         })?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("syntax definition exceeds the 262144 byte limit".into());
+        return Err("syntax definition exceeds the 1048576 byte limit".into());
     }
     let source = std::str::from_utf8(&bytes)
         .map_err(|_| "syntax definition must be valid UTF-8".to_owned())?;
-    folio_formats::highlight::parse_custom_syntax(source)
+    let name = path
+        .file_stem()
+        .map(|name| name.to_string_lossy())
+        .unwrap_or_default();
+    folio_formats::highlight::parse_custom_syntax(source, &name)
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 fn validate_stdout_kind(kind: OutputKind, is_terminal: bool) -> Result<(), String> {
@@ -684,6 +689,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         dpi: cli.dpi.unwrap_or(96),
         link_images: cli.link_images,
     };
+    writer_adapter_options.project_highlighting(&to.0);
     writer_adapter_options
         .project_section_options(&to.0)
         .map_err(|option| format!("{option} is not implemented for {} output yet", to.0))?;

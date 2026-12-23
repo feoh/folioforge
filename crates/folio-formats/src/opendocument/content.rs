@@ -808,18 +808,10 @@ impl<'a> ContentWriter<'a> {
         ) {
             return None;
         }
-        let custom = attr.classes.iter().find_map(|class| {
-            highlight::tokenize_custom_definitions(&self.options.syntax_definition, class, code)
+        let tokens =
+            highlight::tokenize_classes(&self.options.syntax_definition, &attr.classes, code)
                 .ok()
-                .flatten()
-        });
-        let tokens = custom.or_else(|| {
-            let language = attr
-                .classes
-                .iter()
-                .find_map(|class| highlight::reference_language(class))?;
-            highlight::tokenize(language, code).ok().flatten()
-        });
+                .flatten();
         let Some(tokens) = tokens else {
             // Asking for line numbers formats code as source in any language.
             let numbered = attr

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="tk" version="1" kateversion="5.0" section="x" extensions="*.tk">
+<highlighting>
+<contexts>
+<context name="N" attribute="Normal" lineEndContext="#stay">
+<StringDetect String="@Alert;" attribute="Alert" context="#stay"/>
+<StringDetect String="@Annotation;" attribute="Annotation" context="#stay"/>
+<StringDetect String="@Attribute;" attribute="Attribute" context="#stay"/>
+<StringDetect String="@BaseN;" attribute="BaseN" context="#stay"/>
+<StringDetect String="@BuiltIn;" attribute="BuiltIn" context="#stay"/>
+<StringDetect String="@ControlFlow;" attribute="ControlFlow" context="#stay"/>
+<StringDetect String="@Char;" attribute="Char" context="#stay"/>
+<StringDetect String="@Constant;" attribute="Constant" context="#stay"/>
+<StringDetect String="@Comment;" attribute="Comment" context="#stay"/>
+<StringDetect String="@CommentVar;" attribute="CommentVar" context="#stay"/>
+<StringDetect String="@Documentation;" attribute="Documentation" context="#stay"/>
+<StringDetect String="@DataType;" attribute="DataType" context="#stay"/>
+<StringDetect String="@DecVal;" attribute="DecVal" context="#stay"/>
+<StringDetect String="@Error;" attribute="Error" context="#stay"/>
+<StringDetect String="@Extension;" attribute="Extension" context="#stay"/>
+<StringDetect String="@Float;" attribute="Float" context="#stay"/>
+<StringDetect String="@Function;" attribute="Function" context="#stay"/>
+<StringDetect String="@Import;" attribute="Import" context="#stay"/>
+<StringDetect String="@Information;" attribute="Information" context="#stay"/>
+<StringDetect String="@Keyword;" attribute="Keyword" context="#stay"/>
+<StringDetect String="@Operator;" attribute="Operator" context="#stay"/>
+<StringDetect String="@Others;" attribute="Others" context="#stay"/>
+<StringDetect String="@Preprocessor;" attribute="Preprocessor" context="#stay"/>
+<StringDetect String="@RegionMarker;" attribute="RegionMarker" context="#stay"/>
+<StringDetect String="@SpecialChar;" attribute="SpecialChar" context="#stay"/>
+<StringDetect String="@SpecialString;" attribute="SpecialString" context="#stay"/>
+<StringDetect String="@String;" attribute="String" context="#stay"/>
+<StringDetect String="@Variable;" attribute="Variable" context="#stay"/>
+<StringDetect String="@VerbatimString;" attribute="VerbatimString" context="#stay"/>
+<StringDetect String="@Warning;" attribute="Warning" context="#stay"/>
+</context>
+</contexts>
+<itemDatas>
+<itemData name="Alert" defStyleNum="dsAlert"/>
+<itemData name="Annotation" defStyleNum="dsAnnotation"/>
+<itemData name="Attribute" defStyleNum="dsAttribute"/>
+<itemData name="BaseN" defStyleNum="dsBaseN"/>
+<itemData name="BuiltIn" defStyleNum="dsBuiltIn"/>
+<itemData name="ControlFlow" defStyleNum="dsControlFlow"/>
+<itemData name="Char" defStyleNum="dsChar"/>
+<itemData name="Constant" defStyleNum="dsConstant"/>
+<itemData name="Comment" defStyleNum="dsComment"/>
+<itemData name="CommentVar" defStyleNum="dsCommentVar"/>
+<itemData name="Documentation" defStyleNum="dsDocumentation"/>
+<itemData name="DataType" defStyleNum="dsDataType"/>
+<itemData name="DecVal" defStyleNum="dsDecVal"/>
+<itemData name="Error" defStyleNum="dsError"/>
+<itemData name="Extension" defStyleNum="dsExtension"/>
+<itemData name="Float" defStyleNum="dsFloat"/>
+<itemData name="Function" defStyleNum="dsFunction"/>
+<itemData name="Import" defStyleNum="dsImport"/>
+<itemData name="Information" defStyleNum="dsInformation"/>
+<itemData name="Keyword" defStyleNum="dsKeyword"/>
+<itemData name="Operator" defStyleNum="dsOperator"/>
+<itemData name="Others" defStyleNum="dsOthers"/>
+<itemData name="Preprocessor" defStyleNum="dsPreprocessor"/>
+<itemData name="RegionMarker" defStyleNum="dsRegionMarker"/>
+<itemData name="SpecialChar" defStyleNum="dsSpecialChar"/>
+<itemData name="SpecialString" defStyleNum="dsSpecialString"/>
+<itemData name="String" defStyleNum="dsString"/>
+<itemData name="Variable" defStyleNum="dsVariable"/>
+<itemData name="VerbatimString" defStyleNum="dsVerbatimString"/>
+<itemData name="Warning" defStyleNum="dsWarning"/>
+<itemData name="Normal" defStyleNum="dsNormal"/>
+</itemDatas>
+</highlighting>
+</language>

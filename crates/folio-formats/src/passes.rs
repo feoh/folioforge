@@ -1035,7 +1035,7 @@ mod tests {
             Block::Para(inlines) if matches!(&inlines[0], Inline::Note(blocks) if matches!(&blocks[0], Block::Header(2, _, _)))
         ));
         assert!(matches!(
-            &document.blocks[0],
+            &document.blocks[1],
             Block::Header(1, attr, _) if attr.identifier == "too-low"
         ));
     }

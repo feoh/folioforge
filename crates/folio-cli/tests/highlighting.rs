@@ -1,0 +1,141 @@
+//! Syntax definitions and styles given on the command line.
+
+mod common;
+
+use common::{isolated_command, temp_path};
+use std::fs;
+use std::path::Path;
+use std::process::Output;
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/highlighting");
+
+fn run(args: &[&str]) -> Output {
+    isolated_command(Path::new(FIXTURES))
+        .current_dir(FIXTURES)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn definitions_give_the_tokens_that_pandoc_gives() {
+    for format in ["html", "latex", "ansi"] {
+        let output = run(&[
+            "mock.md",
+            "-t",
+            format,
+            "--syntax-definition=mock.xml",
+            "--syntax-highlighting=tango",
+        ]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let expected = fs::read_to_string(format!("{FIXTURES}/pandoc-3.14.{format}")).unwrap();
+        let expected = expected.replace("\r\n", "\n");
+        let written = String::from_utf8(output.stdout).unwrap();
+        assert!(written == expected, "{format}: {written}");
+    }
+}
+
+#[test]
+fn every_kind_of_token_has_its_own_mark() {
+    let output = run(&["tokens.md", "-t", "latex", "--syntax-definition=tokens.xml"]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    for name in fs::read_to_string(format!("{FIXTURES}/tokens.md"))
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.strip_prefix('@')?.strip_suffix(';'))
+    {
+        let kind = if name == "Others" { "Other" } else { name };
+        assert!(
+            text.contains(&format!("\\{kind}Tok{{@{name};}}")),
+            "{name}: {text}"
+        );
+    }
+}
+
+#[test]
+fn hostile_definitions_end_with_an_error_or_a_bounded_result() {
+    let home = temp_path("definitions");
+    fs::create_dir_all(&home).unwrap();
+    let definition = |doctype: &str, rules: &str| {
+        format!(
+            "{doctype}<language name=\"x\" extensions=\"*.x\"><highlighting><contexts>\
+             <context name=\"a\" attribute=\"A\">{rules}</context>\
+             <context name=\"b\" attribute=\"A\" fallthroughContext=\"a\"><IncludeRules context=\"b\"/></context>\
+             </contexts><itemDatas><itemData name=\"A\" defStyleNum=\"dsString\"/></itemDatas>\
+             </highlighting></language>"
+        )
+    };
+    let mut entities = String::from("<!DOCTYPE language [<!ENTITY e0 \"aaaaaaaaaa\">");
+    for level in 1..12 {
+        let previous = format!("&e{};", level - 1).repeat(10);
+        entities.push_str(&format!("<!ENTITY e{level} \"{previous}\">"));
+    }
+    entities.push_str("]>");
+    let cases = [
+        (definition("", "<RegExpr String=\"(a+)+$\"/>"), true),
+        (
+            definition(
+                "",
+                "<RegExpr String=\"(?=a)\" lookAhead=\"1\" context=\"b\"/>",
+            ),
+            true,
+        ),
+        (
+            definition(
+                "",
+                "<StringDetect String=\"a\" lookAhead=\"1\" context=\"b\"/>",
+            ),
+            true,
+        ),
+        (
+            definition(
+                "",
+                "<StringDetect String=\"a\" lookAhead=\"1\" context=\"#stay\"/>",
+            ),
+            true,
+        ),
+        (
+            definition(
+                "",
+                "<IncludeRules context=\"a\"/><StringDetect String=\"\"/>",
+            ),
+            true,
+        ),
+        (definition("", "<RegExpr String=\"(\"/>"), false),
+        (definition("", "<Nonesuch/>"), false),
+        (
+            definition(&entities, "<StringDetect String=\"&e11;\"/>"),
+            false,
+        ),
+        (
+            definition(
+                "<!DOCTYPE language [<!ENTITY a \"&a;\">]>",
+                "<StringDetect String=\"&a;\"/>",
+            ),
+            false,
+        ),
+        ("<language".to_owned(), false),
+        (String::new(), false),
+    ];
+    let code = format!("~~~ x\n{}!\n~~~\n", "a".repeat(2_000));
+    fs::write(home.join("code.md"), code).unwrap();
+    for (index, (xml, succeeds)) in cases.iter().enumerate() {
+        fs::write(home.join("x.xml"), xml).unwrap();
+        let output = isolated_command(&home)
+            .current_dir(&home)
+            .args(["code.md", "--syntax-definition=x.xml"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.success(),
+            *succeeds,
+            "{index}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    fs::remove_dir_all(home).unwrap();
+}

@@ -5,14 +5,37 @@ use super::attributes::{
 };
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
-use crate::highlight::{Token, TokenKind, reference_language, start_line};
+use crate::highlight::{
+    Token, TokenKind, find_custom_syntax, reference_language, start_line,
+    tokenize_custom_definitions,
+};
 use crate::registry::SyntaxHighlighting;
+use crate::slides::SlideFormat;
 use folio_core::model::Attr;
 
 impl Renderer<'_> {
     pub(super) fn code_block(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
         if attr.identifier.is_empty() {
             self.code_blocks += 1;
+        }
+        if self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic
+            && self.slides == Some(SlideFormat::RevealJs)
+        {
+            // The highlighter of the slides finds the language in the class.
+            let mut attr = attr.clone();
+            if let Some(language) = attr.classes.first_mut() {
+                language.insert_str(0, "language-");
+            }
+            out.open("pre", &[]);
+            let attributes = attributes(&attr, self.html5)
+                .iter()
+                .map(|(name, value)| format!(" {name}=\"{}\"", escape_attribute(value)))
+                .collect::<String>();
+            out.raw("<code");
+            out.verbatim(&format!("{attributes}>"));
+            out.verbatim(&escape_attribute(source));
+            out.raw("</code></pre>");
+            return;
         }
         let number_lines = attr
             .classes
@@ -144,7 +167,10 @@ impl Renderer<'_> {
     }
 
     fn highlighting(&self) -> bool {
-        !matches!(self.options.syntax_highlighting, SyntaxHighlighting::None)
+        !matches!(
+            self.options.syntax_highlighting,
+            SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+        )
     }
 
     /// The code's language and tokens, when one of its classes names a
@@ -154,15 +180,14 @@ impl Renderer<'_> {
             return None;
         }
         for class in &attr.classes {
-            let custom = crate::highlight::tokenize_custom_definitions(
-                &self.options.syntax_definition,
-                class,
-                source,
-            );
-            match custom {
-                Ok(Some(tokens)) => return Some((class.clone(), tokens)),
-                Ok(None) => {}
-                Err(message) => self.fail(message),
+            let definitions = &self.options.syntax_definition;
+            if let Some(definition) = find_custom_syntax(definitions, class) {
+                let tokens = tokenize_custom_definitions(definitions, class, source)
+                    .unwrap_or_else(|message| {
+                        self.fail(message);
+                        None
+                    });
+                return Some((definition.short_name().to_owned(), tokens?));
             }
             let Some(language) = reference_language(class) else {
                 continue;

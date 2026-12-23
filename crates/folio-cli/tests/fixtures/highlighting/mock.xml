@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language SYSTEM "language.dtd" [
+  <!ENTITY id "[A-Za-z_][A-Za-z0-9_]*">
+  <!ENTITY call "&id;(?=\s*\()">
+]>
+<!-- own test language -->
+<language name="Mock Lang" alternativeNames="mocky" version="3" kateversion="5.0" section="Sources" extensions="*.mk1;*.mk2" mimetype="text/x-mock" casesensitive="1" author="me" license="MIT">
+<highlighting>
+<list name="kw"><item>if</item><item>then</item><item> End </item><item>a-b</item></list>
+<list name="ty"><item>int</item><include>more</include></list>
+<list name="more"><item>char</item></list>
+<contexts>
+<context name="Top" attribute="Normal Text" lineEndContext="#stay">
+<DetectSpaces/>
+<keyword String="kw" attribute="Keyword" context="#stay"/>
+<keyword String="ty" attribute="Type" context="#stay" insensitive="true"/>
+<RegExpr String="^\s*@&id;" attribute="Ann" context="Args" column="0"/>
+<DetectChar char="%" attribute="Pre" context="Pre" firstNonSpace="true"/>
+<Float attribute="Float" context="#stay"><AnyChar String="fF" attribute="Float" context="#stay"/></Float>
+<HlCHex attribute="Hex" context="#stay"/>
+<HlCOct attribute="Hex" context="#stay"/>
+<Int attribute="Int" context="#stay"><StringDetect String="LL" attribute="Int" context="#stay" insensitive="1"/></Int>
+<HlCChar attribute="Char" context="#stay"/>
+<DetectChar char="&quot;" attribute="String" context="String"/>
+<Detect2Chars char="/" char1="/" attribute="Comment" context="Comment"/>
+<Detect2Chars char="/" char1="*" attribute="Comment" context="Block" beginRegion="c"/>
+<RangeDetect char="&lt;" char1="&gt;" attribute="Import" context="#stay"/>
+<RegExpr String="&lt;&lt;(&id;)" attribute="Op" context="Here"/>
+<RegExpr String="&call;" attribute="Func" context="#stay"/>
+<RegExpr String="q([^\w\s])" attribute="String" context="Q"/>
+<RegExpr String="(?=~)" context="Tilde" lookAhead="true" attribute="Normal Text"/>
+<WordDetect String="self" attribute="Var" context="#stay"/>
+<DetectIdentifier/>
+<AnyChar String="+-*=!;" attribute="Op" context="#stay"/>
+<DetectChar char="(" attribute="Normal Text" context="Paren"/>
+</context>
+<context name="Args" attribute="Ann" lineEndContext="#pop" fallthrough="true" fallthroughContext="#pop"><DetectChar char="(" attribute="Op" context="#pop!Paren"/></context>
+<context name="Paren" attribute="Doc" lineEndContext="#stay"><DetectChar char=")" attribute="Normal Text" context="#pop"/><IncludeRules context="Top"/></context>
+<context name="String" attribute="String" lineEndContext="#pop"><LineContinue attribute="String" context="#stay"/><HlCStringChar attribute="Esc" context="#stay"/><DetectChar char="&quot;" attribute="String" context="#pop"/><DetectChar char="$" attribute="Var" context="Interp"/></context>
+<context name="Interp" attribute="Var" lineEndContext="#pop" fallthroughContext="#pop"><RegExpr String="[a-z]+" attribute="Var" context="#pop"/></context>
+<context name="Comment" attribute="Comment" lineEndContext="#pop"><RegExpr String="\bTODO\b" attribute="Alert" context="#stay" minimal="true"/><IncludeRules context="##Alerts"/></context>
+<context name="Block" attribute="Comment" lineEndContext="#stay"><Detect2Chars char="*" char1="/" attribute="Comment" context="#pop" endRegion="c"/></context>
+<context name="Here" attribute="Verb" lineEndContext="#stay" dynamic="true"><RegExpr String="^%1$" attribute="Op" context="#pop" dynamic="true" column="0"/></context>
+<context name="Q" attribute="String" lineEndContext="#stay" dynamic="true"><DetectChar char="1" attribute="String" context="#pop" dynamic="true"/></context>
+<context name="Tilde" attribute="Spec" lineEndContext="#pop"><RegExpr String="~+?" minimal="1" attribute="Spec" context="Deep"/></context>
+<context name="Deep" attribute="Spec" lineEndContext="#pop#pop"><StringDetect String="~" attribute="Op" context="#pop#pop!Comment"/></context>
+<context name="Pre" attribute="Pre" lineEndContext="#pop"><LineContinue attribute="Pre" context="#stay" char="_"/></context>
+</contexts>
+<itemDatas>
+<itemData name="Normal Text" defStyleNum="dsNormal"/><itemData name="Keyword" defStyleNum="dsKeyword"/><itemData name="Type" defStyleNum="dsDataType"/><itemData name="Ann" defStyleNum="dsAnnotation"/><itemData name="Pre" defStyleNum="dsPreprocessor"/><itemData name="Float" defStyleNum="dsFloat"/><itemData name="Hex" defStyleNum="dsBaseN"/><itemData name="Int" defStyleNum="dsDecVal"/><itemData name="Char" defStyleNum="dsChar"/><itemData name="String" defStyleNum="dsString"/><itemData name="Comment" defStyleNum="dsComment"/><itemData name="Import" defStyleNum="dsImport"/><itemData name="Op" defStyleNum="dsOperator"/><itemData name="Func" defStyleNum="dsFunction"/><itemData name="Var" defStyleNum="dsVariable" bold="1"/><itemData name="Doc" defStyleNum="dsDocumentation"/><itemData name="Esc" defStyleNum="dsSpecialChar"/><itemData name="Alert" defStyleNum="dsAlert"/><itemData name="Verb" defStyleNum="dsVerbatimString"/><itemData name="Spec" defStyleNum="dsSpecialString"/>
+</itemDatas>
+</highlighting>
+<general><comments><comment name="singleLine" start="//"/></comments><keywords casesensitive="1" weakDeliminator="-" additionalDeliminator="#"/></general>
+</language>
