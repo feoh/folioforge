@@ -692,7 +692,7 @@ impl Jats {
             MathType::InlineMath => ("inline-formula", "inline"),
             MathType::DisplayMath => ("disp-formula", "block"),
         };
-        let mathml = prefixed_mathml(source, kind).map(|mathml| {
+        let mathml = prefixed_mathml(source, kind, false).map(|mathml| {
             format!("<mml:math display=\"{display}\" xmlns:mml=\"http://www.w3.org/1998/Math/MathML\">{mathml}</mml:math>")
         });
         let tex = format!("<![CDATA[{source}]]>");
@@ -797,7 +797,7 @@ impl Jats {
         // written at block level.
         if self.profile == JatsProfile::ArticleAuthoring {
             self.doc.open_block("fn", &[]);
-            let _ = self.wrapped_blocks(&demoted(blocks), |block| {
+            let _ = self.wrapped_blocks(blocks, |block| {
                 !matches!(block, Block::Plain(_) | Block::Para(_))
             });
             self.doc.close_block("fn");

@@ -339,10 +339,46 @@ pub(crate) fn code_language(attr: &Attr) -> Option<String> {
     })
 }
 
-/// The content of a MathML `math` element with the `mml:` prefix, or nothing
-/// when Pandoc cannot convert the TeX source either.
-pub(crate) fn prefixed_mathml(source: &str, kind: MathType) -> Option<String> {
-    todo_texmath(source, kind)
+/// The content of a MathML `math` element with the `mml:` prefix on elements,
+/// or nothing when Pandoc cannot convert the TeX source either. DocBook output
+/// has the prefix on attributes as well.
+pub(crate) fn prefixed_mathml(
+    source: &str,
+    kind: MathType,
+    prefix_attributes: bool,
+) -> Option<String> {
+    let mathml = crate::texmath::tex_to_mathml(source, kind).ok()?;
+    let (_, content) = mathml.split_once('>')?;
+    let mut rest = content.strip_suffix("</math>")?;
+    let mut output = String::with_capacity(rest.len() * 2);
+    // `<` only starts tags, since text is escaped.
+    while let Some(start) = rest.find('<') {
+        let (text, markup) = rest.split_at(start);
+        let end = markup.find('>')? + 1;
+        let (tag, after) = markup.split_at(end);
+        output.push_str(&text.replace('\u{2061}', "&#8289;"));
+        let (bracket, name) = match tag.strip_prefix("</") {
+            Some(name) => ("</mml:", name),
+            None => ("<mml:", &tag[1..]),
+        };
+        output.push_str(bracket);
+        if prefix_attributes {
+            let mut quoted = false;
+            for character in name.chars() {
+                output.push(character);
+                match character {
+                    '"' => quoted = !quoted,
+                    ' ' if !quoted => output.push_str("mml:"),
+                    _ => {}
+                }
+            }
+        } else {
+            output.push_str(name);
+        }
+        rest = after;
+    }
+    output.push_str(rest);
+    Some(output)
 }
 
 /// The address of a `mailto:` link, and whether the label is that address.

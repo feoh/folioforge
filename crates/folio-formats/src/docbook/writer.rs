@@ -603,7 +603,7 @@ impl DocBook {
             MathType::InlineMath => ("inlineequation", "$"),
             MathType::DisplayMath => ("informalequation", "$$"),
         };
-        if let Some(mathml) = crate::xml_doc::prefixed_mathml(source, kind) {
+        if let Some(mathml) = crate::xml_doc::prefixed_mathml(source, kind, true) {
             self.doc.open(tag, &[]);
             self.doc.raw(&format!("<mml:math>{mathml}</mml:math>"));
             self.doc.close(tag);
