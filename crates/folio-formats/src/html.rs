@@ -8,6 +8,7 @@ mod math_output;
 mod reader;
 pub(crate) mod render;
 mod table;
+mod tags;
 
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, MathMethod, SyntaxHighlighting, Writer,

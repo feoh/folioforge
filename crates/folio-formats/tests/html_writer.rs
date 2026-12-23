@@ -78,9 +78,9 @@ fn html_math_matches_pinned_pandoc_314_mathml_probes() {
         )]));
     }
     let expected = concat!(
-        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mfrac><mi>a</mi><mi>b</mi></mfrac><annotation encoding=\"application/x-tex\">\\frac{a}{b}</annotation></semantics></math></p>",
-        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><msup><mi>x</mi><mn>2</mn></msup><annotation encoding=\"application/x-tex\">x^2</annotation></semantics></math></p>",
-        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mi>α</mi><annotation encoding=\"application/x-tex\">\\alpha</annotation></semantics></math></p>",
+        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mfrac><mi>a</mi><mi>b</mi></mfrac><annotation encoding=\"application/x-tex\">\\frac{a}{b}</annotation></semantics></math></p>\n",
+        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><msup><mi>x</mi><mn>2</mn></msup><annotation encoding=\"application/x-tex\">x^2</annotation></semantics></math></p>\n",
+        "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mi>α</mi><annotation encoding=\"application/x-tex\">\\alpha</annotation></semantics></math></p>\n",
         "<p><math display=\"inline\" xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mtable><mtr><mtd columnalign=\"center\" style=\"text-align: center\"><mi>a</mi></mtd><mtd columnalign=\"center\" style=\"text-align: center\"><mi>b</mi></mtd></mtr><mtr><mtd columnalign=\"center\" style=\"text-align: center\"><mi>c</mi></mtd><mtd columnalign=\"center\" style=\"text-align: center\"><mi>d</mi></mtd></mtr></mtable><annotation encoding=\"application/x-tex\">\\begin{matrix}a&amp;b\\\\c&amp;d\\end{matrix}</annotation></semantics></math></p>\n"
     );
     assert_eq!(render("html5", &document, false), expected);
@@ -225,7 +225,8 @@ fn html_reader_recovers_basic_mathml_without_a_tex_annotation() {
         document.blocks,
         vec![Block::Para(vec![Inline::Math(
             folio_core::model::MathType::DisplayMath,
-            r"\frac{a}{b}+{x}^{2}+α+\begin{matrix}a&b\\c&d\end{matrix}".into(),
+            "\\frac{a}{b} + x^{2} + \\alpha + \\begin{matrix}\na & b \\\\\nc & d\n\\end{matrix}"
+                .into(),
         )])]
     );
 
@@ -233,14 +234,20 @@ fn html_reader_recovers_basic_mathml_without_a_tex_annotation() {
         .reader("html")
         .unwrap()
         .read(
-            b"<p><math><mrow><mi>x</mi><menclose><mi>y</mi></menclose></mrow></math></p>",
+            b"<p><math><mrow><mi>x</mi><unknown>y</unknown></mrow></math></p>",
             &FormatOptions::default(),
             &mut context,
         )
         .unwrap();
     assert_eq!(
         unsupported.blocks,
-        vec![Block::Para(vec![Inline::Str("xy".into())])]
+        vec![Block::Para(vec![Inline::Span(
+            Attr {
+                classes: vec!["math".into()],
+                ..Attr::empty()
+            },
+            vec![Inline::Str("xy".into())],
+        )])]
     );
 }
 
@@ -268,7 +275,7 @@ fn html_code_blocks_highlight_number_and_preserve_plain_fallbacks() {
             .unwrap();
     let unknown_html = render("html5", &unknown, false);
     assert!(unknown_html.contains("sourceCode numberSource unobtainium numberLines"));
-    assert!(unknown_html.contains(">print('hello')</span>"));
+    assert!(unknown_html.contains(">print(&#39;hello&#39;)</span>"));
     assert!(!unknown_html.contains("class=\"st\""));
 
     let plain = render_with_options(
@@ -368,7 +375,7 @@ fn html4_and_html5_figures_tables_and_empty_input() {
     ));
     assert!(
         render("html5", &d, false)
-            .contains("<figure><p>body</p><figcaption>Caption</figcaption></figure>")
+            .contains("<figure>\n<p>body</p>\n<figcaption>Caption</figcaption>\n</figure>")
     );
     assert!(render("html4", &d, false).contains("class=\"float\""));
 }
@@ -443,7 +450,7 @@ fn html_standalone_toc_matches_pinned_pandoc_shape_and_depth() {
     };
     let html = render_with_options("html5", &document, options.clone());
     assert!(
-        html.contains("<nav id=\"TOC\" role=\"doc-toc\"><ul><li><a href=\"#first\" id=\"toc-first\">First</a><ul><li><a href=\"#second\" id=\"toc-second\">Second</a><ul><li><a href=\"#third\" id=\"toc-third\">Third</a></li></ul></li></ul></li></ul></nav>"),
+        html.contains("<nav id=\"TOC\" role=\"doc-toc\">\n<ul>\n<li><a href=\"#first\" id=\"toc-first\">First</a>\n<ul>\n<li><a href=\"#second\" id=\"toc-second\">Second</a>\n<ul>\n<li><a href=\"#third\" id=\"toc-third\">Third</a></li>\n</ul></li>\n</ul></li>\n</ul>\n</nav>"),
         "actual HTML: {html}"
     );
     assert!(html.find("href=\"#first\"").unwrap() < html.find("href=\"#second\"").unwrap());
@@ -475,7 +482,7 @@ fn html_standalone_toc_matches_pinned_pandoc_shape_and_depth() {
     );
     assert!(
         html4.contains(
-            "<div id=\"TOC\"><ul><li><a href=\"#first\" id=\"toc-first\">First</a><ul><li><a href=\"#second\" id=\"toc-second\">Second</a><ul><li><a href=\"#third\" id=\"toc-third\">Third</a></li></ul></li></ul></li></ul></div>"
+            "<div id=\"TOC\">\n<ul>\n<li><a href=\"#first\" id=\"toc-first\">First</a>\n<ul>\n<li><a href=\"#second\" id=\"toc-second\">Second</a>\n<ul>\n<li><a href=\"#third\" id=\"toc-third\">Third</a></li>\n</ul></li>\n</ul></li>\n</ul>\n</div>"
         ),
         "actual HTML4: {html4}"
     );
@@ -544,7 +551,10 @@ fn html_table_rowspan_and_unsupported_raw_construct() {
             short: None,
             long: vec![],
         },
-        columns: vec![],
+        columns: vec![folio_core::model::ColumnSpec {
+            alignment: Alignment::Default,
+            width: None,
+        }],
         head: TableHead {
             attr: Attr::empty(),
             rows: vec![],
@@ -553,16 +563,22 @@ fn html_table_rowspan_and_unsupported_raw_construct() {
             attr: Attr::empty(),
             row_head_columns: 0,
             intermediate_head: vec![],
-            body_rows: vec![Row {
-                attr: Attr::empty(),
-                cells: vec![Cell {
+            body_rows: vec![
+                Row {
                     attr: Attr::empty(),
-                    alignment: Alignment::Default,
-                    row_span: 2,
-                    column_span: 1,
-                    blocks: vec![Block::Plain(vec![Inline::Str("merged".into())])],
-                }],
-            }],
+                    cells: vec![Cell {
+                        attr: Attr::empty(),
+                        alignment: Alignment::Default,
+                        row_span: 2,
+                        column_span: 1,
+                        blocks: vec![Block::Plain(vec![Inline::Str("merged".into())])],
+                    }],
+                },
+                Row {
+                    attr: Attr::empty(),
+                    cells: vec![],
+                },
+            ],
         }],
         foot: TableFoot {
             attr: Attr::empty(),

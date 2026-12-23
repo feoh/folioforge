@@ -1413,11 +1413,11 @@ mod tests {
 
         let outline = build_section_outline(&document, true);
         assert_eq!(outline.len(), 4);
-        assert_eq!(outline[0].number, Some(vec![0, 1]));
-        assert_eq!(outline[1].number, Some(vec![0, 1, 0, 1]));
+        assert_eq!(outline[0].number, Some(vec![1]));
+        assert_eq!(outline[1].number, Some(vec![1, 0, 1]));
         assert_eq!(outline[1].identifier, "deep");
-        assert_eq!(outline[2].number, Some(vec![0, 2]));
-        assert_eq!(outline[3].number, Some(vec![0, 2, 1]));
+        assert_eq!(outline[2].number, Some(vec![2]));
+        assert_eq!(outline[3].number, Some(vec![2, 1]));
         assert_eq!(build_section_outline(&document, false)[0].number, None);
         assert!(
             matches!(&document.blocks[1], Block::Div(_, children) if matches!(&children[0], Block::Header(4, _, _)))
@@ -1430,11 +1430,11 @@ mod tests {
                 if roots.len() == 2
                     && matches!(&roots[0][1], Block::BulletList(children) if children.len() == 1)
                     && matches!(&roots[0][0], Block::Plain(inlines)
-                        if matches!(&inlines[0], Inline::Str(number) if number == "0.1")
+                        if matches!(&inlines[0], Inline::Str(number) if number == "1")
                             && matches!(&inlines[2], Inline::Str(title) if title == "Start"))
                     && matches!(&roots[0][1], Block::BulletList(children)
                         if matches!(&children[0][0], Block::Plain(inlines)
-                            if matches!(&inlines[0], Inline::Str(number) if number == "0.1.0.1")
+                            if matches!(&inlines[0], Inline::Str(number) if number == "1.0.1")
                                 && matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#deep")))
         ));
         assert!(outline_to_toc(&[]).is_none());

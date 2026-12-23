@@ -2,6 +2,14 @@
 //! Generated from the WHATWG named character reference list (names with `;`);
 //! the HTML Living Standard is CC BY 4.0, see `LICENSES.md`.
 
+/// The text a named character reference stands for.
+pub(crate) fn named_entity(name: &str) -> Option<&'static str> {
+    NAMED_ENTITIES
+        .binary_search_by(|(candidate, _)| (*candidate).cmp(name))
+        .ok()
+        .map(|index| NAMED_ENTITIES[index].1)
+}
+
 /// Sorted by name so lookups can binary-search.
 pub(super) static NAMED_ENTITIES: &[(&str, &str)] = &[
     ("AElig", "\u{c6}"),

@@ -6,17 +6,21 @@ use super::render::{Renderer, attribute};
 use folio_core::model::{Alignment, Cell, ColumnSpec, Row, Table, TableBody};
 
 /// A cell after its spans are cut to the space that is free on the grid.
-struct PlacedCell<'a> {
-    column: usize,
-    row_span: usize,
-    column_span: usize,
+pub(super) struct PlacedCell<'a> {
+    pub column: usize,
+    pub row_span: usize,
+    pub column_span: usize,
     /// `None` for a position no cell of the row covers.
-    cell: Option<&'a Cell>,
+    pub cell: Option<&'a Cell>,
 }
 
 /// Place the rows of one table section on `columns` columns. Cells do not
 /// cross from the leading `head_columns` into the rest.
-fn place_rows(rows: &[Row], columns: usize, head_columns: usize) -> Vec<Vec<PlacedCell<'_>>> {
+pub(super) fn place_rows(
+    rows: &[Row],
+    columns: usize,
+    head_columns: usize,
+) -> Vec<Vec<PlacedCell<'_>>> {
     let mut covered = vec![0_usize; columns];
     rows.iter()
         .enumerate()
