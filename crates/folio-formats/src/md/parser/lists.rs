@@ -251,7 +251,10 @@ impl Parser<'_> {
             ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period
         );
         let accepted = match style {
-            ListNumberStyle::Example => self.ext.example_lists,
+            ListNumberStyle::Example => {
+                self.ext.example_lists
+                    && (self.ext.fancy_lists || delimiter == ListNumberDelimiter::Period)
+            }
             _ => plain || self.ext.fancy_lists,
         };
         if !accepted {

@@ -40,6 +40,8 @@ struct ListPosition {
     /// Items are in one list when their numbering definition is the same.
     definition: String,
     kind: ListKind,
+    /// The box that a task list shows as its bullet.
+    task_box: Option<char>,
 }
 
 /// How a paragraph is numbered.
@@ -336,6 +338,17 @@ impl Converter<'_> {
         }
 
         let is_empty = content.is_empty();
+        if let Number::Item(
+            ListPosition {
+                task_box: Some(task_box),
+                ..
+            },
+            _,
+        ) = &number
+            && !is_empty
+        {
+            content.splice(0..0, [Inline::Str(task_box.to_string()), Inline::Space]);
+        }
 
         let block = if style_name.eq_ignore_ascii_case("compact") && !content.is_empty() {
             Block::Plain(content)
@@ -536,6 +549,11 @@ impl Converter<'_> {
             level: i64::from(level),
             definition,
             kind,
+            task_box: match resolved.level.text.as_str() {
+                "☐" if kind == ListKind::Bullet => Some('☐'),
+                "☒" if kind == ListKind::Bullet => Some('☒'),
+                _ => None,
+            },
         };
         Number::Item(position, resolved.level.indentation.left)
     }
@@ -1252,7 +1270,8 @@ fn flush_list(run: &mut Vec<Piece>, output: &mut Vec<Block>, keep_empty: bool) {
             Piece::Item(position, blocks) => {
                 while let Some(item) = open.last().and_then(|list| list.items.last()) {
                     let same = item.position.level == position.level
-                        && item.position.definition == position.definition;
+                        && (item.position.definition == position.definition
+                            || item.position.task_box.is_some() && position.task_box.is_some());
                     if item.position.level < position.level || same {
                         break;
                     }
@@ -1285,9 +1304,26 @@ fn flush_list(run: &mut Vec<Piece>, output: &mut Vec<Block>, keep_empty: bool) {
                     {
                         close_innermost(&mut open, output);
                     }
-                    if open.is_empty() {
+                    // Checked and unchecked items share a list, but no
+                    // definition that their continuation could resume.
+                    let is_mixed = open.last().is_some_and(|list| {
+                        list.items.last().is_some_and(|last| {
+                            last.position.level == position.level
+                                && last.position.task_box.is_some()
+                                && list.items.iter().any(|item| {
+                                    item.position.definition != last.position.definition
+                                })
+                        })
+                    });
+                    if is_mixed {
+                        close_innermost(&mut open, output);
+                    }
+                    if open.is_empty() || is_mixed {
                         let item = ListItem {
-                            position,
+                            position: ListPosition {
+                                task_box: None,
+                                ..position
+                            },
                             blocks: vec![],
                         };
                         open.push(OpenList { items: vec![item] });

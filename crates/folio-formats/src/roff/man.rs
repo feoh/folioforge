@@ -272,6 +272,7 @@ impl<'a> Parser<'a> {
         }
         cell.pos = 0;
         cell.skip_empty_lines();
+        let starts_paragraph = cell.at_control(&["PP"]);
         let mut blocks = Vec::new();
         while cell.pos < tokens.len() {
             blocks.extend(cell.block(true)?);
@@ -281,7 +282,10 @@ impl<'a> Parser<'a> {
             }
         }
         *plain = false;
-        // A lone paragraph is still shown as plain inlines.
+        // A lone paragraph is still shown as plain inlines, unless `.PP` starts it.
+        if starts_paragraph {
+            return Some(blocks);
+        }
         if let [Block::Para(inlines)] = blocks.as_mut_slice() {
             return Some(vec![Block::Plain(std::mem::take(inlines))]);
         }

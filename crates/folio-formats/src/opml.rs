@@ -50,6 +50,8 @@ impl Reader for OpmlReader {
         let mut note_options = MarkdownOptions::for_format("markdown")
             .and_then(|markdown| markdown.apply_overrides(&options.extensions))
             .map_err(|e| fail(e.to_string()))?;
+        // `--columns` does not reach notes; their tables are measured for 80.
+        note_options.columns = 80;
         if let Some(tab_stop) = options.tab_stop {
             note_options.tab_stop = tab_stop;
         }

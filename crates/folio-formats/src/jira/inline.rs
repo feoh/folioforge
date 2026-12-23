@@ -345,8 +345,7 @@ impl Parser {
         if self.peek() != Some('#') {
             return None;
         }
-        let anchor =
-            self.target_text(|c| !c.is_whitespace() && !c.is_control() && !matches!(c, '|' | ']'))?;
+        let anchor = self.target_text(is_address_char)?;
         (anchor.chars().count() > 1).then_some((LinkKind::External, anchor))
     }
 
@@ -593,7 +592,7 @@ impl Parser {
 }
 
 fn is_address_char(c: char) -> bool {
-    !c.is_whitespace() && !c.is_control() && !matches!(c, '|' | ']')
+    c.is_ascii_graphic() && !matches!(c, '|' | ']')
 }
 
 fn is_autolink_char(c: char) -> bool {

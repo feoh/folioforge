@@ -460,8 +460,7 @@ impl Parser<'_> {
             "documentclass" => {
                 self.option_tokens()?;
                 self.group_tokens()?;
-                self.preamble()?;
-                Vec::new()
+                self.preamble()?
             }
             "endinput" => {
                 self.input = super::input::Input::new(Vec::new());
@@ -483,11 +482,14 @@ impl Parser<'_> {
 
     /// Read definitions and metadata before `\begin{document}`, which stays,
     /// and skip everything else.
-    fn preamble(&mut self) -> Parsed<()> {
+    /// Read what matters of a preamble. Definitions are kept in the document
+    /// where they are not applied.
+    fn preamble(&mut self) -> Parsed<Vec<Block>> {
+        let mut definitions = Vec::new();
         loop {
             self.skip_white()?;
             let Some(token) = self.peek()? else {
-                return Ok(());
+                return Ok(definitions);
             };
             let name = self.name(token).to_owned();
             if name == "begin" {
@@ -496,7 +498,7 @@ impl Parser<'_> {
                 let environment = self.attempt(Self::group_text)?;
                 if environment.as_deref() == Some("document") {
                     self.restore(position);
-                    return Ok(());
+                    return Ok(definitions);
                 }
                 continue;
             }
@@ -526,7 +528,11 @@ impl Parser<'_> {
                 && self
                     .attempt(|parser| {
                         if super::macros::is_definition(&name) {
-                            parser.definition()
+                            let ((), source) = parser.recorded(Self::definition)?;
+                            if !parser.extensions.macros {
+                                definitions.push(Block::RawBlock("latex".to_owned(), source));
+                            }
+                            Ok(())
                         } else if names::is_block(&name) {
                             parser.block_command(&name).map(drop)
                         } else {

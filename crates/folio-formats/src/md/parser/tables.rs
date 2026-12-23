@@ -595,6 +595,7 @@ impl Parser<'_> {
             || !is_grid_border(
                 text[start + indent..self.line_end(start)].trim_end_matches(scan::BLANK),
             )
+            || text[start..self.line_end(start)].contains('=')
         {
             return None;
         }
@@ -779,8 +780,7 @@ impl Grid {
         let (head_end, body_end) = match double.as_slice() {
             [] => (0, rows),
             [.., foot, last] if *last == rows => (double[0], *foot),
-            [head, ..] if *head < rows => (*head, rows),
-            _ => (0, rows),
+            [head, ..] => (*head, rows),
         };
         let marks = &raster[if head_end > 0 { row_edges[head_end] } else { 0 }];
         let alignments = column_edges

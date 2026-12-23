@@ -401,11 +401,7 @@ fn assemble(
     };
     let columns = sections().map(column_count).max().unwrap_or(0);
     let mut alignments = Vec::with_capacity(columns);
-    let first_row = bodies
-        .iter()
-        .flat_map(|body| &body.rows)
-        .chain(&head.rows)
-        .next();
+    let first_row = bodies.iter().flat_map(|body| &body.rows).next();
     for cell in first_row.into_iter().flat_map(|row| &row.cells) {
         let span = usize::try_from(cell.column_span).unwrap_or(1);
         alignments.extend(std::iter::repeat_n(cell.alignment, span));

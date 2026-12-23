@@ -38,7 +38,11 @@ impl Parser<'_, '_> {
         let is_border = |line: &[char]| {
             line.first() == Some(&'+') && line.iter().all(|ch| matches!(ch, '+' | '-' | '='))
         };
-        if lines.len() < 2 || !is_border(&lines[0]) || !is_border(lines.last()?) {
+        if lines.len() < 2
+            || !is_border(&lines[0])
+            || lines[0].contains(&'=')
+            || !is_border(lines.last()?)
+        {
             return None;
         }
         let at =
@@ -82,7 +86,7 @@ impl Parser<'_, '_> {
             .collect();
         let head_line = double_lines.first().copied();
         let foot_line = match double_lines.as_slice() {
-            [_, .., foot, last] if *last == lines.len() - 1 => Some(*foot),
+            [.., foot, last] if *last == lines.len() - 1 => Some(*foot),
             _ => None,
         };
         cells.sort_by_key(|cell| (cell.top, cell.left));

@@ -185,7 +185,7 @@ impl Parser<'_> {
                 && self.source.text[at..].starts_with('#'))
             || (self.ext.lists_without_preceding_blankline
                 && !self.in_list_item
-                && self.list_start(at).is_some())
+                && (self.list_start(at).is_some() || self.closes_html_block(at)))
             || (self.ext.native_divs
                 && self.html_block.as_deref() == Some("div")
                 && self.closes_html_block(at))
