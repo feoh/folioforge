@@ -113,17 +113,24 @@ impl State<'_> {
                 let mut contents = Vec::new();
                 for (term, definitions) in items {
                     let label = self.inlines(term).nowrap();
+                    let tight = is_tight_list(definitions);
                     let mut definition = Vec::new();
                     for blocks in definitions {
-                        definition.push(self.blocks(blocks));
+                        let contents = self.blocks(blocks);
+                        definition.push(if tight { contents.chomp() } else { contents });
                     }
+                    let definition = if tight {
+                        vcat(definition)
+                    } else {
+                        vsep(definition)
+                    };
                     contents.push(cat![
                         "[",
                         label,
                         "]",
                         cr(),
-                        nest(4, vcat(definition)),
-                        if is_tight_list(definitions) {
+                        nest(4, definition),
+                        if tight {
                             cr()
                         } else {
                             blankline()
