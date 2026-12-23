@@ -6,7 +6,7 @@
 
 use super::reader::{escape_uri, is_uri};
 use crate::layout::blocks::{
-    all_rows, children, children_mut, ends_with_plain, extension,
+    Dimension, is_punctuation,    all_rows, children, children_mut, ends_with_plain, extension,
     is_tight_list, list_markers, soft_break, trim_inlines, wrap_columns,
 };
 use crate::layout::grid::{GridOptions, grid_table};
@@ -499,7 +499,13 @@ impl State<'_> {
                 *first = text("\\ ");
             }
         }
-        if !head.is_empty() {
+        let headless = table
+            .head
+            .rows
+            .iter()
+            .flat_map(|row| &row.cells)
+            .all(|cell| cell.blocks.is_empty());
+        if !headless {
             whole.push(simple_rows(head, &widths));
             whole.push(rule.as_str());
             whole.push(cr());
@@ -712,31 +718,12 @@ fn attribute_options(attr: &Attr, class_option: &str) -> Doc {
     }
     for name in ["width", "height"] {
         if let Some((_, value)) = attr.key_values.iter().find(|(key, _)| key == name)
-            && let Some(size) = dimension(value)
+            && let Some(size) = Dimension::parse(value)
         {
             lines.push(text(&format!(":{name}: {size}")));
         }
     }
     vcat(lines)
-}
-
-/// A length as Pandoc prints it, or `None` when it is not a length.
-fn dimension(value: &str) -> Option<String> {
-    let digits = value
-        .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
-        .unwrap_or(value.len());
-    let (number, unit) = value.split_at(digits);
-    let amount: f64 = number.parse().ok()?;
-    match unit {
-        "%" => Some(format!("{amount:?}%")),
-        "" | "px" => Some(format!("{}px", amount as i64)),
-        "cm" | "mm" | "in" | "inch" | "pt" | "pc" | "em" => {
-            let mut number = format!("{amount:.5}");
-            number.truncate(number.trim_end_matches('0').trim_end_matches('.').len());
-            Some(format!("{number}{}", if unit == "inch" { "in" } else { unit }))
-        }
-        _ => None,
-    }
 }
 
 fn is_marked(inline: &Inline) -> bool {
@@ -1001,23 +988,13 @@ fn flatten(outer: Inline) -> Vec<Inline> {
 /// Whether inline markup may start after `before`.
 fn opens_after(before: Option<char>) -> bool {
     before.is_none_or(|ch| {
-        haskell_is_space(ch) || "\"'(-/:<[{".contains(ch) || is_foreign_punctuation(ch)
+        haskell_is_space(ch) || "\"'(-/:<[{".contains(ch) || (!ch.is_ascii() && is_punctuation(ch))
     })
 }
 
 /// Whether inline markup may end before `after`.
 fn closes_before(after: Option<char>) -> bool {
-    after.is_none_or(|ch| ch == ' ' || "!\"'),-.:;>?]}".contains(ch) || is_foreign_punctuation(ch))
-}
-
-/// Punctuation outside ASCII, told from symbols by its Unicode block.
-fn is_foreign_punctuation(ch: char) -> bool {
-    matches!(ch,
-        '\u{a1}' | '\u{a7}' | '\u{ab}' | '\u{b6}' | '\u{b7}' | '\u{bb}' | '\u{bf}'
-        | '\u{2010}'..='\u{2027}' | '\u{2030}'..='\u{205e}'
-        | '\u{3001}'..='\u{3003}' | '\u{3008}'..='\u{3011}' | '\u{3014}'..='\u{301f}'
-        | '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}' | '\u{ff3b}'..='\u{ff3d}'
-        | '\u{ff5b}'..='\u{ff65}') && ch != '\u{2044}' && ch != '\u{2052}' && ch != '\u{ff0b}'
+    after.is_none_or(|ch| ch == ' ' || "!\"'),-.:;>?]}".contains(ch) || (!ch.is_ascii() && is_punctuation(ch)))
 }
 
 fn escape(source: &str, smart: bool) -> String {

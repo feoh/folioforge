@@ -255,6 +255,15 @@ impl Doc {
         self
     }
 
+    /// Whether the document ends by closing a line.
+    pub(crate) fn ends_line(&self) -> bool {
+        self.0
+            .iter()
+            .rev()
+            .find(|node| **node != Node::Space)
+            .is_some_and(|node| matches!(node, Node::Cr | Node::NewLine | Node::Blank(_)))
+    }
+
     /// Drop leading spaces.
     pub(crate) fn trim_start(&mut self) {
         let leading = self
@@ -263,6 +272,19 @@ impl Doc {
             .take_while(|node| **node == Node::Space)
             .count();
         self.0.drain(..leading);
+    }
+
+    /// Rewrite the text itself, leaving the layout alone.
+    pub(crate) fn replace_in_text(&mut self, from: &str, to: &str) {
+        for node in &mut self.0 {
+            match node {
+                Node::Text(text) => *text = text.replace(from, to),
+                Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) => {
+                    inner.replace_in_text(from, to);
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Forbid line breaks at the spaces outside nested prefixes.
@@ -373,7 +395,7 @@ fn normalize(nodes: &[Node]) -> Vec<Node> {
             (Some(Node::Blank(a)), Node::Space | Node::Cr | Node::NewLine) => Some(Node::Blank(*a)),
             (Some(Node::NewLine), Node::Space | Node::Cr) => Some(Node::NewLine),
             (Some(Node::NewLine | Node::Cr | Node::Space), Node::Blank(b)) => Some(Node::Blank(*b)),
-            (Some(Node::Cr | Node::Space), Node::NewLine) => Some(Node::NewLine),
+            (Some(Node::Space), Node::NewLine) => Some(Node::NewLine),
             (Some(Node::Cr | Node::Space), Node::Cr) | (Some(Node::Cr), Node::Space) => {
                 Some(Node::Cr)
             }

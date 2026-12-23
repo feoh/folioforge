@@ -158,3 +158,170 @@ pub(crate) fn stringify(inlines: &[Inline]) -> String {
     }
     out
 }
+
+pub(crate) use crate::rst::escape_uri;
+
+/// Whether the text is an absolute URI of a registered scheme as it stands.
+pub(crate) fn is_uri(source: &str) -> bool {
+    crate::rst::is_uri(source)
+        && !source.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`\\".contains(ch))
+}
+
+/// The path without its extension.
+pub(crate) fn stem(path: &str) -> &str {
+    let name = path.rfind('/').map_or(0, |slash| slash + 1);
+    match path[name..].rfind('.') {
+        Some(dot) if dot > 0 => &path[..name + dot],
+        _ => path,
+    }
+}
+
+/// A `width` or `height` attribute.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Dimension {
+    amount: f64,
+    unit: &'static str,
+}
+
+impl Dimension {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        let digits = value
+            .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+            .unwrap_or(value.len());
+        let (number, unit) = value.split_at(digits);
+        let unit = match unit {
+            "" | "px" => "px",
+            "inch" | "in" => "in",
+            _ => ["%", "cm", "mm", "pt", "pc", "em"]
+                .into_iter()
+                .find(|known| *known == unit)?,
+        };
+        Some(Self {
+            amount: number.parse().ok()?,
+            unit,
+        })
+    }
+
+    pub(crate) fn percent(self) -> Option<f64> {
+        (self.unit == "%").then_some(self.amount)
+    }
+
+    /// The length in pixels at 96 dots per inch.
+    pub(crate) fn pixels(self) -> i64 {
+        let inches = match self.unit {
+            "px" => return self.amount as i64,
+            "cm" => self.amount / 2.54,
+            "mm" => self.amount / 25.4,
+            "pt" => self.amount / 72.0,
+            "pc" => self.amount / 6.0,
+            "em" => self.amount * 11.0 / 72.0,
+            "%" => return 0,
+            _ => self.amount,
+        };
+        (inches * 96.0).floor() as i64
+    }
+}
+
+impl std::fmt::Display for Dimension {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.unit {
+            "px" => write!(formatter, "{}px", self.amount as i64),
+            "%" => write!(formatter, "{:?}%", self.amount),
+            unit => {
+                let number = format!("{:.5}", self.amount);
+                let number = number.trim_end_matches('0').trim_end_matches('.');
+                write!(formatter, "{number}{unit}")
+            }
+        }
+    }
+}
+
+/// Whether a reader could take the start of the text for a list marker.
+pub(crate) fn begins_with_ordered_marker(source: &str) -> bool {
+    let (open, rest) = match source.strip_prefix('(') {
+        Some(rest) => (true, rest),
+        None => (false, source),
+    };
+    let label = rest
+        .find(|ch: char| !ch.is_ascii_alphanumeric() && ch != '#')
+        .map_or(rest, |end| &rest[..end]);
+    let known = !label.is_empty()
+        && (label == "#"
+            || label.chars().all(|ch| ch.is_ascii_digit())
+            || (label.len() == 1 && label.chars().all(|ch| ch.is_ascii_alphabetic()))
+            || is_roman(label));
+    if !known {
+        return false;
+    }
+    let mut after = rest[label.len()..].chars();
+    let period = match after.next() {
+        Some('.') if !open => true,
+        Some(')') => false,
+        _ => return false,
+    };
+    // An initial such as "B. Russell" needs a second space to start a list.
+    let initial = period && label.len() == 1 && label.chars().all(|ch| ch.is_ascii_uppercase());
+    after.next() == Some(' ') && (!initial || after.next() == Some(' '))
+}
+
+fn is_roman(label: &str) -> bool {
+    let upper = label.to_ascii_uppercase();
+    if label != upper && label != label.to_ascii_lowercase() {
+        return false;
+    }
+    let mut value = 0;
+    let mut previous = 0;
+    for ch in upper.chars().rev() {
+        let digit = match ch {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            'C' => 100,
+            'D' => 500,
+            'M' => 1000,
+            _ => return false,
+        };
+        value += if digit < previous { -digit } else { digit };
+        previous = previous.max(digit);
+    }
+    crate::writer::roman(value) == upper
+}
+
+/// The contents of a formatted inline without the spaces at its edges, and
+/// whether each edge had one to print outside the markup.
+pub(crate) fn split_edge_spaces(inner: &[Inline]) -> (bool, &[Inline], bool) {
+    let trimmed = trim_inlines(inner);
+    if trimmed.len() == inner.len() {
+        return (false, trimmed, false);
+    }
+    (
+        inner.first() == Some(&Inline::Space),
+        trimmed,
+        inner.last() == Some(&Inline::Space),
+    )
+}
+
+/// The text of a leading task-list box, as `(done, rest)`.
+pub(crate) fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
+    match inlines {
+        [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☐" => Some((false, rest)),
+        [Inline::Str(mark), Inline::Space, rest @ ..] if mark == "☒" => Some((true, rest)),
+        _ => None,
+    }
+}
+
+/// Unicode punctuation (general category P), as opposed to symbols.
+pub(crate) fn is_punctuation(ch: char) -> bool {
+    match ch {
+        '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~' => false,
+        '\u{2044}' | '\u{2052}' | '\u{ff04}' | '\u{ff0b}' | '\u{ff1c}'..='\u{ff1e}' => false,
+        _ if ch.is_ascii() => ch.is_ascii_punctuation(),
+        '\u{a1}' | '\u{a7}' | '\u{ab}' | '\u{b6}' | '\u{b7}' | '\u{bb}' | '\u{bf}' => true,
+        '\u{2010}'..='\u{2027}' | '\u{2030}'..='\u{205e}' => true,
+        '\u{3001}'..='\u{3003}' | '\u{3008}'..='\u{3011}' | '\u{3014}'..='\u{301f}' => true,
+        '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}' => true,
+        '\u{ff3b}'..='\u{ff3d}' | '\u{ff5b}' | '\u{ff5d}' | '\u{ff5f}'..='\u{ff65}' => true,
+        _ => false,
+    }
+}
