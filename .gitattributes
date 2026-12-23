@@ -11,6 +11,15 @@ crates/folio-formats/tests/compat/html/reader/tab-boundaries.html -text whitespa
 # A trailing space after a Jira list marker is the empty-item probe itself.
 crates/folio-formats/tests/compat/jira/reader/*.jira whitespace=-trailing-space
 
+# Package fixtures are stored uncompressed, so their XML parts look like text.
+tests/compat/matrix/*.docx binary
+tests/compat/matrix/*.epub binary
+tests/compat/matrix/*.odt binary
+tests/compat/matrix/*.pptx binary
+tests/compat/matrix/*.xlsx binary
+# A RIS end-of-record tag is written with its trailing space.
+tests/compat/matrix/ris.ris whitespace=-trailing-space
+
 # One registered format name per line; the tests sort them. Keeping both sides'
 # lines lets two branches add adapters without a conflict.
 crates/folio-formats/tests/registered-readers.txt merge=union
