@@ -32,6 +32,7 @@ pub(super) struct Identity {
     /// The same for all names with the same short form.
     pub(super) short: usize,
     pub(super) given: Option<String>,
+    pub(super) initials: String,
     /// Bytes in all parts of the name.
     text: usize,
 }
@@ -45,18 +46,19 @@ pub(super) struct Identities {
 
 impl Identities {
     /// The people in each variable of an item.
-    pub(super) fn of(&mut self, item: &Item) -> HashMap<String, Vec<Rc<Identity>>> {
+    pub(super) fn of(&mut self, item: &Item, hyphen: bool) -> HashMap<String, Vec<Rc<Identity>>> {
         let mut identities = HashMap::new();
         for (variable, value) in &item.variables {
             if let Variable::Names(names) = value {
-                let people = names.iter().map(|name| self.identity(name)).collect();
+                let people = names.iter().map(|name| self.identity(name, hyphen));
+                let people = people.collect();
                 identities.insert(variable.clone(), people);
             }
         }
         identities
     }
 
-    fn identity(&mut self, name: &Name) -> Rc<Identity> {
+    fn identity(&mut self, name: &Name, hyphen: bool) -> Rc<Identity> {
         let key = name_key(name);
         if let Some(known) = self.known.get(&key) {
             return Rc::clone(known);
@@ -66,18 +68,12 @@ impl Identities {
             id: self.known.len(),
             short: *self.short.entry(short_key(name)).or_insert(count),
             given: name.given.clone(),
+            initials: initials(text(&name.given), ".", hyphen, true),
             text: key.len(),
         });
         self.known.insert(key, Rc::clone(&identity));
         identity
     }
-}
-
-/// Someone a citation names, with the initials the name would show.
-#[derive(Clone, Debug)]
-pub(super) struct Person {
-    pub(super) identity: Rc<Identity>,
-    pub(super) initials: String,
 }
 
 /// Text that tells two people apart.
@@ -377,28 +373,17 @@ impl Evaluator<'_> {
         if !self.budget.copy(text) || !self.budget.hold(shown as u64 * SHOWN) {
             return Node::Empty;
         }
-        let before = self.people.len();
-        let mark = options.initialize_with.as_deref().unwrap_or(".");
-        for (name, identity) in list[..shown].iter().zip(people) {
-            // Only citations are compared with each other.
-            let given = name
-                .given
-                .as_deref()
-                .filter(|_| self.mode == Mode::Citation);
-            let hyphen = self.style.initialize_with_hyphen;
-            self.people.push(Person {
-                identity: Rc::clone(identity),
-                initials: initials(given.unwrap_or_default(), mark, hyphen, true),
-            });
-        }
+        self.lists.push(self.people.len());
+        self.people.extend(people[..shown].iter().map(Rc::clone));
         let inverted = |index: usize| match options.sort_order {
+            _ if list[index].literal.is_some() => false,
             Some(SortOrder::All) => true,
             Some(SortOrder::First) => index == 0,
             None => false,
         };
         let added = &self.entry.disambiguation;
         let level = |index: usize| {
-            let covered = !added.only_first || before + index == 0;
+            let covered = !added.only_first || index == 0;
             added
                 .given
                 .get(&people[index].id)
@@ -567,6 +552,15 @@ impl Evaluator<'_> {
             } else {
                 with_particle()
             };
+            if self.comparing == Some(Compared::Names) {
+                // Parts that do not show tell people apart as well.
+                let hidden = [text(&name.dropping_particle), text(&name.suffix)];
+                let hidden = hidden.map(|part| self.literal(part)).into_iter();
+                return Node::Join(
+                    "\u{2}".into(),
+                    std::iter::once(shown).chain(hidden).collect(),
+                );
+            }
             return affixed(shown, &family_format);
         }
         let mut given = text(&name.given).to_owned();

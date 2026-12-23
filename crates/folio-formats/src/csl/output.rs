@@ -171,6 +171,17 @@ impl Node {
         }
     }
 
+    pub(super) fn has_fixed_case(&self) -> bool {
+        match self {
+            Self::NoCase(_) => true,
+            Self::Join(_, children) => children.iter().any(Self::has_fixed_case),
+            Self::Format(_, child) | Self::Tagged(_, child) | Self::Link(_, child) => {
+                child.has_fixed_case()
+            }
+            Self::Empty | Self::Text(_) => false,
+        }
+    }
+
     pub(super) fn take_all_names(&mut self) {
         while self.take(Tag::Names).is_some() {}
     }

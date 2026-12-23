@@ -8,7 +8,7 @@ use super::locale::Locales;
 use super::locator::Locator;
 use super::number;
 use super::output::{Node, Tag};
-use super::render_names::{Identity, Person};
+use super::render_names::Identity;
 use super::style::{
     Area, Branch, Condition, Element, Format, Kind, Label, Match, NameOptions, Names, NumberForm,
     Plural, Position, Style, TermForm,
@@ -113,7 +113,9 @@ pub(super) struct Evaluator<'a> {
     /// The names element whose substitutes are evaluated.
     pub(super) inherited_names: Option<Rc<Names>>,
     /// Everyone named so far.
-    pub(super) people: Vec<Person>,
+    pub(super) people: Vec<Rc<Identity>>,
+    /// Where in `people` each list of names starts.
+    pub(super) lists: Vec<usize>,
     /// Everyone in the first list of names, shown or not.
     pub(super) listed: Vec<usize>,
     /// Whether any list of names was cut short.
@@ -188,6 +190,7 @@ impl<'a> Evaluator<'a> {
             substituting: false,
             inherited_names: None,
             people: Vec::new(),
+            lists: Vec::new(),
             listed: Vec::new(),
             truncated: false,
             called: 0,
@@ -303,14 +306,10 @@ impl<'a> Evaluator<'a> {
                     let suffix = self.year_suffix();
                     self.year_suffix_done = !suffix.is_empty();
                     // An abbreviation such as "n.d." needs no space.
-                    let space = if text.ends_with(char::is_alphabetic) {
-                        " "
-                    } else {
-                        ""
-                    };
+                    let space = if text.ends_with('.') { "" } else { " " };
                     node = Node::Join(space.into(), vec![node.tagged(Tag::Year), suffix]);
                 }
-                self.styled(node, format)
+                self.styled_term(node, format)
             }
             Kind::Value(text) => self.styled(self.text(text), format),
             Kind::Number { variable, form } => self.number(variable, *form, format),
@@ -328,6 +327,15 @@ impl<'a> Evaluator<'a> {
 
     /// Apply text case and periods, then the rest of the formatting.
     pub(super) fn styled(&self, node: Node, format: &Format) -> Node {
+        self.styled_as(node, format, self.entry.english)
+    }
+
+    /// The same for terms, which take title case in every language.
+    fn styled_term(&self, node: Node, format: &Format) -> Node {
+        self.styled_as(node, format, true)
+    }
+
+    fn styled_as(&self, node: Node, format: &Format, english: bool) -> Node {
         if node.is_empty() {
             return Node::Empty;
         }
@@ -335,11 +343,11 @@ impl<'a> Evaluator<'a> {
             return node.formatted(format, self.budget);
         }
         let mut node = node;
-        self.recase(&mut node, format);
+        self.recase(&mut node, format, english);
         node.formatted(format, self.budget)
     }
 
-    fn recase(&self, node: &mut Node, format: &Format) {
+    fn recase(&self, node: &mut Node, format: &Format, english: bool) {
         if !self.budget.spend_each(node.size(), LOOK) {
             *node = Node::Empty;
             return;
@@ -355,11 +363,11 @@ impl<'a> Evaluator<'a> {
                 | Node::Format(_, child)
                 | Node::Link(_, child)
                 | Node::NoCase(child) => {
-                    self.recase(child, format);
+                    self.recase(child, format, english);
                 }
                 Node::Join(_, children) => {
                     for child in children {
-                        self.recase(child, format);
+                        self.recase(child, format, english);
                     }
                 }
                 Node::Empty | Node::Text(_) => {}
@@ -374,7 +382,7 @@ impl<'a> Evaluator<'a> {
             strip_periods(&mut inlines);
         }
         if let Some(case) = format.text_case.filter(|_| self.comparing.is_none()) {
-            inlines = text_case::apply(case, inlines, self.entry.english);
+            inlines = text_case::apply(case, inlines, english);
         }
         *node = Node::Text(inlines);
     }
@@ -560,7 +568,7 @@ impl<'a> Evaluator<'a> {
         }
         let mut node = node;
         if !node.is_empty() && (format.text_case.is_some() || format.strip_periods) {
-            self.recase(&mut node, format);
+            self.recase(&mut node, format, self.entry.english);
         }
         if name == "title" {
             return node.tagged(Tag::Title).formatted(format, self.budget);
@@ -718,7 +726,7 @@ impl<'a> Evaluator<'a> {
             .locales
             .text(term, label.form, plural)
             .unwrap_or_default();
-        self.styled(self.text(text), &label.format)
+        self.styled_term(self.text(text), &label.format)
     }
 
     pub(super) fn term(&self, name: &str, form: TermForm) -> &str {

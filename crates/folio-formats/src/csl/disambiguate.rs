@@ -6,7 +6,7 @@
 
 use super::evaluate::Compared;
 use super::processor::Processor;
-use super::render_names::{GivenLevel, Person};
+use super::render_names::{GivenLevel, Identity};
 use super::style::{GivenNameRule, Position};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -41,7 +41,9 @@ struct Rendering {
     revision: u64,
     compared: Compared,
     text: Rc<str>,
-    people: Vec<Person>,
+    people: Vec<Rc<Identity>>,
+    /// Where in `people` each list of names starts.
+    lists: Vec<usize>,
 }
 
 /// What is known about references at some point, to return to it.
@@ -191,12 +193,13 @@ impl Disambiguator<'_, '_> {
         {
             return Ok(Rc::clone(known));
         }
-        let (text, people) = self.processor.plain_citation(entry, position, compared)?;
+        let (text, named) = self.processor.plain_citation(entry, position, compared)?;
         let rendering = Rc::new(Rendering {
             revision,
             compared,
             text: text.into(),
-            people,
+            people: named.people,
+            lists: named.lists,
         });
         if recent.len() == MAX_RECENT {
             recent.pop_front();
@@ -409,8 +412,8 @@ impl Disambiguator<'_, '_> {
                     Some((*entry, rendering.people.get(position)?))
                 })
             };
-            let first = here().next().map(|(_, person)| person.identity.id);
-            if here().all(|(_, person)| Some(person.identity.id) == first) {
+            let first = here().next().map(|(_, person)| person.id);
+            if here().all(|(_, person)| Some(person.id) == first) {
                 continue;
             }
             budget.spend_each(shown.len(), LEVEL_UNITS);
@@ -425,7 +428,7 @@ impl Disambiguator<'_, '_> {
                 };
                 budget.spend(LEVEL_UNITS);
                 budget.check()?;
-                let person = person.identity.id;
+                let person = person.id;
                 let before = changed
                     .get(&(entry, person))
                     .or_else(|| self.state(entry).given.get(&person));
@@ -442,41 +445,45 @@ impl Disambiguator<'_, '_> {
     }
 
     /// Give every name that several people share its given name, throughout
-    /// the document.
+    /// the document and its bibliography.
     fn expand_all_names(&mut self, rule: GivenNameRule, uses: &[Use]) -> Result<(), String> {
         let primary = matches!(
             rule,
             GivenNameRule::PrimaryName | GivenNameRule::PrimaryNameWithInitials
         );
         let full = matches!(rule, GivenNameRule::AllNames | GivenNameRule::PrimaryName);
-        let mut shown = Vec::with_capacity(uses.len());
+        let mut known = HashSet::new();
+        let mut cited = Vec::new();
         for used in uses {
             // Names that "et al." stands for count as well.
             let hidden = self.change(used.0).shown_names.replace(usize::MAX);
-            shown.push((used.0, self.rendering(*used)?));
+            let rendering = self.rendering(*used)?;
             self.change(used.0).shown_names = hidden;
+            let people = rendering.people.iter().enumerate();
+            let people = people
+                .filter(|(index, _)| !primary || rendering.lists.binary_search(index).is_ok())
+                .map(|(_, person)| person);
+            cited.extend(people.filter(|person| known.insert(person.id)).cloned());
         }
-        let people = |rendering: &'_ Rc<Rendering>| {
-            let count = if primary { 1 } else { usize::MAX };
-            count.min(rendering.people.len())
-        };
-        let mut known = HashSet::new();
         let mut namesakes = Namesakes::default();
-        for (_, rendering) in &shown {
-            for person in &rendering.people[..people(rendering)] {
-                if known.insert(person.identity.id) {
-                    namesakes.add(person);
-                }
-            }
+        for person in &cited {
+            namesakes.add(person);
         }
-        for (entry, rendering) in &shown {
-            for person in &rendering.people[..people(rendering)] {
-                if let Some(level) = namesakes.level(person, full) {
-                    let state = self.change(*entry);
-                    state.given.insert(person.identity.id, level);
-                    state.only_first = primary;
-                }
-            }
+        let budget = self.processor.budget;
+        let levels = cited
+            .iter()
+            .filter_map(|person| Some((person.id, namesakes.level(person, full)?)))
+            .collect::<HashMap<_, _>>();
+        for entry in 0..self.processor.entries.len() {
+            let people = self.processor.entries[entry].identities.values().flatten();
+            let given = people
+                .filter_map(|person| Some((person.id, *levels.get(&person.id)?)))
+                .collect::<HashMap<_, _>>();
+            budget.spend_each(1 + given.len(), LEVEL_UNITS);
+            budget.check()?;
+            let state = self.change(entry);
+            state.given = given;
+            state.only_first = primary;
         }
         Ok(())
     }
@@ -489,27 +496,24 @@ struct Namesakes<'p> {
 }
 
 struct SharedName<'p> {
-    first: &'p Person,
+    first: &'p Identity,
     several: bool,
-    givens_differ: bool,
     /// Who has these initials, or nothing when several people do.
     initials: HashMap<&'p str, Option<usize>>,
 }
 
 impl<'p> Namesakes<'p> {
-    fn add(&mut self, person: &'p Person) {
-        let id = person.identity.id;
+    fn add(&mut self, person: &'p Identity) {
+        let id = person.id;
         let shared = self
             .by_short
-            .entry(person.identity.short)
+            .entry(person.short)
             .or_insert_with(|| SharedName {
                 first: person,
                 several: false,
-                givens_differ: false,
                 initials: HashMap::new(),
             });
-        shared.several |= shared.first.identity.id != id;
-        shared.givens_differ |= shared.first.identity.given != person.identity.given;
+        shared.several |= shared.first.id != id;
         let owner = shared.initials.entry(&person.initials).or_insert(Some(id));
         if *owner != Some(id) {
             *owner = None;
@@ -517,13 +521,13 @@ impl<'p> Namesakes<'p> {
     }
 
     /// How much of a given name separates a person from the others.
-    fn level(&self, person: &Person, full: bool) -> Option<GivenLevel> {
-        let shared = self.by_short.get(&person.identity.short)?;
-        if !shared.several || !shared.givens_differ || person.identity.given.is_none() {
+    fn level(&self, person: &Identity, full: bool) -> Option<GivenLevel> {
+        let shared = self.by_short.get(&person.short)?;
+        if !shared.several || person.given.is_none() {
             return None;
         }
         let owner = shared.initials.get(person.initials.as_str());
-        if owner == Some(&Some(person.identity.id)) {
+        if owner == Some(&Some(person.id)) {
             Some(GivenLevel::Initials)
         } else {
             // Initials that several people have do not help.
