@@ -1,0 +1,87 @@
+* a
+* b
+** c
+*** d
+***# e
+***# f
+** g
+* h
+
+<ol style="list-style-type: decimal;">
+<li>one</li>
+<li>two
+<ol style="list-style-type: lower-alpha;">
+<li>x</li>
+<li>y</li></ol></li>
+<li>three
+<ul>
+<li>z</li></ul></li>
+<li>five</li>
+<li>six</li></ol>
+
+<ol style="list-style-type: lower-roman;">
+<li>r</li>
+<li>s</li></ol>
+
+<ol style="list-style-type: example;">
+<li>ex1</li>
+<li>ex2</li></ol>
+
+# def
+# def2
+
+<ul>
+<li><p>loose a</p></li>
+<li><p>loose b</p>
+<p>second para</p></li>
+<li><p>loose c</p>
+<syntaxhighlight lang="rust">code</syntaxhighlight>
+<p>after</p></li>
+<li><blockquote><p>quote</p>
+</blockquote></li>
+<li><ul>
+<li>dd</li>
+<li>ee</li></ul></li>
+<li><p>☐ todo</p></li>
+<li><p>☒ done</p></li></ul>
+
+<ol style="list-style-type: decimal;">
+<li><p>para</p>
+<p>l1<br />
+l2</p></li>
+<li><p>next</p>
+<dl>
+<dt>Term</dt>
+<dd>def</dd></dl></li></ol>
+
+<ul>
+<li><p>text</p>
+{| class="wikitable"
+|-
+! a
+! b
+|-
+| 1
+| 2
+|}</li>
+<li><span id="head-in-list"></span>
+= head in list =</li>
+<li></li>
+<li><p>a<br />
+b</p></li>
+<li><p>a [[File:x.png|i]]</p></li>
+<li><p>a</p>
+<ol style="list-style-type: decimal;">
+<li>b</li></ol>
+
+<p>para after</p></li></ul>
+
+# x
+#* y
+# z
+
+<!-- -->
+* p1
+** q1
+** q2
+* p2

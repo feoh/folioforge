@@ -10,20 +10,23 @@
 use super::inlines::{encode, extend, push, stringify, text, trim};
 use super::lexicon;
 use super::table::{self, ParsedCell, ParsedTable};
+use crate::creole::uri::is_registered_scheme;
+use crate::dokuwiki::uri::decode_reference;
+use crate::tiki::{IdentifierOptions, inline_list_to_identifier};
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
-    Target,
+    QuoteType, Target,
 };
 use std::collections::HashSet;
 
 /// Default nesting budget for emphasis and strong emphasis.
 const MAX_NESTING: usize = 6;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum IdentifierStyle {
-    Off,
-    Pandoc,
-    Gfm,
+/// Extensions that change how the source is read.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Dialect {
+    pub identifiers: IdentifierOptions,
+    pub smart: bool,
 }
 
 /// A source that Pandoc's reader rejects; positions are 1-based.
@@ -36,7 +39,9 @@ pub(super) struct ParseFailure {
 
 /// State shared by the main parser and every sub-parser.
 struct State {
-    identifier_style: IdentifierStyle,
+    dialect: Dialect,
+    /// Inside double quotes, where another quotation cannot open.
+    in_quotes: bool,
     next_link_number: u32,
     categories: Vec<Inline>,
     used_identifiers: HashSet<String>,
@@ -112,11 +117,12 @@ impl Tag {
 /// Parse normalized MediaWiki source (no carriage returns, tabs expanded).
 pub(super) fn parse(
     source: &[char],
-    identifier_style: IdentifierStyle,
+    dialect: Dialect,
     max_depth: usize,
 ) -> Result<ParsedSource, ParseFailure> {
     let mut state = State {
-        identifier_style,
+        dialect,
+        in_quotes: false,
         next_link_number: 1,
         categories: Vec::new(),
         used_identifiers: HashSet::new(),
@@ -236,6 +242,14 @@ fn is_cjk(ch: char) -> bool {
     )
 }
 
+/// An opening tag with any other attribute name is read as text.
+fn is_attribute_name(name: &str) -> bool {
+    name.starts_with(char::is_alphabetic)
+        && name
+            .chars()
+            .all(|character| character.is_alphanumeric() || matches!(character, '-' | ':' | '_'))
+}
+
 fn default_list_attributes() -> ListAttributes {
     ListAttributes {
         start: 1,
@@ -310,31 +324,7 @@ fn character_reference(chars: &[char]) -> Option<(String, usize)> {
     }
     let end = chars.iter().take(40).position(|ch| *ch == ';')?;
     let body: String = chars[1..end].iter().collect();
-    Some((reference_body(&body)?, end + 1))
-}
-
-/// Decode the name or number between `&` and `;`.
-fn reference_body(body: &str) -> Option<String> {
-    let decoded = if let Some(number) = body.strip_prefix('#') {
-        let value = if let Some(hex) = number.strip_prefix(['x', 'X']) {
-            if hex.is_empty() || !hex.chars().all(|ch| ch.is_ascii_hexdigit()) {
-                return None;
-            }
-            u32::from_str_radix(hex, 16).ok()?
-        } else {
-            if number.is_empty() || !number.chars().all(|ch| ch.is_ascii_digit()) {
-                return None;
-            }
-            number.parse().ok()?
-        };
-        char::from_u32(value)?.to_string()
-    } else {
-        if body.is_empty() || !body.chars().all(|ch| ch.is_ascii_alphanumeric()) {
-            return None;
-        }
-        lexicon::named_entity(body)?.to_owned()
-    };
-    Some(decoded)
+    Some((decode_reference(&body)?, end + 1))
 }
 
 /// Pandoc's `fromEntities`, applied to bare and bracketed URIs: a reference
@@ -348,7 +338,7 @@ fn from_entities(value: &str) -> String {
         let name_end = after
             .find(|ch: char| ch.is_whitespace() || ch == ';')
             .unwrap_or(after.len());
-        match reference_body(&after[..name_end]) {
+        match decode_reference(&after[..name_end]) {
             Some(decoded) => {
                 output.push_str(&decoded);
                 let skip = if after[name_end..].starts_with(';') {
@@ -407,27 +397,6 @@ fn inner_text(value: &str) -> String {
     decode_entities(&stripped)
 }
 
-fn pandoc_identifier(label: &str) -> String {
-    let filtered: String = label
-        .to_lowercase()
-        .chars()
-        .filter(|ch| ch.is_whitespace() || ch.is_alphanumeric() || matches!(ch, '_' | '-' | '.'))
-        .collect();
-    let joined = filtered.split_whitespace().collect::<Vec<_>>().join("-");
-    joined
-        .trim_start_matches(|ch: char| !ch.is_alphabetic())
-        .to_owned()
-}
-
-fn gfm_identifier(label: &str) -> String {
-    label
-        .to_lowercase()
-        .chars()
-        .filter(|ch| ch.is_whitespace() || ch.is_alphanumeric() || matches!(ch, '_' | '-'))
-        .map(|ch| if ch.is_whitespace() { '-' } else { ch })
-        .collect()
-}
-
 impl<'s> Parser<'s> {
     // ----- primitives -------------------------------------------------------
 
@@ -459,6 +428,20 @@ impl<'s> Parser<'s> {
         } else {
             false
         }
+    }
+
+    fn eat_ignoring_case(&mut self, literal: &str) -> bool {
+        let end = self.pos + literal.chars().count();
+        let found = self.src.get(self.pos..end).is_some_and(|found| {
+            found
+                .iter()
+                .collect::<String>()
+                .eq_ignore_ascii_case(literal)
+        });
+        if found {
+            self.pos = end;
+        }
+        found
     }
 
     fn slice(&self, start: usize, end: usize) -> String {
@@ -602,11 +585,14 @@ impl<'s> Parser<'s> {
             {
                 at += 1;
             }
+            let key = self.slice(key_start, at).to_ascii_lowercase();
+            if !closing && !is_attribute_name(&key) {
+                return None;
+            }
             if at == key_start {
                 at += 1;
                 continue;
             }
-            let key = self.slice(key_start, at).to_ascii_lowercase();
             let mut probe = at;
             while self.char_at(probe)?.is_whitespace() {
                 probe += 1;
@@ -634,7 +620,7 @@ impl<'s> Parser<'s> {
                     value = self.slice(value_start, at);
                 }
             }
-            attributes.push((key, decode_entities(&value)));
+            attributes.push((key, from_entities(&value)));
         }
         Some(Tag {
             name,
@@ -928,17 +914,14 @@ impl<'s> Parser<'s> {
     }
 
     fn register_header(&mut self, content: &[Inline]) -> String {
-        let label = stringify(content);
-        let base = match self.state.identifier_style {
-            IdentifierStyle::Off => return String::new(),
-            IdentifierStyle::Pandoc => pandoc_identifier(&label),
-            IdentifierStyle::Gfm => gfm_identifier(&label),
-        };
-        let base = if base.is_empty() {
-            "section".to_owned()
-        } else {
-            base
-        };
+        let options = self.state.dialect.identifiers;
+        if !options.auto {
+            return String::new();
+        }
+        let mut base = inline_list_to_identifier(options, content);
+        if base.is_empty() {
+            base = "section".to_owned();
+        }
         let mut identifier = base.clone();
         let mut number = 1;
         while self.state.used_identifiers.contains(&identifier) {
@@ -947,10 +930,10 @@ impl<'s> Parser<'s> {
         }
         self.state.used_identifiers.insert(identifier.clone());
         self.state.identifier_log.push(identifier.clone());
-        if self.state.identifier_style == IdentifierStyle::Pandoc {
-            identifier.replace('-', "_")
-        } else {
+        if options.gfm {
             identifier
+        } else {
+            identifier.replace('-', "_")
         }
     }
 
@@ -1408,32 +1391,18 @@ impl<'s> Parser<'s> {
     fn cellsep_at(&self, index: usize) -> Option<usize> {
         let column_one = self.is_column_one(index);
         let at = self.skip_spaces_from(index);
-        match self.char_at(at)? {
-            '|' => {
-                if self
-                    .char_at(at + 1)
-                    .is_some_and(|ch| matches!(ch, '-' | '}' | '+'))
-                {
-                    return None;
-                }
-                // In column one a single marker separates; elsewhere it must
-                // be doubled (and a doubled marker in column one leaves the
-                // second character as cell text).
-                if column_one {
-                    Some(at + 1)
-                } else {
-                    (self.char_at(at + 1) == Some('|')).then_some(at + 2)
-                }
-            }
-            '!' => {
-                if column_one {
-                    Some(at + 1)
-                } else {
-                    (self.char_at(at + 1) == Some('!')).then_some(at + 2)
-                }
-            }
-            _ => None,
-        }
+        let mark = self.char_at(at).filter(|mark| matches!(mark, '|' | '!'))?;
+        // In column one a single marker separates; elsewhere it must be
+        // doubled (and a doubled marker in column one leaves the second
+        // character as cell text).
+        let end = if column_one {
+            at + 1
+        } else if self.char_at(at + 1) == Some(mark) {
+            at + 2
+        } else {
+            return None;
+        };
+        (!matches!(self.char_at(end), Some('-' | '}'))).then_some(end)
     }
 
     fn rowsep_at(&mut self, index: usize) -> Option<usize> {
@@ -1476,7 +1445,7 @@ impl<'s> Parser<'s> {
         }
         let key = self.slice(key_start, self.pos);
         self.skip_spaces();
-        if key.is_empty() || !self.eat("=") {
+        if !key.starts_with(char::is_alphabetic) || !self.eat("=") {
             self.pos = start;
             return None;
         }
@@ -1484,11 +1453,6 @@ impl<'s> Parser<'s> {
         let value = if self.peek() == Some('"') {
             self.pos += 1;
             let value_start = self.pos;
-            if self.peek().is_none_or(|ch| ch == '\n') {
-                self.pos = start;
-                return None;
-            }
-            self.pos += 1;
             loop {
                 match self.peek() {
                     Some('"') => break,
@@ -1696,6 +1660,7 @@ impl<'s> Parser<'s> {
         }
         let rules: &[InlineRule<'s>] = match ch {
             '\'' => &[Self::strong, Self::emph],
+            '"' => &[Self::double_quoted],
             '[' => &[Self::image, Self::internal_link, Self::external_link],
             ':' | '\\' => &[Self::math],
             '<' => &[Self::math, Self::inline_tag, Self::inline_html],
@@ -1707,10 +1672,10 @@ impl<'s> Parser<'s> {
         for (index, rule) in rules.iter().enumerate() {
             // Failed attempts are remembered so unclosed nested constructs
             // (`[[a|[[a|...`, `<sup><sup>...`) cost polynomial, not
-            // exponential, time. A rule's outcome depends only on the position
-            // and the remaining emphasis nesting budget.
+            // exponential, time. A rule's outcome depends only on the position,
+            // the remaining emphasis nesting budget and the quotation state.
             let key = (
-                (u32::from(ch) << 3) | index as u32,
+                (u32::from(ch) << 4) | (u32::from(self.state.in_quotes) << 3) | index as u32,
                 self.pos,
                 self.state.nesting_budget,
             );
@@ -1833,6 +1798,30 @@ impl<'s> Parser<'s> {
         }
     }
 
+    /// `smart` quotes; apostrophes stay as typed, since they are markup.
+    fn double_quoted(&mut self) -> Option<Vec<Inline>> {
+        if !self.state.dialect.smart
+            || self.state.in_quotes
+            || self
+                .char_at(self.pos + 1)
+                .is_none_or(|next| next.is_whitespace())
+        {
+            return None;
+        }
+        let mark = self.mark();
+        self.pos += 1;
+        self.state.in_quotes = true;
+        let content = self.many1_till(|parser| parser.eat("\""));
+        self.state.in_quotes = false;
+        match content {
+            Some(content) => Some(vec![Inline::Quoted(QuoteType::DoubleQuote, trim(content))]),
+            None => {
+                self.reset(mark);
+                None
+            }
+        }
+    }
+
     fn emph(&mut self) -> Option<Vec<Inline>> {
         if !self.looking_at("''") || self.state.nesting_budget == 0 {
             return None;
@@ -1864,7 +1853,7 @@ impl<'s> Parser<'s> {
         self.pos += 2;
         if !lexicon::IMAGE_NAMESPACES
             .iter()
-            .any(|namespace| self.eat(namespace))
+            .any(|namespace| self.eat_ignoring_case(namespace))
         {
             self.reset(mark);
             return None;
@@ -2108,7 +2097,7 @@ impl<'s> Parser<'s> {
             at += 1;
         }
         let scheme = self.slice(self.pos, at);
-        if self.char_at(at) != Some(':') || !lexicon::is_uri_scheme(&scheme) {
+        if self.char_at(at) != Some(':') || !is_registered_scheme(&scheme) {
             return None;
         }
         at += 1;
@@ -2315,7 +2304,7 @@ impl<'s> Parser<'s> {
             if let Some(end) = self.close_tag_at(at, "nowiki") {
                 let raw = self.slice(start, at);
                 self.pos = end;
-                return Some(text(&decode_entities(&raw)));
+                return Some(text(&from_entities(&raw)));
             }
             at += 1;
         }

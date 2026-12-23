@@ -279,6 +279,13 @@ const SCHEMES: &[&str] = &[
     "z39.50s",
 ];
 
+/// Whether `scheme` (without its `:`) is a URI scheme the reference knows.
+pub(crate) fn is_registered_scheme(scheme: &str) -> bool {
+    SCHEMES
+        .binary_search(&scheme.to_ascii_lowercase().as_str())
+        .is_ok()
+}
+
 /// A bare URI found in the source.
 pub(crate) struct BareUri {
     /// Source spelling, used as the visible label or escaped literal text.

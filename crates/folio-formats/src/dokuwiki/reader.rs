@@ -5,18 +5,21 @@
 //! both port the backtracking behaviour of Pandoc 3.14's DokuWiki reader.
 use super::builder::{Inlines, stringify};
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tiki::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Extensions that change this reader's output and are implemented here.
 /// `raw_html` is accepted because the reference ignores it for DokuWiki.
 const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "ascii_identifiers",
     "auto_identifiers",
     "east_asian_line_breaks",
     "gfm_auto_identifiers",
     "raw_html",
     "smart",
+    "tex_math_dollars",
 ];
 /// Pandoc's default DokuWiki reader extensions that are enabled.
 const DEFAULT_ENABLED: &[&str] = &["smart"];
@@ -57,7 +60,7 @@ impl Reader for DokuWikiReader {
         };
         let tab_stop = options.tab_stop.unwrap_or(DEFAULT_TAB_STOP);
         let normalized = normalize_input(input, tab_stop, options.preserve_tabs)?;
-        let mut parser = Parser::new(&normalized, enabled("smart"));
+        let mut parser = Parser::new(&normalized, enabled("smart"), enabled("tex_math_dollars"));
         let mut blocks = parser.document().map_err(|failure| {
             let (line, column) = parser.line_column(failure.at);
             FormatError::new(
@@ -65,8 +68,13 @@ impl Reader for DokuWikiReader {
                 format!("line {line}, column {column}: {}", failure.message),
             )
         })?;
-        if enabled("auto_identifiers") {
-            assign_identifiers(&mut blocks, enabled("gfm_auto_identifiers"));
+        let identifiers = IdentifierOptions {
+            auto: enabled("auto_identifiers"),
+            gfm: enabled("gfm_auto_identifiers"),
+            ascii: enabled("ascii_identifiers"),
+        };
+        if identifiers.auto {
+            assign_identifiers(&mut blocks, identifiers);
         }
         // Pandoc applies this after the reader, so identifiers still see the breaks.
         if enabled("east_asian_line_breaks") {
@@ -192,16 +200,18 @@ pub(super) struct ParseFailure {
 pub(super) struct Parser {
     pub(super) chars: Vec<char>,
     pub(super) smart: bool,
+    pub(super) dollar_math: bool,
     pub(super) quote: QuoteContext,
     pub(super) depth: usize,
     memo: HashMap<(Construct, usize, QuoteContext), Option<(Inlines, usize)>>,
 }
 
 impl Parser {
-    fn new(chars: &[char], smart: bool) -> Self {
+    fn new(chars: &[char], smart: bool, dollar_math: bool) -> Self {
         Self {
             chars: chars.to_vec(),
             smart,
+            dollar_math,
             quote: QuoteContext::None,
             depth: 0,
             memo: HashMap::new(),
@@ -346,72 +356,14 @@ fn inline_children(inlines: &mut [Inline], visit: &mut impl FnMut(&mut Vec<Inlin
     }
 }
 
-/// Pandoc's `auto_identifiers` (optionally `gfm_auto_identifiers`) naming of
-/// headings, deduplicated with numeric suffixes in document order.
-fn assign_identifiers(blocks: &mut [Block], gfm: bool) {
-    let mut used = HashSet::new();
+/// Name every heading in document order.
+fn assign_identifiers(blocks: &mut [Block], options: IdentifierOptions) {
+    let mut registry = IdentifierRegistry::default();
     for block in blocks {
-        let Block::Header(_, attr, inlines) = block else {
-            continue;
-        };
-        let mut text = String::new();
-        stringify(inlines, &mut text);
-        let mut base = identifier_from_text(&text, gfm);
-        if base.is_empty() {
-            base = "section".to_owned();
+        if let Block::Header(_, attr, inlines) = block {
+            attr.identifier = registry.register(options, inlines);
         }
-        let identifier = if used.contains(&base) {
-            (1..)
-                .map(|number| format!("{base}-{number}"))
-                .find(|candidate| !used.contains(candidate))
-                .unwrap_or_else(|| base.clone())
-        } else {
-            base
-        };
-        used.insert(identifier.clone());
-        attr.identifier = identifier;
     }
-}
-
-fn identifier_from_text(text: &str, gfm: bool) -> String {
-    let lower = text.to_lowercase();
-    if gfm {
-        lower
-            .chars()
-            .filter(|ch| {
-                ch.is_whitespace()
-                    || ch.is_alphanumeric()
-                    || matches!(ch, '_' | '-')
-                    || is_gfm_identifier_mark(*ch)
-            })
-            .map(|ch| if ch.is_whitespace() { '-' } else { ch })
-            .collect()
-    } else {
-        let filtered: String = lower
-            .chars()
-            .filter(|ch| {
-                ch.is_whitespace() || ch.is_alphanumeric() || matches!(ch, '_' | '-' | '.')
-            })
-            .collect();
-        filtered
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join("-")
-            .trim_start_matches(|ch: char| !ch.is_alphabetic())
-            .to_owned()
-    }
-}
-
-/// Combining marks and connector punctuation, which GFM identifiers keep.
-fn is_gfm_identifier_mark(ch: char) -> bool {
-    matches!(ch,
-        '\u{300}'..='\u{36f}'
-        | '\u{1ab0}'..='\u{1aff}'
-        | '\u{1dc0}'..='\u{1dff}'
-        | '\u{20d0}'..='\u{20ff}'
-        | '\u{fe20}'..='\u{fe2f}'
-        | '\u{203f}' | '\u{2040}' | '\u{2054}' | '\u{fe33}' | '\u{fe34}'
-        | '\u{fe4d}'..='\u{fe4f}' | '\u{ff3f}')
 }
 
 #[cfg(test)]

@@ -310,7 +310,10 @@ pub(crate) fn east_asian_blocks(blocks: &mut [Block]) {
                     }
                 }
             }
-            Block::Figure(_, _, children) => east_asian_blocks(children),
+            Block::Figure(_, caption, children) => {
+                east_asian_blocks(&mut caption.long);
+                east_asian_blocks(children);
+            }
             Block::CodeBlock(_, _) | Block::RawBlock(_, _) | Block::HorizontalRule => {}
         }
     }

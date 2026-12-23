@@ -1,11 +1,10 @@
 //! Character references understood by the Jira reader.
 //!
-//! Jira entity names are letters only, so the table holds every HTML5 named
-//! reference spelled with ASCII letters. Decimal references decode to their
+//! Jira entity names are the HTML5 names spelled with ASCII letters only. Decimal references decode to their
 //! code point (U+FFFD when invalid); hexadecimal forms and unknown names stay
 //! literal, as in the reference.
 
-include!("entity_table.rs");
+use crate::dokuwiki::entities::named_character_reference;
 
 /// Decode the body of `&name;` or `&#digits;`; `None` keeps it literal.
 pub(super) fn decode(name: &str) -> Option<String> {
@@ -21,19 +20,16 @@ pub(super) fn decode(name: &str) -> Option<String> {
             .unwrap_or('\u{FFFD}');
         return Some(decoded.to_string());
     }
-    NAMED
-        .binary_search_by(|(candidate, _)| (*candidate).cmp(name))
-        .ok()
-        .map(|index| NAMED[index].1.to_owned())
+    let is_word = name
+        .chars()
+        .all(|character| character.is_ascii_alphabetic());
+    named_character_reference(name)
+        .filter(|_| is_word)
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn named_table_is_sorted_for_binary_search() {
-        assert!(super::NAMED.windows(2).all(|pair| pair[0].0 < pair[1].0));
-    }
-
     #[test]
     fn decodes_html5_names_and_decimal_references() {
         assert_eq!(super::decode("check").as_deref(), Some("\u{2713}"));

@@ -7,8 +7,8 @@
 //! returns `Err(())` on failure and leaves `pos` where it stopped, so
 //! "consumed" means `pos` moved; `attempt` is Parsec's `try`.
 use super::builder::Inlines;
-use super::entities::NAMED_ENTITIES;
 use super::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
+use crate::dokuwiki::entities::named_character_reference;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -624,10 +624,12 @@ impl Parser {
                 .into_iter()
                 .collect();
             parser.char('=')?;
+            parser.optional(|parser| parser.char('"'))?;
             let value: String = parser
-                .many1(|parser| parser.none_of(" )"))?
+                .many1(|parser| parser.none_of(" )\""))?
                 .into_iter()
                 .collect();
+            parser.optional(|parser| parser.char('"'))?;
             Ok((key, value))
         })
     }
@@ -1285,10 +1287,7 @@ fn lookup_entity(name: &str) -> Option<String> {
             .unwrap_or('\u{FFFD}');
         return Some(ch.to_string());
     }
-    NAMED_ENTITIES
-        .binary_search_by(|(entity, _)| (*entity).cmp(name))
-        .ok()
-        .map(|index| NAMED_ENTITIES[index].1.to_owned())
+    named_character_reference(name).map(str::to_owned)
 }
 
 /// Pandoc's `fromEntities`: decode references, with or without `;`.

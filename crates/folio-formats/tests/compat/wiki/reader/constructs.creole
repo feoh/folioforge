@@ -1,0 +1,141 @@
+**a** //b// **//c//** //**d**// **a //b// c**
+
+a **b
+c** d
+
+= H1
+== H2 ==
+=== H //3//
+====== H6
+======= H7
+
+=nospace
+= a = b =
+
+* a
+* b
+** c
+**# d
+* e
+
+# a
+## b
+#* c
+
+*a
+*b
+
+* a
+continued
+* b
+
+* c
+
+text
+* a
+after
+
+** bold** start
+
+{{{
+code **x**
+}}}
+
+a {{{inl **x**}}} b {{{ y }}}}
+
+[[a]] [[a|b]] [[a|**b**]] [[http://x.y]] [[http://x.y|z]] http://a.b/c. ~http://a.b
+
+[[a b]] [[a#b]] [[ a | b ]]
+
+{{a.png}} {{a.png|t}} {{a.png|t **x**}} [[x|{{a.png|b}}]]
+
+|= a |= b |
+| c | d |
+
+|a|b|
+|c|d|
+
+|= a | b
+| c |= d |
+
+| a **b** | [[x|y]] | {{i.png|z}} |
+
+| a ~| b | c \\ d |
+
+text
+| a |
+after
+
+a \\ b\\c
+
+----
+
+a
+----
+b
+
+~*a ~** ~~ ~[[x]] ~- ~a
+
+-- --- ... "x" 'y'
+
+&amp; < >
+
+a //b http://x.y/z// c
+
+http://x.y//z
+
+<<macro>> <<m a=b>>x<</m>>
+
+^^a^^ ,,b,, __c__ ##d## --e--
+
+; t : d
+
+> q
+
+ = indented
+
+  * indented
+
+a
+b
+
+c
+
+{{{a}}} {{{b}}}
+
+| |a|
+||
+
+[[a|b
+c]]
+
+* a
+*# b
+*# c
+
+* **b** x
+* //i//
+
+//a//b//c//
+
+**a**b
+
+[[mailto:a@b.c]] mailto:a@b.c a@b.c
+
+#a
+
+*# a
+
+= 
+
+|= a
+
+\\
+
+* a \\ b
+
+| {{{a|b}}} | c |
+
+= A
+= A
+= A B-c!

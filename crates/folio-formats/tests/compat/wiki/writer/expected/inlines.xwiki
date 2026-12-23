@@ -1,0 +1,51 @@
+= Head //one// {{code}}c{{/code}} {{id name="h1" /}}=
+
+== Two {{footnote}}note //one//.{{/footnote}} {{id name="two-n" /}}==
+
+====== Six {{id name="six" /}}======
+
+Text //emph// **strong** --del-- ^^sup^^ ,,sub,, small __under__ ‘single’ “double” {{code}}co<d>e*{{/code}} {{code language="rust"}}x{{/code}} {{formula}}a<b^2{{/formula}} and {{formula}}x < y{{/formula}} end. Soft break here\\hard break. **a //b// --c--**. //a **b** c//. {{id name="sid" /}}sp //x// mark
+
+https://e.org/a_b?x=1&y=2 [[lab>>https://e.org/a]] [[//emph// lab>>page/sub.html]] [[x>>/abs/page]] [[x>>#frag]] [[#frag>>#frag]] [[me@e.org>>mailto:me@e.org]] [[me@e.org>>mailto:me@e.org]] [[m>>mailto:me@e.org]] [[page>>page]] [[Page x>>Page%20x]] [[>>http://empty.org]] [[ftp>>ftp://a.b/c]]
+
+[[image:i.png]] [[image:i.png||alt="alt //t//" title="tit"]] [[image:i.png||alt="a"]] [[image:i.png||alt="a"]] [[[[image:i.png||alt="a"]]>>http://l.org]] [[image:i.png||alt="b"]] [[image:/x/i.png||alt="b"]]
+
+(((
+{{id name="fid" /}}[[image:fig.png||alt="Caption //x//" title="Ti"]]
+)))
+[[image:only.png]]
+
+Special: *a* //b// **c** {x} [y] [http:~/~/a.b]  & ” ’ ’’ ’’’ == = ~~ ^ | || ! # \ ~/~/ – — … http:~/~/bare.org/x_y CamelCase ,,,, %% ;: a:b (c) + @ $5 {{code}}a`b{{/code}} C:\foo\bar http:~/~/ a_b a__b 1//2//3 {{x}} [[y]] ~~tilde -dash- +plus+ ^^car^^ ??q??
+
+* star start
+
+# hash start
+
+; - dash start
+: colon start
+
+
+; semi start
+
+| pipe
+
+= eq
+
+-— rule
+
+
+----
+
+raw inline     **x**    @cite [@cite, p. 3] [see @a; -@b]
+
+raw //html// block
+{{id name="did" /}}Div //text//
+
+second
+
+
+
+
+raw xw
+
+

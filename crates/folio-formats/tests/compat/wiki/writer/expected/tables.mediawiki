@@ -1,0 +1,99 @@
+{| id="tid" class="wikitable tc" data-k="v"
+|+ Cap ''tion''
+|-
+! style="text-align: left;"| Left
+! style="text-align: center;"| Center
+! style="text-align: right;"| Right
+! Def
+|-
+| style="text-align: left;"| a ''b''
+| style="text-align: center;"| c
+| style="text-align: right;"| d
+| e
+|-
+| style="text-align: left;"| a|b
+| style="text-align: center;"| <code>x|y</code>
+| style="text-align: right;"| [http://u.v l]
+|
+|}
+
+{| class="wikitable"
+|-
+| no
+| head
+|-
+| x
+| y
+|}
+
+{| class="wikitable"
+|-
+! H1
+! style="text-align: center;"| H2
+|-
+| p1
+
+p2
+| style="text-align: center;"| * a
+* b
+|-
+| code
+
+<pre>c</pre>
+| style="text-align: center;"| <blockquote>q
+</blockquote>
+x<br />
+y
+|}
+
+{| class="wikitable"
+|-
+| colspan="2"| spa
+| rowspan="2"| c
+|-
+| a
+| b
+|-
+| x
+| colspan="2"| y z
+|}
+
+{| class="wikitable"
+|+ simple
+|-
+! style="text-align: right;"| Right
+! style="text-align: left;"| Left
+! style="text-align: center;"| Center
+! Default
+|-
+| style="text-align: right;"| 12
+| style="text-align: left;"| 12
+| style="text-align: center;"| 12
+| 12
+|-
+| style="text-align: right;"| 123
+| style="text-align: left;"| 123
+| style="text-align: center;"| 123
+| 123
+|}
+
+{| class="wikitable"
+|-
+! Header longer than sixty to force relative widths
+! b
+|-
+| long long long long long long long long long long long long long long x
+| y
+|}
+
+{| class="wikitable"
+|+ Cap<ref>capnote</ref>
+|-
+! a
+! b
+|-
+| n<ref>note</ref>
+| [[File:x.png|i]]
+|}
+
+<references />

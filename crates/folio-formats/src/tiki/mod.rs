@@ -5,14 +5,13 @@
 mod builder;
 mod categories;
 mod dialect;
-mod entities;
 pub(crate) mod identifiers;
 mod nfd_ascii;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
-use identifiers::IdentifierOptions;
+pub(crate) use identifiers::{IdentifierOptions, IdentifierRegistry, inline_list_to_identifier};
 use unicode_width::UnicodeWidthChar;
 
 /// Reader extensions Pandoc 3.14 accepts for `tikiwiki`.

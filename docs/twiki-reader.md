@@ -20,8 +20,8 @@ Pandoc 3.14 lists `ascii_identifiers`, `auto_identifiers` (on), `east_asian_line
 | `auto_identifiers` | on by default; `-auto_identifiers` leaves identifiers empty | `identifiers.expected.json`, `identifiers-no-auto.expected.json` (`tests/twiki_reader.rs`) |
 | `gfm_auto_identifiers` | GitHub-style identifiers when enabled | `identifiers-gfm.expected.json` |
 | `east_asian_line_breaks` | accepted; no effect, because the reader emits no soft breaks (as in the reference) | `tests/twiki_reader.rs` |
-| `smart` | `-smart` accepted (default); `+smart` is rejected as not implemented | — |
-| `ascii_identifiers` | `-ascii_identifiers` accepted (default); enabling it is rejected as not implemented (it needs Unicode decomposition data) | — |
+| `smart` | off by default; quotes, apostrophes, dashes and ellipses | `twiki-reader-extensions-smart-ascii-identifiers` |
+| `ascii_identifiers` | off by default; identifiers keep the ASCII part of each decomposed character | `twiki-reader-extensions-smart-ascii-identifiers` |
 
 ## Probes
 
@@ -38,7 +38,6 @@ All twelve cases match the reference AST exactly (the malformed case matches the
 ## Known limitations
 
 - Input must be UTF-8. The reference falls back to Latin-1 with a warning; Folioforge reports an error.
-- Named character references cover the HTML 4 set plus common HTML5 aliases. Other HTML5 names (which the reference decodes) stay literal text.
 - HTML-style elements (`<verbatim>`, `<pre>`, `<literal>`, `<blockquote>`, `<noautolink>`, `<b>`, `<strong>`, `<i>`, `<em>`, `<code>`) are recognized with a tag scanner that follows tagsoup for ordinary tags and quoted/unquoted attributes. Unusual tag syntax (for example attributes without separating white space) may be read differently.
 - Nesting of blocks and inlines is limited to 512 levels (the document model's default validation depth) to protect the native stack. The reference has no limit.
 - The reference grammar retries unclosed `*`/`_`/`=` delimiters and deeply nested list items exponentially often; Folioforge memoizes list and inline results (a transparent optimization), so such input stays fast where the reference may not finish.

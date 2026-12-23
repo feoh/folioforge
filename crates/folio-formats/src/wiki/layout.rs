@@ -1,0 +1,181 @@
+//! Text output with collapsing line breaks.
+//!
+//! Adapters ask for a space, a line end or a blank line; the request is only
+//! written once more text follows, so neighbouring requests never add up and
+//! nothing is left dangling at a boundary.
+
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+enum Gap {
+    #[default]
+    None,
+    Space,
+    Line,
+    Blank,
+}
+
+/// A place in the output; see [`Layout::chomp`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Mark {
+    length: usize,
+    gap: Gap,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Layout {
+    output: String,
+    gap: Gap,
+    /// The first text followed a requested line end.
+    starts_with_break: bool,
+    /// Drop the breaks and spaces requested before the next text.
+    at_opening: bool,
+}
+
+impl Layout {
+    /// Literal text, including any line ends it contains.
+    pub(crate) fn text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self.output.is_empty() {
+            self.starts_with_break = self.gap >= Gap::Line;
+        }
+        if std::mem::take(&mut self.at_opening) {
+            self.gap = Gap::None;
+        }
+        match std::mem::take(&mut self.gap) {
+            Gap::None => {}
+            Gap::Space => {
+                if !self.output.is_empty() && !self.output.ends_with('\n') {
+                    self.output.push(' ');
+                }
+            }
+            Gap::Line => self.end_with_newlines(1),
+            Gap::Blank => self.end_with_newlines(2),
+        }
+        self.output.push_str(text);
+    }
+
+    pub(crate) fn space(&mut self) {
+        self.gap = self.gap.max(Gap::Space);
+    }
+
+    pub(crate) fn line(&mut self) {
+        self.gap = self.gap.max(Gap::Line);
+    }
+
+    pub(crate) fn blank(&mut self) {
+        self.gap = Gap::Blank;
+    }
+
+    /// The current place, for a later [`Self::chomp`].
+    pub(crate) fn mark(&self) -> Mark {
+        Mark {
+            length: self.output.len(),
+            gap: self.gap,
+        }
+    }
+
+    /// Like [`Self::mark`]; breaks and spaces before the next text are dropped.
+    pub(crate) fn open(&mut self) -> Mark {
+        self.at_opening = true;
+        self.mark()
+    }
+
+    pub(crate) fn has_text_since(&self, mark: Mark) -> bool {
+        self.output.len() > mark.length
+    }
+
+    /// Drop the breaks requested and the line ends written after the last text
+    /// since `mark`.
+    pub(crate) fn chomp(&mut self, mark: Mark) {
+        if !self.has_text_since(mark) {
+            self.gap = mark.gap;
+            return;
+        }
+        self.gap = Gap::None;
+        while self.has_text_since(mark) && self.output.ends_with('\n') {
+            self.output.pop();
+        }
+    }
+
+    /// Forget the breaks requested since `mark` if no text was written.
+    pub(crate) fn drop_leading_breaks(&mut self, mark: Mark) {
+        if !self.has_text_since(mark) {
+            self.gap = mark.gap;
+        }
+    }
+
+    pub(crate) fn starts_with_break(&self) -> bool {
+        self.starts_with_break
+    }
+
+    /// The output with a line end requested after the last text.
+    pub(crate) fn finish_line(mut self) -> String {
+        if self.gap >= Gap::Line {
+            self.end_with_newlines(1);
+        }
+        self.output
+    }
+
+    pub(crate) fn finish(mut self) -> String {
+        self.chomp(Mark::default());
+        self.output
+    }
+
+    fn end_with_newlines(&mut self, count: usize) {
+        if self.output.is_empty() {
+            return;
+        }
+        let present = self
+            .output
+            .bytes()
+            .rev()
+            .take(count)
+            .take_while(|byte| *byte == b'\n')
+            .count();
+        for _ in present..count {
+            self.output.push('\n');
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Layout;
+
+    #[test]
+    fn breaks_collapse_and_vanish_at_the_edges() {
+        let mut layout = Layout::default();
+        layout.blank();
+        layout.text("a");
+        layout.space();
+        layout.line();
+        layout.blank();
+        layout.line();
+        layout.text("b");
+        layout.space();
+        layout.space();
+        layout.text("c\n");
+        layout.space();
+        layout.text("d");
+        layout.blank();
+        assert_eq!(layout.finish(), "a\n\nb c\nd");
+    }
+
+    #[test]
+    fn chomp_keeps_text_before_its_start() {
+        let mut layout = Layout::default();
+        layout.text("x\n");
+        let start = layout.mark();
+        layout.text("y\n\n");
+        layout.blank();
+        layout.chomp(start);
+        layout.text("z");
+        layout.space();
+        let empty = layout.mark();
+        layout.blank();
+        layout.chomp(empty);
+        layout.text("w");
+        assert_eq!(layout.finish(), "x\nyz w");
+    }
+}

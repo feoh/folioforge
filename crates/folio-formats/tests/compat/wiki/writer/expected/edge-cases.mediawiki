@@ -1,0 +1,178 @@
+{| id="i" class="wikitable c" data-k="v"
+|+ Long cap
+
+two
+|- id="r" class="rc"
+! id="ci" class="cc" colspan="2" style="text-align: left;" data-ck="cv"| H
+|-
+! style="text-align: center;"| x
+! style="text-align: right;"|
+|-
+! style="text-align: left;"| ih
+! style="text-align: right;"| ih2
+|-
+! rowspan="2" style="text-align: left;"| a
+
+b
+| style="text-align: right;"| * q
+|-
+| style="text-align: right;"| <pre>c1
+c2</pre>
+|-
+| style="text-align: left;"| z<br />
+y
+| style="text-align: right;"| z y
+|-
+! style="text-align: left;"| f1
+! style="text-align: right;"| f2
+|}
+
+<ol start="0" style="list-style-type: decimal;">
+<li>zero</li></ol>
+
+<ol start="3" style="list-style-type: lower-roman;">
+<li><p>iii</p></li>
+<li><p>iv</p>
+<p>x</p></li></ol>
+
+<ol style="list-style-type: upper-alpha;">
+<li>A</li>
+<li>B
+<ul>
+<li>n</li></ul></li></ol>
+
+<ol style="list-style-type: upper-roman;">
+<li>A</li></ol>
+
+*
+
+*
+*
+
+; t
+; t u
+: d
+: 
+;
+: x
+;* y
+
+plain1
+plain2
+para
+
+p
+* l
+
+z
+
+<blockquote>
+</blockquote>
+<blockquote>q<br />
+r
+</blockquote>
+<blockquote><blockquote>q
+</blockquote>
+r
+</blockquote>
+<blockquote><pre>x
+y</pre>
+</blockquote>
+<pre></pre>
+<syntaxhighlight lang="c" line start="10">a
+
+b
+</syntaxhighlight>
+<syntaxhighlight lang="c++">a</syntaxhighlight>
+<syntaxhighlight lang="java">a</syntaxhighlight>
+<br />
+a<br />
+  b
+
+<div>
+divplain
+</div>
+
+<div id="x">
+</div>
+
+<div class="figure">
+a
+
+== dh ==
+
+</div>
+
+= noid =
+
+<span id="s7"></span>
+======= seven =======
+
+zero
+
+<span id="lb"></span>
+== a<br />
+b c ==
+
+<div id="f" class="figure c">
+[[File:a.png]]
+</div>
+
+<div id="f" class="figure c">
+body
+
+{| class="wikitable"
+|-
+| z
+|}
+
+</div>
+
+<div class="figure">
+[[File:a.png|class=ic|alt]]
+[[File:b.png|alt2]]
+</div>
+
+[[File:a.png|thumb|none|alt=alt|alt]]
+''''''''''[[]][[|x]][[File:]]
+
+'' a ''b'''c'''d<s>e</s>f<sup>g</sup><sub>h</sub><u>i</u>j
+
+''''x'''' ''''''x'''''' <s>a b</s> <sup>a b</sup>x''y'',''y''''z''.'''q'''.
+
+a
+b	c d<br />
+<br />
+e<br />
+
+<br />
+e
+
+<code>a
+b</code> <code></code> <code>a  b [x] {y} %% '' }} &lt;/code&gt;</code>
+
+<math display="block">
+ x 
+</math><math display="inline"> a </math>
+
+[[http://a.b/c d|e]f[g>h"i|a|b ]c]]
+
+http://a.b[http://a.b a.b]http://a.b[[foo bar]][[foo_bar|foo bar]][[y|<code>x</code>]]
+
+<ref>a
+
+b</ref><ref><pre>c</pre></ref><ref></ref><ref>p</ref><ref>* l</ref>
+
+‘a“b”’“”
+
+<span id="s1"></span><span id="s2" class="anchor">x</span><span class="c" style="color:red">y</span>
+
+<br><BR>
+
+<p>x</p>
+
+-----
+
+-----
+
+<references />

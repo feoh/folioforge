@@ -1,6 +1,13 @@
-//! Native writer for ZimWiki syntax.
+//! Writer for Zim desktop wiki syntax.
+
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::model::{Block, Document, Inline};
+use crate::wiki::grid::{column_alignment, has_head, pad_columns, unspanned_body, unspanned_head};
+use crate::wiki::{
+    blocks_to_inlines, curly_quotes, image_query, is_autolink, page_target, stringify,
+    stringify_blocks,
+};
+use crate::writer::WrapMode;
+use folio_core::model::{Alignment, Attr, Block, Cell, Document, Inline, MathType, Table};
 use folio_core::resource::ConversionContext;
 
 pub struct ZimWikiWriter;
@@ -9,14 +16,15 @@ impl Writer for ZimWikiWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut rendered_document = document.clone();
-        replace_notes_in_blocks(&mut rendered_document.blocks);
-        let mut output = String::new();
-        write_blocks(&rendered_document.blocks, &mut output, 0);
+        let mut renderer = Renderer {
+            keep_line_ends: options.wrap == WrapMode::Preserve,
+            ..Renderer::default()
+        };
+        let mut output = renderer.blocks(&document.blocks);
         if !output.ends_with('\n') {
             output.push('\n');
         }
@@ -25,395 +33,239 @@ impl Writer for ZimWikiWriter {
     }
 }
 
-fn replace_notes_in_blocks(blocks: &mut [Block]) {
-    for block in blocks {
-        match block {
-            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-                replace_notes_in_inlines(inlines);
-            }
-            Block::LineBlock(lines) => {
-                for line in lines {
-                    replace_notes_in_inlines(line);
-                }
-            }
-            Block::BlockQuote(children) | Block::Div(_, children) => {
-                replace_notes_in_blocks(children);
-            }
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                for item in items {
-                    replace_notes_in_blocks(item);
-                }
-            }
-            Block::DefinitionList(items) => {
-                for (term, definitions) in items {
-                    replace_notes_in_inlines(term);
-                    for definition in definitions {
-                        replace_notes_in_blocks(definition);
-                    }
-                }
-            }
-            Block::Table(table) => {
-                if let Some(short) = &mut table.caption.short {
-                    replace_notes_in_inlines(short);
-                }
-                replace_notes_in_blocks(&mut table.caption.long);
-                for row in table
-                    .head
-                    .rows
-                    .iter_mut()
-                    .chain(table.bodies.iter_mut().flat_map(|body| {
-                        body.intermediate_head.iter_mut().chain(&mut body.body_rows)
-                    }))
-                    .chain(table.foot.rows.iter_mut())
-                {
-                    for cell in &mut row.cells {
-                        replace_notes_in_blocks(&mut cell.blocks);
-                    }
-                }
-            }
-            Block::Figure(_, caption, content) => {
-                if let Some(short) = &mut caption.short {
-                    replace_notes_in_inlines(short);
-                }
-                replace_notes_in_blocks(&mut caption.long);
-                replace_notes_in_blocks(content);
-            }
-            Block::CodeBlock(_, _) | Block::HorizontalRule | Block::RawBlock(_, _) => {}
-        }
-    }
+#[derive(Default)]
+struct Renderer {
+    /// Write soft breaks as line ends.
+    keep_line_ends: bool,
+    /// Number of enclosing bullet and ordered lists.
+    lists: usize,
+    in_table: bool,
 }
 
-fn replace_notes_in_inlines(inlines: &mut Vec<Inline>) {
-    let mut has_previous = false;
-    let mut previous_space = false;
-    for inline in inlines {
-        match inline {
-            Inline::Note(blocks) => {
-                let mut note_blocks = blocks.clone();
-                replace_notes_in_blocks(&mut note_blocks);
-                let mut body = String::new();
-                write_blocks(&note_blocks, &mut body, 0);
-                let prefix = if has_previous && !previous_space {
-                    " "
-                } else {
-                    ""
-                };
-                *inline = Inline::RawInline(
-                    "zimwiki".into(),
-                    format!("{prefix}**{{Note:** {}**}}**", body.trim()),
-                );
-            }
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Span(_, children)
-            | Inline::Cite(_, children) => replace_notes_in_inlines(children),
-            Inline::Link(_, children, _) | Inline::Image(_, children, _) => {
-                replace_notes_in_inlines(children);
-            }
-            Inline::Str(_)
-            | Inline::Space
-            | Inline::SoftBreak
-            | Inline::LineBreak
-            | Inline::Code(_, _)
-            | Inline::Math(_, _)
-            | Inline::RawInline(_, _) => {}
-        }
-        previous_space = matches!(
-            inline,
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak
-        );
-        has_previous = true;
+impl Renderer {
+    fn blocks(&mut self, blocks: &[Block]) -> String {
+        let blocks: Vec<_> = blocks.iter().map(|block| self.block(block)).collect();
+        blocks.join("\n")
     }
-}
 
-fn write_blocks(blocks: &[Block], out: &mut String, depth: usize) {
-    for (index, block) in blocks.iter().enumerate() {
-        if index > 0 && !out.ends_with("\n\n") {
-            out.push_str("\n\n");
-        }
+    fn block(&mut self, block: &Block) -> String {
         match block {
-            Block::Plain(xs) | Block::Para(xs) => write_inlines(xs, out),
-            Block::Header(level, _, xs) => {
-                let marks = "=".repeat((7 - (*level).clamp(1, 6)) as usize);
-                out.push_str(&marks);
-                out.push(' ');
-                write_inlines(xs, out);
-                out.push(' ');
-                out.push_str(&marks);
-            }
-            Block::CodeBlock(_, text) => {
-                out.push_str("'''\n");
-                out.push_str(text);
-                if !text.ends_with('\n') {
-                    out.push('\n');
-                }
-                out.push_str("'''");
-            }
-            Block::BulletList(items) => write_list(items, false, depth, out),
-            Block::OrderedList(_, items) => write_list(items, true, depth, out),
-            Block::BlockQuote(children) => {
-                out.push_str("> ");
-                write_blocks(children, out, depth);
-            }
+            Block::Plain(inlines) => self.inlines(inlines),
+            Block::Para(inlines) => self.inlines(inlines) + self.outside_list_end(),
             Block::LineBlock(lines) => {
-                for (index, line) in lines.iter().enumerate() {
-                    if index > 0 {
-                        out.push_str("\\\\\n");
-                    }
-                    write_inlines(line, out);
-                }
+                let lines: Vec<_> = lines.iter().map(|line| self.inlines(line)).collect();
+                lines.join(self.line_break()) + self.outside_list_end()
             }
-            Block::HorizontalRule => out.push_str("----"),
-            Block::Div(_, children) => write_blocks(children, out, depth),
-            Block::RawBlock(format, text) if format == "zimwiki" => out.push_str(text),
-            Block::RawBlock(_, _) => {}
+            Block::Header(level, _, inlines) => {
+                let marks = "=".repeat(usize::try_from(7 - *level).unwrap_or(0));
+                format!("{marks} {} {marks}\n", self.inlines(inlines))
+            }
+            Block::CodeBlock(attr, code) => match attr.classes.first() {
+                Some(class) => format!(
+                    "{{{{{{code: lang=\"{}\" linenumbers=\"True\"\n{code}\n}}}}}}\n",
+                    zim_language(class)
+                ),
+                None => format!("'''\n{code}\n'''\n"),
+            },
+            Block::RawBlock(format, text) if format == "zimwiki" => text.clone(),
+            Block::RawBlock(_, _) => String::new(),
+            Block::BlockQuote(children) => self
+                .blocks(children)
+                .lines()
+                .map(|line| format!("> {line}\n"))
+                .collect(),
+            Block::BulletList(items) => self.list(items, |_| "* ".to_owned()),
+            Block::OrderedList(_, items) => self.list(items, |index| format!("{}. ", index + 1)),
             Block::DefinitionList(items) => {
-                for (index, (term, definitions)) in items.iter().enumerate() {
-                    if index > 0 {
-                        out.push_str("\n\n");
-                    }
-                    write_inlines(term, out);
-                    out.push_str(" :: ");
-                    for definition in definitions {
-                        write_blocks(definition, out, depth + 1);
-                    }
-                }
-            }
-            Block::Table(table) => {
-                for row in table
-                    .head
-                    .rows
+                let indent = "\t".repeat(self.lists);
+                let items: Vec<_> = items
                     .iter()
-                    .chain(
-                        table
-                            .bodies
+                    .map(|(term, definitions)| {
+                        let term = self.inlines(term);
+                        let definitions: String = definitions
                             .iter()
-                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-                    )
-                    .chain(table.foot.rows.iter())
-                {
-                    out.push('|');
-                    for cell in &row.cells {
-                        for block in &cell.blocks {
-                            write_blocks(std::slice::from_ref(block), out, depth);
-                        }
-                        out.push('|');
-                    }
-                    out.push('\n');
-                }
-                while out.ends_with('\n') {
-                    out.pop();
-                }
+                            .map(|definition| self.blocks(definition))
+                            .collect();
+                        format!("{indent}* **{term}** {definitions}")
+                    })
+                    .collect();
+                items.join("\n")
             }
+            Block::HorizontalRule => "\n----\n".to_owned(),
+            Block::Table(table) => self.table(table),
+            Block::Div(_, children) => self.blocks(children) + "\n",
             Block::Figure(_, caption, children) => {
-                write_blocks(children, out, depth);
+                let mut parts = children.clone();
                 if !caption.long.is_empty() {
-                    out.push_str("\n\n");
-                    write_blocks(&caption.long, out, depth);
+                    parts.push(Block::Div(Attr::empty(), caption.long.clone()));
                 }
+                self.blocks(&parts) + "\n"
             }
         }
     }
-}
 
-fn write_list(items: &[Vec<Block>], ordered: bool, depth: usize, out: &mut String) {
-    for (index, item) in items.iter().enumerate() {
-        if index > 0 {
-            out.push('\n');
-        }
-        out.push_str(&"\t".repeat(depth));
-        out.push_str(if ordered { "- " } else { "* " });
-        for (block_index, block) in item.iter().enumerate() {
-            if block_index > 0 {
-                out.push('\n');
-            }
-            write_blocks(std::slice::from_ref(block), out, depth + 1);
-        }
+    fn outside_list_end(&self) -> &'static str {
+        if self.lists == 0 { "\n" } else { "" }
     }
-}
 
-fn write_inlines(inlines: &[Inline], out: &mut String) {
-    for inline in inlines {
+    fn list(&mut self, items: &[Vec<Block>], marker: impl Fn(usize) -> String) -> String {
+        let indent = "\t".repeat(self.lists);
+        self.lists += 1;
+        let items: Vec<_> = items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| format!("{indent}{}{}", marker(index), self.blocks(item)))
+            .collect();
+        self.lists -= 1;
+        items.join("\n") + self.outside_list_end()
+    }
+
+    fn table(&mut self, table: &Table) -> String {
+        let mut output = String::new();
+        let caption = blocks_to_inlines(&table.caption.long);
+        if !caption.is_empty() {
+            output.push_str(&self.inlines(&caption));
+            output.push('\n');
+        }
+        let outer = std::mem::replace(&mut self.in_table, true);
+        let has_head = has_head(table);
+        let mut rows: Vec<_> = unspanned_head(table)
+            .skip(1)
+            .chain(unspanned_body(table))
+            .map(|row| self.table_row(&row))
+            .collect();
+        self.in_table = outer;
+        // Zim tables always have a header, so the first row doubles as one.
+        let head: Option<Vec<String>> = if has_head {
+            unspanned_head(table).next().map(|row| {
+                row.iter()
+                    .map(|cell| cell.map(|cell| escape(&stringify_blocks(&cell.blocks))))
+                    .map(Option::unwrap_or_default)
+                    .collect()
+            })
+        } else {
+            rows.first().cloned()
+        };
+        let Some(head) = head else {
+            output.push_str("||\n");
+            return output;
+        };
+        rows.insert(0, head);
+        let widths = pad_columns(table, &mut rows, usize::from(has_head));
+        let rules = widths
+            .iter()
+            .enumerate()
+            .map(|(column, width)| match column_alignment(table, column) {
+                Alignment::Default => "-".repeat(*width),
+                Alignment::Left => format!(":{}", "-".repeat(width.saturating_sub(1))),
+                Alignment::Right => format!("{}:", "-".repeat(width.saturating_sub(1))),
+                Alignment::Center => format!(":{}:", "-".repeat(width.saturating_sub(2))),
+            })
+            .collect();
+        rows.insert(1, rules);
+        for row in &rows {
+            output.push_str(&format!("|{}|\n", row.join("|")));
+        }
+        output
+    }
+
+    fn table_row(&mut self, cells: &[Option<&Cell>]) -> Vec<String> {
+        cells
+            .iter()
+            .map(|cell| {
+                cell.map(|cell| self.blocks(&cell.blocks))
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    fn line_break(&self) -> &'static str {
+        if self.in_table { "\\n" } else { "\n" }
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> String {
+        inlines.iter().map(|inline| self.inline(inline)).collect()
+    }
+
+    fn wrapped(&mut self, open: &str, inlines: &[Inline], close: &str) -> String {
+        format!("{open}{}{close}", self.inlines(inlines))
+    }
+
+    fn inline(&mut self, inline: &Inline) -> String {
         match inline {
-            Inline::Str(text) => out.push_str(text),
-            Inline::Space => out.push(' '),
-            Inline::SoftBreak => out.push('\n'),
-            Inline::LineBreak => out.push_str("\\\\\n"),
-            Inline::Emph(xs) | Inline::Underline(xs) => wrap(xs, "//", out),
-            Inline::Strong(xs) => wrap(xs, "**", out),
-            Inline::Strikeout(xs) => {
-                wrap(xs, "<del>", out);
-            }
-            Inline::Superscript(xs) => wrap(xs, "<sup>", out),
-            Inline::Subscript(xs) => wrap(xs, "<sub>", out),
-            Inline::SmallCaps(xs) => write_inlines(xs, out),
-            Inline::Quoted(_, xs) | Inline::Span(_, xs) | Inline::Cite(_, xs) => {
-                write_inlines(xs, out)
-            }
-            Inline::Code(_, text) => {
-                out.push_str("''");
-                out.push_str(text);
-                out.push_str("''");
-            }
-            Inline::Math(_, text) => {
-                out.push_str("<math>");
-                out.push_str(text);
-                out.push_str("</math>");
-            }
-            Inline::RawInline(format, text) if format == "zimwiki" => out.push_str(text),
-            Inline::RawInline(_, _) => {}
-            Inline::Link(_, label, target) => {
-                out.push_str("[[");
-                out.push_str(&target.url);
-                if !label.is_empty() {
-                    out.push('|');
-                    write_inlines(label, out);
+            Inline::Str(text) => {
+                let text = escape(text);
+                if self.in_table {
+                    text.replace('|', "\\|")
+                } else {
+                    text
                 }
-                out.push_str("]]");
             }
-            Inline::Image(_, label, target) => {
-                out.push_str("{{");
-                out.push_str(&target.url);
-                if !label.is_empty() {
-                    out.push('|');
-                    write_inlines(label, out);
-                }
-                out.push_str("}}");
+            Inline::SoftBreak if self.keep_line_ends => "\n".to_owned(),
+            Inline::Space | Inline::SoftBreak => " ".to_owned(),
+            Inline::LineBreak => self.line_break().to_owned(),
+            Inline::Emph(children) => self.wrapped("//", children, "//"),
+            Inline::Strong(children) => self.wrapped("**", children, "**"),
+            Inline::Underline(children) => self.wrapped("__", children, "__"),
+            Inline::Strikeout(children) => self.wrapped("~~", children, "~~"),
+            Inline::Superscript(children) => self.wrapped("^{", children, "}"),
+            Inline::Subscript(children) => self.wrapped("_{", children, "}"),
+            Inline::SmallCaps(children) | Inline::Cite(_, children) | Inline::Span(_, children) => {
+                self.inlines(children)
             }
-            Inline::Note(_) => {}
+            Inline::Quoted(kind, children) => {
+                let (open, close) = curly_quotes(*kind);
+                self.wrapped(&open.to_string(), children, &close.to_string())
+            }
+            Inline::Code(_, code) => format!("''{code}''"),
+            Inline::Math(MathType::InlineMath, formula) => format!("${formula}$"),
+            Inline::Math(MathType::DisplayMath, formula) => format!("$${formula}$$"),
+            Inline::RawInline(format, text) if format == "zimwiki" => text.clone(),
+            Inline::RawInline(_, _) => String::new(),
+            Inline::Link(_, label, target) => match label.as_slice() {
+                [Inline::Str(text)] if target.url.starts_with("mailto:") => format!("<{text}>"),
+                label if is_autolink(label, &target.url) => target.url.clone(),
+                _ if self.in_table => format!("[[{}]]", page_target(&target.url)),
+                label => format!("[[{}|{}]]", page_target(&target.url), stringify(label)),
+            },
+            Inline::Image(attr, label, target) => {
+                let text = if self.in_table {
+                    String::new()
+                } else if target.title.is_empty() {
+                    self.inlines(label)
+                } else {
+                    target.title.clone()
+                };
+                let separator = if text.is_empty() { "" } else { "|" };
+                format!(
+                    "{{{{{}{}{separator}{text}}}}}",
+                    target.url,
+                    image_query(attr)
+                )
+            }
+            Inline::Note(blocks) => {
+                let text = self.blocks(blocks);
+                format!(" **{{Note:** {}**}}**", text.trim_end())
+            }
         }
     }
 }
 
-fn wrap(inlines: &[Inline], marker: &str, out: &mut String) {
-    out.push_str(marker);
-    write_inlines(inlines, out);
-    out.push_str(match marker {
-        "<del>" => "</del>",
-        "<sup>" => "</sup>",
-        "<sub>" => "</sub>",
-        _ => marker,
-    });
+/// Protect the double characters that switch formatting on and off.
+fn escape(text: &str) -> String {
+    ["__", "**", "~~", "//"]
+        .iter()
+        .fold(text.to_owned(), |text, markup| {
+            text.replace(markup, &format!("''{markup}''"))
+        })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use folio_core::model::{Attr, Target};
-
-    fn text(value: &str) -> Vec<Inline> {
-        vec![Inline::Str(value.into())]
-    }
-
-    #[test]
-    fn heading_markers_links_and_literal_markup_keep_adjacency() {
-        let mut output = String::new();
-        write_blocks(
-            &[
-                Block::Header(1, Attr::empty(), text("Title")),
-                Block::Para(vec![
-                    Inline::Str("literal **".into()),
-                    Inline::Link(
-                        Attr::empty(),
-                        text("linked"),
-                        Target {
-                            url: "Page Name".into(),
-                            title: String::new(),
-                        },
-                    ),
-                    Inline::Str("** end".into()),
-                ]),
-            ],
-            &mut output,
-            0,
-        );
-        assert_eq!(
-            output,
-            "====== Title ======\n\nliteral **[[Page Name|linked]]** end"
-        );
-    }
-
-    #[test]
-    fn nested_lists_and_empty_items_keep_markers() {
-        let mut output = String::new();
-        write_blocks(
-            &[Block::BulletList(vec![
-                vec![
-                    Block::Plain(text("parent")),
-                    Block::BulletList(vec![vec![Block::Plain(text("child"))], vec![]]),
-                ],
-                vec![],
-            ])],
-            &mut output,
-            0,
-        );
-        assert_eq!(output, "* parent\n\t* child\n\t* \n* ");
-    }
-
-    #[test]
-    fn checkbox_raw_html_is_dropped_and_empty_document_is_empty() {
-        let mut output = String::new();
-        write_inlines(
-            &[
-                Inline::Str("before".into()),
-                Inline::RawInline("html".into(), "<input type=checkbox checked>".into()),
-                Inline::Str("after".into()),
-            ],
-            &mut output,
-        );
-        assert_eq!(output, "beforeafter");
-        output.clear();
-        write_blocks(&[], &mut output, 0);
-        assert!(output.is_empty());
-    }
-
-    #[test]
-    fn inline_notes_use_zimwiki_note_markup() {
-        let mut blocks = vec![Block::Para(vec![Inline::Note(vec![Block::Para(text(
-            "Secret note content.",
-        ))])])];
-        replace_notes_in_blocks(&mut blocks);
-        let mut output = String::new();
-        write_blocks(&blocks, &mut output, 0);
-        assert_eq!(output, "**{Note:** Secret note content.**}**");
-
-        let mut blocks = vec![Block::Para(vec![
-            Inline::Str("before".into()),
-            Inline::Space,
-            Inline::Note(vec![Block::Para(text("note"))]),
-            Inline::Space,
-            Inline::Str("after".into()),
-        ])];
-        replace_notes_in_blocks(&mut blocks);
-        let mut output = String::new();
-        write_blocks(&blocks, &mut output, 0);
-        assert_eq!(output, "before **{Note:** note**}** after");
-    }
-
-    #[test]
-    fn minimal_document_renders_plain_text() {
-        let mut output = String::new();
-        write_blocks(&[Block::Para(text("hello"))], &mut output, 0);
-        assert_eq!(output, "hello");
-    }
-
-    #[test]
-    fn code_and_format_specific_raw_are_preserved() {
-        let mut output = String::new();
-        write_inlines(
-            &[
-                Inline::Code(Attr::empty(), "<tag>".into()),
-                Inline::RawInline("zimwiki".into(), "<nowiki>raw</nowiki>".into()),
-                Inline::RawInline("zimwiki".into(), "[ ]".into()),
-            ],
-            &mut output,
-        );
-        assert_eq!(output, "''<tag>''<nowiki>raw</nowiki>[ ]");
+/// The source view plugin's name for a class, where it differs.
+fn zim_language(class: &str) -> &str {
+    match class {
+        "bash" => "sh",
+        "javascript" => "js",
+        "winbatch" => "dosbatch",
+        class => class,
     }
 }

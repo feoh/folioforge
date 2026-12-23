@@ -240,6 +240,7 @@ const SCHEMES: &[&str] = &[
     "finger",
     "fish",
     "ftp",
+    "gemini",
     "geo",
     "gg",
     "git",

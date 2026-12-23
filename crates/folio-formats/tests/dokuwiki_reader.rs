@@ -120,9 +120,9 @@ fn truncated_table_fails_like_the_reference_with_a_position() {
 }
 
 #[test]
-fn unsupported_reference_extensions_are_rejected_not_ignored() {
+fn unknown_extensions_are_rejected_not_ignored() {
     let registry = FormatRegistry::builtins();
-    for name in ["ascii_identifiers", "tex_math_dollars", "no_such_extension"] {
+    for name in ["raw_tex", "no_such_extension"] {
         let options = FormatOptions {
             extensions: vec![ExtensionOverride {
                 name: name.to_owned(),

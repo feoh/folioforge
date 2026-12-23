@@ -1,0 +1,42 @@
+|=Left |=Center |=Right |=Def
+|a //b// |c |d |e
+|a|b |{{code}}x|y{{/code}} |[[l>>http://u.v]] |
+
+|= |=
+|no |head
+|x |y
+
+|=(((H1
+))) |=(((H2
+)))
+|(((p1
+
+p2
+))) |(((*. a
+*. b
+)))
+|(((code
+
+
+{{code}}
+c
+{{/code}}
+))) |(((>q
+>
+x\\y
+)))
+
+|= |= |=
+|spa | |c
+|a |b |
+|x |y z |
+
+|=Right |=Left |=Center |=Default
+|12 |12 |12 |12
+|123 |123 |123 |123
+
+|=Header longer than sixty to force relative widths |=b
+|long long long long long long long long long long long long long long x |y
+
+|=a |=b
+|n{{footnote}}note{{/footnote}} |[[image:x.png||alt="i"]]

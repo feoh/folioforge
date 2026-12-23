@@ -70,5 +70,95 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-writer-wiki-inlines",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "mediawiki-writer",
+      "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-writer-wiki-blocks",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "mediawiki-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-writer-wiki-lists",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "mediawiki-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-writer-wiki-tables",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "mediawiki-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-writer-wiki-edge-cases",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "mediawiki-writer",
+      "edge-cases"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-writer-wiki-escapes",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/wiki/writer/escapes.json",
+    "json_document": "crates/folio-formats/tests/compat/wiki/writer/escapes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "mediawiki-writer",
+      "escapes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

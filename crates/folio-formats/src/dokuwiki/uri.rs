@@ -1,7 +1,7 @@
 //! Character-level scanners shared by DokuWiki inline rules: character
 //! references, bare URIs and `<address>` e-mail autolinks. They mirror the
 //! generic Pandoc 3.14 parsers the DokuWiki reader delegates to.
-use super::entities::NAMED_CHARACTER_REFERENCES;
+use super::entities::named_character_reference;
 
 /// URI schemes recognised by Pandoc 3.14's bare-URI parser (matched
 /// case-insensitively). Recovered by probing the pinned reference; see
@@ -303,7 +303,9 @@ pub(super) fn character_reference(chars: &[char], at: usize) -> Option<(String, 
     decode_reference(&name).map(|text| (text, end + 1))
 }
 
-fn decode_reference(name: &str) -> Option<String> {
+/// Decode the part of a character reference between `&` and `;`: a name, a
+/// decimal number after `#` or a hexadecimal one after `#x`.
+pub(crate) fn decode_reference(name: &str) -> Option<String> {
     if let Some(number) = name.strip_prefix('#') {
         let (digits, radix) = match number.strip_prefix(['x', 'X']) {
             Some(hex) => (hex, 16),
@@ -319,10 +321,7 @@ fn decode_reference(name: &str) -> Option<String> {
             .unwrap_or('\u{fffd}');
         return Some(decoded.to_string());
     }
-    NAMED_CHARACTER_REFERENCES
-        .binary_search_by(|(candidate, _)| candidate.as_bytes().cmp(name.as_bytes()))
-        .ok()
-        .map(|index| NAMED_CHARACTER_REFERENCES[index].1.to_owned())
+    named_character_reference(name).map(str::to_owned)
 }
 
 /// Replace every decodable character reference in `text`.
@@ -357,7 +356,7 @@ fn from_entities(text: &str) -> String {
 
 /// `escapeURI`: percent-encode whitespace and characters that are unsafe in
 /// a URI, leaving everything else (including non-ASCII) untouched.
-pub(super) fn escape_uri(text: &str) -> String {
+pub(crate) fn escape_uri(text: &str) -> String {
     let mut output = String::new();
     for ch in text.chars() {
         if is_haskell_space(ch) || "<>|\"{}[]^`".contains(ch) {
@@ -560,11 +559,6 @@ mod tests {
     #[test]
     fn schemes_are_sorted_for_binary_search() {
         assert!(URI_SCHEMES.windows(2).all(|pair| pair[0] < pair[1]));
-        assert!(
-            NAMED_CHARACTER_REFERENCES
-                .windows(2)
-                .all(|pair| pair[0].0.as_bytes() < pair[1].0.as_bytes())
-        );
     }
 
     #[test]

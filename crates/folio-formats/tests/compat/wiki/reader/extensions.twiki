@@ -1,0 +1,54 @@
+---+ H1
+---++ H2 *x*
+---+++ H3
+---++++++ H6
+---+++++++ H7
+---+!! Notoc
+---++noline
+
+---+ a
+---+ a
+---+ A B-c!
+
+   $ term: def
+   $ t2 *x*: d2
+
+%TOC% %WEB% a %VAR{x="y"}%
+
+<verbatim class="html">x</verbatim>
+
+<a href="x">y</a> <img src="a.png" alt="b" width="3"/> <span class="c">d</span>
+
+<div class="x">
+a
+
+b
+</div>
+
+<!-- c --> x <!-- a
+b --> y
+
+---
+
+a
+---
+b
+
+------
+
+"a" 'b' -- --- ...
+
+---++ a [[b]] =c=
+
+"a 'b' c" it's 5'10" '90s "un -- a---b x...y .... ----
+
+"_x_" '*a*' "[[P][l "q" ]]" ("c") " d" 'a' 'a'b 'c d'
+
+---+ É ñ ß x日
+---+ 日本
+---+ é
+---+ e
+---+ a‿b c̈ ٣ 1x
+
+   * "a" -- 'b'
+| "x" | 'y |

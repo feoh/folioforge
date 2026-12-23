@@ -1,0 +1,290 @@
+**a** //b// __c__ ''d'' **//__''e''__//** <sub>f</sub> <sup>g</sup> <del>h</del>
+
+**a //b// c** //d **e//f**
+
+** a** **b ** //x //
+
+a**b**c //d
+
+====== H1 ======
+===== H2 =====
+==== H //x// ====
+=== H4 ===
+== H5 ==
+= H6 =
+
+==== uneven ==
+text
+
+ ==== indented ====
+
+==== a ====
+==== a ====
+==== A B-c! ====
+
+  * a
+  * b
+    * c
+      - d
+  * e
+
+  - a
+  - b
+    * c
+
+  * a
+  - b
+
+ * one space
+
+  * a
+
+  * b
+
+text
+  * list
+after
+
+  code line
+  two **x**
+
+para
+
+   three
+     five
+
+	tab code
+
+<code>
+a <b>
+</code>
+
+<code python>
+def f(): pass
+</code>
+
+<code java file.java>
+x
+</code>
+
+<file>
+y
+</file>
+
+<file perl foo.pl>y</file>
+
+x <code>inl</code> y
+
+<html>
+<b>x</b>
+</html>
+
+a <html><b>x</b></html> <php>echo 1;</php>
+
+<HTML>
+<p>x</p>
+</HTML>
+<PHP>
+echo;
+</PHP>
+
+<nowiki>**a** //b//</nowiki> %%**c**%% x
+
+<nowiki>
+a
+b
+</nowiki>
+
+> q1
+> q2
+>> q3
+> q4
+
+>a **b**
+>
+>c
+
+> * x
+
+text
+> q
+more
+
+[[page]] [[page|label]] [[ns:page]] [[.:x]] [[..:y|**z** a]] [[page#sec]] [[#sec]] [[:abs:page]]
+
+[[http://a.b]] [[http://a.b|x]] http://a.b/c_d, www.x.y ftp.a.b (http://x.y).
+
+[[wp>Foo]] [[doku>x|y]] [[this>a]] [[phpfn>b]] [[unknown>c]]
+
+<a@b.c> [[a@b.c]] [[a@b.c|mail]]
+
+[[\\server\share|x]] [[page?a=b]] [[ a | b ]]
+
+[[a|{{b.png}}]] [[http://x.y|{{ i.png?50 |t}}]]
+
+{{a.png}} {{ a.png}} {{a.png }} {{ a.png }} {{a.png?200}} {{a.png?200x50}} {{a.png?x50}} {{a.png|title}} {{ns:a.png|x **y**}}
+
+{{http://x.y/a.png}} {{:abs:a.png}} {{a.png?nolink&100}} {{a.png?linkonly}} {{a.pdf|x}} {{a.mp4}}
+
+{{rss>http://x.y}} {{page>x}}
+
+^ a ^ b ^
+| c | d |
+
+^ a |  b  | c|
+|  d|e  |f |
+
+| a | ::: |
+| b ||
+
+| a **b** | [[x|y]] | %%|%% |
+
+^ a |
+^ b | c |
+
+text
+| a | b |
+after
+
+|a|
+
+| a \\ b | c((n)) |
+
+a\\ b \\ c\\d
+e \\
+f
+
+----
+
+a
+----
+b
+
+-----
+
+---
+
+~~NOTOC~~ a ~~NOCACHE~~
+
+~~TOC~~
+text
+
+FIXME DELETEME
+
+:-) 8-) :-? LOL FIXME ;-)
+
+-> <- <-> => <= <=> >> << -- --- 640x480 (c) (tm) (r) ...
+
+"a" 'b' it's "a 'b' c" a"b
+
+&amp; &#65; &nbsp; < > AT&T
+
+a_b __c__d a//b//c http://a//b
+
+<note>x</note>
+
+<note warning>
+a
+
+b
+</note>
+
+<wrap x>a</wrap> <WRAP y>
+b
+</WRAP>
+
+line
+next
+
+para
+
+  * a
+    cont
+  * b\\ c
+
+  * a
+**b**
+
+  * 
+  * x
+
+    * deep
+  * x
+
+  - a
+      - b
+    - c
+
+<sub>a</sub>b <sup>c <sub>d</sub></sup> <del>e **f**</del>
+
+''%%a%%'' ''<nowiki>b</nowiki>''
+
+''a **b** c''
+
+{{tag>a b}}
+
+a **b
+c** d
+
+a **b
+
+c** d
+
+[[a|b
+c]]
+
+<code>
+a
+
+b
+</code>
+after
+
+\\ x
+
+^ **a** ^
+
+|  a  |
+|b  |
+
+| a |
+
+| b |
+
+ text one indent
+
+{{youtube>abc}}
+
+===== =====
+
+(( a ))
+
+$x$ a $ b $c$5 $$y$$ $$ z $$ \$a$ $a
+
+$a **b** c$ a$b$c $x_1$. $$
+a
+$$ $a\$b$ $$a$b$$ $$$x$$$ $$$$ $$
+
+$a
+
+b$ $a
+b$ ''$x$'' [[a|$x$]] %%$x$%% "$x$" $"a"$
+
+| $a|b$ | $$c|d$$ |
+  * $x$ y
+> $q$
+
+== É ñ ß x日 ==
+== 日本 ==
+== é ==
+== e ==
+== $x$ a‿b c̈ ٣ 1x ==
+
+$a \ $ $\\$ $\$ x$ $a$$b$ $$a\$$b$$
+
+$a $b$ $c $5$ d$ $a $
+
+$$a $ b$$ $a$$ $$a$ $$a
+$$ $a
+$ $
+a$
