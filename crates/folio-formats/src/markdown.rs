@@ -64,6 +64,8 @@ pub struct MarkdownOptions {
     /// Tab stop used for indentation and code-block content normalization.
     pub tab_stop: usize,
     pub reading: crate::registry::ReadingOptions,
+    /// Directory to put before relative link targets.
+    pub link_base: Option<String>,
 }
 
 impl Default for MarkdownOptions {
@@ -110,6 +112,7 @@ impl MarkdownOptions {
             columns: 72,
             tab_stop: 4,
             reading: crate::registry::ReadingOptions::default(),
+            link_base: None,
         })
     }
 

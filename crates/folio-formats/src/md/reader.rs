@@ -164,6 +164,13 @@ impl Reader for MarkdownReader {
             markdown_options.tab_stop = tab_stop;
         }
         markdown_options.reading = options.reading.clone();
+        if markdown_options.extension_enabled("rebase_relative_paths") {
+            markdown_options.link_base = context
+                .source()
+                .and_then(|source| source.rsplit_once('/'))
+                .map(|(directory, _)| directory.to_owned())
+                .filter(|directory| directory != ".");
+        }
         let parsed = parse(&source, &markdown_options)
             .map_err(|error| FormatError::new(self.format, error.to_string()))?;
         let mut document = parsed.document;

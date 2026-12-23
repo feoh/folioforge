@@ -148,9 +148,6 @@ impl Parser<'_> {
         pos += usize::from(open);
         let rest = &text[pos..];
         let (label, example) = if let Some(body) = rest.strip_prefix('@') {
-            if !self.ext.example_lists {
-                return None;
-            }
             let length = body
                 .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_')))
                 .unwrap_or(body.len());
@@ -253,7 +250,11 @@ impl Parser<'_> {
             delimiter,
             ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period
         );
-        if !(plain || self.ext.fancy_lists || style == ListNumberStyle::Example) {
+        let accepted = match style {
+            ListNumberStyle::Example => self.ext.example_lists,
+            _ => plain || self.ext.fancy_lists,
+        };
+        if !accepted {
             return false;
         }
         // Inside an item, `1984. ...` is more likely prose than a list.

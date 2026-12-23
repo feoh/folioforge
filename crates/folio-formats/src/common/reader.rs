@@ -289,7 +289,7 @@ fn parse_normalized_document_blocks(
     let mut added = false;
     for (label, identifier) in labels.into_iter().zip(identifiers) {
         let key = normalize_label(&label);
-        if identifier.is_empty() || key.is_empty() || references.contains_key(&key) {
+        if key.is_empty() || references.contains_key(&key) {
             continue;
         }
         references.insert(

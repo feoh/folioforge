@@ -13,7 +13,7 @@ mod scan;
 
 pub use reader::CommonMarkReader;
 use reader::Extensions;
-pub(crate) use scan::decode_entity;
+pub(crate) use scan::{decode_entity, rebase_target};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {

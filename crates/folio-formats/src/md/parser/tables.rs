@@ -186,10 +186,10 @@ impl Parser<'_> {
     }
 
     pub(super) fn table(&mut self, out: &mut Vec<Block>) -> bool {
-        let start = self.source.pos;
+        let start = self.checkpoint();
         let before = self.table_caption();
         let Some(mut table) = self.table_body() else {
-            self.source.pos = start;
+            self.restore(start);
             return false;
         };
         self.source.pos = self.skip_blank_lines(self.source.pos);

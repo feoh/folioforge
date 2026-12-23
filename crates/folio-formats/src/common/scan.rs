@@ -70,7 +70,7 @@ pub(crate) fn decode_entity(text: &str) -> Option<(String, usize)> {
 
 /// Rebase a parsed CommonMark link/image URL without accessing the filesystem.
 /// Keep the caller's source path spelling and leave escapes, query and hash intact.
-pub(super) fn rebase_target(directory: &str, url: &mut String) {
+pub(crate) fn rebase_target(directory: &str, url: &mut String) {
     let bytes = url.as_bytes();
     if url.is_empty()
         || url.starts_with(['/', '#'])
