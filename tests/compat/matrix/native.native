@@ -1,0 +1,67 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "author" , MetaList [ MetaInlines [ Str "Mara" , Space , Str "Quill" ] ] )
+          , ( "date" , MetaInlines [ Str "2024-05-11" ] )
+          , ( "draft" , MetaBool True )
+          , ( "title" , MetaInlines [ Str "Tidepool" , Space , Str "survey" , Space , Str "handbook" ] )
+          ]
+    }
+  [ Header 1 ( "survey-day" , [ "chapter" ] , [ ( "region" , "west" ) ] ) [ Str "Survey" , Space , Str "day" ]
+  , Para
+      [ Str "Low" , Space , Emph [ Str "three" ] , Space , Strong [ Str "two" ] , Space
+      , Strikeout [ Str "sandbar" ] , Space , Underline [ Str "gully" ] , Space
+      , SmallCaps [ Str "tide" ] , SoftBreak
+      , Link ( "" , [] , [] ) [ Str "the" , Space , Str "club" ] ( "https://example.org/tides" , "Tide club" )
+      , Str "," , Space , Str "H" , Subscript [ Str "2" ] , Str "O" , Space , Str "m" , Superscript [ Str "2" ] , LineBreak
+      , Code ( "" , [ "sh" ] , [] ) "count --all"
+      , Note [ Para [ Str "Blue" , Space , Str "shed." ] , Para [ Str "Return" , Space , Str "it." ] ]
+      , Space , Quoted DoubleQuote [ Str "fish" , Space , Quoted SingleQuote [ Str "chips" ] ]
+      , Space , Span ( "" , [ "term" ] , [] ) [ Str "swell" ]
+      , Space , Math InlineMath "d = n / a"
+      , Space , Cite
+          [ Citation
+              { citationId = "quill2019" , citationPrefix = [ Str "see" ] , citationSuffix = [ Str "," , Space , Str "p.\160\&4" ]
+              , citationMode = NormalCitation , citationNoteNum = 1 , citationHash = 0 } ]
+          [ Str "[see" , Space , Str "@quill2019,", Space , Str "p.\160\&4]" ]
+      ]
+  , Para [ Math DisplayMath "d = \\frac{14}{0.25}" ]
+  , Header 2 ( "leave" , [] , [] ) [ Str "Before" , Space , Str "you" , Space , Str "leave" ]
+  , BulletList
+      [ [ Plain [ Str "Tide" , Space , Str "table" ]
+        , BulletList [ [ Plain [ Str "06:40" ] , BulletList [ [ Plain [ Str "lamp" ] ] ] ] ] ]
+      , [ Plain [ Str "Quadrat" ] ]
+      ]
+  , OrderedList ( 3 , LowerAlpha , OneParen )
+      [ [ Para [ Str "Walk" ] ]
+      , [ Para [ Str "Lay" ] , OrderedList ( 1 , Decimal , Period ) [ [ Plain [ Str "Photograph" ] ] , [ Plain [ Str "Count" ] ] ] ]
+      ]
+  , DefinitionList [ ( [ Str "Quadrat" ] , [ [ Para [ Str "Square" , Space , Str "frame." ] ] ] ) ]
+  , Table
+      ( "may" , [] , [] )
+      (Caption Nothing [ Plain [ Str "May" , Space , Str "counts" ] ])
+      [ ( AlignLeft , ColWidthDefault ) , ( AlignRight , ColWidthDefault ) ]
+      (TableHead ( "" , [] , [] )
+         [ Row ( "" , [] , [] )
+             [ Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) [ Plain [ Str "Pool" ] ]
+             , Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) [ Plain [ Str "Limpets" ] ] ] ])
+      [ TableBody ( "" , [] , [] ) (RowHeadColumns 0) []
+          [ Row ( "" , [] , [] )
+              [ Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) [ Plain [ Str "North" ] ]
+              , Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) [ Plain [ Str "14" ] ] ]
+          , Row ( "" , [] , [] )
+              [ Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) [ Plain [ Str "South" ] ]
+              , Cell ( "" , [] , [] ) AlignDefault (RowSpan 1) (ColSpan 1) [ Plain [ Emph [ Str "9" ] ] ] ] ] ]
+      (TableFoot ( "" , [] , [] ) [])
+  , Figure ( "fig-limpet" , [] , [] ) (Caption Nothing [ Plain [ Str "A" , Space , Str "limpet" ] ])
+      [ Plain [ Image ( "" , [] , [ ( "width" , "40%" ) ] ) [ Str "limpet" ] ( "limpet.png" , "Limpet" ) ] ]
+  , BlockQuote [ Para [ Str "Leave" , Space , Str "every" , Space , Str "stone." ] ]
+  , CodeBlock ( "" , [ "python" ] , [] ) "def density(count, area):\n    return count / area"
+  , LineBlock [ [ Str "Gannet" , Space , Str "Cove" ] , [ Str "\160\160North" ] ]
+  , Div ( "swell" , [ "warning" ] , [] ) [ Para [ Str "Watch" , Space , Str "it." ] ]
+  , RawBlock (Format "html") "<p>raw <b>html</b></p>"
+  , RawBlock (Format "latex") "\\newpage"
+  , HorizontalRule
+  , Para [ Str "Caf\233" , Space , RawInline (Format "html") "<br />" , Space , Str "&" , Space , Str "chips." ]
+  ]

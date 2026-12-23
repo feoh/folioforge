@@ -1,0 +1,81 @@
+[
+  {
+    "id": "quill2019",
+    "type": "article-journal",
+    "title": "Limpets at <i>dusk</i>",
+    "author": [
+      {
+        "family": "Quill",
+        "given": "Mara"
+      },
+      {
+        "family": "Oduya",
+        "given": "Inés"
+      }
+    ],
+    "container-title": "Shore Notes",
+    "issued": {
+      "date-parts": [
+        [
+          2019,
+          5,
+          11
+        ]
+      ]
+    },
+    "volume": "4",
+    "issue": "2",
+    "page": "11-19",
+    "DOI": "10.5555/shore.2019.11",
+    "abstract": "Counts from two ledges.",
+    "keyword": "limpets, tides"
+  },
+  {
+    "id": "oduya2021",
+    "type": "book",
+    "title": "Rock & Water",
+    "author": [
+      {
+        "family": "Oduya",
+        "given": "Inés"
+      }
+    ],
+    "editor": [
+      {
+        "family": "Vane",
+        "given": "Tom"
+      }
+    ],
+    "edition": "2",
+    "publisher": "Ledge Press",
+    "publisher-place": "Gannet Cove",
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    },
+    "ISBN": "978-0-00-000000-2"
+  },
+  {
+    "id": "tideclub",
+    "type": "webpage",
+    "title": "Tide Club",
+    "author": [
+      {
+        "literal": "Gannet Cove Tide Club"
+      }
+    ],
+    "URL": "https://example.org/tides",
+    "accessed": {
+      "date-parts": [
+        [
+          2024,
+          5,
+          1
+        ]
+      ]
+    }
+  }
+]

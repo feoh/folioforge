@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>science</genre>
+      <author><first-name>Mara</first-name><last-name>Quill</last-name></author>
+      <book-title>Tidepool survey handbook</book-title>
+      <annotation><p>How we count <emphasis>limpets</emphasis> at Gannet Cove.</p></annotation>
+      <keywords>limpets, tides</keywords>
+      <date value="2024-05-11">2024-05-11</date>
+      <coverpage><image l:href="#limpet.png"/></coverpage>
+      <lang>en</lang>
+    </title-info>
+    <document-info><author><nickname>folioforge</nickname></author><date>2024-05-11</date><id>tidepool-handbook</id><version>1.0</version></document-info>
+  </description>
+  <body>
+    <title><p>Tidepool survey handbook</p></title>
+    <epigraph><p>Go at low water.</p><text-author>Ines Oduya</text-author></epigraph>
+    <section id="survey-day">
+      <title><p>Survey day</p></title>
+      <p>Low water exposes <emphasis>three</emphasis> pools, <strong>two</strong> ledges and one <strikethrough>sandbar</strikethrough> gully; see <a l:href="https://example.org/tides">the club site</a> or <a l:href="#results">the results</a>. Write H<sub>2</sub>O and m<sup>2</sup> by hand; type <code>count --all</code> at the desk.<a l:href="#kit" type="note">1</a></p>
+      <section id="results">
+        <title><p>Results</p></title>
+        <table>
+          <tr><th>Pool</th><th align="right">Limpets</th></tr>
+          <tr><td>North</td><td align="right">14</td></tr>
+          <tr><td>South</td><td align="right">9</td></tr>
+        </table>
+        <image l:href="#limpet.png" alt="A limpet on wet rock" title="Limpet"/>
+        <cite><p>Leave every stone as you found it.</p><text-author>Mara Quill</text-author></cite>
+        <subtitle>* * *</subtitle>
+        <poem>
+          <title><p>Tide song</p></title>
+          <stanza><v>Out goes the water,</v><v>in come the birds.</v></stanza>
+        </poem>
+        <empty-line/>
+        <p>Fish &amp; chips afterwards.</p>
+      </section>
+    </section>
+  </body>
+  <body name="notes">
+    <section id="kit"><title><p>1</p></title><p>The kit lives in the <emphasis>blue</emphasis> shed.</p></section>
+  </body>
+  <binary id="limpet.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAqElEQVR42g3KIQEAMQhAUUJMoxeCENPohSDENPqHIMQ0emHunn4iwhCmYMISthDCERBKuMITRJShTMWUpWwllKOglHKVp38yhjENM5axjTCOgVHGNZ79yRnOdMxZznbCOQ5OOdd5/qdgBDOwYAU7iOAEBBXc4MWfkpHMxJKV7CSSk5BUcpOXfypGMQsrVrGLKE5BUcUtXv2pGc1srFnNbqI5DU01t3nNB6mhjKF/HnOSAAAAAElFTkSuQmCC</binary>
+</FictionBook>
