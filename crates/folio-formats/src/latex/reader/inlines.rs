@@ -297,6 +297,20 @@ impl Parser<'_> {
         })
     }
 
+    /// Inline text up to `\egroup`, after `\bgroup`.
+    pub(super) fn marked_group(&mut self) -> Parsed<Vec<Inline>> {
+        let scope = self.group_scope();
+        self.with_local_macros(|parser| {
+            let mut inner = Inlines::default();
+            parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
+            if parser.accept_name("egroup")? {
+                Ok(inner.0)
+            } else {
+                parser.unexpected()
+            }
+        })
+    }
+
     /// The argument of a command: a group, or else a single token.
     pub(super) fn argument(&mut self) -> Parsed<Vec<Inline>> {
         self.skip_spaces()?;
@@ -732,18 +746,15 @@ impl Parser<'_> {
                 }
             }
             "bgroup" => {
-                let scope = self.group_scope();
-                let inlines = self.attempt(|parser| {
-                    parser.with_local_macros(|parser| {
-                        let mut inner = Inlines::default();
-                        parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
-                        if parser.accept_name("egroup")? {
-                            Ok(inner.0)
-                        } else {
-                            parser.unexpected()
-                        }
-                    })
-                })?;
+                let start = self.input.peek().map_or(usize::MAX, Token::start);
+                let inlines = if self.hopeless_groups.contains(&start) {
+                    None
+                } else {
+                    self.attempt(Self::marked_group)?
+                };
+                if inlines.is_none() {
+                    self.hopeless_groups.insert(start);
+                }
                 match inlines {
                     Some(inlines) => out.push(Inline::Span(Attr::empty(), inlines)),
                     None if self.extensions.raw_tex => {

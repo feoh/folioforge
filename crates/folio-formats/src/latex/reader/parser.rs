@@ -117,7 +117,9 @@ pub(super) struct Parser<'a> {
     pub(super) depth: usize,
     steps: usize,
     failure: Option<(usize, String)>,
+    /// Positions after an opening quote or `\bgroup` that is never closed.
     pub(super) hopeless_quotes: HashSet<usize>,
+    pub(super) hopeless_groups: HashSet<usize>,
     /// Whether the unknown command at a position forms a raw block.
     pub(super) raw_blocks: HashMap<usize, bool>,
     /// Fields in the order they were set, so that a failed reading can be
@@ -172,6 +174,7 @@ impl<'a> Parser<'a> {
             steps,
             failure: None,
             hopeless_quotes: HashSet::new(),
+            hopeless_groups: HashSet::new(),
             raw_blocks: HashMap::new(),
             metadata: Vec::new(),
             labels: Vec::new(),

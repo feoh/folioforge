@@ -91,11 +91,11 @@ impl Parser<'_> {
                 let position = self.save();
                 let group = self.attempt(|parser| {
                     parser.next_raw()?;
-                    parser.scoped(parser.group_scope(), |p| p.inlines(&mut Inlines::default()))?;
-                    match parser.accept_name("egroup")? {
-                        true => Ok(()),
-                        false => parser.unexpected(),
+                    let start = parser.peek_raw().map_or(usize::MAX, |token| token.start());
+                    if parser.hopeless_groups.contains(&start) {
+                        return parser.unexpected();
                     }
+                    parser.marked_group()
                 })?;
                 self.restore(position);
                 if group.is_none() {
@@ -762,9 +762,14 @@ impl Parser<'_> {
             if !options.is_empty() && !symbol_follows {
                 self.skip_spaces()?;
             }
-            let (_, body) = self.recorded(|parser| {
-                parser.with_local_macros(|parser| parser.environment_tokens(&name))
-            })?;
+            // Reading the content applies macros and sets metadata; content
+            // that cannot be read stays exactly as written.
+            let scope = self.group_scope();
+            let read = self.attempt(|parser| parser.recorded(|p| p.body(&name, scope)))?;
+            let body = match read {
+                Some((_, body)) => body,
+                None => self.recorded(|parser| parser.verbatim_body(&name))?.1,
+            };
             let source = format!("\\begin{{{name}}}{options}{body}");
             return Ok(Some(Block::RawBlock("latex".to_owned(), source)));
         }

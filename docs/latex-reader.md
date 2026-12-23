@@ -22,7 +22,7 @@ The code is in `crates/folio-formats/src/latex/reader/`: `tokens` and `input` (l
 ## Known differences
 
 - `\expandafter`, `^^` notation, `\csname` and category codes are not evaluated as TeX would; results for macro-package source code differ from the reference in places.
-- With `raw_tex`, an unknown environment that contains `\verb` or a URL with `%` keeps its exact source; the reference repeats part of it. An `abstract` inside such an environment does not set metadata.
+- With `raw_tex`, an unknown environment that contains `\verb` or a URL with `%` keeps its exact source; the reference repeats part of it.
 - Malformed table captions and environments that never close may be recovered differently.
 - `\today` is the UTC date, or the one in `SOURCE_DATE_EPOCH`.
 
