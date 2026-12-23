@@ -70,17 +70,21 @@ pub(super) struct Named {
     pub(super) lists: Vec<usize>,
     /// Everyone in the first list of names, shown or not.
     listed: Vec<usize>,
+    /// The variable that holds that list.
+    listed_as: String,
     truncated: bool,
     warnings: Vec<String>,
 }
 
 /// What else keeps the same names apart.
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+#[derive(Clone, Eq, Hash, PartialEq)]
 struct Look {
     truncated: bool,
     /// Whether a change of case leaves the names alone.
     fixed_case: bool,
     english: bool,
+    /// The variable that the names are from.
+    variable: String,
 }
 
 /// What the items of a group have in common.
@@ -174,7 +178,12 @@ impl<'a> Processor<'a> {
             explicit_suffix_in_bibliography: style.bibliography.as_ref().is_some_and(explicit),
         };
         let (named, mut unnamed): (Vec<_>, Vec<_>) =
-            (0..processor.entries.len()).partition(|entry| !unnamed_first.contains(entry));
+            (0..processor.entries.len()).partition(|entry| {
+                let item = &processor.entries[*entry];
+                let nameless =
+                    item.identities.is_empty() && !item.item.variables.contains_key("title");
+                nameless || !unnamed_first.contains(entry)
+            });
         unnamed.reverse();
         let cited = named.into_iter().chain(unnamed).collect::<Vec<_>>();
         for (position, entry) in cited.iter().enumerate() {
@@ -248,6 +257,7 @@ impl<'a> Processor<'a> {
                     people: evaluator.people,
                     lists: evaluator.lists,
                     listed: evaluator.listed,
+                    listed_as: evaluator.listed_as,
                     truncated: evaluator.truncated,
                     warnings: evaluator.warnings,
                 },
@@ -316,6 +326,7 @@ impl<'a> Processor<'a> {
                                 truncated: named.truncated,
                                 fixed_case: names.has_fixed_case(),
                                 english: self.entries[entry].english,
+                                variable: named.listed_as,
                             };
                             groups.push(GroupKey::Shown(plain(names), ids, look));
                         } else {
@@ -835,8 +846,9 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
     };
     let mut margin = output::style_text(&format.prefix);
     append(&mut margin, first.render(budget));
+    let left = output::last_character(&margin);
     append(&mut margin, vec![Inline::Space]);
-    let body = Node::Join(format.delimiter.clone(), rest)
+    let mut body = Node::Join(format.delimiter.clone(), rest)
         .formatted(
             &Format {
                 prefix: String::new(),
@@ -845,6 +857,7 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
             budget,
         )
         .render(budget);
+    output::meet_across(left, &mut body);
     let mut output = Node::Text(margin)
         .formatted(&display(Display::LeftMargin), budget)
         .render(budget);

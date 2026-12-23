@@ -222,6 +222,7 @@ impl Evaluator<'_> {
             return Node::Empty;
         }
         if self.listed.is_empty() {
+            self.listed_as.clone_from(&lists[0].variable);
             let people = lists.iter().flat_map(|list| list.people);
             self.listed = people.map(|person| person.id).collect();
         }
@@ -382,7 +383,11 @@ impl Evaluator<'_> {
             None => false,
         };
         let added = &self.entry.disambiguation;
+        let list_number = self.lists.len();
         let level = |index: usize| {
+            if let Some(places) = added.given_at.as_ref().filter(|_| self.comparing.is_some()) {
+                return places.get(&(list_number, index)).copied();
+            }
             let covered = !added.only_first || index == 0;
             added
                 .given
@@ -406,11 +411,13 @@ impl Evaluator<'_> {
         let delimiter = options.delimiter.as_deref().unwrap_or(", ");
         // In a macro the names around a delimiter sort as one word.
         let words = delimiter.contains(char::is_alphanumeric);
-        // The reference drops the space before the affix of a name.
-        let delimiter = if format.prefix.is_empty() {
-            delimiter
-        } else {
+        // The reference drops the space of a delimiter when names have a
+        // prefix with a space of its own.
+        let spaced_prefix = format.prefix.starts_with(' ') || format.prefix.ends_with(' ');
+        let delimiter = if spaced_prefix {
             delimiter.trim_end()
+        } else {
+            delimiter
         };
         let delimiter = if self.comparing == Some(Compared::Names) {
             "\u{1}"
@@ -462,7 +469,11 @@ impl Evaluator<'_> {
             } else {
                 " "
             };
-            let space = if before.ends_with(' ') { "" } else { " " };
+            let space = if spaced_prefix || before.ends_with(' ') {
+                ""
+            } else {
+                " "
+            };
             let separator = self.text(&format!("{before}{space}"));
             if self.mode == Mode::Sort {
                 parts.push(self.text(delimiter));

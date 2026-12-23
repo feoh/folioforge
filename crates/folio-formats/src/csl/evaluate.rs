@@ -118,6 +118,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) lists: Vec<usize>,
     /// Everyone in the first list of names, shown or not.
     pub(super) listed: Vec<usize>,
+    /// The variable that holds that list.
+    pub(super) listed_as: String,
     /// Whether any list of names was cut short.
     pub(super) truncated: bool,
     called: usize,
@@ -192,6 +194,7 @@ impl<'a> Evaluator<'a> {
             people: Vec::new(),
             lists: Vec::new(),
             listed: Vec::new(),
+            listed_as: String::new(),
             truncated: false,
             called: 0,
             filled: 0,

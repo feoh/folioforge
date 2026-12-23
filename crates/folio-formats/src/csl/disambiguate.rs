@@ -25,6 +25,9 @@ pub(super) struct Disambiguation {
     /// People whose short names show more of the given name, wherever the
     /// citation names them.
     pub(super) given: HashMap<usize, GivenLevel>,
+    /// Where the given names were added, if not everywhere. Only there do they
+    /// count when citations are compared.
+    pub(super) given_at: Option<HashMap<Place, GivenLevel>>,
     /// Whether that is only for the first name in the citation.
     pub(super) only_first: bool,
     pub(super) year_suffix: Option<usize>,
@@ -32,6 +35,9 @@ pub(super) struct Disambiguation {
     /// Differs between any two states that may render differently.
     revision: u64,
 }
+
+/// A list of names in a citation, and a name in that list.
+pub(super) type Place = (usize, usize);
 
 /// A cited reference in one of the positions it is cited in.
 type Use = (usize, Position);
@@ -44,6 +50,14 @@ struct Rendering {
     people: Vec<Rc<Identity>>,
     /// Where in `people` each list of names starts.
     lists: Vec<usize>,
+}
+
+impl Rendering {
+    fn place(&self, position: usize) -> Place {
+        let list = self.lists.partition_point(|start| *start <= position);
+        let start = list.checked_sub(1).map_or(0, |list| self.lists[list]);
+        (list, position - start)
+    }
 }
 
 /// What is known about references at some point, to return to it.
@@ -69,7 +83,15 @@ struct Progress {
 /// Given names to show for the names at one position.
 struct Expansion {
     position: usize,
-    levels: Vec<(usize, usize, GivenLevel)>,
+    levels: Vec<Added>,
+}
+
+/// More of a given name for one name of a reference.
+struct Added {
+    entry: usize,
+    place: Place,
+    person: usize,
+    level: GivenLevel,
 }
 
 struct Disambiguator<'p, 'a> {
@@ -77,6 +99,8 @@ struct Disambiguator<'p, 'a> {
     recent: HashMap<Use, VecDeque<Rc<Rendering>>>,
     last_revision: u64,
     compared: Compared,
+    /// Whether to expand names that "et al." stands for.
+    whole_lists: bool,
 }
 
 impl Processor<'_> {
@@ -88,6 +112,7 @@ impl Processor<'_> {
             recent: HashMap::new(),
             last_revision: 0,
             compared: Compared::Text,
+            whole_lists: false,
         };
         disambiguator.run(uses)?;
         budget.release(held, 0);
@@ -111,7 +136,9 @@ impl Disambiguator<'_, '_> {
         if options.add_names || by_cite {
             for mut group in self.ambiguous(&seen)? {
                 if by_cite {
+                    self.whole_lists = true;
                     group = self.add_given_names(group, Extent::FirstSplit)?;
+                    self.whole_lists = false;
                 }
                 if options.add_names && !group.is_empty() {
                     self.compared = Compared::Names;
@@ -340,6 +367,14 @@ impl Disambiguator<'_, '_> {
                 left.extend(class);
                 continue;
             };
+            // The first name behind "et al." that could be told apart ends the
+            // search as well.
+            let mut visible = 0;
+            for used in &class {
+                visible = visible.max(self.rendering(*used)?.people.len());
+            }
+            let hidden = expansions.iter().position(|step| step.position >= visible);
+            let last = hidden.unwrap_or(last);
             let before = self.states(&class);
             let splits = |count: usize, disambiguator: &mut Self| {
                 disambiguator.restore(before.clone());
@@ -374,8 +409,11 @@ impl Disambiguator<'_, '_> {
     }
 
     fn expand(&mut self, expansions: &[Expansion]) {
-        for (entry, person, level) in expansions.iter().flat_map(|step| &step.levels) {
-            self.change(*entry).given.insert(*person, *level);
+        for added in expansions.iter().flat_map(|step| &step.levels) {
+            let state = self.change(added.entry);
+            state.given.insert(added.person, added.level);
+            let places = state.given_at.get_or_insert_default();
+            places.insert(added.place, added.level);
         }
     }
 
@@ -383,7 +421,7 @@ impl Disambiguator<'_, '_> {
     /// that changes nothing.
     fn expansions(&mut self, group: &[Use], start: usize) -> Result<Vec<Expansion>, String> {
         let mut shown = Vec::with_capacity(group.len());
-        if self.processor.style.citation_options.add_names {
+        if !self.whole_lists {
             for used in group {
                 shown.push((used.0, self.rendering(*used)?));
             }
@@ -402,7 +440,6 @@ impl Disambiguator<'_, '_> {
         let budget = self.processor.budget;
         let most = shown.iter().map(|(_, rendering)| rendering.people.len());
         let most = most.max().unwrap_or(0);
-        let mut changed: HashMap<(usize, usize), GivenLevel> = HashMap::new();
         let mut expansions = Vec::new();
         for position in start..most {
             if !budget.spend_each(shown.len(), NAME_UNITS) {
@@ -410,32 +447,34 @@ impl Disambiguator<'_, '_> {
             }
             let here = || {
                 shown.iter().filter_map(move |(entry, rendering)| {
-                    Some((*entry, rendering.people.get(position)?))
+                    let person = rendering.people.get(position)?;
+                    Some((*entry, rendering.place(position), person))
                 })
             };
-            let first = here().next().map(|(_, person)| person.id);
-            if here().all(|(_, person)| Some(person.id) == first) {
+            let first = here().next().map(|(_, _, person)| person.id);
+            if here().all(|(_, _, person)| Some(person.id) == first) {
                 continue;
             }
             budget.spend_each(shown.len(), LEVEL_UNITS);
             let mut namesakes = Namesakes::default();
-            for (_, person) in here() {
+            for (_, _, person) in here() {
                 namesakes.add(person);
             }
             let mut levels = Vec::new();
-            for (entry, person) in here() {
+            for (entry, place, person) in here() {
                 let Some(level) = namesakes.level(person, true) else {
                     continue;
                 };
                 budget.spend(LEVEL_UNITS);
                 budget.check()?;
-                let person = person.id;
-                let before = changed
-                    .get(&(entry, person))
-                    .or_else(|| self.state(entry).given.get(&person));
-                if before != Some(&level) {
-                    changed.insert((entry, person), level);
-                    levels.push((entry, person, level));
+                let known = self.state(entry).given_at.as_ref();
+                if known.and_then(|known| known.get(&place)) != Some(&level) {
+                    levels.push(Added {
+                        entry,
+                        place,
+                        person: person.id,
+                        level,
+                    });
                 }
             }
             if !levels.is_empty() {
@@ -528,11 +567,17 @@ impl<'p> Namesakes<'p> {
             return None;
         }
         let owner = shared.initials.get(person.initials.as_str());
+        let given = person.given.as_deref().unwrap_or_default();
+        let is_initials = given.split_whitespace().collect::<String>() == person.initials;
         if owner == Some(&Some(person.id)) {
             Some(GivenLevel::Initials)
-        } else {
+        } else if !full {
             // Initials that several people have do not help.
-            full.then_some(GivenLevel::Full)
+            None
+        } else if is_initials {
+            Some(GivenLevel::Initials)
+        } else {
+            Some(GivenLevel::Full)
         }
     }
 }

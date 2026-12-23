@@ -337,6 +337,16 @@ pub(super) fn append(output: &mut Vec<Inline>, mut next: Vec<Inline>) {
     }
 }
 
+/// Drop the punctuation at the start of a text that gives way to a character
+/// before it.
+pub(super) fn meet_across(left: Option<char>, next: &mut Vec<Inline>) {
+    if let (Some(left), Some(right)) = (left, first_character(next))
+        && matches!(meet(left, right), Meeting::DropRight)
+    {
+        remove_first(next, left);
+    }
+}
+
 enum Meeting {
     Keep,
     DropLeft,
