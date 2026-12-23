@@ -48,5 +48,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-writer-probe-references-and-notes",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "markdown-strict-writer",
+        "references-and-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

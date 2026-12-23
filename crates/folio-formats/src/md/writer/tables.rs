@@ -165,11 +165,20 @@ impl Renderer<'_> {
         let unwrapped = self.options.wrap == WrapMode::None;
         // Pandoc measures relative widths against one column less.
         let available = self.options.columns.saturating_sub(1);
+        let fits = {
+            let full: usize = (0..table.columns.len())
+                .map(|column| {
+                    let cells = std::iter::once(&head).chain(&rows);
+                    cells.map(|row| row[column].offset()).max().unwrap_or(0) + 3
+                })
+                .sum();
+            full <= self.options.columns + 1
+        };
         let widths: Vec<usize> = (0..table.columns.len())
             .map(|column| {
                 let cells = || std::iter::once(&head).chain(&rows).map(|row| &row[column]);
                 let full = cells().map(Doc::offset).max().unwrap_or(0) + 2;
-                if !multiline {
+                if !multiline || (fits && table.columns[column].width.is_none()) {
                     return full;
                 }
                 let least = cells().map(Doc::min_offset).max().unwrap_or(0) + 2;

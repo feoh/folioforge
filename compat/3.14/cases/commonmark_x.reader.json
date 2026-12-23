@@ -204,5 +204,50 @@
     "expected_exit": 64,
     "expected_errors": ["unterminated flow sequence"],
     "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-probe-tables",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-commonmark_x.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "commonmark-x-reader",
+        "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-probe-inlines",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-commonmark_x.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "commonmark-x-reader",
+        "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-probe-references-and-notes",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-commonmark_x.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "commonmark-x-reader",
+        "references-and-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

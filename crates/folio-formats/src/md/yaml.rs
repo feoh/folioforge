@@ -39,12 +39,24 @@ pub(crate) fn metadata_block(source: &str) -> Option<(&str, usize)> {
 /// Parse a metadata mapping. `None` means valid YAML that is not a mapping.
 pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, String> {
     let value: serde_yaml::Value =
-        serde_yaml::from_str(source).map_err(|error| error.to_string())?;
+        serde_yaml::from_str(source).map_err(|error| describe(&error.to_string()))?;
     match value {
         serde_yaml::Value::Null => Ok(Some(BTreeMap::new())),
         serde_yaml::Value::Mapping(entries) => convert_mapping(entries).map(Some),
         _ => Ok(None),
     }
+}
+
+/// Name the commonest mistake, an unclosed flow collection, as Pandoc does.
+fn describe(message: &str) -> String {
+    let problem = if message.contains("did not find expected ',' or ']'") {
+        "unterminated flow sequence: "
+    } else if message.contains("did not find expected ',' or '}'") {
+        "unterminated flow mapping: "
+    } else {
+        ""
+    };
+    format!("{problem}{message}")
 }
 
 fn convert_mapping(entries: serde_yaml::Mapping) -> Result<BTreeMap<String, Value>, String> {

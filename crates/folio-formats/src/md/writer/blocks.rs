@@ -748,7 +748,7 @@ impl Renderer<'_> {
                     .collect(),
             };
             let alt = shape::stringify(alt);
-            if alt != shape::stringify(label) {
+            if !alt.is_empty() && alt != shape::stringify(label) {
                 combined.key_values.insert(0, ("alt".into(), alt));
             }
             if is_empty_attr(&combined) || self.on("link_attributes") || self.on("attributes") {

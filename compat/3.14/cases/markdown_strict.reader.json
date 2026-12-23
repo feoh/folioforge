@@ -36,5 +36,80 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-reader-probe-containers",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-containers.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown_strict.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-strict-reader",
+        "containers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-reader-probe-tables",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-tables.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-tables-markdown_strict.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-strict-reader",
+        "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-reader-probe-inlines",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-inlines.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown_strict.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-strict-reader",
+        "inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-reader-probe-headings-html-links",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown_strict.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-strict-reader",
+        "headings-html-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-reader-probe-references-and-notes",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown_strict.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-strict-reader",
+        "references-and-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
