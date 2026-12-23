@@ -1,5 +1,6 @@
 //! EPUB package reader and writers.
 mod chapters;
+pub mod chunked_html;
 mod highlighting;
 mod html4;
 mod media;

@@ -230,6 +230,8 @@ pub struct BookOptions {
     pub split_level: Option<i64>,
     /// Contents of the stylesheets, after those the document names.
     pub stylesheets: Vec<Vec<u8>>,
+    /// The stylesheets as they were named, for pages that only link to them.
+    pub stylesheet_names: Vec<String>,
     /// File name pattern of the pages of chunked HTML.
     pub chunk_template: Option<String>,
     /// File name and content of the cover image.
@@ -249,7 +251,7 @@ impl FormatOptions {
     /// but Folioforge does not implement yet.
     pub fn project_section_options(&mut self, writer: &str) -> Result<(), &'static str> {
         let standalone = self.standalone;
-        let html = matches!(writer, "html" | "html4" | "html5" | "json");
+        let html = matches!(writer, "html" | "html4" | "html5" | "chunkedhtml" | "json");
         let epub = matches!(writer, "epub" | "epub2" | "epub3");
         let slides = matches!(
             writer,

@@ -211,6 +211,7 @@ impl Writer for EpubWriter {
             renderer.book = Some(Book {
                 files: &index.files,
                 notes,
+                hides_section_numbers: false,
             });
             let mut out = Markup::default();
             renderer.flows(chapter, &mut out);
@@ -245,15 +246,7 @@ impl Writer for EpubWriter {
         };
         let marks = landmarks(has_title_page, options.table_of_contents, cover.is_some());
         // Pandoc names an untitled book after its input file here.
-        let source_name = context.source_path().map_or_else(
-            || "-".to_owned(),
-            |path| {
-                path.file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned()
-            },
-        );
+        let source_name = source_name(context);
         let navigation = style.page(&Page {
             title: plain_title.as_deref().unwrap_or(&source_name),
             body_type: "frontmatter",
@@ -305,7 +298,7 @@ impl Writer for EpubWriter {
 }
 
 /// The document with the metadata set on the command line.
-fn with_metadata_options(document: &Document, options: &FormatOptions) -> Document {
+pub(super) fn with_metadata_options(document: &Document, options: &FormatOptions) -> Document {
     let mut document = document.clone();
     for (name, value) in &options.template.metadata {
         document.metadata.insert(name.clone(), value.clone());
@@ -313,7 +306,7 @@ fn with_metadata_options(document: &Document, options: &FormatOptions) -> Docume
     document
 }
 
-fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
+pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
     match value {
         MetaValue::List(values) => values.first().map(first_title).unwrap_or_default(),
         MetaValue::Map(fields) => fields.get("text").map(first_title).unwrap_or_default(),
@@ -322,6 +315,19 @@ fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
         MetaValue::String(text) => crate::xml_tree::words(text),
         MetaValue::Bool(_) => Vec::new(),
     }
+}
+
+/// The input file without its extension, or `-` when there is none.
+pub(super) fn source_name(context: &ConversionContext) -> String {
+    context.source_path().map_or_else(
+        || "-".to_owned(),
+        |path| {
+            path.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        },
+    )
 }
 
 fn source_seconds() -> u64 {

@@ -316,7 +316,8 @@ impl<'a> Renderer<'a> {
         out: &mut Markup,
     ) {
         out.open(tag, &attributes);
-        if let Some(number) = &heading.number {
+        let hides_number = self.book.is_some_and(|book| book.hides_section_numbers);
+        if let Some(number) = heading.number.as_ref().filter(|_| !hides_number) {
             out.open("span", &[("class".into(), "header-section-number".into())]);
             out.text(number);
             out.close("span");

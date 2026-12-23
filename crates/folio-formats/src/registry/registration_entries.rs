@@ -57,6 +57,15 @@ mod epub {
                 .register(writer.0, &[], &[], None, Some(Box::new(writer.1)))
                 .expect("built-in EPUB writer names are unique");
         }
+        registry
+            .register(
+                "chunkedhtml",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::epub::chunked_html::ChunkedHtmlWriter)),
+            )
+            .expect("built-in chunked HTML writer name is unique");
     }
 }
 

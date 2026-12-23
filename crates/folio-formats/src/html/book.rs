@@ -13,6 +13,8 @@ pub(crate) struct Book<'a> {
     pub files: &'a HashMap<String, String>,
     /// Whether notes are pop-ups, as in EPUB, or the same as in other pages.
     pub notes: BookNotes,
+    /// Whether section numbers are only attributes.
+    pub hides_section_numbers: bool,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]

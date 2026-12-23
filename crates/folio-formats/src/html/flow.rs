@@ -266,6 +266,49 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
     }
 }
 
+/// Turn sections back into headings followed by their content, the form that
+/// [`FlowBuilder`] gives when no heading opens a section element.
+pub(crate) fn flatten(flows: Vec<Flow<'_>>) -> Vec<Flow<'_>> {
+    let mut output = Vec::new();
+    for flow in flows {
+        match flow {
+            Flow::Section(section) => {
+                let mut children = flatten(section.children);
+                let heading = section.heading;
+                match section.div {
+                    Some(div) if !adds_only_an_identifier(div, &heading) => {
+                        output.push(Flow::Section(Section {
+                            heading,
+                            div: Some(div),
+                            flat: true,
+                            is_untitled: section.is_untitled,
+                            children,
+                        }));
+                    }
+                    div => {
+                        let identifier = match div {
+                            Some(div) if !div.identifier.is_empty() => &div.identifier,
+                            _ => heading.identifier,
+                        };
+                        let merged = heading.merged;
+                        output.push(Flow::Heading(Heading {
+                            identifier,
+                            ..heading
+                        }));
+                        output.append(&mut children);
+                        if merged {
+                            output.push(Flow::SectionEnd);
+                        }
+                    }
+                }
+            }
+            Flow::Div(attr, children) => output.push(Flow::Div(attr, flatten(children))),
+            other => output.push(other),
+        }
+    }
+    output
+}
+
 /// Whether a Div says nothing that its heading does not say already, except
 /// for an identifier the heading can take over.
 fn adds_only_an_identifier(div: &Attr, heading: &Heading<'_>) -> bool {

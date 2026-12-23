@@ -24,7 +24,7 @@ pub use reader::HtmlReader;
 use render::Renderer;
 pub(crate) use tags::decode_text;
 
-fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
+pub(crate) fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
     match method {
         Some(MathMethod::Katex { url }) => {
             let base = if url.is_empty() {
@@ -54,7 +54,7 @@ fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
 }
 
 /// Render outline entries as nested lists of links.
-fn toc_list(
+pub(crate) fn toc_list(
     renderer: &mut Renderer<'_>,
     entries: &[crate::passes::SectionEntry],
     out: &mut Markup,
@@ -73,7 +73,7 @@ fn toc_list(
             out.open(
                 "a",
                 &[
-                    ("href".into(), format!("#{}", entry.identifier)),
+                    ("href".into(), renderer.fragment_url(&entry.identifier)),
                     ("id".into(), format!("toc-{}", entry.identifier)),
                 ],
             );
@@ -99,27 +99,28 @@ fn toc_list(
     out.close("ul");
 }
 
-pub(crate) fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
+fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut output = Vec::new();
     for inline in inlines {
-        match inline {
-            Inline::Note(_) => {}
-            Inline::Link(_, children, _) => output.extend(without_links_and_notes(children)),
-            Inline::Emph(children) => output.push(Inline::Emph(without_links_and_notes(children))),
-            Inline::Strong(children) => {
-                output.push(Inline::Strong(without_links_and_notes(children)));
+        let nested = without_links_and_notes;
+        output.push(match inline {
+            Inline::Note(_) => continue,
+            Inline::Link(_, children, _) => {
+                output.extend(nested(children));
+                continue;
             }
-            Inline::Span(attr, children) => {
-                output.push(Inline::Span(
-                    Attr {
-                        identifier: String::new(),
-                        ..attr.clone()
-                    },
-                    without_links_and_notes(children),
-                ));
-            }
-            other => output.push(other.clone()),
-        }
+            Inline::Emph(children) => Inline::Emph(nested(children)),
+            Inline::Underline(children) => Inline::Underline(nested(children)),
+            Inline::Strong(children) => Inline::Strong(nested(children)),
+            Inline::Strikeout(children) => Inline::Strikeout(nested(children)),
+            Inline::Superscript(children) => Inline::Superscript(nested(children)),
+            Inline::Subscript(children) => Inline::Subscript(nested(children)),
+            Inline::SmallCaps(children) => Inline::SmallCaps(nested(children)),
+            Inline::Quoted(kind, children) => Inline::Quoted(*kind, nested(children)),
+            Inline::Cite(citations, children) => Inline::Cite(citations.clone(), nested(children)),
+            Inline::Span(attr, children) => Inline::Span(attr.clone(), nested(children)),
+            other => other.clone(),
+        });
     }
     output
 }

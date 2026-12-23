@@ -58,6 +58,59 @@ fn identify(blocks: &mut [Block], used: &mut IdentifierRegistry, first_is_identi
     }
 }
 
+/// Like [`identify_sections`] for pages that are not XML, where subsections
+/// are named before the sections around them.
+pub(super) fn identify_inner_sections_first(blocks: &mut [Block]) {
+    let mut sections = Vec::new();
+    let mut used = IdentifierRegistry::default();
+    collect_unidentified(blocks, &mut used, false, &mut sections);
+    // A section ends before the next one that is not deeper.
+    let mut open: Vec<(i64, &mut Attr, &[Inline])> = Vec::new();
+    let mut close = |open: &mut Vec<(i64, &mut Attr, &[Inline])>, level: i64| {
+        while open.last().is_some_and(|(last, ..)| *last >= level) {
+            if let Some((_, attr, title)) = open.pop()
+                && attr.identifier.is_empty()
+            {
+                let options = IdentifierOptions {
+                    auto: true,
+                    ..IdentifierOptions::default()
+                };
+                attr.identifier = used.register(options, title);
+            }
+        }
+    };
+    for (level, attr, title) in sections {
+        close(&mut open, level);
+        open.push((level, attr, title));
+    }
+    close(&mut open, i64::MIN);
+}
+
+fn collect_unidentified<'a>(
+    blocks: &'a mut [Block],
+    used: &mut IdentifierRegistry,
+    first_is_identified: bool,
+    sections: &mut Vec<(i64, &'a mut Attr, &'a [Inline])>,
+) {
+    for (index, block) in blocks.iter_mut().enumerate() {
+        match block {
+            Block::Header(level, attr, title) => {
+                if !attr.identifier.is_empty() {
+                    used.reserve(&attr.identifier);
+                }
+                if index > 0 || !first_is_identified {
+                    sections.push((*level, attr, title));
+                }
+            }
+            Block::Div(attr, children) => {
+                let becomes_section = !attr.identifier.is_empty() && is_single_section(children);
+                collect_unidentified(children, used, becomes_section, sections);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn is_single_section(blocks: &[Block]) -> bool {
     let Some((Block::Header(level, _, _), rest)) = blocks.split_first() else {
         return false;
@@ -105,6 +158,10 @@ impl Rewrite for XmlIdentifiers {
     }
 }
 
+pub(super) fn title_identifier(title: &[Inline]) -> String {
+    inline_list_to_identifier(IdentifierOptions::default(), title)
+}
+
 /// Put the text before the first section into a chapter named like the book.
 pub(super) fn add_first_heading(blocks: &mut Vec<Block>, title: Vec<Inline>) {
     let starts_with_section = match blocks.first() {
@@ -116,7 +173,7 @@ pub(super) fn add_first_heading(blocks: &mut Vec<Block>, title: Vec<Inline>) {
         return;
     }
     let mut attr = Attr::empty();
-    attr.identifier = inline_list_to_identifier(IdentifierOptions::default(), &title);
+    attr.identifier = title_identifier(&title);
     if attr.identifier.is_empty() {
         attr.identifier = "section".into();
     }
@@ -163,7 +220,7 @@ fn starts_chapter(flow: &Flow<'_>, level: i64) -> bool {
     matches!(flow, Flow::Section(section) if section.heading.level <= level)
 }
 
-fn section_identifier<'a>(section: &Section<'a>) -> &'a str {
+pub(super) fn section_identifier<'a>(section: &Section<'a>) -> &'a str {
     match section.div {
         Some(div) if !div.identifier.is_empty() => &div.identifier,
         _ => section.heading.identifier,
@@ -208,7 +265,7 @@ pub(super) fn outline(flows: &[Flow<'_>]) -> Vec<Entry> {
 pub(super) struct FileIndex {
     pub files: HashMap<String, String>,
     /// The same for sections alone, which may share identifiers with others.
-    sections: HashMap<String, String>,
+    pub sections: HashMap<String, String>,
 }
 
 impl FileIndex {

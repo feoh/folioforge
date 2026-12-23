@@ -73,7 +73,9 @@ impl PageStyle<'_> {
             "  <style type=\"text/css\">\n"
         });
         if page.highlighting {
-            for line in super::highlighting::stylesheet(self.options).lines() {
+            for line in
+                crate::highlight::css::stylesheet(super::highlighting::style(self.options)).lines()
+            {
                 out.push_str(&format!("    {line}\n"));
             }
         }

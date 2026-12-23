@@ -1090,6 +1090,7 @@ fn supports_highlighting_options(writer: &str) -> bool {
             | "epub"
             | "epub2"
             | "epub3"
+            | "chunkedhtml"
     )
 }
 
@@ -1603,6 +1604,50 @@ impl Drop for StagedOutputSink {
     }
 }
 
+/// Keeps an archive that is unpacked instead of written.
+#[derive(Default)]
+struct ArchiveSink(Vec<u8>);
+
+impl ArtifactSink for ArchiveSink {
+    fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.0.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn write_named(&mut self, name: &str, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("named artifact {name:?} is not part of an archive"),
+        ))
+    }
+}
+
+fn is_zip(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+}
+
+/// Unpack an archive into a new directory that appears when it is complete.
+fn install_archive(archive: &[u8], path: &Path) -> Result<(), String> {
+    let unreadable = |error: zip::result::ZipError| format!("cannot unpack pages: {error}");
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(archive)).map_err(unreadable)?;
+    let mut sink = StagedOutputSink::new(path, "html")?;
+    for index in 0..archive.len() {
+        let mut member = archive.by_index(index).map_err(unreadable)?;
+        let name = member.name().to_owned();
+        let mut bytes = Vec::new();
+        member
+            .read_to_end(&mut bytes)
+            .and_then(|_| match name.as_str() {
+                "index.html" => sink.write_main(&bytes),
+                _ => sink.write_named(&name, &bytes),
+            })
+            .map_err(|error| format!("cannot write {name}: {error}"))?;
+    }
+    sink.commit()
+}
+
 struct StdoutSink<W>(W);
 
 impl<W: Write> ArtifactSink for StdoutSink<W> {
@@ -1955,7 +2000,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     // themselves instead of from a template.
     let assembled_package = matches!(
         to.0.as_str(),
-        "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+        "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3"
     ) && cli.template.is_none()
         && cli.data_dir.is_none()
         && cli.variables.is_empty()
@@ -1973,6 +2018,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
                 | "asciidoc"
                 | "asciidoc_legacy"
                 | "asciidoctor"
+                | "chunkedhtml"
         )
         && !xwiki_standalone
         && !opml_standalone
@@ -2327,6 +2373,23 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
             writer
                 .write(&document, &writer_adapter_options, &mut context, &mut sink)
                 .map_err(|error| format!("failed writing stdout: {error}"))
+        })?;
+    } else if let Some(path) = cli
+        .output
+        .as_deref()
+        .filter(|path| to.0 == "chunkedhtml" && !is_zip(path))
+    {
+        let mut archive = ArchiveSink::default();
+        writer
+            .write(
+                &document,
+                &writer_adapter_options,
+                &mut context,
+                &mut archive,
+            )
+            .map_err(|error| error.to_string())?;
+        with_extracted_media(cli.extract_media.as_deref(), &extracted_media, || {
+            install_archive(&archive.0, path)
         })?;
     } else if let Some(path) = cli.output.as_deref() {
         let mut sink = StagedOutputSink::new(path, &to.0)?;

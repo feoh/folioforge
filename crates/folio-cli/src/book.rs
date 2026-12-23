@@ -147,6 +147,11 @@ impl BookArguments {
                 .iter()
                 .map(|path| read_local_file(path, "stylesheet"))
                 .collect::<Result<_, _>>()?,
+            stylesheet_names: self
+                .stylesheets
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
             chunk_template: self.chunk_template,
             cover_image: self
                 .cover_image
