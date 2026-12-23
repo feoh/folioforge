@@ -42,6 +42,7 @@ pub enum TokenKind {
     Annotation,
     /// A name that such a tag refers to.
     CommentVariable,
+    Documentation,
     Information,
     Warning,
 }
@@ -466,6 +467,7 @@ impl TokenKind {
             Self::Alert => Some("al"),
             Self::Annotation => Some("an"),
             Self::CommentVariable => Some("cv"),
+            Self::Documentation => Some("do"),
             Self::Information => Some("in"),
             Self::Warning => Some("wa"),
             Self::BaseN => Some("bn"),
@@ -501,6 +503,7 @@ impl TokenKind {
             Self::Alert => "AlertTok",
             Self::Annotation => "AnnotationTok",
             Self::CommentVariable => "CommentVarTok",
+            Self::Documentation => "DocumentationTok",
             Self::Information => "InformationTok",
             Self::Warning => "WarningTok",
             Self::BaseN => "BaseNTok",
@@ -642,6 +645,7 @@ pub(crate) fn reference_language(class: &str) -> Option<&'static str> {
         "opencl" => "opencl",
         "pas" | "pascal" | "pp" => "pascal",
         "perl" | "pl" => "perl",
+        "php" => "php",
         "pike" => "pike",
         "postscript" => "postscript",
         "powershell" | "ps1" | "psm1" => "powershell",

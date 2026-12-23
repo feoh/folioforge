@@ -231,7 +231,14 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
         } else if lexer.starts_with("\"\"\"") {
             string(lexer, "\"\"\"");
         } else if character == '"' {
+            let is_format = ["format(", "printf("]
+                .iter()
+                .any(|call| lexer.source[..lexer.position].ends_with(call));
+            let start = lexer.tokens.len();
             string(lexer, "\"");
+            if is_format {
+                mark_conversions(lexer, start);
+            }
         } else if character == '\'' {
             character_literal(lexer);
         } else if character.is_ascii_digit()
@@ -326,6 +333,34 @@ fn string(lexer: &mut Lexer<'_>, quote: &str) {
     }
 }
 
+/// Split the conversions of a format string from the text around them.
+fn mark_conversions(lexer: &mut Lexer<'_>, start: usize) {
+    for token in lexer.tokens.split_off(start) {
+        let mut rest = token.text.as_str();
+        while let Some(index) = rest.find('%').filter(|_| token.kind == TokenKind::String) {
+            let length = rest[index + 1..]
+                .find(|character: char| {
+                    !character.is_ascii_digit()
+                        && !matches!(
+                            character,
+                            '-' | '#' | '+' | ' ' | ',' | '(' | '.' | '$' | '<'
+                        )
+                })
+                .map_or(rest.len(), |length| index + 1 + length);
+            let end = length
+                + rest[length..]
+                    .chars()
+                    .next()
+                    .filter(|conversion| conversion.is_ascii_alphabetic() || *conversion == '%')
+                    .map_or(0, char::len_utf8);
+            super::super::push_token(&mut lexer.tokens, token.kind, &rest[..index]);
+            super::super::push_token(&mut lexer.tokens, TokenKind::SpecialChar, &rest[index..end]);
+            rest = &rest[end..];
+        }
+        super::super::push_token(&mut lexer.tokens, token.kind, rest);
+    }
+}
+
 fn escape(text: &str) -> (TokenKind, usize) {
     let next = text[1..].chars().next();
     match next {
@@ -353,7 +388,7 @@ fn character_literal(lexer: &mut Lexer<'_>) {
         Some('\'') => return lexer.take(TokenKind::Error, 2),
         other => other.map_or(0, char::len_utf8),
     };
-    if rest[1 + content..].starts_with('\'') {
+    if content > 0 && rest[1 + content..].starts_with('\'') {
         lexer.take(TokenKind::Character, content + 2);
     } else {
         lexer.take(TokenKind::Error, 1);
@@ -362,7 +397,7 @@ fn character_literal(lexer: &mut Lexer<'_>) {
 
 fn number(lexer: &mut Lexer<'_>) {
     let rest = lexer.rest();
-    let lower = rest[..rest.len().min(2)].to_ascii_lowercase();
+    let lower = rest.get(..2).unwrap_or_default().to_ascii_lowercase();
     let is_hexadecimal = lower == "0x";
     let mut previous = ' ';
     let mut seen_exponent = false;

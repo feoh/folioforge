@@ -455,9 +455,7 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
         }
     } else if word == "default" && next == Some(':') && !state.braces.is_empty() {
         TokenKind::ControlFlow
-    } else if is_key {
-        TokenKind::Type
-    } else if state.is_typescript && state.in_type && TYPES.contains(&word) {
+    } else if is_key || (state.is_typescript && state.in_type && TYPES.contains(&word)) {
         TokenKind::Type
     } else if state.is_typescript && matches!(word, "this" | "asserts") && next == Some(':') {
         TokenKind::Normal
@@ -468,6 +466,8 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
         && next.is_some_and(is_word_character)
     {
         TokenKind::Keyword
+    } else if word == "require" && next == Some('(') {
+        TokenKind::Preprocessor
     } else if next == Some('(')
         || (state.is_typescript && next == Some('<') && calls_with_types(&lexer.rest()[length..]))
     {
@@ -497,6 +497,11 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
     }
     if state.is_typescript && matches!(word, "as" | "is" | "keyof" | "extends") {
         state.in_type = true;
+    }
+    if word == "export" && state.is_typescript && lexer.rest().starts_with(" type ") {
+        lexer.take(TokenKind::Import, " type".len());
+        state.previous = Previous::Word;
+        return;
     }
     if state.is_typescript {
         match word {
@@ -609,7 +614,7 @@ fn template(lexer: &mut Lexer<'_>, state: &mut State) {
 }
 
 fn regular_expression(lexer: &mut Lexer<'_>) -> bool {
-    let line = &lexer.rest()[..lexer.line_length()];
+    let line = lexer.nearby_line();
     let mut in_class = false;
     let mut escaped = false;
     let close = line.char_indices().skip(1).find(|(_, character)| {

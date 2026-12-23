@@ -338,7 +338,8 @@ fn token(lexer: &mut Lexer<'_>, is_cpp: bool, plain: TokenKind) {
                 _ => None,
             };
             if let Some(kind) = kind {
-                return lexer.take(kind, word.len() + 2);
+                lexer.take(kind, word.len() + 2);
+                return lexer.take_span(TokenKind::Normal, is_word_character);
             }
         }
         let kind = word_kind(if is_cpp { CPP_WORDS } else { C_WORDS }, word).unwrap_or(

@@ -797,6 +797,7 @@ fn token_settings(kind: TokenKind) -> Option<&'static str> {
         TokenKind::Comment
         | TokenKind::Annotation
         | TokenKind::CommentVariable
+        | TokenKind::Documentation
         | TokenKind::Information
         | TokenKind::Warning => "90;22;3;24",
         TokenKind::Preprocessor | TokenKind::Attribute => "33;22;23;24",

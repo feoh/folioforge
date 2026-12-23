@@ -238,6 +238,10 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
 /// belongs to it when something precedes both on the line.
 fn signature_length(lexer: &Lexer<'_>) -> Option<usize> {
     let rest = lexer.rest();
+    if rest.starts_with(' ') && lexer.previous() == Some(' ') {
+        // The answer is the same as for the space before.
+        return None;
+    }
     let spaces = rest.len() - rest.trim_start_matches(' ').len();
     if (spaces > 0 && lexer.at_line_start())
         || (spaces == 0 && lexer.previous().is_some_and(is_name))
