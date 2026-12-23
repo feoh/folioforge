@@ -429,6 +429,7 @@ dependencies = [
  "quick-xml 0.41.0",
  "scraper",
  "serde_json",
+ "serde_yaml",
  "sha1",
  "sha2",
  "two-face",

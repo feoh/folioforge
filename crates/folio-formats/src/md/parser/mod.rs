@@ -1,0 +1,615 @@
+//! Position-based parser for Pandoc's Markdown dialect family.
+//!
+//! Pandoc resolves references lazily against the finished document. Here the
+//! document is parsed once while collecting definitions; when a look-up missed
+//! (or a definition was replaced later), it is parsed again with the complete
+//! set. Nested containers are re-parsed from their dedented text.
+mod attributes;
+mod blocks;
+mod inlines;
+mod lists;
+mod metadata;
+mod scan;
+mod sequence;
+mod tables;
+mod tex;
+
+use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
+use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
+use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+
+/// Upper bound on the source text that note references may replicate.
+const MAX_NOTE_EXPANSION: usize = 64 * 1024 * 1024;
+
+macro_rules! extensions {
+    ($($name:ident),+ $(,)?) => {
+        /// Extension switches, resolved once so the hot paths read plain fields.
+        #[derive(Clone, Copy)]
+        struct Extensions { $($name: bool),+ }
+        impl Extensions {
+            fn new(options: &MarkdownOptions) -> Self {
+                Self { $($name: options.extension_enabled(stringify!($name))),+ }
+            }
+        }
+    };
+}
+
+extensions!(
+    abbreviations,
+    alerts,
+    all_symbols_escapable,
+    angle_brackets_escapable,
+    ascii_identifiers,
+    auto_identifiers,
+    autolink_bare_uris,
+    backtick_code_blocks,
+    blank_before_blockquote,
+    blank_before_header,
+    bracketed_spans,
+    citations,
+    definition_lists,
+    emoji,
+    escaped_line_breaks,
+    example_lists,
+    fancy_lists,
+    fenced_code_attributes,
+    fenced_code_blocks,
+    fenced_divs,
+    footnotes,
+    four_space_rule,
+    gfm_auto_identifiers,
+    grid_tables,
+    hard_line_breaks,
+    header_attributes,
+    ignore_line_breaks,
+    implicit_figures,
+    implicit_header_references,
+    inline_code_attributes,
+    inline_notes,
+    intraword_underscores,
+    latex_macros,
+    line_blocks,
+    link_attributes,
+    lists_without_preceding_blankline,
+    literate_haskell,
+    mark,
+    markdown_attribute,
+    markdown_in_html_blocks,
+    mmd_header_identifiers,
+    mmd_link_attributes,
+    mmd_title_block,
+    multiline_tables,
+    native_divs,
+    native_spans,
+    old_dashes,
+    pandoc_title_block,
+    pipe_tables,
+    raw_attribute,
+    raw_html,
+    raw_tex,
+    short_subsuperscripts,
+    shortcut_reference_links,
+    simple_tables,
+    smart,
+    space_in_atx_header,
+    spaced_reference_links,
+    startnum,
+    strikeout,
+    subscript,
+    superscript,
+    table_attributes,
+    table_captions,
+    task_lists,
+    tex_math_dollars,
+    tex_math_double_backslash,
+    tex_math_single_backslash,
+    wikilinks_title_after_pipe,
+    wikilinks_title_before_pipe,
+    yaml_metadata_block,
+);
+
+#[derive(Clone, Debug)]
+struct LinkTarget {
+    attr: Attr,
+    target: Target,
+    label: String,
+    line: usize,
+}
+
+struct Footnote {
+    label: String,
+    blocks: Vec<Block>,
+    source_length: usize,
+    line: usize,
+}
+
+/// Everything a document defines for use elsewhere in it.
+#[derive(Default)]
+struct Definitions {
+    links: HashMap<String, LinkTarget>,
+    footnotes: HashMap<String, Footnote>,
+    /// Heading text (as a label) to `#identifier`.
+    headings: HashMap<String, String>,
+    examples: HashMap<String, i64>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum QuoteContext {
+    None,
+    Single,
+    Double,
+}
+
+/// One text being parsed, with look-ups memoized for that text only.
+struct Source {
+    text: Rc<str>,
+    pos: usize,
+    /// Position right after the last word, for intraword checks.
+    last_word: usize,
+    /// Matching `]` for each `[`, computed on first use.
+    brackets: Option<Rc<HashMap<usize, usize>>>,
+    /// Constructs known not to close: (construct, start).
+    failed: HashSet<(Construct, usize)>,
+    /// For a code-span or fence length, the end of the text already searched.
+    unclosed_code: HashMap<(char, usize), usize>,
+}
+
+impl Source {
+    fn new(text: Rc<str>) -> Self {
+        Self {
+            text,
+            pos: 0,
+            last_word: usize::MAX,
+            brackets: None,
+            failed: HashSet::new(),
+            unclosed_code: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum Construct {
+    Mark,
+    SingleQuote,
+    Span,
+    Strikeout,
+    Subscript,
+    Superscript,
+}
+
+struct Parser<'o> {
+    source: Source,
+    options: &'o MarkdownOptions,
+    ext: Extensions,
+    known: Option<Definitions>,
+    defined: Definitions,
+    /// A look-up failed or a definition was replaced; parse again.
+    incomplete: bool,
+    metadata: BTreeMap<String, MetaValue>,
+    warnings: Vec<MarkdownWarning>,
+    error: Option<MarkdownError>,
+    identifiers: IdentifierRegistry,
+    next_example: i64,
+    note_number: i64,
+    depth: usize,
+    /// Nested text (list item, quote, note) has no direct source position.
+    nested: usize,
+    in_list_item: bool,
+    in_note: bool,
+    /// Citations here belong to the enclosing inline note.
+    in_inline_note: bool,
+    links_allowed: bool,
+    quote: QuoteContext,
+    html_block: Option<String>,
+    markdown_attribute: bool,
+    div_level: usize,
+    macros: tex::Macros,
+}
+
+/// Result of parsing a complete document.
+pub(crate) struct Parsed {
+    pub metadata: BTreeMap<String, MetaValue>,
+    pub blocks: Vec<Block>,
+    pub warnings: Vec<MarkdownWarning>,
+    pub links: Vec<(String, String, Target, usize)>,
+    pub footnotes: Vec<(String, String, Vec<Block>, usize)>,
+}
+
+pub(crate) fn parse(source: &str, options: &MarkdownOptions) -> Result<Parsed, MarkdownError> {
+    let mut text = String::with_capacity(source.len() + 2);
+    text.push_str(source);
+    text.push_str("\n\n");
+    let text: Rc<str> = text.into();
+    let mut parser = Parser::new(Rc::clone(&text), options, None);
+    let mut blocks = parser.document();
+    if parser.incomplete && parser.error.is_none() {
+        let known = std::mem::take(&mut parser.defined);
+        parser = Parser::new(text, options, Some(known));
+        blocks = parser.document();
+    }
+    if let Some(error) = parser.error {
+        return Err(error);
+    }
+    let mut expander = NoteExpander {
+        notes: &parser.defined.footnotes,
+        budget: MAX_NOTE_EXPANSION,
+    };
+    expander.blocks(&mut blocks)?;
+    for value in parser.metadata.values_mut() {
+        expander.metadata(value)?;
+    }
+    Ok(Parsed {
+        metadata: parser.metadata,
+        blocks,
+        warnings: parser.warnings,
+        links: parser
+            .defined
+            .links
+            .into_iter()
+            .map(|(key, link)| (key, link.label, link.target, link.line))
+            .collect(),
+        footnotes: parser
+            .defined
+            .footnotes
+            .into_iter()
+            .map(|(key, note)| (key, note.label, note.blocks, note.line))
+            .collect(),
+    })
+}
+
+impl<'o> Parser<'o> {
+    fn new(text: Rc<str>, options: &'o MarkdownOptions, known: Option<Definitions>) -> Self {
+        Self {
+            source: Source::new(text),
+            options,
+            ext: Extensions::new(options),
+            known,
+            defined: Definitions::default(),
+            incomplete: false,
+            metadata: BTreeMap::new(),
+            warnings: Vec::new(),
+            error: None,
+            identifiers: IdentifierRegistry::default(),
+            next_example: 1,
+            note_number: 0,
+            depth: 0,
+            nested: 0,
+            in_list_item: false,
+            in_note: false,
+            in_inline_note: false,
+            links_allowed: true,
+            quote: QuoteContext::None,
+            html_block: None,
+            markdown_attribute: false,
+            div_level: 0,
+            macros: tex::Macros::new(),
+        }
+    }
+
+    fn document(&mut self) -> Vec<Block> {
+        self.title_block();
+        self.blocks()
+    }
+
+    fn text(&self) -> Rc<str> {
+        Rc::clone(&self.source.text)
+    }
+
+    fn rest(&self) -> &str {
+        &self.source.text[self.source.pos..]
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.rest().chars().next()
+    }
+
+    fn at_end(&self) -> bool {
+        self.source.pos >= self.source.text.len()
+    }
+
+    /// End of the line containing `at` (the position of its line feed).
+    fn line_end(&self, at: usize) -> usize {
+        self.source.text[at..]
+            .find('\n')
+            .map_or(self.source.text.len(), |length| at + length)
+    }
+
+    fn next_line(&self, at: usize) -> usize {
+        (self.line_end(at) + 1).min(self.source.text.len())
+    }
+
+    /// Whether only blanks separate `at` from the end of its line.
+    fn blank_at(&self, at: usize) -> bool {
+        at < self.source.text.len() && self.source.text[at..self.line_end(at)].trim().is_empty()
+    }
+
+    /// First position after any blank lines starting at `at`.
+    fn skip_blank_lines(&self, mut at: usize) -> usize {
+        while self.blank_at(at) {
+            at = self.next_line(at);
+        }
+        at
+    }
+
+    /// Skip blanks and at most one line feed.
+    fn skip_spaces_newline(&self, at: usize) -> usize {
+        let text = &self.source.text;
+        let at = at + scan::spaces(&text[at..]);
+        if text[at..].starts_with('\n') {
+            at + 1 + scan::spaces(&text[at + 1..])
+        } else {
+            at
+        }
+    }
+
+    fn line_number(&self, at: usize) -> usize {
+        self.source.text[..at]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count()
+            + 1
+    }
+
+    fn fail(&mut self, at: usize, message: String) {
+        if self.error.is_none() {
+            let line = if self.nested == 0 {
+                self.line_number(at)
+            } else {
+                0
+            };
+            self.error = Some(MarkdownError { line, message });
+        }
+        self.source.pos = self.source.text.len();
+    }
+
+    /// Run `body` one nesting level deeper, or record the limit error.
+    fn deeper<T: Default>(&mut self, body: impl FnOnce(&mut Self) -> T) -> T {
+        if self.error.is_some() {
+            self.source.pos = self.source.text.len();
+            return T::default();
+        }
+        if self.depth >= self.options.max_depth {
+            let limit = self.options.max_depth;
+            self.fail(
+                self.source.pos,
+                format!("block nesting limit {limit} exceeded"),
+            );
+            return T::default();
+        }
+        self.depth += 1;
+        let result = body(self);
+        self.depth -= 1;
+        result
+    }
+
+    /// Parse separate text with `body`, then continue in the current text.
+    fn nested<T: Default>(&mut self, text: String, body: impl FnOnce(&mut Self) -> T) -> T {
+        self.deeper(|parser| {
+            let outer = std::mem::replace(&mut parser.source, Source::new(text.into()));
+            parser.nested += 1;
+            let result = body(parser);
+            parser.nested -= 1;
+            parser.source = outer;
+            if parser.error.is_some() {
+                parser.source.pos = parser.source.text.len();
+            }
+            result
+        })
+    }
+
+    fn nested_blocks(&mut self, mut text: String) -> Vec<Block> {
+        text.push_str("\n\n");
+        self.nested(text, |parser| parser.blocks())
+    }
+
+    fn nested_inlines(&mut self, text: String) -> Vec<Inline> {
+        self.nested(text, |parser| parser.all_inlines())
+    }
+
+    fn definitions(&self) -> &Definitions {
+        self.known.as_ref().unwrap_or(&self.defined)
+    }
+
+    fn find_link(&mut self, label: &str) -> Option<(Attr, Target)> {
+        let key = scan::normalize_label(label);
+        if let Some(link) = self.definitions().links.get(&key) {
+            return Some((link.attr.clone(), link.target.clone()));
+        }
+        if self.ext.implicit_header_references
+            && let Some(url) = self.definitions().headings.get(&key)
+        {
+            let target = Target {
+                url: url.clone(),
+                title: String::new(),
+            };
+            // An explicit definition further on would take precedence.
+            self.incomplete = true;
+            return Some((Attr::empty(), target));
+        }
+        self.incomplete = true;
+        None
+    }
+
+    fn has_footnote(&mut self, label: &str) -> bool {
+        let found = self.definitions().footnotes.contains_key(label);
+        self.incomplete |= !found;
+        found
+    }
+
+    fn register_heading(&mut self, attr: &mut Attr, inlines: &[Inline], raw: &str) {
+        if attr.identifier.is_empty() {
+            attr.identifier = self.identifiers.register(
+                IdentifierOptions {
+                    auto: self.ext.auto_identifiers || self.ext.gfm_auto_identifiers,
+                    gfm: self.ext.gfm_auto_identifiers,
+                    ascii: self.ext.ascii_identifiers,
+                },
+                inlines,
+            );
+        } else {
+            self.identifiers.reserve(&attr.identifier);
+        }
+        if self.ext.implicit_header_references && !attr.identifier.is_empty() {
+            self.defined
+                .headings
+                .entry(scan::normalize_label(raw))
+                .or_insert_with(|| format!("#{}", attr.identifier));
+        }
+    }
+}
+
+/// Not expressible in source: raw formats never contain control characters.
+const NOTE_MARKER: &str = "\u{0}footnote";
+
+/// Replaces note placeholders with the referenced blocks. Notes never contain
+/// placeholders themselves, so expansion is a single level deep.
+struct NoteExpander<'a> {
+    notes: &'a HashMap<String, Footnote>,
+    budget: usize,
+}
+
+impl NoteExpander<'_> {
+    fn metadata(&mut self, value: &mut MetaValue) -> Result<(), MarkdownError> {
+        match value {
+            MetaValue::Map(values) => values.values_mut().try_for_each(|v| self.metadata(v)),
+            MetaValue::List(values) => values.iter_mut().try_for_each(|v| self.metadata(v)),
+            MetaValue::Inlines(inlines) => self.inlines(inlines),
+            MetaValue::Blocks(blocks) => self.blocks(blocks),
+            MetaValue::Bool(_) | MetaValue::String(_) => Ok(()),
+        }
+    }
+
+    fn blocks(&mut self, blocks: &mut [Block]) -> Result<(), MarkdownError> {
+        for block in blocks {
+            match block {
+                Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                    self.inlines(inlines)?;
+                }
+                Block::LineBlock(lines) => lines.iter_mut().try_for_each(|l| self.inlines(l))?,
+                Block::BlockQuote(inner) | Block::Div(_, inner) => self.blocks(inner)?,
+                Block::OrderedList(_, items) | Block::BulletList(items) => {
+                    items.iter_mut().try_for_each(|item| self.blocks(item))?;
+                }
+                Block::DefinitionList(items) => {
+                    for (term, definitions) in items {
+                        self.inlines(term)?;
+                        definitions.iter_mut().try_for_each(|d| self.blocks(d))?;
+                    }
+                }
+                Block::Table(table) => {
+                    self.blocks(&mut table.caption.long)?;
+                    let bodies = table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head
+                            .iter_mut()
+                            .chain(body.body_rows.iter_mut())
+                    });
+                    for row in table
+                        .head
+                        .rows
+                        .iter_mut()
+                        .chain(bodies)
+                        .chain(table.foot.rows.iter_mut())
+                    {
+                        for cell in &mut row.cells {
+                            self.blocks(&mut cell.blocks)?;
+                        }
+                    }
+                }
+                Block::Figure(_, caption, content) => {
+                    self.blocks(&mut caption.long)?;
+                    self.blocks(content)?;
+                }
+                Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn inlines(&mut self, inlines: &mut [Inline]) -> Result<(), MarkdownError> {
+        for inline in inlines {
+            match inline {
+                Inline::Note(blocks) => {
+                    if let [Block::RawBlock(format, label)] = blocks.as_slice()
+                        && format == NOTE_MARKER
+                    {
+                        let (number, label) = label.split_once(' ').unwrap_or_default();
+                        let number = number.parse().unwrap_or_default();
+                        let note = self.notes.get(label);
+                        let length = note.map_or(0, |note| note.source_length);
+                        self.budget =
+                            self.budget
+                                .checked_sub(length)
+                                .ok_or_else(|| MarkdownError {
+                                    line: 0,
+                                    message: "footnote references expand beyond the 64 MiB limit"
+                                        .into(),
+                                })?;
+                        *blocks = note.map(|note| note.blocks.clone()).unwrap_or_default();
+                        renumber_note(blocks, number);
+                    } else {
+                        self.blocks(blocks)?;
+                    }
+                }
+                Inline::Emph(children)
+                | Inline::Underline(children)
+                | Inline::Strong(children)
+                | Inline::Strikeout(children)
+                | Inline::Superscript(children)
+                | Inline::Subscript(children)
+                | Inline::SmallCaps(children)
+                | Inline::Quoted(_, children)
+                | Inline::Link(_, children, _)
+                | Inline::Image(_, children, _)
+                | Inline::Span(_, children) => self.inlines(children)?,
+                Inline::Cite(citations, children) => {
+                    for citation in citations {
+                        self.inlines(&mut citation.prefix)?;
+                        self.inlines(&mut citation.suffix)?;
+                    }
+                    self.inlines(children)?;
+                }
+                Inline::Str(_)
+                | Inline::Code(..)
+                | Inline::Space
+                | Inline::SoftBreak
+                | Inline::LineBreak
+                | Inline::Math(..)
+                | Inline::RawInline(..) => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Give the citations directly inside a note the note's number.
+fn renumber_note(blocks: &mut [Block], number: i64) {
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                inlines::renumber_citations(inlines, number);
+            }
+            Block::LineBlock(lines) => {
+                for line in lines {
+                    inlines::renumber_citations(line, number);
+                }
+            }
+            Block::BlockQuote(inner) | Block::Div(_, inner) => renumber_note(inner, number),
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    renumber_note(item, number);
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    inlines::renumber_citations(term, number);
+                    for definition in definitions {
+                        renumber_note(definition, number);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}

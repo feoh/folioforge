@@ -1,0 +1,1715 @@
+//! Inline constructs, tried in Pandoc's order at each position.
+use super::attributes::{attributes, raw_attribute};
+use super::blocks::{html_attr, note_label};
+use super::scan::{self, TagKind};
+use super::{Construct, NOTE_MARKER, Parser, QuoteContext, sequence, tex};
+use crate::common::emoji::EMOJI;
+use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// Words that keep the following space from breaking the line.
+const ABBREVIATIONS: &[&str] = &[
+    "Apr.", "Aug.", "Bros.", "Capt.", "Co.", "Corp.", "Dec.", "Dr.", "Feb.", "Fr.", "Gen.", "Gov.",
+    "Hon.", "Inc.", "Jan.", "Jr.", "Jul.", "Jun.", "Ltd.", "M.A.", "M.D.", "Mar.", "Mr.", "Mrs.",
+    "Ms.", "No.", "Nov.", "Oct.", "Ph.D.", "Pres.", "Prof.", "Rep.", "Rev.", "Sen.", "Sep.",
+    "Sept.", "Sgt.", "Sr.", "St.", "aet.", "aetat.", "al.", "bk.", "c.", "cf.", "ch.", "chap.",
+    "chs.", "col.", "cp.", "d.", "e.g.", "ed.", "eds.", "esp.", "f.", "fasc.", "ff.", "fig.",
+    "fl.", "fol.", "fols.", "i.e.", "ill.", "incl.", "n.", "n.b.", "nn.", "p.", "pp.", "pt.",
+    "q.v.", "s.v.", "s.vv.", "saec.", "sec.", "univ.", "viz.", "vol.", "vs.",
+];
+
+fn is_word(ch: char) -> bool {
+    crate::tiki::identifiers::is_alpha_num(ch)
+}
+
+impl Parser<'_> {
+    /// Parse inlines to the end of the text.
+    pub(super) fn all_inlines(&mut self) -> Vec<Inline> {
+        let mut inlines = Vec::new();
+        while self.inline(&mut inlines) {}
+        inlines
+    }
+
+    /// Parse one inline; `false` when nothing at this position is inline.
+    pub(super) fn inline(&mut self, out: &mut Vec<Inline>) -> bool {
+        let Some(ch) = self.peek() else {
+            return false;
+        };
+        if self.error.is_some() {
+            return false;
+        }
+        match ch {
+            '\n' => return self.line_feed(out),
+            ' ' | '\t' => {
+                self.blank(out);
+                return true;
+            }
+            '`' if self.code_span(out) => return true,
+            '*' | '_' if self.emphasis(ch, out) => return true,
+            '^' if self.superscript(out) => return true,
+            '~' if self.strikeout_or_subscript(out) => return true,
+            '=' if self.ext.mark && self.mark(out) => return true,
+            '$' if self.ext.tex_math_dollars && self.dollar_math(out) => return true,
+            '[' if self.bracket(out) => return true,
+            '!' if self.image(out) => return true,
+            '<' => {
+                if self.angle(out) {
+                    return true;
+                }
+                if self.starts_html_block() {
+                    return false;
+                }
+            }
+            '\\' => return self.backslash(out),
+            '@' if self.at_sign(out) => return true,
+            '&' => {
+                if let Some((text, length)) = scan::character_reference(self.rest()) {
+                    self.source.pos += length;
+                    sequence::text(out, &text);
+                    return true;
+                }
+            }
+            ':' if self.ext.emoji && self.emoji(out) => return true,
+            '"' | '\'' | '-' | '.'
+                if (ch == '-' && self.ext.citations && self.suppressed_author(out))
+                    || (self.ext.smart && self.smart(ch, out)) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+        if self.ext.autolink_bare_uris && ch.is_ascii_alphabetic() && self.bare_uri(out) {
+            return true;
+        }
+        if is_word(ch) || (ch == '.' && !self.rest().starts_with("..")) {
+            self.word(out);
+        } else {
+            self.source.pos += ch.len_utf8();
+            let mut buffer = [0; 4];
+            sequence::text(out, ch.encode_utf8(&mut buffer));
+        }
+        true
+    }
+
+    fn starts_html_block(&self) -> bool {
+        self.ext.raw_html
+            && scan::html_tag(self.rest()).is_some_and(|tag| {
+                tag.kind != TagKind::Comment
+                    && (tag.is_block() && !tag.is_inline()
+                        || self.closes_html_block(self.source.pos))
+            })
+    }
+
+    // Text
+
+    fn line_feed(&mut self, out: &mut Vec<Inline>) -> bool {
+        if !self.line_continues(self.source.pos) {
+            return false;
+        }
+        self.source.pos += 1;
+        if self.at_end() {
+            return true;
+        }
+        self.source.pos += scan::spaces(self.rest());
+        if self.ext.hard_line_breaks {
+            sequence::push(out, Inline::LineBreak);
+        } else if !self.ext.ignore_line_breaks {
+            sequence::push(out, Inline::SoftBreak);
+        }
+        true
+    }
+
+    fn blank(&mut self, out: &mut Vec<Inline>) {
+        let length = self.rest().len() - self.rest().trim_start_matches([' ', '\t']).len();
+        self.source.pos += length;
+        if length > 1
+            && self.rest().starts_with('\n')
+            && self.source.pos + 1 < self.source.text.len()
+            && self.line_continues(self.source.pos)
+        {
+            self.source.pos += 1;
+            self.source.pos += scan::spaces(self.rest());
+            sequence::push(out, Inline::LineBreak);
+        } else {
+            sequence::push(out, Inline::Space);
+        }
+    }
+
+    fn word(&mut self, out: &mut Vec<Inline>) {
+        let rest = self.rest();
+        let mut length = 0;
+        while let Some(ch) = rest[length..].chars().next() {
+            if !(is_word(ch) || (ch == '.' && !rest[length + 1..].starts_with('.'))) {
+                break;
+            }
+            length += ch.len_utf8();
+        }
+        let start = self.source.pos;
+        self.source.pos += length;
+        self.source.last_word = self.source.pos;
+        let text = self.text();
+        let word = &text[start..start + length];
+        sequence::text(out, word);
+        if self.ext.smart
+            && word.ends_with('.')
+            && ABBREVIATIONS.binary_search(&word).is_ok()
+            && self.rest().starts_with(' ')
+        {
+            let spaces = scan::spaces(self.rest());
+            let next = self.rest()[spaces..].chars().next();
+            if next.is_some_and(|ch| {
+                !matches!(ch, '\n' | '@' | '[') || ch == '[' && !self.cites(spaces)
+            }) {
+                self.source.pos += spaces;
+                sequence::text(out, "\u{a0}");
+            }
+        }
+    }
+
+    /// Whether a citation or note follows the next `skip` bytes.
+    fn cites(&self, skip: usize) -> bool {
+        let rest = &self.rest()[skip..];
+        rest.starts_with("[^") || rest.starts_with("[@") || rest.starts_with("[-@")
+    }
+
+    // Smart punctuation
+
+    fn smart(&mut self, ch: char, out: &mut Vec<Inline>) -> bool {
+        match ch {
+            '\'' => {
+                self.source.pos += 1;
+                if self.single_quoted(out) {
+                    return true;
+                }
+                sequence::text(out, "\u{2019}");
+            }
+            '"' => {
+                self.source.pos += 1;
+                if self.double_quoted(out) {
+                    return true;
+                }
+                sequence::text(out, "\u{201d}");
+            }
+            '-' => {
+                let run = scan::run(self.rest(), '-');
+                let (length, dash) = match (self.ext.old_dashes, run) {
+                    (_, 0 | 1) if !self.ext.old_dashes => return false,
+                    (true, 1) => {
+                        if !self.rest()[1..].starts_with(|ch: char| ch.is_ascii_digit()) {
+                            return false;
+                        }
+                        (1, "\u{2013}")
+                    }
+                    (true, _) => (run.min(3), "\u{2014}"),
+                    (false, 2) => (2, "\u{2013}"),
+                    (false, _) => (3, "\u{2014}"),
+                };
+                self.source.pos += length;
+                sequence::text(out, dash);
+            }
+            '.' => {
+                if !self.rest().starts_with("...") {
+                    return false;
+                }
+                self.source.pos += 3;
+                sequence::text(out, "\u{2026}");
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Continue after an opening `"`.
+    fn double_quoted(&mut self, out: &mut Vec<Inline>) -> bool {
+        if self.quote != QuoteContext::Double && self.rest().starts_with('"') {
+            sequence::text(out, "\u{201c}");
+            return true;
+        }
+        if self.quote == QuoteContext::Double
+            || self.source.last_word == self.source.pos - 1
+            || self.peek().is_none_or(char::is_whitespace)
+        {
+            return false;
+        }
+        let outer = std::mem::replace(&mut self.quote, QuoteContext::Double);
+        let (inlines, closed) = self.deeper(|parser| {
+            let mut inlines = Vec::new();
+            loop {
+                if parser.rest().starts_with('"') {
+                    parser.source.pos += 1;
+                    return (inlines, true);
+                }
+                if !parser.inline(&mut inlines) {
+                    return (inlines, false);
+                }
+            }
+        });
+        self.quote = outer;
+        if closed {
+            let inlines = sequence::trim(inlines);
+            sequence::push(out, Inline::Quoted(QuoteType::DoubleQuote, inlines));
+        } else {
+            sequence::text(out, "\u{201c}");
+            sequence::extend(out, inlines);
+        }
+        true
+    }
+
+    /// Continue after an opening `'`.
+    fn single_quoted(&mut self, out: &mut Vec<Inline>) -> bool {
+        let start = self.source.pos;
+        let rest = self.rest();
+        let next = rest.chars().next();
+        let contraction = ["s", "t", "m", "ve", "ll", "re"].iter().any(|suffix| {
+            rest.strip_prefix(suffix)
+                .is_some_and(|rest| !rest.starts_with(is_word))
+        });
+        if self.quote == QuoteContext::Single
+            || self.source.last_word == start - 1
+            || next.is_none_or(|ch| ch.is_whitespace() || ")!],.;:-?'".contains(ch))
+            || contraction
+            || self
+                .source
+                .failed
+                .contains(&(Construct::SingleQuote, start))
+        {
+            return false;
+        }
+        let outer = std::mem::replace(&mut self.quote, QuoteContext::Single);
+        let saved = self.checkpoint();
+        let result = self.deeper(|parser| {
+            let mut inlines = Vec::new();
+            loop {
+                if parser.rest().starts_with('\'')
+                    && !inlines.is_empty()
+                    && !parser.rest()[1..].starts_with(is_word)
+                {
+                    parser.source.pos += 1;
+                    return Some(inlines);
+                }
+                if !parser.inline(&mut inlines) {
+                    return None;
+                }
+            }
+        });
+        self.quote = outer;
+        let Some(inlines) = result else {
+            self.restore(saved);
+            self.source.failed.insert((Construct::SingleQuote, start));
+            return false;
+        };
+        let inlines = sequence::trim(inlines);
+        sequence::push(out, Inline::Quoted(QuoteType::SingleQuote, inlines));
+        true
+    }
+
+    /// Position and counters to return to when a construct does not close.
+    fn checkpoint(&self) -> (usize, usize, i64) {
+        (self.source.pos, self.source.last_word, self.note_number)
+    }
+
+    fn restore(&mut self, (pos, last_word, note_number): (usize, usize, i64)) {
+        self.source.pos = pos;
+        self.source.last_word = last_word;
+        self.note_number = note_number;
+    }
+
+    // Emphasis
+
+    fn emphasis(&mut self, mark: char, out: &mut Vec<Inline>) -> bool {
+        if mark == '_' && self.ext.intraword_underscores && self.source.last_word == self.source.pos
+        {
+            return false;
+        }
+        let run = scan::run(self.rest(), mark);
+        self.source.pos += run;
+        let literal = |count: usize| mark.to_string().repeat(count);
+        if run > 3 || self.peek().is_none_or(char::is_whitespace) {
+            sequence::text(out, &literal(run));
+            return true;
+        }
+        let inlines = self.deeper(|parser| match run {
+            1 => parser.single_emphasis(mark, Vec::new()),
+            2 => parser.double_emphasis(mark, Vec::new()),
+            _ => parser.triple_emphasis(mark),
+        });
+        sequence::extend(out, inlines);
+        true
+    }
+
+    /// Whether `count` closing marks start at the current position.
+    fn closes(&self, mark: char, count: usize) -> bool {
+        let rest = self.rest();
+        scan::run(rest, mark) >= count
+            && (mark == '*'
+                || !self.ext.intraword_underscores
+                || !rest[count..].starts_with(is_word))
+    }
+
+    fn close(&mut self, count: usize) {
+        self.source.pos += count;
+        self.source.last_word = self.source.pos;
+    }
+
+    fn single_emphasis(&mut self, mark: char, mut inner: Vec<Inline>) -> Vec<Inline> {
+        loop {
+            if self.closes(mark, 1) {
+                // Two marks open strong text unless the first one closes this.
+                let nested = scan::run(self.rest(), mark) >= 2 && {
+                    let before = self.source.pos;
+                    self.source.pos += 2;
+                    let opens = !self.closes(mark, 1);
+                    if !opens {
+                        self.source.pos = before;
+                    }
+                    opens
+                };
+                if !nested {
+                    self.close(1);
+                    return vec![Inline::Emph(inner)];
+                }
+                let strong = self.deeper(|parser| parser.double_emphasis(mark, Vec::new()));
+                sequence::extend(&mut inner, strong);
+            } else if !self.inline(&mut inner) {
+                let mut out = vec![Inline::Str(mark.to_string())];
+                sequence::extend(&mut out, inner);
+                return out;
+            }
+        }
+    }
+
+    fn double_emphasis(&mut self, mark: char, mut inner: Vec<Inline>) -> Vec<Inline> {
+        loop {
+            if self.closes(mark, 2) {
+                self.close(2);
+                return vec![Inline::Strong(inner)];
+            }
+            if !self.inline(&mut inner) {
+                let mut out = vec![Inline::Str(mark.to_string().repeat(2))];
+                sequence::extend(&mut out, inner);
+                return out;
+            }
+        }
+    }
+
+    fn triple_emphasis(&mut self, mark: char) -> Vec<Inline> {
+        let mut inner = Vec::new();
+        loop {
+            if self.closes(mark, 1) {
+                break;
+            }
+            if !self.inline(&mut inner) {
+                let mut out = vec![Inline::Str(mark.to_string().repeat(3))];
+                sequence::extend(&mut out, inner);
+                return out;
+            }
+        }
+        if self.closes(mark, 3) {
+            self.close(3);
+            vec![Inline::Strong(vec![Inline::Emph(inner)])]
+        } else if self.closes(mark, 2) {
+            self.close(2);
+            self.single_emphasis(mark, vec![Inline::Strong(inner)])
+        } else {
+            self.close(1);
+            self.double_emphasis(mark, vec![Inline::Emph(inner)])
+        }
+    }
+
+    // Simple delimiters
+
+    /// Content up to `close`, or `None` (with the position restored).
+    fn delimited(
+        &mut self,
+        construct: Construct,
+        close: &str,
+        spaces: bool,
+        allow_empty: bool,
+    ) -> Option<Vec<Inline>> {
+        let start = self.source.pos;
+        if self.source.failed.contains(&(construct, start)) {
+            return None;
+        }
+        let saved = self.checkpoint();
+        let result = self.deeper(|parser| {
+            let mut inlines = Vec::new();
+            loop {
+                let blank = parser.peek().is_none_or(char::is_whitespace);
+                if parser.rest().starts_with(close) && (allow_empty || !inlines.is_empty()) {
+                    let raw = &parser.source.text[start..parser.source.pos];
+                    if !spaces && has_blank(raw) {
+                        return None;
+                    }
+                    parser.source.pos += close.len();
+                    return Some(inlines);
+                }
+                if blank && !spaces || !parser.inline(&mut inlines) {
+                    return None;
+                }
+                if blank && parser.rest().starts_with(close) {
+                    return None;
+                }
+            }
+        });
+        if result.is_none() {
+            self.restore(saved);
+            self.source.failed.insert((construct, start));
+        }
+        result
+    }
+
+    fn strikeout_or_subscript(&mut self, out: &mut Vec<Inline>) -> bool {
+        let start = self.source.pos;
+        let rest = self.rest();
+        if self.ext.strikeout
+            && let Some(after) = rest.strip_prefix("~~")
+            && after.starts_with(|ch: char| !ch.is_whitespace() && ch != '~')
+        {
+            self.source.pos += 2;
+            if let Some(inlines) = self.delimited(Construct::Strikeout, "~~", true, false) {
+                sequence::push(out, Inline::Strikeout(inlines));
+                return true;
+            }
+            self.source.pos = start;
+        }
+        if self.ext.subscript {
+            self.source.pos = start + 1;
+            if let Some(inlines) = self.delimited(Construct::Subscript, "~", false, true) {
+                sequence::push(out, Inline::Subscript(inlines));
+                return true;
+            }
+            if self.ext.short_subsuperscripts
+                && let Some(text) = self.short_script()
+            {
+                sequence::push(out, Inline::Subscript(vec![Inline::Str(text)]));
+                return true;
+            }
+            self.source.pos = start;
+        }
+        false
+    }
+
+    fn superscript(&mut self, out: &mut Vec<Inline>) -> bool {
+        let start = self.source.pos;
+        if self.ext.inline_notes && self.rest().starts_with("^[") && self.inline_note(out) {
+            return true;
+        }
+        if self.ext.superscript {
+            self.source.pos = start + 1;
+            if let Some(inlines) = self.delimited(Construct::Superscript, "^", false, true) {
+                sequence::push(out, Inline::Superscript(inlines));
+                return true;
+            }
+            if self.ext.short_subsuperscripts
+                && let Some(text) = self.short_script()
+            {
+                sequence::push(out, Inline::Superscript(vec![Inline::Str(text)]));
+                return true;
+            }
+            self.source.pos = start;
+        }
+        false
+    }
+
+    /// The alphanumerics after an unclosed `^` or `~`.
+    fn short_script(&mut self) -> Option<String> {
+        let rest = self.rest();
+        let length = rest.find(|ch| !is_word(ch)).unwrap_or(rest.len());
+        let text = rest[..length].to_owned();
+        self.source.pos += length;
+        (length > 0).then_some(text)
+    }
+
+    fn mark(&mut self, out: &mut Vec<Inline>) -> bool {
+        let start = self.source.pos;
+        if !self.rest().starts_with("==")
+            || self.rest()[2..].starts_with(|ch: char| ch.is_whitespace() || ch == '=')
+        {
+            return false;
+        }
+        self.source.pos += 2;
+        if let Some(inlines) = self.delimited(Construct::Mark, "==", true, false) {
+            let attr = Attr {
+                classes: vec!["mark".into()],
+                ..Attr::empty()
+            };
+            sequence::push(out, Inline::Span(attr, inlines));
+            return true;
+        }
+        self.source.pos = start;
+        false
+    }
+
+    fn inline_note(&mut self, out: &mut Vec<Inline>) -> bool {
+        let start = self.source.pos + 1;
+        let Some(close) = self.matching_bracket(start) else {
+            return false;
+        };
+        self.note_number += 1;
+        let number = self.note_number;
+        let text = self.source.text[start + 1..close].to_owned();
+        self.source.pos = close + 1;
+        let outer = std::mem::replace(&mut self.in_inline_note, true);
+        let mut inlines = sequence::trim(self.nested_inlines(text));
+        self.in_inline_note = outer;
+        renumber_citations(&mut inlines, number);
+        sequence::push(out, Inline::Note(vec![Block::Para(inlines)]));
+        true
+    }
+
+    // Code and math
+
+    /// Content bounds and end of the code span at `at`.
+    pub(super) fn code_span_at(&self, at: usize) -> Option<((usize, usize), usize)> {
+        let text = &self.source.text;
+        let run = scan::run(&text[at..], '`');
+        let start = at + run;
+        let limit = text[start..]
+            .find("\n\n")
+            .map_or(text.len(), |length| start + length);
+        if self
+            .source
+            .unclosed_code
+            .get(&('\u{0}', run))
+            .is_some_and(|end| *end == limit)
+        {
+            return None;
+        }
+        let mut search = start;
+        while let Some(offset) = text[search..limit].find(['`', '\n']) {
+            let found = search + offset;
+            if text.as_bytes()[found] == b'\n' {
+                let next = found + 1;
+                if self.blank_at(next) || (self.in_list_item && self.list_start(next).is_some()) {
+                    return None;
+                }
+                search = next;
+                continue;
+            }
+            let length = scan::run(&text[found..], '`');
+            if length == run {
+                return Some(((start, found), found + length));
+            }
+            search = found + length;
+        }
+        None
+    }
+
+    fn code_span(&mut self, out: &mut Vec<Inline>) -> bool {
+        let Some(((start, close), end)) = self.code_span_at(self.source.pos) else {
+            let text = self.text();
+            let run = scan::run(self.rest(), '`');
+            let limit = text[self.source.pos..]
+                .find("\n\n")
+                .map_or(text.len(), |length| self.source.pos + length);
+            self.source.unclosed_code.insert(('\u{0}', run), limit);
+            return false;
+        };
+        let code = self.source.text[start..close].replace('\n', " ");
+        let code = code.trim().to_owned();
+        self.source.pos = end;
+        if self.ext.raw_attribute
+            && let Some((format, length)) = raw_attribute(self.rest())
+        {
+            self.source.pos += length;
+            sequence::push(out, Inline::RawInline(format, code));
+            return true;
+        }
+        let mut attr = Attr::empty();
+        if self.ext.inline_code_attributes
+            && let Some((parsed, length)) = attributes(self.rest())
+        {
+            attr = parsed;
+            self.source.pos += length;
+        }
+        sequence::push(out, Inline::Code(attr, code));
+        true
+    }
+
+    fn math(&self, source: &str) -> String {
+        if self.ext.latex_macros {
+            tex::expand(source, &self.macros)
+        } else {
+            source.to_owned()
+        }
+    }
+
+    /// Kind, content bounds and end of dollar math at `at`.
+    fn dollar_math_at(&self, at: usize) -> Option<(MathType, (usize, usize), usize)> {
+        let text = &self.source.text;
+        let limit = text[at..]
+            .find("\n\n")
+            .map_or(text.len(), |length| at + length);
+        if text[at..].starts_with("$$") {
+            let start = at + 2;
+            if let Some(length) = text[start..limit].find("$$")
+                && length > 0
+            {
+                let close = start + length;
+                return Some((MathType::DisplayMath, (start, close), close + 2));
+            }
+            return None;
+        }
+        let start = at + 1;
+        if text[start..].starts_with(|ch: char| ch.is_whitespace() || ch == '$') {
+            return None;
+        }
+        let mut pos = start;
+        let mut braces = 0usize;
+        let mut text_group = None;
+        while pos < limit {
+            let ch = text[pos..].chars().next()?;
+            match ch {
+                '\\' => {
+                    let rest = &text[pos..];
+                    if text_group.is_none() && rest.starts_with("\\text{") {
+                        text_group = Some(braces);
+                    }
+                    pos += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
+                    continue;
+                }
+                '{' => braces += 1,
+                '}' => {
+                    braces = braces.saturating_sub(1);
+                    if text_group == Some(braces) {
+                        text_group = None;
+                    }
+                }
+                '$' if text_group.is_none() => {
+                    let before = text[..pos].chars().next_back();
+                    if before.is_some_and(char::is_whitespace)
+                        || text[pos + 1..].starts_with(|ch: char| ch.is_ascii_digit())
+                    {
+                        return None;
+                    }
+                    return Some((MathType::InlineMath, (start, pos), pos + 1));
+                }
+                _ => {}
+            }
+            pos += ch.len_utf8();
+        }
+        None
+    }
+
+    fn dollar_math(&mut self, out: &mut Vec<Inline>) -> bool {
+        let Some((kind, (start, close), end)) = self.dollar_math_at(self.source.pos) else {
+            return false;
+        };
+        let source = trim_math(&self.source.text[start..close]);
+        let source = self.math(&source);
+        self.source.pos = end;
+        sequence::push(out, Inline::Math(kind, source));
+        true
+    }
+
+    // Links, images, spans, notes, citations
+
+    /// Position of the `]` that closes the `[` at `at`.
+    pub(super) fn matching_bracket(&mut self, at: usize) -> Option<usize> {
+        if self.source.brackets.is_none() {
+            let pairs = self.bracket_pairs();
+            self.source.brackets = Some(Rc::new(pairs));
+        }
+        self.source.brackets.as_ref()?.get(&at).copied()
+    }
+
+    /// Pair brackets, ignoring those inside code, math, tags and escapes.
+    fn bracket_pairs(&self) -> HashMap<usize, usize> {
+        let text = &self.source.text;
+        let mut pairs = HashMap::new();
+        let mut open = Vec::new();
+        let mut at = 0;
+        while let Some(offset) = text[at..].find(['[', ']', '\\', '`', '$', '<', '\n']) {
+            at += offset;
+            match text.as_bytes()[at] {
+                b'[' => open.push(at),
+                b']' => {
+                    if let Some(start) = open.pop() {
+                        pairs.insert(start, at);
+                    }
+                }
+                b'\n' => {
+                    if self.blank_at(at + 1) {
+                        open.clear();
+                    }
+                }
+                b'\\' => {
+                    at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
+                    continue;
+                }
+                b'`' => {
+                    at = match self.code_span_at(at) {
+                        Some((_, end)) => end,
+                        None => at + scan::run(&text[at..], '`'),
+                    };
+                    continue;
+                }
+                b'$' if self.ext.tex_math_dollars => {
+                    if let Some((_, _, end)) = self.dollar_math_at(at) {
+                        at = end;
+                        continue;
+                    }
+                }
+                b'<' => {
+                    if let Some(length) = self.angle_length(at) {
+                        at += length;
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+            at += 1;
+        }
+        pairs
+    }
+
+    /// Length of an inline tag or autolink at `at`.
+    fn angle_length(&self, at: usize) -> Option<usize> {
+        let rest = &self.source.text[at..];
+        if let Some((_, length)) = autolink(rest) {
+            return Some(length);
+        }
+        scan::html_tag(rest)
+            .filter(|_| self.ext.raw_html || self.ext.native_spans)
+            .map(|tag| tag.length)
+    }
+
+    /// Length of a construct at `at` whose text is not split at `|`.
+    pub(super) fn opaque_length(&self, at: usize) -> Option<usize> {
+        let rest = &self.source.text[at..];
+        match rest.chars().next()? {
+            '`' => Some(
+                self.code_span_at(at)
+                    .map_or_else(|| scan::run(rest, '`'), |(_, end)| end - at),
+            ),
+            '$' if self.ext.tex_math_dollars => self.dollar_math_at(at).map(|(_, _, end)| end - at),
+            '<' if self.ext.raw_html => scan::html_tag(rest).map(|tag| tag.length),
+            '\\' => {
+                let escaped = rest[1..].chars().next()?;
+                if escaped.is_alphanumeric() {
+                    return self
+                        .ext
+                        .raw_tex
+                        .then(|| tex::inline_command(rest))
+                        .flatten();
+                }
+                Some(1 + escaped.len_utf8())
+            }
+            _ => None,
+        }
+    }
+
+    fn bracket(&mut self, out: &mut Vec<Inline>) -> bool {
+        let start = self.source.pos;
+        if self.ext.footnotes
+            && let Some((label, length)) = note_label(self.rest())
+        {
+            let label = label.to_owned();
+            self.note_number += i64::from(!self.in_note);
+            if !self.in_note && self.has_footnote(&label) {
+                self.source.pos += length;
+                sequence::push(out, self.note_reference(&label));
+            } else {
+                self.source.pos += length;
+                sequence::text(out, &format!("[^{label}]"));
+            }
+            return true;
+        }
+        if self.wikilink(out) {
+            return true;
+        }
+        let Some(close) = self.matching_bracket(start) else {
+            return false;
+        };
+        if self.ext.citations && self.citation_group(start, close, out) {
+            return true;
+        }
+        if self.ext.bracketed_spans
+            && let Some((attr, length)) = attributes(&self.source.text[close + 1..])
+        {
+            let text = self.source.text[start + 1..close].to_owned();
+            self.source.pos = close + 1 + length;
+            let inlines = self.nested_inlines(text);
+            sequence::push(out, styled_span(attr, inlines));
+            return true;
+        }
+        self.links_allowed && self.link(start, close, false, out)
+    }
+
+    /// The blocks are filled in once every footnote is known.
+    fn note_reference(&self, label: &str) -> Inline {
+        Inline::Note(vec![Block::RawBlock(
+            NOTE_MARKER.into(),
+            format!("{} {label}", self.note_number),
+        )])
+    }
+
+    fn image(&mut self, out: &mut Vec<Inline>) -> bool {
+        if !self.rest().starts_with("![") {
+            return false;
+        }
+        let start = self.source.pos + 1;
+        let Some(close) = self.matching_bracket(start) else {
+            return false;
+        };
+        self.link(start, close, true, out)
+    }
+
+    /// Inline, reference or shortcut link whose label is `start..=close`.
+    fn link(&mut self, start: usize, close: usize, image: bool, out: &mut Vec<Inline>) -> bool {
+        let text = self.text();
+        let label = &text[start + 1..close];
+        let (attr, target, end) = if let Some((target, mut end)) = self.inline_target(close + 1) {
+            let mut attr = Attr::empty();
+            if self.ext.link_attributes
+                && let Some((parsed, length)) = attributes(&text[end..])
+            {
+                attr = parsed;
+                end += length;
+            }
+            (attr, target, end)
+        } else {
+            let mut end = close + 1;
+            let mut key = label;
+            let next = if self.ext.spaced_reference_links {
+                self.skip_spaces_newline(end)
+            } else {
+                end
+            };
+            let mut shortcut = true;
+            if text[next..].starts_with('[')
+                && note_label(&text[next..]).is_none()
+                && let Some(reference_close) = self.matching_bracket(next)
+            {
+                let reference = &text[next + 1..reference_close];
+                if !reference.trim().is_empty() {
+                    key = reference;
+                }
+                end = reference_close + 1;
+                shortcut = false;
+            }
+            if shortcut && !self.ext.shortcut_reference_links {
+                return false;
+            }
+            let Some((mut attr, target)) = self.find_link(key) else {
+                return self.unresolved(start, close, end, image, out);
+            };
+            if self.ext.link_attributes
+                && let Some((parsed, length)) = attributes(&text[end..])
+            {
+                attr = parsed;
+                end += length;
+            }
+            (attr, target, end)
+        };
+        self.source.pos = end;
+        let outer = self.links_allowed;
+        let saved_number = self.note_number;
+        self.links_allowed &= image;
+        let inlines = sequence::trim(self.nested_inlines(label.to_owned()));
+        self.links_allowed = outer;
+        if !image {
+            self.note_number = saved_number;
+        }
+        sequence::push(
+            out,
+            if image {
+                Inline::Image(attr, inlines, target)
+            } else {
+                Inline::Link(attr, inlines, target)
+            },
+        );
+        self.source.last_word = usize::MAX;
+        true
+    }
+
+    /// An undefined reference stays as text, with its label still parsed.
+    fn unresolved(
+        &mut self,
+        start: usize,
+        close: usize,
+        end: usize,
+        image: bool,
+        out: &mut Vec<Inline>,
+    ) -> bool {
+        if end == close + 1 {
+            return false;
+        }
+        let text = self.text();
+        if image {
+            sequence::text(out, "!");
+        }
+        sequence::text(out, "[");
+        let label = self.nested_inlines(text[start + 1..close].to_owned());
+        sequence::extend(out, label);
+        sequence::text(out, "]");
+        self.source.pos = close + 1;
+        if self.source.pos < end && self.rest().starts_with([' ', '\n']) {
+            return true;
+        }
+        let reference = self.nested_inlines(text[close + 2..end - 1].to_owned());
+        sequence::text(out, "[");
+        sequence::extend(out, reference);
+        sequence::text(out, "]");
+        self.source.pos = end;
+        if self.ext.link_attributes
+            && let Some((_, length)) = attributes(self.rest())
+        {
+            self.source.pos += length;
+        }
+        true
+    }
+
+    pub(super) fn literal_char(&self, at: usize, ch: char) -> (String, usize) {
+        let rest = &self.source.text[at..];
+        if ch == '\\'
+            && let Some(next) = rest[1..].chars().next()
+            && self.is_escapable(next)
+        {
+            return (next.to_string(), 1 + next.len_utf8());
+        }
+        if ch == '&'
+            && let Some(decoded) = scan::character_reference(rest)
+        {
+            return decoded;
+        }
+        (ch.to_string(), ch.len_utf8())
+    }
+
+    /// `<url>` at `at`: the decoded text and the position after it.
+    pub(super) fn angle_target(&self, at: usize) -> Option<(String, usize)> {
+        let text = &self.source.text;
+        let mut pos = at + 1;
+        let mut url = String::new();
+        loop {
+            match text[pos..].chars().next()? {
+                '>' => return Some((url, pos + 1)),
+                '\n' if self.blank_at(pos + 1) => return None,
+                '\n' => {
+                    url.push(' ');
+                    pos += 1;
+                }
+                ch => {
+                    let (decoded, length) = self.literal_char(pos, ch);
+                    url.push_str(&decoded);
+                    pos += length;
+                }
+            }
+        }
+    }
+
+    /// `(url "title")` at `at`.
+    fn inline_target(&self, at: usize) -> Option<(Target, usize)> {
+        let text = &self.source.text;
+        if !text[at..].starts_with('(') {
+            return None;
+        }
+        let start = at + 1 + scan::spaces(&text[at + 1..]);
+        let finish = |url: &str, mut pos: usize| {
+            let mut title = String::new();
+            let gap = self.skip_spaces_newline(pos);
+            if let Some((parsed, end)) = self.quoted_title(gap, 0) {
+                title = parsed;
+                pos = end;
+            }
+            pos += scan::spaces(&text[pos..]);
+            text[pos..].starts_with(')').then(|| {
+                let target = Target {
+                    url: scan::escape_uri(url.trim_end()),
+                    title,
+                };
+                (target, pos + 1)
+            })
+        };
+        if text[start..].starts_with('<')
+            && let Some((url, end)) = self.angle_target(start)
+            && let Some(found) = finish(&url, end)
+        {
+            return Some(found);
+        }
+        let mut url = String::new();
+        let mut pos = start;
+        let mut parens = 0usize;
+        loop {
+            let ch = text[pos..].chars().next()?;
+            match ch {
+                '(' => parens += 1,
+                ')' if parens == 0 => break,
+                ')' => parens -= 1,
+                ' ' | '\n' => {
+                    let next = self.skip_spaces_newline(pos);
+                    if text[next..].starts_with('\n') {
+                        return None;
+                    }
+                    if parens == 0 && text[next..].starts_with(['"', '\'']) {
+                        if let Some(found) = finish(&url, pos) {
+                            return Some(found);
+                        }
+                    }
+                    if !text[next..].starts_with(')') {
+                        url.push(' ');
+                    }
+                    pos = next;
+                    continue;
+                }
+                _ => {}
+            }
+            let (decoded, length) = self.literal_char(pos, ch);
+            url.push_str(&decoded);
+            pos += length;
+        }
+        finish(&url, pos)
+    }
+
+    /// A quoted title at `at`; quotes of the same kind may nest when closed.
+    pub(super) fn quoted_title(&self, at: usize, depth: usize) -> Option<(String, usize)> {
+        let text = &self.source.text;
+        let quote = text[at..]
+            .chars()
+            .next()
+            .filter(|ch| matches!(ch, '"' | '\''))?;
+        let mut pos = at + 1;
+        if depth > 16 || text[pos..].starts_with(' ') {
+            return None;
+        }
+        let mut title = String::new();
+        loop {
+            let ch = text[pos..].chars().next()?;
+            if ch == quote {
+                let after = text[pos + 1..].chars().next();
+                if !after.is_some_and(is_word) {
+                    let words: Vec<&str> = title.split_whitespace().collect();
+                    return Some((words.join(" "), pos + 1));
+                }
+                let (nested, end) = self.quoted_title(pos, depth + 1)?;
+                title.push(quote);
+                title.push_str(&nested);
+                title.push(quote);
+                pos = end;
+            } else if ch == '\n' {
+                if self.blank_at(pos + 1) {
+                    return None;
+                }
+                title.push(' ');
+                pos += 1;
+            } else {
+                let (decoded, length) = self.literal_char(pos, ch);
+                title.push_str(&decoded);
+                pos += length;
+            }
+        }
+    }
+
+    fn wikilink(&mut self, out: &mut Vec<Inline>) -> bool {
+        let after = self.ext.wikilinks_title_after_pipe;
+        if !(after || self.ext.wikilinks_title_before_pipe) || !self.rest().starts_with("[[") {
+            return false;
+        }
+        let rest = &self.rest()[2..];
+        let Some(length) = rest.find("]]") else {
+            return false;
+        };
+        let body = &rest[..length];
+        if body.contains(['\n', '[', ']']) {
+            return false;
+        }
+        let (url, title) = match body.split_once('|') {
+            None => (body, body),
+            Some((url, title)) if after => (url, title),
+            Some((title, url)) => (url, title),
+        };
+        let attr = Attr {
+            classes: vec!["wikilink".into()],
+            ..Attr::empty()
+        };
+        let link = Inline::Link(
+            attr,
+            text_inlines(title),
+            Target {
+                url: url.to_owned(),
+                title: String::new(),
+            },
+        );
+        self.source.pos += 2 + length + 2;
+        sequence::push(out, link);
+        true
+    }
+
+    // Citations
+
+    /// A citation key at `at`, after its `@`: the key and end position.
+    fn citation_key(&self, at: usize) -> Option<(String, usize)> {
+        let rest = &self.source.text[at..];
+        if let Some(body) = rest.strip_prefix('{') {
+            let mut depth = 1usize;
+            for (index, ch) in body.char_indices() {
+                match ch {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return (index > 0)
+                                .then(|| (body[..index].to_owned(), at + 1 + index + 1));
+                        }
+                    }
+                    ch if ch.is_whitespace() => return None,
+                    _ => {}
+                }
+            }
+            return None;
+        }
+        let first = rest.chars().next()?;
+        if !(is_word(first) || matches!(first, '_' | '*')) {
+            return None;
+        }
+        let mut length = first.len_utf8();
+        while let Some(ch) = rest[length..].chars().next() {
+            let next = length + ch.len_utf8();
+            if is_word(ch) || ch == '_' {
+                length = next;
+            } else if ":.#$%&-+?<>~/".contains(ch)
+                && (rest[next..].starts_with(|ch: char| is_word(ch) || ch == '_')
+                    || (matches!(ch, ':' | '/') && rest[next..].starts_with('/')))
+            {
+                length = next;
+            } else {
+                break;
+            }
+        }
+        Some((rest[..length].to_owned(), at + length))
+    }
+
+    fn at_sign(&mut self, out: &mut Vec<Inline>) -> bool {
+        let start = self.source.pos;
+        if self.source.last_word == start {
+            return false;
+        }
+        if self.ext.example_lists {
+            let rest = &self.rest()[1..];
+            let length = rest
+                .find(|ch: char| !(is_word(ch) || matches!(ch, '-' | '_')))
+                .unwrap_or(rest.len());
+            if length > 0 {
+                let label = rest[..length].to_owned();
+                if let Some(number) = self.definitions().examples.get(&label).copied() {
+                    self.source.pos += 1 + length;
+                    let forward = !self.defined.examples.contains_key(&label);
+                    self.note_number += i64::from(self.ext.citations && forward);
+                    sequence::text(out, &number.to_string());
+                    return true;
+                }
+                self.incomplete = true;
+            }
+        }
+        self.ext.citations && self.textual_citation(start, CitationMode::AuthorInText, out)
+    }
+
+    fn suppressed_author(&mut self, out: &mut Vec<Inline>) -> bool {
+        self.rest().starts_with("-@")
+            && self.source.last_word != self.source.pos
+            && self.textual_citation(self.source.pos + 1, CitationMode::SuppressAuthor, out)
+    }
+
+    fn textual_citation(&mut self, at: usize, mode: CitationMode, out: &mut Vec<Inline>) -> bool {
+        let Some((id, end)) = self.citation_key(at + 1) else {
+            return false;
+        };
+        let text = self.text();
+        self.note_number += i64::from(!self.in_inline_note);
+        let number = self.note_number;
+        let mut citations = vec![Citation {
+            id,
+            mode,
+            prefix: Vec::new(),
+            suffix: Vec::new(),
+            note_number: number,
+            hash: 0,
+        }];
+        let mut fallback = vec![Inline::Str(format!("@{}", citations[0].id))];
+        self.source.pos = end;
+        // A bracketed locator or further citations may follow the key.
+        let open = self.skip_spaces_newline(end);
+        if mode == CitationMode::AuthorInText
+            && text[open..].starts_with('[')
+            && note_label(&text[open..]).is_none()
+            && let Some(close) = self.matching_bracket(open)
+            && !self.is_link_tail(close + 1)
+        {
+            let body = &text[open + 1..close];
+            let bare = body.trim_start();
+            let (suffix, rest) = split_first_citation(body);
+            let has_link = self.find_known_link(body);
+            if !has_link && !bare.is_empty() {
+                let starts_with_citation = bare.starts_with('@') || bare.starts_with("-@");
+                if starts_with_citation {
+                    if let Some(more) = self.citation_list(body, number) {
+                        citations.extend(more);
+                    }
+                } else {
+                    let suffix = sequence::trim(self.nested_inlines(suffix.to_owned()));
+                    citations[0].suffix = suffix;
+                    if let Some(rest) = rest
+                        && let Some(more) = self.citation_list(rest, number)
+                    {
+                        citations.extend(more);
+                    }
+                }
+                sequence::push(&mut fallback, Inline::Space);
+                sequence::extend(&mut fallback, text_inlines(&text[open..=close]));
+                self.source.pos = close + 1;
+            }
+        }
+        sequence::push(out, Inline::Cite(citations, fallback));
+        true
+    }
+
+    fn find_known_link(&self, label: &str) -> bool {
+        let key = scan::normalize_label(label);
+        let known = self.definitions();
+        known.links.contains_key(&key)
+            || (self.ext.implicit_header_references && known.headings.contains_key(&key))
+    }
+
+    /// Whether a link target, reference or span attributes follow a bracket.
+    fn is_link_tail(&mut self, at: usize) -> bool {
+        let text = self.text();
+        self.inline_target(at).is_some()
+            || (self.ext.bracketed_spans && attributes(&text[at..]).is_some())
+            || (text[at..].starts_with('[')
+                && note_label(&text[at..]).is_none()
+                && self.matching_bracket(at).is_some())
+    }
+
+    fn citation_group(&mut self, start: usize, close: usize, out: &mut Vec<Inline>) -> bool {
+        let text = self.text();
+        let body = &text[start + 1..close];
+        if !body.contains('@') || self.is_link_tail(close + 1) {
+            return false;
+        }
+        let saved = self.checkpoint();
+        self.note_number += i64::from(!self.in_inline_note);
+        let number = self.note_number;
+        let Some(citations) = self.citation_list(body, number) else {
+            self.restore(saved);
+            return false;
+        };
+        self.source.pos = close + 1;
+        sequence::push(
+            out,
+            Inline::Cite(citations, text_inlines(&text[start..=close])),
+        );
+        true
+    }
+
+    /// `prefix @key suffix; ...`; every part must contain a key.
+    fn citation_list(&mut self, body: &str, number: i64) -> Option<Vec<Citation>> {
+        let mut citations = Vec::new();
+        for part in split_citations(body) {
+            let (at, suppressed) = self.find_key(part)?;
+            let mode = if suppressed {
+                CitationMode::SuppressAuthor
+            } else {
+                CitationMode::NormalCitation
+            };
+            let prefix = part[..at - usize::from(suppressed)].to_owned();
+            let (id, end) = self.nested(part.to_owned(), |parser| parser.citation_key(at + 1))?;
+            let suffix = part[end..].to_owned();
+            let spaced = suffix.starts_with(char::is_whitespace);
+            let mut suffix_inlines = self.nested_inlines(suffix);
+            suffix_inlines = sequence::trim(suffix_inlines);
+            if spaced && !suffix_inlines.is_empty() {
+                suffix_inlines.insert(0, Inline::Space);
+            }
+            citations.push(Citation {
+                id,
+                mode,
+                prefix: sequence::trim(self.nested_inlines(prefix)),
+                suffix: suffix_inlines,
+                note_number: number,
+                hash: 0,
+            });
+        }
+        (!citations.is_empty()).then_some(citations)
+    }
+
+    /// First `@key` that starts a word: its offset, and whether `-` precedes.
+    fn find_key(&self, part: &str) -> Option<(usize, bool)> {
+        part.match_indices('@').find_map(|(at, _)| {
+            let suppressed = part[..at].ends_with('-');
+            let before = part[..at - usize::from(suppressed)].chars().next_back();
+            let next = part[at + 1..].chars().next()?;
+            (!before.is_some_and(is_word) && (is_word(next) || matches!(next, '_' | '{' | '*')))
+                .then_some((at, suppressed))
+        })
+    }
+
+    // HTML, autolinks, URIs, emoji
+
+    fn angle(&mut self, out: &mut Vec<Inline>) -> bool {
+        if self.links_allowed
+            && let Some((link, length)) = autolink(self.rest())
+        {
+            let mut link = link;
+            self.source.pos += length;
+            if self.ext.link_attributes
+                && let Some((parsed, length)) = attributes(self.rest())
+            {
+                if let Inline::Link(attr, _, _) = &mut link {
+                    *attr = parsed;
+                }
+                self.source.pos += length;
+            }
+            sequence::push(out, link);
+            return true;
+        }
+        let Some(tag) = scan::html_tag(self.rest()) else {
+            return false;
+        };
+        let start = self.source.pos;
+        if self.ext.native_spans && tag.is_open("span") && !tag.self_closing {
+            self.source.pos += tag.length;
+            if !self.source.failed.contains(&(Construct::Span, start)) {
+                let saved = self.checkpoint();
+                let content = self.deeper(|parser| {
+                    let mut inlines = Vec::new();
+                    loop {
+                        if parser.rest().starts_with("</")
+                            && let Some(close) = scan::html_tag(parser.rest())
+                            && close.is_close("span")
+                        {
+                            parser.source.pos += close.length;
+                            return Some(inlines);
+                        }
+                        if !parser.inline(&mut inlines) {
+                            return None;
+                        }
+                    }
+                });
+                if let Some(inlines) = content {
+                    sequence::push(out, styled_span(html_attr(tag), inlines));
+                    return true;
+                }
+                self.restore(saved);
+                self.source.failed.insert((Construct::Span, start));
+            }
+            self.source.pos = start;
+        }
+        if !self.ext.raw_html {
+            return false;
+        }
+        if (self.ext.markdown_in_html_blocks || self.ext.markdown_attribute)
+            && (!tag.is_inline() || self.closes_html_block(start))
+        {
+            return false;
+        }
+        let raw = self.source.text[start..start + tag.length].to_owned();
+        self.source.pos += tag.length;
+        sequence::push(out, Inline::RawInline("html".into(), raw));
+        true
+    }
+
+    fn bare_uri(&mut self, out: &mut Vec<Inline>) -> bool {
+        if !self.links_allowed || self.source.last_word == self.source.pos {
+            return false;
+        }
+        let rest = self.rest();
+        let line = &rest[..rest.find(char::is_whitespace).unwrap_or(rest.len())];
+        if !line.contains(':') {
+            return false;
+        }
+        let characters: Vec<char> = line.chars().collect();
+        let Some(found) = crate::creole::uri::parse(&characters, 0) else {
+            return false;
+        };
+        self.source.pos += found.original.len();
+        sequence::push(out, uri_link("uri", &found.original, found.target));
+        true
+    }
+
+    fn emoji(&mut self, out: &mut Vec<Inline>) -> bool {
+        let rest = &self.rest()[1..];
+        let Some(length) = rest.find(':') else {
+            return false;
+        };
+        let name = &rest[..length];
+        let Ok(index) = EMOJI.binary_search_by(|(alias, _)| (*alias).cmp(name)) else {
+            return false;
+        };
+        let attr = Attr {
+            identifier: String::new(),
+            classes: vec!["emoji".into()],
+            key_values: vec![("data-emoji".into(), name.to_owned())],
+        };
+        self.source.pos += length + 2;
+        sequence::push(
+            out,
+            Inline::Span(attr, vec![Inline::Str(EMOJI[index].1.into())]),
+        );
+        true
+    }
+
+    // Backslashes
+
+    fn is_escapable(&self, ch: char) -> bool {
+        if self.ext.all_symbols_escapable {
+            !is_word(ch) && ch != '\n'
+        } else {
+            "\\`*_{}[]()>#+-.!".contains(ch) || (self.ext.angle_brackets_escapable && ch == '<')
+        }
+    }
+
+    fn backslash(&mut self, out: &mut Vec<Inline>) -> bool {
+        if self.backslash_math(out) {
+            return true;
+        }
+        let rest = self.rest();
+        let next = rest[1..].chars().next();
+        if next == Some('\n') && self.ext.escaped_line_breaks {
+            self.source.pos += 1;
+            sequence::push(out, Inline::LineBreak);
+            return true;
+        }
+        if let Some(ch) = next.filter(|ch| self.is_escapable(*ch)) {
+            self.source.pos += 1 + ch.len_utf8();
+            let ch = if ch == ' ' { '\u{a0}' } else { ch };
+            let mut buffer = [0; 4];
+            sequence::text(out, ch.encode_utf8(&mut buffer));
+            return true;
+        }
+        if self.ext.raw_tex {
+            if let Some(length) = tex::inline_command(rest) {
+                let raw = rest[..length].to_owned();
+                self.source.pos += length;
+                let raw = if self.ext.latex_macros {
+                    tex::expand(&raw, &self.macros)
+                } else {
+                    raw
+                };
+                sequence::push(out, Inline::RawInline("tex".into(), raw));
+                return true;
+            }
+            if tex::blocks(rest).is_some() {
+                return false;
+            }
+        }
+        self.source.pos += 1;
+        sequence::text(out, "\\");
+        true
+    }
+
+    /// `\(..\)`, `\[..\]` and their doubled-backslash forms.
+    fn backslash_math(&mut self, out: &mut Vec<Inline>) -> bool {
+        let rest = self.rest();
+        let slashes = scan::run(rest, '\\');
+        let enabled = match slashes {
+            1 => self.ext.tex_math_single_backslash,
+            2 => self.ext.tex_math_double_backslash,
+            _ => false,
+        };
+        if !enabled {
+            return false;
+        }
+        let (kind, mark) = match rest[slashes..].chars().next() {
+            Some('(') => (MathType::InlineMath, ')'),
+            Some('[') => (MathType::DisplayMath, ']'),
+            _ => return false,
+        };
+        let close = "\\".repeat(slashes) + &mark.to_string();
+        let body = &rest[slashes + 1..];
+        let limit = body.find("\n\n").unwrap_or(body.len());
+        let Some(length) = body[..limit].find(&close) else {
+            return false;
+        };
+        let source = trim_math(&body[..length]);
+        let source = self.math(&source);
+        self.source.pos += slashes + 1 + length + close.len();
+        sequence::push(out, Inline::Math(kind, source));
+        true
+    }
+}
+
+/// Whether `text` contains white space that is not escaped.
+fn has_blank(text: &str) -> bool {
+    let mut escaped = false;
+    text.chars().any(|ch| {
+        let blank = ch.is_whitespace() && !escaped;
+        escaped = ch == '\\' && !escaped;
+        blank
+    })
+}
+
+fn trim_math(source: &str) -> String {
+    let trimmed = source.trim_start();
+    let end = trimmed.trim_end();
+    // An escaped trailing space is part of the formula.
+    if end.ends_with('\\') && !end.ends_with("\\\\") && end.len() < trimmed.len() {
+        trimmed[..=end.len()].to_owned()
+    } else {
+        end.to_owned()
+    }
+}
+
+/// Words and blanks of `text` without interpreting any markup.
+fn text_inlines(text: &str) -> Vec<Inline> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        let blank = text[at..].len() - text[at..].trim_start().len();
+        if blank > 0 {
+            let newline = text[at..at + blank].contains('\n');
+            sequence::push(
+                &mut out,
+                if newline {
+                    Inline::SoftBreak
+                } else {
+                    Inline::Space
+                },
+            );
+            at += blank;
+            continue;
+        }
+        let length = text[at..]
+            .find(char::is_whitespace)
+            .unwrap_or(text.len() - at);
+        sequence::text(&mut out, &text[at..at + length]);
+        at += length;
+    }
+    out
+}
+
+/// Split at `;` outside brackets and braces.
+fn split_citations(body: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut depth = 0i32;
+    let mut escaped = false;
+    for (index, ch) in body.char_indices() {
+        if std::mem::take(&mut escaped) {
+            continue;
+        }
+        match ch {
+            '\\' => escaped = true,
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth -= 1,
+            ';' if depth <= 0 => {
+                parts.push(&body[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&body[start..]);
+    parts
+}
+
+fn split_first_citation(body: &str) -> (&str, Option<&str>) {
+    let first = split_citations(body)[0];
+    (first, body.get(first.len() + 1..))
+}
+
+/// `<uri>` or `<address@host>`: the link and the source length.
+fn autolink(text: &str) -> Option<(Inline, usize)> {
+    let end = text.find(|ch: char| ch == '>' || ch.is_whitespace())?;
+    let body = &text[1..end];
+    let length = end + 1;
+    if !text[end..].starts_with('>') || body.is_empty() {
+        return None;
+    }
+    let characters: Vec<char> = body.chars().collect();
+    if crate::creole::uri::parse(&characters, 0).is_none() {
+        let (local, domain) = body.rsplit_once('@')?;
+        let valid = body.starts_with(is_word)
+            && !local.ends_with('.')
+            && local
+                .chars()
+                .all(|ch| is_word(ch) || "!\"#$%&'*+-/=?^_{|}~;.@".contains(ch))
+            && domain.split('.').all(|label| {
+                !label.is_empty()
+                    && !label.ends_with('-')
+                    && label.chars().all(|ch| is_word(ch) || ch == '-')
+            });
+        return valid.then(|| {
+            let target = scan::escape_uri(&format!("mailto:{body}"));
+            (uri_link("email", body, target), length)
+        });
+    }
+    let label = scan::decode_references(body);
+    let target = scan::escape_uri(&label);
+    Some((uri_link("uri", &label, target), length))
+}
+
+fn uri_link(class: &str, label: &str, url: String) -> Inline {
+    Inline::Link(
+        Attr {
+            classes: vec![class.into()],
+            ..Attr::empty()
+        },
+        vec![Inline::Str(label.to_owned())],
+        Target {
+            url,
+            title: String::new(),
+        },
+    )
+}
+
+/// Classes that name a text style become that style; other attributes stay on
+/// a surrounding span.
+fn styled_span(mut attr: Attr, inlines: Vec<Inline>) -> Inline {
+    let mut take_class = |names: &[&str]| {
+        let before = attr.classes.len();
+        attr.classes
+            .retain(|class| !names.contains(&class.as_str()));
+        attr.classes.len() < before
+    };
+    let mut inner = if take_class(&["smallcaps"]) {
+        Inline::SmallCaps(inlines)
+    } else if take_class(&["ul", "underline"]) {
+        Inline::Underline(inlines)
+    } else {
+        Inline::Span(Attr::empty(), inlines)
+    };
+    if let Inline::Span(_, inlines) = &mut inner
+        && attr.key_values.len() == 1
+        && attr.key_values[0].0 == "style"
+        && attr.key_values[0]
+            .1
+            .to_ascii_lowercase()
+            .replace(' ', "")
+            .trim_end_matches(';')
+            == "font-variant:small-caps"
+    {
+        attr.key_values.clear();
+        inner = Inline::SmallCaps(std::mem::take(inlines));
+    }
+    match inner {
+        Inline::Span(_, inlines) => Inline::Span(attr, inlines),
+        styled if attr == Attr::empty() => styled,
+        styled => Inline::Span(attr, vec![styled]),
+    }
+}
+
+/// Citations inside a note take the note's number.
+pub(super) fn renumber_citations(inlines: &mut [Inline], number: i64) {
+    for inline in inlines {
+        match inline {
+            Inline::Cite(citations, _) => {
+                for citation in citations {
+                    citation.note_number = number;
+                }
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => renumber_citations(children, number),
+            _ => {}
+        }
+    }
+}

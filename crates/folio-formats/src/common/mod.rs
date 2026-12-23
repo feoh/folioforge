@@ -11,6 +11,7 @@ mod yaml;
 
 pub use reader::CommonMarkReader;
 use reader::Extensions;
+pub(crate) use scan::decode_entity;
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Attr, Block, Document, Inline, ListNumberDelimiter, MathType, Table};

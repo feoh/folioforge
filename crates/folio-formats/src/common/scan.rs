@@ -37,7 +37,7 @@ pub(super) fn is_unicode_whitespace(ch: char) -> bool {
 }
 
 /// Decode one entity or numeric character reference starting at `&`.
-pub(super) fn decode_entity(text: &str) -> Option<(String, usize)> {
+pub(crate) fn decode_entity(text: &str) -> Option<(String, usize)> {
     let body = text.strip_prefix('&')?;
     if let Some(numeric) = body.strip_prefix('#') {
         let (digits, radix, prefix) = match numeric.strip_prefix(['x', 'X']) {
