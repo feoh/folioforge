@@ -2,8 +2,8 @@
 
 use super::escape::{self, Context, babel_language, breakable, label};
 use crate::highlight::{Token, TokenKind};
-use crate::tex_layout::{Doc, join};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision};
+use crate::tex_layout::{Doc, join};
 use crate::writer::WrapMode;
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,

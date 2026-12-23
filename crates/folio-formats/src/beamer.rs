@@ -1,9 +1,9 @@
 //! Native Beamer slide writer built on the LaTeX engine.
 use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
 use crate::latex::escape::label;
-use crate::tex_layout::Doc;
 use crate::passes::effective_slide_level;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::tex_layout::Doc;
 use folio_core::model::{Attr, Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 

@@ -1,8 +1,8 @@
 //! Native Typst readers and writers for the modeled document tree.
 mod reader;
 
-use crate::tex_layout::{Doc, concat, join};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::tex_layout::{Doc, concat, join, stack};
 use crate::texmath::typst::string;
 use crate::writer::WrapMode;
 use folio_core::model::{
@@ -67,12 +67,12 @@ enum Position {
 
 impl Renderer {
     fn blocks(&self, blocks: &[Block]) -> Doc {
-        concat(blocks.iter().map(|block| self.block(block)))
+        stack(blocks.iter().map(|block| self.block(block)))
     }
 
     fn block(&self, block: &Block) -> Doc {
         match block {
-            Block::Plain(inlines) => self.paragraph(inlines).then(Doc::cr()),
+            Block::Plain(inlines) => self.paragraph(inlines),
             Block::Para(inlines) => self.paragraph(inlines).then(Doc::blank()),
             Block::LineBlock(lines) => self
                 .paragraph(&lines.join(&Inline::LineBreak))
@@ -86,7 +86,7 @@ impl Renderer {
                     .above(fence)
                     .then(Doc::blank())
             }
-            Block::RawBlock(format, text) if format == "typst" => Doc::text(text).then(Doc::cr()),
+            Block::RawBlock(format, text) if format == "typst" => Doc::text(text),
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => Doc::blank().then("#divider()").then(Doc::blank()),
             Block::BlockQuote(children) => Doc::from("#quote(block: true)[")
@@ -115,7 +115,7 @@ impl Renderer {
         let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
         let unnumbered = has_class("unnumbered");
         let unlisted = has_class("unlisted");
-        let title = self.inlines(title, Position::Inside);
+        let title = self.paragraph(title);
         let heading = if unnumbered || unlisted {
             let mut options = format!("level: {level}");
             if unlisted {
@@ -129,10 +129,23 @@ impl Renderer {
             let marks = "=".repeat(usize::try_from(level).unwrap_or(1).clamp(1, 512));
             Doc::from(format!("{marks} ")).then(title)
         };
-        heading.above(label(&attr.identifier)).then(Doc::cr())
+        heading.above(label(&attr.identifier))
     }
 
     fn div(&self, attr: &Attr, children: &[Block]) -> Doc {
+        // A section wrapper dissolves into the heading it starts with.
+        if !attr.identifier.is_empty()
+            && let [Block::Header(level, heading, title), rest @ ..] = children
+            && heading.identifier.is_empty()
+        {
+            let heading = Attr {
+                identifier: attr.identifier.clone(),
+                ..heading.clone()
+            };
+            return self
+                .heading(*level, &heading, title)
+                .above(self.blocks(rest));
+        }
         let (block_options, text_options) = typst_attributes(attr);
         let options = if block_options.is_empty() {
             String::new()
@@ -151,10 +164,7 @@ impl Renderer {
             close.push(" ");
             close.push(label(&attr.identifier));
         }
-        content
-            .above(self.blocks(children))
-            .above(close)
-            .then(Doc::cr())
+        content.above(self.blocks(children)).above(close)
     }
 
     fn items(&self, items: &[Vec<Block>], marker: &str) -> Doc {
@@ -180,12 +190,11 @@ impl Renderer {
         let list = self.items(items, "+ ");
         let is_default = attributes.start == 1
             && matches!(
-                attributes.style,
-                ListNumberStyle::DefaultStyle | ListNumberStyle::Decimal
-            )
-            && matches!(
-                attributes.delimiter,
-                ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period
+                (attributes.style, attributes.delimiter),
+                (
+                    ListNumberStyle::DefaultStyle,
+                    ListNumberDelimiter::DefaultDelim
+                ) | (ListNumberStyle::Decimal, ListNumberDelimiter::Period)
             );
         if is_default {
             return list.then(Doc::blank());
@@ -365,11 +374,7 @@ impl Renderer {
     fn rows(&self, rows: &[Row]) -> Doc {
         join(
             rows.iter().map(|row| {
-                join(
-                    row.cells.iter().map(|cell| self.cell(cell)),
-                    &Doc::from(",").then(Doc::space()),
-                )
-                .then(",")
+                join(row.cells.iter().map(|cell| self.cell(cell)), &", ".into()).then(",")
             }),
             &Doc::cr(),
         )
@@ -448,9 +453,22 @@ impl Renderer {
             Inline::Math(kind, source) => math(*kind, source),
             Inline::RawInline(format, text) if format == "typst" => Doc::text(text),
             Inline::RawInline(..) => Doc::empty(),
-            Inline::Link(attr, children, target) => self
-                .link(children, &target.url)
-                .then(label(&attr.identifier)),
+            Inline::Link(attr, children, target) => {
+                let is_reference = attr
+                    .key_values
+                    .iter()
+                    .any(|(key, value)| key == "reference-type" && value == "ref");
+                let link = match target.url.strip_prefix('#') {
+                    Some(identifier) if is_reference && is_plain_label(identifier) => {
+                        format!("@{identifier}").into()
+                    }
+                    Some(identifier) if is_reference => {
+                        format!("#ref(label({}))", string(identifier)).into()
+                    }
+                    _ => self.link(children, &target.url),
+                };
+                link.then(label(&attr.identifier))
+            }
             Inline::Image(attr, alt, target) => {
                 Doc::text(&format!("#box({})", image(attr, alt, &target.url)))
             }
@@ -491,6 +509,7 @@ impl Renderer {
             };
             return self
                 .inlines(children, Position::Inside)
+                .nowrap()
                 .inside(format!("#link({destination})["), "]");
         }
         let open = format!("#link({})", string(target));
@@ -500,6 +519,7 @@ impl Renderer {
             return open.into();
         }
         self.inlines(children, Position::Inside)
+            .nowrap()
             .inside(format!("{open}["), "]")
     }
 
@@ -559,13 +579,13 @@ fn trim_leading_comma(suffix: &[Inline]) -> Vec<Inline> {
 fn math(kind: MathType, source: &str) -> Doc {
     let is_display = kind == MathType::DisplayMath;
     match crate::texmath::typst::from_tex(source) {
-        Ok((formula, target)) => {
+        Ok(formula) => {
             let formula = if is_display {
                 format!("$ {formula} $")
             } else {
                 format!("${formula}$")
             };
-            Doc::text(&formula).then(label(target.as_deref().unwrap_or_default()))
+            Doc::text(&formula)
         }
         Err(_) => {
             let mark = if is_display { "$$" } else { "$" };
@@ -639,7 +659,12 @@ fn label(identifier: &str) -> Doc {
 }
 
 fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
-    let mut arguments = vec![string(target)];
+    let target = if target.contains(':') {
+        target.to_owned()
+    } else {
+        crate::latex::escape::percent_decode(target)
+    };
+    let mut arguments = vec![string(&target)];
     for name in ["height", "width"] {
         let value = attr
             .key_values
