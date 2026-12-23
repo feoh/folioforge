@@ -186,8 +186,8 @@ pub(super) fn open_tag(name: &str, attr: &Attr, markdown: bool) -> String {
 }
 
 /// The opening tag with breakable spaces between its attributes.
-pub(super) fn open_tag_doc(name: &str, attr: &Attr) -> Doc {
-    breakable(&open_tag(name, attr, false))
+pub(super) fn open_tag_doc(name: &str, attr: &Attr, markdown: bool) -> Doc {
+    breakable(&open_tag(name, attr, markdown))
 }
 
 /// HTML whose tags may be broken between attributes, but not directly after

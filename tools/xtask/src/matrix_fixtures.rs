@@ -246,12 +246,7 @@ fn difference(
                 let mut value: Value = serde_json::from_slice(bytes)
                     .map_err(|error| format!("{side} emitted invalid JSON: {error}"))?;
                 if kind == "ipynb" {
-                    // The same generated-cell-id rule as `compare_ipynb`.
-                    for cell in value["cells"].as_array_mut().into_iter().flatten() {
-                        if let Some(cell) = cell.as_object_mut() {
-                            cell.remove("id");
-                        }
-                    }
+                    crate::normalize_generated_cell_ids(&mut value);
                 }
                 Ok(value)
             }

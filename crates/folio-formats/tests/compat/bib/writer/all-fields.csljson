@@ -1,0 +1,157 @@
+[
+  {
+    "DOI": "10.1/x_y",
+    "ISBN": "978",
+    "ISSN": "1234",
+    "PMCID": "6",
+    "PMID": "5",
+    "URL": "http://a.b/c_d%20e#f~g",
+    "abstract": "First para with words that go on and on until the line must be wrapped by the writer.\nSecond <i>para</i> & more.",
+    "accessed": {
+      "date-parts": [
+        [
+          2020,
+          1,
+          2
+        ]
+      ]
+    },
+    "annote": "ann",
+    "archive": "AR",
+    "author": [
+      {
+        "dropping-particle": "van",
+        "family": "Vane",
+        "given": "Ida",
+        "non-dropping-particle": "de",
+        "suffix": "Jr."
+      },
+      {
+        "family": "Oak Tree",
+        "given": "Tom"
+      },
+      {
+        "literal": "The and Club"
+      },
+      {
+        "family": "Berg",
+        "given": "Jan",
+        "non-dropping-particle": "van der"
+      },
+      {
+        "family": "von",
+        "given": "X"
+      },
+      {
+        "given": "Solo"
+      },
+      {
+        "family": "Only"
+      }
+    ],
+    "authority": "au",
+    "call-number": "CN",
+    "chapter-number": "2",
+    "collection-editor": [
+      {
+        "family": "CE",
+        "given": "R"
+      }
+    ],
+    "collection-number": "7",
+    "collection-title": "Series T",
+    "container-author": [
+      {
+        "family": "CA",
+        "given": "R"
+      }
+    ],
+    "container-title": "Journal of the <i>Long</i> thing",
+    "container-title-short": "CTS",
+    "custom": "cu",
+    "dimensions": "d",
+    "director": [
+      {
+        "family": "D",
+        "given": "R"
+      }
+    ],
+    "edition": "2nd",
+    "editor": [
+      {
+        "family": "E",
+        "given": "R"
+      }
+    ],
+    "event": "Conf E",
+    "event-date": {
+      "date-parts": [
+        [
+          2018
+        ]
+      ]
+    },
+    "event-place": "Venue",
+    "event-title": "Conf",
+    "genre": "Ph.D. thesis",
+    "id": "a",
+    "illustrator": [
+      {
+        "family": "IL",
+        "given": "R"
+      }
+    ],
+    "issue": "4",
+    "issued": {
+      "date-parts": [
+        [
+          2019,
+          5,
+          11
+        ],
+        [
+          2020,
+          6,
+          2
+        ]
+      ]
+    },
+    "jurisdiction": "j",
+    "keyword": "a, b",
+    "language": "en-GB",
+    "medium": "CD",
+    "note": "See here",
+    "number": "99",
+    "number-of-pages": "300",
+    "number-of-volumes": "3",
+    "original-date": {
+      "date-parts": [
+        [
+          1900
+        ]
+      ]
+    },
+    "original-publisher": "OP",
+    "original-publisher-place": "OPP",
+    "original-title": "OT",
+    "other-ids": "q",
+    "page": "11–19, 25",
+    "publisher": "P & Q",
+    "publisher-place": "Town",
+    "scale": "s",
+    "section": "S",
+    "status": "in press",
+    "title": "The quick brown Fox jumps over the lazy dog and then runs away from the angry <i>bear</i> in the deep dark wood of Gannet Cove near the sea",
+    "title-short": "ST",
+    "translator": [
+      {
+        "family": "T",
+        "given": "R"
+      }
+    ],
+    "type": "article-journal",
+    "version": "1.2",
+    "volume": "3",
+    "volume-title": "VT"
+  }
+]

@@ -1,12 +1,14 @@
-//! RIS bibliography reader candidate.
+//! RIS bibliography reader.
 //!
-//! Reads ER-terminated RIS records into CSL-shaped `references` metadata. The
-//! parser is deliberately record-scoped: fields from malformed or incomplete
-//! records cannot leak into later records. The supported field mappings and
-//! recovery boundary are documented in `tests/compat/ris/reader/README.md`.
+//! A record is a run of tagged lines closed by `ER`. Its fields become one
+//! CSL item in the document's `references` metadata. Where a tag, or several
+//! tags for one variable, occur more than once, the first one counts.
 
+use crate::bib::person_name;
+use crate::csl::date::CslDate;
+use crate::csl::{disambiguate_ids, references_document, text_inlines};
 use crate::registry::{FormatError, FormatOptions, Reader};
-use folio_core::model::{Citation, CitationMode, Document, Inline, MetaValue};
+use folio_core::model::{Document, MetaValue};
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -14,10 +16,6 @@ use std::fmt;
 pub struct RisReader;
 
 impl Reader for RisReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        name.eq_ignore_ascii_case("ris")
-    }
-
     fn read(
         &self,
         source: &[u8],
@@ -43,256 +41,199 @@ impl fmt::Display for RisError {
 }
 impl std::error::Error for RisError {}
 
-#[derive(Default)]
-struct Record {
-    fields: BTreeMap<String, Vec<String>>,
-    start_line: usize,
-}
+type Field<'a> = (&'a str, &'a str);
 
 /// Parse RIS bibliography data to a document with CSL-shaped references.
 ///
-/// Lines must use a two-character tag followed by whitespace, a hyphen, and
-/// whitespace. Records end at `ER  -`; a nonempty unfinished final record is
-/// accepted at EOF. Unknown tags are ignored, as in Pandoc's RIS reader.
+/// Blank lines may follow a record but not start one or occur inside it.
 pub fn read(input: &str) -> Result<Document, RisError> {
+    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
     let mut references = Vec::new();
-    let mut current = Record::default();
-    let mut recovered_at_unterminated_record = false;
-    let lines = input.lines().collect::<Vec<_>>();
-    for (line_index, raw_line) in lines.iter().enumerate() {
-        let line_number = line_index + 1;
-        let line = raw_line.trim_end_matches('\r');
-        if line.is_empty() {
-            if current.start_line != 0 {
-                return Err(RisError {
-                    line: line_number,
-                    message: "blank line inside RIS record".into(),
-                });
-            }
-            continue;
-        }
-        let Some((tag, value)) = parse_tag(line) else {
-            return Err(RisError {
-                line: line_number,
-                message: "unexpected continuation or malformed line; expected a two-character RIS tag, '  - ', and a value".into(),
-            });
+    let mut record: Vec<Field> = Vec::new();
+    let mut open = false;
+    let mut lines = input.lines().enumerate().peekable();
+    while let Some((index, line)) = lines.next() {
+        let error = |message: &str| RisError {
+            line: index + 1,
+            message: message.to_owned(),
         };
-        if tag == "TY" {
-            if current.start_line != 0 {
-                // Pandoc emits the unfinished record, then stops parsing at the
-                // unexpected next TY rather than accepting another record.
-                references.push(record_to_meta(&current));
-                recovered_at_unterminated_record = true;
+        if !open && line.trim().is_empty() {
+            if lines.all(|(_, line)| line.trim().is_empty()) {
                 break;
             }
-            current = Record {
-                start_line: line_number,
-                fields: BTreeMap::new(),
-            };
-        } else if current.start_line == 0 {
-            return Err(RisError {
-                line: line_number,
-                message: "record must begin with TY".into(),
-            });
+            return Err(error("blank line before the first record"));
         }
-        if tag == "ER" {
-            references.push(record_to_meta(&current));
-            current = Record::default();
-        } else if tag != "TY" {
-            current
-                .fields
-                .entry(tag.to_owned())
-                .or_default()
-                .push(value.trim().to_owned());
-        } else {
-            current
-                .fields
-                .entry("TY".into())
-                .or_default()
-                .push(value.trim().to_owned());
+        let (tag, value) = field(line).ok_or_else(|| {
+            error("unexpected line; expected a two-character tag, a hyphen and a value")
+        })?;
+        open = tag != "ER";
+        if open {
+            record.push((tag, value));
+            continue;
         }
+        references.push(reference(&record));
+        record.clear();
+        while lines.next_if(|(_, line)| line.trim().is_empty()).is_some() {}
     }
-    if current.start_line != 0 && !recovered_at_unterminated_record {
+    if open {
         return Err(RisError {
-            line: lines.len() + 1,
-            message: "unexpected '\\n' (unterminated RIS record; expected ER)".into(),
+            line: input.lines().count() + 1,
+            message: "unexpected '\\n'; the last record has no ER".into(),
         });
     }
-    let mut document = Document::empty();
-    document.api_version = vec![1, 23, 1, 2];
-    document.metadata.insert(
-        "nocite".into(),
-        MetaValue::Inlines(vec![Inline::Cite(
-            vec![Citation {
-                id: "*".into(),
-                mode: CitationMode::NormalCitation,
-                prefix: Vec::new(),
-                suffix: Vec::new(),
-                note_number: 0,
-                hash: 0,
-            }],
-            vec![Inline::Str("[@*]".into())],
-        )]),
-    );
-    document
-        .metadata
-        .insert("references".into(), MetaValue::List(references));
-    Ok(document)
+    disambiguate_ids(&mut references);
+    Ok(references_document(references))
 }
 
-fn parse_tag(line: &str) -> Option<(&str, &str)> {
+fn field(line: &str) -> Option<Field<'_>> {
+    let is_tag = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit();
+    let is_space = |ch: char| ch == ' ' || ch == '\t';
     let bytes = line.as_bytes();
-    if bytes.len() < 5 || !bytes[0].is_ascii_alphanumeric() || !bytes[1].is_ascii_alphanumeric() {
+    if bytes.len() < 2 || !is_tag(bytes[0]) || !is_tag(bytes[1]) {
         return None;
     }
-    if &bytes[2..5] != b"  -" {
-        return None;
-    }
-    let value = line[5..].strip_prefix(' ').unwrap_or(&line[5..]);
-    Some((&line[..2], value))
+    let (tag, rest) = line.split_at(2);
+    let value = rest
+        .strip_prefix(is_space)?
+        .trim_start_matches(is_space)
+        .strip_prefix('-')?;
+    (value.is_empty() || value.starts_with(is_space)).then(|| (tag, value.trim()))
 }
 
-fn record_to_meta(record: &Record) -> MetaValue {
-    let fields = &record.fields;
-    let mut out = BTreeMap::new();
-    let kind = first(fields, "TY").unwrap_or("GEN");
-    out.insert("type".into(), MetaValue::String(csl_type(kind).into()));
-    out.insert(
-        "id".into(),
-        MetaValue::String(
-            first(fields, "ID")
-                .or_else(|| first(fields, "AN"))
-                .unwrap_or_else(|| {
-                    first(fields, "AU")
-                        .or_else(|| first(fields, "A1"))
-                        .unwrap_or("reference")
-                        .split(',')
-                        .next()
-                        .unwrap_or("reference")
-                        .trim()
-                })
-                .to_owned(),
-        ),
-    );
-    if let Some(title) = first(fields, "TI").or_else(|| first(fields, "T1")) {
-        out.insert("title".into(), inlines(title));
-    }
-    if let Some(title) = first(fields, "T2")
-        .or_else(|| first(fields, "JF"))
-        .or_else(|| first(fields, "JO"))
-    {
-        out.insert("container-title".into(), inlines(title));
-    }
-    if let Some(names) = names(fields, &["AU", "A1"]) {
-        out.insert("author".into(), names);
-    }
-    if let Some(names) = names(fields, &["ED", "A2"]) {
-        out.insert("editor".into(), names);
-    }
-    for (tag, key) in [
-        ("PY", "issued"),
-        ("Y1", "issued"),
-        ("VL", "volume"),
-        ("IS", "issue"),
-        ("SP", "page"),
-        ("PB", "publisher"),
-        ("SN", "ISSN"),
-        ("DO", "DOI"),
-        ("UR", "URL"),
-    ] {
-        if !out.contains_key(key) {
-            if let Some(value) = first(fields, tag) {
-                out.insert(
-                    key.into(),
-                    if key == "issued" {
-                        MetaValue::String(value.into())
-                    } else {
-                        inlines(value)
-                    },
-                );
+fn reference(record: &[Field]) -> BTreeMap<String, MetaValue> {
+    let mut variables = BTreeMap::new();
+    let mut names: BTreeMap<&str, Vec<MetaValue>> = BTreeMap::new();
+    let mut page: Option<String> = None;
+    let mut keywords: Vec<&str> = Vec::new();
+    let mut author_ids: Vec<&str> = Vec::new();
+    let mut date_ids = String::new();
+    let mut id = None;
+    for (tag, value) in record {
+        let variable = match *tag {
+            "TY" => {
+                variables
+                    .entry("type".to_owned())
+                    .or_insert_with(|| MetaValue::String(csl_type(value).to_owned()));
+                continue;
             }
-        }
+            "ID" => {
+                id.get_or_insert(*value);
+                continue;
+            }
+            "AU" | "A1" | "A2" | "ED" => {
+                let role = if matches!(*tag, "AU" | "A1") {
+                    author_ids.push(value.split([',', ' ']).next().unwrap_or_default());
+                    "author"
+                } else {
+                    "editor"
+                };
+                names.entry(role).or_default().push(person_name(value));
+                continue;
+            }
+            "KW" => {
+                keywords.push(value);
+                continue;
+            }
+            "PY" | "Y1" => {
+                date_ids.push('_');
+                date_ids.push_str(value);
+                variables
+                    .entry("issued".to_owned())
+                    .or_insert_with(|| MetaValue::String(issued(value)));
+                continue;
+            }
+            "SP" | "EP" => continue,
+            "AB" => "abstract",
+            "BT" | "JF" | "JO" | "T2" => "container-title",
+            "CT" | "TI" | "T1" => "title",
+            "DO" => "DOI",
+            "ET" => "edition",
+            "IS" => "issue",
+            "LA" => "language",
+            "LK" | "UR" => "url",
+            "NV" => "number-of-volumes",
+            "PB" => "publisher",
+            "PP" => "publisher-place",
+            "SN" => "ISSN",
+            "VL" => "volume",
+            _ => continue,
+        };
+        variables
+            .entry(variable.to_owned())
+            .or_insert_with(|| MetaValue::Inlines(text_inlines(value)));
     }
-    if let (Some(start), Some(end)) = (first(fields, "SP"), first(fields, "EP")) {
-        if start != end {
-            out.insert("page".into(), inlines(&format!("{start}-{end}")));
-        }
+    for (tag, value) in record.iter().rev() {
+        page = match (*tag, page) {
+            ("SP", rest) => Some(format!("{value}{}", rest.unwrap_or_default())),
+            ("EP", None) => Some(format!("-{value}")),
+            ("EP", Some(rest)) => Some(format!("{value}-{rest}")),
+            (_, page) => page,
+        };
     }
-    if let Some(keywords) = fields.get("KW") {
-        if !keywords.is_empty() {
-            out.insert(
-                "keyword".into(),
-                MetaValue::String(
-                    keywords
-                        .iter()
-                        .rev()
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                ),
-            );
-        }
+    if let Some(page) = page {
+        variables.insert("page".to_owned(), MetaValue::Inlines(text_inlines(&page)));
     }
-    MetaValue::Map(out)
+    if !keywords.is_empty() {
+        keywords.reverse();
+        variables.insert("keyword".to_owned(), MetaValue::String(keywords.join(", ")));
+    }
+    for (role, people) in names {
+        variables.insert(role.to_owned(), MetaValue::List(people));
+    }
+    let id = match id {
+        Some(id) if !id.is_empty() => id.to_owned(),
+        _ => format!("{}{date_ids}", author_ids.join("_")),
+    };
+    variables.insert("id".to_owned(), MetaValue::String(id));
+    variables
+        .entry("type".to_owned())
+        .or_insert_with(|| MetaValue::String(String::new()));
+    variables
 }
 
-fn first<'a>(fields: &'a BTreeMap<String, Vec<String>>, tag: &str) -> Option<&'a str> {
-    fields
-        .get(tag)
-        .and_then(|values| values.first())
-        .map(String::as_str)
-}
-fn names(fields: &BTreeMap<String, Vec<String>>, tags: &[&str]) -> Option<MetaValue> {
-    let values: Vec<_> = tags
-        .iter()
-        .filter_map(|tag| fields.get(*tag))
-        .flatten()
-        .collect();
-    if values.is_empty() {
-        return None;
+/// Only a bare year is understood; other dates are kept as they are.
+fn issued(value: &str) -> String {
+    match value.parse::<i64>() {
+        Ok(year) if !value.starts_with('+') => CslDate {
+            parts: vec![vec![year]],
+            ..CslDate::default()
+        }
+        .render(),
+        _ => value.to_owned(),
     }
-    let names = values
-        .iter()
-        .map(|value| {
-            let value = value.trim();
-            let (family, given) = value
-                .split_once(',')
-                .map_or((value, ""), |(family, given)| (family.trim(), given.trim()));
-            let mut person = BTreeMap::new();
-            person.insert("family".into(), MetaValue::String(family.into()));
-            if !given.is_empty() {
-                person.insert("given".into(), MetaValue::String(given.into()));
-            }
-            MetaValue::Map(person)
-        })
-        .collect();
-    Some(MetaValue::List(names))
 }
-fn inlines(value: &str) -> MetaValue {
-    MetaValue::Inlines(
-        value
-            .split_whitespace()
-            .enumerate()
-            .flat_map(|(index, word)| {
-                let mut v = Vec::new();
-                if index != 0 {
-                    v.push(Inline::Space);
-                }
-                v.push(Inline::Str(word.to_owned()));
-                v
-            })
-            .collect(),
-    )
-}
+
 fn csl_type(kind: &str) -> &'static str {
-    match kind.trim().to_ascii_uppercase().as_str() {
-        "JOUR" | "MGZN" | "NEWS" => "article-journal",
-        "BOOK" | "EBOOK" => "book",
-        "CHAP" => "chapter",
+    match kind {
+        "ABST" | "EJOUR" | "SER" => "article",
+        "ADVS" | "MPCT" => "motion-picture",
+        "AGGR" | "DATA" | "DBASE" => "dataset",
+        "ANCIENT" | "BOOK" | "CLSWK" | "DICT" | "EBOOK" | "EDBOOK" => "book",
+        "ART" | "CHART" | "SLIDE" | "VIDEO" => "graphic",
+        "BILL" | "UNBILL" => "bill",
+        "BLOG" => "post-weblog",
+        "CASE" | "LEGAL" => "legal_case",
+        "CHAP" | "ECHAP" => "chapter",
+        "COMP" => "program",
         "CONF" | "CPAPER" => "paper-conference",
-        "RPRT" => "report",
+        "CTLG" => "catalog",
+        "ENCYC" => "entry-encyclopedia",
+        "EQUA" | "FIGURE" => "figure",
+        "GEN" => "entry",
+        "GOVDOC" | "GRANT" | "HEAR" | "RPRT" | "STAND" => "report",
+        "ICOMM" | "PCOMM" => "personal_communication",
+        "INPR" | "JFULL" | "JOUR" => "article-journal",
+        "MANSCPT" => "manuscript",
+        "MAP" => "map",
+        "MGZN" => "article-magazine",
+        "MULTI" | "WEB" => "webpage",
+        "MUSIC" | "SOUND" => "musical_score",
+        "NEWS" => "article-newspaper",
+        "PAMP" => "pamphlet",
+        "PAT" => "patent",
+        "STAT" => "legislation",
         "THES" => "thesis",
-        "ELEC" | "WEB" => "webpage",
-        _ => "article",
+        "UNPB" => "unpublished",
+        _ => "misc",
     }
 }

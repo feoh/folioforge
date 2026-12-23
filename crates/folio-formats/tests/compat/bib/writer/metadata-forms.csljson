@@ -1,0 +1,201 @@
+[
+  {
+    "DOI": "10.1/x_<i>y</i>",
+    "ISBN": "12",
+    "URL": "http://a.b/c",
+    "abstract": "x\ny",
+    "accessed": {
+      "date-parts": [
+        [
+          2019,
+          5,
+          11
+        ]
+      ]
+    },
+    "author": [
+      {
+        "literal": "Ida Vane"
+      },
+      {
+        "dropping-particle": "da",
+        "family": "Oak x",
+        "given": "T.",
+        "literal": ""
+      },
+      {},
+      {
+        "given": "G"
+      },
+      {
+        "comma-suffix": true,
+        "literal": "L q",
+        "static-ordering": true
+      }
+    ],
+    "available-date": "",
+    "custom": "",
+    "editor": [
+      {
+        "literal": "Single Name"
+      }
+    ],
+    "event-date": {
+      "date-parts": [
+        [
+          2019,
+          5
+        ],
+        [
+          2020
+        ]
+      ]
+    },
+    "id": "a",
+    "issue": "true",
+    "issued": {
+      "date-parts": [
+        [
+          2019,
+          5,
+          3
+        ]
+      ]
+    },
+    "keyword": "",
+    "note": "para <i>one</i>\npara two",
+    "original-date": {
+      "date-parts": [
+        [
+          2001,
+          2
+        ]
+      ],
+      "literal": "x"
+    },
+    "submitted": {
+      "date-parts": []
+    },
+    "title": "A <i>b</i> <b>c</b> d x<sup>2</sup> H<sub>2</sub> <span style=\"font-variant:small-caps;\">sc</span> nc code $x^2$ l “q” – c z <u>u</u> r p",
+    "translator": [
+      {
+        "family": "F",
+        "given": "G"
+      }
+    ],
+    "type": "article-journal",
+    "volume": "3",
+    "volume-title": "q"
+  },
+  {
+    "id": "i d",
+    "type": "book"
+  },
+  {
+    "id": "5",
+    "issued": {
+      "date-parts": [
+        [
+          2019
+        ],
+        [
+          2020
+        ]
+      ]
+    },
+    "page": "11–19",
+    "type": ""
+  },
+  {
+    "accessed": {
+      "circa": true,
+      "date-parts": [],
+      "literal": "abc"
+    },
+    "author": [],
+    "event-date": {
+      "date-parts": [
+        [
+          2010,
+          21
+        ]
+      ],
+      "season": 1
+    },
+    "id": "g",
+    "issued": {
+      "date-parts": [
+        [
+          0
+        ]
+      ]
+    },
+    "type": ""
+  },
+  {
+    "id": "a",
+    "title": "dup",
+    "type": ""
+  },
+  {
+    "id": "lit-a",
+    "issued": {
+      "circa": true,
+      "date-parts": [],
+      "literal": "abc d & e"
+    },
+    "type": "book"
+  },
+  {
+    "accessed": {
+      "date-parts": [],
+      "literal": "x"
+    },
+    "id": "lit-b",
+    "issued": {
+      "date-parts": [
+        [
+          2019,
+          3
+        ]
+      ],
+      "literal": "abc"
+    },
+    "type": "book"
+  },
+  {
+    "id": "lit-c",
+    "issued": {
+      "date-parts": [
+        [
+          2019,
+          23
+        ]
+      ],
+      "season": 3
+    },
+    "type": "book"
+  },
+  {
+    "container-title": "q",
+    "id": "lit-d",
+    "issued": {
+      "circa": true,
+      "date-parts": [
+        [
+          2019
+        ]
+      ]
+    },
+    "language": "de",
+    "title": "x <i>Y</i> z",
+    "type": "book"
+  },
+  {
+    "collection-title": "s Q",
+    "container-title": "q Z",
+    "id": "lit-e",
+    "language": "de",
+    "type": "chapter"
+  }
+]

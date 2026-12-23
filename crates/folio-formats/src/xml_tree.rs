@@ -301,7 +301,9 @@ impl Parser {
                 Some(digits) => u32::from_str_radix(digits, 16).ok()?,
                 None => number.parse().ok()?,
             };
-            return char::from_u32(code).map(String::from);
+            return char::from_u32(code)
+                .filter(|ch| *ch != '\0')
+                .map(String::from);
         }
         match name {
             "amp" => Some("&".into()),

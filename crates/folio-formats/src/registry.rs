@@ -492,6 +492,10 @@ pub trait Writer: Send + Sync {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError>;
 
+    fn supports_extension(&self, _name: &str) -> bool {
+        false
+    }
+
     fn output_kind(&self) -> OutputKind {
         OutputKind::Text
     }
@@ -692,12 +696,18 @@ impl FormatRegistry {
     ) -> Result<(), FormatError> {
         let registration = self.registration(direction, format)?;
         for extension in &options.extensions {
-            let supported_by_reader = direction == Direction::Input
-                && registration
+            let name = extension.name.as_str();
+            let supported_by_adapter = match direction {
+                Direction::Input => registration
                     .reader
                     .as_ref()
-                    .is_some_and(|reader| reader.supports_extension(&extension.name));
-            if !registration.extensions.contains(&extension.name.as_str()) && !supported_by_reader {
+                    .is_some_and(|reader| reader.supports_extension(name)),
+                Direction::Output => registration
+                    .writer
+                    .as_ref()
+                    .is_some_and(|writer| writer.supports_extension(name)),
+            };
+            if !registration.extensions.contains(&name) && !supported_by_adapter {
                 return Err(FormatError::new(
                     registration.name,
                     format!("unknown extension {:?}", extension.name),

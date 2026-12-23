@@ -8,6 +8,7 @@ use folio_formats::registry::{
     PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -2339,12 +2340,28 @@ enum MediaMode<'a> {
     Extract(&'a Path),
 }
 
+struct MediaRewrite<'a> {
+    mode: MediaMode<'a>,
+    /// Media that the reader took out of the input, by the name images use.
+    bag: BTreeMap<String, folio_core::model::MediaAsset>,
+}
+
 fn rewrite_media(
     document: &mut folio_core::model::Document,
     context: &mut ConversionContext,
     mode: MediaMode<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
+    let bag = document
+        .media_references
+        .iter()
+        .filter_map(|reference| {
+            let mut asset = document.media.get(&reference.digest)?.clone();
+            asset.logical_paths = vec![reference.logical_path.clone()];
+            Some((reference.logical_path.clone(), asset))
+        })
+        .collect();
+    let mode = MediaRewrite { mode, bag };
     let mut blocks = std::mem::take(&mut document.blocks);
     rewrite_blocks(&mut blocks, context, &mode, extracted)?;
     document.blocks = blocks;
@@ -2357,7 +2374,7 @@ fn rewrite_media(
 fn rewrite_metadata(
     value: &mut MetaValue,
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     match value {
@@ -2381,7 +2398,7 @@ fn rewrite_metadata(
 fn rewrite_blocks(
     blocks: &mut [Block],
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     for block in blocks {
@@ -2441,7 +2458,7 @@ fn rewrite_blocks(
 fn rewrite_caption(
     caption: &mut folio_core::model::Caption,
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     if let Some(short) = &mut caption.short {
@@ -2453,18 +2470,25 @@ fn rewrite_caption(
 fn rewrite_inlines(
     inlines: &mut [Inline],
     context: &mut ConversionContext,
-    mode: &MediaMode<'_>,
+    mode: &MediaRewrite<'_>,
     extracted: &mut Vec<(String, Vec<u8>, folio_core::model::MediaAsset)>,
 ) -> Result<(), String> {
     for inline in inlines {
         match inline {
             Inline::Image(_, children, target) => {
                 rewrite_inlines(children, context, mode, extracted)?;
-                let asset = match context.resolve(&target.url) {
+                let resolved = match mode.bag.get(&target.url) {
+                    Some(asset) => Ok(ResolvedResource::Embedded {
+                        asset: asset.clone(),
+                        fragment: None,
+                    }),
+                    None => context.resolve(&target.url),
+                };
+                let asset = match resolved {
                     Ok(ResolvedResource::Embedded { asset, .. }) => asset,
                     Ok(ResolvedResource::Remote(_)) => continue,
                     Err(error) if error.code == DiagnosticCode::ResourceNotFound => {
-                        let message = match mode {
+                        let message = match mode.mode {
                             MediaMode::Embed => format!("Could not fetch resource {}", target.url),
                             MediaMode::Extract(_) => format!(
                                 "Could not fetch resource {}: replacing image with description",
@@ -2472,14 +2496,14 @@ fn rewrite_inlines(
                             ),
                         };
                         context.warn(DiagnosticCode::ResourceNotFound, message, error.cause);
-                        if matches!(mode, MediaMode::Extract(_)) {
+                        if matches!(mode.mode, MediaMode::Extract(_)) {
                             *inline = Inline::Span(
                                 Attr {
                                     identifier: String::new(),
                                     classes: vec!["image".into(), "placeholder".into()],
                                     key_values: vec![
-                                        ("data-original-image-src".into(), target.url.clone()),
-                                        ("data-original-image-title".into(), target.title.clone()),
+                                        ("original-image-src".into(), target.url.clone()),
+                                        ("original-image-title".into(), target.title.clone()),
                                     ],
                                 },
                                 children.clone(),
@@ -2494,7 +2518,7 @@ fn rewrite_inlines(
                     .first()
                     .cloned()
                     .ok_or("resolved media has no logical path")?;
-                match mode {
+                match mode.mode {
                     MediaMode::Embed => {
                         let mime = asset
                             .media_type

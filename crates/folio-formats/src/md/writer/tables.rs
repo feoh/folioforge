@@ -90,7 +90,8 @@ impl Renderer<'_> {
         if plain(self, "grid_tables") && self.options.columns >= 8 * table.columns.len() {
             return Ok(cat![self.grid(table)?, caption, blankline()]);
         }
-        if (simple || (markua && shape::has_simple_cells(table)))
+        let spans_expand = markua || !self.on("raw_html");
+        if (simple || (spans_expand && shape::has_simple_cells(table)))
             && (markua || self.on("pipe_tables"))
         {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);

@@ -11,7 +11,7 @@ use super::Profile;
 use super::latex::{self, Inlines, stringify};
 use super::names::split_str_when;
 use super::parse::Item;
-use super::sentence_case::sentence_case;
+use super::sentence_case::{mark_protected, sentence_case};
 use crate::csl::date::{CslDate, edtf};
 use folio_core::model::{Inline, MetaValue};
 use std::collections::BTreeMap;
@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 type Options = Vec<(String, String)>;
 
 /// The reference metadata for `item`, or `None` for an `@xdata` entry.
-pub(super) fn reference(item: &Item, profile: Profile) -> Option<MetaValue> {
+pub(super) fn reference(item: &Item, profile: Profile) -> Option<BTreeMap<String, MetaValue>> {
     if item.entry_type == "xdata" {
         return None;
     }
@@ -32,7 +32,7 @@ pub(super) fn reference(item: &Item, profile: Profile) -> Option<MetaValue> {
     entry.read();
     let mut map = entry.variables;
     map.insert("id".into(), MetaValue::String(item.id.clone()));
-    Some(MetaValue::Map(map))
+    Some(map)
 }
 
 struct Entry<'a> {
@@ -95,7 +95,7 @@ fn split_by_and(inlines: Vec<Inline>) -> Vec<Vec<Inline>> {
 }
 
 /// Map BibLaTeX string keys (such as `inpress`) to English terms.
-fn resolve_key(key: &str) -> &str {
+pub(super) fn resolve_key(key: &str) -> &str {
     match key {
         "inpress" => "in press",
         "forthcoming" => "forthcoming",
@@ -255,6 +255,11 @@ impl<'a> Entry<'a> {
         })
     }
 
+    /// The title of a periodical, whose case is never changed.
+    fn periodical_title(&self, name: &str) -> Option<Vec<Inline>> {
+        self.field(name).map(mark_protected)
+    }
+
     /// A one-paragraph field split at ` and `.
     fn literal_list(&self, name: &str) -> Option<Vec<Vec<Inline>>> {
         let mut paragraphs = latex::paragraphs(self.raw(name)?)?;
@@ -321,7 +326,7 @@ impl<'a> Entry<'a> {
         let is_event = self.has("eventdate") || self.has("eventtitle") || self.has("venue");
         let entry_type = self.item.entry_type.as_str();
         let reference_type = match entry_type {
-            "article" => match subtype {
+            "article" | "periodical" | "suppperiodical" => match subtype {
                 "magazine" => "article-magazine",
                 "newspaper" => "article-newspaper",
                 _ => "article-journal",
@@ -338,7 +343,6 @@ impl<'a> Entry<'a> {
             "inproceedings" => "paper-conference",
             "mastersthesis" | "phdthesis" | "thesis" => "thesis",
             "patent" => "patent",
-            "periodical" | "suppperiodical" => "article-journal",
             "report" | "techreport" => "report",
             "software" => "software",
             "unpublished" if is_event => "speech",
@@ -418,6 +422,7 @@ impl<'a> Entry<'a> {
         let names = split_by_and(paragraphs.remove(0))
             .into_iter()
             .map(|name| super::names::name(name, options))
+            .filter(|name| !matches!(name, MetaValue::Map(parts) if parts.is_empty()))
             .collect();
         Some(MetaValue::List(names))
     }
@@ -446,6 +451,9 @@ impl<'a> Entry<'a> {
     /// An EDTF date field; `~` read as a no-break space is restored.
     fn date(&self, field: &str) -> Option<CslDate> {
         let text = stringify(&self.field(field)?).replace('\u{a0}', "~");
+        if !text.is_empty() && text.trim().is_empty() {
+            return None;
+        }
         edtf(&text)
     }
 
@@ -556,7 +564,7 @@ impl<'a> Entry<'a> {
             choices
                 .iter()
                 .filter(|(enabled, _)| *enabled)
-                .find_map(|(_, field)| entry.field(field))
+                .find_map(|(_, field)| entry.periodical_title(field))
         };
 
         let title = pick(
@@ -603,7 +611,7 @@ impl<'a> Entry<'a> {
         .unwrap_or_default();
 
         let container_title = if periodical {
-            self.field("title")
+            self.periodical_title("title")
         } else {
             None
         }
@@ -615,7 +623,7 @@ impl<'a> Entry<'a> {
         })
         .or_else(|| periodical_title(self, &[(true, "journaltitle"), (true, "journal")]));
         let container_subtitle = if periodical {
-            self.field("subtitle")
+            self.periodical_title("subtitle")
         } else {
             None
         }
@@ -625,10 +633,10 @@ impl<'a> Entry<'a> {
                 &[(chapterlike, "mainsubtitle"), (chapterlike, "booksubtitle")],
             )
         })
-        .or_else(|| self.field("journalsubtitle"))
+        .or_else(|| self.periodical_title("journalsubtitle"))
         .unwrap_or_default();
         let container_addon = if periodical {
-            self.field("titleaddon")
+            self.periodical_title("titleaddon")
         } else {
             None
         }
@@ -647,7 +655,7 @@ impl<'a> Entry<'a> {
         } else {
             None
         }
-        .or_else(|| self.field("shortjournal"));
+        .or_else(|| self.periodical_title("shortjournal"));
 
         let full = |title: Vec<Inline>, subtitle: Vec<Inline>, addon: Vec<Inline>| {
             concat_with('.', vec![concat_with(':', vec![title, subtitle]), addon])

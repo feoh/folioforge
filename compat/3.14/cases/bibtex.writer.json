@@ -35,5 +35,10 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "bibtex-writer-entry-types", "reader": "csljson", "writer": "bibtex", "input": "crates/folio-formats/tests/compat/bib/writer/entry-types.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/entry-types.csl.json", "compare_as": "text", "feature_ids": ["bibtex-writer", "entry-types"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "bibtex-writer-titles", "reader": "csljson", "writer": "bibtex", "input": "crates/folio-formats/tests/compat/bib/writer/titles.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/titles.csl.json", "compare_as": "text", "feature_ids": ["bibtex-writer", "titles"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "bibtex-writer-dates-names-text", "reader": "csljson", "writer": "bibtex", "input": "crates/folio-formats/tests/compat/bib/writer/dates-names-text.csl.json", "json_document": "crates/folio-formats/tests/compat/bib/writer/dates-names-text.csl.json", "compare_as": "text", "feature_ids": ["bibtex-writer", "dates-names-text"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "bibtex-writer-all-fields", "reader": "markdown", "writer": "bibtex", "input": "crates/folio-formats/tests/compat/bib/writer/all-fields.md", "json_document": "crates/folio-formats/tests/compat/bib/writer/all-fields.md", "compare_as": "text", "feature_ids": ["bibtex-writer", "all-fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "bibtex-writer-metadata-forms", "reader": "markdown", "writer": "bibtex", "input": "crates/folio-formats/tests/compat/bib/writer/metadata-forms.md", "json_document": "crates/folio-formats/tests/compat/bib/writer/metadata-forms.md", "compare_as": "text", "feature_ids": ["bibtex-writer", "metadata-forms"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

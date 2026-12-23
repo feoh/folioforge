@@ -3,6 +3,7 @@ use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
     Doc, Justify, blankline, blocks as shared, cat, cr, hang, nest, rect, space, text, vcat, vsep,
 };
+use crate::md::writer::reads_as_marker;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::writer::sanitize_terminal_text;
 use folio_core::model::{
@@ -43,7 +44,8 @@ impl Writer for PlainWriter {
     }
 }
 
-fn render(document: &Document, options: &FormatOptions) -> String {
+/// The document body as plain text, without a template.
+pub(crate) fn render(document: &Document, options: &FormatOptions) -> String {
     let mut renderer = Renderer {
         options,
         in_list: false,
@@ -296,7 +298,18 @@ impl Renderer<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut result = Doc::default();
-        for inline in inlines {
+        for (index, inline) in inlines.iter().enumerate() {
+            if let [
+                Inline::Space | Inline::SoftBreak,
+                marker,
+                Inline::Space | Inline::SoftBreak,
+                ..,
+            ] = &inlines[index..]
+                && reads_as_marker(marker, true)
+            {
+                result.push(" ");
+                continue;
+            }
             result.push(self.inline(inline));
         }
         result

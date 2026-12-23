@@ -350,7 +350,6 @@ version = "0.1.0"
 dependencies = [
  "acdc-parser",
  "base64",
- "csv",
  "folio-core",
  "hayagriva",
  "latex2mathml",
