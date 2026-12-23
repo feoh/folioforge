@@ -17,8 +17,8 @@ use eval::{Evaluator, Failure};
 use folio_core::model::{Document, MediaStore};
 use folio_core::resource::ConversionContext;
 use std::collections::{BTreeMap, BTreeSet};
-use typst_syntax::SyntaxNode;
 use typst_syntax::ast::{self, AstNode};
+use typst_syntax::{SyntaxKind, SyntaxNode};
 
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_NODES: usize = 2_000_000;
@@ -147,7 +147,7 @@ fn convert(
     context: &mut ConversionContext,
 ) -> Result<Document, Failure> {
     // Documents end with a paragraph break.
-    let root = typst_syntax::parse(&format!("{source}\n\n"));
+    let root = parse(format!("{source}\n\n")).map_err(Failure)?;
     if let Some(error) = root.errors().first() {
         return Err(Failure(format!("malformed Typst input: {}", error.message)));
     }
@@ -180,6 +180,83 @@ fn convert(
         media_references: converter.media_references,
         ..Document::empty()
     })
+}
+
+/// Parse the markup with the slashes of [`attached_comments`] as text. A new
+/// parse can bring up more of them on the same line. If what follows the
+/// slashes is no valid markup, they start a comment after all.
+fn parse(mut source: String) -> Result<SyntaxNode, String> {
+    let mut remaining = source.len().saturating_mul(64) + 4 * MAX_SOURCE_BYTES;
+    let mut root = typst_syntax::parse(&source);
+    loop {
+        let comments = attached_comments(&root);
+        if comments.is_empty() {
+            return Ok(root);
+        }
+        remaining = remaining
+            .checked_sub(source.len())
+            .ok_or("a heading or list item has too many double slashes")?;
+        let mut escaped = String::with_capacity(source.len() + 2 * comments.len());
+        let mut end = 0;
+        for start in comments {
+            escaped.push_str(&source[end..start]);
+            escaped.push_str(r"\/\/");
+            end = start + 2;
+        }
+        escaped.push_str(&source[end..]);
+        source = escaped;
+        let parsed = typst_syntax::parse(&source);
+        if parsed.erroneous() && !root.erroneous() {
+            return Ok(root);
+        }
+        root = parsed;
+    }
+}
+
+/// Offsets of the line comments that directly follow a word in a heading or
+/// a list item, where Pandoc reads the slashes as text.
+fn attached_comments(root: &SyntaxNode) -> Vec<usize> {
+    let is_block = |kind| {
+        matches!(
+            kind,
+            SyntaxKind::Heading
+                | SyntaxKind::ListItem
+                | SyntaxKind::EnumItem
+                | SyntaxKind::TermItem
+        )
+    };
+    let mut offsets = Vec::new();
+    let mut open = vec![(root, 0, false)];
+    while let Some((node, start, in_block)) = open.pop() {
+        let holds_text = in_block && node.kind() == SyntaxKind::Markup;
+        let mut offset = start;
+        let mut previous = None;
+        for child in node.children() {
+            // A comment at the end of a block comes after it in the tree.
+            let follows_word = previous.is_some_and(|kind| {
+                is_block(kind)
+                    || holds_text
+                        && !matches!(
+                            kind,
+                            SyntaxKind::Space
+                                | SyntaxKind::Parbreak
+                                | SyntaxKind::Label
+                                | SyntaxKind::LineComment
+                                | SyntaxKind::BlockComment
+                        )
+            });
+            if follows_word && child.kind() == SyntaxKind::LineComment {
+                offsets.push(offset);
+            }
+            previous = Some(child.kind());
+            if child.children().len() > 0 {
+                open.push((child, offset, is_block(node.kind())));
+            }
+            offset += child.len();
+        }
+    }
+    offsets.sort_unstable();
+    offsets
 }
 
 /// Names of the labels that references can point to.
