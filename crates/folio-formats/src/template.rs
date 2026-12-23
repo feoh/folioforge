@@ -38,7 +38,9 @@ impl TemplateValue {
 
     fn as_text(&self, escape: &impl Fn(&str) -> String) -> String {
         match self {
-            Self::Null | Self::Map(_) => String::new(),
+            Self::Null => String::new(),
+            // A map has no text of its own, but shows that it is there.
+            Self::Map(_) => "true".into(),
             Self::Bool(value) => value.to_string(),
             Self::String(value) => value.clone(),
             Self::EscapedString(value) => escape(value),
@@ -577,6 +579,8 @@ impl TemplateEngine {
 }
 
 fn variable_name_and_separator<'a>(expression: &'a str, default: &'a str) -> (&'a str, &'a str) {
+    // Values are never wrapped here, so asking for that changes nothing.
+    let expression = expression.strip_suffix("/nowrap").unwrap_or(expression);
     if let Some(open) = expression.find('[')
         && expression.ends_with(']')
     {

@@ -46,9 +46,26 @@ mod epub {
                 &[],
                 &["epub"],
                 Some(Box::new(crate::epub::EpubReader)),
-                Some(Box::new(crate::epub::writer::Epub3Writer)),
+                Some(Box::new(crate::epub::writer::EpubWriter::epub3("epub"))),
             )
             .expect("built-in EPUB reader name is unique");
+        for writer in [
+            ("epub2", crate::epub::writer::EpubWriter::epub2("epub2")),
+            ("epub3", crate::epub::writer::EpubWriter::epub3("epub3")),
+        ] {
+            registry
+                .register(writer.0, &[], &[], None, Some(Box::new(writer.1)))
+                .expect("built-in EPUB writer names are unique");
+        }
+        registry
+            .register(
+                "chunkedhtml",
+                &[],
+                &[],
+                None,
+                Some(Box::new(crate::epub::chunked_html::ChunkedHtmlWriter)),
+            )
+            .expect("built-in chunked HTML writer name is unique");
     }
 }
 

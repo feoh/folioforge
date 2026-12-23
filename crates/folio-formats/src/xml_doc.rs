@@ -481,6 +481,11 @@ pub(crate) fn text_of(inlines: &[Inline]) -> String {
                 | Inline::Link(_, children, _)
                 | Inline::Image(_, children, _)
                 | Inline::Span(_, children) => collect(children, output),
+                Inline::RawInline(format, source)
+                    if format == "html" && source.starts_with("<br") =>
+                {
+                    output.push(' ');
+                }
                 Inline::Note(_) | Inline::RawInline(..) => {}
             }
         }
@@ -754,7 +759,7 @@ pub(crate) fn visit_images<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Ta
     });
 }
 
-fn walk_blocks<'a>(
+pub(crate) fn walk_blocks<'a>(
     blocks: &'a [Block],
     on_block: &mut dyn FnMut(&'a Block),
     on_inline: &mut dyn FnMut(&'a Inline),

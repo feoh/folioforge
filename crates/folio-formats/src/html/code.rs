@@ -48,17 +48,20 @@ impl Renderer<'_> {
             ("class".into(), "sourceCode".into()),
             ("id".into(), id.clone()),
         ];
-        wrapper.extend(key_values(borrow_pairs(attr), self.html5));
+        let omits_directives = self.omits_directives();
+        wrapper.extend(key_values(
+            borrow_pairs(attr).filter(|(name, _)| !(omits_directives && *name == "startFrom")),
+            self.html5,
+        ));
         out.open("div", &wrapper);
-        let mut classes = Attributes::new();
-        push_classes(
-            &mut classes,
-            ["sourceCode"]
-                .into_iter()
-                .chain(number_lines.then_some("numberSource"))
-                .chain(attr.classes.iter().map(String::as_str)),
-        );
-        out.open("pre", &classes);
+        let own = attr.classes.iter().map(String::as_str);
+        let classes = ["sourceCode"]
+            .into_iter()
+            .chain(number_lines.then_some("numberSource"))
+            .chain(own.filter(|class| *class != "sourceCode"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        out.open("pre", &[("class".into(), classes)]);
         let counter = if number_lines && start != 1 {
             format!(
                 " style=\"counter-reset: source-line {};\"",

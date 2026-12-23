@@ -1,0 +1,73 @@
+[
+  {
+    "id": "chunkedhtml-writer-handbook",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
+    "writer_options": [
+      "--template=../../../../templates/chunkedhtml.template",
+      "--toc"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer",
+      "chunked-html-pages",
+      "chunked-html-site-map",
+      "cross-page-links",
+      "media",
+      "notes",
+      "highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-numbered-deep-split",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/epub/writer/structure.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/structure.json",
+    "writer_options": [
+      "--template=../../../../templates/chunkedhtml.template",
+      "--number-sections",
+      "--split-level=2",
+      "--section-divs",
+      "--toc",
+      "--toc-depth=2"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer",
+      "section-numbering",
+      "split-level",
+      "section-divs",
+      "table-of-contents"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-page-names",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "writer_options": [
+      "--template=../../../../templates/chunkedhtml.template",
+      "--chunk-template=%n-%i.html",
+      "--css=book.css"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer",
+      "chunk-template",
+      "stylesheet-links"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

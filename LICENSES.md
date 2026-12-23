@@ -12,3 +12,41 @@ Pandoc 3.14 may be downloaded by test tooling from its official release for orac
 ## Embedded citation data
 
 - `hayagriva` crate, `archive` feature (enabled for `folio-formats`): embeds CSL styles and locales into the binary via `include_bytes!`. Hayagriva's `NOTICE` places these bundled styles and locales under the Creative Commons BY-SA 3.0 license (https://creativecommons.org/licenses/by-sa/3.0/). Folio enables this feature only for the opt-in offline citeproc pass's locale fallback and downloads nothing at runtime. This record supplies the attribution the CC BY-SA 3.0 condition requires when the data is redistributed as part of the compiled artifact. No CSL style or locale file from the archive is copied into this repository; the CSL styles used by the citeproc fixtures are locally authored by Folioforge contributors.
+
+## Embedded stylesheet rules
+
+- `crates/folio-formats/src/highlight/css.rs`: the fixed layout rules for highlighted code (the constants `LAYOUT` and `LINE_ANCHORS`, and the line-number and container rules around the generated colors) are from `skylighting-format-blaze-html` 0.1.3, file `src/Skylighting/Format/HTML.hs`. The introductory comment `/* CSS for syntax highlighting */` is from the templates of Pandoc 3.14, which are offered under the BSD 3-clause license as an alternative to the GPL. HTML and EPUB output contains this stylesheet when it has highlighted code. The rules for each kind of token are generated from Folioforge's own table. Both sources are used under this license:
+
+```text
+Copyright (c) 2016-2018, John MacFarlane
+Copyright (c) 2014--2024, John MacFarlane
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+
+    * Neither the name of John MacFarlane nor the names of other
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
