@@ -49,7 +49,7 @@ cargo run --locked --offline -p xtask -- compat reader mdoc \
   --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-Add `mdoc+east_asian_line_breaks` and `mdoc-east_asian_line_breaks` as reader names to run the extension cases. Every case matches the reference AST exactly. For the truncated and malformed-prologue cases the match is the reference's failure: Folioforge exits 2 where the reference exits 64, as the other readers do.
+Add `mdoc+east_asian_line_breaks` and `mdoc-east_asian_line_breaks` as reader names to run the extension cases. Every case matches the reference AST exactly. For the truncated and malformed-prologue cases the match is the reference's failure: Folioforge exits 64, like the reference.
 
 ## Known limitations
 

@@ -21,7 +21,7 @@ pandoc -f twiki -t json NAME.twiki
 | `verbatim.twiki` | `<verbatim>` with markup, tab and blank line, attributes, `<pre>`, `<literal>` with and without `format`, `<code>`, `=…=`, `==…==`, `<b>`, a comment | `CodeBlock` with literal content (tabs expanded to four columns), `RawBlock "html"`/`"latex"`, inline `Code`, comment dropped |
 | `nested.twiki` | heading, paragraph, nested bullet/ordered lists with links and literal markup next to a link, an empty list item, a blockquote with heading/verbatim, an aligned table with a header row, line continuation and `%BR%`, a definition list | as in source, with the empty-item paragraph fallback and the header-row cell alignment (`AlignLeft`/`AlignCenter`/`AlignRight`) taken from the padding |
 | `truncated.twiki` | source cut mid-element, no final newline: unclosed `*`, `[[`, `[[x][`, `<verbatim>` | recovers: markers stay text and the open `<verbatim>` runs to the end of input |
-| `malformed.twiki` | `<b>` element spanning a blank line | reference exits 64 with `unexpected …`; Folioforge exits 2 with an `unexpected input` diagnostic and never panics |
+| `malformed.twiki` | `<b>` element spanning a blank line | reference exits 64 with `unexpected …`; Folioforge exits 64 with an `unexpected input` diagnostic and never panics |
 | `ordinary.twiki` | a realistic booking-policy topic: `%META%`/`%TOC%` macros, `!!` title, ordered list with nested bullets, an instrument table, verbatim command, bare URL and e-mail, definition list, comment, signature line | complete AST match |
 | `identifiers.twiki` | identifier generation from code, punctuation, non-ASCII text, `%BR%`, digits-only and punctuation-led titles | Pandoc, disabled and GFM identifier styles all match |
 

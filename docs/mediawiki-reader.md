@@ -36,7 +36,7 @@ All `mediawiki-reader-*` cases in `compat/3.14/cases/` match the oracle's full J
 | Ordinary real-world page, including `__TOC__` metadata | `ordinary` | match |
 | Empty and minimal input | `empty`, `minimal` | match |
 | Unclosed link, bold, template, ref and bracket (literal recovery) | `unclosed-markup` | match |
-| Truncated wikitable | `truncated-table` | both fail with `unexpected end of input` (Pandoc exit 64, Folioforge exit 2) |
+| Truncated wikitable | `truncated-table` | both fail with `unexpected end of input` (exit 64 in both) |
 
 The probe set only pins behavior. While developing, the reader was also compared against the oracle on about 400 hand-written edge cases and several thousand randomly generated documents. Those cover emphasis-run disambiguation, HTML tag classes, `<ref>`/`<nowiki>`/`<pre>`/`<code>`/`<math>`, preformatted lines, definition terms, cell-start rules, stray closing tags, and URI trailing punctuation. Differences found that way were fixed, apart from the limitations below.
 

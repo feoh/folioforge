@@ -29,4 +29,4 @@ pandoc -f csljson -t json NAME.csljson > NAME.expected.json
 | `east-asian.csljson` | CJK and Hangul text across line breaks, next to emphasis and next to Latin text, with `east_asian_line_breaks` off (the default) and on | Off: `SoftBreak` is kept. On: a break between two wide characters is dropped and the break next to Latin text stays |
 | `ordinary.csljson` | An ordinary seven-item reading list for a stream-ecology project: a journal article, a book, a chapter, an organizational report, a thesis with a `PMID` note field, software, and a blog post | Exact match |
 
-The error cases use `empty-list.expected.json` only as a placeholder `json_document`, because the runner needs a path. No output is compared when the exit status is non-zero. Folioforge exits 2 for those cases (`candidate_exit`) and its stderr contains the reference's message.
+The error cases use `empty-list.expected.json` only as a placeholder `json_document`, because the runner needs a path. No output is compared when the exit status is non-zero. Folioforge exits 64 for those cases and its stderr contains the reference's message.

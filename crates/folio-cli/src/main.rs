@@ -1725,7 +1725,9 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         }
         return Ok(());
     }
-    apply_defaults(&mut cli)?;
+    let defaults_exist = cli.defaults.iter().all(|path| path.exists());
+    apply_defaults(&mut cli)
+        .inspect_err(|_| *failure_status = if defaults_exist { 64 } else { 1 })?;
     let from_spec = cli
         .from
         .as_deref()

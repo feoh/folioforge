@@ -16,7 +16,7 @@ Every `*.expected.json` file is the exact stdout of the official Pandoc 3.14 Lin
 | `empty.textile` | Zero-byte input | `textile-reader-empty` | full JSON match |
 | `minimal.textile` | One short paragraph | `textile-reader-minimal` | full JSON match |
 | `truncated.textile` | Unclosed strong, a link with no URL, an image missing `!`, a table row missing its final pipe (joined to the next row as one four-cell row), a reference to a missing note (left as text), and an unterminated `bc..` block (runs to the end of input). Pandoc recovers from all of these without an error | `textile-reader-truncated-recovery` | full JSON match |
-| `unclosed-tt.textile` | `<tt>` with no closing tag before the paragraph ends | `textile-reader-unclosed-tt` | Pandoc exits 64 with `unexpected '\n'`; Folioforge exits 2 with `parse error at line 1, column 5: unexpected end of paragraph inside the <tt> opened here`. The runner checks both exit codes and the shared `unexpected` text |
+| `unclosed-tt.textile` | `<tt>` with no closing tag before the paragraph ends | `textile-reader-unclosed-tt` | Pandoc exits 64 with `unexpected '\n'`; Folioforge exits 64 with `parse error at line 1, column 5: unexpected end of paragraph inside the <tt> opened here`. The runner checks both exit codes and the shared `unexpected` text |
 | `community-garden.textile` | Ordinary real-world document (see below) | `textile-reader-independent` | full JSON match |
 | `extensions.textile` | Default extensions (`smart`, `old_dashes`, `auto_identifiers`) | `textile-reader-extension-defaults` | full JSON match |
 

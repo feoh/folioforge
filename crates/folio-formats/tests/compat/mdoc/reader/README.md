@@ -26,7 +26,7 @@ pandoc -f mdoc -t json NAME.mdoc > NAME.expected.json
 | `ordinary.mdoc` | An independently authored, realistic section 8 page for a fictional `spoolchk` utility: prologue, NAME, two-line SYNOPSIS, options in a tag list with a nested tag list, ENVIRONMENT, FILES with `-compact`, `Ex -std`, EXAMPLES with `Bd -literal` and `Dl`, DIAGNOSTICS bullets with `Dq`/`Sq`/`Xr`, SEE ALSO, AUTHORS with `An`/`Aq`/`Mt`, and BUGS | Exact match, including metadata |
 | `east-asian.mdoc` | CJK text across lines and next to `Em` | Lines are joined with `Space`, never `SoftBreak`, so `east_asian_line_breaks` has nothing to remove. The output is the same with the extension on and off |
 | `tab-options.mdoc` | Tabs in a literal display, including CJK text, with width-2/8, preservation, and explicit-false snapshots | The default expands to four-column stops; width changes and literal preservation match Pandoc 3.14 |
-| `truncated.mdoc` | A file that stops inside an open `Bl` item, with no final newline | Reference: exit 64, `unexpected end of input`. Folioforge: exit 2, `unexpected end of input`, and it never panics |
-| `malformed-prologue.mdoc` | `Dd` and `Dt` followed by text where `Os` is required | Reference: exit 64, `unexpected Str ...`. Folioforge: exit 2 with an `unexpected` diagnostic |
+| `truncated.mdoc` | A file that stops inside an open `Bl` item, with no final newline | Reference: exit 64, `unexpected end of input`. Folioforge: exit 64, `unexpected end of input`, and it never panics |
+| `malformed-prologue.mdoc` | `Dd` and `Dt` followed by text where `Os` is required | Reference: exit 64, `unexpected Str ...`. Folioforge: exit 64 with an `unexpected` diagnostic |
 
 The error cases point `json_document` at `empty.expected.json` because the runner needs a path. No output is compared when the exit status is non-zero. Known gaps beyond these probes are listed in `docs/mdoc-reader.md`.
