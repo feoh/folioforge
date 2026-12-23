@@ -57,6 +57,7 @@ pub(super) struct ReaderSettings {
     track_changes: TrackChanges,
     styles: bool,
     empty_paragraphs: bool,
+    citations: bool,
     identifiers: IdentifierOptions,
 }
 
@@ -67,6 +68,7 @@ impl ReaderSettings {
             track_changes: options.track_changes.unwrap_or(TrackChanges::Accept),
             styles: extensions.has("styles"),
             empty_paragraphs: extensions.has("empty_paragraphs"),
+            citations: extensions.has("citations"),
             identifiers: IdentifierOptions {
                 // Pandoc's reader names headings whether or not this is on.
                 auto: true,
@@ -263,6 +265,7 @@ fn read(
         in_note: false,
         lists: blocks::ListContext::default(),
         fields: Vec::new(),
+        references: BTreeMap::new(),
         list_counters: HashMap::new(),
         anchors: HashMap::new(),
         used_identifiers: HashSet::new(),
@@ -289,6 +292,13 @@ fn read(
         ));
     }
     converter.resolve_anchors(&mut document.blocks);
+    let references = std::mem::take(&mut converter.references);
+    if !references.is_empty() {
+        let references = references.into_values().map(MetaValue::Map).collect();
+        document
+            .metadata
+            .insert("references".into(), MetaValue::List(references));
+    }
     for id in &converter.simplified_comments {
         context.warn(
             DiagnosticCode::InvalidSourceSpan,
@@ -354,6 +364,8 @@ struct Converter<'a> {
     in_note: bool,
     lists: blocks::ListContext,
     fields: Vec<FieldFrame>,
+    /// Items that citation fields describe, by identifier.
+    references: BTreeMap<String, crate::csl::Reference>,
     list_counters: HashMap<(String, u32), i64>,
     /// Bookmark name to the identifier it ended up with.
     anchors: HashMap<String, String>,
@@ -499,9 +511,9 @@ impl<'a> Converter<'a> {
             "w:fldSimple" if element.attr("w:instr").is_none_or(fields::is_unreadable) => {}
             "w:fldSimple" => {
                 let content = self.settled_children(element);
-                let link = element.attr("w:instr").and_then(fields::field_link);
-                let content = match link {
-                    Some(target) => stack(vec![Wrapper::Link(Attr::empty(), target)], content),
+                let instruction = element.attr("w:instr");
+                let content = match instruction.and_then(|text| self.field_meaning(text)) {
+                    Some(meaning) => Self::field_result(meaning, content),
                     None => content,
                 };
                 self.emit(output, content);

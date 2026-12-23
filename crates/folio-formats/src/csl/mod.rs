@@ -29,11 +29,13 @@ mod rich_text;
 mod sort;
 mod style;
 mod text_case;
+mod word_field;
 
 pub use abbreviations::Abbreviations;
 pub(crate) use locator::{org_locator, page_locator};
 pub(crate) use markup::{push_inline, text_inlines};
 pub use reader::{CslJsonReader, read};
+pub(crate) use word_field::{Reference, word_citation, word_field_citation};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Citation, CitationMode, Document, Inline, MetaValue};

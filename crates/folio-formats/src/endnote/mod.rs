@@ -4,10 +4,10 @@
 //! document's `references` metadata. Formatting inside fields is dropped.
 use crate::bib::person_name;
 use crate::csl::date::CslDate;
-use crate::csl::{references_document, text_inlines};
+use crate::csl::{Reference, references_document, text_inlines, word_citation};
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::xml_tree::{self, Content, Element, MAX_XML_BYTES};
-use folio_core::model::{Document, MetaValue, ValidationLimits};
+use folio_core::model::{Citation, CitationMode, Document, MetaValue, ValidationLimits};
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
 
@@ -53,6 +53,38 @@ fn read_with_limits(source: &[u8], limits: ValidationLimits) -> Result<Document,
         }
     }
     Ok(references_document(references))
+}
+
+/// The citation in an EndNote field of a Word document and the items it
+/// describes, or nothing if the field is not readable.
+pub(crate) fn word_field_citation(source: &str) -> Option<(Vec<Citation>, Vec<Reference>)> {
+    let content = xml_tree::parse(source, ValidationLimits::default()).ok()?;
+    let root = content.iter().find_map(|item| match item {
+        Content::Element(element) => Some(element),
+        _ => None,
+    })?;
+    let mut citations = Vec::new();
+    let mut references = Vec::new();
+    for cite in root.named("Cite") {
+        let text = |name: &str| cite.child(name).map(Element::text).unwrap_or_default();
+        let mut id = String::new();
+        if let Some(record) = cite.child("record") {
+            let reference = reference(record);
+            if let Some(MetaValue::String(own)) = reference.get("id") {
+                id.clone_from(own);
+            }
+            references.push(reference);
+        }
+        citations.push(word_citation(
+            id,
+            &text("Prefix"),
+            "",
+            &text("Pages"),
+            &text("Suffix"),
+            CitationMode::NormalCitation,
+        ));
+    }
+    Some((citations, references))
 }
 
 fn collect_records(element: &Element, references: &mut Vec<BTreeMap<String, MetaValue>>) {
