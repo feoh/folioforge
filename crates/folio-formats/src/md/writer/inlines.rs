@@ -1,0 +1,643 @@
+//! Inline rendering.
+use super::blocks::is_empty_attr;
+use super::{MAX_DEPTH, Renderer, Variant, escape, html};
+use crate::layout::{Doc, blocks as shape, cat, cr, space, text};
+use crate::registry::{FormatError, MathMethod};
+use crate::writer::WrapMode;
+use folio_core::model::DiagnosticCode;
+use folio_core::model::{Attr, Citation, CitationMode, Inline, MathType, QuoteType, Target};
+
+fn backticks(code: &str) -> String {
+    let mut longest = 0;
+    let mut run = 0;
+    for ch in code.chars() {
+        run = if ch == '`' { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    "`".repeat(longest + 1)
+}
+
+fn code_span(code: &str) -> String {
+    let ticks = backticks(code);
+    let gap = if ticks.len() > 1 { " " } else { "" };
+    format!("{ticks}{gap}{code}{gap}{ticks}")
+}
+
+/// Text that could start a list or quote if a line break came before it.
+fn reads_as_marker(inline: &Inline, markua: bool) -> bool {
+    match inline {
+        Inline::Str(text) => {
+            matches!(text.as_str(), "-" | "+")
+                || (markua && text.starts_with('>'))
+                || escape::ordered_marker_length(text).is_some()
+        }
+        _ => false,
+    }
+}
+
+impl Renderer<'_> {
+    pub(super) fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        if self.depth >= MAX_DEPTH {
+            return Err(self.error(format!(
+                "inline nesting exceeds the writer limit of {MAX_DEPTH}"
+            )));
+        }
+        self.depth += 1;
+        let mut out = Doc::default();
+        for (index, inline) in inlines.iter().enumerate() {
+            let next = inlines.get(index + 1);
+            if matches!(inline, Inline::Space)
+                && next.is_some_and(|next| reads_as_marker(next, self.variant == Variant::Markua))
+                && matches!(
+                    inlines.get(index + 2),
+                    Some(Inline::Space | Inline::SoftBreak)
+                )
+            {
+                out.push(" ");
+                continue;
+            }
+            // `!` directly before a link would turn it into an image.
+            if let (Inline::Str(source), Some(Inline::Link(..))) = (inline, next)
+                && let Some(before) = source.strip_suffix('!')
+                && self.variant != Variant::Markua
+            {
+                out.push(self.string(before));
+                out.push("\\!");
+                continue;
+            }
+            out.push(self.inline(inline)?);
+            // A digit after `$` would keep it from closing the formula.
+            if matches!(inline, Inline::Math(MathType::InlineMath, _))
+                && let Some(Inline::Str(after)) = next
+                && after.starts_with(|ch: char| ch.is_ascii_digit())
+                && self.variant != Variant::Markua
+            {
+                out.push(self.raw_inline("html", "<!-- -->"));
+            }
+        }
+        self.depth -= 1;
+        Ok(out)
+    }
+
+    fn string(&self, source: &str) -> Doc {
+        let escaped = self.escape(source);
+        text(&if self.on("smart") || self.variant == Variant::Markua {
+            if self.variant == Variant::Markua {
+                escaped
+            } else {
+                escape::unsmart(&escaped)
+            }
+        } else {
+            escaped
+        })
+    }
+
+    fn inline(&mut self, inline: &Inline) -> Result<Doc, FormatError> {
+        let markua = self.variant == Variant::Markua;
+        Ok(match inline {
+            Inline::Str(source) => self.string(source),
+            Inline::Space => space(),
+            Inline::SoftBreak => {
+                if self.options.wrap == WrapMode::Preserve {
+                    cr()
+                } else {
+                    space()
+                }
+            }
+            Inline::LineBreak => {
+                let mark = if markua {
+                    ""
+                } else if self.variant == Variant::CommonMark || self.on("escaped_line_breaks") {
+                    "\\"
+                } else {
+                    "  "
+                };
+                cat![mark, cr()]
+            }
+            Inline::Emph(inner) => {
+                // Emphasis within emphasis reads as none.
+                if let [Inline::Emph(inner)] = inner.as_slice() {
+                    self.inlines(inner)?
+                } else {
+                    self.delimited("*", inner, "*")?
+                }
+            }
+            Inline::Strong(inner) => self.delimited("**", inner, "**")?,
+            Inline::Underline(inner) => {
+                if self.on("bracketed_spans") {
+                    let contents = self.inlines(inner)?;
+                    if contents.is_empty() {
+                        contents
+                    } else {
+                        cat!["[", contents, "]{.underline}"]
+                    }
+                } else if !markua && (self.on("native_spans") || self.on("raw_html")) {
+                    self.tagged("<u>", inner, "</u>")?
+                } else {
+                    self.delimited("*", inner, "*")?
+                }
+            }
+            Inline::Strikeout(inner) => {
+                if markua || self.on("strikeout") {
+                    self.delimited("~~", inner, "~~")?
+                } else if self.on("raw_html") {
+                    self.tagged("<s>", inner, "</s>")?
+                } else {
+                    self.inlines(inner)?
+                }
+            }
+            Inline::Superscript(inner) => self.script("^", "superscript", "sup", inner)?,
+            Inline::Subscript(inner) => self.script("~", "subscript", "sub", inner)?,
+            Inline::SmallCaps(inner) => {
+                if self.on("bracketed_spans") {
+                    cat!["[", self.inlines(inner)?, "]{.smallcaps}"]
+                } else if !markua && (self.on("native_spans") || self.on("raw_html")) {
+                    self.tagged("<span class=\"smallcaps\">", inner, "</span>")?
+                } else {
+                    let mut upper = inner.clone();
+                    upper.iter_mut().for_each(capitalize);
+                    self.inlines(&upper)?
+                }
+            }
+            Inline::Quoted(kind, inner) => {
+                let plain = markua || self.on("smart");
+                let (open, close) = match (kind, plain) {
+                    (QuoteType::SingleQuote, true) => ("'", "'"),
+                    (QuoteType::DoubleQuote, true) => ("\"", "\""),
+                    (QuoteType::SingleQuote, false) => ("\u{2018}", "\u{2019}"),
+                    (QuoteType::DoubleQuote, false) => ("\u{201c}", "\u{201d}"),
+                };
+                cat![open, self.inlines(inner)?, close]
+            }
+            Inline::Code(attr, code) => {
+                let mut out = text(&code_span(code));
+                if markua {
+                    out.push(escape::markua_attributes(attr));
+                } else if !is_empty_attr(attr)
+                    && (self.on("inline_code_attributes") || self.on("attributes"))
+                {
+                    out.push(escape::breakable_attributes(attr));
+                }
+                out
+            }
+            Inline::Math(kind, source) => self.math(*kind, source)?,
+            Inline::RawInline(format, raw) => self.raw_inline(format, raw),
+            Inline::Cite(citations, fallback) => self.cite(citations, fallback)?,
+            Inline::Link(attr, label, target) => self.link(attr, label, target)?,
+            Inline::Image(attr, label, target) => {
+                let image = self.image(attr, label, target)?;
+                if markua { cat![image, cr()] } else { image }
+            }
+            Inline::Note(blocks) => {
+                self.notes.push(blocks.clone());
+                let number = self.notes.len();
+                text(&if self.on("footnotes") || markua {
+                    format!("[^{number}]")
+                } else {
+                    format!("[{number}]")
+                })
+            }
+            Inline::Span(attr, inner) => self.span(attr, inner)?,
+        })
+    }
+
+    /// Markup around contents; spaces at the edges move outside it.
+    fn delimited(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
+        let (before, inner, after) = shape::split_edge_spaces(inner);
+        let contents = self.inlines(inner)?;
+        if contents.is_empty() {
+            return Ok(contents);
+        }
+        Ok(cat![
+            if before { space() } else { Doc::default() },
+            open,
+            contents,
+            close,
+            if after { space() } else { Doc::default() },
+        ])
+    }
+
+    fn tagged(&mut self, open: &str, inner: &[Inline], close: &str) -> Result<Doc, FormatError> {
+        let contents = self.inlines(inner)?;
+        Ok(if contents.is_empty() {
+            contents
+        } else {
+            cat![open, contents, close]
+        })
+    }
+
+    fn script(
+        &mut self,
+        mark: &str,
+        extension: &str,
+        tag: &str,
+        inner: &[Inline],
+    ) -> Result<Doc, FormatError> {
+        let mut contents = self.inlines(inner)?;
+        if contents.is_empty() {
+            return Ok(contents);
+        }
+        let native = self.variant == Variant::Markua || self.on(extension);
+        // These marks may not enclose an unescaped space.
+        if native || self.variant == Variant::Markdown {
+            contents = contents.nowrap();
+            contents.replace_in_text(" ", "\\ ");
+        }
+        Ok(if native {
+            cat![mark, contents, mark]
+        } else if self.on("raw_html") {
+            cat![format!("<{tag}>"), contents, format!("</{tag}>")]
+        } else {
+            let rendered = contents.render(None);
+            let shifted: Option<String> =
+                rendered.chars().map(|ch| shifted_digit(ch, tag)).collect();
+            match shifted {
+                Some(shifted) => text(&shifted),
+                None if tag == "sup" => cat!["^(", contents, ")"],
+                None => cat!["_(", contents, ")"],
+            }
+        })
+    }
+
+    fn math(&mut self, kind: MathType, source: &str) -> Result<Doc, FormatError> {
+        let display = kind == MathType::DisplayMath;
+        if self.variant == Variant::Markua {
+            return Ok(if display {
+                cat![
+                    crate::layout::blankline(),
+                    "{format: latex}",
+                    cr(),
+                    "```",
+                    cr(),
+                    text(source),
+                    cr(),
+                    "```",
+                    crate::layout::blankline(),
+                ]
+            } else {
+                cat![code_span(source), "$"]
+            });
+        }
+        if let Some(MathMethod::WebTeX { url }) = &self.options.math_method {
+            let target = Target {
+                url: format!("{url}{}", percent_encode(source)),
+                title: source.to_owned(),
+            };
+            let label = [Inline::Str(source.to_owned())];
+            let image = self.image(&Attr::empty(), &label, &target)?;
+            return Ok(if display {
+                cat![cr(), image, cr()]
+            } else {
+                image
+            });
+        }
+        if self.on("tex_math_gfm") {
+            return Ok(if display {
+                cat![
+                    cr(),
+                    "``` math",
+                    cr(),
+                    text(source.trim_matches('\n')),
+                    cr(),
+                    "```",
+                    cr()
+                ]
+            } else {
+                text(&format!("$`{}`$", source.trim()))
+            });
+        }
+        for (extension, inline, block) in [
+            ("tex_math_dollars", ("$", "$"), ("$$", "$$")),
+            ("tex_math_single_backslash", ("\\(", "\\)"), ("\\[", "\\]")),
+            (
+                "tex_math_double_backslash",
+                ("\\\\(", "\\\\)"),
+                ("\\\\[", "\\\\]"),
+            ),
+        ] {
+            if self.on(extension) {
+                let ((open, close), source) = if display {
+                    (block, source)
+                } else {
+                    (inline, source.trim())
+                };
+                return Ok(text(&format!("{open}{source}{close}")));
+            }
+        }
+        match crate::texmath::tex_to_inlines(source) {
+            Ok(inlines) => {
+                let contents = self.inlines(&inlines)?;
+                Ok(if display {
+                    cat![cr(), contents, cr()]
+                } else {
+                    contents
+                })
+            }
+            Err(error) => {
+                self.context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source}, rendering as TeX"),
+                    Some(error),
+                );
+                let mark = if display { "$$" } else { "$" };
+                let contents = text(&format!("{mark}{source}{mark}"));
+                Ok(if display {
+                    cat![cr(), contents, cr()]
+                } else {
+                    contents
+                })
+            }
+        }
+    }
+
+    fn raw_inline(&self, format: &str, raw: &str) -> Doc {
+        if self.variant == Variant::Markua {
+            return if format == "markua" {
+                text(raw)
+            } else {
+                Doc::default()
+            };
+        }
+        let family =
+            format.starts_with("markdown") || format.starts_with("commonmark") || format == "gfm";
+        if family {
+            return text(raw);
+        }
+        if self.on("raw_attribute") {
+            return text(&format!("{0}{raw}{0}{{={format}}}", backticks(raw)));
+        }
+        let html = matches!(format, "html" | "html4" | "html5") && self.on("raw_html");
+        let tex = matches!(format, "tex" | "latex") && self.on("raw_tex");
+        if html || tex {
+            text(raw)
+        } else {
+            Doc::default()
+        }
+    }
+
+    // Citations
+
+    fn cite(&mut self, citations: &[Citation], fallback: &[Inline]) -> Result<Doc, FormatError> {
+        let Some((first, rest)) = citations
+            .split_first()
+            .filter(|_| self.on("citations") && self.variant == Variant::Markdown)
+        else {
+            return self.inlines(fallback);
+        };
+        if first.mode == CitationMode::AuthorInText {
+            let key = citation_key(first);
+            let mut parts = Vec::new();
+            let suffix = self.inlines(shape::trim_inlines(&first.suffix))?;
+            if !suffix.is_empty() {
+                parts.push(suffix);
+            }
+            for citation in rest {
+                parts.push(self.citation(citation)?);
+            }
+            if parts.is_empty() {
+                return Ok(text(&key));
+            }
+            return Ok(cat![key, space(), "[", semicolons(parts), "]"]);
+        }
+        let parts = citations
+            .iter()
+            .map(|citation| self.citation(citation))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(cat!["[", semicolons(parts), "]"])
+    }
+
+    fn citation(&mut self, citation: &Citation) -> Result<Doc, FormatError> {
+        let prefix = self.inlines(&citation.prefix)?;
+        let suffix = self.inlines(&citation.suffix)?;
+        let mut out = Doc::default();
+        if !prefix.is_empty() {
+            out = cat![prefix, space()];
+        }
+        out.push(citation_key(citation));
+        let attached = matches!(
+            citation.suffix.first(),
+            Some(Inline::Str(text)) if text.starts_with([',', ';', ']', '@'])
+        ) || matches!(citation.suffix.first(), None | Some(Inline::Space));
+        if !attached {
+            out.push(space());
+        }
+        out.push(suffix);
+        Ok(out)
+    }
+
+    // Links, images and spans
+
+    /// Attributes in the dialect's syntax, or `None` when it has none.
+    fn link_attributes(&self, attr: &Attr) -> Option<Doc> {
+        if is_empty_attr(attr) {
+            Some(Doc::default())
+        } else if self.on("link_attributes") || self.on("attributes") {
+            Some(escape::breakable_attributes(attr))
+        } else {
+            None
+        }
+    }
+
+    fn link(&mut self, attr: &Attr, label: &[Inline], target: &Target) -> Result<Doc, FormatError> {
+        let markua = self.variant == Variant::Markua;
+        let shown = match label {
+            [Inline::Str(text)] => Some(text.as_str()),
+            _ => None,
+        };
+        let address = target.url.strip_prefix("mailto:").unwrap_or(&target.url);
+        let marked_uri = attr.identifier.is_empty()
+            && attr.key_values.is_empty()
+            && matches!(attr.classes.as_slice(), [class] if class == "uri" || class == "email");
+        let unmarked = is_empty_attr(attr);
+        if !markua
+            && (unmarked || marked_uri)
+            && shape::is_uri(&target.url)
+            && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address)
+        {
+            return Ok(text(&format!("<{address}>")));
+        }
+        if markua {
+            let contents = self.inlines(label)?;
+            let mut attr = attr.clone();
+            if !target.title.is_empty() {
+                attr.key_values
+                    .push(("title".into(), format!("\"{}\"", target.title)));
+            }
+            return Ok(cat![
+                "[",
+                contents,
+                format!("]({})", target.url),
+                escape::markua_attributes(&attr),
+            ]);
+        }
+        let Some(suffix) = self
+            .link_attributes(attr)
+            .or_else(|| (!self.on("raw_html")).then(Doc::default))
+        else {
+            let link = Inline::Link(attr.clone(), label.to_vec(), target.clone());
+            return Ok(html::breakable(&html::inline(
+                &link,
+                self.options,
+                self.context,
+            )?));
+        };
+        let contents = self.inlines(label)?;
+        Ok(cat![
+            "[",
+            contents,
+            format!("]({})", destination(target)),
+            suffix,
+        ])
+    }
+
+    pub(super) fn image(
+        &mut self,
+        attr: &Attr,
+        label: &[Inline],
+        target: &Target,
+    ) -> Result<Doc, FormatError> {
+        if self.variant == Variant::Markua {
+            let contents = self.inlines(label)?.render(None);
+            let mut attr = attr.clone();
+            let mut keys = Vec::new();
+            if !contents.is_empty() {
+                keys.push(("alt".to_owned(), format!("\"{contents}\"")));
+            }
+            if !target.title.is_empty() {
+                keys.push(("title".to_owned(), format!("\"{}\"", target.title)));
+            }
+            keys.append(&mut attr.key_values);
+            attr.key_values = keys;
+            let before = escape::markua_attributes(&attr);
+            return Ok(cat![cr(), before, cr(), format!("![]({})", target.url)]);
+        }
+        let Some(suffix) = self
+            .link_attributes(attr)
+            .or_else(|| (!self.on("raw_html")).then(Doc::default))
+        else {
+            let image = Inline::Image(attr.clone(), label.to_vec(), target.clone());
+            return Ok(html::breakable(&html::inline(
+                &image,
+                self.options,
+                self.context,
+            )?));
+        };
+        let contents = self.inlines(label)?;
+        Ok(cat![
+            "![",
+            contents,
+            format!("]({})", destination(target)),
+            suffix,
+        ])
+    }
+
+    fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
+        if self.on("emoji")
+            && attr.classes == ["emoji"]
+            && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
+        {
+            return Ok(text(&format!(":{alias}:")));
+        }
+        if self.variant == Variant::Markua {
+            let contents = self.inlines(inner)?;
+            let attributes = escape::markua_attributes(attr);
+            return Ok(if attributes.is_empty() {
+                contents
+            } else {
+                cat!["`", contents, "`", attributes]
+            });
+        }
+        let contents = self.inlines(inner)?;
+        if is_empty_attr(attr) {
+            return Ok(contents);
+        }
+        if self.on("mark") && attr.classes == ["mark"] && attr.key_values.is_empty() {
+            return Ok(cat!["==", contents, "=="]);
+        }
+        if self.on("bracketed_spans") {
+            return Ok(cat![
+                "[",
+                contents,
+                format!("]{}", escape::attributes(attr))
+            ]);
+        }
+        if self.on("raw_html") || self.on("native_spans") {
+            return Ok(cat![html::open_tag_doc("span", attr), contents, "</span>"]);
+        }
+        Ok(contents)
+    }
+}
+
+fn citation_key(citation: &Citation) -> String {
+    let id = &citation.id;
+    let simple = id.starts_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '*'))
+        && id.ends_with(|ch: char| ch.is_alphanumeric() || ch == '_')
+        && id
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || "*_:.#$%&-+?<>~/".contains(ch));
+    let dash = if citation.mode == CitationMode::SuppressAuthor {
+        "-"
+    } else {
+        ""
+    };
+    if simple {
+        format!("{dash}@{id}")
+    } else {
+        format!("{dash}@{{{id}}}")
+    }
+}
+
+fn semicolons(parts: Vec<Doc>) -> Doc {
+    let mut out = Doc::default();
+    for (index, part) in parts.into_iter().enumerate() {
+        if index > 0 {
+            out.push(cat![";", space()]);
+        }
+        out.push(part);
+    }
+    out
+}
+
+fn destination(target: &Target) -> String {
+    let url = if target.url.contains([' ', '\n', '\t']) {
+        format!("<{}>", target.url)
+    } else {
+        target.url.clone()
+    };
+    if target.title.is_empty() {
+        url
+    } else {
+        format!("{url} \"{}\"", target.title)
+    }
+}
+
+fn percent_encode(source: &str) -> String {
+    source
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                char::from(byte).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+fn capitalize(inline: &mut Inline) {
+    if let Inline::Str(text) = inline {
+        *text = text.to_uppercase();
+    } else if let Some(inner) = shape::children_mut(inline) {
+        inner.iter_mut().for_each(capitalize);
+    }
+}
+
+/// Unicode superscript or subscript form of a digit or sign.
+fn shifted_digit(ch: char, tag: &str) -> Option<char> {
+    let index = "0123456789+-=() ".find(ch)?;
+    let forms = if tag == "sup" {
+        "\u{2070}\u{b9}\u{b2}\u{b3}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}\u{207a}\u{207b}\u{207c}\u{207d}\u{207e} "
+    } else {
+        "\u{2080}\u{2081}\u{2082}\u{2083}\u{2084}\u{2085}\u{2086}\u{2087}\u{2088}\u{2089}\u{208a}\u{208b}\u{208c}\u{208d}\u{208e} "
+    };
+    forms.chars().nth(index)
+}

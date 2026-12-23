@@ -36,7 +36,6 @@ pub mod latex;
 mod layout;
 pub mod man;
 pub mod markdown;
-pub mod markua;
 pub mod math;
 pub mod md;
 pub mod mdoc;
