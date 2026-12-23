@@ -169,5 +169,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "textile-reader-textile-tags",
+    "reader": "textile",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/textile-tags.textile",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/textile-tags.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "textile-reader-html-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

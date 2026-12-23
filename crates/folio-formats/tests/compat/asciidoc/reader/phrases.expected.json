@@ -1,0 +1,1510 @@
+{
+  "blocks": [
+    {
+      "c": [
+        1,
+        [
+          "marks",
+          [],
+          []
+        ],
+        [
+          {
+            "c": "Marks",
+            "t": "Str"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "c": "&",
+            "t": "Str"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "c": [
+              {
+                "t": "DoubleQuote"
+              },
+              [
+                {
+                  "c": "quotes",
+                  "t": "Str"
+                }
+              ]
+            ],
+            "t": "Quoted"
+          }
+        ]
+      ],
+      "t": "Header"
+    },
+    {
+      "c": [
+        {
+          "c": [
+            {
+              "c": "Low",
+              "t": "Str"
+            }
+          ],
+          "t": "Strong"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "wa",
+          "t": "Str"
+        },
+        {
+          "c": [
+            {
+              "c": "te",
+              "t": "Str"
+            }
+          ],
+          "t": "Strong"
+        },
+        {
+          "c": "r,",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            {
+              "c": "slack",
+              "t": "Str"
+            }
+          ],
+          "t": "Emph"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [],
+              []
+            ],
+            "tide"
+          ],
+          "t": "Code"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [],
+              []
+            ],
+            "table"
+          ],
+          "t": "Code"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "and",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "big",
+                "red"
+              ],
+              [
+                [
+                  "wrapper",
+                  "1"
+                ]
+              ]
+            ],
+            [
+              {
+                "c": [
+                  {
+                    "c": "spring",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "tides;",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "mark"
+              ],
+              []
+            ],
+            [
+              {
+                "c": "ebb",
+                "t": "Str"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "a#b#c.",
+          "t": "Str"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "c": "Escaped",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "*stars*,",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "_lines_",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "and",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            {
+              "c": "a",
+              "t": "Str"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "c": [
+                {
+                  "c": "nested",
+                  "t": "Str"
+                }
+              ],
+              "t": "Strong"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "c": "pair",
+              "t": "Str"
+            }
+          ],
+          "t": "Strong"
+        },
+        {
+          "c": ";",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "H",
+          "t": "Str"
+        },
+        {
+          "c": [
+            {
+              "c": "2",
+              "t": "Str"
+            }
+          ],
+          "t": "Subscript"
+        },
+        {
+          "c": "O,",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "m",
+          "t": "Str"
+        },
+        {
+          "c": [
+            {
+              "c": "2",
+              "t": "Str"
+            }
+          ],
+          "t": "Superscript"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "x^a",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "b^.",
+          "t": "Str"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "c": [
+            {
+              "t": "DoubleQuote"
+            },
+            [
+              {
+                "c": "Mind",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": "the",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": [
+                  {
+                    "c": "gap",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ]
+          ],
+          "t": "Quoted"
+        },
+        {
+          "c": " — said",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "the",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "keeper’s",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            {
+              "t": "SingleQuote"
+            },
+            [
+              {
+                "c": "mate",
+                "t": "Str"
+              }
+            ]
+          ],
+          "t": "Quoted"
+        },
+        {
+          "c": "…",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "a—​b,",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "©,",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "→",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "and",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "©",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "&hearts;.",
+          "t": "Str"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "c": "Raw",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "*kept*,",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "_kept_",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            {
+              "c": "made",
+              "t": "Str"
+            }
+          ],
+          "t": "Strong"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "and",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            {
+              "c": "under",
+              "t": "Str"
+            }
+          ],
+          "t": "Underline"
+        },
+        {
+          "c": ".",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        {
+          "c": "The",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "north",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "pool",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "is",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "not",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "the",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "{missing}",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "pool.",
+          "t": "Str"
+        },
+        {
+          "t": "LineBreak"
+        },
+        {
+          "c": "Count",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "counter"
+              ],
+              [
+                [
+                  "name",
+                  "walk"
+                ]
+              ]
+            ],
+            [
+              {
+                "c": "1",
+                "t": "Str"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "then",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "counter"
+              ],
+              [
+                [
+                  "name",
+                  "walk"
+                ]
+              ]
+            ],
+            [
+              {
+                "c": "2",
+                "t": "Str"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "then",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "counter"
+              ],
+              [
+                [
+                  "name",
+                  "row"
+                ]
+              ]
+            ],
+            [
+              {
+                "c": "B",
+                "t": "Str"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "counter"
+              ],
+              [
+                [
+                  "name",
+                  "row"
+                ]
+              ]
+            ],
+            [
+              {
+                "c": "C",
+                "t": "Str"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "c": ".",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        {
+          "c": [
+            [
+              "kelp",
+              [],
+              []
+            ],
+            []
+          ],
+          "t": "Span"
+        },
+        {
+          "c": "Kelp",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "grows",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "here;",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "see",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "cross-reference"
+              ],
+              []
+            ],
+            [
+              {
+                "c": "Marks",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": "&",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": [
+                  {
+                    "t": "DoubleQuote"
+                  },
+                  [
+                    {
+                      "c": "quotes",
+                      "t": "Str"
+                    }
+                  ]
+                ],
+                "t": "Quoted"
+              }
+            ],
+            [
+              "#marks",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "cross-reference"
+              ],
+              []
+            ],
+            [
+              {
+                "c": "Kelp",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": "bed",
+                "t": "Str"
+              }
+            ],
+            [
+              "#kelp",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "cross-reference"
+              ],
+              []
+            ],
+            [
+              {
+                "c": "nowhere",
+                "t": "Str"
+              }
+            ],
+            [
+              "#nowhere",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "and",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "cross-reference"
+              ],
+              []
+            ],
+            [
+              {
+                "c": "the",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": [
+                  {
+                    "c": "bed",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ],
+            [
+              "#kelp",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "c": ".",
+          "t": "Str"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "c": [
+            [
+              "",
+              [],
+              []
+            ],
+            [
+              {
+                "c": "https://example.org/a_b",
+                "t": "Str"
+              }
+            ],
+            [
+              "https://example.org/a_b",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "ext"
+              ],
+              []
+            ],
+            [
+              {
+                "c": "charts",
+                "t": "Str"
+              }
+            ],
+            [
+              "https://example.org/c",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [],
+              []
+            ],
+            [
+              {
+                "c": "spaced",
+                "t": "Str"
+              }
+            ],
+            [
+              "a b.html",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "or",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [],
+              []
+            ],
+            [
+              {
+                "c": "keeper@tide.org",
+                "t": "Str"
+              }
+            ],
+            [
+              "keeper@tide.org",
+              ""
+            ]
+          ],
+          "t": "Link"
+        },
+        {
+          "c": ".",
+          "t": "Str"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "c": "Press",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "kbd"
+              ],
+              []
+            ],
+            [
+              {
+                "c": [
+                  {
+                    "c": "Ctrl",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "c": "+",
+          "t": "Str"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "kbd"
+              ],
+              []
+            ],
+            [
+              {
+                "c": [
+                  {
+                    "c": "S",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "c": ",",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "button"
+              ],
+              []
+            ],
+            [
+              {
+                "c": [
+                  {
+                    "c": "[Save]",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "or",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "menu"
+              ],
+              []
+            ],
+            [
+              {
+                "c": [
+                  {
+                    "c": "File › Export › Chart",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "c": ";",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "index"
+              ],
+              [
+                [
+                  "term",
+                  "limpet"
+                ]
+              ]
+            ],
+            [
+              {
+                "c": "limpet",
+                "t": "Str"
+              }
+            ]
+          ],
+          "t": "Span"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "index"
+              ],
+              [
+                [
+                  "term",
+                  "shell,limpet"
+                ]
+              ]
+            ],
+            []
+          ],
+          "t": "Span"
+        },
+        {
+          "c": ".",
+          "t": "Str"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "c": "Notes.",
+          "t": "Str"
+        },
+        {
+          "c": [
+            {
+              "c": [
+                {
+                  "c": "By",
+                  "t": "Str"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "c": "the",
+                  "t": "Str"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "c": [
+                    {
+                      "c": "gate",
+                      "t": "Str"
+                    }
+                  ],
+                  "t": "Emph"
+                },
+                {
+                  "c": ".",
+                  "t": "Str"
+                }
+              ],
+              "t": "Para"
+            }
+          ],
+          "t": "Note"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "Again.",
+          "t": "Str"
+        },
+        {
+          "c": [
+            {
+              "c": [
+                {
+                  "c": "By",
+                  "t": "Str"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "c": "the",
+                  "t": "Str"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "c": [
+                    {
+                      "c": "gate",
+                      "t": "Str"
+                    }
+                  ],
+                  "t": "Emph"
+                },
+                {
+                  "c": ".",
+                  "t": "Str"
+                }
+              ],
+              "t": "Para"
+            }
+          ],
+          "t": "Note"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "And",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            {
+              "t": "InlineMath"
+            },
+            "a_1 + b"
+          ],
+          "t": "Math"
+        },
+        {
+          "c": ".",
+          "t": "Str"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "c": [
+            [
+              "",
+              [],
+              [
+                [
+                  "width",
+                  "40px"
+                ],
+                [
+                  "height",
+                  "30px"
+                ]
+              ]
+            ],
+            [
+              {
+                "c": "A",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": "gull",
+                "t": "Str"
+              }
+            ],
+            [
+              "gull.png",
+              ""
+            ]
+          ],
+          "t": "Image"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            [
+              "",
+              [
+                "icon"
+              ],
+              []
+            ],
+            [],
+            [
+              "./images/icons/anchor.png",
+              ""
+            ]
+          ],
+          "t": "Image"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        [
+          "",
+          [],
+          [
+            [
+              "wrapper",
+              "1"
+            ],
+            [
+              "options",
+              "hardbreaks"
+            ]
+          ]
+        ],
+        [
+          {
+            "c": [
+              {
+                "c": "one",
+                "t": "Str"
+              },
+              {
+                "t": "LineBreak"
+              },
+              {
+                "c": "two",
+                "t": "Str"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "c": [
+                  {
+                    "c": "three",
+                    "t": "Str"
+                  },
+                  {
+                    "c": "four",
+                    "t": "Str"
+                  }
+                ],
+                "t": "Strong"
+              }
+            ],
+            "t": "Para"
+          }
+        ]
+      ],
+      "t": "Div"
+    }
+  ],
+  "meta": {
+    "author": {
+      "c": [
+        {
+          "c": [
+            {
+              "c": "Mara",
+              "t": "Str"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "c": "Quill",
+              "t": "Str"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "c": "(",
+              "t": "Str"
+            },
+            {
+              "c": [
+                [
+                  "",
+                  [],
+                  []
+                ],
+                [
+                  {
+                    "c": "mara@example.org",
+                    "t": "Str"
+                  }
+                ],
+                [
+                  "mailto:mara@example.org",
+                  ""
+                ]
+              ],
+              "t": "Link"
+            },
+            {
+              "c": ")",
+              "t": "Str"
+            }
+          ],
+          "t": "MetaInlines"
+        },
+        {
+          "c": [
+            {
+              "c": "Bo",
+              "t": "Str"
+            },
+            {
+              "t": "Space"
+            },
+            {
+              "c": "Tern",
+              "t": "Str"
+            }
+          ],
+          "t": "MetaInlines"
+        }
+      ],
+      "t": "MetaList"
+    },
+    "date": {
+      "c": "2024-06-02",
+      "t": "MetaString"
+    },
+    "pool": {
+      "c": "north pool",
+      "t": "MetaString"
+    },
+    "remark": {
+      "c": "second tide",
+      "t": "MetaString"
+    },
+    "title": {
+      "c": [
+        {
+          "c": "Shoreline",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "phrases",
+          "t": "Str"
+        }
+      ],
+      "t": "MetaInlines"
+    },
+    "version": {
+      "c": "2.1",
+      "t": "MetaString"
+    }
+  },
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ]
+}

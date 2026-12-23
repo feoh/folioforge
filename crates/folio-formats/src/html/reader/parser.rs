@@ -699,6 +699,9 @@ impl<'a> Parser<'a> {
         {
             return Some(vec![Block::LineBlock(self.line_block()?)]);
         }
+        if !self.has_extension("native_divs") && !open.has_role("doc-endnotes") {
+            return None;
+        }
         let mut blocks = self.blocks_until_end_of(&open.name);
         let is_endnotes = is_endnotes(open, self.has_extension("epub_html_exts"));
         if is_endnotes {

@@ -21,11 +21,7 @@ impl Parser<'_> {
             return Some(vec![Block::Table(Box::new(table))]);
         }
         self.pos = start;
-        if let Some(table) = self.simple_table(false) {
-            return Some(vec![Block::Table(Box::new(table))]);
-        }
-        self.pos = start;
-        self.simple_table(true)
+        self.simple_table()
             .map(|table| vec![Block::Table(Box::new(table))])
     }
 
@@ -36,6 +32,10 @@ impl Parser<'_> {
         let mut lines: Vec<Vec<char>> = Vec::new();
         while matches!(self.peek(), Some('+' | '|')) {
             let line = self.any_line().unwrap_or_default();
+            self.st.steps = self.st.steps.saturating_sub(line.len());
+            if self.st.steps == 0 {
+                return None;
+            }
             lines.push(line.trim_end_matches([' ', '\t']).chars().collect());
         }
         let is_border = |line: &[char]| {
@@ -78,8 +78,16 @@ impl Parser<'_> {
         if *row_lines.last()? != lines.len() - 1 {
             return None;
         }
-        let head_line = (1..lines.len() - 1)
-            .find(|&row| lines[row].first() == Some(&'+') && lines[row].contains(&'='));
+        // A double line ends the head. The last two, when the table also ends
+        // in one, enclose the foot.
+        let double_lines: Vec<usize> = (1..lines.len())
+            .filter(|&row| lines[row].first() == Some(&'+') && lines[row].contains(&'='))
+            .collect();
+        let head_line = double_lines.first().copied();
+        let foot_line = match double_lines.as_slice() {
+            [_, .., foot, last] if *last == lines.len() - 1 => Some(*foot),
+            _ => None,
+        };
         cells.sort_by_key(|cell| (cell.top, cell.left));
         let mut contents = Vec::new();
         for cell in &cells {
@@ -110,11 +118,14 @@ impl Parser<'_> {
         simplify_cells(&mut contents);
         let mut head_rows = Vec::new();
         let mut body_rows = Vec::new();
+        let mut foot_rows = Vec::new();
         for (row_index, &row_line) in row_lines.iter().enumerate() {
-            let row_cells: Vec<Cell> = cells
+            // The cells are in reading order.
+            let first = cells.partition_point(|cell| cell.top < row_line);
+            let row_cells: Vec<Cell> = cells[first..]
                 .iter()
-                .zip(contents.iter())
-                .filter(|(cell, _)| cell.top == row_line)
+                .zip(&contents[first..])
+                .take_while(|(cell, _)| cell.top == row_line)
                 .map(|(cell, blocks)| Cell {
                     attr: Attr::empty(),
                     alignment: Alignment::Default,
@@ -132,12 +143,15 @@ impl Parser<'_> {
             };
             if head_line.is_some_and(|line| row_line < line) {
                 head_rows.push(row);
+            } else if foot_line.is_some_and(|line| row_line >= line) {
+                foot_rows.push(row);
             } else {
                 body_rows.push(row);
             }
         }
         let total = column_marks.last()? - column_marks.first()?;
-        let divisor = total.max(COLUMNS) as f64;
+        let count = column_marks.len() - 1;
+        let divisor = (total + count).saturating_sub(2).max(COLUMNS) as f64;
         let columns = column_marks
             .windows(2)
             .map(|pair| ColumnSpec {
@@ -146,7 +160,9 @@ impl Parser<'_> {
             })
             .collect();
         self.blank_lines();
-        Some(make_table(columns, head_rows, body_rows))
+        let mut table = make_table(columns, head_rows, body_rows);
+        table.foot.rows = foot_rows;
+        Some(table)
     }
 
     fn dashed_line(&mut self, dash: char) -> Option<Vec<usize>> {
@@ -164,99 +180,102 @@ impl Parser<'_> {
         (!widths.is_empty() && self.eat('\n')).then_some(widths)
     }
 
-    fn simple_table(&mut self, headless: bool) -> Option<Table> {
+    /// Rows between lines of `=`. A line of dashes under a row joins the
+    /// columns it runs across.
+    fn simple_table(&mut self) -> Option<Table> {
         self.blank_lines();
-        let raw_head = if headless {
-            None
-        } else {
-            self.dashed_line('=')?;
-            Some(self.any_line().unwrap_or_default())
-        };
         let start = self.pos;
-        let widths = match self.dashed_line('=') {
-            Some(widths) => widths,
-            None if !headless => {
-                self.pos = start;
-                self.dashed_line('-')?
-            }
-            None => return None,
-        };
+        let widths = self.dashed_line('=')?;
+        let ruler: String = self.c[start..self.pos].iter().collect();
+        let ruler = ruler.trim_end();
         let mut indices = vec![0];
         for width in &widths {
-            indices.push(indices.last().unwrap() + width);
+            indices.push(indices.last()? + width);
         }
-        let mut heads = Vec::new();
-        if let Some(raw_head) = &raw_head {
-            for text in split_line(&indices, raw_head) {
-                heads.push(self.plain_cell(text.trim()));
-            }
-        }
-        let mut rows: Vec<Vec<Vec<Block>>> = Vec::new();
-        loop {
-            let save = self.pos;
-            if self.dashed_line('=').is_some() {
-                break;
-            }
-            self.pos = save;
-            if self.at_eof() || self.blank_line_at(self.pos) {
-                return None;
-            }
-            let first = split_line(&indices, &self.any_line().unwrap_or_default());
-            let mut continuation = Vec::new();
-            loop {
-                let save = self.pos;
-                if self.at_eof() || self.blank_line_at(self.pos) || self.dashed_line('=').is_some()
-                {
-                    self.pos = save;
+        let mut parts: Vec<Vec<SimpleRow>> = vec![Vec::new()];
+        while !self.at_eof() && !self.blank_line_at(self.pos) {
+            let line = self.any_line().unwrap_or_default();
+            let line = line.trim_end();
+            if line == ruler {
+                if self.at_eof() || self.blank_line_at(self.pos) {
+                    parts.push(Vec::new());
                     break;
                 }
-                self.pos = save;
-                let line = split_line(&indices, &self.any_line().unwrap_or_default());
-                if line
-                    .iter()
-                    .any(|cell| cell.chars().all(|ch| ch == ' ' || ch == '\t'))
-                {
-                    continuation.push(line);
-                } else {
-                    self.pos = save;
-                    break;
+                if parts.len() == 2 {
+                    return None;
                 }
+                parts.push(Vec::new());
+                continue;
             }
-            let mut cells = Vec::new();
-            for column in 0..widths.len() {
-                let mut text: Vec<&str> = std::iter::once(&first)
-                    .chain(continuation.iter())
-                    .map(|line| line[column].as_str())
-                    .collect();
-                if !continuation.is_empty() {
-                    text.push("");
-                }
-                let mut text = text.join("\n");
-                text.push('\n');
-                cells.push(self.parse_blocks_text(&text, false));
+            let rows = parts.last_mut()?;
+            if line.starts_with('-')
+                && line.chars().all(|ch| matches!(ch, '-' | ' '))
+                && let Some(row) = rows.last_mut()
+            {
+                row.spans = spans_under(line, &indices);
+                continue;
             }
-            rows.push(cells);
-            let save = self.pos;
-            if self.dashed_line('-').is_none() {
-                self.pos = save;
+            let cells = split_line(&indices, line);
+            let continues = rows.last().is_some_and(|row| row.spans.is_empty())
+                && cells.first().is_some_and(|cell| cell.trim().is_empty());
+            match rows.last_mut().filter(|_| continues) {
+                Some(row) => row.lines.push(line.to_owned()),
+                None => rows.push(SimpleRow {
+                    lines: vec![line.to_owned()],
+                    spans: Vec::new(),
+                }),
             }
         }
-        if rows.is_empty() {
+        if parts.last().is_none_or(|part| !part.is_empty()) || parts.len() < 2 {
+            return None;
+        }
+        parts.pop();
+        let body = parts.pop().unwrap_or_default();
+        let head = parts.pop().unwrap_or_default();
+        if body.is_empty() && head.is_empty() {
             return None;
         }
         self.blank_lines();
-        let mut all: Vec<Vec<Block>> = rows.iter().flatten().cloned().collect();
-        simplify_cells(&mut all);
-        let mut all = all.into_iter();
-        let body_rows = rows
-            .iter()
-            .map(|row| plain_row(row.iter().map(|_| all.next().unwrap_or_default()).collect()))
+        let head_count = head.len();
+        let mut contents = Vec::new();
+        let mut shapes = Vec::new();
+        for row in head.iter().chain(&body) {
+            let spans = if row.spans.is_empty() {
+                vec![1; widths.len()]
+            } else {
+                row.spans.clone()
+            };
+            let mut starts = Vec::new();
+            let mut column = 0;
+            for span in &spans {
+                starts.push(indices[column]);
+                column += span;
+            }
+            starts.push(usize::MAX);
+            let lines: Vec<Vec<String>> = row
+                .lines
+                .iter()
+                .map(|line| split_line(&starts, line))
+                .collect();
+            for column in 0..spans.len() {
+                let text: Vec<&str> = lines.iter().map(|line| line[column].as_str()).collect();
+                contents.push(self.parse_blocks_text(&(text.join("\n") + "\n\n"), false));
+            }
+            shapes.push(spans);
+        }
+        simplify_cells(&mut contents);
+        let mut contents = contents.into_iter();
+        let mut rows: Vec<Row> = shapes
+            .into_iter()
+            .map(|spans| {
+                let mut row = plain_row(contents.by_ref().take(spans.len()).collect());
+                for (cell, span) in row.cells.iter_mut().zip(spans) {
+                    cell.column_span = i64::try_from(span).unwrap_or(1);
+                }
+                row
+            })
             .collect();
-        let head_rows = if heads.iter().all(Vec::is_empty) {
-            Vec::new()
-        } else {
-            vec![plain_row(heads)]
-        };
+        let body_rows = rows.split_off(head_count);
         let columns = widths
             .iter()
             .map(|_| ColumnSpec {
@@ -264,18 +283,28 @@ impl Parser<'_> {
                 width: None,
             })
             .collect();
-        Some(make_table(columns, head_rows, body_rows))
+        Some(make_table(columns, rows, body_rows))
     }
+}
 
-    /// Header cells: `many plain` over the trimmed text.
-    fn plain_cell(&mut self, text: &str) -> Vec<Block> {
-        let inlines = self.parse_inline_text(text);
-        if inlines.is_empty() {
-            Vec::new()
-        } else {
-            vec![Block::Plain(inlines)]
+struct SimpleRow {
+    lines: Vec<String>,
+    /// How many columns each cell takes up, when a line of dashes says so.
+    spans: Vec<usize>,
+}
+
+/// The columns that each run of dashes covers.
+fn spans_under(line: &str, indices: &[usize]) -> Vec<usize> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut spans: Vec<usize> = Vec::new();
+    for &start in &indices[..indices.len() - 1] {
+        let joins = start > 0 && chars.get(start - 1) == Some(&'-');
+        match spans.last_mut().filter(|_| joins) {
+            Some(span) => *span += 1,
+            None => spans.push(1),
         }
     }
+    spans
 }
 
 fn scan_cell(
@@ -328,10 +357,8 @@ fn scan_down(
 }
 
 fn span(marks: &[usize], from: usize, to: usize) -> i64 {
-    marks
-        .iter()
-        .filter(|&&mark| mark > from && mark <= to)
-        .count() as i64
+    let index = |place: usize| marks.partition_point(|mark| *mark <= place);
+    (index(to) - index(from)) as i64
 }
 
 /// Cells that are all a single paragraph (or empty) become `Plain`.

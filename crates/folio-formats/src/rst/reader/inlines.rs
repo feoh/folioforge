@@ -432,6 +432,19 @@ impl Parser<'_> {
     /// Pandoc's `inlineContent`.
     fn inline_content(&mut self) -> Option<Vec<Inline>> {
         let ch = self.peek()?;
+        let start = self.pos;
+        let content = if self.st.steps == 0 {
+            self.pos += 1;
+            Some(vec![Inline::Str(ch.to_string())])
+        } else {
+            self.object(ch)
+        };
+        let looked_at = self.pos.saturating_sub(start) + 1;
+        self.st.steps = self.st.steps.saturating_sub(looked_at);
+        content
+    }
+
+    fn object(&mut self, ch: char) -> Option<Vec<Inline>> {
         match ch {
             ' ' | '\t' => {
                 self.skip_spaces();
@@ -447,7 +460,9 @@ impl Parser<'_> {
             if let Some(strong) = self.enclosed_markup("**", Inline::Strong) {
                 return Some(vec![strong]);
             }
-            if let Some(emph) = self.enclosed_markup("*", Inline::Emph) {
+            if self.peek_at(1) != Some('*')
+                && let Some(emph) = self.enclosed_markup("*", Inline::Emph)
+            {
                 return Some(vec![emph]);
             }
         }
@@ -769,6 +784,16 @@ impl Parser<'_> {
             if self.peek() == Some('`') {
                 return fail(self);
             }
+            let role_start = self.pos;
+            let is_role = self.peek() == Some(':') && self.role_name().is_some();
+            if is_role && self.peek() == Some('`') {
+                return fail(self);
+            }
+            if is_role || self.peek() == Some('|') {
+                self.pos += usize::from(!is_role);
+                label.push(Inline::Str(self.c[role_start..self.pos].iter().collect()));
+                continue;
+            }
             match self.inline_content() {
                 Some(piece) => label.extend(piece),
                 None => return fail(self),
@@ -1043,15 +1068,15 @@ impl Parser<'_> {
             && let Some(contents) = self.unmarked_interpreted_text()
         {
             self.last_str_end = save_last;
-            return Some(render_role(&contents, &role));
+            return Some(self.role(&contents, &role));
         }
         self.pos = start;
         if let Some(contents) = self.unmarked_interpreted_text() {
             let role = self
                 .role_name()
-                .unwrap_or_else(|| "title-reference".to_owned());
+                .unwrap_or_else(|| self.st.default_role.clone());
             self.last_str_end = save_last;
-            let mut rendered = render_role(&contents, &role);
+            let mut rendered = self.role(&contents, &role);
             if let Some(suffix) = self.interpreted_suffix() {
                 rendered.push(suffix);
             }
@@ -1060,6 +1085,24 @@ impl Parser<'_> {
         self.pos = start;
         self.last_str_end = save_last;
         None
+    }
+
+    fn role(&self, contents: &str, name: &str) -> Vec<Inline> {
+        let Some(role) = self.st.roles.get(name) else {
+            return render_role(contents, name);
+        };
+        if role.base == "raw" {
+            return vec![Inline::RawInline(role.format.clone(), contents.to_owned())];
+        }
+        let mut rendered = render_role(contents, &role.base);
+        if matches!(role.base.as_str(), "code" | "literal" | "span") {
+            for inline in &mut rendered {
+                if let Inline::Code(attr, _) | Inline::Span(attr, _) = inline {
+                    attr.classes.clone_from(&role.classes);
+                }
+            }
+        }
+        rendered
     }
 
     fn interpreted_suffix(&mut self) -> Option<Inline> {
@@ -1146,6 +1189,7 @@ impl Parser<'_> {
                 }
             }
         }
+        self.st.steps = self.st.steps.saturating_sub(contents.len());
         if contents.is_empty() || !self.eat('`') {
             self.pos = start;
             return None;
@@ -1203,6 +1247,13 @@ fn render_role(contents: &str, role: &str) -> Vec<Inline> {
             treat_as_text(contents),
         ),
         "span" => Inline::Span(Attr::empty(), treat_as_text(contents)),
+        "mark" => Inline::Span(
+            Attr {
+                classes: vec!["mark".to_owned()],
+                ..Attr::empty()
+            },
+            treat_as_text(contents),
+        ),
         _ => Inline::Code(
             Attr {
                 identifier: String::new(),
