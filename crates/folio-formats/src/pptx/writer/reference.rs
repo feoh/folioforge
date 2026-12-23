@@ -410,6 +410,9 @@ fn layout_name(source: &str) -> Result<Option<String>, String> {
 
 const LAYOUTS: &str = "ppt/slideLayouts/";
 
+/// Contents of a package by name.
+type Parts = BTreeMap<String, Vec<u8>>;
+
 /// File name of a slide layout part, without the directory.
 fn layout_file(name: &str) -> Option<&str> {
     name.strip_prefix(LAYOUTS)
@@ -432,10 +435,7 @@ fn layout_files(parts: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, St
 /// The parts of the reference document over those of the default one. Layouts
 /// that slides need and the reference document does not name replace the file
 /// that has their number.
-fn supply_layouts(
-    own: BTreeMap<String, Vec<u8>>,
-    defaults: &BTreeMap<String, Vec<u8>>,
-) -> Result<(BTreeMap<String, Vec<u8>>, Vec<&'static str>), String> {
+fn supply_layouts(own: Parts, defaults: &Parts) -> Result<(Parts, Vec<&'static str>), String> {
     let named = layout_files(&own)?;
     let supplied = layout_files(defaults)?;
     let mut parts = defaults.clone();

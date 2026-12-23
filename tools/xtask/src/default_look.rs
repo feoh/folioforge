@@ -136,10 +136,13 @@ fn take_events(part: &mut Value) -> Result<Vec<Value>, String> {
     }
 }
 
-fn starts<'a>(events: &'a [Value]) -> impl Iterator<Item = (usize, &'a str)> {
-    events.iter().enumerate().filter_map(|(index, event)| {
-        (event[0] == "start").then(|| (index, event[1].as_str().unwrap_or_default()))
-    })
+/// Index and name of each start tag.
+fn starts(events: &[Value]) -> impl Iterator<Item = (usize, &str)> {
+    events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| event[0] == "start")
+        .map(|(index, event)| (index, event[1].as_str().unwrap_or_default()))
 }
 
 fn attribute(event: &Value, name: &str) -> Option<String> {
