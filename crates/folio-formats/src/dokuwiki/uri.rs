@@ -357,7 +357,7 @@ fn from_entities(text: &str) -> String {
 
 /// `escapeURI`: percent-encode whitespace and characters that are unsafe in
 /// a URI, leaving everything else (including non-ASCII) untouched.
-pub(super) fn escape_uri(text: &str) -> String {
+pub(crate) fn escape_uri(text: &str) -> String {
     let mut output = String::new();
     for ch in text.chars() {
         if is_haskell_space(ch) || "<>|\"{}[]^`".contains(ch) {

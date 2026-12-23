@@ -3,9 +3,10 @@
 
 pub(crate) mod grid;
 pub(crate) mod html;
+pub(crate) mod languages;
 pub(crate) mod layout;
 
-use folio_core::model::{Attr, Inline, QuoteType};
+use folio_core::model::{Attr, Block, Inline, QuoteType};
 
 /// Visible text of `inlines` with markup, notes and raw spans dropped.
 pub(crate) fn stringify(inlines: &[Inline]) -> String {
@@ -60,6 +61,98 @@ pub(crate) fn unformatted_label(inlines: &[Inline]) -> Option<String> {
         }
     }
     Some(label)
+}
+
+/// Whether a link shows its own address: one word that spells `url`, before
+/// or after percent-encoding.
+pub(crate) fn is_autolink(label: &[Inline], url: &str) -> bool {
+    match label {
+        [Inline::Str(text)] => crate::dokuwiki::uri::escape_uri(text) == url,
+        _ => false,
+    }
+}
+
+/// A page name for a wiki link: URIs stay, local paths lose a leading slash.
+pub(crate) fn page_target(url: &str) -> &str {
+    if is_uri(url) {
+        url
+    } else {
+        url.strip_prefix('/').unwrap_or(url)
+    }
+}
+
+/// Blocks squeezed into one run of inlines, with a line break between blocks.
+pub(crate) fn blocks_to_inlines(blocks: &[Block]) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        if index > 0 {
+            out.push(Inline::LineBreak);
+        }
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                out.extend_from_slice(inlines);
+            }
+            Block::LineBlock(lines) => {
+                for (index, line) in lines.iter().enumerate() {
+                    if index > 0 {
+                        out.push(Inline::LineBreak);
+                    }
+                    out.extend_from_slice(line);
+                }
+            }
+            Block::CodeBlock(attr, code) => out.push(Inline::Code(attr.clone(), code.clone())),
+            Block::RawBlock(format, text) => {
+                out.push(Inline::RawInline(format.clone(), text.clone()));
+            }
+            Block::BlockQuote(children)
+            | Block::Div(_, children)
+            | Block::Figure(_, _, children) => out.extend(blocks_to_inlines(children)),
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                for item in items {
+                    out.extend(blocks_to_inlines(item));
+                }
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    out.extend_from_slice(term);
+                    out.push(Inline::Str(":".to_owned()));
+                    out.push(Inline::Space);
+                    for definition in definitions {
+                        out.extend(blocks_to_inlines(definition));
+                    }
+                }
+            }
+            Block::HorizontalRule => {}
+            Block::Table(table) => {
+                let rows = table.head.rows.iter().chain(
+                    table
+                        .bodies
+                        .iter()
+                        .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows))
+                        .chain(&table.foot.rows),
+                );
+                for (index, row) in rows.enumerate() {
+                    if index > 0 {
+                        out.push(Inline::LineBreak);
+                    }
+                    for cell in &row.cells {
+                        out.extend(blocks_to_inlines(&cell.blocks));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `?20x30`, the size suffix DokuWiki and ZimWiki put on an image address.
+pub(crate) fn image_query(attr: &Attr) -> String {
+    match (pixels(attr, "width"), pixels(attr, "height")) {
+        (Some(width), Some(height)) => format!("?{width}x{height}"),
+        (Some(width), None) => format!("?{width}"),
+        (None, Some(height)) => format!("?0x{height}"),
+        (None, None) => String::new(),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

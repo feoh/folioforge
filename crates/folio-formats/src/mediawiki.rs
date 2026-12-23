@@ -1,7 +1,6 @@
 //! Native reader and writer for MediaWiki syntax.
 mod dialect;
 mod inlines;
-mod languages;
 mod lexicon;
 mod reader;
 mod table;

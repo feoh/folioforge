@@ -4,12 +4,15 @@
 //! an item that does not is written with HTML tags, together with everything
 //! nested in it.
 
-use super::languages::is_highlighted;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::wiki::grid::{SectionGrid, column_alignment};
 use crate::wiki::html::{add_style, attributes, escape};
+use crate::wiki::languages::is_highlighted;
 use crate::wiki::layout::Layout;
-use crate::wiki::{curly_quotes, is_uri, pixels, stringify, unformatted_label};
+use crate::wiki::{
+    curly_quotes, is_autolink, is_uri, page_target, pixels, stringify, unformatted_label,
+};
+use crate::writer::WrapMode;
 use folio_core::model::{
     Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MathType, Row,
     Table, Target,
@@ -30,7 +33,7 @@ impl Writer for MediaWikiWriter {
             .template
             .render(
                 document,
-                &render(&document.blocks),
+                &render(&document.blocks, options.wrap == WrapMode::Preserve),
                 "mediawiki",
                 options.standalone && options.template.template.is_some(),
                 escape,
@@ -45,8 +48,11 @@ impl Writer for MediaWikiWriter {
     }
 }
 
-fn render(blocks: &[Block]) -> String {
-    let mut renderer = Renderer::default();
+fn render(blocks: &[Block], keep_line_ends: bool) -> String {
+    let mut renderer = Renderer {
+        keep_line_ends,
+        ..Renderer::default()
+    };
     renderer.blocks(blocks);
     if renderer.has_notes {
         renderer.out.line();
@@ -59,6 +65,10 @@ fn render(blocks: &[Block]) -> String {
 struct Renderer {
     out: Layout,
     has_notes: bool,
+    /// Write soft breaks as line ends.
+    keep_line_ends: bool,
+    /// Inside a link label, where another link is only a span.
+    in_link: bool,
     /// Markers of the enclosing wiki lists; empty outside lists.
     markers: String,
     /// Inside a list written with HTML tags.
@@ -69,8 +79,9 @@ const LINE_START_MARKUP: [char; 4] = ['*', '#', ':', ';'];
 
 impl Renderer {
     fn blocks(&mut self, blocks: &[Block]) {
-        for (index, block) in blocks.iter().enumerate() {
-            if index > 0 {
+        let start = self.out.position();
+        for block in blocks {
+            if self.out.position() > start {
                 self.out.line();
             }
             self.block(block);
@@ -385,6 +396,7 @@ impl Renderer {
                     self.out.text(&escaped);
                 }
             }
+            Inline::SoftBreak if self.keep_line_ends => self.out.line(),
             Inline::Space | Inline::SoftBreak => self.out.space(),
             Inline::LineBreak => self.line_break(),
             Inline::Emph(children) => self.wrapped("''", children, "''"),
@@ -417,7 +429,14 @@ impl Renderer {
                     self.out.text(text);
                 }
             }
-            Inline::Link(_, label, target) => self.link(label, &target.url),
+            Inline::Link(_, label, _) if self.in_link => {
+                self.wrapped("<span>", label, "</span>");
+            }
+            Inline::Link(_, label, target) => {
+                self.in_link = true;
+                self.link(label, &target.url);
+                self.in_link = false;
+            }
             Inline::Image(attr, label, target) => self.image(attr, label, target, None),
             Inline::Note(blocks) => {
                 self.has_notes = true;
@@ -427,17 +446,16 @@ impl Renderer {
     }
 
     fn link(&mut self, label: &[Inline], url: &str) {
-        let same_label = unformatted_label(label).is_some_and(|label| label == url);
         if is_uri(url) {
-            if same_label {
+            if is_autolink(label, url) {
                 self.out.text(url);
             } else {
                 self.wrapped(&format!("[{url} "), label, "]");
             }
             return;
         }
-        let page = url.strip_prefix('/').unwrap_or(url);
-        if same_label {
+        let page = page_target(url);
+        if unformatted_label(label).is_some_and(|label| label == url) {
             self.out.text(&format!("[[{page}]]"));
         } else {
             self.wrapped(&format!("[[{page}|"), label, "]]");

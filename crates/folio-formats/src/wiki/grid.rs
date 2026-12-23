@@ -65,7 +65,7 @@ impl SectionGrid {
 
 /// Rows without spans: a spanning cell keeps its first position and the other
 /// positions it covers are `None`.
-pub(crate) fn unspanned_rows<'a>(
+fn unspanned_rows<'a>(
     rows: impl ExactSizeIterator<Item = &'a Row>,
     columns: usize,
 ) -> impl Iterator<Item = Vec<Option<&'a Cell>>> {
@@ -95,6 +95,61 @@ pub(crate) fn column_alignment(table: &Table, column: usize) -> Alignment {
         .columns
         .get(column)
         .map_or(Alignment::Default, |column| column.alignment)
+}
+
+/// The rows of the table head, without spans.
+pub(crate) fn unspanned_head<'a>(table: &'a Table) -> impl Iterator<Item = Vec<Option<&'a Cell>>> {
+    unspanned_rows(table.head.rows.iter(), table.columns.len())
+}
+
+/// Whether the table has a header line: a first head row with any content.
+pub(crate) fn has_head(table: &Table) -> bool {
+    table
+        .head
+        .rows
+        .first()
+        .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()))
+}
+
+/// Pad every cell to its column's width, the padding showing the alignment.
+/// An aligned side of a cell keeps at least `margin` spaces. Returns the
+/// column widths.
+pub(crate) fn pad_columns(
+    table: &Table,
+    rows: &mut [Vec<String>],
+    margin: usize,
+) -> Vec<usize> {
+    let mut widths = vec![0; table.columns.len()];
+    for (column, width) in widths.iter_mut().enumerate() {
+        let alignment = column_alignment(table, column);
+        let margins = match alignment {
+            Alignment::Default => 0,
+            Alignment::Left | Alignment::Right => margin,
+            Alignment::Center => 2 * margin,
+        };
+        let count = |cell: &String| cell.chars().count();
+        *width = rows
+            .iter()
+            .map(|row| count(&row[column]))
+            .max()
+            .unwrap_or(0)
+            + margins;
+        for row in rows.iter_mut() {
+            let cell = &mut row[column];
+            let missing = *width - count(cell);
+            let before = match alignment {
+                Alignment::Default | Alignment::Left => 0,
+                Alignment::Right => missing,
+                Alignment::Center => missing / 2,
+            };
+            *cell = format!(
+                "{}{cell}{}",
+                " ".repeat(before),
+                " ".repeat(missing - before)
+            );
+        }
+    }
+    widths
 }
 
 #[cfg(test)]

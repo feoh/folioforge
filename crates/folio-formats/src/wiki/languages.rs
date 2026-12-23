@@ -1,4 +1,4 @@
-//! Languages the reference writes as `<syntaxhighlight>`.
+//! Languages the reference passes on to MediaWiki and XWiki code markup.
 
 /// Class names, sorted for binary search. Recovered by giving the pinned
 /// executable one code block per candidate name; the match is case-sensitive.
@@ -79,7 +79,7 @@ const LANGUAGES: &[&str] = &[
     "yaml", "yaml+jinja", "zephir",
 ];
 
-pub(super) fn is_highlighted(class: &str) -> bool {
+pub(crate) fn is_highlighted(class: &str) -> bool {
     LANGUAGES.binary_search(&class).is_ok()
 }
 
