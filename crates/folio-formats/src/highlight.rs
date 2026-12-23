@@ -10,6 +10,7 @@ use two_face::re_exports::syntect::parsing::{
 
 pub(crate) mod css;
 mod lexers;
+pub(crate) mod preamble;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenKind {
@@ -816,84 +817,6 @@ pub fn start_line(attr: &Attr) -> Result<usize, String> {
         .ok()
         .filter(|line| (1..=1_000_000).contains(line))
         .ok_or_else(|| "code block startFrom must be between 1 and 1000000".into())
-}
-
-pub fn latex_preamble(style: &str) -> String {
-    let (keyword, operator, number, string, comment, preprocessor, function, data_type) =
-        match style {
-            "monochrome" => (
-                "000000", "000000", "000000", "000000", "000000", "000000", "000000", "000000",
-            ),
-            "espresso" => (
-                "CC7833", "A9B7C6", "6897BB", "6A8759", "808080", "9876AA", "FFC66D", "A9B7C6",
-            ),
-            "zenburn" => (
-                "F0DFAF", "DCDCCC", "8CD0D3", "CC9393", "7F9F7F", "DFAF8F", "EFEF8F", "DFDFBF",
-            ),
-            "breezedark" => (
-                "C678DD", "EFF0F1", "F67400", "F44F4F", "7A7C7D", "F67400", "1D99F3", "FDBC4B",
-            ),
-            "tango" => (
-                "204A87", "555753", "AD7FA8", "4E9A06", "8F5902", "CE5C00", "0000FF", "C4A000",
-            ),
-            "kate" => (
-                "1F1C1B", "1F1C1B", "B08000", "BF0303", "898887", "006E28", "644A9B", "0057AE",
-            ),
-            "haddock" => (
-                "000080", "000000", "008000", "800000", "008000", "800080", "0000FF", "800080",
-            ),
-            _ => (
-                "008000", "666666", "40A070", "BA2121", "408080", "BC7A00", "0000FF", "B00040",
-            ),
-        };
-    let mut output = String::from(
-        r"\usepackage{xcolor,fancyvrb}
-\newenvironment{Shaded}{\begin{quote}}{\end{quote}}
-\newenvironment{Highlighting}[1][]{\Verbatim[commandchars=\\\{\}]}{\endVerbatim}
-",
-    );
-    let definitions = [
-        ("KeywordTok", keyword, true),
-        ("ControlFlowTok", keyword, true),
-        ("OperatorTok", operator, false),
-        ("DecValTok", number, false),
-        ("StringTok", string, false),
-        ("CharTok", string, false),
-        ("CommentTok", comment, false),
-        ("PreprocessorTok", preprocessor, false),
-        ("FunctionTok", function, false),
-        ("DataTypeTok", data_type, false),
-        ("ConstantTok", data_type, false),
-        ("OtherTok", data_type, false),
-        ("AttributeTok", function, false),
-        ("AlertTok", "FF0000", true),
-        ("BaseNTok", number, false),
-        ("BuiltInTok", keyword, false),
-        ("ErrorTok", "FF0000", true),
-        ("ExtensionTok", function, false),
-        ("FloatTok", number, false),
-        ("ImportTok", keyword, true),
-        ("SpecialCharTok", string, false),
-        ("SpecialStringTok", string, false),
-        ("VariableTok", function, false),
-        ("VerbatimStringTok", string, false),
-    ];
-    for (name, color, bold) in definitions {
-        output.push_str(&format!(
-            "\\definecolor{{{name}Color}}{{HTML}}{{{color}}}\n"
-        ));
-        if style == "monochrome" {
-            let command = if bold { "\\textbf{#1}" } else { "#1" };
-            output.push_str(&format!("\\newcommand{{\\{name}}}[1]{{{command}}}\n"));
-        } else {
-            let weight = if bold { "\\bfseries " } else { "" };
-            output.push_str(&format!(
-                "\\newcommand{{\\{name}}}[1]{{\\textcolor{{{name}Color}}{{{weight}#1}}}}\n"
-            ));
-        }
-    }
-    output.push_str("\\newcommand{\\NormalTok}[1]{#1}\n");
-    output
 }
 
 const MAX_CODE_BYTES: usize = 2 * 1024 * 1024;

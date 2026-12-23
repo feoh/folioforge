@@ -151,6 +151,16 @@ pub enum SyntaxHighlighting {
     /// Select one supported built-in color style.
     Style(String),
 }
+impl SyntaxHighlighting {
+    /// The name of the selected style; empty for the default one.
+    pub fn style_name(&self) -> &str {
+        match self {
+            Self::Style(name) => name,
+            _ => "",
+        }
+    }
+}
+
 /// Compatibility envelope used by the current adapter traits.
 ///
 /// The CLI keeps effective settings separated as [`ReaderOptions`],

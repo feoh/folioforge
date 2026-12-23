@@ -52,9 +52,9 @@ impl Writer for RtfWriter {
             let list_tables = list_tables(&renderer.lists);
             variables.define("listtable", list_tables);
             renderer.unnumbered = true;
-            if ["title", "author", "date"]
-                .iter()
-                .any(|name| variables.is_set(name))
+            if !template::line_field(document, "title").is_empty()
+                || !template::line_field(document, "date").is_empty()
+                || !template::authors(document).is_empty()
             {
                 variables.define("spacer", true);
             }

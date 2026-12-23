@@ -36,9 +36,11 @@ impl Writer for TexinfoWriter {
         let mut body = body.render(wrap_columns(options));
         body.truncate(body.trim_end_matches('\n').len());
         if let Some(variables) = &mut variables {
-            if !title.is_empty() {
-                variables.define("titlepage", true);
-            }
+            let has_title_page = !title.is_empty()
+                || !template::line_field(document, "date").is_empty()
+                || !template::authors(document).is_empty();
+            variables.define("titlepage", has_title_page);
+            variables.define("strikeout", writer.strikes_out);
         } else if document.blocks.is_empty() {
             body.push('\n');
         }
@@ -67,6 +69,8 @@ struct Renderer {
     /// Commas separate the arguments of links and images.
     in_argument: bool,
     in_node_name: bool,
+    /// Whether the macro for deleted text is used.
+    strikes_out: bool,
 }
 
 /// Headings below this level have no Texinfo counterpart.
@@ -81,6 +85,7 @@ impl Renderer {
             by_identifier: BTreeMap::new(),
             in_argument: false,
             in_node_name: false,
+            strikes_out: false,
         };
         let mut headings = Vec::new();
         collect_headings(blocks, &mut headings);
@@ -407,7 +412,10 @@ impl Renderer {
             Inline::LineBreak => Doc::from("@*").then(Doc::cr()),
             Inline::Emph(children) | Inline::Underline(children) => self.command("emph", children),
             Inline::Strong(children) => self.command("strong", children),
-            Inline::Strikeout(children) => self.command("textstrikeout", children),
+            Inline::Strikeout(children) => {
+                self.strikes_out = true;
+                self.command("textstrikeout", children)
+            }
             Inline::Superscript(children) => self.command("sup", children),
             Inline::Subscript(children) => self.command("sub", children),
             Inline::SmallCaps(children) => self.command("sc", children),

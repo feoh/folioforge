@@ -2,8 +2,9 @@
 //!
 //! It emits fragment requests directly from the typed document tree. Pandoc is
 //! used only by the conformance tests; no roff or PDF program is invoked here.
+use crate::layout::blocks::stringify;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::roff::writer::{Dialect, Roff};
+use crate::roff::writer::{Dialect, Features, Roff};
 use crate::template;
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
@@ -19,8 +20,30 @@ impl Writer for MsWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut writer = Roff::new(options, Dialect::Ms);
-        let variables = template::begin(document, options, &mut writer)?;
-        let body = writer.render(&document.blocks)?;
+        let mut variables = template::begin(document, options, &mut writer)?;
+        if let Some(variables) = &mut variables {
+            let title = template::line_field(document, "title");
+            variables.define("title-meta", writer.escape(&stringify(&title)));
+            let authors = template::authors(document)
+                .iter()
+                .map(|author| stringify(author))
+                .collect::<Vec<_>>();
+            variables.define("author-meta", writer.escape(&authors.join("; ")));
+        }
+        let mut features = Features::default();
+        let body = writer.render_with(&document.blocks, &mut features)?;
+        if let Some(variables) = &mut variables {
+            variables.define("has-inline-math", features.inline_math);
+            variables.define("hyphenate", true);
+            if let Some(engine) = &options.pdf_engine {
+                variables.define("pdf-engine", engine.as_str());
+            }
+            if features.highlighting {
+                let style = options.syntax_highlighting.style_name();
+                let macros = crate::highlight::preamble::ms(style);
+                variables.define("highlighting-macros", macros);
+            }
+        }
         let output = template::finish_text("ms", options, variables, &body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("ms", format!("failed writing output: {error}")))

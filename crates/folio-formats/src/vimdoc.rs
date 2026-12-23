@@ -4,14 +4,15 @@
 //! help-file example markers. Text formatting has no counterpart and is
 //! dropped.
 
-use crate::layout::blocks::wrap_columns;
+use crate::layout::Justify;
+use crate::layout::blocks::{stringify, wrap_columns};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::template;
+use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat, join, stack};
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
-    Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, QuoteType, Row,
-    Table,
+    Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MetaValue,
+    QuoteType, Row, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -27,31 +28,142 @@ impl Writer for VimdocWriter {
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
             wrap: options.wrap,
+            columns: options.columns,
+            prefix: match document.metadata.get("vimdoc-prefix") {
+                Some(MetaValue::String(prefix)) => format!("{prefix}-"),
+                Some(MetaValue::Inlines(prefix)) => format!("{}-", stringify(prefix)),
+                _ => String::new(),
+            },
             notes: Vec::new(),
         };
-        let variables = template::begin(document, options, &mut renderer)?;
+        let mut variables = template::begin(document, options, &mut renderer)?;
+        if let Some(variables) = &mut variables {
+            renderer.define_variables(variables, document, options);
+        }
         let mut body = renderer.blocks(&document.blocks);
         body = body.above_blank(renderer.note_section());
-        let body = body.render(wrap_columns(options));
-        let output = template::finish_text("vimdoc", options, variables, &body)?;
+        let output = match variables {
+            // Breaks before the first block merge with those of the template.
+            Some(variables) => template::fill("vimdoc", options, variables, body)?,
+            None => {
+                let body = body.render(wrap_columns(options));
+                template::finish_text("vimdoc", options, None, &body)?
+            }
+        };
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("vimdoc", format!("failed writing output: {error}")))
     }
 }
 
-/// Length of the lines above headings.
-const RULE_WIDTH: usize = 72;
-/// Column at which tags end.
-const TAG_COLUMN: usize = 74;
+/// Vim hides the marks around a tag, which may therefore end further right.
+const HIDDEN_MARKS: usize = 2;
 
 template::fragment_writer!(Renderer);
 
 struct Renderer {
     wrap: WrapMode,
+    columns: usize,
+    /// Put before the identifiers of headings.
+    prefix: String,
     notes: Vec<Doc>,
 }
 
 impl Renderer {
+    fn define_variables(
+        &mut self,
+        variables: &mut TemplateContext,
+        document: &Document,
+        options: &FormatOptions,
+    ) {
+        let columns = self.columns;
+        let line = |justify: Justify, content: crate::layout::Doc| {
+            crate::layout::rect(justify, columns, &content)
+        };
+        let title = variables.text("title").unwrap_or_default();
+        let mut authors = crate::layout::Doc::default();
+        for author in variables.texts("author") {
+            authors.push(if authors.is_empty() { "by " } else { ", " });
+            authors.push(author);
+        }
+        if !(title.is_empty() && authors.is_empty()) {
+            let title = crate::layout::hsep([title, authors]);
+            variables.define("combined-title", line(Justify::Center, title));
+        }
+        let reminder = template::words("Type |gO| to see the table of contents.");
+        let reminder = self.inlines_unescaped(&reminder);
+        variables.define("toc-reminder", line(Justify::Right, reminder));
+        variables.define(
+            "modeline",
+            format!("vim:tw={columns}:sw=4:ts=4:ft=help:norl:et:"),
+        );
+        if options.table_of_contents
+            && let Block::BulletList(items) = template::table_of_contents(document, options)
+        {
+            let mut lines = Vec::new();
+            self.contents(&items, 0, options.number_sections, &mut lines);
+            variables.define("toc", lines.join("\n"));
+        }
+    }
+
+    fn inlines_unescaped(&self, words: &[Inline]) -> crate::layout::Doc {
+        let mut doc = crate::layout::Doc::default();
+        for word in words {
+            match word {
+                Inline::Str(text) => doc.push(text.as_str()),
+                _ => doc.push(crate::layout::space()),
+            }
+        }
+        doc
+    }
+
+    /// One line per heading: its title, dots and a link to its tag.
+    fn contents(
+        &mut self,
+        items: &[Vec<Block>],
+        depth: usize,
+        numbered: bool,
+        lines: &mut Vec<String>,
+    ) {
+        for item in items {
+            for block in item {
+                match block {
+                    Block::Plain(inlines) => {
+                        let (title, target) = match inlines.as_slice() {
+                            [Inline::Link(_, title, target)] => (title.as_slice(), &*target.url),
+                            title => (title, ""),
+                        };
+                        let mut label = "  ".repeat(depth);
+                        let title = match title {
+                            [Inline::Span(_, number), Inline::Space, title @ ..] if numbered => {
+                                let dot = if depth == 0 { "." } else { "" };
+                                label.push_str(&format!("{}{dot} ", stringify(number)));
+                                title
+                            }
+                            title => title,
+                        };
+                        label.push_str(&self.inlines(title).render(None));
+                        let tag = format!("|{}{}|", self.prefix, target.trim_start_matches('#'));
+                        lines.push(self.contents_line(&label, &tag));
+                    }
+                    Block::BulletList(items) => self.contents(items, depth + 1, numbered, lines),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn contents_line(&self, label: &str, tag: &str) -> String {
+        const FEWEST_DOTS: usize = 3;
+        let free = (self.columns + HIDDEN_MARKS).saturating_sub(tag.chars().count() + 1);
+        let dots = free.saturating_sub(label.chars().count() + 1);
+        if dots >= FEWEST_DOTS {
+            return format!("{label} {} {tag}", ".".repeat(dots));
+        }
+        let kept = free.saturating_sub(FEWEST_DOTS);
+        let label: String = label.chars().take(kept).collect();
+        format!("{label}... {tag}")
+    }
+
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
         for block in blocks {
@@ -84,7 +196,7 @@ impl Renderer {
             }
             Block::RawBlock(format, text) if format == "vimdoc" => Doc::text(text),
             Block::RawBlock(..) => Doc::empty(),
-            Block::HorizontalRule => rule(),
+            Block::HorizontalRule => rule(self.columns),
             Block::BlockQuote(children) => self
                 .blocks(children)
                 .chomp_blank()
@@ -114,14 +226,14 @@ impl Renderer {
         let tag = if attr.identifier.is_empty() {
             String::new()
         } else {
-            format!("*{}*", attr.identifier)
+            format!("*{}{}*", self.prefix, attr.identifier)
         };
         let rule = match level {
-            ..=1 => Doc::from("=".repeat(RULE_WIDTH)),
-            2 => "-".repeat(RULE_WIDTH).into(),
+            ..=1 => Doc::from("=".repeat(self.columns)),
+            2 => "-".repeat(self.columns).into(),
             _ => Doc::empty(),
         };
-        let gap = TAG_COLUMN
+        let gap = (self.columns + HIDDEN_MARKS)
             .saturating_sub(title.render(None).chars().count() + tag.chars().count())
             .max(1);
         Doc::blank()
@@ -172,10 +284,16 @@ impl Renderer {
         if notes.is_empty() {
             return Doc::empty();
         }
-        let mut result = rule();
+        let mut result = rule(self.columns);
         for (index, note) in notes.into_iter().enumerate() {
             let tag = format!("*footnote{}*", index + 1);
-            result = result.above_blank(Doc::from(format!("{tag:>TAG_COLUMN$}")).above(note));
+            result = result.above_blank(
+                Doc::from(format!(
+                    "{tag:>width$}",
+                    width = self.columns + HIDDEN_MARKS
+                ))
+                .above(note),
+            );
         }
         result
     }
@@ -235,7 +353,7 @@ impl Renderer {
                 .then(caption)
                 .then(Doc::blank());
         }
-        let content = simple_table(table, &head, &body);
+        let content = simple_table(self.columns, table, &head, &body);
         Doc::blank()
             .then(content.above_blank(caption).nest(4))
             .then(Doc::blank())
@@ -308,7 +426,7 @@ impl Renderer {
     }
 }
 
-fn simple_table(table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
+fn simple_table(line_width: usize, table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
     let has_widths = table.columns.iter().any(|column| column.width.is_some());
     let count = table.columns.len();
     let widths: Vec<usize> = table
@@ -335,7 +453,7 @@ fn simple_table(table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
                 return widest;
             }
             // The indentation and the gaps take their share.
-            let available = (RULE_WIDTH - 4).saturating_sub(3 * count) as f64;
+            let available = line_width.saturating_sub(4 + 3 * count) as f64;
             let width = column.width.unwrap_or(0.0).clamp(0.0, 1.0) * available;
             (width as usize).max(widest)
         })
@@ -404,8 +522,8 @@ fn simple_table(table: &Table, head: &[Doc], body: &[Vec<Doc>]) -> Doc {
     join(docs, &separator)
 }
 
-fn rule() -> Doc {
-    Doc::text(&" *".repeat(RULE_WIDTH / 2)).then(Doc::blank())
+fn rule(columns: usize) -> Doc {
+    Doc::text(&" *".repeat(columns / 2)).then(Doc::blank())
 }
 
 fn markers(attributes: ListAttributes, count: usize) -> Vec<String> {

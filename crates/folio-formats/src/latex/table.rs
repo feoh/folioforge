@@ -1,6 +1,6 @@
 //! `longtable` output.
 
-use super::engine::{Engine, braces};
+use super::engine::{Engine, Feature, braces};
 use super::escape::label;
 use crate::tex_layout::{Doc, join, stack};
 use folio_core::model::{Alignment, Block, Cell, Inline, Row, Table};
@@ -21,6 +21,7 @@ struct Columns {
 
 impl Engine<'_> {
     pub(super) fn table(&mut self, table: &Table) -> Doc {
+        self.features.insert(Feature::Tables);
         let columns = columns_of(table);
         let (short, caption) = self.caption(&table.caption);
         let has_caption = !caption.is_empty() || !table.attr.identifier.is_empty();
@@ -186,6 +187,7 @@ impl Engine<'_> {
                 Some(Alignment::Center) => "\\centering\\arraybackslash ",
                 _ => "",
             };
+            self.features.insert(Feature::MultiRow);
             content = Doc::from(format!("\\multirow{{{}}}{{{width}}}", row_span))
                 .then(content.inside(format!("{{{align}"), "}"));
         }

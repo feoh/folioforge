@@ -10,6 +10,7 @@ use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
     QuoteType,
 };
+use std::collections::BTreeSet;
 
 /// Slide-specific settings; `None` in [`Engine::slides`] means plain LaTeX.
 #[derive(Clone, Copy)]
@@ -20,12 +21,29 @@ pub(crate) struct Slides {
 
 crate::template::fragment_writer!(Engine<'_>);
 
+/// Something in the output that needs support in the preamble.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Feature {
+    Cancel,
+    DeferredNotes,
+    Graphics,
+    Highlighting,
+    MultiRow,
+    References,
+    Strikeout,
+    Subfigures,
+    Tables,
+    VerbatimInNote,
+    ZeroWidthNonJoiner,
+}
+
 pub(crate) struct Engine<'a> {
     pub options: &'a FormatOptions,
     pub slides: Option<Slides>,
     /// How text is escaped, by the `smart` extension.
     text: Context,
     error: Option<FormatError>,
+    pub(super) features: BTreeSet<Feature>,
     enumerate_depth: usize,
     in_quote: bool,
     in_note: bool,
@@ -120,6 +138,7 @@ impl<'a> Engine<'a> {
                 Context::Unsmart
             },
             error: None,
+            features: BTreeSet::new(),
             enumerate_depth: 0,
             in_quote: false,
             in_note: false,
@@ -134,6 +153,15 @@ impl<'a> Engine<'a> {
 
     pub fn finish(self) -> Result<(), FormatError> {
         self.error.map_or(Ok(()), Err)
+    }
+
+    pub fn uses(&self, feature: Feature) -> bool {
+        self.features.contains(&feature)
+    }
+
+    /// Plain text as it is written in paragraphs.
+    pub fn escaped(&self, text: &str) -> String {
+        escape::escape(text, self.text)
     }
 
     fn format(&self) -> &'static str {
@@ -163,6 +191,9 @@ impl<'a> Engine<'a> {
         self.defer_notes = outer;
         if outer {
             return content;
+        }
+        if !self.deferred_notes.is_empty() {
+            self.features.insert(Feature::DeferredNotes);
         }
         self.deferred_notes.drain(..).fold(content, Doc::above)
     }
@@ -290,6 +321,7 @@ impl<'a> Engine<'a> {
             return self.div_content(&attr, &children);
         }
         if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
+            self.features.insert(Feature::References);
             return self.reference_list(attr, children);
         }
         if has_class(attr, "csl-entry") {
@@ -623,6 +655,9 @@ impl<'a> Engine<'a> {
         let mut parts = Vec::new();
         for block in content {
             let is_figure = matches!(block, Block::Figure(..));
+            if is_figure {
+                self.features.insert(Feature::Subfigures);
+            }
             let name = if is_figure { "subfigure" } else { "minipage" };
             let body = if is_figure {
                 self.block(block)
@@ -656,7 +691,12 @@ impl<'a> Engine<'a> {
         let ends_verbatim = text.contains("\\end{verbatim}") || text.contains("\\end{Verbatim}");
         let highlights = self.options.syntax_highlighting != SyntaxHighlighting::None;
         if !(ends_verbatim || highlights && !attr.classes.is_empty()) {
-            let name = if self.in_note { "Verbatim" } else { "verbatim" };
+            let name = if self.in_note {
+                self.features.insert(Feature::VerbatimInNote);
+                "Verbatim"
+            } else {
+                "verbatim"
+            };
             let mut body = Doc::from(format!("\\begin{{{name}}}")).then(Doc::cr());
             body.push(Doc::text(text));
             body.push(Doc::cr());
@@ -668,6 +708,12 @@ impl<'a> Engine<'a> {
         } else {
             None
         };
+        if highlights && !attr.classes.is_empty() {
+            self.features.insert(Feature::Highlighting);
+        }
+        if self.in_note {
+            self.features.insert(Feature::VerbatimInNote);
+        }
         let is_tokenized = tokens.is_some();
         let lines = token_lines(tokens, text);
         let mut environment = String::new();
@@ -758,7 +804,12 @@ impl<'a> Engine<'a> {
 
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
-            Inline::Str(text) => Doc::text(&escape::escape(text, self.text)),
+            Inline::Str(text) => {
+                if text.contains('\u{200c}') {
+                    self.features.insert(Feature::ZeroWidthNonJoiner);
+                }
+                Doc::text(&escape::escape(text, self.text))
+            }
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.options.wrap {
                 WrapMode::Preserve => Doc::cr(),
@@ -781,6 +832,10 @@ impl<'a> Engine<'a> {
                 } else {
                     code
                 }
+            }
+            Inline::Math(kind, text) if !self.uses(Feature::Cancel) && cancels(text) => {
+                self.features.insert(Feature::Cancel);
+                self.inline(&Inline::Math(*kind, text.clone()))
             }
             Inline::Math(MathType::DisplayMath, text) if is_display_environment(text) => {
                 Doc::text(text.trim())
@@ -812,13 +867,17 @@ impl<'a> Engine<'a> {
                 };
                 phantom_label(&attr.identifier).then(link)
             }
-            Inline::Image(attr, alt, target) => image(attr, alt, &target.url),
+            Inline::Image(attr, alt, target) => {
+                self.features.insert(Feature::Graphics);
+                image(attr, alt, &target.url)
+            }
             Inline::Note(content) => self.note(content),
             Inline::Span(attr, children) => self.span(attr, children),
         }
     }
 
     fn soul(&mut self, name: &str, children: &[Inline]) -> Doc {
+        self.features.insert(Feature::Strikeout);
         let outer = std::mem::replace(&mut self.in_soul, true);
         let content = self.inlines(children);
         self.in_soul = outer;
@@ -894,6 +953,7 @@ impl<'a> Engine<'a> {
         if tokens.is_none() && !numbered && !is_known {
             return plain();
         }
+        self.features.insert(Feature::Highlighting);
         let mut body = String::from("\\VERB|");
         for (index, line) in token_lines(tokens, text).into_iter().enumerate() {
             if index > 0 {
@@ -996,6 +1056,7 @@ impl<'a> Engine<'a> {
         }
         let content = if has_class(attr, "mark") {
             commands.push("hl".into());
+            self.features.insert(Feature::Strikeout);
             let outer = std::mem::replace(&mut self.in_soul, true);
             let content = self.inlines(children);
             self.in_soul = outer;
@@ -1281,11 +1342,21 @@ fn dimension(value: &str, relative_to: &str) -> Option<String> {
     }
 }
 
+pub(super) fn is_svg(target: &str) -> bool {
+    target.to_ascii_lowercase().ends_with(".svg")
+}
+
+fn cancels(math: &str) -> bool {
+    ["\\cancel{", "\\bcancel{", "\\xcancel{"]
+        .iter()
+        .any(|command| math.contains(command))
+}
+
 fn image(attr: &Attr, alt: &[Inline], target: &str) -> Doc {
     let width = attribute(attr, "width").and_then(|value| dimension(value, "linewidth"));
     let height = attribute(attr, "height").and_then(|value| dimension(value, "textheight"));
     let bounded = width.is_none() && height.is_none();
-    let is_svg = target.to_ascii_lowercase().ends_with(".svg");
+    let is_svg = is_svg(target);
     let mut options: Vec<Doc> = Vec::new();
     match (&width, &height) {
         (None, None) => options.push("keepaspectratio".into()),

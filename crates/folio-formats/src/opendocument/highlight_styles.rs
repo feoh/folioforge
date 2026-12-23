@@ -1,7 +1,7 @@
 //! Character styles for highlighted code, as pinned Pandoc 3.14 colors them.
 
 /// Token names in the order their styles are declared.
-const TOKENS: [&str; 31] = [
+pub(crate) const TOKENS: [&str; 31] = [
     "Keyword",
     "DataType",
     "DecVal",

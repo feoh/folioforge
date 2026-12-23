@@ -1,15 +1,16 @@
 //! Native Typst readers and writers for the modeled document tree.
 pub(crate) mod reader;
 
-use crate::layout::blocks::wrap_columns;
+use crate::layout::blocks::{extension, wrap_columns};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use crate::template;
+use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat, join, stack};
 use crate::texmath::typst::string;
 use crate::writer::WrapMode;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, Document, Inline,
-    ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType, QuoteType, Row, Table,
+    ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType, MetaValue, QuoteType, Row,
+    Table,
 };
 use folio_core::resource::ConversionContext;
 pub use reader::TypstReader;
@@ -25,13 +26,71 @@ impl Writer for TypstWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut writer = Renderer { wrap: options.wrap };
-        let variables = template::begin(document, options, &mut writer)?;
+        let mut variables = template::begin(document, options, &mut writer)?;
+        if let Some(variables) = &mut variables {
+            define_variables(variables, document, options);
+        }
         let body = writer
             .blocks(&document.blocks)
             .render(wrap_columns(options));
         let output = template::finish_text("typst", options, variables, &body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("typst", format!("failed writing output: {error}")))
+    }
+}
+
+fn define_variables(variables: &mut TemplateContext, document: &Document, options: &FormatOptions) {
+    variables.define("toc-depth", options.toc_depth.to_string());
+    variables.define("smart", extension(options, "smart", true));
+    variables.define("citations", extension(options, "citations", true));
+    if options.number_sections {
+        variables.define("section-numbering", "1.1.1.1.1");
+    }
+    variables.define("page-numbering", "1");
+    variables.define("table-caption-position", "top");
+    variables.define("figure-caption-position", "bottom");
+    let language = variables.text("lang").map(|language| language.render(None));
+    if let Some(language) = &language {
+        let mut parts = language.split('-');
+        variables.insert("lang", parts.next().unwrap_or_default());
+        // A region has two letters or three digits; scripts have four letters.
+        if let Some(region) = parts.find(|part| {
+            part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_alphabetic())
+                || part.len() == 3 && part.bytes().all(|byte| byte.is_ascii_digit())
+        }) {
+            variables.define("region", region);
+        }
+    }
+    if language.is_none_or(|language| language.split('-').next() == Some("en")) {
+        variables.define("abstract-title", "Abstract");
+    }
+    let mut cited = Vec::new();
+    let mut cites_all = false;
+    if let Some(value) = document.metadata.get("nocite") {
+        let mut collect = |inline: &Inline| {
+            if let Inline::Cite(citations, _) = inline {
+                for citation in citations {
+                    cites_all |= citation.id == "*";
+                    cited.push(citation.id.clone());
+                }
+            }
+        };
+        match value {
+            MetaValue::Inlines(inlines) => crate::xml_doc::walk_blocks(
+                &[Block::Plain(inlines.clone())],
+                &mut |_| {},
+                &mut collect,
+            ),
+            MetaValue::Blocks(blocks) => {
+                crate::xml_doc::walk_blocks(blocks, &mut |_| {}, &mut collect);
+            }
+            _ => {}
+        }
+    }
+    if cites_all {
+        variables.define("full-bibliography", true);
+    } else {
+        variables.define("nocite-ids", cited);
     }
 }
 

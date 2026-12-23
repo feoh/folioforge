@@ -3,6 +3,7 @@ pub(crate) mod engine;
 pub(crate) mod escape;
 pub mod reader;
 mod table;
+pub(crate) mod variables;
 
 use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
@@ -26,11 +27,15 @@ impl Writer for LatexWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         validate_options(options)?;
+        let options = &variables::effective_options(document, options);
         let mut engine = Engine::new(options, None);
-        let variables = template::begin(document, options, &mut engine)?;
+        let mut variables = template::begin(document, options, &mut engine)?;
         let body = engine
             .blocks(&document.blocks)
             .render(wrap_columns(options));
+        if let Some(variables) = &mut variables {
+            variables::define(variables, document, options, &engine);
+        }
         engine.finish()?;
         let output = template::finish_text("latex", options, variables, &body)?;
         sink.write_main(output.as_bytes())

@@ -79,6 +79,7 @@ fn write_document(
         list_level: 0,
         inner_definition: false,
         table_level: 0,
+        has_math: false,
         inside_word: false,
     };
     let mut variables = template::begin(document, options, &mut state)?;
@@ -90,6 +91,7 @@ fn write_document(
         {
             variables.define("titleblock", true);
         }
+        variables.define("math", state.has_math && !state.legacy);
     }
     let output = template::finish(format, options, variables, body)?;
     sink.write_main(output.as_bytes())
@@ -110,6 +112,7 @@ struct State<'a> {
     /// Definition lists inside definition lists use the other marker.
     inner_definition: bool,
     table_level: usize,
+    has_math: bool,
     /// Formatting next to a word character needs doubled marks.
     inside_word: bool,
 }
@@ -576,12 +579,16 @@ impl State<'_> {
                 text(&format!("`{escaped}`"))
             }
             Inline::Cite(_, inner) => self.inlines(inner),
-            Inline::Math(MathType::InlineMath, source) => text(&if self.legacy {
-                format!("latexmath:[${source}$]")
-            } else {
-                format!("latexmath:[{source}]")
-            }),
+            Inline::Math(MathType::InlineMath, source) => {
+                self.has_math = true;
+                text(&if self.legacy {
+                    format!("latexmath:[${source}$]")
+                } else {
+                    format!("latexmath:[{source}]")
+                })
+            }
             Inline::Math(MathType::DisplayMath, source) => {
+                self.has_math = true;
                 let contents = if self.legacy {
                     format!("\\[{source}\\]")
                 } else {
