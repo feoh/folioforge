@@ -3,7 +3,7 @@ mod attributes;
 mod blocks;
 pub(crate) mod east_asian;
 pub(crate) mod emoji;
-mod entities;
+pub(crate) mod entities;
 pub(crate) use entities::named_entity;
 mod inlines;
 pub(crate) mod media;

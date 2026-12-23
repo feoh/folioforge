@@ -319,7 +319,7 @@ fn scope_identifiers(document: &mut Document, path: &Path, inputs: &[PathBuf]) {
                 };
             }
         }
-        Part::Inline(_) | Part::RawBlock(_, _) => {}
+        Part::Inline(_) | Part::FigureAttributes(_) | Part::RawBlock(_, _) => {}
     });
 }
 

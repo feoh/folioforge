@@ -298,6 +298,7 @@ dependencies = [
  "base64",
  "folio-core",
  "hayagriva",
+ "icu_normalizer",
  "latex2mathml",
  "quick-xml 0.41.0",
  "regex-automata",

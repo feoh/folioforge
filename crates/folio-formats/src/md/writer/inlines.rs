@@ -87,16 +87,14 @@ impl Renderer<'_> {
     }
 
     fn string(&self, source: &str) -> Doc {
-        let escaped = self.escape(source);
-        text(&if self.on("smart") || self.variant == Variant::Markua {
-            if self.variant == Variant::Markua {
-                escaped
-            } else {
-                escape::unsmart(&escaped)
-            }
-        } else {
-            escaped
-        })
+        let mut escaped = self.escape(source);
+        if self.on("smart") && self.variant != Variant::Markua {
+            escaped = escape::unsmart(&escaped);
+        }
+        if self.options.markup.ascii && self.variant != Variant::Markua {
+            escaped = crate::ascii::entity_references(&escaped);
+        }
+        text(&escaped)
     }
 
     fn inline(&mut self, inline: &Inline) -> Result<Doc, FormatError> {
@@ -174,6 +172,14 @@ impl Renderer<'_> {
                     (QuoteType::SingleQuote, false) => ("\u{2018}", "\u{2019}"),
                     (QuoteType::DoubleQuote, false) => ("\u{201c}", "\u{201d}"),
                 };
+                let mark = |mark: &str| {
+                    text(&if self.options.markup.ascii && !markua {
+                        crate::ascii::entity_references(mark)
+                    } else {
+                        mark.to_owned()
+                    })
+                };
+                let (open, close) = (mark(open), mark(close));
                 cat![open, self.inlines(inner)?, close]
             }
             Inline::Code(attr, code) => {

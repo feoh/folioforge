@@ -468,7 +468,14 @@ impl<'a> Roff<'a> {
         } else {
             return None;
         };
-        Some(format!("{request} \"{}\"{}", self.escape(target), points(attr)).into())
+        Some(
+            format!(
+                "{request} \"{}\"{}",
+                self.escape_text(target, false),
+                points(attr)
+            )
+            .into(),
+        )
     }
 
     fn table(&mut self, table: &Table) -> Doc {
@@ -736,7 +743,7 @@ impl<'a> Roff<'a> {
                 None => Doc::text(&format!(
                     "[IMAGE: {}] \\\" \"{}\"{}",
                     self.escape(&crate::passes::plain_text(alt)),
-                    self.escape(&target.url),
+                    self.escape_text(&target.url, false),
                     points(attr)
                 ))
                 .then(Doc::cr()),
@@ -871,6 +878,10 @@ impl<'a> Roff<'a> {
     /// Escape text. A period after a line break inside the text would start a
     /// request, such as `.so`, which includes a file.
     fn escape(&self, text: &str) -> String {
+        self.escape_text(text, self.options.markup.ascii)
+    }
+
+    fn escape_text(&self, text: &str, ascii: bool) -> String {
         let mut out = String::with_capacity(text.len());
         for ch in text.chars() {
             out.push_str(match ch {
@@ -891,6 +902,16 @@ impl<'a> Roff<'a> {
                 '\u{201c}' => "\\(lq",
                 '\u{201d}' => "\\(rq",
                 '\u{2026}' => "\\&...",
+                _ if ascii && !ch.is_ascii() => {
+                    let name = super::glyphs::glyph_name(ch)
+                        .map_or_else(|| format!("u{:04X}", u32::from(ch)), str::to_owned);
+                    out.push_str(&if name.len() == 2 {
+                        format!("\\({name}")
+                    } else {
+                        format!("\\C'{name}'")
+                    });
+                    continue;
+                }
                 _ => {
                     out.push(ch);
                     continue;

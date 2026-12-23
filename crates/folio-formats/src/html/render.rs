@@ -6,7 +6,7 @@ use super::attributes::{
 };
 use super::flow::{Flow, Heading, Section};
 use super::markup::{Attributes, Markup};
-use crate::registry::{FormatError, FormatOptions, MathMethod};
+use crate::registry::{BlockPosition, CaptionPosition, FormatError, FormatOptions, MathMethod};
 use crate::slides::SlideFormat;
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType, Target,
@@ -31,6 +31,16 @@ pub(crate) struct Renderer<'a> {
     pub book: Option<super::book::Book<'a>>,
     pub(super) code_blocks: usize,
     notes: Vec<Markup>,
+    /// Notes that are written already, and in how many places.
+    pub(super) written_notes: usize,
+    note_places: usize,
+    /// Where notes go in what is being rendered.
+    note_position: BlockPosition,
+    /// The level of the section a heading without an element started.
+    open_level: Option<i64>,
+    /// Of a heading without an element. Pandoc repeats it on the notes that
+    /// follow the heading.
+    heading_identifier: Option<String>,
     in_link: bool,
     /// Paragraphs of a bibliography entry are not marked up as such.
     in_bibliography_entry: bool,
@@ -65,6 +75,11 @@ impl<'a> Renderer<'a> {
             book: None,
             code_blocks: 0,
             notes: Vec::new(),
+            written_notes: 0,
+            note_places: 0,
+            note_position: options.markup.reference_location,
+            open_level: None,
+            heading_identifier: None,
             in_link: false,
             in_bibliography_entry: false,
         }
@@ -93,8 +108,52 @@ impl<'a> Renderer<'a> {
             }
         }
         self.join(&items, spacing, out, |renderer, flow, out| {
+            if let Flow::Heading(heading) = flow
+                && renderer.note_position == BlockPosition::Section
+            {
+                let level = renderer.open_level.replace(heading.level);
+                if level.is_some_and(|level| level >= heading.level) && renderer.footnotes(out) {
+                    out.newline();
+                }
+            }
+            // Only blocks that are not inside another have their notes there.
+            let position = renderer.note_position;
+            if matches!(flow, Flow::Block(_) | Flow::Div(..)) {
+                renderer.note_position = BlockPosition::Document;
+            }
             renderer.flow(flow, out);
+            renderer.note_position = position;
+            if position == BlockPosition::Block {
+                if let Flow::Heading(heading) = flow {
+                    renderer.heading_identifier = Some(heading.identifier.to_owned())
+                        .filter(|identifier| !identifier.is_empty());
+                }
+                renderer.notes_after(out);
+                renderer.heading_identifier = None;
+            }
         });
+    }
+
+    /// The notes collected so far on lines of their own.
+    fn notes_after(&mut self, out: &mut Markup) {
+        if !self.notes.is_empty() {
+            out.newline();
+            self.footnotes(out);
+        }
+    }
+
+    /// The notes of a heading that starts an element.
+    pub(crate) fn heading_notes(&mut self, out: &mut Markup) {
+        if self.note_position == BlockPosition::Block {
+            self.notes_after(out);
+        }
+    }
+
+    /// The notes of a section, before its end tag.
+    pub(crate) fn section_notes(&mut self, out: &mut Markup) {
+        if self.note_position == BlockPosition::Section {
+            self.notes_after(out);
+        }
     }
 
     /// Whether the section a heading starts has blocks, but none that shows.
@@ -412,7 +471,9 @@ impl<'a> Renderer<'a> {
         out.open(tag, &attributes);
         out.newline();
         self.section_heading(section, heading_tag(section.heading.level), out);
+        self.heading_notes(out);
         self.lines_after(&section.children, out);
+        self.section_notes(out);
         out.newline();
         out.close(tag);
     }
@@ -684,8 +745,11 @@ impl<'a> Renderer<'a> {
         attributes_.extend(attributes(attr, self.html5));
         out.open(tag, &attributes_);
         out.newline();
-        self.blocks(blocks, out);
-        out.newline();
+        let above = self.options.markup.figure_caption_position == Some(CaptionPosition::Above);
+        if !above {
+            self.blocks(blocks, out);
+            out.newline();
+        }
         if !caption.long.is_empty() {
             let mut caption_attributes = Attributes::new();
             if !self.html5 {
@@ -697,6 +761,10 @@ impl<'a> Renderer<'a> {
             out.open(caption_tag, &caption_attributes);
             self.blocks(&caption.long, out);
             out.close(caption_tag);
+            out.newline();
+        }
+        if above {
+            self.blocks(blocks, out);
             out.newline();
         }
         out.close(tag);
@@ -967,7 +1035,7 @@ impl<'a> Renderer<'a> {
 
     fn note(&mut self, blocks: &[Block], out: &mut Markup) {
         let index = self.notes.len();
-        let number = index + 1;
+        let number = self.written_notes + index + 1;
         let prefix = self.fragment_prefix();
         let outer_link = std::mem::replace(&mut self.in_link, false);
         if let Some(content) = self.epub_note(number, blocks, out) {
@@ -1034,37 +1102,82 @@ impl<'a> Renderer<'a> {
         out.close("a");
     }
 
-    /// The notes collected so far, if any.
-    pub fn footnotes(&mut self, out: &mut Markup) {
-        if self.notes.is_empty() {
-            return;
+    pub(super) fn has_notes_after_blocks(&self) -> bool {
+        self.note_position == BlockPosition::Block
+    }
+
+    /// The notes left at the end of a page.
+    pub fn last_footnotes(&mut self, out: &mut Markup) {
+        if self.note_position == BlockPosition::Section && self.open_level.is_none() {
+            self.note_position = BlockPosition::Document;
         }
-        let mut notes = std::mem::take(&mut self.notes);
-        if self.epub_footnotes(&mut notes, out) {
-            return;
-        }
-        let class = if self.slides.is_some() && !self.html5 {
-            "footnotes slide"
-        } else {
-            "footnotes footnotes-end-of-document"
+        self.footnotes(out);
+    }
+
+    /// The class and identifier of the next place with notes.
+    pub(super) fn note_place(&mut self) -> (&'static str, String) {
+        self.note_places += 1;
+        let identifier = match self.note_places {
+            1 => "footnotes".to_owned(),
+            place => format!("footnotes-{place}"),
         };
+        let class = match self.note_position {
+            BlockPosition::Block => "footnotes footnotes-end-of-block",
+            BlockPosition::Section => "footnotes footnotes-end-of-section",
+            BlockPosition::Document => "footnotes footnotes-end-of-document",
+        };
+        (class, identifier)
+    }
+
+    /// The notes collected so far. Returns whether there were any.
+    pub fn footnotes(&mut self, out: &mut Markup) -> bool {
+        if self.notes.is_empty() {
+            return false;
+        }
+        let position = self.note_position;
+        let mut notes = std::mem::take(&mut self.notes);
+        let start = self.written_notes + 1;
+        self.written_notes += notes.len();
+        if self.epub_footnotes(start, &mut notes, out) {
+            return true;
+        }
+        let (mut class, identifier) = self.note_place();
+        if self.slides.is_some() && !self.html5 {
+            class = "footnotes slide";
+        }
+        let is_aside = self.html5 && position != BlockPosition::Document;
         let mut attributes = Attributes::new();
         if self.html5 {
-            attributes.push(("id".into(), "footnotes".into()));
+            attributes.push(("id".into(), identifier));
         }
         attributes.push(("class".into(), class.into()));
         if self.html5 {
-            attributes.push(("role".into(), "doc-endnotes".into()));
+            let role = if is_aside {
+                "doc-footnote"
+            } else {
+                "doc-endnotes"
+            };
+            attributes.push(("role".into(), role.into()));
         }
-        let tag = self.section_tag();
+        if let Some(identifier) = self.heading_identifier.take() {
+            attributes.push(("id".into(), identifier));
+        }
+        let tag = if is_aside {
+            "aside"
+        } else {
+            self.section_tag()
+        };
         out.open(tag, &attributes);
         out.newline();
-        out.void("hr", &[]);
-        out.newline();
-        out.open("ol", &[]);
+        if position != BlockPosition::Block {
+            out.void("hr", &[]);
+            out.newline();
+        }
+        let first = (start > 1).then(|| ("start".into(), start.to_string()));
+        out.open("ol", &first.into_iter().collect::<Attributes>());
         for (index, note) in notes.into_iter().enumerate() {
             out.newline();
-            out.open("li", &[("id".into(), format!("fn{}", index + 1))]);
+            out.open("li", &[("id".into(), format!("fn{}", start + index))]);
             out.append(note);
             out.close("li");
         }
@@ -1072,6 +1185,7 @@ impl<'a> Renderer<'a> {
         out.close("ol");
         out.newline();
         out.close(tag);
+        true
     }
 
     fn math(&mut self, source: &str, kind: MathType, out: &mut Markup) {

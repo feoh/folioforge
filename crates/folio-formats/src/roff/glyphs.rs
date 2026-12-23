@@ -359,9 +359,34 @@ pub(super) fn lookup(name: &str) -> Option<char> {
         .map(|index| GLYPHS[index].1)
 }
 
+/// The name Pandoc 3.14 writes for a character: the last of several, except
+/// for a few.
+pub(super) fn glyph_name(character: char) -> Option<&'static str> {
+    match character {
+        '\u{20AC}' => Some("Eu"),
+        '\u{221A}' => Some("sqrt"),
+        '\u{222B}' => Some("integral"),
+        '\u{2248}' => Some("~="),
+        '\u{23AA}' => Some("bracerightex"),
+        _ => GLYPHS
+            .iter()
+            .rev()
+            .find(|(_, candidate)| *candidate == character)
+            .map(|(name, _)| *name),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn characters_have_one_written_name() {
+        assert_eq!(glyph_name('\u{E9}'), Some("'e"));
+        assert_eq!(glyph_name('\u{D7}'), Some("tmu"));
+        assert_eq!(glyph_name('\u{20AC}'), Some("Eu"));
+        assert_eq!(glyph_name('\u{6F22}'), None);
+    }
 
     #[test]
     fn table_is_sorted_and_unique_for_binary_search() {

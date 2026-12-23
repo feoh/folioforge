@@ -397,9 +397,20 @@ impl Renderer<'_> {
             }
             Inline::Quoted(kind, children) => {
                 let (open, close) = quotation_marks(*kind);
-                cat![open, self.inlines(children), close]
+                cat![
+                    text(&self.text(open)),
+                    self.inlines(children),
+                    text(&self.text(close))
+                ]
             }
-            Inline::Code(_, code) => text(&self.text(code)),
+            Inline::Code(_, code) => {
+                let code = sanitize_terminal_text(code);
+                text(&if self.capitals {
+                    code.to_uppercase()
+                } else {
+                    code
+                })
+            }
             Inline::Math(kind, source) => {
                 let content = match crate::texmath::tex_to_inlines(source) {
                     Ok(inlines) => self.inlines(&inlines),
@@ -435,12 +446,14 @@ impl Renderer<'_> {
     }
 
     fn text(&self, content: &str) -> String {
-        let content = sanitize_terminal_text(content);
+        let mut content = sanitize_terminal_text(content);
         if self.capitals {
-            content.to_uppercase()
-        } else {
-            content
+            content = content.to_uppercase();
         }
+        if self.options.markup.ascii {
+            content = crate::ascii::entity_references(&content);
+        }
+        content
     }
 }
 

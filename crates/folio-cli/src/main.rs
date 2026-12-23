@@ -769,8 +769,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .map_err(|error| format!("{error}: {}", to.0))?;
     }
     let embed_resources = cli.embed_resources && html_page(&to.0);
-    let rewrite_text =
-        embed_resources || (cli.line_ending == LineEnding::CrLf && output_kind == OutputKind::Text);
+    let escape_characters = cli.ascii && folio_formats::ascii::has_character_references(&to.0);
+    let rewrite_text = escape_characters
+        || embed_resources
+        || (cli.line_ending == LineEnding::CrLf && output_kind == OutputKind::Text);
     let unpack = destination.filter(|path| to.0 == "chunkedhtml" && !is_zip(path));
     if rewrite_text || unpack.is_some() || messages.fail_if_warnings {
         let mut buffer = BufferedOutput::default();
@@ -785,6 +787,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         if rewrite_text {
             let mut text = String::from_utf8(buffer.main)
                 .map_err(|_| format!("{} output is not UTF-8", to.0))?;
+            if escape_characters {
+                text = folio_formats::ascii::character_references(&text);
+            }
             if embed_resources {
                 text = folio_formats::html::embed_resources(&text, &document, &mut context)?;
             }

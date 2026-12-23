@@ -8,6 +8,7 @@ use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
 };
 use engine::Engine;
+use escape::decompose_text;
 use folio_core::model::{Block, Document};
 use folio_core::resource::ConversionContext;
 
@@ -26,6 +27,8 @@ impl Writer for LatexWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         validate_options(options)?;
+        let decomposed = options.markup.ascii.then(|| decompose_text(document));
+        let document = decomposed.as_ref().unwrap_or(document);
         validate_standalone(document, options)?;
         let mut engine = Engine::new(options, None);
         let body = engine

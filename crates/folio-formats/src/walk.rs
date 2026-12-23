@@ -6,7 +6,8 @@ use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Row};
 #[derive(Debug)]
 pub enum Part<'a> {
     Inline(&'a mut Inline),
-    /// Attributes of a block other than a figure.
+    FigureAttributes(&'a mut Attr),
+    /// Attributes of another block.
     BlockAttributes(&'a mut Attr),
     /// Format and content of a raw block.
     RawBlock(&'a mut String, &'a mut String),
@@ -81,7 +82,8 @@ pub fn blocks(content: &mut [Block], visit: &mut impl FnMut(Part<'_>)) {
                 }
                 rows(&mut table.foot.rows, visit);
             }
-            Block::Figure(_, figure_caption, content) => {
+            Block::Figure(attr, figure_caption, content) => {
+                visit(Part::FigureAttributes(attr));
                 caption(figure_caption, visit);
                 blocks(content, visit);
             }

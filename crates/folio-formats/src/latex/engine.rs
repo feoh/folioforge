@@ -3,7 +3,9 @@
 use super::escape::{self, Context, babel_language, breakable, label};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::extension;
-use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision};
+use crate::registry::{
+    CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision,
+};
 use crate::tex_layout::{Doc, join};
 use crate::writer::WrapMode;
 use folio_core::model::{
@@ -386,7 +388,7 @@ impl<'a> Engine<'a> {
         };
         let unnumbered = has_class(attr, "unnumbered");
         let rendered = self.inlines(&protect_title(title));
-        let plain = bookmark_text(title);
+        let plain = bookmark_text(title, self.options.markup.ascii);
         let listed = title_for_contents(title, false);
 
         let mut heading = Doc::from(format!("\\{command}"));
@@ -608,7 +610,12 @@ impl<'a> Engine<'a> {
         if !attr.identifier.is_empty() {
             caption.push(format!("\\label{{{}}}", label(&attr.identifier)));
         }
-        let body = Doc::from("\\centering").above(body).above(caption);
+        let above = self.options.markup.figure_caption_position == Some(CaptionPosition::Above);
+        let body = if above {
+            Doc::from("\\centering").above(caption).above(body)
+        } else {
+            Doc::from("\\centering").above(body).above(caption)
+        };
         if is_subfigure {
             return body;
         }
@@ -756,6 +763,9 @@ impl<'a> Engine<'a> {
 
     fn inline(&mut self, inline: &Inline) -> Doc {
         match inline {
+            Inline::Str(text) if self.options.markup.ascii => {
+                Doc::text(&escape::escape_to_ascii(text, self.text))
+            }
             Inline::Str(text) => Doc::text(&escape::escape(text, self.text)),
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.options.wrap {
@@ -810,7 +820,9 @@ impl<'a> Engine<'a> {
                 };
                 phantom_label(&attr.identifier).then(link)
             }
-            Inline::Image(attr, alt, target) => image(attr, alt, &target.url),
+            Inline::Image(attr, alt, target) => {
+                image(attr, alt, &target.url, self.options.markup.ascii)
+            }
             Inline::Note(content) => self.note(content),
             Inline::Span(attr, children) => self.span(attr, children),
         }
@@ -1205,7 +1217,7 @@ fn protect_title(title: &[Inline]) -> Vec<Inline> {
 }
 
 /// Title text for a PDF bookmark: no markup, but with LaTeX quotation marks.
-fn bookmark_text(inlines: &[Inline]) -> String {
+fn bookmark_text(inlines: &[Inline], ascii: bool) -> String {
     let mut out = String::new();
     for inline in inlines {
         match inline {
@@ -1215,16 +1227,20 @@ fn bookmark_text(inlines: &[Inline]) -> String {
                     QuoteType::SingleQuote => ("`", "'"),
                 };
                 out.push_str(open);
-                out.push_str(&bookmark_text(children));
+                out.push_str(&bookmark_text(children, ascii));
                 out.push_str(close);
             }
-            Inline::Image(_, children, _) => out.push_str(&bookmark_text(children)),
+            Inline::Image(_, children, _) => out.push_str(&bookmark_text(children, ascii)),
             other => match children_of(other) {
-                Some(children) => out.push_str(&bookmark_text(children)),
-                None => out.push_str(&escape::escape(
-                    &crate::passes::plain_text(std::slice::from_ref(other)),
-                    Context::Text,
-                )),
+                Some(children) => out.push_str(&bookmark_text(children, ascii)),
+                None => {
+                    let text = crate::passes::plain_text(std::slice::from_ref(other));
+                    out.push_str(&if ascii {
+                        escape::escape_to_ascii(&text, Context::Text)
+                    } else {
+                        escape::escape(&text, Context::Text)
+                    });
+                }
             },
         }
     }
@@ -1279,7 +1295,7 @@ fn dimension(value: &str, relative_to: &str) -> Option<String> {
     }
 }
 
-fn image(attr: &Attr, alt: &[Inline], target: &str) -> Doc {
+fn image(attr: &Attr, alt: &[Inline], target: &str, ascii: bool) -> Doc {
     let width = attribute(attr, "width").and_then(|value| dimension(value, "linewidth"));
     let height = attribute(attr, "height").and_then(|value| dimension(value, "textheight"));
     let bounded = width.is_none() && height.is_none();
@@ -1313,7 +1329,7 @@ fn image(attr: &Attr, alt: &[Inline], target: &str) -> Doc {
     }
     let alt = attribute(attr, "alt").map_or_else(|| crate::passes::plain_text(alt), str::to_owned);
     if !alt.is_empty() && !is_svg {
-        options.push(breakable(&alt).inside("alt={", "}"));
+        options.push(breakable(&alt, ascii).inside("alt={", "}"));
     }
     let name = if is_svg {
         "\\includesvg"

@@ -242,7 +242,7 @@ impl Writer for EpubWriter {
             let mut out = Markup::default();
             renderer.flows(chapter, &mut out);
             let mut footnotes = Markup::default();
-            renderer.footnotes(&mut footnotes);
+            renderer.last_footnotes(&mut footnotes);
             if !footnotes.is_empty() {
                 out.newline();
                 out.append(footnotes);

@@ -1,6 +1,7 @@
 //! Tables and figures.
 use super::{BlockFormat, DocumentWriter, RunFormat, inlines::stringify};
 use crate::docx::{reader::inlines::for_each_inline_list, xml::escape};
+use crate::registry::CaptionPosition;
 use folio_core::model::{Alignment, Attr, Block, Caption, Inline, Row, Table};
 
 /// Text width that relative column widths are shares of, in twentieths of a point.
@@ -31,14 +32,9 @@ impl DocumentWriter<'_> {
         run: &RunFormat,
         output: &mut Vec<String>,
     ) {
-        if !table.caption.long.is_empty() {
-            let caption = BlockFormat {
-                style: Some("TableCaption".to_owned()),
-                list: None,
-                in_table: format.in_table || format.list.is_some(),
-                ..format.clone()
-            };
-            output.append(&mut self.blocks(&table.caption.long, &caption, run));
+        let below = self.options.markup.table_caption_position == Some(CaptionPosition::Below);
+        if !below {
+            self.table_caption(table, format, run, output);
         }
         let has_widths = table.columns.iter().any(|column| column.width.is_some());
         let share = 1.0 / table.columns.len().max(1) as f64;
@@ -128,6 +124,9 @@ impl DocumentWriter<'_> {
         self.left_table = true;
         xml.push_str("</w:tbl>");
         output.push(xml);
+        if below {
+            self.table_caption(table, format, run, output);
+        }
     }
 
     fn table_row(
@@ -198,6 +197,47 @@ impl DocumentWriter<'_> {
         xml
     }
 
+    fn table_caption(
+        &mut self,
+        table: &Table,
+        format: &BlockFormat,
+        run: &RunFormat,
+        output: &mut Vec<String>,
+    ) {
+        if table.caption.long.is_empty() {
+            return;
+        }
+        let caption = BlockFormat {
+            style: Some("TableCaption".to_owned()),
+            list: None,
+            in_table: format.in_table || format.list.is_some(),
+            ..format.clone()
+        };
+        output.append(&mut self.blocks(&table.caption.long, &caption, run));
+    }
+
+    fn figure_caption(
+        &mut self,
+        caption: &Caption,
+        format: &BlockFormat,
+        run: &RunFormat,
+        output: &mut Vec<String>,
+    ) {
+        let caption_format = BlockFormat {
+            style: Some("ImageCaption".to_owned()),
+            ..format.clone()
+        };
+        let caption = caption
+            .long
+            .iter()
+            .map(|block| match block {
+                Block::Plain(content) => Block::Para(content.clone()),
+                other => other.clone(),
+            })
+            .collect::<Vec<_>>();
+        output.append(&mut self.blocks(&caption, &caption_format, run));
+    }
+
     pub(super) fn figure(
         &mut self,
         caption: &Caption,
@@ -206,6 +246,10 @@ impl DocumentWriter<'_> {
         run: &RunFormat,
         output: &mut Vec<String>,
     ) {
+        let above = self.options.markup.figure_caption_position == Some(CaptionPosition::Above);
+        if above {
+            self.figure_caption(caption, format, run, output);
+        }
         let image = match content {
             [Block::Plain(inlines) | Block::Para(inlines)] => match inlines.as_slice() {
                 [Inline::Image(_, _, target)] if self.picture(&target.url).is_some() => {
@@ -263,19 +307,9 @@ impl DocumentWriter<'_> {
                 "<w:tbl><w:tblPr><w:tblStyle w:val=\"FigureTable\" /><w:tblW w:type=\"auto\" w:w=\"0\" /><w:jc w:val=\"center\" /><w:tblLook w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" /></w:tblPr><w:tblGrid>{columns}</w:tblGrid>{row}</w:tbl>"
             ));
         }
-        let caption_format = BlockFormat {
-            style: Some("ImageCaption".to_owned()),
-            ..format.clone()
-        };
-        let caption = caption
-            .long
-            .iter()
-            .map(|block| match block {
-                Block::Plain(content) => Block::Para(content.clone()),
-                other => other.clone(),
-            })
-            .collect::<Vec<_>>();
-        output.append(&mut self.blocks(&caption, &caption_format, run));
+        if !above {
+            self.figure_caption(caption, format, run, output);
+        }
     }
 }
 

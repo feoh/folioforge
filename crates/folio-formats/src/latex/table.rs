@@ -2,6 +2,7 @@
 
 use super::engine::{Engine, braces};
 use super::escape::label;
+use crate::registry::CaptionPosition;
 use crate::tex_layout::{Doc, join, stack};
 use folio_core::model::{Alignment, Block, Cell, Inline, Row, Table};
 use std::collections::BTreeMap;
@@ -27,23 +28,30 @@ impl Engine<'_> {
         let head = self.rows(&table.head.rows, &columns, true);
         let rule = |name: &str| Doc::from(format!("\\{name}\\noalign{{}}"));
 
+        let below = self.options.markup.table_caption_position == Some(CaptionPosition::Below);
         let mut result = Doc::from("\\begin{longtable}[]").then(column_spec(&columns));
+        let mut last_line = Doc::empty();
         if has_caption {
             let mut line = caption.inside(Doc::from("\\caption").then(short).then("{"), "}");
             if !table.attr.identifier.is_empty() {
                 line.push(format!("\\label{{{}}}", label(&table.attr.identifier)));
             }
-            line.push("\\tabularnewline");
-            result = result.above(line);
+            if below {
+                last_line = Doc::from("\\tabularnewline").above(line);
+            } else {
+                line.push("\\tabularnewline");
+                result = result.above(line);
+            }
         }
+        let repeats_head = has_caption && !below;
         result = result.above(rule("toprule"));
         if head.is_empty() {
-            if has_caption {
+            if repeats_head {
                 result = result.above("\\endfirsthead");
             }
         } else {
             result = result.above(head.clone()).above(rule("midrule"));
-            if has_caption {
+            if repeats_head {
                 // The repeated head must not repeat its notes.
                 let repeated = without_notes(&table.head.rows);
                 let repeated = self.rows(&repeated, &columns, true);
@@ -71,12 +79,13 @@ impl Engine<'_> {
         };
         result = if self.slides.is_some() {
             // Tables on a slide never continue on another one.
-            stack([result, body, foot, rule("bottomrule")])
+            stack([result, body, foot, rule("bottomrule"), last_line])
         } else {
             stack([
                 result,
                 foot,
                 rule("bottomrule"),
+                last_line,
                 "\\endlastfoot".into(),
                 body,
             ])

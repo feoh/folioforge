@@ -125,7 +125,7 @@ impl Writer for ChunkedHtmlWriter {
             let mut out = Markup::default();
             renderer.flows(&chunk, &mut out);
             let mut footnotes = Markup::default();
-            renderer.footnotes(&mut footnotes);
+            renderer.last_footnotes(&mut footnotes);
             if !footnotes.is_empty() {
                 out.newline();
                 out.append(footnotes);
@@ -497,7 +497,7 @@ impl<'a> Site<'a> {
         let mut out = Markup::default();
         renderer.inlines(title, &mut out);
         let mut footnotes = Markup::default();
-        renderer.footnotes(&mut footnotes);
+        renderer.last_footnotes(&mut footnotes);
         if !footnotes.is_empty() {
             out.newline();
             out.append(footnotes);
