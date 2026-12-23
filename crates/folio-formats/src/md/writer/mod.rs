@@ -76,6 +76,11 @@ impl Writer for MarkdownWriter {
         let mut renderer = Renderer::new(self, options, extensions, context);
         // Notes in metadata are numbered first, even when it is not printed.
         let metadata = template::metadata_context(document, options, &mut renderer)?;
+        // The contents can take notes and link labels even if nothing prints them.
+        let contents = options
+            .table_of_contents
+            .then(|| renderer.table_of_contents(document))
+            .transpose()?;
         let mut variables = None;
         if template::is_wanted(options) {
             let title_block = if renderer.on("yaml_metadata_block") {
@@ -89,17 +94,7 @@ impl Writer for MarkdownWriter {
             };
             let mut context = template::with_user_variables(metadata, options)?;
             context.define("titleblock", title_block);
-            if options.table_of_contents {
-                let mut contents = vec![template::table_of_contents(document, options)];
-                if renderer.variant != Variant::Markdown && !renderer.on("attributes")
-                    || !(renderer.on("attributes") || renderer.on("link_attributes"))
-                {
-                    clear_link_identifiers(&mut contents);
-                }
-                let mut contents = cat![renderer.blocks(&contents)?, blankline()];
-                if options.markup.reference_location == BlockPosition::Block {
-                    contents.push(renderer.notes_and_links()?);
-                }
+            if let Some(contents) = contents {
                 context.define("toc", contents.clone());
                 context.define("table-of-contents", contents);
             }
@@ -115,9 +110,13 @@ impl Writer for MarkdownWriter {
             _ => &document.blocks,
         };
         let body = renderer.body(blocks)?;
-        let ending = if document.blocks.is_empty() && renderer.notes.is_empty() {
+        let at_end = options.markup.reference_location == BlockPosition::Document;
+        let ending = if document.blocks.is_empty() && renderer.notes.is_empty()
+            || at_end && renderer.ends_with_links
+        {
             Doc::default()
-        } else if renderer.notes.is_empty()
+        } else if !at_end
+            || renderer.notes.is_empty()
             || !(renderer.on("footnotes") || renderer.variant == Variant::Markua)
         {
             blankline()
@@ -188,6 +187,8 @@ struct Renderer<'a> {
     /// How many of the notes are written.
     written_notes: usize,
     references: References,
+    /// Whether the last notes and link targets had any link targets.
+    ends_with_links: bool,
     /// Whether a label alone is a link here.
     shortcut: bool,
     identifiers: IdentifierRegistry,
@@ -216,12 +217,27 @@ impl<'a> Renderer<'a> {
             notes: Vec::new(),
             written_notes: 0,
             references: References::default(),
+            ends_with_links: false,
             shortcut: true,
             identifiers: IdentifierRegistry::default(),
             depth: 0,
             image_depth: 0,
             in_list: false,
         }
+    }
+
+    fn table_of_contents(&mut self, document: &Document) -> Result<Doc, FormatError> {
+        let mut contents = vec![template::table_of_contents(document, self.options)];
+        if self.variant != Variant::Markdown && !self.on("attributes")
+            || !(self.on("attributes") || self.on("link_attributes"))
+        {
+            clear_link_identifiers(&mut contents);
+        }
+        let mut contents = cat![self.blocks(&contents)?, blankline()];
+        if self.options.markup.reference_location == BlockPosition::Block {
+            contents.push(self.notes_and_links()?);
+        }
+        Ok(contents)
     }
 
     /// The blocks and the notes they collected.
@@ -249,7 +265,10 @@ impl<'a> Renderer<'a> {
 
     /// The notes and link targets since the last call.
     fn notes_and_links(&mut self) -> Result<Doc, FormatError> {
-        Ok(cat![self.notes()?, self.link_definitions()])
+        let notes = self.notes()?;
+        let links = self.link_definitions();
+        self.ends_with_links = !links.is_empty();
+        Ok(cat![notes, links])
     }
 
     fn link_definitions(&mut self) -> Doc {

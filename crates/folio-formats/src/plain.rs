@@ -51,9 +51,20 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         notes: Vec::new(),
         written_notes: 0,
         links: References::default(),
+        links_are_last: false,
     };
     // The notes of the metadata are written even if the rest is not.
     let metadata = template::metadata_context(document, options, &mut renderer)?;
+    // The contents can take notes and link labels even if nothing prints them.
+    let contents = options.table_of_contents.then(|| {
+        let mut contents = [template::table_of_contents(document, options)];
+        shared::clear_link_identifiers(&mut contents);
+        let mut contents = cat![renderer.blocks(&contents), blankline()];
+        if options.markup.reference_location == BlockPosition::Block {
+            contents.push(renderer.notes_and_links());
+        }
+        contents
+    });
     let mut variables = None;
     if template::is_wanted(options) {
         let title_block = title_block(&metadata);
@@ -61,13 +72,7 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
         if !document.metadata.is_empty() {
             variables.define("titleblock", title_block);
         }
-        if options.table_of_contents {
-            let mut contents = [template::table_of_contents(document, options)];
-            shared::clear_link_identifiers(&mut contents);
-            let mut contents = cat![renderer.blocks(&contents), blankline()];
-            if options.markup.reference_location == BlockPosition::Block {
-                contents.push(renderer.notes_and_links());
-            }
+        if let Some(contents) = contents {
             variables.define("toc", contents.clone());
             variables.define("table-of-contents", contents);
         }
@@ -76,7 +81,11 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<Str
     let blocks = &document.blocks;
     for range in shared::note_ranges(blocks, options.markup.reference_location) {
         let part = renderer.blocks(&blocks[range]);
-        body.push(cat![part, renderer.notes_and_links()]);
+        body.push(part);
+        body.push(renderer.notes_and_links());
+    }
+    if renderer.links_are_last && options.markup.reference_location == BlockPosition::Document {
+        body = body.chomp();
     }
     template::finish("plain", options, variables, body.nestle())
 }
@@ -91,6 +100,7 @@ pub(crate) fn inline_text(inlines: &[Inline]) -> String {
         notes: Vec::new(),
         written_notes: 0,
         links: References::default(),
+        links_are_last: false,
     };
     renderer.inlines(inlines).render(None)
 }
@@ -139,6 +149,8 @@ struct Renderer<'a> {
     written_notes: usize,
     /// Targets to list after the text, which does not refer to them.
     links: References,
+    /// Whether the last notes and link targets had any link targets.
+    links_are_last: bool,
 }
 
 impl Renderer<'_> {
@@ -146,7 +158,9 @@ impl Renderer<'_> {
     fn notes_and_links(&mut self) -> Doc {
         let notes = self.notes();
         let columns = (self.options.wrap != WrapMode::None).then_some(self.options.columns);
-        cat![notes, self.links.definitions(columns, |_| Doc::default())]
+        let links = self.links.definitions(columns, |_| Doc::default());
+        self.links_are_last = !links.is_empty();
+        cat![notes, links]
     }
 
     /// The notes since the last call.

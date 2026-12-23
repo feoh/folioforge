@@ -127,7 +127,10 @@ impl State<'_> {
             }
             // Notes stay out of the middle of lists and tables.
             let position = self.note_position;
-            if !matches!(block, Block::BlockQuote(_) | Block::Div(..)) {
+            if !matches!(
+                block,
+                Block::BlockQuote(_) | Block::Div(..) | Block::Figure(..)
+            ) {
                 self.note_position = BlockPosition::Document;
             }
             let mut contents = self.block(block);

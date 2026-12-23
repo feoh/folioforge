@@ -5,6 +5,7 @@ use crate::failure::Failure;
 use folio_core::model::DiagnosticCode;
 use folio_core::model::{Attr, Document, Inline};
 use folio_formats::ConversionContext;
+use folio_formats::passes::name_identifier;
 use folio_formats::registry::{FormatOptions, FormatRegistry};
 use folio_formats::walk::{self, Part};
 use std::env;
@@ -182,7 +183,16 @@ pub(crate) fn read(
                 .set_source(&directory(Some(path))?, &path.to_string_lossy())
                 .map_err(|error| error.to_string())?;
             let mut document = parse(registry, format, text.as_bytes(), options, context)?;
-            scope_identifiers(&mut document, path, inputs);
+            let scope_name = |path: &Path| {
+                let path = path.to_string_lossy();
+                let path = if cfg!(windows) {
+                    path.replace('\\', "/")
+                } else {
+                    path.into_owned()
+                };
+                name_identifier(&path.replace('/', "__"), format, &options.extensions)
+            };
+            scope_identifiers(&mut document, path, inputs, scope_name);
             documents.push(document);
         }
         return Ok(join(documents));
@@ -279,7 +289,12 @@ fn join(documents: Vec<Document>) -> Document {
 
 /// Prefix identifiers with the name of their file, and make links between
 /// the inputs links within the joined document.
-fn scope_identifiers(document: &mut Document, path: &Path, inputs: &[PathBuf]) {
+fn scope_identifiers(
+    document: &mut Document,
+    path: &Path,
+    inputs: &[PathBuf],
+    scope_name: impl Fn(&Path) -> String,
+) {
     let own = scope_name(path);
     let others = inputs
         .iter()
@@ -287,7 +302,7 @@ fn scope_identifiers(document: &mut Document, path: &Path, inputs: &[PathBuf]) {
         .collect::<Vec<_>>();
     let prefix = |attr: &mut Attr| {
         if !attr.identifier.is_empty() {
-            attr.identifier = format!("{own}__{}", attr.identifier);
+            attr.identifier = scoped(&own, &attr.identifier);
         }
     };
     walk::blocks(&mut document.blocks, &mut |part| match part {
@@ -313,10 +328,7 @@ fn scope_identifiers(document: &mut Document, path: &Path, inputs: &[PathBuf]) {
                     .map(|(_, scope)| scope)
             };
             if let Some(scope) = scope {
-                target.url = match fragment {
-                    Some(fragment) if !fragment.is_empty() => format!("#{scope}__{fragment}"),
-                    _ => format!("#{scope}"),
-                };
+                target.url = format!("#{}", scoped(scope, fragment.unwrap_or_default()));
             }
         }
         Part::Inline(_) | Part::FigureAttributes(_) | Part::RawBlock(_, _) => {}
@@ -338,37 +350,25 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The path with `/` as `__` and other characters that identifiers lack as `-`.
-fn scope_name(path: &Path) -> String {
-    let path = path.to_string_lossy().replace('\\', "/");
-    let mut name = String::new();
-    for part in path.split('/').filter(|part| !matches!(*part, "" | ".")) {
-        if !name.is_empty() {
-            name.push_str("__");
-        }
-        let mut replaced = false;
-        for character in part.chars() {
-            let kept = character.is_alphanumeric() || matches!(character, '.' | '_' | '-');
-            if kept {
-                name.push(character);
-            } else if !replaced {
-                name.push('-');
-            }
-            replaced = !kept;
-        }
+/// Join the name of a file and an identifier in it. A name without letters
+/// adds nothing.
+fn scoped(scope: &str, identifier: &str) -> String {
+    match (scope, identifier) {
+        ("", name) | (name, "") => name.to_owned(),
+        _ => format!("{scope}__{identifier}"),
     }
-    name
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_tabbed_input, percent_decode, scope_name};
+    use super::{normalize_tabbed_input, percent_decode, scoped};
     use std::path::Path;
 
     #[test]
-    fn scope_names_are_usable_in_identifiers() {
-        assert_eq!(scope_name(Path::new("./sub/a.md")), "sub__a.md");
-        assert_eq!(scope_name(Path::new("s p/\u{fc} &.md")), "s-p__\u{fc}-.md");
+    fn scoped_identifiers_follow_the_name_of_the_file() {
+        assert_eq!(scoped("sub__a.md", "one"), "sub__a.md__one");
+        assert_eq!(scoped("sub__a.md", ""), "sub__a.md");
+        assert_eq!(scoped("", "one"), "one");
         assert_eq!(percent_decode("s%20p%zz%"), "s p%zz%");
     }
 
