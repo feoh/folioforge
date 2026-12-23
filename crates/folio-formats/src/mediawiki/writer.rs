@@ -68,6 +68,8 @@ struct Renderer {
     has_notes: bool,
     /// Write soft breaks as line ends.
     keep_line_ends: bool,
+    /// Inside a definition term, which a colon would end.
+    in_term: bool,
     /// Inside a link label, where another link is only a span.
     in_link: bool,
     /// Markers of the enclosing wiki lists; empty outside lists.
@@ -92,7 +94,7 @@ impl Renderer {
     /// Blocks that sit directly between two pieces of markup.
     fn enclosed(&mut self, open: &str, blocks: &[Block], close: &str) {
         self.out.text(open);
-        let start = self.out.open();
+        let start = self.out.mark();
         self.blocks(blocks);
         self.out.chomp(start);
         self.out.text(close);
@@ -141,7 +143,7 @@ impl Renderer {
             }
             Block::BlockQuote(children) => {
                 self.out.text("<blockquote>");
-                let start = self.out.open();
+                let start = self.out.mark();
                 self.blocks(children);
                 self.out.chomp(start);
                 self.out.line();
@@ -259,6 +261,12 @@ impl Renderer {
         }
     }
 
+    fn term(&mut self, term: &[Inline]) {
+        let outer = std::mem::replace(&mut self.in_term, true);
+        self.inlines(term);
+        self.in_term = outer;
+    }
+
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) {
         if !self.tags && is_simple_definition_list(items) {
             for (index, (term, definitions)) in items.iter().enumerate() {
@@ -268,7 +276,7 @@ impl Renderer {
                 self.markers.push(';');
                 self.out.text(&self.markers);
                 self.out.space();
-                self.inlines(term);
+                self.term(term);
                 for definition in definitions {
                     self.out.line();
                     self.markers.pop();
@@ -290,8 +298,11 @@ impl Renderer {
                 self.out.line();
             }
             self.out.text("<dt>");
-            self.inlines(term);
+            self.term(trim_spaces(term));
             self.out.text("</dt>");
+            if definitions.is_empty() {
+                self.out.line();
+            }
             for definition in definitions {
                 self.out.line();
                 self.enclosed("<dd>", definition, "</dd>");
@@ -393,7 +404,9 @@ impl Renderer {
         match inline {
             Inline::Str(text) => {
                 let escaped = escape(text);
-                if text.contains("://") {
+                if self.in_term {
+                    self.out.text(&escaped.replace(':', "<nowiki>:</nowiki>"));
+                } else if text.contains("://") {
                     self.out.text(&format!("<nowiki>{escaped}</nowiki>"));
                 } else {
                     self.out.text(&escaped);
@@ -432,8 +445,8 @@ impl Renderer {
                     self.out.text(text);
                 }
             }
-            Inline::Link(_, label, _) if self.in_link => {
-                self.wrapped("<span>", label, "</span>");
+            Inline::Link(attr, label, _) if self.in_link => {
+                self.wrapped(&format!("<span{}>", attributes(attr)), label, "</span>");
             }
             Inline::Link(_, label, target) => {
                 self.in_link = true;
@@ -443,7 +456,11 @@ impl Renderer {
             Inline::Image(attr, label, target) => self.image(attr, label, target, None),
             Inline::Note(blocks) => {
                 self.has_notes = true;
-                self.enclosed("<ref>", blocks, "</ref>");
+                self.out.text("<ref>");
+                let start = self.out.open();
+                self.blocks(blocks);
+                self.out.chomp(start);
+                self.out.text("</ref>");
             }
         }
     }

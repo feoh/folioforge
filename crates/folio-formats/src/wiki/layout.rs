@@ -26,7 +26,7 @@ pub(crate) struct Layout {
     gap: Gap,
     /// The first text followed a requested line end.
     starts_with_break: bool,
-    /// No space can stand at the current place.
+    /// Drop the breaks and spaces requested before the next text.
     at_opening: bool,
 }
 
@@ -39,17 +39,19 @@ impl Layout {
         if self.output.is_empty() {
             self.starts_with_break = self.gap >= Gap::Line;
         }
+        if std::mem::take(&mut self.at_opening) {
+            self.gap = Gap::None;
+        }
         match std::mem::take(&mut self.gap) {
             Gap::None => {}
             Gap::Space => {
-                if !self.at_opening && !self.output.is_empty() && !self.output.ends_with('\n') {
+                if !self.output.is_empty() && !self.output.ends_with('\n') {
                     self.output.push(' ');
                 }
             }
             Gap::Line => self.end_with_newlines(1),
             Gap::Blank => self.end_with_newlines(2),
         }
-        self.at_opening = false;
         self.output.push_str(text);
     }
 
@@ -73,7 +75,7 @@ impl Layout {
         }
     }
 
-    /// Like [`Self::mark`]; spaces before the next text are dropped.
+    /// Like [`Self::mark`]; breaks and spaces before the next text are dropped.
     pub(crate) fn open(&mut self) -> Mark {
         self.at_opening = true;
         self.mark()
