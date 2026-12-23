@@ -1,0 +1,112 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Shore"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "log",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Log"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "python"
+     ],
+     []
+    ],
+    "depth = 1"
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "sources",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Sources"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Div",
+   "c": [
+    [
+     "refs",
+     [
+      "references",
+      "csl-bib-body",
+      "hanging-indent"
+     ],
+     [
+      [
+       "entry-spacing",
+       "1"
+      ]
+     ]
+    ],
+    [
+     {
+      "t": "Div",
+      "c": [
+       [
+        "ref-quill",
+        [
+         "csl-entry"
+        ],
+        []
+       ],
+       [
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "Quill."
+          }
+         ]
+        }
+       ]
+      ]
+     }
+    ]
+   ]
+  }
+ ]
+}

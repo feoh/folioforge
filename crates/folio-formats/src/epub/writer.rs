@@ -256,6 +256,9 @@ impl Writer for EpubWriter {
                 has_includes: true,
                 root: "../",
                 highlighting: renderer.has_highlight,
+                citations: renderer
+                    .bibliography
+                    .map(crate::html::citations::stylesheet),
                 body: &out.render(WrapMode::Auto, usize::MAX),
                 ..Page::default()
             });

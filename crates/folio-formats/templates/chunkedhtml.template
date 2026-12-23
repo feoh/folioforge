@@ -21,6 +21,13 @@ span.smallcaps { font-variant: small-caps; }
 div.columns { display: flex; gap: 1.5em; }
 ul.task-list { list-style: none; }
 </style>
+$endif$$if(csl-css)$<style>
+div.csl-entry { clear: both;$if(csl-entry-spacing)$ margin-bottom: $csl-entry-spacing$;$endif$ }
+.hanging-indent div.csl-entry { margin-left: 2em; text-indent: -2em; }
+div.csl-left-margin { float: left; min-width: 2em; }
+div.csl-right-inline { margin-left: 2em; padding-left: 1em; }
+div.csl-indent { margin-left: 2em; }
+</style>
 $endif$$if(highlighting-css)$<style>
 $highlighting-css$
 </style>

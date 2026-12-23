@@ -19,3 +19,6 @@ pandoc metadata.md -t json -o metadata.json
 ```
 
 The cases in `compat/3.14/cases/{epub,epub2,epub3,chunkedhtml}.writer.json` compare whole packages. `compat/3.14/odf-epub-gaps.md` lists the known differences.
+
+`bibliography-styles.json` was written for Folioforge. It checks that a page with
+a bibliography gets the citation rules and its entry spacing.

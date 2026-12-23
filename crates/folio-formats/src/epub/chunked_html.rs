@@ -138,6 +138,7 @@ impl Writer for ChunkedHtmlWriter {
                 title: page.has_heading.then_some(page.title.as_slice()),
                 body: &out.render(options.wrap, options.columns),
                 highlighting: renderer.has_highlight,
+                citations: renderer.bibliography,
                 contents: None,
                 up: Some(page.up.map_or(home, |up| link(&pages[up]))),
                 top: Some(home),
@@ -291,6 +292,10 @@ fn add_images(
             continue;
         }
         let path = unescape_uri(url);
+        // Files outside the output directory stay where they are.
+        if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+            continue;
+        }
         let stored = document
             .media_references
             .iter()
@@ -307,22 +312,21 @@ fn add_images(
             },
         };
         let relative = path.trim_start_matches("./");
-        let name =
-            if validate_media_name(relative).is_ok() && !url.contains('%') && !url.contains("..") {
-                relative.to_owned()
-            } else {
-                let digest = Sha1::digest(&asset.bytes)
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect::<String>();
-                let suffix = path
-                    .rsplit('/')
-                    .next()
-                    .and_then(|name| name.rsplit_once('.'))
-                    .map(|(_, suffix)| format!(".{suffix}"))
-                    .unwrap_or_default();
-                format!("{digest}{suffix}")
-            };
+        let name = if validate_media_name(relative).is_ok() && !url.contains('%') {
+            relative.to_owned()
+        } else {
+            let digest = Sha1::digest(&asset.bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            let suffix = path
+                .rsplit('/')
+                .next()
+                .and_then(|name| name.rsplit_once('.'))
+                .map(|(_, suffix)| format!(".{suffix}"))
+                .unwrap_or_default();
+            format!("{digest}{suffix}")
+        };
         members.entry(name).or_insert_with(|| asset.bytes.to_vec());
     }
     Ok(())
@@ -349,6 +353,8 @@ struct PageParts<'a> {
     title: Option<&'a [Inline]>,
     body: &'a str,
     highlighting: bool,
+    /// The entry spacing of the page's bibliography, if it has one.
+    citations: Option<Option<i64>>,
     contents: Option<&'a str>,
     up: Option<Link<'a>>,
     top: Option<Link<'a>>,
@@ -602,6 +608,15 @@ impl<'a> Site<'a> {
                 "table-of-contents",
                 TemplateValue::String(contents.to_owned()),
             );
+        }
+        if let Some(spacing) = parts.citations {
+            context.insert("csl-css", TemplateValue::Bool(true));
+            if let Some(spacing) = spacing {
+                context.insert(
+                    "csl-entry-spacing",
+                    TemplateValue::String(format!("{spacing}em")),
+                );
+            }
         }
         if parts.highlighting {
             let css = crate::highlight::css::rules(super::highlighting::style(self.options));

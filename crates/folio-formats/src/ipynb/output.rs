@@ -34,8 +34,9 @@ fn keep_best(children: &mut Vec<Block>, family: &str) {
 
 fn target_family(target: &str) -> &str {
     match target {
-        "html" | "html4" | "html5" | "s5" | "slidy" | "slideous" | "dzslides" | "revealjs"
-        | "epub" | "epub2" | "epub3" | "chunkedhtml" => "html",
+        "html" | "html4" | "html5" | "s5" | "slidy" | "slideous" | "dzslides" | "revealjs" => {
+            "html"
+        }
         "latex" | "beamer" | "pdf" => "latex",
         _ => target,
     }

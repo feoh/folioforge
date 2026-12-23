@@ -33,6 +33,7 @@ pub(super) struct Page<'a> {
     pub direction: Option<&'a str>,
     pub head: &'a str,
     pub highlighting: bool,
+    pub citations: Option<String>,
     pub has_includes: bool,
     pub body: &'a str,
 }
@@ -78,6 +79,11 @@ impl PageStyle<'_> {
         } else {
             "  <style type=\"text/css\">\n"
         });
+        if let Some(css) = &page.citations {
+            // Without a line end, as in the reference.
+            let css: Vec<_> = css.lines().map(|line| format!("    {line}")).collect();
+            out.push_str(&css.join("\n"));
+        }
         if page.highlighting {
             for line in
                 crate::highlight::css::stylesheet(super::highlighting::style(self.options)).lines()

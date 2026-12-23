@@ -24,6 +24,8 @@ pub(crate) struct Renderer<'a> {
     /// Whether the slides being rendered already share a reveal.js stack.
     pub in_slide_stack: bool,
     pub has_highlight: bool,
+    /// The entry spacing of the last bibliography, once there was one.
+    pub bibliography: Option<Option<i64>>,
     pub error: Option<FormatError>,
     /// The book this page is part of.
     pub book: Option<super::book::Book<'a>>,
@@ -58,6 +60,7 @@ impl<'a> Renderer<'a> {
             incremental: options.incremental.unwrap_or(false),
             in_slide_stack: false,
             has_highlight: false,
+            bibliography: None,
             error: None,
             book: None,
             code_blocks: 0,
@@ -461,6 +464,14 @@ impl<'a> Renderer<'a> {
         self.incremental = crate::writer::div_incremental(attr, outer);
         let outer_entry = self.in_bibliography_entry;
         self.in_bibliography_entry |= has_class("csl-entry");
+        if attr.identifier == "refs" || has_class("csl-bib-body") {
+            self.bibliography = Some(
+                attr.key_values
+                    .iter()
+                    .find(|(name, _)| name == "entry-spacing")
+                    .and_then(|(_, spacing)| spacing.parse().ok()),
+            );
+        }
         let is_section = self.html5 && has_class("section") && !has_class("notes");
         let classes = attr
             .classes
@@ -495,6 +506,11 @@ impl<'a> Renderer<'a> {
             .iter()
             .find(|(name, _)| has_class("column") && name == "width")
             .map(|(_, width)| format!("width:{width};"));
+        // Only the stylesheet of an EPUB 2 page uses the spacing.
+        let is_epub2 = self
+            .book
+            .as_ref()
+            .is_some_and(|book| matches!(book.notes, super::book::BookNotes::Epub2));
         let computed = [
             width.as_deref().map(|style| ("style", style)),
             (self.html5 && (attr.identifier == "refs" || has_class("csl-bib-body")))
@@ -505,6 +521,7 @@ impl<'a> Renderer<'a> {
         attributes.extend(key_values(
             borrow_pairs(attr)
                 .filter(|(name, _)| width.is_none() || *name != "width")
+                .filter(|(name, _)| !is_epub2 || *name != "entry-spacing")
                 .chain(computed.into_iter().flatten()),
             self.html5,
         ));

@@ -2,6 +2,7 @@
 
 mod attributes;
 pub(crate) mod book;
+pub(crate) mod citations;
 mod code;
 pub(crate) mod flow;
 pub(crate) mod markup;

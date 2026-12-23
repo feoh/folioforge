@@ -22,7 +22,7 @@ const HTML4_ATTRIBUTES: &[&str] = &[
 ];
 
 /// Attributes that direct the HTML writer and are not written themselves.
-const DIRECTIVES: &[&str] = &["startFrom", "start-from", "wrapper"];
+const DIRECTIVES: &[&str] = &["entry-spacing", "startFrom", "start-from", "wrapper"];
 
 pub(super) struct Html4Attributes;
 
