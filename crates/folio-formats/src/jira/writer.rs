@@ -4,7 +4,7 @@
 //! Whether a character needs escaping, and whether a style needs the `{_}`
 //! form, depends on the neighbouring tokens and is decided when printing.
 
-use crate::math::inlines::tex_to_inlines;
+use crate::texmath::tex_to_inlines;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::wiki::grid::{has_head, unspanned_body, unspanned_head};
 use crate::wiki::stringify;
@@ -253,8 +253,8 @@ impl Converter {
                     out.push(Token::LineEnd);
                 }
                 match tex_to_inlines(formula) {
-                    Some(inlines) => out.extend(self.inlines(&inlines)),
-                    None => {
+                    Ok(inlines) => out.extend(self.inlines(&inlines)),
+                    Err(_) => {
                         let mark = if is_display { "$$" } else { "$" };
                         tokenize(&format!("{mark}{formula}{mark}"), out);
                     }
