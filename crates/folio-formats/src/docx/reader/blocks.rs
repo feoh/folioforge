@@ -732,8 +732,9 @@ impl Converter<'_> {
                 "w:tr" => {
                     let properties = child.child("w:trPr");
                     let mut row = TableRow {
-                        is_header: properties
-                            .is_some_and(|properties| properties.child("w:tblHeader").is_some()),
+                        is_header: properties.is_some_and(|properties| {
+                            super::parts::toggle(properties, "w:tblHeader") == Some(true)
+                        }),
                         reach: 1,
                         columns: Vec::new(),
                         cells: Vec::new(),

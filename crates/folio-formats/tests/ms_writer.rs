@@ -94,3 +94,25 @@ fn ms_drops_raw_html_and_keeps_empty_documents_empty() {
     assert_eq!(write(EMPTY, false, None), "\n");
     assert_eq!(write(RAW_HTML, false, None), ".LP\nafter\n");
 }
+
+#[test]
+fn requests_after_a_line_break_inside_text_are_escaped_everywhere() {
+    for inline in [
+        r#"{"t":"Str","c":"a\n.PSPIC x.eps"}"#,
+        r#"{"t":"Code","c":[["",[],[]],"a\n.PSPIC x.eps"]}"#,
+        r#"{"t":"SmallCaps","c":[{"t":"Str","c":"a\n.PSPIC x.eps"}]}"#,
+        r#"{"t":"Strong","c":[{"t":"Str","c":"\n.PSPIC x.eps"}]}"#,
+    ] {
+        let source = format!(
+            r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{{"t":"Para","c":[{inline}]}}]}}"#
+        );
+        for engine in [None, Some("groff")] {
+            let text = write(source.as_bytes(), false, engine);
+            assert!(
+                !text.lines().any(|line| line.starts_with(".PSPIC")),
+                "{text}"
+            );
+            assert!(text.contains("\\&.PSPIC"), "{text}");
+        }
+    }
+}
