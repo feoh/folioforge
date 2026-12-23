@@ -13,7 +13,7 @@ use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
 
 const FORMAT: &str = "ipynb";
-const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 const MAX_CELLS: usize = 100_000;
 
 type Object = BTreeMap<String, JsonValue>;
@@ -32,7 +32,7 @@ impl Reader for IpynbReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         if source.len() > MAX_SOURCE_BYTES {
-            return Err(invalid("notebook exceeds the 32 MiB limit"));
+            return Err(invalid("notebook exceeds the 128 MiB limit"));
         }
         let source = std::str::from_utf8(source)
             .map_err(|error| invalid(format!("input is not UTF-8: {error}")))?;

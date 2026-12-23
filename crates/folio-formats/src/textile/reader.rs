@@ -2341,9 +2341,8 @@ fn build_table(caption: Vec<Inline>, rows: Vec<Vec<ParsedCell>>) -> Table {
             .into_iter()
             .map(|cell| simple_cell(cell.blocks))
             .collect();
-        while cells.len() < columns {
-            cells.push(simple_cell(Vec::new()));
-        }
+        let filled = crate::table_fill::row_width(cells.len(), columns);
+        cells.resize_with(filled, || simple_cell(Vec::new()));
         Row {
             attr: Attr::empty(),
             cells,

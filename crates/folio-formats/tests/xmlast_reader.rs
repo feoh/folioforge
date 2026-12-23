@@ -272,7 +272,7 @@ fn preserves_xml_text_and_explicit_whitespace_nodes() {
 #[test]
 fn enforces_configured_xml_input_node_and_depth_limits() {
     let quotas = ResourceQuotas {
-        max_resource_bytes: 8,
+        max_input_bytes: 8,
         ..ResourceQuotas::default()
     };
     assert!(read_with_quotas(b"<Para>long input</Para>", quotas).is_err());

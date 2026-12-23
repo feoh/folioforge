@@ -1,14 +1,13 @@
 //! Bounded, namespace-aware XML tree used by the OpenDocument readers.
+use crate::package::NodeBudget;
 use quick_xml::{
     Reader as XmlReader, XmlVersion,
     encoding::Decoder,
     escape::resolve_xml_entity,
     events::{BytesStart, Event},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
-const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
-const MAX_NODES: usize = 1_000_000;
 const MAX_DEPTH: usize = 512;
 
 /// Namespaces the reader distinguishes; everything else is `Other`.
@@ -137,9 +136,16 @@ impl Node {
 
 type Scope = HashMap<String, Ns>;
 
-fn element(start: &BytesStart<'_>, decoder: Decoder, scope: &mut Scope) -> Result<Node, String> {
+fn element(
+    start: &BytesStart<'_>,
+    decoder: Decoder,
+    scope: &mut Rc<Scope>,
+    budget: &mut NodeBudget,
+) -> Result<Node, String> {
+    budget.charge(1)?;
     let mut attributes = Vec::new();
     for attribute in start.attributes() {
+        budget.charge(1)?;
         let attribute = attribute.map_err(|error| error.to_string())?;
         let key = String::from_utf8_lossy(attribute.key.as_ref()).into_owned();
         let value = attribute
@@ -147,9 +153,9 @@ fn element(start: &BytesStart<'_>, decoder: Decoder, scope: &mut Scope) -> Resul
             .map_err(|error| error.to_string())?
             .into_owned();
         if key == "xmlns" {
-            scope.insert(String::new(), Ns::from_uri(&value));
+            Rc::make_mut(scope).insert(String::new(), Ns::from_uri(&value));
         } else if let Some(prefix) = key.strip_prefix("xmlns:") {
-            scope.insert(prefix.to_owned(), Ns::from_uri(&value));
+            Rc::make_mut(scope).insert(prefix.to_owned(), Ns::from_uri(&value));
         } else {
             attributes.push((key, value));
         }
@@ -172,40 +178,27 @@ fn element(start: &BytesStart<'_>, decoder: Decoder, scope: &mut Scope) -> Resul
     })
 }
 
-/// Parse one XML document into a tree, enforcing size, node and depth limits.
-pub(super) fn parse(xml: &[u8]) -> Result<Node, String> {
-    if xml.len() > MAX_XML_BYTES {
-        return Err("OpenDocument XML exceeds 32 MiB".into());
-    }
+/// Parse one XML document into a tree, enforcing node and depth limits.
+pub(super) fn parse(xml: &[u8], budget: &mut NodeBudget) -> Result<Node, String> {
     let mut reader = XmlReader::from_reader(xml);
     reader.config_mut().trim_text(false);
     let mut stack = vec![Node::default()];
-    let mut scopes = vec![Scope::new()];
-    let mut nodes = 0usize;
+    let mut scopes = vec![Rc::new(Scope::new())];
     loop {
         let event = reader.read_event().map_err(|error| error.to_string())?;
         let parent = stack.last_mut().ok_or("unexpected closing tag")?;
         match event {
-            Event::Start(start) | Event::Empty(start)
-                if {
-                    nodes += 1;
-                    nodes > MAX_NODES
-                } =>
-            {
-                drop(start);
-                return Err("OpenDocument XML node limit exceeded".into());
-            }
             Event::Start(start) => {
                 if stack.len() >= MAX_DEPTH {
                     return Err("OpenDocument XML nesting exceeds 512 elements".into());
                 }
                 let mut scope = scopes.last().cloned().unwrap_or_default();
-                stack.push(element(&start, reader.decoder(), &mut scope)?);
+                stack.push(element(&start, reader.decoder(), &mut scope, budget)?);
                 scopes.push(scope);
             }
             Event::Empty(start) => {
                 let mut scope = scopes.last().cloned().unwrap_or_default();
-                let node = element(&start, reader.decoder(), &mut scope)?;
+                let node = element(&start, reader.decoder(), &mut scope, budget)?;
                 parent.content.push(Content::Element(node));
             }
             Event::End(_) => {
@@ -213,15 +206,20 @@ pub(super) fn parse(xml: &[u8]) -> Result<Node, String> {
                     return Err("unexpected closing tag".into());
                 }
                 scopes.pop();
-                if let (Some(node), Some(parent)) = (stack.pop(), stack.last_mut()) {
+                if let (Some(mut node), Some(parent)) = (stack.pop(), stack.last_mut()) {
+                    node.content.shrink_to_fit();
                     parent.content.push(Content::Element(node));
                 }
             }
             Event::Text(text) => {
-                parent.push_text(&text.decode().map_err(|error| error.to_string())?);
+                let text = text.decode().map_err(|error| error.to_string())?;
+                budget.charge_text(&text)?;
+                parent.push_text(&text);
             }
             Event::CData(text) => {
-                parent.push_text(&text.decode().map_err(|error| error.to_string())?);
+                let text = text.decode().map_err(|error| error.to_string())?;
+                budget.charge_text(&text)?;
+                parent.push_text(&text);
             }
             Event::GeneralRef(reference) => {
                 let character = reference

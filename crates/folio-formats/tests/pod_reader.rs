@@ -103,7 +103,7 @@ fn pod_reader_rejects_invalid_tab_stops_and_bounds_expansion() {
     let source = std::fs::read(format!("{FIXTURES}/tab-options.pod")).unwrap();
     for (tab_stop, expected_message) in [
         (0, "tab stop must be greater than zero"),
-        (usize::MAX, "expanded input exceeds the 32 MiB limit"),
+        (usize::MAX, "expanded input exceeds the 128 MiB limit"),
     ] {
         let error = FormatRegistry::builtins()
             .reader("pod")

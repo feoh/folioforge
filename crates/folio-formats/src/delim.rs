@@ -8,9 +8,6 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 
-/// How many times more nodes a table may have than other documents.
-const NODE_FACTOR: usize = 8;
-
 pub struct DelimitedReader {
     delimiter: u8,
     format: &'static str,
@@ -54,10 +51,7 @@ impl Reader for DelimitedReader {
         }
         let width = records[0].len();
         // Short records are filled up, so a small input can ask for a large table.
-        let mut nodes = context
-            .validation_limits()
-            .max_nodes
-            .saturating_mul(NODE_FACTOR);
+        let mut nodes = context.node_allowance().for_filled_table();
         context.allow_document_nodes(nodes);
         let mut rows = Vec::with_capacity(records.len());
         for record in records.drain(..) {

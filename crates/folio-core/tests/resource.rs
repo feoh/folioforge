@@ -45,6 +45,7 @@ fn context(root: &Path, quotas: ResourceQuotas) -> ConversionContext {
 }
 fn quotas() -> ResourceQuotas {
     ResourceQuotas {
+        max_input_bytes: 1024,
         max_resource_bytes: 1024,
         max_total_bytes: 4096,
         max_resources: 8,
@@ -328,5 +329,47 @@ fn malformed_data_and_unsafe_media_names_fail_closed() {
             validate_media_name(bad).is_err(),
             "accepted unsafe name {bad:?}"
         );
+    }
+}
+
+#[test]
+fn the_node_limit_grows_with_the_bytes_supplied() {
+    let tree = TempTree::new();
+    let mut limits = quotas();
+    limits.max_input_bytes = 100_000_000;
+    let max_nodes = |ctx: &ConversionContext| ctx.validation_limits().max_nodes;
+
+    let mut ctx = context(tree.path(), limits);
+    ctx.supply_input(1_000_000).unwrap();
+    assert_eq!(max_nodes(&ctx), 17, "small inputs get the configured limit");
+    ctx.supply_input(2_000_000).unwrap();
+    assert_eq!(max_nodes(&ctx), 3 * 17);
+    ctx.supply_input(90_000_000).unwrap();
+    assert_eq!(max_nodes(&ctx), 32 * 17, "no input gets more than this");
+    assert_eq!(
+        ctx.supply_input(100_000_001).unwrap_err().code,
+        DiagnosticCode::ResourceLimitExceeded
+    );
+
+    // A tiny archive can inflate to anything.
+    let small = context(tree.path(), limits).node_allowance();
+    assert_eq!(small.for_package(1_000_000), 17);
+    assert_eq!(small.for_package(3_000_000), 3 * 17);
+    assert_eq!(small.for_package(90_000_000), 4 * 17);
+    assert_eq!(small.for_filled_table(), 5 * 17);
+}
+
+#[test]
+fn a_file_included_twice_raises_the_node_limit_once() {
+    let tree = TempTree::new();
+    fs::write(tree.path().join("part.rst"), vec![b'x'; 3_000_000]).unwrap();
+    let mut limits = quotas();
+    limits.max_resource_bytes = 4_000_000;
+    limits.max_total_bytes = 40_000_000;
+    let mut ctx = context(tree.path(), limits);
+    for _ in 0..3 {
+        ctx.read_source_file(tree.path(), Path::new("part.rst"))
+            .unwrap();
+        assert_eq!(ctx.validation_limits().max_nodes, 3 * 17);
     }
 }

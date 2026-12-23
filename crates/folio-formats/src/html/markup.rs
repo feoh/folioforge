@@ -4,22 +4,26 @@ use crate::layout::{self, Doc, Node};
 use crate::writer::WrapMode;
 use unicode_width::UnicodeWidthStr;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Piece {
-    /// Characters that stay on one line.
-    Text(String),
+    /// The next bytes of [`Markup::text`], which stay on one line.
+    Text(usize),
     /// A space that may become a line break.
     Space,
     /// A space that `--wrap=preserve` keeps as a line break.
     SoftBreak,
     Newline,
-    /// Lines that no indentation reaches and whose width does not matter.
-    Flush(String),
+    /// The next bytes of [`Markup::text`]: lines that no indentation reaches
+    /// and whose width does not matter.
+    Flush(usize),
 }
 
 /// Serialized HTML that still knows where its lines may break.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Markup {
+    /// The characters of all pieces. A large document has millions of words,
+    /// too many for a string each.
+    text: String,
     pieces: Vec<Piece>,
     /// Attributes still to be added to the first element.
     first_element: Attributes,
@@ -31,6 +35,7 @@ impl Markup {
     /// Start markup whose first element gets additional attributes.
     pub fn with_first_element(attributes: Attributes) -> Self {
         Self {
+            text: String::new(),
             pieces: Vec::new(),
             first_element: attributes,
         }
@@ -53,15 +58,16 @@ impl Markup {
     }
 
     pub fn append(&mut self, other: Markup) {
-        let mut pieces = other.pieces.into_iter();
-        if let Some(first) = pieces.next() {
-            // Adjacent text must stay one piece: a piece is what fits a line.
-            match first {
-                Piece::Text(text) => self.raw(&text),
-                other => self.pieces.push(other),
-            }
+        let mut pieces = other.pieces.as_slice();
+        // Adjacent text must stay one piece: a piece is what fits a line.
+        if let (Some(Piece::Text(last)), [Piece::Text(first), rest @ ..]) =
+            (self.pieces.last_mut(), pieces)
+        {
+            *last += first;
+            pieces = rest;
         }
-        self.pieces.extend(pieces);
+        self.pieces.extend_from_slice(pieces);
+        self.text.push_str(&other.text);
     }
 
     /// Append markup whose spaces must not break.
@@ -73,18 +79,20 @@ impl Markup {
             if line.is_empty() {
                 continue;
             }
-            if let Some(Piece::Text(text)) = self.pieces.last_mut() {
-                text.push_str(line);
+            if let Some(Piece::Text(length)) = self.pieces.last_mut() {
+                *length += line.len();
             } else {
-                self.pieces.push(Piece::Text(line.to_owned()));
+                self.pieces.push(Piece::Text(line.len()));
             }
+            self.text.push_str(line);
         }
     }
 
     /// Append preformatted markup, whose width does not decide whether the
     /// line before it breaks.
     pub fn verbatim(&mut self, source: &str) {
-        self.pieces.push(Piece::Flush(source.to_owned()));
+        self.pieces.push(Piece::Flush(source.len()));
+        self.text.push_str(source);
     }
 
     /// Append escaped text. Single spaces may break; longer runs may not.
@@ -135,13 +143,14 @@ impl Markup {
     /// The same markup as a layout document, to be placed in others.
     pub fn into_doc(self, wrap: WrapMode) -> Doc {
         let mut doc = Doc::default();
+        let mut rest = self.text.as_str();
         doc.nodes_mut()
             .extend(self.pieces.into_iter().map(|piece| match piece {
-                Piece::Text(text) => Node::Text(text),
+                Piece::Text(length) => Node::Text(take(&mut rest, length).to_owned()),
                 Piece::SoftBreak if wrap == WrapMode::Preserve => Node::Cr,
                 Piece::Space | Piece::SoftBreak => Node::Space,
                 Piece::Newline => Node::NewLine,
-                Piece::Flush(source) => Node::Flush(layout::text(&source)),
+                Piece::Flush(length) => Node::Flush(layout::text(take(&mut rest, length))),
             }));
         doc
     }
@@ -152,17 +161,20 @@ impl Markup {
         let mut output = String::new();
         let mut column = 0;
         let mut pieces = self.pieces.iter().peekable();
+        let mut rest = self.text.as_str();
         while let Some(piece) = pieces.next() {
             match piece {
-                Piece::Text(text) => {
+                Piece::Text(length) => {
+                    let text = take(&mut rest, *length);
                     output.push_str(text);
-                    column += UnicodeWidthStr::width(text.as_str());
+                    column += UnicodeWidthStr::width(text);
                 }
-                Piece::Flush(source) => {
+                Piece::Flush(length) => {
+                    let source = take(&mut rest, *length);
                     output.push_str(source);
                     column = match source.rfind('\n') {
                         Some(end) => UnicodeWidthStr::width(&source[end + 1..]),
-                        None => column + UnicodeWidthStr::width(source.as_str()),
+                        None => column + UnicodeWidthStr::width(source),
                     };
                 }
                 Piece::SoftBreak if wrap == WrapMode::Preserve => {
@@ -181,11 +193,17 @@ impl Markup {
                         continue;
                     }
                     // Pieces up to the next break stay together.
+                    let mut ahead = rest;
                     let word = pieces
                         .clone()
                         .map_while(|piece| match piece {
-                            Piece::Text(text) => Some(UnicodeWidthStr::width(text.as_str())),
-                            Piece::Flush(_) => Some(0),
+                            Piece::Text(length) => {
+                                Some(UnicodeWidthStr::width(take(&mut ahead, *length)))
+                            }
+                            Piece::Flush(length) => {
+                                take(&mut ahead, *length);
+                                Some(0)
+                            }
                             _ => None,
                         })
                         .sum::<usize>();
@@ -206,6 +224,13 @@ impl Markup {
         output.truncate(output.trim_end_matches('\n').len());
         output
     }
+}
+
+/// Split off the first bytes.
+fn take<'a>(rest: &mut &'a str, length: usize) -> &'a str {
+    let (taken, after) = rest.split_at(length);
+    *rest = after;
+    taken
 }
 
 pub(crate) fn escape_text(source: &str) -> String {

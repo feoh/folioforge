@@ -4,7 +4,7 @@ use crate::{
         writer::package::{Fragment, fragments},
         xml::{self, Element},
     },
-    package::{Package, PackageError, PackageLimits},
+    package::{NodeBudget, Package, PackageError, PackageLimits},
 };
 use folio_core::resource::ConversionContext;
 use std::{collections::BTreeMap, io::Cursor};
@@ -79,7 +79,11 @@ pub(super) struct Placeholder {
 
 impl Placeholder {
     fn read(fragment: &Fragment) -> Result<Option<Self>, String> {
-        let shape = xml::parse(fragment.source.as_bytes(), usize::MAX)?;
+        let shape = xml::parse(
+            fragment.source.as_bytes(),
+            usize::MAX,
+            &mut NodeBudget::for_reference_document(),
+        )?;
         let Some(placeholder) = shape.path(&["p:nvSpPr", "p:nvPr", "p:ph"]) else {
             return Ok(None);
         };
@@ -245,12 +249,8 @@ fn read_parts(
     source: &[u8],
     context: &ConversionContext,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let limits = PackageLimits {
-        max_members: context.max_package_members(),
-        max_total_bytes: context.max_package_bytes(),
-        max_xml_depth: context.max_xml_depth(),
-        ..PackageLimits::default()
-    };
+    let limits = PackageLimits::for_archive(context, source.len());
+    let mut nodes = NodeBudget::for_reference_document();
     let describe = |error: PackageError| format!("reference document: {error}");
     let mut package = Package::open(Cursor::new(source), limits).map_err(describe)?;
     if !package.names().any(|name| name.starts_with("ppt/")) {
@@ -265,7 +265,7 @@ fn read_parts(
     for name in names {
         let bytes = package.read(&name).map_err(describe)?;
         if name.ends_with(".xml") || name.ends_with(".rels") {
-            xml::parse(&bytes, context.max_xml_depth())
+            xml::parse(&bytes, context.max_xml_depth(), &mut nodes)
                 .map_err(|error| format!("reference document: {name}: {error}"))?;
         }
         parts.push((name, bytes));
@@ -319,10 +319,15 @@ impl Reference {
             .unwrap_or(0);
         let layouts = read_layouts(&parts)?;
         let table_styles = text(&parts, "ppt/tableStyles.xml")?;
-        let table_style = xml::parse(table_styles.as_bytes(), context.max_xml_depth())?
+        let mut nodes = NodeBudget::for_reference_document();
+        let table_style = xml::parse(table_styles.as_bytes(), context.max_xml_depth(), &mut nodes)?
             .attr("def")
             .map(str::to_owned);
-        let master = xml::parse(text(&parts, MASTER)?.as_bytes(), context.max_xml_depth())?;
+        let master = xml::parse(
+            text(&parts, MASTER)?.as_bytes(),
+            context.max_xml_depth(),
+            &mut nodes,
+        )?;
         let style = master.path(&["p:txStyles", "p:otherStyle"]);
         let margins = (1..=9)
             .map(|level| {
@@ -350,6 +355,7 @@ impl Reference {
         let notes_master = xml::parse(
             text(&parts, "ppt/notesMasters/notesMaster1.xml")?.as_bytes(),
             context.max_xml_depth(),
+            &mut nodes,
         )?;
         let number_field = slide_number_field(&notes_master)
             .ok_or("reference document has no slide number field in its notes master")?

@@ -29,6 +29,7 @@ use folio_core::{
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
+    fmt::Write,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -96,14 +97,24 @@ impl Writer for EpubWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        mut document: Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
         if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting
             && !crate::highlight::is_supported_style(style)
         {
             return Err(self.fail(format!("unsupported syntax-highlighting style {style:?}")));
         }
-        let document = &with_metadata_options(document, options);
+        add_metadata_options(&mut document, options);
         let timestamp = crate::opendocument::utc_timestamp(source_seconds());
-        let mut metadata = Metadata::from_document(document);
+        let mut metadata = Metadata::from_document(&document);
         if let Some(elements) = &options.book.metadata {
             metadata
                 .merge_elements(elements, context.validation_limits())
@@ -112,7 +123,7 @@ impl Writer for EpubWriter {
         let identifier = if metadata.has_identifier() {
             String::new()
         } else {
-            random_identifier(document)
+            random_identifier(&document)
         };
         if metadata.language.is_empty()
             && let Some(TemplateValue::Text(language)) = options.template.variables.value("lang")
@@ -121,9 +132,10 @@ impl Writer for EpubWriter {
         }
         metadata.complete(identifier, environment_language(), &timestamp);
         let stylesheets = self.stylesheets(&metadata, options, context)?;
-        crate::html::warn_about_math(document, options, context);
+        crate::html::warn_about_math(&document, options, context);
 
-        let mut blocks = document.blocks.clone();
+        let mut blocks = std::mem::take(&mut document.blocks);
+        let document = &document;
         let title = match document.metadata.get("title") {
             Some(MetaValue::Inlines(title)) => title.clone(),
             Some(value) => first_title(value),
@@ -326,13 +338,11 @@ fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
     }
 }
 
-/// The document with the metadata set on the command line.
-pub(super) fn with_metadata_options(document: &Document, options: &FormatOptions) -> Document {
-    let mut document = document.clone();
+/// Add the metadata set on the command line.
+pub(super) fn add_metadata_options(document: &mut Document, options: &FormatOptions) {
     for (name, value) in &options.template.metadata {
         document.metadata.insert(name.clone(), value.clone());
     }
-    document
 }
 
 pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
@@ -385,8 +395,17 @@ fn source_seconds() -> u64 {
 /// An identifier for a book that has none. It only depends on the book when
 /// `SOURCE_DATE_EPOCH` asks for reproducible output.
 fn random_identifier(document: &Document) -> String {
-    let mut hash = Sha256::new();
-    hash.update(format!("{:?}{:?}", document.metadata, document.blocks));
+    struct Hashed(Sha256);
+    impl std::fmt::Write for Hashed {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.0.update(text);
+            Ok(())
+        }
+    }
+    let mut hash = Hashed(Sha256::new());
+    // Hashing the text piece by piece cannot fail.
+    let _ = write!(hash, "{:?}{:?}", document.metadata, document.blocks);
+    let Hashed(mut hash) = hash;
     if std::env::var_os("SOURCE_DATE_EPOCH").is_none() {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)

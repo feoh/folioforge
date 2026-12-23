@@ -36,7 +36,7 @@ impl OpenTable {
             .rows
             .into_iter()
             .map(|mut cells| {
-                cells.resize_with(columns, Vec::new);
+                cells.resize_with(crate::table_fill::row_width(cells.len(), columns), Vec::new);
                 Row {
                     attr: Attr::empty(),
                     cells: cells.into_iter().map(cell).collect(),

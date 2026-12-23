@@ -6,13 +6,13 @@ use folio_formats::registry::{
 };
 use std::io;
 
-fn input_context(max_resource_bytes: u64) -> ConversionContext {
+fn input_context(max_input_bytes: u64) -> ConversionContext {
     ConversionContext::new(ResourceOptions {
         input_base: std::env::temp_dir(),
         allowed_roots: Vec::new(),
         search_paths: Vec::new(),
         quotas: ResourceQuotas {
-            max_resource_bytes,
+            max_input_bytes,
             ..ResourceQuotas::default()
         },
         source: None,
@@ -43,7 +43,7 @@ fn registered_readers_enforce_input_quota_at_exact_and_over_limit_sizes() {
             .read(source, &FormatOptions::default(), over_context)
             .unwrap_err();
         assert!(
-            error.message.contains("resource byte limit exceeded"),
+            error.message.contains("input byte limit exceeded"),
             "{format} over-limit error was {error}"
         );
     }

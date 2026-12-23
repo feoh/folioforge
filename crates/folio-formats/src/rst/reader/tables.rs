@@ -242,6 +242,9 @@ impl Parser<'_, '_> {
             } else {
                 row.spans.clone()
             };
+            if !crate::table_fill::may_fill(1, spans.len()) {
+                return None;
+            }
             let mut starts = Vec::new();
             let mut column = 0;
             for span in &spans {

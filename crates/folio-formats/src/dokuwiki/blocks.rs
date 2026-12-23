@@ -423,12 +423,12 @@ impl Parser {
             position = self.eol(next).unwrap_or(next);
         }
         let width = rows.first().map_or(0, Vec::len);
+        let filled = |given: usize| crate::table_fill::row_width(given, width);
         let to_row = |cells: Vec<Vec<Block>>| Row {
             attr: Attr::empty(),
-            cells: cells
-                .into_iter()
-                .chain(std::iter::repeat_with(Vec::new))
-                .take(width)
+            cells: (0..filled(cells.len()))
+                .zip(cells.into_iter().chain(std::iter::repeat_with(Vec::new)))
+                .map(|(_, blocks)| blocks)
                 .map(|blocks| Cell {
                     attr: Attr::empty(),
                     alignment: Alignment::Default,

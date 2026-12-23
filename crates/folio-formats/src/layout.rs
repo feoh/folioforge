@@ -213,7 +213,14 @@ fn chop(columns: usize, line: &str) -> Vec<&str> {
 
 impl Doc {
     pub fn push(&mut self, part: impl Into<Doc>) {
-        self.0.extend(part.into().0);
+        let mut part = part.into().0;
+        if part.len() > self.0.len() {
+            // The longer list keeps its place in memory.
+            part.splice(..0, self.0.drain(..));
+            self.0 = part;
+        } else {
+            self.0.append(&mut part);
+        }
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -536,20 +543,24 @@ impl Layout {
                 self.newline();
             }
             let mut line = String::new();
+            // Measured piece by piece: a wide table has thousands of them.
+            let mut used = 0;
             let mut target = 0;
             for node in nodes {
-                line.push_str(&" ".repeat(target - width(&line).min(target)));
-                match node.as_ref() {
+                let missing = target - used.min(target);
+                line.extend(std::iter::repeat_n(' ', missing));
+                used += missing;
+                let (piece, size) = match node.as_ref() {
                     Node::Rect(size, lines) => {
-                        line.push_str(lines.get(row).map_or("", String::as_str));
-                        target += size;
+                        (lines.get(row).map_or("", String::as_str), Some(*size))
                     }
-                    Node::Fill(text) => {
-                        line.push_str(text);
-                        target += width(text);
-                    }
-                    _ => {}
-                }
+                    Node::Fill(text) => (text.as_str(), None),
+                    _ => continue,
+                };
+                line.push_str(piece);
+                let length = width(piece);
+                used += length;
+                target += size.unwrap_or(length);
             }
             if line.is_empty() {
                 self.newline();
@@ -604,6 +615,19 @@ mod tests {
     fn prefixes_reach_wrapped_and_blank_lines() {
         let doc = prefixed("> ", cat!["one", space(), "two", blankline(), "three"]);
         assert_eq!(doc.render(Some(5)), "> one\n> two\n>\n> three");
+    }
+
+    #[test]
+    fn many_rectangles_keep_their_columns() {
+        let mut line = Doc::default();
+        for column in 0..2000 {
+            let contents = if column % 2 == 0 { "日\nbb" } else { "a" };
+            let contents = join(contents.split('\n').map(text), &cr());
+            line.push(rect(Justify::Left, 3, &contents));
+            line.push(fill("|"));
+        }
+        let expected = format!("{}\n{}", "日 |a  |".repeat(1000), "bb |   |".repeat(1000));
+        assert_eq!(line.render(None), expected);
     }
 
     #[test]

@@ -65,7 +65,7 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Stri
         parts: OfficeParts::open(source, context)?,
         templates: HashMap::new(),
         images: BTreeSet::new(),
-        cells: context.validation_limits().max_nodes,
+        cells: context.node_allowance().for_package(0),
     };
     let main = slides.parts.main_part()?;
     let presentation = slides
@@ -91,6 +91,7 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Stri
             .target;
         slides.slide(part, index + 1, &mut document.blocks)?;
     }
+    context.allow_document_nodes(slides.parts.max_nodes());
     for path in slides.images {
         let bytes = slides.parts.bytes(&path)?;
         let asset = context
@@ -129,6 +130,17 @@ fn is_title(shape: &Element) -> bool {
 /// Replace every set of alternatives by its first choice that needs nothing
 /// beyond Office 2010 drawing, or else by its fallback.
 fn resolve_alternatives(element: &mut Element) {
+    if !element
+        .elements()
+        .any(|child| child.name == "mc:AlternateContent")
+    {
+        for child in &mut element.children {
+            if let Node::Element(child) = child {
+                resolve_alternatives(child);
+            }
+        }
+        return;
+    }
     let children = std::mem::take(&mut element.children);
     for child in children {
         match child {

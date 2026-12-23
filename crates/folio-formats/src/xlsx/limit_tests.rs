@@ -131,7 +131,7 @@ fn every_part_has_a_node_limit() {
 #[test]
 fn only_streamed_parts_may_be_larger_than_an_input() {
     let quotas = ResourceQuotas {
-        max_resource_bytes: 4000,
+        max_input_bytes: 4000,
         max_total_bytes: 40_000,
         ..ResourceQuotas::default()
     };

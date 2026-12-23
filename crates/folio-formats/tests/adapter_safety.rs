@@ -32,6 +32,7 @@ impl Scratch {
 
     fn context(&self) -> ConversionContext {
         self.context_with_quotas(ResourceQuotas {
+            max_input_bytes: 64 * 1024,
             max_resource_bytes: 64 * 1024,
             max_total_bytes: 128 * 1024,
             max_resources: 16,
@@ -157,7 +158,7 @@ fn every_registered_reader_rejects_input_over_its_byte_quota_before_dispatch() {
     let scratch = Scratch::new();
     let input = b"x";
     let quotas = ResourceQuotas {
-        max_resource_bytes: 0,
+        max_input_bytes: 0,
         ..ResourceQuotas::default()
     };
 
@@ -171,7 +172,7 @@ fn every_registered_reader_rejects_input_over_its_byte_quota_before_dispatch() {
             )
             .unwrap_err();
         assert!(
-            error.message.contains("resource byte limit exceeded"),
+            error.message.contains("input byte limit exceeded"),
             "registered reader {name} did not reject over-quota input before dispatch: {error}"
         );
     }
@@ -185,7 +186,7 @@ fn registered_xml_reader_enforces_input_and_embedded_resource_byte_boundaries() 
 
     let input = b"<Para><Str content=\"x\" /></Para>";
     let mut exact_input_quotas = ResourceQuotas {
-        max_resource_bytes: input.len() as u64,
+        max_input_bytes: input.len() as u64,
         ..ResourceQuotas::default()
     };
     let document = reader
@@ -197,7 +198,7 @@ fn registered_xml_reader_enforces_input_and_embedded_resource_byte_boundaries() 
         .expect("input exactly at its byte quota is accepted");
     assert_eq!(document.blocks.len(), 1);
 
-    exact_input_quotas.max_resource_bytes -= 1;
+    exact_input_quotas.max_input_bytes -= 1;
     assert!(
         reader
             .read(

@@ -52,7 +52,7 @@ The package workflow smoke-tests extracted binaries for `--version`, `--help`, M
 
 ## Trust model
 
-Conversions are offline by default. Folioforge does not invoke Pandoc, a shell, or a network service. Remote URLs remain references and are not fetched. Local resource access is constrained by canonicalized allowed roots, explicit search paths, and per-resource/total limits; symlink escapes are rejected. Default limits are 32 MiB per resource, 128 MiB total retained resources, 4,096 unique resources, 1,000,000 document nodes, depth 512, and 30 seconds of cooperative elapsed-time checks. See [resource resolution and quotas](resources.md).
+Conversions are offline by default. Folioforge does not invoke Pandoc, a shell, or a network service. Remote URLs remain references and are not fetched. Local resource access is constrained by canonicalized allowed roots, explicit search paths, and per-resource/total limits; symlink escapes are rejected. Default limits are 128 MiB per input document, 32 MiB per resource, 128 MiB total retained resources, 4,096 unique resources, 1,000,000 document nodes (more for inputs beyond 1,000,000 bytes), depth 512, and 30 seconds of cooperative elapsed-time checks. See [resource resolution and quotas](resources.md).
 
 Treat input documents as untrusted. Archive and XML parsing are bounded; external PDF engines are separate programs and must be installed and trusted by the operator. The PDF route invokes them directly without a shell, in a private temporary directory, with bounded time/output and cleanup. Do not point resource paths at directories whose contents should not be exposed to a conversion.
 

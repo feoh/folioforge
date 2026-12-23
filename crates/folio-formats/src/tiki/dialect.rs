@@ -1137,7 +1137,8 @@ fn simple_table(rows: Vec<Vec<Vec<Block>>>) -> Block {
         .unwrap_or(0);
     let row = |cells: Vec<Vec<Block>>| {
         let mut cells: Vec<Cell> = cells.into_iter().map(empty_cell).collect();
-        cells.resize_with(width, || empty_cell(Vec::new()));
+        let filled = crate::table_fill::row_width(cells.len(), width);
+        cells.resize_with(filled, || empty_cell(Vec::new()));
         Row {
             attr: Attr::empty(),
             cells,

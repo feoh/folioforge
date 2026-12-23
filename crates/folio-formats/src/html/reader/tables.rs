@@ -400,6 +400,26 @@ fn assemble(
             .map(|section| section.rows.as_slice())
     };
     let columns = sections().map(column_count).max().unwrap_or(0);
+    let rows = sections().map(<[SourceRow]>::len).sum();
+    if !crate::table_fill::may_fill(rows, columns) {
+        return Table {
+            attr,
+            caption: Caption {
+                short: None,
+                long: caption,
+            },
+            columns: Vec::new(),
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+            bodies: Vec::new(),
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+    }
     let mut alignments = Vec::with_capacity(columns);
     let first_row = bodies
         .iter()

@@ -47,10 +47,6 @@ impl Reader for XlsxReader {
 /// Bytes that cells may copy from the table of shared strings.
 const MAX_REPEATED_TEXT: usize = 64 * 1024 * 1024;
 
-/// How many times more nodes a workbook may have than other documents. A
-/// sheet with one value in its last row already has a million cells.
-const NODE_FACTOR: usize = 8;
-
 /// What one document may hold, across all of its sheets.
 struct CellBudget {
     /// Cells, the block in each of them, and their inlines.
@@ -139,10 +135,7 @@ fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, Stri
             .child("workbookPr")
             .is_some_and(|properties| is_true(properties.value("date1904"))),
     };
-    let max_nodes = context
-        .validation_limits()
-        .max_nodes
-        .saturating_mul(NODE_FACTOR);
+    let max_nodes = context.node_allowance().for_filled_table();
     context.allow_document_nodes(max_nodes);
     let mut budget = CellBudget {
         nodes: max_nodes,

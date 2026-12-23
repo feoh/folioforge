@@ -16,7 +16,7 @@ use folio_core::model::{
 /// arbitrarily deep lists. PowerPoint itself has nine levels.
 const MAX_LEVEL: i64 = 64;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Marker {
     Bullet,
     Number(ListAttributes),
@@ -153,7 +153,7 @@ pub(super) fn body_blocks(
     styles: &ListStyles<'_>,
     relationships: &Relationships,
 ) -> Vec<Block> {
-    let paragraphs: Vec<Paragraph> = paragraphs(body)
+    let mut paragraphs: Vec<Paragraph> = paragraphs(body)
         .map(|paragraph| {
             let properties = paragraph.child("a:pPr");
             let level = properties
@@ -168,57 +168,62 @@ pub(super) fn body_blocks(
         })
         .collect();
     let mut blocks = Vec::new();
-    list_blocks(&paragraphs, &mut blocks);
+    list_blocks(&mut paragraphs, &mut blocks);
     blocks
 }
 
 /// Turn paragraphs into blocks. A list item owns what follows it at a deeper
 /// level.
-fn list_blocks(paragraphs: &[Paragraph], output: &mut Vec<Block>) {
-    let mut rest = paragraphs;
-    while let Some(first) = rest.first() {
-        let Some(marker) = &first.marker else {
-            output.push(Block::Para(first.content.clone()));
-            rest = &rest[1..];
+fn list_blocks(paragraphs: &mut [Paragraph], output: &mut Vec<Block>) {
+    let mut start = 0;
+    while let Some(first) = paragraphs.get_mut(start) {
+        let level = first.level;
+        let Some(marker) = first.marker else {
+            output.push(Block::Para(std::mem::take(&mut first.content)));
+            start += 1;
             continue;
         };
         if is_blank(&first.content) {
-            rest = &rest[1..];
+            start += 1;
             continue;
         }
         let mut items = Vec::new();
-        while let Some(item) = rest.first() {
+        while let Some(item) = paragraphs.get(start) {
             // An empty item leaves no trace, but keeps its children from the
             // item before it.
-            let is_childless = rest.get(1).is_none_or(|next| next.level <= first.level);
-            if item.level == first.level
+            let is_childless = paragraphs
+                .get(start + 1)
+                .is_none_or(|next| next.level <= level);
+            if item.level == level
                 && item.marker.is_some()
                 && is_blank(&item.content)
                 && is_childless
             {
-                rest = &rest[1..];
+                start += 1;
                 continue;
             }
-            let continues = item.level == first.level
+            let continues = item.level == level
                 && !is_blank(&item.content)
                 && item.marker.as_ref().is_some_and(|other| {
-                    std::mem::discriminant(other) == std::mem::discriminant(marker)
+                    std::mem::discriminant(other) == std::mem::discriminant(&marker)
                 });
             if !continues {
                 break;
             }
-            let end = 1 + rest[1..]
+            let children = paragraphs[start + 1..]
                 .iter()
-                .take_while(|paragraph| paragraph.level > first.level)
+                .take_while(|paragraph| paragraph.level > level)
                 .count();
-            let mut blocks = vec![Block::Plain(item.content.clone())];
-            list_blocks(&rest[1..end], &mut blocks);
+            let content = std::mem::take(&mut paragraphs[start].content);
+            let mut blocks = vec![Block::Plain(content)];
+            start += 1;
+            list_blocks(&mut paragraphs[start..start + children], &mut blocks);
             items.push(blocks);
-            rest = &rest[end..];
+            start += children;
         }
         output.push(match marker {
             Marker::Bullet => Block::BulletList(items),
-            Marker::Number(attributes) => Block::OrderedList(*attributes, items),
+            Marker::Number(attributes) => Block::OrderedList(attributes, items),
         });
     }
 }

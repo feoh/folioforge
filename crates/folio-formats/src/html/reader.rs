@@ -16,7 +16,7 @@ use parser::{Parser, epub_type, matching_end, note_sources};
 use std::borrow::Cow;
 use std::ops::Range;
 
-const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 
 pub struct HtmlReader;
 
@@ -90,8 +90,8 @@ impl Reader for HtmlReader {
         {
             document.blocks = std::mem::take(blocks);
         }
-        document = crate::passes::assign_header_ids(
-            &document,
+        crate::passes::assign_header_ids_in_place(
+            &mut document.blocks,
             crate::passes::IdentifierOptions {
                 enabled: has_extension("auto_identifiers", true),
                 gfm: has_extension("gfm_auto_identifiers", false),

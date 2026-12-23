@@ -11,7 +11,7 @@ use crate::{
     },
     html::terms,
     opendocument::HIGHLIGHT_TOKENS,
-    package::{Package, PackageError, PackageLimits, write_deterministic},
+    package::{NodeBudget, Package, PackageError, PackageLimits, write_deterministic},
     registry::{FormatOptions, SyntaxHighlighting},
 };
 use folio_core::{
@@ -333,18 +333,14 @@ pub(super) struct Reference {
 
 impl Reference {
     pub(super) fn open(source: Option<&[u8]>, context: &ConversionContext) -> Result<Self, String> {
+        let mut nodes = NodeBudget::for_reference_document();
         let mut media = Vec::new();
         let mut parts = DEFAULT_PARTS
             .iter()
             .map(|(name, content)| ((*name).to_owned(), content.as_bytes().to_vec()))
             .collect::<BTreeMap<_, _>>();
         if let Some(source) = source {
-            let limits = PackageLimits {
-                max_members: context.max_package_members(),
-                max_total_bytes: context.max_package_bytes(),
-                max_xml_depth: context.max_xml_depth(),
-                ..PackageLimits::default()
-            };
+            let limits = PackageLimits::for_archive(context, source.len());
             let describe = |error: PackageError| format!("reference document: {error}");
             let mut package = Package::open(Cursor::new(source), limits).map_err(describe)?;
             let main = main_part(&mut package).map_err(describe)?;
@@ -369,7 +365,7 @@ impl Reference {
             for name in names {
                 let bytes = package.read(&name).map_err(describe)?;
                 if name.ends_with(".xml") || name.ends_with(".rels") {
-                    crate::docx::xml::parse(&bytes, context.max_xml_depth())
+                    crate::docx::xml::parse(&bytes, context.max_xml_depth(), &mut nodes)
                         .map_err(|error| format!("reference document: {name}: {error}"))?;
                 }
                 parts.insert(name, bytes);
@@ -390,7 +386,7 @@ impl Reference {
         let section = section.unwrap_or(DEFAULT_SECTION);
         reference.section = fragments(section, &["sectPr"])?.1;
         let styles = reference.text("word/styles.xml")?;
-        let styles = xml::parse(styles.as_bytes(), context.max_xml_depth())
+        let styles = xml::parse(styles.as_bytes(), context.max_xml_depth(), &mut nodes)
             .map_err(|error| format!("reference document: word/styles.xml: {error}"))?;
         reference.styles = StyleIds::read(&styles);
         let relationships = reference.text(MAIN_RELATIONSHIPS)?;
@@ -748,8 +744,8 @@ impl DocumentWriter<'_> {
             elements.append(&mut self.blocks(&summary, &format, &run));
         }
         elements.append(&mut self.contents_lists(&run));
-        let blocks = self.document.blocks.clone();
-        elements.append(&mut self.blocks(&blocks, &format, &run));
+        let document = self.document;
+        elements.append(&mut self.blocks(&document.blocks, &format, &run));
         self.metadata_links(&run);
         if elements.is_empty() {
             elements.push(String::new());

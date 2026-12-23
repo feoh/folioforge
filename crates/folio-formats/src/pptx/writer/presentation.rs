@@ -430,7 +430,10 @@ impl Builder<'_> {
     }
 
     fn push_text(&self, text: &str, output: &mut Vec<Piece>) {
-        output.push(Piece::Run(self.run.clone(), text.to_owned()));
+        match output.last_mut() {
+            Some(Piece::Run(format, last)) if *format == self.run => last.push_str(text),
+            _ => output.push(Piece::Run(self.run.clone(), text.to_owned())),
+        }
     }
 
     fn push_inline(&mut self, inline: &Inline, output: &mut Vec<Piece>) {
@@ -884,9 +887,8 @@ impl Builder<'_> {
         output
     }
 
-    fn slide(&mut self, id: SlideId, blocks: &[Block]) -> Result<Slide, String> {
+    fn slide(&mut self, id: SlideId, mut blocks: Vec<Block>) -> Result<Slide, String> {
         self.slide = id;
-        let mut blocks = blocks.to_vec();
         // Notes inside other blocks come before the slide's own.
         let (own, rest): (Vec<Block>, Vec<Block>) = blocks.into_iter().partition(is_notes);
         blocks = rest;
@@ -1228,7 +1230,7 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<
     }
     let front = slides.len();
     let groups = builder.split(blocks);
-    for (index, group) in groups.iter().enumerate() {
+    for (index, group) in groups.into_iter().enumerate() {
         slides.push(builder.slide(SlideId::Body(index), group)?);
     }
 
@@ -1260,7 +1262,7 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<
             content = annotate_section_numbers(&content, &[]);
         }
         let entries = contents_entries(&sections(&content.blocks)?, options.toc_depth);
-        let blocks = [
+        let blocks = vec![
             Block::Header(
                 builder.slide_level,
                 Attr::empty(),
@@ -1268,12 +1270,12 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<
             ),
             Block::BulletList(entries),
         ];
-        let slide = builder.slide(SlideId::Contents, &blocks)?;
+        let slide = builder.slide(SlideId::Contents, blocks)?;
         slides.insert(front, slide);
     }
     if !endnotes.is_empty() {
         builder.in_notes_slide = true;
-        slides.push(builder.slide(SlideId::Notes, &endnotes)?);
+        slides.push(builder.slide(SlideId::Notes, endnotes)?);
     }
     slides.retain(|slide| !is_empty_slide(slide));
     for slide in &mut slides {

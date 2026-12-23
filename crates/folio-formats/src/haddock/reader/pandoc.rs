@@ -152,12 +152,9 @@ fn grid_table(table: &GridTable) -> Result<Table, Failure> {
     // one fails the read as in the reference.
     let row = |cells: Vec<Vec<Block>>| Row {
         attr: Attr::empty(),
-        cells: cells
-            .into_iter()
-            .map(Some)
-            .chain(std::iter::repeat(None))
-            .take(width)
-            .map(|blocks| Cell {
+        cells: (0..crate::table_fill::row_width(cells.len(), width))
+            .zip(cells.into_iter().map(Some).chain(std::iter::repeat(None)))
+            .map(|(_, blocks)| Cell {
                 attr: Attr::empty(),
                 alignment: Alignment::Default,
                 row_span: 1,

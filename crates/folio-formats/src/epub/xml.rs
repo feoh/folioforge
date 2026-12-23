@@ -45,8 +45,8 @@ pub(super) fn parse(markup: &str) -> Vec<Node> {
         };
         let name = element.qualified_name();
         let mut attributes = element.attributes;
-        if element.prefix.is_empty() && element.namespace != namespace {
-            attributes.push(("xmlns".into(), element.namespace.clone()));
+        if element.prefix.is_empty() && *element.namespace != *namespace {
+            attributes.push(("xmlns".into(), element.namespace.to_string()));
         }
         Node::Element {
             name,

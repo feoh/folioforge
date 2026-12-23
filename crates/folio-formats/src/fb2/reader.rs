@@ -414,7 +414,7 @@ impl Fb2<'_> {
                 "coverpage" => {
                     let image = element
                         .named("image")
-                        .find(|image| image.namespace == FICTION_BOOK);
+                        .find(|image| *image.namespace == *FICTION_BOOK);
                     match image.and_then(image_address) {
                         Some(address) => ("cover-image", MetaValue::String(address.to_owned())),
                         None => continue,

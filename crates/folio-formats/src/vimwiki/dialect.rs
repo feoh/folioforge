@@ -1633,7 +1633,7 @@ fn table_row(cells: Vec<Vec<Block>>, width: usize) -> Row {
             ..empty_cell()
         })
         .collect();
-    cells.resize_with(width, empty_cell);
+    cells.resize_with(crate::table_fill::row_width(cells.len(), width), empty_cell);
     Row {
         attr: Attr::empty(),
         cells,

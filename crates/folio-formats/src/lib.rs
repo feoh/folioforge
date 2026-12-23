@@ -66,6 +66,7 @@ pub mod rtf;
 pub mod slides;
 pub mod t2t;
 mod tab_options;
+mod table_fill;
 pub mod tei;
 pub mod template;
 mod tex_layout;

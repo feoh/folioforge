@@ -5,7 +5,7 @@ use super::{
     xml::{self, Content, Node, Ns},
 };
 use crate::{
-    package::{Package, PackageLimits},
+    package::{NodeBudget, Package, PackageLimits},
     registry::{FormatError, FormatOptions, Reader},
     texmath::{MathmlNode, mathml_to_tex},
     writer::{InlineEvent, InlineStart, walk_document_inlines},
@@ -141,9 +141,12 @@ impl Reader for OpenDocumentReader {
         let mut has_styles = false;
         let mut objects = HashMap::new();
         let mut package_media = HashMap::new();
+        let allowance = context.node_allowance();
+        let mut nodes = NodeBudget::new(allowance.for_text());
         let is_package = source.starts_with(b"PK");
         let root = if is_package {
-            let mut package = Package::open(Cursor::new(source), PackageLimits::default())
+            let limits = PackageLimits::for_archive(context, source.len());
+            let mut package = Package::open(Cursor::new(source), limits)
                 .map_err(|error| fail(error.to_string()))?;
             if !package.contains("content.xml") {
                 return Err(fail("Could not find content.xml"));
@@ -155,16 +158,24 @@ impl Reader for OpenDocumentReader {
                 let bytes = package
                     .read(name)
                     .map_err(|error| fail(format!("read {name}: {error}")))?;
-                xml::parse(&bytes)
+                nodes.raise(allowance.for_package(package.total_read()));
+                xml::parse(&bytes, &mut nodes)
                     .map_err(|error| fail(format!("Invalid XML in '{name}': {error}")))
             };
             let content = member("content.xml")?;
             has_styles |= styles.collect(&member("styles.xml")?);
-            read_embedded_formulas(&content, &mut package, &mut objects);
-            register_package_images(&content, &mut package, context, &mut package_media)?;
+            context.allow_document_nodes(allowance.for_package(package.total_read()));
+            read_embedded_formulas(&content, &mut package, &mut objects, &mut nodes);
+            register_package_images(
+                &content,
+                &mut package,
+                context,
+                &mut package_media,
+                &mut nodes,
+            )?;
             content
         } else {
-            let mut root = xml::parse(source).map_err(fail)?;
+            let mut root = xml::parse(source, &mut nodes).map_err(fail)?;
             if let Some(body) = office_text_mut(&mut root) {
                 register_flat_images(body, context, &mut package_media)?;
             }
@@ -218,6 +229,7 @@ fn read_embedded_formulas(
     content: &Node,
     package: &mut SourcePackage<'_>,
     objects: &mut HashMap<String, String>,
+    nodes: &mut NodeBudget,
 ) {
     let mut hrefs = Vec::new();
     visit_elements(content, &mut |node| {
@@ -230,7 +242,7 @@ fn read_embedded_formulas(
         let formula = package
             .read(&format!("{path}/content.xml"))
             .ok()
-            .and_then(|bytes| xml::parse(&bytes).ok())
+            .and_then(|bytes| xml::parse(&bytes, nodes).ok())
             .filter(|root| root.is(Ns::Math, "math"))
             .and_then(|root| formula_tex(&root));
         if let Some(tex) = formula {
@@ -266,12 +278,13 @@ fn register_package_images(
     package: &mut SourcePackage<'_>,
     context: &mut ConversionContext,
     media: &mut HashMap<String, MediaAsset>,
+    nodes: &mut NodeBudget,
 ) -> Result<(), FormatError> {
     let media_types = if package.contains("META-INF/manifest.xml") {
         let bytes = package
             .read("META-INF/manifest.xml")
             .map_err(|error| fail(error.to_string()))?;
-        manifest_media_types(&xml::parse(&bytes).map_err(fail)?)?
+        manifest_media_types(&xml::parse(&bytes, nodes).map_err(fail)?)?
     } else {
         BTreeMap::new()
     };

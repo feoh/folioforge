@@ -849,6 +849,9 @@ impl DocBook<'_> {
             self.error = Some(format!("table grid exceeds {MAX_TABLE_CELLS} cells"));
             return Vec::new();
         }
+        if !crate::table_fill::may_fill(head_rows.len() + body_rows.len(), columns) {
+            return Vec::new();
+        }
         let total: f64 = widths.iter().flatten().sum();
         let specs = (0..columns)
             .map(|index| ColumnSpec {
@@ -935,7 +938,7 @@ impl DocBook<'_> {
     fn equations(&mut self, element: &Element, kind: MathType) -> Vec<Inline> {
         let mut inlines = Vec::new();
         for child in element.elements() {
-            if child.name == "math" && child.namespace == MATHML && !child.prefix.is_empty() {
+            if child.name == "math" && *child.namespace == *MATHML && !child.prefix.is_empty() {
                 inlines.extend(child.tex().map(|tex| Inline::Math(kind, tex)));
             } else if child.name == "mathphrase" {
                 inlines.push(Inline::Math(kind, child.inner_markup()));

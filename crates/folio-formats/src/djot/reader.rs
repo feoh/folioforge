@@ -22,7 +22,7 @@ use folio_core::resource::ConversionContext;
 /// The extension Pandoc 3.14 lists for `djot` input that this reader
 /// implements (off by default). `sourcepos` is not implemented.
 const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
-const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 
 pub struct DjotReader;
 
@@ -50,7 +50,7 @@ impl Reader for DjotReader {
             }
         }
         if source.len() > MAX_SOURCE_BYTES {
-            return Err(FormatError::new("djot", "input exceeds the 32 MiB limit"));
+            return Err(FormatError::new("djot", "input exceeds the 128 MiB limit"));
         }
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("djot", format!("input is not UTF-8: {error}")))?;
@@ -67,7 +67,7 @@ impl Reader for DjotReader {
         if normalized.len() > MAX_SOURCE_BYTES {
             return Err(FormatError::new(
                 "djot",
-                "normalized input exceeds the 32 MiB limit",
+                "normalized input exceeds the 128 MiB limit",
             ));
         }
         let mut normalized = normalized.into_owned();

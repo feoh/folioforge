@@ -856,8 +856,7 @@ impl<'m> Parser<'m> {
             };
             let pad = |cells: Vec<(Alignment, Blocks)>| {
                 let mut cells: Vec<Blocks> = cells.into_iter().map(|cell| cell.1).collect();
-                cells.resize_with(columns.max(cells.len()), Vec::new);
-                cells.truncate(columns);
+                cells.resize_with(crate::table_fill::row_width(cells.len(), columns), Vec::new);
                 cells
             };
             let head_rows = if header.is_empty() {

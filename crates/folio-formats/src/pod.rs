@@ -6,7 +6,7 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 
-const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 
 pub struct PodReader;
 
@@ -22,7 +22,7 @@ impl Reader for PodReader {
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         if source.len() > MAX_SOURCE_BYTES {
-            return Err(FormatError::new("pod", "input exceeds the 32 MiB limit"));
+            return Err(FormatError::new("pod", "input exceeds the 128 MiB limit"));
         }
         let input = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("pod", format!("input is not UTF-8: {error}")))?;
@@ -72,7 +72,7 @@ fn normalize_source(
         if normalized.len().saturating_add(additional) > MAX_SOURCE_BYTES {
             return Err(FormatError::new(
                 "pod",
-                "expanded input exceeds the 32 MiB limit",
+                "expanded input exceeds the 128 MiB limit",
             ));
         }
         if ch == '\t' && !preserve_tabs {

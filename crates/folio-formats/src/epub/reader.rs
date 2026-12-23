@@ -12,14 +12,13 @@ use crate::{
 };
 use folio_core::{
     model::{Attr, Block, Document, Inline, MediaReference, MetaValue, Target},
-    resource::ConversionContext,
+    resource::{ConversionContext, NodeAllowance},
 };
 use std::{
     collections::{HashMap, HashSet},
     io::Cursor,
 };
 
-const MAX_EPUB_BYTES: usize = 256 * 1024 * 1024;
 /// A spine may name a chapter many times, so the text read is limited too.
 const MAX_CHAPTER_BYTES: usize = 64 * 1024 * 1024;
 const CHAPTER_TYPE: &str = "application/xhtml+xml";
@@ -38,15 +37,12 @@ impl Reader for EpubReader {
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        if source.len() > MAX_EPUB_BYTES {
-            return Err(fail("input exceeds the 256 MiB EPUB limit"));
-        }
+        context.check_input_size(source.len()).map_err(fail)?;
+        let limits = PackageLimits::for_archive(context, source.len());
         let mut package =
-            Package::open(Cursor::new(source), PackageLimits::default()).map_err(|error| {
-                match source.len() {
-                    0..22 => fail("not enough bytes"),
-                    _ => fail(error),
-                }
+            Package::open(Cursor::new(source), limits).map_err(|error| match source.len() {
+                0..22 => fail("not enough bytes"),
+                _ => fail(error),
             })?;
         let root = xml_member(&mut package, "META-INF/container.xml", context)?
             .descendant("rootfile")
@@ -69,7 +65,8 @@ impl Reader for EpubReader {
             .collect::<Vec<_>>();
         let prefixes = Prefixes::new(&files);
         let options = chapter_options(options);
-        let chapters = read_chapters(&spine, &manifest, &mut package)?;
+        let chapters = read_chapters(&spine, &manifest, &mut package, context.node_allowance())?;
+        context.allow_document_nodes(context.node_allowance().for_package(package.total_read()));
         for item in &spine {
             let path = unescape_uri(&item.href);
             document.blocks.push(chapter_start(file_name(&item.href)));
@@ -259,9 +256,11 @@ fn read_chapters<'m>(
     spine: &[&'m Item],
     manifest: &Manifest,
     package: &mut Package<Cursor<&[u8]>>,
+    allowance: NodeAllowance,
 ) -> Result<HashMap<&'m str, Vec<u8>>, FormatError> {
     let mut chapters = HashMap::new();
     let mut total = 0;
+    let mut nodes = 0;
     for item in spine {
         if item.media_type != CHAPTER_TYPE {
             continue;
@@ -278,8 +277,23 @@ fn read_chapters<'m>(
         if total > MAX_CHAPTER_BYTES {
             return Err(fail("chapters exceed the total size limit"));
         }
+        nodes += most_nodes(&chapters[href]);
+        if nodes > allowance.for_package(package.total_read()) {
+            return Err(fail("chapters hold more nodes than the limit allows"));
+        }
     }
     Ok(chapters)
+}
+
+/// Nodes that a chapter can have at most: one for each tag, and one for each
+/// word and each space.
+fn most_nodes(chapter: &[u8]) -> usize {
+    let tags = chapter.iter().filter(|byte| **byte == b'<').count();
+    let words = chapter
+        .split(|byte| byte.is_ascii_whitespace() || *byte == b'<')
+        .filter(|word| !word.is_empty())
+        .count();
+    tags + 2 * words
 }
 
 fn image(url: String) -> Block {

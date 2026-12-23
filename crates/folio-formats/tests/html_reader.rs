@@ -124,7 +124,7 @@ fn html_reader_rejects_invalid_tab_stops_and_bounds_expansion() {
         (0, "tab stop must be greater than zero"),
         (
             usize::MAX,
-            "normalized input exceeds the 33554432 byte limit",
+            "normalized input exceeds the 134217728 byte limit",
         ),
     ] {
         let error = reader

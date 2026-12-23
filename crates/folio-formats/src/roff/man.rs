@@ -197,13 +197,12 @@ impl<'a> Parser<'a> {
         };
         let mut plain = true;
         let mut cells_of = |row: &super::lexer::TableRow| -> Option<Row> {
-            let mut cells = Vec::with_capacity(alignments.len());
+            let mut cells = Vec::with_capacity(row.cells.len().min(alignments.len()));
             for tokens in row.cells.iter().take(alignments.len()) {
                 cells.push(empty_cell(self.cell_blocks(tokens, &mut plain)?));
             }
-            while cells.len() < alignments.len() {
-                cells.push(empty_cell(Vec::new()));
-            }
+            let filled = crate::table_fill::row_width(cells.len(), alignments.len());
+            cells.resize_with(filled, || empty_cell(Vec::new()));
             Some(Row {
                 attr: Attr::empty(),
                 cells,

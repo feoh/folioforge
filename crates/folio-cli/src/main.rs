@@ -8,7 +8,7 @@ mod media;
 mod options;
 
 use failure::Failure;
-use folio_core::resource::ResourceQuotas;
+use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
 use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatOptions, FormatRegistry,
     MarkupOptions, OutputKind, ReadingOptions,
@@ -26,7 +26,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The version whose templates and output Folioforge follows.
 const PANDOC_VERSION: &str = "3.14";
-const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn read_local_file(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
@@ -745,7 +744,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     } else {
         deliver(destination, &to.0, |sink| {
             writer
-                .write(&document, &writer_adapter_options, &mut context, sink)
+                .write_owned(document, &writer_adapter_options, &mut context, sink)
                 .map_err(io::Error::other)
         })?;
         finish_warnings(&mut context, &mut warnings, &messages)?;

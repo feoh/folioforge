@@ -37,6 +37,16 @@ impl Document {
 
     /// Validate resource-policy invariants without rejecting legal AST shapes.
     pub fn validate(&self, limits: &ValidationLimits) -> Vec<Diagnostic> {
+        self.validate_grids(limits, usize::MAX)
+    }
+
+    /// [`Self::validate`], which also limits the grids of all tables to
+    /// `max_cells`. Writers fill every row up to the width of its table.
+    pub(crate) fn validate_grids(
+        &self,
+        limits: &ValidationLimits,
+        max_cells: usize,
+    ) -> Vec<Diagnostic> {
         let mut diagnostics = Vec::new();
         for (node, span) in &self.source_spans {
             if span.start_line == 0
@@ -72,7 +82,10 @@ impl Document {
             }
         }
 
-        let mut budget = limits.max_nodes;
+        let mut budget = Budget {
+            nodes: limits.max_nodes,
+            cells: max_cells,
+        };
         for (index, block) in self.blocks.iter().enumerate() {
             validate_blocks(
                 std::slice::from_ref(block),
@@ -491,11 +504,17 @@ impl Diagnostic {
     }
 }
 
+/// What the rest of the document may still have.
+struct Budget {
+    nodes: usize,
+    cells: usize,
+}
+
 fn visit(
     depth: usize,
     path: &str,
     limits: &ValidationLimits,
-    budget: &mut usize,
+    budget: &mut Budget,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> bool {
     if depth > limits.max_depth {
@@ -505,7 +524,7 @@ fn visit(
         ));
         return false;
     }
-    if *budget == 0 {
+    if budget.nodes == 0 {
         let is_reported = diagnostics
             .last()
             .is_some_and(|last| last.code == DiagnosticCode::NodeLimitExceeded);
@@ -517,7 +536,7 @@ fn visit(
         }
         return false;
     }
-    *budget -= 1;
+    budget.nodes -= 1;
     true
 }
 fn validate_inline(
@@ -525,7 +544,7 @@ fn validate_inline(
     depth: usize,
     path: &str,
     limits: &ValidationLimits,
-    budget: &mut usize,
+    budget: &mut Budget,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for (i, item) in items.iter().enumerate() {
@@ -585,7 +604,7 @@ fn validate_blocks(
     depth: usize,
     path: &str,
     limits: &ValidationLimits,
-    budget: &mut usize,
+    budget: &mut Budget,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for (i, block) in blocks.iter().enumerate() {
@@ -675,6 +694,23 @@ fn validate_blocks(
                 }
             }
             Block::Table(table) => {
+                let rows = table.head.rows.len()
+                    + table.foot.rows.len()
+                    + table
+                        .bodies
+                        .iter()
+                        .map(|body| body.intermediate_head.len() + body.body_rows.len())
+                        .sum::<usize>();
+                match budget
+                    .cells
+                    .checked_sub(rows.saturating_mul(table.columns.len()))
+                {
+                    Some(cells) => budget.cells = cells,
+                    None => diagnostics.push(Diagnostic::new(
+                        DiagnosticCode::NodeLimitExceeded,
+                        "tables have more cells than the limit allows",
+                    )),
+                }
                 if let Some(short) = &table.caption.short {
                     validate_inline(
                         short,
@@ -733,7 +769,7 @@ fn validate_meta(
     depth: usize,
     path: &str,
     limits: &ValidationLimits,
-    budget: &mut usize,
+    budget: &mut Budget,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if !visit(depth, path, limits, budget, diagnostics) {

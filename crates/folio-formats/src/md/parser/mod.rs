@@ -274,6 +274,8 @@ pub(crate) fn parse(source: &str, options: &MarkdownOptions) -> Result<Parsed, M
     let mut parser = Parser::new(Rc::clone(&text), options, None);
     let mut blocks = parser.document();
     if parser.incomplete && parser.error.is_none() {
+        // A document can fill most of the memory there is, so not two of them.
+        drop(blocks);
         let known = std::mem::take(&mut parser.defined);
         parser = Parser::new(text, options, Some(known));
         blocks = parser.document();
