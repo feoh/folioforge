@@ -488,7 +488,7 @@ pub(crate) struct Parts {
 }
 
 pub(crate) fn build(
-    document: &Document,
+    mut document: Document,
     options: &FormatOptions,
     context: &mut ConversionContext,
     embed: bool,
@@ -503,6 +503,9 @@ pub(crate) fn build(
         }
         None => Reference::bundled(),
     };
+    // The text is not needed once it is written.
+    let blocks = std::mem::take(&mut document.blocks);
+    let document = &document;
     let styles = StyleSheet::parse(&reference.styles, metadata::language(document))
         .map_err(|error| fail(format!("reference document: styles.xml: {}", error.message)))?;
     let mut options = options.clone();
@@ -521,8 +524,8 @@ pub(crate) fn build(
     let metadata = metadata_with_formulas(&document.metadata, &mut objects)?;
     let mut writer = ContentWriter::new(&options, &mut objects);
     standalone::set_locale(&mut writer, &document.metadata);
-    writer.find_link_targets(&document.blocks);
-    let content = standalone::content_document(&mut writer, &document.blocks, &metadata, &options)?;
+    writer.find_link_targets(&blocks);
+    let content = standalone::content_document(&mut writer, blocks, &metadata, &options)?;
     let PackagedObjects {
         entries,
         formulas,

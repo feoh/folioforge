@@ -60,11 +60,13 @@ impl Writer for RstWriter {
         } else {
             None
         };
-        let mut blocks = document.blocks.clone();
-        if variables.is_some() {
+        let mut parts = vec![if variables.is_some() {
+            let mut blocks = document.blocks.clone();
             close_level_gaps(&mut blocks);
-        }
-        let mut parts = vec![state.blocks(&blocks, true)];
+            state.blocks(&blocks, true)
+        } else {
+            state.blocks(&document.blocks, true)
+        }];
         parts.push(state.note_definitions());
         parts.push(state.link_definitions());
         parts.push(state.image_definitions());

@@ -29,8 +29,11 @@ pub(super) fn render(parts: &[Part], root: TemplateValue) -> Result<Doc, Templat
 }
 
 fn render_within(parts: &[Part], root: TemplateValue, budget: usize) -> Result<Doc, TemplateError> {
+    let mut uses = BTreeMap::new();
+    count_uses(parts, 1, &mut uses);
     let mut renderer = Renderer {
         root,
+        uses,
         loops: Vec::new(),
         column: 0,
         steps: 0,
@@ -73,6 +76,12 @@ impl Size {
                 Node::Text(text) | Node::Fill(text) | Node::AfterBreak(text) => {
                     self.add(text.len(), 0);
                 }
+                Node::Lines(text) => {
+                    self.add(
+                        text.len(),
+                        text.bytes().filter(|byte| *byte == b'\n').count(),
+                    );
+                }
                 Node::Rect(columns, lines) => {
                     let text = lines.iter().map(String::len).sum::<usize>();
                     let padding = columns
@@ -113,8 +122,36 @@ impl Size {
     }
 }
 
-struct Renderer {
+/// How often a template reads each variable, by the first part of its name.
+fn count_uses<'a>(parts: &'a [Part], times: usize, uses: &mut BTreeMap<&'a str, usize>) {
+    for part in parts {
+        let variable = match part {
+            Part::Interpolate(variable) | Part::If(variable, ..) | Part::For(variable, ..) => {
+                variable
+            }
+            Part::Literal(_) => continue,
+            Part::Nested(parts) | Part::Partial(parts, _) => {
+                count_uses(parts, times, uses);
+                continue;
+            }
+        };
+        if let Some(name) = variable.path.first() {
+            *uses.entry(name).or_default() += times;
+        }
+        // Something in a loop can be read any number of times.
+        let (first, second, times) = match part {
+            Part::If(_, then, otherwise) => (then, otherwise, times),
+            Part::For(_, body, separator) => (body, separator, 2),
+            _ => continue,
+        };
+        count_uses(first, times, uses);
+        count_uses(second, times, uses);
+    }
+}
+
+struct Renderer<'a> {
     root: TemplateValue,
+    uses: BTreeMap<&'a str, usize>,
     /// The variable and the current value of each open loop.
     loops: Vec<(Vec<String>, TemplateValue)>,
     column: usize,
@@ -128,7 +165,7 @@ struct Renderer {
     rows: Cell<usize>,
 }
 
-impl Renderer {
+impl Renderer<'_> {
     fn parts(&mut self, parts: &[Part]) -> Result<Doc, TemplateError> {
         let mut output = Doc::default();
         for part in parts {
@@ -149,7 +186,10 @@ impl Renderer {
                 Ok(doc.clone())
             }
             Part::Interpolate(variable) => {
-                let value = self.resolve(variable)?;
+                let value = match self.take_last_use(variable) {
+                    Some(value) => Cow::Owned(value),
+                    None => self.resolve(variable)?,
+                };
                 let mut size = Size::default();
                 // A map is printed as a word, whatever it holds.
                 if !matches!(*value, TemplateValue::Map(_)) {
@@ -158,7 +198,7 @@ impl Renderer {
                 self.charge(size.weight)?;
                 self.place_rows(size.rows, self.column)?;
                 let mut doc = Doc::default();
-                append_text(&value, &mut doc);
+                append_text(value.into_owned(), &mut doc);
                 self.column = column_after(doc.nodes(), self.column);
                 Ok(doc)
             }
@@ -234,6 +274,21 @@ impl Renderer {
         Ok(())
     }
 
+    /// The value of a variable that nothing else in the template reads, such as
+    /// the body in most of them. It need not be copied.
+    fn take_last_use(&mut self, variable: &Variable) -> Option<TemplateValue> {
+        let [name] = variable.path.as_slice() else {
+            return None;
+        };
+        let is_last = variable.pipes.is_empty()
+            && self.loops.is_empty()
+            && self.uses.get(name.as_str()) == Some(&1);
+        match &mut self.root {
+            TemplateValue::Map(fields) if is_last => fields.remove(name),
+            _ => None,
+        }
+    }
+
     fn resolve(&self, variable: &Variable) -> Result<Cow<'_, TemplateValue>, TemplateError> {
         let path = &variable.path;
         let found = if path[0] == "it" {
@@ -289,14 +344,15 @@ fn too_large() -> TemplateError {
     TemplateError::new("template output is too large")
 }
 
-fn append_text(value: &TemplateValue, output: &mut Doc) {
+fn append_text(value: TemplateValue, output: &mut Doc) {
     match value {
         TemplateValue::Null => {}
         TemplateValue::Bool(value) => output.push(value.to_string()),
         TemplateValue::Map(_) => output.push("true"),
-        TemplateValue::List(values) => values.iter().for_each(|value| append_text(value, output)),
-        TemplateValue::Text(doc) => {
-            let mut doc = doc.clone();
+        TemplateValue::List(values) => values
+            .into_iter()
+            .for_each(|value| append_text(value, output)),
+        TemplateValue::Text(mut doc) => {
             if matches!(doc.nodes().last(), Some(Node::NewLine | Node::Cr)) {
                 doc.nodes_mut().pop();
             }
@@ -308,6 +364,10 @@ fn append_text(value: &TemplateValue, output: &mut Doc) {
 fn column_after(nodes: &[Node], start: usize) -> usize {
     nodes.iter().fold(start, |column, node| match node {
         Node::Text(text) | Node::Fill(text) => column + layout::width(text),
+        Node::Lines(text) => match text.rsplit_once('\n') {
+            Some((_, last)) => layout::width(last),
+            None => column + layout::width(text),
+        },
         Node::Rect(size, _) => column + size,
         Node::Space => column + 1,
         Node::Cr | Node::NewLine | Node::Blank(_) => 0,
@@ -398,7 +458,7 @@ fn each_text(value: TemplateValue, edit: &dyn Fn(Doc) -> Doc) -> TemplateValue {
 fn map_text(mut doc: Doc, edit: &dyn Fn(&str) -> String) -> Doc {
     for node in doc.nodes_mut() {
         match node {
-            Node::Text(text) => *text = edit(text),
+            Node::Text(text) | Node::Lines(text) => *text = edit(text),
             Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) => {
                 *inner = map_text(std::mem::take(inner), edit);
             }

@@ -58,20 +58,20 @@ impl Writer for NativeWriter {
 }
 
 /// A constructor that is itself an argument needs parentheses.
-fn argument(name: &str, arguments: Vec<Doc>) -> Doc {
+fn argument<'a>(name: &'static str, arguments: Vec<Doc<'a>>) -> Doc<'a> {
     Doc::constructor(name, arguments).parenthesized()
 }
 
-fn string(value: &str) -> Doc {
+fn string<'a>(value: &str) -> Doc<'a> {
     Doc::text(quoted(value))
 }
 
-fn number(value: i64) -> Doc {
+fn number<'a>(value: i64) -> Doc<'a> {
     Doc::text(value.to_string())
 }
 
 /// A number as constructor argument, where a sign needs parentheses.
-fn number_argument(value: i64) -> Doc {
+fn number_argument<'a>(value: i64) -> Doc<'a> {
     if value < 0 {
         Doc::text(format!("({value})"))
     } else {
@@ -79,19 +79,19 @@ fn number_argument(value: i64) -> Doc {
     }
 }
 
-fn blocks(blocks: &[Block]) -> Doc {
-    Doc::list(blocks.iter().map(block).collect())
+fn blocks<'a>(blocks: &'a [Block]) -> Doc<'a> {
+    Doc::list_of(blocks, block)
 }
 
-fn inlines(inlines: &[Inline]) -> Doc {
-    Doc::list(inlines.iter().map(inline).collect())
+fn inlines<'a>(inlines: &'a [Inline]) -> Doc<'a> {
+    Doc::list_of(inlines, inline)
 }
 
-fn items(items: &[Vec<Block>]) -> Doc {
-    Doc::list(items.iter().map(|item| blocks(item)).collect())
+fn items<'a>(items: &'a [Vec<Block>]) -> Doc<'a> {
+    Doc::list_of(items, |item| blocks(item))
 }
 
-fn map(values: &BTreeMap<String, MetaValue>) -> Doc {
+fn map<'a>(values: &'a BTreeMap<String, MetaValue>) -> Doc<'a> {
     let entries = values
         .iter()
         .map(|(key, value)| Doc::tuple(vec![string(key), metadata(value)]))
@@ -99,7 +99,7 @@ fn map(values: &BTreeMap<String, MetaValue>) -> Doc {
     Doc::constructor("fromList", vec![Doc::list(entries)])
 }
 
-fn metadata(value: &MetaValue) -> Doc {
+fn metadata<'a>(value: &'a MetaValue) -> Doc<'a> {
     match value {
         MetaValue::Map(values) => Doc::constructor("MetaMap", vec![map(values).parenthesized()]),
         MetaValue::List(values) => Doc::constructor(
@@ -116,7 +116,7 @@ fn metadata(value: &MetaValue) -> Doc {
     }
 }
 
-fn attributes(attr: &Attr) -> Doc {
+fn attributes<'a>(attr: &Attr) -> Doc<'a> {
     Doc::tuple(vec![
         string(&attr.identifier),
         Doc::list(attr.classes.iter().map(|class| string(class)).collect()),
@@ -129,22 +129,21 @@ fn attributes(attr: &Attr) -> Doc {
     ])
 }
 
-fn target(target: &Target) -> Doc {
+fn target<'a>(target: &Target) -> Doc<'a> {
     Doc::tuple(vec![string(&target.url), string(&target.title)])
 }
 
-fn format(name: &str) -> Doc {
+fn format<'a>(name: &str) -> Doc<'a> {
     argument("Format", vec![string(name)])
 }
 
-fn block(block: &Block) -> Doc {
+fn block<'a>(block: &'a Block) -> Doc<'a> {
     match block {
         Block::Plain(children) => Doc::constructor("Plain", vec![inlines(children)]),
         Block::Para(children) => Doc::constructor("Para", vec![inlines(children)]),
-        Block::LineBlock(lines) => Doc::constructor(
-            "LineBlock",
-            vec![Doc::list(lines.iter().map(|line| inlines(line)).collect())],
-        ),
+        Block::LineBlock(lines) => {
+            Doc::constructor("LineBlock", vec![Doc::list_of(lines, |line| inlines(line))])
+        }
         Block::CodeBlock(attr, code) => {
             Doc::constructor("CodeBlock", vec![attributes(attr), string(code)])
         }
@@ -175,11 +174,10 @@ fn block(block: &Block) -> Doc {
         }
         Block::BulletList(list) => Doc::constructor("BulletList", vec![items(list)]),
         Block::DefinitionList(list) => {
-            let entries = list
-                .iter()
-                .map(|(term, definitions)| Doc::tuple(vec![inlines(term), items(definitions)]))
-                .collect();
-            Doc::constructor("DefinitionList", vec![Doc::list(entries)])
+            let entries = Doc::list_of(list, |(term, definitions)| {
+                Doc::tuple(vec![inlines(term), items(definitions)])
+            });
+            Doc::constructor("DefinitionList", vec![entries])
         }
         Block::Header(level, attr, title) => Doc::constructor(
             "Header",
@@ -197,7 +195,7 @@ fn block(block: &Block) -> Doc {
     }
 }
 
-fn caption(caption: &Caption) -> Doc {
+fn caption<'a>(caption: &'a Caption) -> Doc<'a> {
     let short = match &caption.short {
         Some(short) => argument("Just", vec![inlines(short)]),
         None => Doc::text("Nothing"),
@@ -205,47 +203,39 @@ fn caption(caption: &Caption) -> Doc {
     argument("Caption", vec![short, blocks(&caption.long)])
 }
 
-fn table(table: &Table) -> Doc {
-    let columns = table
-        .columns
-        .iter()
-        .map(|column| {
-            let width = match column.width {
-                Some(width) => Doc::constructor("ColWidth", vec![Doc::text(haskell_double(width))]),
-                None => Doc::text("ColWidthDefault"),
-            };
-            Doc::tuple(vec![alignment(column.alignment), width])
-        })
-        .collect();
-    let bodies = table
-        .bodies
-        .iter()
-        .map(|body| {
-            Doc::constructor(
-                "TableBody",
-                vec![
-                    attributes(&body.attr),
-                    argument(
-                        "RowHeadColumns",
-                        vec![number_argument(body.row_head_columns)],
-                    ),
-                    rows(&body.intermediate_head),
-                    rows(&body.body_rows),
-                ],
-            )
-        })
-        .collect();
+fn table<'a>(table: &'a Table) -> Doc<'a> {
+    let columns = Doc::list_of(&table.columns, |column| {
+        let width = match column.width {
+            Some(width) => Doc::constructor("ColWidth", vec![Doc::text(haskell_double(width))]),
+            None => Doc::text("ColWidthDefault"),
+        };
+        Doc::tuple(vec![alignment(column.alignment), width])
+    });
+    let bodies = Doc::list_of(&table.bodies, |body| {
+        Doc::constructor(
+            "TableBody",
+            vec![
+                attributes(&body.attr),
+                argument(
+                    "RowHeadColumns",
+                    vec![number_argument(body.row_head_columns)],
+                ),
+                rows(&body.intermediate_head),
+                rows(&body.body_rows),
+            ],
+        )
+    });
     Doc::constructor(
         "Table",
         vec![
             attributes(&table.attr),
             caption(&table.caption),
-            Doc::list(columns),
+            columns,
             argument(
                 "TableHead",
                 vec![attributes(&table.head.attr), rows(&table.head.rows)],
             ),
-            Doc::list(bodies),
+            bodies,
             argument(
                 "TableFoot",
                 vec![attributes(&table.foot.attr), rows(&table.foot.rows)],
@@ -254,18 +244,14 @@ fn table(table: &Table) -> Doc {
     )
 }
 
-fn rows(rows: &[Row]) -> Doc {
-    Doc::list(
-        rows.iter()
-            .map(|row| {
-                let cells = Doc::list(row.cells.iter().map(cell).collect());
-                Doc::constructor("Row", vec![attributes(&row.attr), cells])
-            })
-            .collect(),
-    )
+fn rows<'a>(rows: &'a [Row]) -> Doc<'a> {
+    Doc::list_of(rows, |row| {
+        let cells = Doc::list_of(&row.cells, cell);
+        Doc::constructor("Row", vec![attributes(&row.attr), cells])
+    })
 }
 
-fn cell(cell: &Cell) -> Doc {
+fn cell<'a>(cell: &'a Cell) -> Doc<'a> {
     Doc::constructor(
         "Cell",
         vec![
@@ -278,7 +264,7 @@ fn cell(cell: &Cell) -> Doc {
     )
 }
 
-fn alignment(alignment: Alignment) -> Doc {
+fn alignment<'a>(alignment: Alignment) -> Doc<'a> {
     Doc::text(match alignment {
         Alignment::Default => "AlignDefault",
         Alignment::Left => "AlignLeft",
@@ -287,7 +273,7 @@ fn alignment(alignment: Alignment) -> Doc {
     })
 }
 
-fn inline(inline: &Inline) -> Doc {
+fn inline<'a>(inline: &'a Inline) -> Doc<'a> {
     match inline {
         Inline::Str(text) => Doc::constructor("Str", vec![string(text)]),
         Inline::Emph(children) => Doc::constructor("Emph", vec![inlines(children)]),
@@ -340,7 +326,7 @@ fn inline(inline: &Inline) -> Doc {
     }
 }
 
-fn citation(citation: &Citation) -> Doc {
+fn citation<'a>(citation: &'a Citation) -> Doc<'a> {
     Doc::record(
         "Citation",
         vec![

@@ -40,6 +40,16 @@ impl Writer for OpenDocumentWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        document: Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
         let mut objects = LinkedObjects::default();
         let output = {
             let mut writer = ContentWriter::new(options, &mut objects);
@@ -48,13 +58,14 @@ impl Writer for OpenDocumentWriter {
             if crate::template::is_wanted(options) {
                 standalone::content_document(
                     &mut writer,
-                    &document.blocks,
+                    document.blocks,
                     &document.metadata,
                     options,
                 )?
             } else {
                 standalone::summary(&mut writer, &document.metadata)?;
                 let body = writer.blocks(&document.blocks)?;
+                drop(document);
                 if body.is_empty() {
                     "\n".to_owned()
                 } else {
@@ -78,6 +89,16 @@ impl Writer for FodtWriter {
     fn write(
         &self,
         document: &Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        document: Document,
         options: &FormatOptions,
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,

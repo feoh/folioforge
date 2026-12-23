@@ -218,6 +218,7 @@ fn list_blocks(paragraphs: &mut [Paragraph], output: &mut Vec<Block>) {
             let mut blocks = vec![Block::Plain(content)];
             start += 1;
             list_blocks(&mut paragraphs[start..start + children], &mut blocks);
+            blocks.shrink_to_fit();
             items.push(blocks);
             start += children;
         }
@@ -263,6 +264,7 @@ pub(super) fn plain_words(text: &str) -> Vec<Inline> {
         }
         inlines.push(Inline::Str(word.to_owned()));
     }
+    inlines.shrink_to_fit();
     inlines
 }
 
@@ -320,6 +322,7 @@ fn paragraph_inlines(paragraph: &Element, relationships: &Relationships) -> Vec<
     }
     extend(&mut group, space_out(piece_format, piece));
     finish(group_link, group);
+    output.shrink_to_fit();
     output
 }
 

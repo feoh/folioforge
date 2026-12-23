@@ -52,6 +52,16 @@ impl Writer for PptxWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        document: Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
         let bytes =
             encode(document, options, context).map_err(|error| FormatError::new(FORMAT, error))?;
         sink.write_main(&bytes)
@@ -81,7 +91,7 @@ struct Output<'a> {
 }
 
 fn encode(
-    document: &Document,
+    mut document: Document,
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, String> {
@@ -95,9 +105,10 @@ fn encode(
             None,
         );
     }
-    let slides = build(document, options)?;
+    let slides = build(&mut document, options)?;
+    let count = slides.len();
     let mut output = Output {
-        document,
+        document: &document,
         context,
         numbers: slides
             .iter()
@@ -109,10 +120,10 @@ fn encode(
         parts: BTreeMap::new(),
     };
     let mut notes = 0;
-    for (index, slide) in slides.iter().enumerate() {
-        output.slide(slide, index + 1, &mut notes)?;
+    for (index, slide) in slides.into_iter().enumerate() {
+        output.slide(&slide, index + 1, &mut notes)?;
     }
-    output.package(slides.len(), notes)?;
+    output.package(count, notes)?;
     write_deterministic(&output.parts).map_err(|error| error.to_string())
 }
 
@@ -246,15 +257,18 @@ impl Output<'_> {
         };
         let mut shapes = SlideShapes::new(self, &layout, &mut relationships);
         shapes.layout(&slide.layout)?;
-        let (content, animated) = shapes.finish();
+        let (mut content, animated) = shapes.finish();
         let timing = timing::timing(&animated);
-        self.add(
-            format!("ppt/slides/slide{number}.xml"),
-            format!(
-                "{DECLARATION}<p:sld {NAMESPACES}><p:cSld>{background}<p:spTree>{}{content}</p:spTree></p:cSld>{timing}</p:sld>",
+        // A slide can be most of the document, so its content is not copied.
+        content.insert_str(
+            0,
+            &format!(
+                "{DECLARATION}<p:sld {NAMESPACES}><p:cSld>{background}<p:spTree>{}",
                 layout.tree
             ),
         );
+        content.push_str(&format!("</p:spTree></p:cSld>{timing}</p:sld>"));
+        self.add(format!("ppt/slides/slide{number}.xml"), content);
         self.parts.insert(
             format!("ppt/slides/_rels/slide{number}.xml.rels"),
             relationships_part(&relationships.into_entries()),

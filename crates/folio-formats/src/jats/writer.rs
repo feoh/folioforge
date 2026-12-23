@@ -6,9 +6,9 @@ use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
 use crate::xml_doc::{
-    Attributes, GridCell, XmlDoc, attribute, code_language, email_link, grid_rows, key_value,
-    list_marker, prefixed_mathml, quotation_marks, rows_are_empty, section_parts, sections,
-    text_of, uses_mathml,
+    Attributes, GridCell, XmlDoc, attribute, code_language, email_link, grid_rows, into_sections,
+    key_value, list_marker, prefixed_mathml, quotation_marks, rows_are_empty, section_parts,
+    sections, text_of, uses_mathml,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberDelimiter,
@@ -44,17 +44,25 @@ impl Writer for JatsWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        mut document: Document,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut document = Cow::Borrowed(document);
         if let Cow::Owned(blocks) = open_references(&document.blocks) {
-            document.to_mut().blocks = blocks;
+            document.blocks = blocks;
         }
         if options.number_sections {
-            document = Cow::Owned(crate::passes::annotate_section_numbers(&document, &[]));
+            document = crate::passes::annotate_section_numbers(&document, &[]);
         }
-        let document = document.as_ref();
         let mut jats = Jats {
             doc: XmlDoc::new(options),
             profile: self.profile,
@@ -64,12 +72,13 @@ impl Writer for JatsWriter {
             demotes: false,
             references: Extensions::of_writer(self.profile.format(), options)
                 .has("element_citations")
-                .then(|| element_citations::cited_items(document)),
+                .then(|| element_citations::cited_items(&document)),
         };
-        let mut variables = template::begin(document, options, &mut jats)?;
-        let mut body = sections(&document.blocks).map_err(error)?;
+        let mut variables = template::begin(&document, options, &mut jats)?;
+        let mut body = into_sections(std::mem::take(&mut document.blocks)).map_err(error)?;
         let references = take_references(&mut body);
         jats.blocks(&body)?;
+        drop(body);
         if let Some(variables) = &mut variables
             && options.template.variables.value("title").is_none()
         {
@@ -77,7 +86,7 @@ impl Writer for JatsWriter {
             let title = match document.metadata.get("title") {
                 // A plain string is one word.
                 Some(MetaValue::String(title)) => vec![Inline::Str(title.clone())],
-                _ => template::line_field(document, "title"),
+                _ => template::line_field(&document, "title"),
             };
             let notes = jats.notes.len();
             let empty = jats.doc.nested();
@@ -92,7 +101,7 @@ impl Writer for JatsWriter {
         let output = if let Some(mut variables) = variables {
             variables.define("mathml", uses_mathml(options));
             if options.template.variables.value("date").is_none() {
-                set_date(&mut variables, document);
+                set_date(&mut variables, &document);
             }
             let body = jats.doc.nested();
             let body = std::mem::replace(&mut jats.doc, body);

@@ -63,6 +63,7 @@ fn yaml_scalar(doc: Doc) -> Doc {
 fn is_break(node: &Node) -> bool {
     match node {
         Node::Cr | Node::NewLine | Node::Blank(_) => true,
+        Node::Lines(text) => text.contains('\n'),
         Node::Prefixed(_, inner) | Node::Flush(inner) => inner.nodes().iter().any(is_break),
         _ => false,
     }

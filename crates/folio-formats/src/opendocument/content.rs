@@ -892,6 +892,8 @@ impl<'a> ContentWriter<'a> {
         width: usize,
         cell_style: &str,
     ) -> Result<Doc, FormatError> {
+        // A table can have millions of cells, too many to keep all their nodes.
+        let wrapped = self.options.wrap != WrapMode::None;
         let mut covered = vec![0i64; width];
         let mut parts = Vec::with_capacity(rows.len());
         for row in rows {
@@ -924,13 +926,14 @@ impl<'a> ContentWriter<'a> {
                     let _ = write!(spans, " table:number-rows-spanned=\"{}\"", cell.row_span);
                 }
                 let content = self.styled_blocks(&style, &cell.blocks)?;
-                cells.push(element(
+                let cell_element = element(
                     "table:table-cell",
                     &format!(
                         " table:style-name=\"{cell_style}\" office:value-type=\"string\"{spans}"
                     ),
                     content,
-                ));
+                );
+                cells.push(cell_element.laid_out(wrapped));
                 let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
                 let end = column.saturating_add(span).min(width);
                 for rows_left in &mut covered[column.min(end)..end] {
@@ -941,7 +944,8 @@ impl<'a> ContentWriter<'a> {
             for rows_left in covered.iter_mut().skip(column) {
                 *rows_left = (*rows_left - 1).max(0);
             }
-            parts.push(element("table:table-row", "", vcat(cells)));
+            let row_element = element("table:table-row", "", vcat(cells));
+            parts.push(row_element.laid_out(wrapped));
         }
         Ok(vcat(parts))
     }

@@ -91,6 +91,7 @@ fn section(rows: &[&Element], columns: usize) -> Vec<Row> {
                 span("gridSpan", MAX_COLUMN_SPAN),
             ));
         }
+        cells.shrink_to_fit();
         section.push(Row {
             attr: Attr::empty(),
             cells,

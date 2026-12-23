@@ -4,8 +4,8 @@ use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
 use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
-    Attributes, XmlDoc, attribute, code_language, dimension, email_link, section_depth,
-    section_parts, sections, shallowest_heading, simple_table, uses_mathml, xml_id,
+    Attributes, XmlDoc, attribute, code_language, dimension, email_link, into_sections,
+    section_depth, section_parts, sections, shallowest_heading, simple_table, uses_mathml, xml_id,
 };
 use folio_core::model::{Attr, Block, Document, Inline, ListNumberStyle, MathType, Table, Target};
 use folio_core::resource::ConversionContext;
@@ -17,6 +17,16 @@ impl Writer for TeiWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        mut document: Document,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
@@ -25,11 +35,12 @@ impl Writer for TeiWriter {
             division: options
                 .top_level_division
                 .unwrap_or(TopLevelDivision::Default),
-            shallowest: shallowest_heading(document),
+            shallowest: shallowest_heading(&document),
             identifier_prefix: &options.identifier_prefix,
         };
-        let variables = template::begin(document, options, &mut tei)?;
-        tei.blocks(&sections(&document.blocks).map_err(error)?)?;
+        let variables = template::begin(&document, options, &mut tei)?;
+        let blocks = std::mem::take(&mut document.blocks);
+        tei.blocks(&into_sections(blocks).map_err(error)?)?;
         let output = if let Some(mut variables) = variables {
             variables.define("mathml", uses_mathml(options));
             template::fill("tei", options, variables, tei.doc.into_doc())?

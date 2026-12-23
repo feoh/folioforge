@@ -25,7 +25,8 @@ const MAX_GRID_CELLS: usize = 4_000_000;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Token {
-    Text(String),
+    /// So many more bytes of the text.
+    Text(usize),
     /// A place where a line may break; otherwise one space.
     Space,
     /// Start a new line unless already at the start of one.
@@ -40,6 +41,9 @@ enum Token {
 
 #[derive(Clone)]
 pub(crate) struct XmlDoc {
+    /// The characters of all tokens. A large table has millions of tags, too
+    /// many for a string each.
+    text: String,
     tokens: Vec<Token>,
     columns: Option<usize>,
     preserve_breaks: bool,
@@ -49,6 +53,7 @@ pub(crate) struct XmlDoc {
 impl XmlDoc {
     pub(crate) fn new(options: &FormatOptions) -> Self {
         Self {
+            text: String::new(),
             tokens: Vec::new(),
             columns: (options.wrap == WrapMode::Auto).then_some(options.columns),
             preserve_breaks: options.wrap == WrapMode::Preserve,
@@ -72,10 +77,11 @@ impl XmlDoc {
         if text.is_empty() {
             return;
         }
-        if let Some(Token::Text(last)) = self.tokens.last_mut() {
-            last.push_str(text);
+        self.text.push_str(text);
+        if let Some(Token::Text(length)) = self.tokens.last_mut() {
+            *length += text.len();
         } else {
-            self.tokens.push(Token::Text(text.to_owned()));
+            self.tokens.push(Token::Text(text.len()));
         }
     }
 
@@ -173,6 +179,7 @@ impl XmlDoc {
     /// An empty document with the same layout settings.
     pub(crate) fn nested(&self) -> Self {
         Self {
+            text: String::new(),
             tokens: Vec::new(),
             ..*self
         }
@@ -186,6 +193,7 @@ impl XmlDoc {
             .iter()
             .rposition(|token| !is_edge(token))
             .map_or(0, |last| last + 1);
+        self.text.push_str(&other.text);
         self.tokens.extend(
             other
                 .tokens
@@ -205,6 +213,7 @@ impl XmlDoc {
         let mut closed: Vec<(Close, Doc)> = Vec::new();
         let mut current = Doc::default();
         let mut tokens = self.tokens;
+        let mut rest = self.text.as_str();
         while tokens.last() == Some(&Token::FreshLine) {
             tokens.pop();
         }
@@ -214,7 +223,11 @@ impl XmlDoc {
             .peekable();
         while let Some(token) = tokens.next() {
             match token {
-                Token::Text(text) => current.push(Node::Text(text)),
+                Token::Text(length) => {
+                    let (text, after) = rest.split_at(length);
+                    rest = after;
+                    current.push(Node::Text(text.to_owned()));
+                }
                 Token::Space => current.push(Node::Space),
                 Token::FreshLine => current.push(Node::Cr),
                 Token::Newline => current.push(Node::NewLine),
@@ -256,16 +269,19 @@ impl XmlDoc {
         let mut indent = 0usize;
         let mut flush = 0usize;
         let mut index = 0;
+        let mut rest = self.text.as_str();
         while let Some(token) = self.tokens.get(index) {
             index += 1;
             match token {
-                Token::Text(text) => {
+                Token::Text(length) => {
+                    let (text, after) = rest.split_at(*length);
+                    rest = after;
                     if column == 0 && flush == 0 {
                         output.extend(std::iter::repeat_n(' ', indent));
                         column = indent;
                     }
                     output.push_str(text);
-                    column += UnicodeWidthStr::width(text.as_str());
+                    column += UnicodeWidthStr::width(text);
                 }
                 Token::Space => {
                     let next = self.tokens[index..].iter().find(|token| {
@@ -285,10 +301,9 @@ impl XmlDoc {
                     if matches!(self.tokens.get(index), Some(Token::Space)) {
                         continue;
                     }
-                    if self
-                        .columns
-                        .is_some_and(|columns| column + 1 + self.width_to_break(index) > columns)
-                    {
+                    if self.columns.is_some_and(|columns| {
+                        column + 1 + self.width_to_break(index, rest) > columns
+                    }) {
                         output.push('\n');
                         column = 0;
                     } else {
@@ -318,12 +333,17 @@ impl XmlDoc {
         output
     }
 
-    fn width_to_break(&self, from: usize) -> usize {
+    /// Width of the tokens after `from`, whose text `rest` starts with.
+    fn width_to_break(&self, from: usize, mut rest: &str) -> usize {
         self.tokens[from..]
             .iter()
             .take_while(|token| !matches!(token, Token::Space | Token::FreshLine | Token::Newline))
             .map(|token| match token {
-                Token::Text(text) => UnicodeWidthStr::width(text.as_str()),
+                Token::Text(length) => {
+                    let (text, after) = rest.split_at(*length);
+                    rest = after;
+                    UnicodeWidthStr::width(text)
+                }
                 _ => 0,
             })
             .sum()
@@ -680,7 +700,12 @@ fn table_rows(table: &Table) -> impl Iterator<Item = &Row> {
 /// in the result starts with a heading. An existing `Div` that holds just one
 /// section takes that section's place and keeps its own identifier.
 pub(crate) fn sections(blocks: &[Block]) -> Result<Vec<Block>, String> {
-    collect_sections(&mut blocks.iter().cloned().collect(), None, 0)
+    into_sections(blocks.to_vec())
+}
+
+/// Like [`sections`], but without a copy of the blocks.
+pub(crate) fn into_sections(blocks: Vec<Block>) -> Result<Vec<Block>, String> {
+    collect_sections(&mut blocks.into(), None, 0)
 }
 
 /// A section's own attributes, then the level, attributes and text of its
@@ -918,17 +943,17 @@ pub(crate) fn grid_rows(rows: &[Row], columns: usize) -> Result<Vec<GridRow<'_>>
                 column += 1;
                 continue;
             }
-            let free = occupied[column..]
-                .iter()
-                .take_while(|rows| **rows == 0)
-                .count();
             let cell = cells.next();
             let span = |span: Option<i64>, limit: usize| {
                 span.and_then(|span| usize::try_from(span).ok())
                     .unwrap_or(1)
                     .clamp(1, limit)
             };
-            let column_span = span(cell.map(|cell| cell.column_span), free);
+            let wanted = span(cell.map(|cell| cell.column_span), columns - column);
+            let column_span = occupied[column..column + wanted]
+                .iter()
+                .take_while(|rows| **rows == 0)
+                .count();
             let row_span = span(cell.map(|cell| cell.row_span), rows.len() - index);
             occupied[column..column + column_span].fill(row_span - 1);
             placed.push(GridCell {

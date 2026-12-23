@@ -241,3 +241,26 @@ fn metadata_in_roff_templates_cannot_start_a_request() {
         }
     }
 }
+
+#[test]
+fn a_variable_keeps_its_value_wherever_a_template_reads_it() {
+    let mut context = TemplateContext::new();
+    context.insert("x", "X");
+    context.insert("list", vec!["1", "2"]);
+    for (source, expected) in [
+        ("$x$", "X"),
+        ("$x$$x$", "XX"),
+        ("$if(x)$$x$$endif$", "X"),
+        ("$x$$if(x)$!$endif$", "X!"),
+        ("$for(list)$$x$$list$$endfor$", "X1X2"),
+        ("$for(list)$$list$$sep$$x$$endfor$", "1X2"),
+        ("$x/uppercase$$x$", "XX"),
+        ("$list$$for(list)$$it$$endfor$", "1212"),
+    ] {
+        let output = Template::parse(source, &|_| Ok(String::new()))
+            .and_then(|template| template.render(context.clone()))
+            .unwrap()
+            .render(None);
+        assert_eq!(output, expected, "{source}");
+    }
+}

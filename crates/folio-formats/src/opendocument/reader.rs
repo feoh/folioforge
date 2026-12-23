@@ -9,6 +9,7 @@ use crate::{
     package::{NodeBudget, Package, PackageLimits},
     registry::{FormatError, FormatOptions, Reader},
     texmath::{MathmlNode, mathml_to_tex},
+    tiki::identifiers::UniqueNames,
     writer::{InlineEvent, InlineStart, walk_document_inlines},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -17,7 +18,7 @@ use folio_core::{
     resource::{ConversionContext, ResolvedResource},
 };
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     io::Cursor,
 };
 
@@ -408,7 +409,7 @@ struct TextReader<'a> {
     list_counters: HashMap<&'a str, i64>,
     /// Identifier written for each bookmark or reference name.
     anchors: HashMap<String, String>,
-    used_identifiers: HashSet<String>,
+    used_identifiers: UniqueNames,
     budget: Budget,
     /// The `styles` extension: keep the names of styles.
     keeps_styles: bool,
@@ -424,7 +425,7 @@ impl<'a> TextReader<'a> {
             list_level: 0,
             list_counters: HashMap::new(),
             anchors: HashMap::new(),
-            used_identifiers: HashSet::new(),
+            used_identifiers: UniqueNames::default(),
             budget: Budget {
                 remaining: EXPANSION_BUDGET,
                 exhausted: false,
@@ -434,13 +435,7 @@ impl<'a> TextReader<'a> {
     }
 
     fn unique_identifier(&mut self, base: &str) -> String {
-        let mut candidate = base.to_owned();
-        let mut suffix = 0usize;
-        while !self.used_identifiers.insert(candidate.clone()) {
-            suffix += 1;
-            candidate = format!("{base}-{suffix}");
-        }
-        candidate
+        self.used_identifiers.unique(base)
     }
 
     fn anchor(&mut self, name: &str) -> String {
@@ -472,6 +467,7 @@ impl<'a> TextReader<'a> {
             };
             push_block(&mut blocks, block);
         }
+        blocks.shrink_to_fit();
         blocks
     }
 
@@ -493,6 +489,7 @@ impl<'a> TextReader<'a> {
         self.in_container(style, container.is_some(), &mut inlines, |reader, out| {
             reader.inlines(node, out);
         });
+        inlines.shrink_to_fit();
         let block = match style {
             Some(name) if self.styles.is_preformatted(name) => {
                 Block::CodeBlock(Attr::empty(), stringify(&inlines))
@@ -515,6 +512,7 @@ impl<'a> TextReader<'a> {
             .unwrap_or(1);
         let mut inlines = Vec::new();
         self.inlines(node, &mut inlines);
+        inlines.shrink_to_fit();
         let base = match identifier(&stringify(&inlines)) {
             base if base.is_empty() => "section".to_owned(),
             base => base,
@@ -830,7 +828,7 @@ impl<'a> TextReader<'a> {
             "reference-mark-start" => {
                 if let Some(name) = name_attribute {
                     self.anchors.insert(name.to_owned(), name.to_owned());
-                    self.used_identifiers.insert(name.to_owned());
+                    self.used_identifiers.insert(name);
                     push_inline(out, empty_span(name.to_owned()));
                 }
             }
@@ -1014,6 +1012,7 @@ fn lay_out_rows(rows: Vec<Vec<Cell>>, columns: usize, budget: &mut Budget) -> Ve
                 cells.push(cell);
                 column += width;
             }
+            cells.shrink_to_fit();
             Row {
                 attr: Attr::empty(),
                 cells,

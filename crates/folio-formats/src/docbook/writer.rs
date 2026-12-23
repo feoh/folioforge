@@ -5,8 +5,8 @@ use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision
 use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, blocks_to_inlines, code_language, dimension, email_link, escape,
-    is_tight, section_depth, section_parts, sections, shallowest_heading, simple_table, text_of,
-    uses_mathml, visit_blocks, xml_id,
+    into_sections, is_tight, section_depth, section_parts, sections, shallowest_heading,
+    simple_table, text_of, uses_mathml, visit_blocks, xml_id,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
@@ -37,6 +37,16 @@ impl Writer for DocBookWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        mut document: Document,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
@@ -46,21 +56,22 @@ impl Writer for DocBookWriter {
             division: options
                 .top_level_division
                 .unwrap_or(TopLevelDivision::Default),
-            shallowest: shallowest_heading(document),
+            shallowest: shallowest_heading(&document),
             standalone: template::is_wanted(options),
             mathml: uses_mathml(options),
             identifier_prefix: &options.identifier_prefix,
         };
         let variables = if writer.standalone {
-            let mut metadata = template::metadata_context(document, options, &mut writer)?;
-            let authors = writer.authors(document)?;
+            let mut metadata = template::metadata_context(&document, options, &mut writer)?;
+            let authors = writer.authors(&document)?;
             metadata.insert("author", authors);
             Some(template::with_user_variables(metadata, options)?)
         } else {
             None
         };
-        let content = sections(&document.blocks).map_err(error)?;
+        let content = into_sections(std::mem::take(&mut document.blocks)).map_err(error)?;
         writer.blocks(&content)?;
+        drop(content);
         let output = if let Some(mut variables) = variables {
             variables.define("mathml", writer.mathml);
             let format = match self.0 {

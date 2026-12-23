@@ -21,6 +21,16 @@ impl Writer for OdtWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        self.write_owned(document.clone(), options, context, sink)
+    }
+
+    fn write_owned(
+        &self,
+        document: Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
         let error = |message: String| FormatError::new("odt", message);
         let members = parts::build(document, options, context, false)
             .map_err(|failure| error(failure.to_string()))?

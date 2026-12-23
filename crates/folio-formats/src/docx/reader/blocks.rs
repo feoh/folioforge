@@ -332,6 +332,7 @@ impl Converter<'_> {
                 class_attr(&style_name)
             };
             self.identify_heading(&mut attr, &mut content);
+            content.shrink_to_fit();
             self.lists = ListContext::default();
             pieces.push(Piece::Block(Block::Header(level, attr, content)));
             return;
@@ -350,6 +351,7 @@ impl Converter<'_> {
             content.splice(0..0, [Inline::Str(task_box.to_string()), Inline::Space]);
         }
 
+        content.shrink_to_fit();
         let is_compact = style_name.eq_ignore_ascii_case("compact");
         let block = if is_compact && !is_empty {
             Block::Plain(content)
@@ -657,9 +659,10 @@ impl Converter<'_> {
             .map(|(index, row)| index as i64 + row.reach)
             .max()
             .unwrap_or(0);
-        while !body.is_empty() && (head.len() as i64) < reach {
-            head.push(body.remove(0));
-        }
+        let missing = usize::try_from(reach)
+            .unwrap_or(0)
+            .saturating_sub(head.len());
+        head.extend(body.drain(..missing.min(body.len())));
         resolve_vertical_merges(&mut head);
         resolve_vertical_merges(&mut body);
         let shape = body.first().or(head.first())?;
@@ -996,11 +999,11 @@ fn fit_rows(rows: Vec<TableRow>, columns: usize) -> Vec<Row> {
                     continue;
                 }
                 let cell = pending.next().unwrap_or_else(TableCell::blank);
-                let free = covered[column..]
+                let column_span = covered[column..]
                     .iter()
+                    .take(usize::try_from(cell.column_span).unwrap_or(1).max(1))
                     .take_while(|rows| **rows == 0)
                     .count() as i64;
-                let column_span = cell.column_span.min(free);
                 let row_span = cell.row_span.clamp(1, remaining);
                 let end = column + column_span as usize;
                 for rows in &mut covered[column..end] {
@@ -1009,6 +1012,7 @@ fn fit_rows(rows: Vec<TableRow>, columns: usize) -> Vec<Row> {
                 column = end;
                 cells.push(cell.into_cell(row_span, column_span));
             }
+            cells.shrink_to_fit();
             Row {
                 attr: Attr::empty(),
                 cells,
@@ -1193,6 +1197,7 @@ fn assemble(pieces: Vec<Piece>, keep_empty: bool) -> Vec<Block> {
     flush_list(&mut run, &mut output, keep_empty);
     close_term(&mut term, &mut terms, &mut output);
     close_terms(&mut terms, &mut output);
+    output.shrink_to_fit();
     output
 }
 

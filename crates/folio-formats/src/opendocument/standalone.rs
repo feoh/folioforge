@@ -49,7 +49,7 @@ pub(crate) fn summary(
 /// The content document made from the template.
 pub(crate) fn content_document(
     writer: &mut ContentWriter<'_>,
-    blocks: &[Block],
+    blocks: Vec<Block>,
     metadata: &BTreeMap<String, MetaValue>,
     options: &FormatOptions,
 ) -> Result<String, FormatError> {
@@ -60,7 +60,8 @@ pub(crate) fn content_document(
     if let Some(summary) = summary(writer, metadata)? {
         variables.define("abstract", summary);
     }
-    let body = writer.blocks(blocks)?;
+    let body = writer.blocks(&blocks)?;
+    drop(blocks);
     variables.define("toc", options.table_of_contents);
     variables.define("toc-depth", options.toc_depth.to_string());
     // The template indents them.

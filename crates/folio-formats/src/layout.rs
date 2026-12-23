@@ -8,7 +8,6 @@ pub mod blocks;
 pub mod grid;
 pub(crate) mod references;
 
-use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;
 
 /// Columns occupied by one line of text.
@@ -20,6 +19,9 @@ pub fn width(text: &str) -> usize {
 pub enum Node {
     /// Text without line breaks.
     Text(String),
+    /// Text that is laid out already, with its line breaks. Many small nodes
+    /// take several times the memory.
+    Lines(String),
     /// A rectangle placed beside neighbouring rectangles.
     Rect(usize, Vec<String>),
     /// A string repeated down the height of the neighbouring rectangles.
@@ -107,10 +109,11 @@ pub fn blanklines(count: usize) -> Doc {
     Node::Blank(count).into()
 }
 pub fn prefixed(prefix: &str, contents: impl Into<Doc>) -> Doc {
-    let contents = contents.into();
+    let mut contents = contents.into();
     if contents.is_empty() {
         return contents;
     }
+    contents.0.shrink_to_fit();
     Node::Prefixed(prefix.to_owned(), contents).into()
 }
 pub fn nest(columns: usize, contents: impl Into<Doc>) -> Doc {
@@ -298,13 +301,39 @@ impl Doc {
     pub fn replace_in_text(&mut self, from: &str, to: &str) {
         for node in &mut self.0 {
             match node {
-                Node::Text(text) => *text = text.replace(from, to),
+                Node::Text(text) | Node::Lines(text) => *text = text.replace(from, to),
                 Node::Prefixed(_, inner) | Node::Flush(inner) | Node::BeforeNonBlank(inner) => {
                     inner.replace_in_text(from, to);
                 }
                 _ => {}
             }
         }
+    }
+
+    /// Lay the document out now, unless its surroundings make a difference to
+    /// more than the prefix of its lines. A space only makes none if lines are
+    /// not `wrapped`.
+    pub fn laid_out(self, wrapped: bool) -> Doc {
+        fn is_settled(nodes: &[Node], wrapped: bool) -> bool {
+            nodes.iter().all(|node| match node {
+                Node::Text(text) => !text.contains('\n'),
+                Node::Prefixed(_, inner) => is_settled(&inner.0, wrapped),
+                Node::Lines(_) | Node::Cr | Node::NewLine | Node::Blank(_) => true,
+                Node::Rect(..)
+                | Node::Fill(_)
+                | Node::BeforeNonBlank(_)
+                | Node::Flush(_)
+                | Node::AfterBreak(_) => false,
+                Node::Space => !wrapped,
+            })
+        }
+        let is_text = |node: Option<&Node>| matches!(node, Some(Node::Text(_) | Node::Lines(_)));
+        if !is_text(self.0.first()) || !is_text(self.0.last()) || !is_settled(&self.0, wrapped) {
+            return self;
+        }
+        let mut lines = self.render(None);
+        lines.shrink_to_fit();
+        Doc(vec![Node::Lines(lines)])
     }
 
     /// Forbid line breaks at the spaces outside nested prefixes.
@@ -369,6 +398,16 @@ impl Measure {
         for node in nodes {
             match node {
                 Node::Text(text) | Node::Fill(text) => self.advance(width(text)),
+                Node::Lines(text) => {
+                    for (index, line) in text.split('\n').enumerate() {
+                        if index > 0 {
+                            self.column = 0;
+                        }
+                        if !line.is_empty() {
+                            self.advance(width(line));
+                        }
+                    }
+                }
                 Node::Rect(size, _) => self.advance(*size),
                 Node::Space if !self.break_at_spaces || self.column == 0 => self.advance(1),
                 Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => self.column = 0,
@@ -406,38 +445,32 @@ struct Layout {
     newlines: usize,
 }
 
-/// Merge each run of breaks and spaces into the break that wins. Other nodes
-/// are borrowed, since they can hold most of the document.
-fn normalize(nodes: &[Node]) -> Vec<Cow<'_, Node>> {
-    let mut result: Vec<Cow<'_, Node>> = Vec::with_capacity(nodes.len());
+/// Merge each run of breaks and spaces into the break that wins. The nodes are
+/// borrowed, since they can hold most of the document.
+fn normalize(nodes: &[Node]) -> Vec<&Node> {
+    let mut result: Vec<&Node> = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let merged = match (result.last().map(Cow::as_ref), node) {
-            (Some(Node::Blank(a)), Node::Blank(b)) => Some(Node::Blank(*a.max(b))),
-            (Some(Node::Blank(a)), Node::Space | Node::Cr | Node::NewLine) => Some(Node::Blank(*a)),
-            (Some(Node::NewLine), Node::Space | Node::Cr) => Some(Node::NewLine),
-            (Some(Node::NewLine | Node::Cr | Node::Space), Node::Blank(b)) => Some(Node::Blank(*b)),
-            (Some(Node::Space), Node::NewLine) => Some(Node::NewLine),
-            (Some(Node::Cr | Node::Space), Node::Cr) | (Some(Node::Cr), Node::Space) => {
-                Some(Node::Cr)
-            }
-            (Some(Node::Space), Node::Space) => Some(Node::Space),
+        let merged = match (result.last().copied(), node) {
+            (Some(last @ Node::Blank(a)), Node::Blank(b)) => Some(if a >= b { last } else { node }),
+            (Some(last @ (Node::Blank(_) | Node::NewLine | Node::Cr)), Node::Space | Node::Cr)
+            | (Some(last @ Node::Blank(_)), Node::NewLine)
+            | (Some(last @ Node::Space), Node::Space) => Some(last),
+            (Some(Node::NewLine | Node::Cr | Node::Space), Node::Blank(_))
+            | (Some(Node::Space), Node::NewLine | Node::Cr) => Some(node),
             _ => None,
         };
-        match merged {
-            Some(merged) => {
-                result.pop();
-                result.push(Cow::Owned(merged));
-            }
-            None => result.push(Cow::Borrowed(node)),
+        if merged.is_some() {
+            result.pop();
         }
+        result.push(merged.unwrap_or(node));
     }
-    match result.last().map(Cow::as_ref) {
+    match result.last() {
         Some(Node::Space) => {
             result.pop();
         }
         Some(Node::NewLine | Node::Blank(_)) => {
             result.pop();
-            result.push(Cow::Owned(Node::Cr));
+            result.push(&Node::Cr);
         }
         _ => {}
     }
@@ -446,7 +479,7 @@ fn normalize(nodes: &[Node]) -> Vec<Cow<'_, Node>> {
 
 fn starts_blank(node: &Node) -> bool {
     match node {
-        Node::Text(text) | Node::Fill(text) | Node::AfterBreak(text) => {
+        Node::Text(text) | Node::Lines(text) | Node::Fill(text) | Node::AfterBreak(text) => {
             text.chars().next().is_some_and(char::is_whitespace)
         }
         Node::Rect(_, lines) => lines.iter().all(|line| line.trim().is_empty()),
@@ -457,12 +490,18 @@ fn starts_blank(node: &Node) -> bool {
     }
 }
 
-fn leading_width(nodes: &[Cow<'_, Node>]) -> usize {
+fn leading_width(nodes: &[&Node]) -> usize {
     let mut total = 0;
     for node in nodes {
-        match node.as_ref() {
+        match node {
             Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => break,
             Node::Text(text) => total += width(text),
+            Node::Lines(text) => {
+                total += width(text.split('\n').next().unwrap_or_default());
+                if text.contains('\n') {
+                    break;
+                }
+            }
             Node::Rect(..) | Node::Fill(_) => break,
             Node::Prefixed(..) | Node::BeforeNonBlank(_) | Node::Flush(_) | Node::AfterBreak(_) => {
             }
@@ -477,8 +516,18 @@ impl Layout {
         let mut index = 0;
         while index < nodes.len() {
             let rest = &nodes[index + 1..];
-            match nodes[index].as_ref() {
+            match nodes[index] {
                 Node::Text(text) => self.text(text),
+                Node::Lines(text) => {
+                    for (index, line) in text.split('\n').enumerate() {
+                        if index > 0 {
+                            self.newline();
+                        }
+                        if !line.is_empty() {
+                            self.text(line);
+                        }
+                    }
+                }
                 Node::Prefixed(prefix, inner) => {
                     let outer = self.prefix.len();
                     self.prefix.push_str(prefix);
@@ -524,7 +573,7 @@ impl Layout {
                 Node::Rect(..) | Node::Fill(_) => {
                     let count = nodes[index..]
                         .iter()
-                        .take_while(|node| matches!(node.as_ref(), Node::Rect(..) | Node::Fill(_)))
+                        .take_while(|node| matches!(node, Node::Rect(..) | Node::Fill(_)))
                         .count();
                     self.rects(&nodes[index..index + count]);
                     index += count;
@@ -535,10 +584,10 @@ impl Layout {
         }
     }
 
-    fn rects(&mut self, nodes: &[Cow<'_, Node>]) {
+    fn rects(&mut self, nodes: &[&Node]) {
         let height = nodes
             .iter()
-            .map(|node| match node.as_ref() {
+            .map(|node| match node {
                 Node::Rect(_, lines) => lines.len(),
                 _ => 1,
             })
@@ -559,7 +608,7 @@ impl Layout {
                 let missing = target - used.min(target);
                 line.extend(std::iter::repeat_n(' ', missing));
                 used += missing;
-                let (piece, size) = match node.as_ref() {
+                let (piece, size) = match node {
                     Node::Rect(size, lines) => {
                         (lines.get(row).map_or("", String::as_str), Some(*size))
                     }
@@ -637,6 +686,33 @@ mod tests {
         }
         let expected = format!("{}\n{}", "日 |a  |".repeat(1000), "bb |   |".repeat(1000));
         assert_eq!(line.render(None), expected);
+    }
+
+    #[test]
+    fn a_part_laid_out_early_looks_the_same() {
+        let part = || {
+            let inner = cat![
+                "a",
+                space(),
+                "b",
+                cr(),
+                nest(2, cat!["c", blankline(), "d"])
+            ];
+            cat!["<x>", cr(), nest(2, inner), cr(), "</x>"]
+        };
+        let around = |part: Doc| nest(3, cat!["-", part, space(), "e"]);
+        let early = part().laid_out(false);
+        assert!(matches!(early.nodes(), [Node::Lines(_)]));
+        assert_eq!(
+            around(early.clone()).render(None),
+            around(part()).render(None)
+        );
+        assert_eq!(around(early.clone()).offset(), around(part()).offset());
+        assert_eq!(early.min_offset(), 5);
+        // Where lines wrap depends on what is before them.
+        assert_eq!(part().laid_out(true), part());
+        let flushed = cat!["a", flush("b"), "c"];
+        assert_eq!(flushed.clone().laid_out(false), flushed);
     }
 
     #[test]

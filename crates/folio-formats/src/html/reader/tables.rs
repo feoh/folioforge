@@ -190,6 +190,7 @@ impl<'a> Parser<'a> {
             self.skip_between_parts();
             self.peek()?;
             if self.at_end_of("tr").is_some() {
+                row.cells.shrink_to_fit();
                 return Some(row);
             }
             match self.peek()? {
@@ -360,26 +361,37 @@ fn split_rows(rows: Vec<SourceRow>) -> (Vec<Row>, Vec<Vec<bool>>) {
 }
 
 /// Rows with spans cut to the grid and missing cells filled in.
-fn normalized(rows: &[Row], columns: usize, head_columns: usize) -> Vec<Row> {
-    rows.iter()
-        .zip(place_rows(rows, columns, head_columns))
-        .map(|(row, placed)| Row {
-            attr: row.attr.clone(),
-            cells: placed
+fn normalized(rows: Vec<Row>, columns: usize, head_columns: usize) -> Vec<Row> {
+    let spans = place_rows(&rows, columns, head_columns)
+        .into_iter()
+        .map(|placed| {
+            placed
                 .into_iter()
-                .map(|placed| {
-                    let mut cell = placed.cell.cloned().unwrap_or_else(|| Cell {
-                        attr: Attr::empty(),
-                        alignment: Alignment::Default,
-                        row_span: 1,
-                        column_span: 1,
-                        blocks: Vec::new(),
-                    });
-                    cell.row_span = i64::try_from(placed.row_span).unwrap_or(1);
-                    cell.column_span = i64::try_from(placed.column_span).unwrap_or(1);
-                    cell
-                })
-                .collect(),
+                .map(|placed| (placed.row_span, placed.column_span))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    rows.into_iter()
+        .zip(spans)
+        .map(|(row, spans)| {
+            let mut cells = row.cells.into_iter();
+            Row {
+                attr: row.attr,
+                cells: spans
+                    .into_iter()
+                    .map(|(row_span, column_span)| Cell {
+                        row_span: i64::try_from(row_span).unwrap_or(1),
+                        column_span: i64::try_from(column_span).unwrap_or(1),
+                        ..cells.next().unwrap_or_else(|| Cell {
+                            attr: Attr::empty(),
+                            alignment: Alignment::Default,
+                            row_span: 1,
+                            column_span: 1,
+                            blocks: Vec::new(),
+                        })
+                    })
+                    .collect(),
+            }
         })
         .collect()
 }
@@ -470,8 +482,8 @@ fn assemble(
             TableBody {
                 attr: attr_of(body.attr),
                 row_head_columns: i64::try_from(head_columns).unwrap_or(0),
-                intermediate_head: normalized(&intermediate_head, columns, 0),
-                body_rows: normalized(&rows, columns, head_columns),
+                intermediate_head: normalized(intermediate_head, columns, 0),
+                body_rows: normalized(rows, columns, head_columns),
             }
         })
         .collect();
@@ -484,12 +496,12 @@ fn assemble(
         columns: column_specs,
         head: TableHead {
             attr: attr_of(head.attr),
-            rows: normalized(&split_rows(head.rows).0, columns, 0),
+            rows: normalized(split_rows(head.rows).0, columns, 0),
         },
         bodies,
         foot: TableFoot {
             attr: attr_of(foot.attr),
-            rows: normalized(&split_rows(foot.rows).0, columns, 0),
+            rows: normalized(split_rows(foot.rows).0, columns, 0),
         },
     }
 }

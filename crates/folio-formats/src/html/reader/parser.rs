@@ -260,6 +260,7 @@ impl<'a> Parser<'a> {
         while self.error.is_none() && self.at_end_of(element).is_none() {
             self.block(&mut blocks);
         }
+        blocks.shrink_to_fit();
         blocks
     }
 
@@ -577,6 +578,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        items.shrink_to_fit();
         for item in &mut items {
             promote_plain(item, true);
         }
@@ -611,6 +613,7 @@ impl<'a> Parser<'a> {
                 promote_plain(&mut blocks, true);
                 definitions.push(blocks);
             }
+            definitions.shrink_to_fit();
             if definitions.is_empty() {
                 return None;
             }

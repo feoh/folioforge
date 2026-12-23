@@ -796,7 +796,7 @@ impl Builder<'_> {
 
     /// Group blocks by slide. Pictures, tables and columns follow a lone
     /// heading or start a slide of their own.
-    fn split(&self, blocks: &[Block]) -> Vec<Vec<Block>> {
+    fn split(&self, blocks: Vec<Block>) -> Vec<Vec<Block>> {
         let mut slides = Vec::new();
         let mut current: Vec<Block> = Vec::new();
         let mut finish = |current: &mut Vec<Block>| {
@@ -809,57 +809,56 @@ impl Builder<'_> {
                 if (*level == self.slide_level || self.slide_level == 0)
                     && rest.iter().all(is_notes))
         };
-        let mut index = 0;
-        while let Some(block) = blocks.get(index) {
-            index += 1;
-            let notes = blocks[index..]
-                .iter()
-                .take_while(|block| is_notes(block))
-                .count();
+        let mut blocks = blocks.into_iter();
+        let take_leading_notes = |blocks: &mut std::vec::IntoIter<Block>| {
+            let count = blocks.as_slice().iter().take_while(|block| is_notes(block));
+            let count = count.count();
+            blocks.by_ref().take(count).collect::<Vec<_>>()
+        };
+        while let Some(block) = blocks.next() {
             match block {
                 Block::HorizontalRule => finish(&mut current),
-                Block::Header(level, ..) if *level <= self.slide_level => {
+                Block::Header(level, ..) if level <= self.slide_level => {
                     finish(&mut current);
-                    current.push(block.clone());
-                    current.extend_from_slice(&blocks[index..index + notes]);
-                    index += notes;
-                    if *level < self.slide_level {
+                    current.push(block);
+                    current.append(&mut take_leading_notes(&mut blocks));
+                    if level < self.slide_level {
                         finish(&mut current);
                     }
                 }
-                Block::Plain(content) | Block::Para(content) if leads_with_image(content) => {
+                Block::Plain(mut content) | Block::Para(mut content)
+                    if leads_with_image(&content) =>
+                {
                     if !is_heading_only(&current) && current.iter().any(is_not_text) {
                         finish(&mut current);
                     }
-                    current.push(Block::Para(content[..1].to_vec()));
+                    let rest = content.split_off(1);
+                    current.push(Block::Para(content));
                     // Notes belong to what stands right before them.
-                    if content.len() == 1 {
-                        current.extend_from_slice(&blocks[index..index + notes]);
-                        index += notes;
+                    if rest.is_empty() {
+                        current.append(&mut take_leading_notes(&mut blocks));
                     }
                     finish(&mut current);
-                    if content.len() > 1 {
-                        current.push(Block::Para(content[1..].to_vec()));
+                    if !rest.is_empty() {
+                        current.push(Block::Para(rest));
                     }
                 }
                 Block::Table(_) => {
                     if current.iter().any(is_not_text) {
                         finish(&mut current);
                     }
-                    current.push(block.clone());
-                    current.extend_from_slice(&blocks[index..index + notes]);
-                    index += notes;
+                    current.push(block);
+                    current.append(&mut take_leading_notes(&mut blocks));
                 }
-                block if is_columns(block) => {
+                block if is_columns(&block) => {
                     if !is_heading_only(&current) {
                         finish(&mut current);
                     }
-                    current.push(block.clone());
-                    current.extend_from_slice(&blocks[index..index + notes]);
-                    index += notes;
+                    current.push(block);
+                    current.append(&mut take_leading_notes(&mut blocks));
                     finish(&mut current);
                 }
-                block => current.push(block.clone()),
+                block => current.push(block),
             }
         }
         finish(&mut current);
@@ -939,7 +938,7 @@ impl Builder<'_> {
             && is_column(left)
         {
             // A column has room for what would fit on one slide.
-            let first = |blocks: &[Block]| self.split(blocks).into_iter().next();
+            let first = |blocks: &Vec<Block>| self.split(blocks.clone()).into_iter().next();
             let right_blocks = match columns.get(1) {
                 Some(Block::Div(right, right_blocks)) if is_column(right) => right_blocks,
                 _ => {
@@ -1200,10 +1199,20 @@ fn note_blocks(number: usize, blocks: &[Block]) -> Vec<Block> {
     }
 }
 
-pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<Slide>, String> {
+/// The slides of a document, whose blocks move into them.
+pub(super) fn build(
+    document: &mut Document,
+    options: &FormatOptions,
+) -> Result<Vec<Slide>, String> {
+    let slide_level = i64::from(effective_slide_level(document, options.slide_level));
+    let mut registry = IdentifierRegistry::default();
+    for anchor in anchors(&document.blocks) {
+        registry.reserve(anchor);
+    }
+    let mut blocks = std::mem::take(&mut document.blocks);
     let metadata = &document.metadata;
     let mut builder = Builder {
-        slide_level: i64::from(effective_slide_level(document, options.slide_level)),
+        slide_level,
         options,
         slide: SlideId::Metadata,
         run: RunFormat::default(),
@@ -1221,14 +1230,14 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<
     };
 
     let mut slides: Vec<Slide> = Vec::new();
-    let mut blocks = document.blocks.as_slice();
     if let Some(mut slide) = builder.metadata_slide(metadata) {
         let notes = blocks.iter().take_while(|block| is_notes(block)).count();
         slide.notes = builder.speaker_notes(&blocks[..notes]);
-        blocks = &blocks[notes..];
+        blocks.drain(..notes);
         slides.push(slide);
     }
     let front = slides.len();
+    let listed = options.table_of_contents.then(|| blocks.clone());
     let groups = builder.split(blocks);
     for (index, group) in groups.into_iter().enumerate() {
         slides.push(builder.slide(SlideId::Body(index), group)?);
@@ -1237,10 +1246,6 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<
     let mut endnotes = Vec::new();
     if !builder.notes.is_empty() {
         let title = heading("notes-title", "Notes");
-        let mut registry = IdentifierRegistry::default();
-        for anchor in anchors(&document.blocks) {
-            registry.reserve(anchor);
-        }
         let mut attr = Attr::empty();
         attr.identifier = registry.register(
             IdentifierOptions {
@@ -1255,9 +1260,10 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<
             endnotes.extend(note_blocks(index + 1, note));
         }
     }
-    if options.table_of_contents {
+    if let Some(listed) = listed {
         let mut content = Document::empty();
-        content.blocks = blocks.iter().chain(&endnotes).cloned().collect();
+        content.blocks = listed;
+        content.blocks.extend_from_slice(&endnotes);
         if options.number_sections {
             content = annotate_section_numbers(&content, &[]);
         }

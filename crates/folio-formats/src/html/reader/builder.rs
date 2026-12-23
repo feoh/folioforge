@@ -10,7 +10,9 @@ impl Inlines {
         self.0.is_empty()
     }
 
-    pub fn into_vec(self) -> Vec<Inline> {
+    pub fn into_vec(mut self) -> Vec<Inline> {
+        // Most lists are short, and a grown one has room for four.
+        self.0.shrink_to_fit();
         self.0
     }
 
@@ -78,7 +80,7 @@ impl Inlines {
         } else {
             None
         };
-        (before, self.0, after)
+        (before, self.into_vec(), after)
     }
 
     pub fn trimmed(self) -> Vec<Inline> {

@@ -51,6 +51,48 @@ impl IdentifierRegistry {
     }
 }
 
+/// Names in use, which finds a free `-N` suffix without trying them all again
+/// for every repeated name.
+#[derive(Debug, Default)]
+pub(crate) struct UniqueNames {
+    used: HashSet<String>,
+    /// Per base, the suffix below which all are used.
+    next: HashMap<String, usize>,
+}
+
+impl UniqueNames {
+    /// Marks a name as used, and says whether it was free.
+    pub(crate) fn insert(&mut self, name: &str) -> bool {
+        self.used.insert(name.to_owned())
+    }
+
+    pub(crate) fn remove(&mut self, name: &str) {
+        if self.used.remove(name)
+            && let Some((base, suffix)) = name.rsplit_once('-')
+            && let Some(next) = self.next.get_mut(base)
+            && let Ok(suffix) = suffix.parse::<usize>()
+        {
+            *next = suffix.clamp(1, *next);
+        }
+    }
+
+    /// Takes `base` itself, or else its first free variant.
+    pub(crate) fn unique(&mut self, base: &str) -> String {
+        if self.insert(base) {
+            return base.to_owned();
+        }
+        let mut suffix = self.next.get(base).copied().unwrap_or(1);
+        loop {
+            let candidate = format!("{base}-{suffix}");
+            suffix += 1;
+            if self.insert(&candidate) {
+                self.next.insert(base.to_owned(), suffix);
+                return candidate;
+            }
+        }
+    }
+}
+
 /// Pandoc's `inlineListToIdentifier`, before the `section` fallback and
 /// `-N` uniqueness suffixes.
 pub(crate) fn inline_list_to_identifier(options: IdentifierOptions, inlines: &[Inline]) -> String {
@@ -178,4 +220,23 @@ pub(crate) fn haskell_is_space(ch: char) -> bool {
         ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{a0}' | '\u{1680}' | '\u{2000}'
             ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UniqueNames;
+
+    #[test]
+    fn a_free_suffix_is_the_lowest_one_even_after_names_are_removed() {
+        let mut names = UniqueNames::default();
+        assert!(names.insert("a-2"));
+        let made = [(); 4].map(|()| names.unique("a"));
+        assert_eq!(made, ["a", "a-1", "a-3", "a-4"]);
+        names.remove("a-3");
+        names.remove("a-9");
+        assert_eq!(names.unique("a"), "a-3");
+        assert_eq!(names.unique("a"), "a-5");
+        names.remove("a");
+        assert_eq!(names.unique("a"), "a");
+    }
 }

@@ -46,14 +46,16 @@ fn text_body(paragraphs: &str) -> String {
     format!("<p:txBody><a:bodyPr /><a:lstStyle />{paragraphs}</p:txBody>")
 }
 
+const FORMULA: &str = "<a14:m>";
+const ALTERNATIVE_START: &str = "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\" Requires=\"a14\">";
+const ALTERNATIVE_END: &str = "</mc:Choice></mc:AlternateContent>";
+
 /// Formulas need a namespace that PowerPoint 2007 does not know.
 pub(super) fn with_alternative(shape: String) -> String {
-    if !shape.contains("<a14:m>") {
+    if !shape.contains(FORMULA) {
         return shape;
     }
-    format!(
-        "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\" Requires=\"a14\">{shape}</mc:Choice></mc:AlternateContent>"
-    )
+    format!("{ALTERNATIVE_START}{shape}{ALTERNATIVE_END}")
 }
 
 fn number_marker(attributes: &ListAttributes) -> String {
@@ -535,13 +537,18 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             .map(|width| format!("<a:gridCol w=\"{}\" />", emu(*width)))
             .collect();
         let head = grid.head.is_some();
-        let mut rows = String::new();
+        let start = self.content.len();
+        self.content.push_str(&format!(
+            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\">{style}</a:tblPr><a:tblGrid>{columns}</a:tblGrid>",
+            transform("p:xfrm", frame),
+            u8::from(head)
+        ));
         let shown_head = grid
             .head
             .as_ref()
             .filter(|row| row.iter().any(|cell| !cell.is_empty()));
         for (index, row) in shown_head.into_iter().chain(&grid.rows).enumerate() {
-            rows.push_str("<a:tr h=\"0\">");
+            self.content.push_str("<a:tr h=\"0\">");
             for cell in row {
                 let content: String = cell
                     .iter()
@@ -557,18 +564,18 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                 } else {
                     ""
                 };
-                rows.push_str(&format!(
+                self.content.push_str(&format!(
                     "<a:tc><a:txBody><a:bodyPr /><a:lstStyle />{content}</a:txBody>{border}</a:tc>"
                 ));
             }
-            rows.push_str("</a:tr>");
+            self.content.push_str("</a:tr>");
         }
-        let shape = format!(
-            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\">{style}</a:tblPr><a:tblGrid>{columns}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
-            transform("p:xfrm", frame),
-            u8::from(head)
-        );
-        self.content.push_str(&with_alternative(shape));
+        self.content
+            .push_str("</a:tbl></a:graphicData></a:graphic></p:graphicFrame>");
+        if self.content[start..].contains(FORMULA) {
+            self.content.insert_str(start, ALTERNATIVE_START);
+            self.content.push_str(ALTERNATIVE_END);
+        }
         self.shape_ids.push("6".to_owned());
         if has_caption {
             self.caption(&grid.caption, area);

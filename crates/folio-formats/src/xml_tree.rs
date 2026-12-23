@@ -622,6 +622,7 @@ pub(crate) fn words(text: &str) -> Vec<Inline> {
         });
         rest = after;
     }
+    inlines.shrink_to_fit();
     inlines
 }
 
@@ -656,10 +657,6 @@ pub(crate) fn fitted_rows(rows: Vec<Row>, columns: usize) -> Vec<Row> {
                     column += 1;
                     continue;
                 }
-                let free = occupied[column..]
-                    .iter()
-                    .take_while(|rows| **rows == 0)
-                    .count();
                 let mut cell = cells.next().unwrap_or(Cell {
                     attr: Attr::empty(),
                     alignment: Alignment::Default,
@@ -669,7 +666,11 @@ pub(crate) fn fitted_rows(rows: Vec<Row>, columns: usize) -> Vec<Row> {
                 });
                 let within =
                     |span: i64, limit: usize| usize::try_from(span).unwrap_or(1).clamp(1, limit);
-                let column_span = within(cell.column_span, free);
+                let wanted = within(cell.column_span, columns - column);
+                let column_span = occupied[column..column + wanted]
+                    .iter()
+                    .take_while(|rows| **rows == 0)
+                    .count();
                 let row_span = within(cell.row_span, count - index);
                 occupied[column..column + column_span].fill(row_span - 1);
                 cell.column_span = i64::try_from(column_span).unwrap_or(1);

@@ -49,14 +49,14 @@ fn the_shipped_reference_file_holds_the_embedded_parts() {
 
 #[test]
 fn headings_above_the_slide_level_get_a_slide_of_their_own() {
-    let document = document(vec![
+    let mut document = document(vec![
         heading(1, "part"),
         heading(2, "topic"),
         Block::Para(text("body")),
         Block::HorizontalRule,
         Block::Para(text("untitled")),
     ]);
-    let slides = build(&document, &FormatOptions::default()).unwrap();
+    let slides = build(&mut document, &FormatOptions::default()).unwrap();
     assert!(matches!(&slides[0].layout, Layout::Section(_)));
     assert!(matches!(&slides[1].layout, Layout::Content(title, _) if !title.is_empty()));
     assert!(matches!(&slides[2].layout, Layout::Content(title, shapes)
@@ -75,7 +75,7 @@ fn text_and_link_targets_are_escaped() {
         },
     );
     let document = document(vec![Block::Para(vec![link])]);
-    let package = encode(&document, &FormatOptions::default(), &mut context()).unwrap();
+    let package = encode(document, &FormatOptions::default(), &mut context()).unwrap();
     let slide = part(&package, "ppt/slides/slide1.xml");
     assert!(slide.contains("<a:t>&lt;b&gt; &amp; &quot;c&quot;</a:t>"));
     let relationships = part(&package, "ppt/slides/_rels/slide1.xml.rels");
@@ -93,7 +93,7 @@ fn a_missing_image_is_an_error() {
         },
     );
     let document = document(vec![Block::Para(vec![image])]);
-    let error = encode(&document, &FormatOptions::default(), &mut context()).unwrap_err();
+    let error = encode(document, &FormatOptions::default(), &mut context()).unwrap_err();
     assert!(error.contains("absent.png"), "{error}");
 }
 

@@ -19,7 +19,7 @@ use crate::extensions::Extensions;
 use crate::{
     package::{NodeBudget, Package, PackageError, PackageLimits},
     registry::{FormatError, FormatOptions, Reader, TrackChanges},
-    tiki::identifiers::{IdentifierOptions, inline_list_to_identifier},
+    tiki::identifiers::{IdentifierOptions, UniqueNames, inline_list_to_identifier},
 };
 use folio_core::{
     model::{
@@ -279,7 +279,8 @@ fn read(
         references: BTreeMap::new(),
         list_counters: HashMap::new(),
         anchors: HashMap::new(),
-        used_identifiers: HashSet::new(),
+        anchor_names: HashMap::new(),
+        used_identifiers: UniqueNames::default(),
         previous_anchor: None,
         in_revision: false,
         open_comments: Vec::new(),
@@ -381,7 +382,9 @@ struct Converter<'a> {
     list_counters: HashMap<(String, u32), i64>,
     /// Bookmark name to the identifier it ended up with.
     anchors: HashMap<String, String>,
-    used_identifiers: HashSet<String>,
+    /// The names of [`Self::anchors`] that lead to each identifier.
+    anchor_names: HashMap<String, Vec<String>>,
+    used_identifiers: UniqueNames,
     /// The bookmark just read, which one at the same place joins.
     previous_anchor: Option<String>,
     in_revision: bool,
@@ -549,15 +552,15 @@ impl<'a> Converter<'a> {
                 };
                 if name == "_GoBack" {
                     self.previous_anchor = None;
-                } else if let Some(previous) = &self.previous_anchor {
-                    self.anchors.insert(name.to_owned(), previous.clone());
+                } else if let Some(previous) = self.previous_anchor.clone() {
+                    self.add_anchor(name, &previous);
                 } else {
-                    let identifier = if self.used_identifiers.insert(name.to_owned()) {
+                    let identifier = if self.used_identifiers.insert(name) {
                         name.to_owned()
                     } else {
                         self.generated_identifier(&[Inline::Str(name.to_owned())])
                     };
-                    self.anchors.insert(name.to_owned(), identifier.clone());
+                    self.add_anchor(name, &identifier);
                     self.emit(output, vec![Inline::Span(anchor_attr(&identifier), vec![])]);
                     self.previous_anchor = Some(identifier);
                 }
@@ -960,13 +963,7 @@ impl<'a> Converter<'a> {
     fn generated_identifier(&mut self, content: &[Inline]) -> String {
         let slug = inline_list_to_identifier(self.options.identifiers, content);
         let base = if slug.is_empty() { "section" } else { &slug };
-        let mut identifier = base.to_owned();
-        let mut suffix = 0_usize;
-        while !self.used_identifiers.insert(identifier.clone()) {
-            suffix += 1;
-            identifier = format!("{base}-{suffix}");
-        }
-        identifier
+        self.used_identifiers.unique(base)
     }
 
     /// Name a heading after its text and point its bookmarks at that name.
@@ -981,11 +978,22 @@ impl<'a> Converter<'a> {
             _ => true,
         });
         attr.identifier = self.generated_identifier(content);
-        for identifier in self.anchors.values_mut() {
-            if anchors.contains(identifier) {
-                identifier.clone_from(&attr.identifier);
+        for anchor in anchors {
+            for name in self.anchor_names.remove(&anchor).unwrap_or_default() {
+                // A later bookmark with the same name can lead elsewhere.
+                if self.anchors.get(&name) == Some(&anchor) {
+                    self.add_anchor(&name, &attr.identifier);
+                }
             }
         }
+    }
+
+    fn add_anchor(&mut self, name: &str, identifier: &str) {
+        self.anchors.insert(name.to_owned(), identifier.to_owned());
+        self.anchor_names
+            .entry(identifier.to_owned())
+            .or_default()
+            .push(name.to_owned());
     }
 
     /// Follow links to where their bookmarks ended up, then drop the anchors
