@@ -77,7 +77,7 @@ pub(super) fn load(root: &Path) -> Result<Vec<MatrixFixture>, String> {
 
 /// How two outputs of `writer` are compared. Markup is compared as a tree and
 /// packages member by member, as `CONFORMANCE.md` describes; the rest is exact.
-fn comparison_for(writer: &str) -> &'static str {
+pub(super) fn comparison_for(writer: &str) -> &'static str {
     match writer {
         "json" | "csljson" => "json",
         "ipynb" => "ipynb",
@@ -95,16 +95,16 @@ fn comparison_for(writer: &str) -> &'static str {
 }
 
 /// What both tools style a package with, and the values that vary between runs.
-struct PackageSetup {
+pub(super) struct PackageSetup {
     /// The option that names the shared file.
-    option: &'static str,
-    path: &'static str,
-    exceptions: &'static [&'static str],
+    pub(super) option: &'static str,
+    pub(super) path: &'static str,
+    pub(super) exceptions: &'static [&'static str],
 }
 
 /// Pandoc's own reference document and stylesheet are not ours
 /// to ship, so without shared ones no two packages could be equal.
-fn package_setup(writer: &str) -> Option<PackageSetup> {
+pub(super) fn package_setup(writer: &str) -> Option<PackageSetup> {
     Some(match writer {
         "docx" => PackageSetup {
             option: "--reference-doc",

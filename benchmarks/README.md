@@ -1,6 +1,6 @@
 # Frozen conversion benchmark contract
 
-These workloads establish a reproducible Pandoc 3.14 reference baseline before optimization. They are not a speed claim and do not imply that Folioforge supports these routes yet.
+These workloads compare Folioforge with a pinned Pandoc 3.14. Nothing here is a speed claim: that takes a `final` run, described below.
 
 ## Workload set
 
@@ -24,13 +24,26 @@ uv run --locked python bin/benchmark generate \
 
 The expected archive hash is `c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8`. Generated files are semantically checked before their hashes are recorded: writer/reader sentinel checks, table/list/image structure, DOCX media presence, pandoc-types JSON version/blocks, and EPUB ZIP/XHTML/image entries.
 
-## Run baseline or candidate
+## Compare Folioforge with Pandoc
+
+Linux only; needs `python3`, `tar`, `git` and, when the fixtures are not yet generated, `uv`. One command builds the stripped release binary, generates any missing fixtures under `target/benchmarks/generate/` (the checked-in manifest is not rewritten), validates every route and then measures:
 
 ```sh
-uv run --locked python bin/benchmark run \
-  --reference /tmp/pandoc-3.14/pandoc-3.14/bin/pandoc
+cargo run --locked -p xtask -- benchmark \
+  --pandoc /tmp/pandoc-3.14/pandoc-3.14/bin/pandoc \
+  --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-The runner verifies all fixture hashes before measuring, requires at least ten measured samples and one warmup, alternates workload order, isolates `HOME`/`XDG_DATA_HOME`, uses a fixed output path per implementation on the same filesystem, and records command arguments, output sizes, wall/CPU time, per-process peak RSS (`wait4` `ru_maxrss` on Linux), environment/CPU data, reference binary/archive hashes and sizes, and every raw sample. Input, manifest, result, and binary paths are resolved before the runner changes the child process working directory, so relative CLI paths work as written above. `results/baseline.json` records the runner source commit, frozen manifest digest, exact reproduction argv/shell command and working directory. Add `--candidate /path/to/folioforge` only when a release candidate implements every route; implementations are interleaved in alternating order. A missing candidate is represented as `unmeasured` with null speed and RSS ratios, never as zero.
+`--smoke` runs only the 1 MiB routes with one sample; with the build and fixtures already present it takes well under two minutes. Other options: `--samples N`, `--warmups N`, `--fixtures DIR`, `--results DIR` (default `target/benchmarks`) and `--folioforge BIN` to measure an existing binary.
 
-Comparison uses the geometric mean of per-route median throughput ratios (actual input bytes / elapsed time) and the worst candidate/reference peak-RSS ratio among the 10 MiB routes. Acceptance targets from `docs/design.md` are ≥2× throughput and ≤0.60 RSS. Raw samples and spread remain in the artifact; do not report the targets as results. Binary and extracted distribution bytes are recorded separately, so reference data/install overhead is not hidden. Fonts/data, cache, host and CPU affinity belong in the artifact because changes to them invalidate a comparison.
+**Validation comes first.** Each route's exact timed argv is run once per tool and compared with the conformance runner's rules. A route is `valid`, `invalid` (the outputs differ), `failed` (Folioforge exits with an error, times out or writes nothing) or `not measured` (no reader or writer registered). Only a valid route gets a speed or memory ratio. Invalid, failed and unregistered routes leave the throughput and large-RSS targets unmet; the value over the valid routes is still shown with the missing ids. `json-epub` with default options embeds each tool's own stylesheet, so it is compared again in a supplementary `+shared-css` row that passes the matrix's shared `--css` to both tools. That row deviates from the frozen argv and counts towards no target.
+
+**Measurement.** Per route and tool: a cold run (binary, input and resource dropped from the page cache; shared libraries stay cached) followed by a repeated run, with tool and route order reversing every other round. The results hold every sample with median, quartiles, range, a 95% order-statistic confidence interval of the median, throughput and `wait4` peak RSS. Linux counts the spawning process in a child's peak RSS, so `rss_floor_bytes` is the smallest peak that can be seen. Startup is `--version`. The manifest has no PDF route, so engine startup is not separated from rendering.
+
+**Final or provisional.** A run is written to `final.json` only if it used at least 10 samples and 2 warmups, built the candidate itself from a clean tree whose HEAD did not move, had a one-minute load of at most 2.0 before and 3.0 after, and no environment variable or outer cargo configuration changed the release build. Otherwise it is written to `provisional.json` with the reasons, and its numbers are not results.
+
+**Targets** (from `docs/design.md`, fixed in the code): geometric mean of repeated-run throughput ratios at least 2x over the eight routes; worst 10 MiB peak-RSS ratio at most 0.60; installed size below the pinned distribution. The distribution is the sum of the regular files in the pinned archive. `manifest.json` records a `distribution_bytes` about three times larger, because the generator counts the `pandoc-lua` and `pandoc-server` links as copies; the comparison does not use it.
+
+## Reference-only baseline
+
+`bin/benchmark run` produced `results/baseline.json`, a Pandoc-only baseline taken before there was a candidate. Use the `xtask` command above for comparisons.
