@@ -171,5 +171,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-probe-alerts",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "gfm-reader",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

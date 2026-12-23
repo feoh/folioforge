@@ -111,5 +111,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-reader-probe-alerts",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-markdown_strict.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-strict-reader",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -108,5 +108,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-github-writer-probe-alerts",
+    "reader": "json",
+    "writer": "markdown_github",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
+    "compare_as": "text",
+    "feature_ids": [
+        "markdown-github-writer",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

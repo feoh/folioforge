@@ -111,5 +111,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-mmd-reader-probe-alerts",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/probe-alerts.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-markdown_mmd.json",
+    "compare_as": "json",
+    "feature_ids": [
+        "markdown-mmd-reader",
+        "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

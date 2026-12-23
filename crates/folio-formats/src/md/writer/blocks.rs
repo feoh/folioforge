@@ -775,7 +775,30 @@ impl Renderer<'_> {
         Ok(cat![contents, blankline(), caption, blankline()])
     }
 
+    /// `> [!NOTE]` for a div shaped like the one readers make of an alert.
+    fn alert(&mut self, attr: &Attr, inner: &[Block]) -> Result<Option<Doc>, FormatError> {
+        let kind = attr.classes.first().map_or("", String::as_str);
+        let Some((Block::Div(title, _), body)) = inner.split_first() else {
+            return Ok(None);
+        };
+        if !self.on("alerts")
+            || !matches!(kind, "note" | "tip" | "important" | "warning" | "caution")
+            || title.classes != ["title"]
+        {
+            return Ok(None);
+        }
+        let mark = format!("[!{}]", kind.to_uppercase());
+        let contents = self.blocks(body)?.chomp();
+        Ok(Some(cat![
+            prefixed("> ", cat![mark, cr(), contents]),
+            blankline(),
+        ]))
+    }
+
     fn div(&mut self, attr: &Attr, inner: &[Block]) -> Result<Doc, FormatError> {
+        if let Some(alert) = self.alert(attr, inner)? {
+            return Ok(alert);
+        }
         let outer = std::mem::replace(&mut self.in_list, false);
         let contents = self.blocks(inner)?.chomp();
         self.in_list = outer;
