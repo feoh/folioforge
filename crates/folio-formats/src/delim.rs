@@ -1,4 +1,6 @@
-//! CSV and TSV readers using RFC 4180-style quoted-record parsing.
+//! CSV and TSV readers. The first record is the table head and decides the
+//! number of columns. Only CSV has quoted cells.
+use crate::csl::{push_inline, text_inlines};
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, Row, Table, TableBody,
@@ -27,56 +29,33 @@ impl DelimitedReader {
 }
 
 impl Reader for DelimitedReader {
-    fn supports_extension(&self, name: &str) -> bool {
-        match self.format {
-            "csv" => name.eq_ignore_ascii_case("csv"),
-            _ => name.eq_ignore_ascii_case("tsv"),
-        }
-    }
-
     fn read(
         &self,
         source: &[u8],
         _options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let source = source.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(source);
-        if source.is_empty() || source.iter().all(|byte| matches!(byte, b'\r' | b'\n')) {
-            return Ok(empty_document());
-        }
-        if self.format == "csv" && has_unclosed_quoted_field(source, self.delimiter) {
-            return Err(FormatError::new(
-                self.format,
-                "unexpected end of input (unterminated quoted field)",
-            ));
-        }
-        let mut parser = csv::ReaderBuilder::new()
-            .delimiter(self.delimiter)
-            .quoting(self.format == "csv")
-            .has_headers(false)
-            .flexible(true)
-            .from_reader(source);
-        let mut records = Vec::new();
-        for record in parser.records() {
-            let record = record.map_err(|error| {
-                FormatError::new(self.format, format!("invalid delimited input: {error}"))
-            })?;
-            records.push(record.iter().map(str::to_owned).collect::<Vec<_>>());
-        }
+        let error = |message: String| FormatError::new(self.format, message);
+        let source = std::str::from_utf8(source)
+            .map_err(|cause| error(format!("input is not UTF-8: {cause}")))?;
+        let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+        let source = source.replace('\r', "");
+        let mut parser = Parser {
+            rest: &source,
+            delimiter: char::from(self.delimiter),
+            quoted: self.format == "csv",
+        };
+        let mut records = parser.records().map_err(|message| {
+            let line = source[..source.len() - parser.rest.len()].lines().count();
+            error(format!("{message} near line {}", line.max(1)))
+        })?;
         if records.is_empty() {
             return Ok(empty_document());
         }
-        let headers = records.remove(0);
-        let width = headers.len();
-        let trim_leading_whitespace = self.format == "tsv";
-        let mut rows = vec![row(headers, width, trim_leading_whitespace)];
-        rows.extend(records.into_iter().map(|mut record| {
-            record.resize(width, String::new());
-            record.truncate(width);
-            row(record, width, trim_leading_whitespace)
-        }));
+        let width = records[0].len();
+        let mut rows = records.drain(..).map(|record| row(record, width));
         let table = Table {
-            attr: empty_attr(),
+            attr: Attr::empty(),
             caption: Caption {
                 short: None,
                 long: Vec::new(),
@@ -88,25 +67,130 @@ impl Reader for DelimitedReader {
                 })
                 .collect(),
             head: TableHead {
-                attr: empty_attr(),
-                rows: vec![rows.remove(0)],
+                attr: Attr::empty(),
+                rows: rows.next().into_iter().collect(),
             },
             bodies: vec![TableBody {
-                attr: empty_attr(),
+                attr: Attr::empty(),
                 row_head_columns: 0,
                 intermediate_head: Vec::new(),
-                body_rows: rows,
+                body_rows: rows.collect(),
             }],
             foot: TableFoot {
-                attr: empty_attr(),
+                attr: Attr::empty(),
                 rows: Vec::new(),
             },
         };
         Ok(Document {
-            api_version: vec![1, 23, 1, 2],
             blocks: vec![Block::Table(Box::new(table))],
-            ..Document::empty()
+            ..empty_document()
         })
+    }
+}
+
+struct Parser<'a> {
+    rest: &'a str,
+    delimiter: char,
+    /// Whether cells may be written in double quotes.
+    quoted: bool,
+}
+
+impl Parser<'_> {
+    fn records(&mut self) -> Result<Vec<Vec<String>>, &'static str> {
+        let mut records = Vec::new();
+        // An empty line ends the table.
+        while !self.rest.is_empty() && !self.rest.starts_with('\n') {
+            let record = self.record()?;
+            if matches!(record.as_slice(), [cell] if cell.is_empty()) {
+                return Err("unexpected empty record");
+            }
+            records.push(record);
+            match self.rest.strip_prefix('\n') {
+                Some(rest) => self.rest = rest,
+                None => break,
+            }
+        }
+        if self.rest.trim().is_empty() {
+            Ok(records)
+        } else {
+            Err("unexpected text after the last record")
+        }
+    }
+
+    fn record(&mut self) -> Result<Vec<String>, &'static str> {
+        let mut cells = vec![self.cell()?];
+        while let Some(rest) = self.rest.strip_prefix(self.delimiter) {
+            // Blanks after a delimiter do not belong to the cell.
+            let is_blank = |ch| matches!(ch, ' ' | '\t') && ch != self.delimiter;
+            self.rest = rest.trim_start_matches(is_blank);
+            cells.push(self.cell()?);
+        }
+        Ok(cells)
+    }
+
+    fn cell(&mut self) -> Result<String, &'static str> {
+        let Some(mut rest) = self.rest.strip_prefix('"').filter(|_| self.quoted) else {
+            let end = self
+                .rest
+                .find([self.delimiter, '\n'])
+                .unwrap_or(self.rest.len());
+            let (cell, rest) = self.rest.split_at(end);
+            self.rest = rest;
+            return Ok(cell.to_owned());
+        };
+        let mut cell = String::new();
+        loop {
+            let (text, tail) = rest
+                .split_once('"')
+                .ok_or("unexpected end of input (unterminated quoted field)")?;
+            cell.push_str(text);
+            match tail.strip_prefix('"') {
+                Some(tail) => {
+                    cell.push('"');
+                    rest = tail;
+                }
+                None => {
+                    self.rest = tail;
+                    return Ok(cell);
+                }
+            }
+        }
+    }
+}
+
+/// The text of a cell with its line ends as line breaks.
+fn lines(text: &str) -> Vec<Inline> {
+    let mut inlines = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        if index > 0 {
+            push_inline(&mut inlines, Inline::LineBreak);
+        }
+        for inline in text_inlines(line) {
+            push_inline(&mut inlines, inline);
+        }
+    }
+    inlines
+}
+
+/// A row with exactly `width` cells.
+fn row(mut record: Vec<String>, width: usize) -> Row {
+    record.resize(width, String::new());
+    let cells = record
+        .into_iter()
+        .map(|text| Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: match lines(&text) {
+                inlines if inlines.is_empty() => Vec::new(),
+                inlines => vec![Block::Plain(inlines)],
+            },
+        })
+        .collect();
+    Row {
+        attr: Attr::empty(),
+        cells,
     }
 }
 
@@ -114,106 +198,6 @@ fn empty_document() -> Document {
     Document {
         api_version: vec![1, 23, 1, 2],
         ..Document::empty()
-    }
-}
-
-fn has_unclosed_quoted_field(source: &[u8], delimiter: u8) -> bool {
-    let mut in_quotes = false;
-    let mut at_field_start = true;
-    let mut index = 0;
-    while index < source.len() {
-        match source[index] {
-            b'"' if in_quotes => {
-                if source.get(index + 1) == Some(&b'"') {
-                    index += 2;
-                } else {
-                    in_quotes = false;
-                    index += 1;
-                }
-            }
-            b'"' if at_field_start => {
-                in_quotes = true;
-                at_field_start = false;
-                index += 1;
-            }
-            byte if byte == delimiter || byte == b'\n' || byte == b'\r' => {
-                at_field_start = true;
-                index += 1;
-            }
-            _ => {
-                at_field_start = false;
-                index += 1;
-            }
-        }
-    }
-    in_quotes
-}
-
-fn empty_attr() -> Attr {
-    Attr {
-        identifier: String::new(),
-        classes: Vec::new(),
-        key_values: Vec::new(),
-    }
-}
-
-fn row(fields: Vec<String>, width: usize, trim_leading_whitespace: bool) -> Row {
-    let cells = (0..width)
-        .map(|index| {
-            let content = fields.get(index).map(String::as_str).unwrap_or("");
-            let content = if trim_leading_whitespace {
-                content.trim_start()
-            } else {
-                content
-            };
-            Cell {
-                attr: empty_attr(),
-                alignment: Alignment::Default,
-                row_span: 1,
-                column_span: 1,
-                blocks: cell_blocks(content),
-            }
-        })
-        .collect();
-    Row {
-        attr: empty_attr(),
-        cells,
-    }
-}
-
-fn cell_blocks(text: &str) -> Vec<Block> {
-    if text.is_empty() {
-        return Vec::new();
-    }
-    let mut inlines = Vec::new();
-    let mut pending = String::new();
-    for ch in text.chars() {
-        match ch {
-            '\r' => {}
-            '\n' => {
-                if !pending.is_empty() {
-                    inlines.push(Inline::Str(std::mem::take(&mut pending)));
-                }
-                inlines.push(Inline::LineBreak);
-            }
-            c if c.is_whitespace() => {
-                if !pending.is_empty() {
-                    inlines.push(Inline::Str(std::mem::take(&mut pending)));
-                }
-                if !matches!(inlines.last(), Some(Inline::Space | Inline::LineBreak)) {
-                    inlines.push(Inline::Space);
-                }
-            }
-            c => pending.push(c),
-        }
-    }
-    if !pending.is_empty() {
-        inlines.push(Inline::Str(pending));
-    }
-    if inlines.is_empty() {
-        Vec::new()
-    } else {
-        vec![Block::Plain(inlines)]
     }
 }
 

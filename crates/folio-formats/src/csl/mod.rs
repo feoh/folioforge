@@ -13,7 +13,7 @@ mod markup;
 mod reader;
 mod rich_text;
 
-pub(crate) use markup::text_inlines;
+pub(crate) use markup::{push_inline, text_inlines};
 pub use reader::{CslJsonReader, read};
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};

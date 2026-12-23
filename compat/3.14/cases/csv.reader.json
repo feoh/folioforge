@@ -121,5 +121,6 @@
     "expected_exit": 64,
     "expected_errors": ["unexpected end of input"],
     "expected_warnings": []
-  }
+  },
+  {"id": "csv-reader-cells", "reader": "csv", "writer": "json", "input": "crates/folio-formats/tests/compat/delim/reader/cells.csv", "json_document": "crates/folio-formats/tests/compat/delim/reader/cells.csv.expected.json", "compare_as": "json", "feature_ids": ["csv-reader", "quoted-cells", "blank-cells", "line-breaks-in-cells", "uneven-records"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

@@ -330,7 +330,7 @@ pub(crate) fn text_inlines(text: &str) -> Vec<Inline> {
 }
 
 /// Append one inline with the boundary merging of Pandoc's `Inlines` monoid.
-pub(super) fn push_inline(inlines: &mut Vec<Inline>, inline: Inline) {
+pub(crate) fn push_inline(inlines: &mut Vec<Inline>, inline: Inline) {
     let Some(last) = inlines.pop() else {
         inlines.push(inline);
         return;
