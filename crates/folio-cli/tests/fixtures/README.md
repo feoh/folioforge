@@ -37,3 +37,6 @@ Written by Folioforge contributors for `tests/citations.rs`: documents with thei
 `citations/combined.md` was written for Folioforge. The other `citations/combined.*`
 files are what Pandoc 3.14 writes for it with the options listed in
 `citations_work_with_the_options_of_the_output` in `citations.rs`.
+
+`citations/position-tab.*` were written for Folioforge; the `.txt` file is what Pandoc 3.14
+writes with `-t plain -C --csl=position-tab.csl`.

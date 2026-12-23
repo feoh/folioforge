@@ -48,7 +48,7 @@ impl Writer for DokuWikiWriter {
 
 impl template::FragmentWriter for Renderer {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        Ok(text(&Renderer::inlines(self, inlines)))
+        Ok(text(Renderer::inlines(self, inlines).trim_end_matches(' ')))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let source = Renderer::blocks(self, blocks);

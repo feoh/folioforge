@@ -9,6 +9,10 @@ use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
 use folio_core::model::{Block, Document, Inline, MetaValue};
 
 impl FragmentWriter for Renderer<'_> {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
+
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let mut out = Markup::default();
         Renderer::inlines(self, inlines, &mut out);

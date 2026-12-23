@@ -438,6 +438,15 @@ pub(super) enum Parsed {
     Dependent(String),
 }
 
+/// Whether anything in the style depends on where a work was cited before.
+fn varies_by_position(element: &Xml) -> bool {
+    element
+        .attributes
+        .iter()
+        .any(|(name, _)| name == "position" || name.starts_with("et-al-subsequent-"))
+        || element.elements().any(varies_by_position)
+}
+
 pub(super) fn parse(source: &str) -> Result<Parsed, String> {
     let limits = ValidationLimits {
         max_depth: MAX_STYLE_DEPTH,
@@ -461,9 +470,7 @@ pub(super) fn parse(source: &str) -> Result<Parsed, String> {
     let outer_text = attribute_text(root);
     let mut style = Style {
         is_note: root.value("class") == "note",
-        varies_by_position: [" position=", "et-al-subsequent-"]
-            .iter()
-            .any(|attribute| source.contains(attribute)),
+        varies_by_position: varies_by_position(root),
         default_locale: root.attribute("default-locale").map(str::to_owned),
         demote: match root.value("demote-non-dropping-particle") {
             "never" => DemoteParticle::Never,

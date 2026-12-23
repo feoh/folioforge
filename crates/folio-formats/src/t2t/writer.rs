@@ -54,7 +54,7 @@ struct Context {
 
 impl template::FragmentWriter for Context {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        Ok(text(&Context::inlines(*self, inlines)))
+        Ok(text(Context::inlines(*self, inlines).trim_end_matches(' ')))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let source = Context::blocks(*self, blocks);

@@ -106,6 +106,10 @@ Apart from the default style and these locales, the CSL styles in this repositor
 
 - `crates/folio-formats/src/roff/writer.rs`: bibliographies in `ms` output define the macros `CSLENTRY` and `CSLP`, as Pandoc's output does. They were written from the output of the Pandoc 3.14 binary, not from its source, and are kept to the few requests that matching output needs.
 
+## Translated headings
+
+- `crates/folio-formats/src/html/terms.rs`: the words for "Abstract", "List of Figures" and "List of Tables" in other languages. They are standard short phrases, chosen to agree with the captions of LaTeX's `babel` package (its `babel-*.ini` locale files, by Javier Bezos and contributors, LPPL 1.3). Dutch is written with the letters `ij` instead of the single character. They were not taken from Pandoc's translation files, which are GPL-licensed, and they differ from Pandoc's words in some languages.
+
 ## Embedded stylesheet rules
 
 - `crates/folio-formats/src/highlight/css.rs`: the fixed layout rules for highlighted code (the constants `LAYOUT` and `LINE_ANCHORS`, and the line-number and container rules around the generated colors) are from `skylighting-format-blaze-html` 0.1.3, file `src/Skylighting/Format/HTML.hs`. HTML and EPUB output contains this stylesheet when it has highlighted code. The rules for each kind of token are generated from Folioforge's own table. They are used under the license below.

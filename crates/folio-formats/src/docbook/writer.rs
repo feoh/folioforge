@@ -92,6 +92,10 @@ struct DocBook<'a> {
 }
 
 impl FragmentWriter for DocBook<'_> {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
+
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);

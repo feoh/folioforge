@@ -14,7 +14,7 @@ Differences that remain, with a JSON document that shows each:
 | `--top-level-division` with a heading inside a note: Pandoc puts a section break into the note | `a^[# b]` as `Header` in `Note` | deliberate: the schema allows no section there |
 | Headings below level 1 get other section numbers | `Header 0` as JSON with `--number-sections` | open; no reader makes them |
 | Titles of `--lof` and `--lot` are translated for 16 languages and are English in others | `lang: cs` with `--lof` | deliberate: Pandoc's translations are not ours to ship |
-| Dutch titles use `ij` where Pandoc has the single character `ĳ` | `lang: nl` with `--lof` | deliberate |
+| Dutch titles use `ij` where Pandoc has the single character `ĳ`, and the Polish title of the list of tables follows LaTeX's `babel` | `lang: nl` or `lang: pl` with `--lof --lot` | deliberate |
 
 With a reference document:
 
