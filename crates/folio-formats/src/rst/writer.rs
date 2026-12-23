@@ -1005,7 +1005,8 @@ fn escape(source: &str, smart: bool) -> String {
 /// Spell typographic characters the way a `smart` reader expects them.
 fn unsmart(source: &str) -> String {
     source
-        .replace('\u{2019}', "'")
+        .replace(['\u{2018}', '\u{2019}'], "'")
+        .replace(['\u{201c}', '\u{201d}'], "\"")
         .replace('\u{2026}', "...")
         .replace('\u{2013}', "--")
         .replace('\u{2014}', "---")

@@ -330,6 +330,7 @@ impl State<'_> {
         if !attr.identifier.is_empty()
             && let Some((Block::Header(level, header, title), rest)) = blocks.split_first()
             && stays_in_section(*level, rest)
+            && !attr.classes.iter().any(|class| class == "cell")
         {
             let section = Attr {
                 identifier: attr.identifier.clone(),

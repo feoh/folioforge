@@ -32,7 +32,6 @@ impl Writer for OrgWriter {
             smart: extension(options, "smart", false),
             smart_quotes: extension(options, "smart_quotes", false),
             task_lists: extension(options, "task_lists", true),
-            fancy_lists: extension(options, "fancy_lists", false),
             citations: extension(options, "citations", true),
             notes: Vec::new(),
         };
@@ -52,7 +51,6 @@ struct State<'a> {
     smart: bool,
     smart_quotes: bool,
     task_lists: bool,
-    fancy_lists: bool,
     citations: bool,
     notes: Vec<Vec<Block>>,
 }
@@ -131,7 +129,7 @@ impl State<'_> {
                 let mut contents = Vec::new();
                 for (index, (item, marker)) in items
                     .iter()
-                    .zip(self.markers(*attributes, items.len()))
+                    .zip(markers(*attributes, items.len()))
                     .enumerate()
                 {
                     let start = if index == 0 && attributes.start > 1 {
@@ -170,29 +168,6 @@ impl State<'_> {
             Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
             Block::Table(table) => self.table(table),
         }
-    }
-
-    fn markers(&self, attributes: ListAttributes, count: usize) -> Vec<String> {
-        let style = match attributes.style {
-            ListNumberStyle::UpperAlpha | ListNumberStyle::LowerAlpha if self.fancy_lists => {
-                attributes.style
-            }
-            _ => ListNumberStyle::Decimal,
-        };
-        let delimiter = match attributes.delimiter {
-            ListNumberDelimiter::OneParen | ListNumberDelimiter::TwoParens => {
-                ListNumberDelimiter::OneParen
-            }
-            _ => ListNumberDelimiter::Period,
-        };
-        list_markers(
-            ListAttributes {
-                start: attributes.start,
-                style,
-                delimiter,
-            },
-            count,
-        )
     }
 
     fn item(&mut self, marker: &str, blocks: &[Block]) -> Doc {
@@ -547,8 +522,6 @@ impl State<'_> {
                 '\u{2019}' if self.special_strings || self.smart || self.smart_quotes => {
                     out.push('\'');
                 }
-                '\u{2018}' if self.smart || self.smart_quotes => out.push('\''),
-                '\u{201c}' | '\u{201d}' if self.smart || self.smart_quotes => out.push('"'),
                 _ => out.push(ch),
             }
         }
@@ -608,6 +581,24 @@ impl State<'_> {
         whole.push("]");
         whole
     }
+}
+
+/// Org numbers lists with digits only.
+fn markers(attributes: ListAttributes, count: usize) -> Vec<String> {
+    let delimiter = match attributes.delimiter {
+        ListNumberDelimiter::OneParen | ListNumberDelimiter::TwoParens => {
+            ListNumberDelimiter::OneParen
+        }
+        _ => ListNumberDelimiter::Period,
+    };
+    list_markers(
+        ListAttributes {
+            start: attributes.start,
+            style: ListNumberStyle::Decimal,
+            delimiter,
+        },
+        count,
+    )
 }
 
 /// Drop leading spaces and empty text.

@@ -510,7 +510,14 @@ mod org {
             .register(
                 "org",
                 &[],
-                &["org"],
+                &[
+                    "citations",
+                    "fancy_lists",
+                    "smart",
+                    "smart_quotes",
+                    "special_strings",
+                    "task_lists",
+                ],
                 Some(Box::new(crate::org::OrgReader)),
                 Some(Box::new(crate::org::OrgWriter)),
             )
@@ -590,7 +597,7 @@ mod rst {
             .register(
                 "rst",
                 &[],
-                &[],
+                &["smart", "literate_haskell"],
                 Some(Box::new(crate::rst::RstReader)),
                 Some(Box::new(crate::rst::RstWriter)),
             )
@@ -702,7 +709,7 @@ mod textile {
             .register(
                 "textile",
                 &[],
-                &[],
+                &["smart"],
                 Some(Box::new(crate::textile::TextileReader)),
                 Some(Box::new(crate::textile::TextileWriter)),
             )

@@ -484,7 +484,7 @@ impl State<'_> {
                 if self.amuse {
                     self.tagged("_", inner, "_")
                 } else {
-                    self.marked("*", "em", inner)
+                    self.tagged("<em>", inner, "</em>")
                 }
             }
             Inline::Strikeout(inner) => self.tagged("<del>", inner, "</del>"),
@@ -574,7 +574,7 @@ impl State<'_> {
         let size = attr
             .key_values
             .iter()
-            .find(|(key, _)| key == "width")
+            .find(|(key, _)| self.amuse && key == "width")
             .and_then(|(_, value)| Dimension::parse(value))
             .and_then(Dimension::percent)
             .map(|percent| format!(" {}", percent.round() as i64))
