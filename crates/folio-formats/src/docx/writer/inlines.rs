@@ -1,9 +1,8 @@
 //! Runs, links, notes, comments and tracked changes.
-use super::{BlockFormat, DocumentWriter, RunFormat, attribute, bookmark_name, style_id};
+use super::{BlockFormat, DocumentWriter, RunFormat, attribute, bookmark_name, package::folded};
 use crate::docx::xml::escape;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MathType, QuoteType, Target};
 
-const NOTE_MARK: &str = "<w:r>\n  <w:rPr>\n    <w:rStyle w:val=\"FootnoteReference\" />\n  </w:rPr>\n  <w:footnoteRef />\n</w:r>";
 const NOTE_SPACE: &str = "<w:t xml:space=\"preserve\"> </w:t>";
 
 /// Text that ends up in one run: words with the spaces between them.
@@ -144,7 +143,7 @@ impl DocumentWriter<'_> {
 
     fn link(&mut self, children: &[Inline], target: &Target, run: &RunFormat, output: &mut String) {
         let format = RunFormat {
-            style: Some("Hyperlink".to_owned()),
+            style: Some(self.character_style("Hyperlink")),
             ..run.clone()
         };
         let content = self.inlines(children, &format);
@@ -194,6 +193,10 @@ impl DocumentWriter<'_> {
         self.in_note = outer_note;
         self.first_paragraph = outer_first;
         self.item_starts = outer_item;
+        let reference_style = escape(&self.character_style("Footnote Reference"));
+        let mark = format!(
+            "<w:r>\n  <w:rPr>\n    <w:rStyle w:val=\"{reference_style}\" />\n  </w:rPr>\n  <w:footnoteRef />\n</w:r>"
+        );
         // The mark joins the first paragraph; anything else follows its own.
         let marked = match blocks.first() {
             Some(Block::Para(first) | Block::Plain(first)) if !splits(first) => {
@@ -201,14 +204,15 @@ impl DocumentWriter<'_> {
                     .find("</w:pPr>")
                     .map_or(0, |index| index + "</w:pPr>".len());
                 format!(
-                    "{}{NOTE_MARK}{}{}",
+                    "{}{mark}{}{}",
                     &content[..start],
                     run.run(NOTE_SPACE),
                     &content[start..]
                 )
             }
             _ => format!(
-                "<w:p><w:pPr><w:pStyle w:val=\"FootnoteText\" /></w:pPr>{NOTE_MARK}</w:p>{content}"
+                "<w:p><w:pPr><w:pStyle w:val=\"{}\" /></w:pPr>{mark}</w:p>{content}",
+                escape(&self.paragraph_style("Footnote Text"))
             ),
         };
         self.notes.insert(
@@ -216,7 +220,7 @@ impl DocumentWriter<'_> {
             format!("<w:footnote w:id=\"{id}\">{marked}</w:footnote>"),
         );
         output.push_str(&format!(
-            "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\" /></w:rPr><w:footnoteReference w:id=\"{id}\" /></w:r>"
+            "<w:r><w:rPr><w:rStyle w:val=\"{reference_style}\" /></w:rPr><w:footnoteReference w:id=\"{id}\" /></w:r>"
         ));
     }
 
@@ -236,8 +240,9 @@ impl DocumentWriter<'_> {
         }
         let mut format = run.clone();
         if let Some(style) = attribute(attr, "custom-style") {
-            self.custom_character_styles.insert(style.to_owned());
-            format.style = Some(style_id(style));
+            self.custom_character_styles
+                .insert(folded(style), style.to_owned());
+            format.style = Some(self.character_style(style));
         }
         match attribute(attr, "dir") {
             Some("rtl") => format.right_to_left = Some(true),

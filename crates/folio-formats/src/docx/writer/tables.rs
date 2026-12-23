@@ -1,5 +1,5 @@
 //! Tables and figures.
-use super::{BlockFormat, DocumentWriter, RunFormat, inlines::stringify};
+use super::{BlockFormat, DocumentWriter, RunFormat, inlines::stringify, package::StyleKind};
 use crate::docx::{reader::inlines::for_each_inline_list, xml::escape};
 use crate::registry::CaptionPosition;
 use folio_core::model::{Alignment, Attr, Block, Caption, Inline, Row, Table};
@@ -85,10 +85,11 @@ impl DocumentWriter<'_> {
             .iter()
             .map(|width| format!("<w:gridCol w:w=\"{width}\" />"))
             .collect::<String>();
-        let style = super::attribute(&table.attr, "custom-style").map_or("Table", |style| style);
+        let style = super::attribute(&table.attr, "custom-style").unwrap_or("Table");
+        let style = self.reference.styles.id(StyleKind::Table, style);
         let mut xml = format!(
             "<w:tbl><w:tblPr><w:tblStyle w:val=\"{}\" />{width}{place}{layout}<w:tblLook w:firstRow=\"{head}\" w:lastRow=\"{foot}\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"0\" w:val=\"00{}\" />{caption}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>",
-            escape(style),
+            escape(&style),
             if has_head { "20" } else { "00" },
         );
         let alignments = table
@@ -176,7 +177,10 @@ impl DocumentWriter<'_> {
             };
             self.first_paragraph = true;
             let mut content = if cell.blocks.is_empty() {
-                vec!["<w:p><w:pPr><w:pStyle w:val=\"Compact\" /></w:pPr></w:p>".to_owned()]
+                vec![format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"{}\" /></w:pPr></w:p>",
+                    escape(&self.paragraph_style("Compact"))
+                )]
             } else {
                 self.blocks(&cell.blocks, &format, run)
             };
@@ -208,7 +212,7 @@ impl DocumentWriter<'_> {
             return;
         }
         let caption = BlockFormat {
-            style: Some("TableCaption".to_owned()),
+            style: Some(self.paragraph_style("Table Caption")),
             list: None,
             in_table: format.in_table || format.list.is_some(),
             ..format.clone()
@@ -224,7 +228,7 @@ impl DocumentWriter<'_> {
         output: &mut Vec<String>,
     ) {
         let caption_format = BlockFormat {
-            style: Some("ImageCaption".to_owned()),
+            style: Some(self.paragraph_style("Image Caption")),
             ..format.clone()
         };
         let caption = caption
@@ -263,9 +267,10 @@ impl DocumentWriter<'_> {
             let style = if caption.long.is_empty() {
                 "Figure"
             } else {
-                "CaptionedFigure"
+                "Captioned Figure"
             };
-            output.push(self.paragraph(image, Some(style), format, run));
+            let style = self.paragraph_style(style);
+            output.push(self.paragraph(image, Some(&style), format, run));
         } else {
             self.item_starts = false;
             self.left_table = false;

@@ -11,3 +11,5 @@ hold exactly one section, which decides where their bookmark goes.
 
 `property-values.json` was written for Folioforge. Its metadata mixes strings,
 formatted text, truth values and lists, which reach the properties differently.
+
+`build_variants.py` derives further reference documents from the same parts. `localized-styles.docx` identifies styles as Word does from German names and lacks some. `page-setup.docx` has two sections, headers, footers, media, lists and settings of its own. `reference-probe.json` is an original document that uses most styles and sizes images in every way.

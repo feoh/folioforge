@@ -17,11 +17,12 @@ use folio_core::{
     resource::ConversionContext,
 };
 use numbering::{Marker, NumberedLists};
-use package::Reference;
+use package::{Reference, StyleKind, folded};
 use pictures::Picture;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 const FORMAT: &str = "docx";
+const VERBATIM: &str = "Verbatim Char";
 const HORIZONTAL_RULE: &str = "<w:p><w:r><w:pict><v:rect style=\"width:0;height:1.5pt\" o:hralign=\"center\" o:hrstd=\"t\" o:hr=\"t\" /></w:pict></w:r></w:p>";
 
 pub struct DocxWriter;
@@ -162,14 +163,10 @@ struct DocumentWriter<'a> {
     /// even the rest of an outer table for ordinary text.
     left_table: bool,
     section_numbers: Vec<i64>,
-    custom_paragraph_styles: BTreeSet<String>,
-    custom_character_styles: BTreeSet<String>,
+    /// Names of styles the text asks for, by what `folded` makes of them.
+    custom_paragraph_styles: BTreeMap<String, String>,
+    custom_character_styles: BTreeMap<String, String>,
     empty_paragraphs: bool,
-}
-
-/// The identifier Word knows a style by.
-fn style_id(name: &str) -> String {
-    name.split_whitespace().collect()
 }
 
 /// A bookmark name Word accepts: at most 40 characters, starting with `_`.
@@ -207,14 +204,23 @@ impl DocumentWriter<'_> {
         id
     }
 
-    fn body_style(&mut self) -> &'static str {
-        if self.in_note {
-            "FootnoteText"
+    fn paragraph_style(&self, name: &str) -> String {
+        self.reference.styles.id(StyleKind::Paragraph, name)
+    }
+
+    fn character_style(&self, name: &str) -> String {
+        self.reference.styles.id(StyleKind::Character, name)
+    }
+
+    fn body_style(&mut self) -> String {
+        let name = if self.in_note {
+            "Footnote Text"
         } else if std::mem::take(&mut self.first_paragraph) {
-            "FirstParagraph"
+            "First Paragraph"
         } else {
-            "BodyText"
-        }
+            "Body Text"
+        };
+        self.paragraph_style(name)
     }
 
     fn paragraph_properties(&mut self, format: &BlockFormat, style: Option<&str>) -> String {
@@ -324,7 +330,7 @@ impl DocumentWriter<'_> {
                     && (!content.is_empty() || self.empty_paragraphs) =>
             {
                 let compact = BlockFormat {
-                    style: Some("Compact".to_owned()),
+                    style: Some(self.paragraph_style("Compact")),
                     ..format.clone()
                 };
                 self.text_paragraphs(content, &compact, run, output);
@@ -345,7 +351,7 @@ impl DocumentWriter<'_> {
                     // Formulas stay in their lines.
                     let style = match &format.style {
                         Some(style) => style.clone(),
-                        None => self.body_style().to_owned(),
+                        None => self.body_style(),
                     };
                     output.push(self.paragraph(&content, Some(&style), format, run));
                     self.first_paragraph |= content.iter().any(is_display);
@@ -361,12 +367,12 @@ impl DocumentWriter<'_> {
             }
             Block::BlockQuote(children) => {
                 let style = if self.in_note {
-                    "FootnoteBlockText"
+                    "Footnote Block Text"
                 } else {
-                    "BlockText"
+                    "Block Text"
                 };
                 let inner = BlockFormat {
-                    style: Some(style.to_owned()),
+                    style: Some(self.paragraph_style(style)),
                     ..format.clone()
                 };
                 output.append(&mut self.blocks(children, &inner, run));
@@ -375,7 +381,8 @@ impl DocumentWriter<'_> {
             Block::CodeBlock(attr, code) => {
                 self.with_bookmark(&attr.identifier, output, |writer, output| {
                     let runs = writer.code_runs(attr, code, run);
-                    let properties = writer.paragraph_properties(format, Some("SourceCode"));
+                    let style = writer.paragraph_style("Source Code");
+                    let properties = writer.paragraph_properties(format, Some(&style));
                     output.push(format!("<w:p>{properties}{runs}</w:p>"));
                 });
                 self.first_paragraph = true;
@@ -394,12 +401,13 @@ impl DocumentWriter<'_> {
                 self.list(Marker::Number(*attributes), items, format, run, output);
             }
             Block::DefinitionList(entries) => {
+                let term_style = self.paragraph_style("Definition Term");
                 for (term, definitions) in entries {
                     if !term.is_empty() || self.empty_paragraphs {
-                        output.push(self.paragraph(term, Some("DefinitionTerm"), format, run));
+                        output.push(self.paragraph(term, Some(&term_style), format, run));
                     }
                     let inner = BlockFormat {
-                        style: Some("Definition".to_owned()),
+                        style: Some(self.paragraph_style("Definition")),
                         ..format.clone()
                     };
                     for definition in definitions {
@@ -452,7 +460,7 @@ impl DocumentWriter<'_> {
         for part in parts {
             let style = match &format.style {
                 Some(style) => style.clone(),
-                None => self.body_style().to_owned(),
+                None => self.body_style(),
             };
             if part.iter().any(is_display) {
                 // Word centers a formula across the page, so lists do not apply.
@@ -488,7 +496,7 @@ impl DocumentWriter<'_> {
         format: &BlockFormat,
         run: &RunFormat,
     ) -> String {
-        let style = format!("Heading{}", level.max(1));
+        let style = self.paragraph_style(&format!("Heading {}", level.max(1)));
         let mut number = String::new();
         if self.options.number_sections && !attr.classes.iter().any(|class| class == "unnumbered") {
             if let Some(text) = self.next_section_number(level) {
@@ -578,7 +586,8 @@ impl DocumentWriter<'_> {
             }
             if matches!(item[0], Block::BulletList(_) | Block::OrderedList(..)) {
                 // The outer marker needs a paragraph of its own.
-                output.push(self.paragraph(&[], Some("Compact"), &inner, run));
+                let compact = self.paragraph_style("Compact");
+                output.push(self.paragraph(&[], Some(&compact), &inner, run));
             }
             output.append(&mut self.blocks(item, &inner, run));
         }
@@ -597,8 +606,9 @@ impl DocumentWriter<'_> {
         let mut inner = format.clone();
         let mut inner_run = run.clone();
         if let Some(style) = attribute(attr, "custom-style") {
-            self.custom_paragraph_styles.insert(style.to_owned());
-            inner.style = Some(style_id(style));
+            self.custom_paragraph_styles
+                .insert(folded(style), style.to_owned());
+            inner.style = Some(self.paragraph_style(style));
         }
         match attribute(attr, "dir") {
             Some("rtl") => {
@@ -615,7 +625,7 @@ impl DocumentWriter<'_> {
             inner_run.language = Some(language.to_owned());
         }
         if attr.identifier == "refs" {
-            inner.style = Some("Bibliography".to_owned());
+            inner.style = Some(self.paragraph_style("Bibliography"));
             inner.hanging = attr.classes.iter().any(|class| class == "hanging-indent");
         }
         // The name of a Div that is one section belongs on its heading.
@@ -656,11 +666,11 @@ impl DocumentWriter<'_> {
         // Token styles stand alone, without the formatting around them.
         let verbatim = |text: &str, style: &str| {
             let surrounding = match style {
-                "VerbatimChar" => run.clone(),
+                VERBATIM => run.clone(),
                 _ => RunFormat::default(),
             };
             let format = RunFormat {
-                style: Some(style.to_owned()),
+                style: Some(self.character_style(style)),
                 ..surrounding
             };
             format.run(&format!(
@@ -674,7 +684,7 @@ impl DocumentWriter<'_> {
             .replace("\r\n", "\n");
         let code = code.as_str();
         let tokens = code_tokens(self.options, attr, code)
-            .unwrap_or_else(|| vec![("VerbatimChar", code.to_owned())]);
+            .unwrap_or_else(|| vec![(VERBATIM, code.to_owned())]);
         let mut runs = String::new();
         for (style, text) in tokens {
             for (index, line) in text.split('\n').enumerate() {
@@ -776,8 +786,8 @@ fn encode(
         item_starts: false,
         left_table: false,
         section_numbers: options.number_offset.clone(),
-        custom_paragraph_styles: BTreeSet::new(),
-        custom_character_styles: BTreeSet::new(),
+        custom_paragraph_styles: BTreeMap::new(),
+        custom_character_styles: BTreeMap::new(),
         empty_paragraphs: extension_enabled(options, "empty_paragraphs"),
     };
     let body = writer.document_body();

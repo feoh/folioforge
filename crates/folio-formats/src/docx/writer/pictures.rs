@@ -295,26 +295,32 @@ pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
     }
 }
 
-/// Size on the page in points: what the attributes ask for, no wider than the text.
-fn placed_size(attr: &Attr, natural: (f64, f64), text_width: f64) -> (f64, f64) {
+/// Size on the page in EMU: what the attributes ask for, no wider than the text.
+/// The order of operations decides how a length is cut off.
+fn placed_size(attr: &Attr, natural: (f64, f64), text_width: f64) -> (i64, i64) {
     let ratio = natural.0 / natural.1;
     let width = attribute(attr, "width").and_then(length);
     let height = attribute(attr, "height").and_then(length);
     let (x, y) = match (width, height) {
         (Some(Length::Percent(percent)), _) => {
             let x = percent / 100.0 * text_width;
-            (x, x / ratio)
+            (x, x * (natural.1 / natural.0))
         }
         (Some(Length::Points(x)), Some(Length::Points(y))) => (x, y),
         (Some(Length::Points(x)), _) => (x, x / ratio),
         (None, Some(Length::Points(y))) => (y * ratio, y),
-        (None, Some(Length::Percent(_))) => (text_width, text_width / ratio),
+        (None, Some(Length::Percent(percent))) => {
+            let y = percent / 100.0 * text_width;
+            (y * ratio, y)
+        }
         (None, None) => natural,
     };
-    if x > text_width {
-        (text_width, y / x * text_width)
+    let (x, y) = (x * EMU_PER_POINT, y * EMU_PER_POINT);
+    let limit = text_width * EMU_PER_POINT;
+    if x > limit {
+        (limit as i64, (limit / x * y) as i64)
     } else {
-        (x, y)
+        (x as i64, y as i64)
     }
 }
 
@@ -385,11 +391,7 @@ impl DocumentWriter<'_> {
         let natural = natural_size(&picture.bytes, self.options.markup.dpi).unwrap_or(UNKNOWN_SIZE);
         let is_vector = picture.media_type == "image/svg+xml";
         let picture_id = picture.id;
-        let (width, height) = placed_size(attr, natural, self.reference.text_width());
-        let (cx, cy) = (
-            (width * EMU_PER_POINT) as i64,
-            (height * EMU_PER_POINT) as i64,
-        );
+        let (cx, cy) = placed_size(attr, natural, self.reference.text_width());
         let blip = if is_vector {
             // Word reads vector images from an extension of the raster slot.
             format!(

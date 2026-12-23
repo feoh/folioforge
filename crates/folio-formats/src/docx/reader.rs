@@ -127,7 +127,7 @@ fn read_part(
         .map_err(|error| FormatError::new(FORMAT, format!("{name}: {error}")))
 }
 
-fn relationships_part(part: &str) -> String {
+pub(super) fn relationships_part(part: &str) -> String {
     match part.rsplit_once('/') {
         Some((directory, file)) => format!("{directory}/_rels/{file}.rels"),
         None => format!("_rels/{part}.rels"),
@@ -135,7 +135,7 @@ fn relationships_part(part: &str) -> String {
 }
 
 /// Package path of a relationship target, or `None` if it leaves the package.
-fn resolve_target(directory: &str, target: &str) -> Option<String> {
+pub(super) fn resolve_target(directory: &str, target: &str) -> Option<String> {
     let mut path = match target.strip_prefix('/') {
         Some(_) => Vec::new(),
         None => directory
