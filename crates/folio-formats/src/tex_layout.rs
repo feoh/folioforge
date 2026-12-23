@@ -236,6 +236,18 @@ impl Doc {
         self
     }
 
+    /// Turn the spaces that follow a matching text into line breaks.
+    pub fn break_after(&mut self, matches: impl Fn(&str) -> bool) {
+        for index in 1..self.tokens.len() {
+            if self.tokens[index] == Token::Space
+                && let Token::Text(text, _) = &self.tokens[index - 1]
+                && matches(text)
+            {
+                self.tokens[index] = Token::NewLine;
+            }
+        }
+    }
+
     /// Width of the longest line when nothing wraps.
     pub fn width(&self) -> usize {
         self.render(None)

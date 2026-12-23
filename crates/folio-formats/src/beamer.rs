@@ -185,8 +185,7 @@ impl Engine<'_> {
 
     fn frame(&mut self, frame: &Frame<'_>) -> Doc {
         let mut options: Vec<String> = Vec::new();
-        let is_fragile = frame.content.iter().any(block_has_code)
-            || frame.title.is_some_and(|(_, title)| has_code(title));
+        let is_fragile = frame.content.iter().any(block_has_code);
         if is_fragile
             || frame
                 .title

@@ -772,6 +772,9 @@ impl<'a> Engine<'a> {
                     code
                 }
             }
+            Inline::Math(MathType::DisplayMath, text) if is_display_environment(text) => {
+                Doc::text(text.trim())
+            }
             Inline::Math(MathType::DisplayMath, text) => {
                 Doc::text(&format!("\\[{}\\]", text.trim()))
             }
@@ -995,6 +998,27 @@ impl<'a> Engine<'a> {
         };
         phantom_label(&attr.identifier).then(content)
     }
+}
+
+/// Whether the formula brings its own display environment.
+fn is_display_environment(text: &str) -> bool {
+    text.trim_start()
+        .strip_prefix("\\begin{")
+        .and_then(|rest| rest.split_once('}'))
+        .is_some_and(|(name, _)| {
+            matches!(
+                name.strip_suffix('*').unwrap_or(name),
+                "align"
+                    | "alignat"
+                    | "displaymath"
+                    | "eqnarray"
+                    | "equation"
+                    | "flalign"
+                    | "gather"
+                    | "math"
+                    | "multline"
+            )
+        })
 }
 
 fn ends_in_code(inline: &Inline) -> bool {
