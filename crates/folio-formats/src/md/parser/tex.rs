@@ -170,18 +170,28 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
 
 /// Font-size and fill switches take no argument, so a group after one is text.
 const SWITCHES: &[&str] = &[
+    "BooleanFalse",
+    "BooleanTrue",
     "Huge",
     "LARGE",
     "Large",
+    "footnotemark",
     "footnotesize",
+    "hfil",
     "hfill",
+    "hfilneg",
     "huge",
     "large",
+    "newline",
     "normalsize",
+    "ps",
     "scriptsize",
     "small",
     "tiny",
+    "today",
+    "vfil",
     "vfill",
+    "vfilneg",
 ];
 
 fn required_arguments(name: &str) -> usize {
@@ -303,8 +313,9 @@ fn is_math_environment(text: &str) -> bool {
 /// Length of the control sequence with its arguments, when complete.
 fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
     let starred = length + usize::from(text[length..].starts_with('*'));
-    if SWITCHES.contains(&name) {
-        return Some(starred);
+    if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
+        let empty_group = text[starred..].starts_with("{}");
+        return Some(starred + if empty_group { 2 } else { 0 });
     }
     let end = arguments(text, starred);
     let groups = {
@@ -326,7 +337,7 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<usize> {
 }
 
 /// A command usable inside a paragraph, with its arguments.
-pub(super) fn inline_command(text: &str) -> Option<usize> {
+pub(crate) fn inline_command(text: &str) -> Option<usize> {
     if is_math_environment(text) {
         return environment(text);
     }
@@ -356,7 +367,7 @@ pub(super) fn inline_command(text: &str) -> Option<usize> {
 }
 
 /// One environment or stand-alone command.
-fn block(text: &str) -> Option<usize> {
+pub(crate) fn block(text: &str) -> Option<usize> {
     if is_math_environment(text) {
         return None;
     }
@@ -392,9 +403,23 @@ fn block(text: &str) -> Option<usize> {
         }
         _ => end,
     };
-    let rest = &text[skip_spaces(text, end)..];
-    let alone = rest.is_empty() || rest.starts_with('\n') || command(rest).is_some();
-    (alone || BLOCK_COMMANDS.contains(&name) || LEADING_COMMANDS.contains(&name)).then_some(end)
+    if BLOCK_COMMANDS.contains(&name) || LEADING_COMMANDS.contains(&name) {
+        return Some(end);
+    }
+    // Any other command has to end its line or lead to one of those.
+    let next = skip_spaces(text, end);
+    let rest = &text[next..];
+    if rest.is_empty() || rest.starts_with('\n') {
+        return Some(end);
+    }
+    let (following, _) = command(rest)?;
+    let is_block = BLOCK_COMMANDS.contains(&following)
+        || LEADING_COMMANDS.contains(&following)
+        || matches!(
+            following,
+            "def" | "newcommand" | "renewcommand" | "providecommand"
+        );
+    Some(next + block(rest).filter(|_| is_block)?)
 }
 
 /// Consecutive raw TeX blocks at the start of `text`.

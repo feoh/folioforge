@@ -12,7 +12,7 @@ mod metadata;
 mod scan;
 mod sequence;
 mod tables;
-mod tex;
+pub(crate) mod tex;
 
 use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};

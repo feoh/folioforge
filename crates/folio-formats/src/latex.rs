@@ -3,6 +3,7 @@ pub(crate) mod citations;
 pub(crate) mod engine;
 pub(crate) mod escape;
 pub mod reader;
+pub(crate) use reader::is_symbol;
 mod table;
 pub(crate) mod variables;
 

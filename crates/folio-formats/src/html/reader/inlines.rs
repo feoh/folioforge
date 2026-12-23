@@ -108,8 +108,11 @@ impl<'a> Parser<'a> {
                 if index > 0 {
                     out.push(Inline::LineBreak);
                 }
-                if !line.is_empty() {
-                    out.push(Inline::Str(line.replace(' ', "\u{a0}")));
+                let line = line.replace(' ', "\u{a0}");
+                if self.has_extension("smart") {
+                    out.append(super::smart::read(self, &line).into_vec());
+                } else if !line.is_empty() {
+                    out.push(Inline::Str(line));
                 }
             }
         } else if self.has_extension("smart") {

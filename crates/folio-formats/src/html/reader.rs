@@ -28,6 +28,23 @@ impl Reader for HtmlReader {
         options: &FormatOptions,
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
+        self.read_with(
+            source,
+            options,
+            Extensions::of_reader("html", options)?,
+            context,
+        )
+    }
+}
+
+impl HtmlReader {
+    pub(crate) fn read_with(
+        &self,
+        source: &[u8],
+        options: &FormatOptions,
+        extensions: Extensions,
+        context: &mut ConversionContext,
+    ) -> Result<Document, FormatError> {
         let fail = |message: String| FormatError::new("html", message);
         if source.len() > MAX_SOURCE_BYTES {
             return Err(fail(format!(
@@ -38,7 +55,6 @@ impl Reader for HtmlReader {
             .map_err(|error| fail(format!("input is not UTF-8: {error}")))?;
         let tab_stop = options.tab_stop.unwrap_or(4);
         let source = normalize_source(source, tab_stop, options.preserve_tabs).map_err(fail)?;
-        let extensions = Extensions::of_reader("html", options)?;
         let tags = tokenize(&source);
         let notes = note_sources(&tags, extensions.has("epub_html_exts"));
         let mut document = Document::empty();

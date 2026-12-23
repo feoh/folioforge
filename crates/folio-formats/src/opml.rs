@@ -4,6 +4,7 @@
 #[path = "opml_writer.rs"]
 mod writer;
 
+use crate::extensions::Extensions;
 use crate::html::HtmlReader;
 use crate::markdown::{MarkdownOptions, parse as parse_markdown};
 use crate::registry::{ExtensionOverride, FormatError, FormatOptions, Reader};
@@ -132,8 +133,17 @@ impl Outlines<'_> {
     fn title(&mut self, element: &Element) -> Result<Vec<Inline>, FormatError> {
         let text = element.value("text");
         let title = if text.contains(|character: char| !character.is_alphanumeric()) {
+            let mut extensions = Extensions::of_reader("html", &self.title_options)?;
+            if self.note_options.extension_enabled("old_dashes") {
+                extensions = extensions.with("old_dashes");
+            }
             let title = HtmlReader
-                .read(text.as_bytes(), &self.title_options, self.context)
+                .read_with(
+                    text.as_bytes(),
+                    &self.title_options,
+                    extensions,
+                    self.context,
+                )
                 .map_err(|e| fail(e.message))?;
             crate::xml_doc::blocks_to_inlines(&title.blocks)
         } else {

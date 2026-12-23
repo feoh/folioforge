@@ -638,6 +638,12 @@ impl Extensions {
         self.0.iter().any(|(listed, _)| *listed == name)
     }
 
+    /// Add an extension that a format has only as part of another one.
+    pub(crate) fn with(mut self, name: &'static str) -> Self {
+        self.0.push((name, true));
+        self
+    }
+
     /// Whether the format has the extension to turn on or off.
     pub fn set(&mut self, name: &str, enabled: bool) -> bool {
         let state = self.0.iter_mut().find(|(listed, _)| *listed == name);

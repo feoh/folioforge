@@ -798,6 +798,7 @@ impl<'a> Parser<'a> {
             .or_else(|| self.comment_block())
             .or_else(|| self.any_list())
             .or_else(|| self.raw_html_block())
+            .or_else(|| self.raw_tex_block())
             .or_else(|| self.table())
             .or_else(|| self.explicit_paragraph());
         if let Some(blocks) = parsed {
@@ -811,6 +812,42 @@ impl<'a> Parser<'a> {
         }
         debug_assert_eq!(self.pos, start);
         Ok(None)
+    }
+
+    /// The text from a backslash on, as far as TeX there can extend.
+    fn tex_source(&mut self) -> Option<String> {
+        /// Characters looked at per step of the reader's budget.
+        const CHARS_PER_STEP: usize = 64;
+        if !self.shared.extensions.raw_tex || self.peek() != Some('\\') {
+            return None;
+        }
+        let rest = &self.s[self.pos..];
+        let end = if starts_with(&self.s, self.pos, "\\begin") {
+            rest.len()
+        } else {
+            rest.windows(2)
+                .position(|pair| pair == ['\n', '\n'])
+                .unwrap_or(rest.len())
+        };
+        let source = rest[..end].iter().collect();
+        self.shared.steps = self.shared.steps.checked_sub(end / CHARS_PER_STEP)?;
+        Some(source)
+    }
+
+    fn raw_tex_block(&mut self) -> Option<Vec<Block>> {
+        let source = self.tex_source()?;
+        let raw = &source[..crate::md::parser::tex::block(&source)?];
+        self.pos += raw.chars().count();
+        self.whitespace();
+        self.blanklines();
+        Some(vec![Block::RawBlock("latex".into(), raw.to_owned())])
+    }
+
+    fn raw_tex_inline(&mut self) -> Option<Vec<Inline>> {
+        let source = self.tex_source()?;
+        let raw = &source[..crate::md::parser::tex::inline_command(&source)?];
+        self.pos += raw.chars().count();
+        Some(vec![Inline::RawInline("latex".into(), raw.to_owned())])
     }
 
     fn code_block_textile(&mut self) -> Option<Vec<Block>> {
@@ -1471,6 +1508,9 @@ impl<'a> Parser<'a> {
     }
 
     fn inline_choice(&mut self) -> Option<Vec<Inline>> {
+        if let Some(parsed) = self.raw_tex_inline() {
+            return Some(parsed);
+        }
         if let Some(parsed) = self.str_inline() {
             return Some(parsed);
         }

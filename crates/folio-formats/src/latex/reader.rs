@@ -33,6 +33,11 @@ const MAX_INCLUDES: usize = 100;
 /// The nesting quota needs well under this even in unoptimized builds.
 const PARSER_STACK_BYTES: usize = 128 * 1024 * 1024;
 
+/// Whether a command stands for text by itself, and so takes no argument.
+pub(crate) fn is_symbol(name: &str) -> bool {
+    names::symbol(name).is_some()
+}
+
 pub struct LatexReader;
 
 impl Reader for LatexReader {
