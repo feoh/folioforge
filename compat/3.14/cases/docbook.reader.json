@@ -6,7 +6,11 @@
     "input": "tests/compat/docbook/reader/tab-options.xml",
     "json_document": "tests/compat/docbook/reader/tab-options.default.expected.json",
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "tab-stop-default-4", "programlisting-tabs"],
+    "feature_ids": [
+      "docbook-reader",
+      "tab-stop-default-4",
+      "programlisting-tabs"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -17,9 +21,14 @@
     "writer": "json",
     "input": "tests/compat/docbook/reader/tab-options.xml",
     "json_document": "tests/compat/docbook/reader/tab-options.stop-2.expected.json",
-    "reader_options": ["--tab-stop=2"],
+    "reader_options": [
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "tab-stop-2"],
+    "feature_ids": [
+      "docbook-reader",
+      "tab-stop-2"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,9 +39,14 @@
     "writer": "json",
     "input": "tests/compat/docbook/reader/tab-options.xml",
     "json_document": "tests/compat/docbook/reader/tab-options.stop-8.expected.json",
-    "reader_options": ["--tab-stop=8"],
+    "reader_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "tab-stop-8"],
+    "feature_ids": [
+      "docbook-reader",
+      "tab-stop-8"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -43,9 +57,14 @@
     "writer": "json",
     "input": "tests/compat/docbook/reader/tab-options.xml",
     "json_document": "tests/compat/docbook/reader/tab-options.preserve.expected.json",
-    "reader_options": ["--preserve-tabs"],
+    "reader_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "preserve-tabs"],
+    "feature_ids": [
+      "docbook-reader",
+      "preserve-tabs"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -56,9 +75,16 @@
     "writer": "json",
     "input": "tests/compat/docbook/reader/tab-options.xml",
     "json_document": "tests/compat/docbook/reader/tab-options.preserve-false-stop-8.expected.json",
-    "reader_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "reader_options": [
+      "--preserve-tabs=false",
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "preserve-tabs-explicit-false", "tab-stop-8"],
+    "feature_ids": [
+      "docbook-reader",
+      "preserve-tabs-explicit-false",
+      "tab-stop-8"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -70,7 +96,15 @@
     "input": "tests/compat/docbook/reader/unnamespaced-v4.xml",
     "json_document": "tests/compat/docbook/reader/unnamespaced-v4.json",
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "docbook-v4", "metadata", "sections", "links", "code", "images"],
+    "feature_ids": [
+      "docbook-reader",
+      "docbook-v4",
+      "metadata",
+      "sections",
+      "links",
+      "code",
+      "images"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -82,7 +116,11 @@
     "input": "tests/compat/docbook/reader/admonitions.xml",
     "json_document": "tests/compat/docbook/reader/admonitions.expected.json",
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "docbook-admonitions", "nested-blocks"],
+    "feature_ids": [
+      "docbook-reader",
+      "docbook-admonitions",
+      "nested-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -94,7 +132,11 @@
     "input": "crates/folio-formats/tests/fixtures/docbook/media-resources.xml",
     "json_document": "tests/compat/docbook/reader/media-resources-3.14.json",
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "images", "media-targets"],
+    "feature_ids": [
+      "docbook-reader",
+      "images",
+      "media-targets"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -106,9 +148,147 @@
     "input": "tests/compat/docbook/reader/entry-alignment.xml",
     "json_document": "tests/compat/docbook/reader/entry-alignment.expected.json",
     "compare_as": "json",
-    "feature_ids": ["docbook-reader", "cals-entry-alignment"],
+    "feature_ids": [
+      "docbook-reader",
+      "cals-entry-alignment"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docbook-reader-probe-meta",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-meta.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "meta"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-meta.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-book",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-book.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "book"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-book.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-levels",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-levels.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "levels"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-levels.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-inl",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-inl.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "inl"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-inl.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-lists",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-lists.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-lists.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-blocks",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-blocks.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-blocks.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-media",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-media.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-media.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-table",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-table.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "table"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-table.expected.json"
+  },
+  {
+    "id": "docbook-reader-probe-dtd",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/docbook/reader/probe-dtd.xml",
+    "compare_as": "json",
+    "feature_ids": [
+      "docbook-reader",
+      "dtd"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "json_document": "crates/folio-formats/tests/compat/docbook/reader/probe-dtd.expected.json"
   }
 ]

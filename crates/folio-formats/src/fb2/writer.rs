@@ -1,9 +1,16 @@
 //! FictionBook 2 output writer.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::xml_doc::{
+    blocks_to_inlines, list_marker, quotation_marks, section_parts, sections, simple_table,
+};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use folio_core::model::{Block, Document, Inline, MediaAsset, MetaValue};
+use folio_core::model::{
+    Alignment, Block, Document, Inline, MathType, MediaAsset, MetaValue, Table, Target,
+};
 use folio_core::resource::{ConversionContext, ResolvedResource};
+use quick_xml::events::Event;
+use std::collections::HashMap;
 
 pub struct Fb2Writer;
 
@@ -15,825 +22,713 @@ impl Writer for Fb2Writer {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let cover_target = document.metadata.get("cover-image").map(meta_text);
-        let mut inline_targets = Vec::new();
-        collect_image_targets(&document.blocks, &mut inline_targets);
-        let mut next_image_id = 1;
-        let cover_media = cover_target
-            .as_deref()
-            .and_then(|target| resolve_media(context, target))
-            .map(|asset| {
-                let id = format!("image{}", next_image_id);
-                next_image_id += 1;
-                (id, asset)
-            });
-        let inline_media = inline_targets
-            .iter()
-            .map(|target| {
-                resolve_media(context, target).map(|asset| {
-                    let id = format!("image{}", next_image_id);
-                    next_image_id += 1;
-                    (id, asset)
-                })
-            })
-            .collect();
-        let mut writer = Fb2Output {
+        let mut writer = Fb2 {
             document,
-            cover_media,
-            inline_media,
-            inline_media_index: 0,
-            out: String::new(),
+            context,
+            image_targets: Vec::new(),
+            assets: HashMap::new(),
             notes: Vec::new(),
-            unsupported: Vec::new(),
+            list_marker: String::new(),
+            caption: String::new(),
+            in_note: false,
         };
-        writer.out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?><FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\" xmlns:l=\"http://www.w3.org/1999/xlink\"><description><title-info><genre>unrecognised</genre>");
-        writer.authors();
-        writer.metadata("book-title", "title");
-        writer.metadata("date", "date");
-        if let Some(annotation) = document.metadata.get("abstract") {
-            writer.out.push_str("<annotation>");
-            if let MetaValue::Blocks(blocks) = annotation {
-                writer.blocks(blocks, false);
-            } else {
-                xml_text(&meta_text(annotation), &mut writer.out);
-            }
-            writer.out.push_str("</annotation>");
-        }
-        if let Some(cover) = document.metadata.get("cover-image") {
-            let href = writer
-                .cover_media
-                .as_ref()
-                .map_or_else(|| meta_text(cover), |(id, _)| id.clone());
-            writer.out.push_str("<coverpage><image l:href=\"#");
-            attr_escape(&href, &mut writer.out);
-            if writer.cover_media.is_some() {
-                writer
-                    .out
-                    .push_str("\" l:type=\"inlineImageType\" alt=\"\" />");
-            } else {
-                writer.out.push_str("\"/></coverpage>");
-            }
-            if writer.cover_media.is_some() {
-                writer.out.push_str("</coverpage>");
-            }
-        }
-        writer.out.push_str("</title-info><document-info><program-used>pandoc</program-used></document-info></description><body>");
-        writer.out.push_str("<title><p>");
-        if let Some(title) = document.metadata.get("title") {
-            xml_text(&meta_text(title), &mut writer.out);
-        }
-        writer.out.push_str("</p></title>");
-        writer.blocks(&document.blocks, true);
-        {
-            writer.out.push_str("</body>");
-            if !writer.notes.is_empty() {
-                writer.out.push_str("<body name=\"notes\">");
-                let notes = std::mem::take(&mut writer.notes);
-                for (id, blocks) in notes {
-                    writer.out.push_str("<section id=\"");
-                    attr_escape(&id, &mut writer.out);
-                    writer.out.push_str("\"><title><p>");
-                    xml_text(id.trim_start_matches('n'), &mut writer.out);
-                    writer.out.push_str("</p></title>");
-                    writer.blocks(&blocks, false);
-                    writer.out.push_str("</section>");
-                }
-                writer.out.push_str("</body>");
-            }
-            for reference in &document.media_references {
-                if let Some(asset) = document.media.get(&reference.digest) {
-                    writer.binary(&reference.logical_path, asset);
-                }
-            }
-            for (id, asset) in writer.inline_media.clone().into_iter().flatten() {
-                writer.binary(&id, &asset);
-            }
-            if let Some((id, asset)) = writer.cover_media.clone() {
-                writer.binary(&id, &asset);
-            }
-            writer.out.push_str("</FictionBook>\n");
-        }
-        if let Some(character) = writer
-            .out
-            .chars()
-            .find(|character| !is_xml10_char(*character))
-        {
-            return Err(FormatError::new(
-                "fb2",
-                format!(
-                    "output contains a character forbidden by XML 1.0: U+{:04X}",
-                    character as u32
-                ),
-            ));
-        }
-        if !writer.unsupported.is_empty() {
-            return Err(FormatError::new(
-                "fb2",
-                format!(
-                    "unsupported block constructors: {}",
-                    writer.unsupported.join(", ")
-                ),
-            ));
-        }
-        sink.write_main(writer.out.as_bytes())
-            .map_err(|e| FormatError::new("fb2", format!("failed writing output: {e}")))
+        let book = writer.book()?;
+        let mut output = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        book.write(&mut output);
+        output.push('\n');
+        sink.write_main(output.as_bytes())
+            .map_err(|e| error(format!("failed writing output: {e}")))
     }
 }
 
-fn resolve_media(context: &mut ConversionContext, target: &str) -> Option<MediaAsset> {
-    match context.resolve(target).ok()? {
-        ResolvedResource::Embedded { asset, .. } => Some(asset),
-        ResolvedResource::Remote(_) => None,
+fn error(message: impl Into<String>) -> FormatError {
+    FormatError::new("fb2", message)
+}
+
+enum Node {
+    Element(Element),
+    Text(String),
+}
+
+struct Element {
+    name: String,
+    attributes: Vec<(String, String)>,
+    children: Vec<Node>,
+}
+
+impl Element {
+    fn new(name: &str, children: Vec<Node>) -> Self {
+        Self {
+            name: name.into(),
+            attributes: Vec::new(),
+            children,
+        }
+    }
+
+    fn with(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.attributes.push((name.into(), value.into()));
+        self
+    }
+
+    fn write(&self, output: &mut String) {
+        output.push('<');
+        output.push_str(&self.name);
+        for (name, value) in &self.attributes {
+            output.push(' ');
+            output.push_str(name);
+            output.push_str("=\"");
+            escape(value, output);
+            output.push('"');
+        }
+        if self.children.is_empty() {
+            output.push_str(" />");
+            return;
+        }
+        output.push('>');
+        for child in &self.children {
+            match child {
+                Node::Element(element) => element.write(output),
+                Node::Text(text) => escape(text, output),
+            }
+        }
+        output.push_str("</");
+        output.push_str(&self.name);
+        output.push('>');
     }
 }
 
-fn collect_image_targets(blocks: &[Block], targets: &mut Vec<String>) {
-    fn inlines(values: &[Inline], targets: &mut Vec<String>) {
-        for inline in values {
-            match inline {
-                Inline::Image(_, _, target) => targets.push(target.url.clone()),
-                Inline::Emph(children)
-                | Inline::Underline(children)
-                | Inline::Strong(children)
-                | Inline::Strikeout(children)
-                | Inline::Superscript(children)
-                | Inline::Subscript(children)
-                | Inline::SmallCaps(children)
-                | Inline::Quoted(_, children)
-                | Inline::Link(_, children, _)
-                | Inline::Span(_, children)
-                | Inline::Cite(_, children) => inlines(children, targets),
-                Inline::Note(blocks) => collect_image_targets(blocks, targets),
-                _ => {}
-            }
-        }
-    }
-    for block in blocks {
-        match block {
-            Block::Plain(values) | Block::Para(values) | Block::Header(_, _, values) => {
-                inlines(values, targets)
-            }
-            Block::LineBlock(lines) => {
-                for line in lines {
-                    inlines(line, targets);
-                }
-            }
-            Block::BlockQuote(children)
-            | Block::Div(_, children)
-            | Block::Figure(_, _, children) => collect_image_targets(children, targets),
-            Block::OrderedList(_, items) | Block::BulletList(items) => {
-                for item in items {
-                    collect_image_targets(item, targets);
-                }
-            }
-            Block::DefinitionList(items) => {
-                for (term, definitions) in items {
-                    inlines(term, targets);
-                    for definition in definitions {
-                        collect_image_targets(definition, targets);
-                    }
-                }
-            }
-            Block::Table(_)
-            | Block::CodeBlock(_, _)
-            | Block::RawBlock(_, _)
-            | Block::HorizontalRule => {}
+fn escape(text: &str, output: &mut String) {
+    for character in crate::xml_doc::escape(text).chars() {
+        match character {
+            '\'' => output.push_str("&#39;"),
+            other => output.push(other),
         }
     }
 }
 
-struct Fb2Output<'a> {
+fn element(name: &str, children: Vec<Node>) -> Node {
+    Node::Element(Element::new(name, children))
+}
+
+fn text(text: impl Into<String>) -> Node {
+    Node::Text(text.into())
+}
+
+fn empty_line() -> Node {
+    element("empty-line", Vec::new())
+}
+
+struct Fb2<'a> {
     document: &'a Document,
-    cover_media: Option<(String, MediaAsset)>,
-    inline_media: Vec<Option<(String, MediaAsset)>>,
-    inline_media_index: usize,
-    out: String,
-    notes: Vec<(String, Vec<Block>)>,
-    unsupported: Vec<&'static str>,
+    context: &'a mut ConversionContext,
+    /// Target of every image so far; `imageN` names the Nth one.
+    image_targets: Vec<String>,
+    assets: HashMap<String, Option<MediaAsset>>,
+    notes: Vec<Vec<Node>>,
+    /// Markers of the enclosing list items, repeated before each inner item.
+    list_marker: String,
+    /// Caption of the outermost enclosing figure.
+    caption: String,
+    in_note: bool,
 }
-impl Fb2Output<'_> {
-    fn binary(&mut self, logical_path: &str, asset: &MediaAsset) {
-        self.out.push_str("<binary id=\"");
-        attr_escape(logical_path, &mut self.out);
-        if let Some(media_type) = &asset.media_type {
-            self.out.push_str("\" content-type=\"");
-            attr_escape(media_type, &mut self.out);
-        }
-        self.out.push_str("\">");
-        self.out.push_str(&STANDARD.encode(asset.bytes.as_ref()));
-        self.out.push_str("</binary>");
-    }
 
-    fn metadata(&mut self, tag: &str, key: &str) {
-        if let Some(value) = self.document.metadata.get(key) {
-            self.out.push('<');
-            self.out.push_str(tag);
-            self.out.push('>');
-            xml_text(&meta_text(value), &mut self.out);
-            self.out.push_str("</");
-            self.out.push_str(tag);
-            self.out.push('>');
+impl Fb2<'_> {
+    fn book(&mut self) -> Result<Element, FormatError> {
+        let description = self.description()?;
+        let title = self.metadata_inlines("title");
+        let mut body = vec![element("title", self.title_paragraphs(&title)?)];
+        let content = sections(&self.document.blocks).map_err(error)?;
+        let start = content
+            .iter()
+            .position(|block| section_parts(block).is_some())
+            .unwrap_or(content.len());
+        if start > 0 {
+            body.push(element("section", self.blocks(&content[..start])?));
         }
-    }
-    fn authors(&mut self) {
-        if let Some(value) = self.document.metadata.get("author") {
-            let values: Vec<&MetaValue> = match value {
-                MetaValue::List(items) => items.iter().collect(),
-                _ => vec![value],
-            };
-            for author in values {
-                let name = meta_text(author);
-                let parts: Vec<_> = name.split_whitespace().collect();
-                if parts.is_empty() {
-                    continue;
-                }
-                self.out.push_str("<author><first-name>");
-                xml_text(parts[0], &mut self.out);
-                self.out.push_str("</first-name>");
-                if parts.len() > 1 {
-                    self.out.push_str("<last-name>");
-                    xml_text(&parts[1..].join(" "), &mut self.out);
-                    self.out.push_str("</last-name>");
-                }
-                self.out.push_str("</author>");
+        body.extend(self.blocks(&content[start..])?);
+        let mut children = vec![description, element("body", body)];
+        if !self.notes.is_empty() {
+            let notes = std::mem::take(&mut self.notes)
+                .into_iter()
+                .enumerate()
+                .map(|(index, mut content)| {
+                    let number = (index + 1).to_string();
+                    let title = element("title", vec![element("p", vec![text(number.as_str())])]);
+                    content.insert(0, title);
+                    Node::Element(Element::new("section", content).with("id", format!("n{number}")))
+                })
+                .collect();
+            children.push(Node::Element(
+                Element::new("body", notes).with("name", "notes"),
+            ));
+        }
+        for (index, target) in self.image_targets.iter().enumerate().rev() {
+            if let Some(Some(asset)) = self.assets.get(target) {
+                let media_type = asset
+                    .media_type
+                    .as_deref()
+                    .unwrap_or("application/octet-stream");
+                children.push(Node::Element(
+                    Element::new("binary", vec![text(STANDARD.encode(asset.bytes.as_ref()))])
+                        .with("id", format!("image{}", index + 1))
+                        .with("content-type", media_type),
+                ));
             }
         }
+        Ok(Element::new("FictionBook", children)
+            .with("xmlns", "http://www.gribuser.ru/xml/fictionbook/2.0")
+            .with("xmlns:l", "http://www.w3.org/1999/xlink"))
     }
-    fn blocks(&mut self, blocks: &[Block], sections: bool) {
-        let mut section_open = false;
-        for block in blocks {
-            if sections
-                && !section_open
-                && !matches!(block, Block::Header(_, _, _))
-                && !matches!(block, Block::Div(attr, _) if attr.classes.iter().any(|class| class == "section"))
-            {
-                self.out.push_str("<section>");
-                section_open = true;
+
+    fn metadata_inlines(&self, name: &str) -> Vec<Inline> {
+        match self.document.metadata.get(name) {
+            Some(MetaValue::Inlines(inlines)) => inlines.clone(),
+            Some(MetaValue::String(value)) => vec![Inline::Str(value.clone())],
+            Some(MetaValue::Blocks(blocks)) => blocks_to_inlines(blocks),
+            _ => Vec::new(),
+        }
+    }
+
+    fn description(&mut self) -> Result<Node, FormatError> {
+        let genre = match self.document.metadata.get("genre") {
+            Some(MetaValue::Inlines(_) | MetaValue::String(_)) => {
+                plain(&self.metadata_inlines("genre"))
             }
-            match block {
-                Block::Header(_, attr, title) if sections => {
-                    if section_open {
-                        self.out.push_str("</section>");
-                    }
-                    self.out.push_str("<section");
-                    if !attr.identifier.is_empty() {
-                        self.out.push_str(" id=\"");
-                        attr_escape(&attr.identifier, &mut self.out);
-                        self.out.push('"');
-                    }
-                    self.out.push_str("><title><p>");
-                    self.inlines(title);
-                    self.out.push_str("</p></title>");
-                    section_open = true;
-                }
-                Block::Div(attr, inner) if attr.classes.iter().any(|x| x == "section") => {
-                    if section_open {
-                        // Pandoc places this content in the current section after ordinary body text.
-                        self.blocks(inner, false);
-                    } else {
-                        self.out.push_str("<section");
-                        if !attr.identifier.is_empty() {
-                            self.out.push_str(" id=\"");
-                            attr_escape(&attr.identifier, &mut self.out);
-                            self.out.push('"');
-                        }
-                        self.out.push('>');
-                        self.blocks(inner, false);
-                        self.out.push_str("</section>");
-                    }
-                }
-                Block::Div(attr, inner) if attr.classes.iter().any(|x| x == "epigraph") => {
-                    self.out.push_str("<epigraph>");
-                    self.blocks(inner, false);
-                    self.out.push_str("</epigraph>");
-                }
-                Block::Para(xs) if matches!(xs.as_slice(), [Inline::Image(_, _, _)]) => {
-                    self.inlines(xs);
-                }
-                Block::Para(xs) | Block::Plain(xs) => {
-                    self.out.push_str("<p>");
-                    self.inlines(xs);
-                    self.out.push_str("</p>");
-                }
-                Block::Header(_, _, xs) => {
-                    self.out.push_str("<title><p>");
-                    self.inlines(xs);
-                    self.out.push_str("</p></title>");
-                }
-                Block::BlockQuote(bs) => {
-                    self.out.push_str("<cite>");
-                    self.blocks(bs, false);
-                    self.out.push_str("</cite>");
-                }
-                Block::Div(_, bs) => self.blocks(bs, false),
-                Block::LineBlock(lines) => {
-                    for line in lines {
-                        self.out.push_str("<p>");
-                        self.inlines(line);
-                        self.out.push_str("</p>");
-                    }
-                }
-                Block::HorizontalRule => self.out.push_str("<empty-line/>"),
-                Block::CodeBlock(_, code) => {
-                    self.out.push_str("<p><code>");
-                    xml_text(code, &mut self.out);
-                    self.out.push_str("</code></p>");
-                }
-                Block::RawBlock(_, _) => {}
-                Block::BulletList(_) => self.unsupported.push("BulletList"),
-                Block::OrderedList(_, _) => self.unsupported.push("OrderedList"),
-                Block::DefinitionList(_) => self.unsupported.push("DefinitionList"),
-                Block::Table(_) => self.unsupported.push("Table"),
-                Block::Figure(_, _, _) => self.unsupported.push("Figure"),
-            }
+            _ => "unrecognised".into(),
+        };
+        let mut info = vec![element("genre", vec![text(genre)])];
+        let authors: Vec<Vec<Inline>> = match self.document.metadata.get("author") {
+            Some(MetaValue::List(authors)) => authors
+                .iter()
+                .filter_map(|author| match author {
+                    MetaValue::Inlines(inlines) => Some(inlines.clone()),
+                    MetaValue::String(name) => Some(vec![Inline::Str(name.clone())]),
+                    MetaValue::Blocks(blocks) => Some(blocks_to_inlines(blocks)),
+                    _ => None,
+                })
+                .collect(),
+            Some(_) => vec![self.metadata_inlines("author")],
+            None => Vec::new(),
+        };
+        info.extend(authors.iter().map(|author| author_element(&plain(author))));
+        let title = self.metadata_inlines("title");
+        if !title.is_empty() {
+            info.push(element("book-title", self.inlines(&title)?));
         }
-        if section_open {
-            self.out.push_str("</section>");
+        if let Some(MetaValue::Blocks(blocks)) = self.document.metadata.get("abstract") {
+            info.push(element("annotation", self.blocks(blocks)?));
         }
-    }
-    fn inlines(&mut self, inlines: &[Inline]) {
-        for inline in inlines {
-            match inline {
-                Inline::Str(s) => xml_text(s, &mut self.out),
-                Inline::Space | Inline::SoftBreak => self.out.push(' '),
-                Inline::LineBreak => self.out.push_str("<br/>"),
-                Inline::Emph(xs) => self.tagged("emphasis", xs),
-                Inline::Strong(xs) => self.tagged("strong", xs),
-                Inline::Strikeout(xs) => self.tagged("strikethrough", xs),
-                Inline::Subscript(xs) => self.tagged("sub", xs),
-                Inline::Superscript(xs) => self.tagged("sup", xs),
-                Inline::Code(_, s) => {
-                    self.out.push_str("<code>");
-                    xml_text(s, &mut self.out);
-                    self.out.push_str("</code>");
-                }
-                Inline::Link(_, xs, target) => {
-                    self.out.push_str("<a l:href=\"");
-                    attr_escape(&target.url, &mut self.out);
-                    self.out.push_str("\">");
-                    self.inlines(xs);
-                    self.out.push_str("</a>");
-                }
-                Inline::Image(_, alt, target) => {
-                    let media = self
-                        .inline_media
-                        .get(self.inline_media_index)
-                        .and_then(Option::as_ref)
-                        .map(|(id, asset)| (id.clone(), asset.clone()));
-                    self.inline_media_index += 1;
-                    let href = media.as_ref().map_or_else(
-                        || target.url.trim_start_matches('#').to_owned(),
-                        |(id, _)| id.clone(),
-                    );
-                    self.out.push_str("<image l:href=\"#");
-                    attr_escape(&href, &mut self.out);
-                    if media.is_some() {
-                        self.out.push_str("\" l:type=\"imageType\" alt=\"");
-                        attr_escape(&inline_text(alt), &mut self.out);
-                        self.out.push_str("\" />");
-                    } else {
-                        self.out.push_str("\"/>");
-                    }
-                }
-                Inline::Note(blocks) => {
-                    let number = self.notes.len() + 1;
-                    let id = format!("n{number}");
-                    self.notes.push((id.clone(), blocks.clone()));
-                    self.out.push_str("<a l:href=\"#");
-                    attr_escape(&id, &mut self.out);
-                    self.out.push_str("\" type=\"note\">[");
-                    self.out.push_str(&number.to_string());
-                    self.out.push_str("]</a>");
-                }
-                Inline::Underline(xs)
-                | Inline::SmallCaps(xs)
-                | Inline::Quoted(_, xs)
-                | Inline::Cite(_, xs)
-                | Inline::Span(_, xs) => self.inlines(xs),
-                Inline::Math(_, s) | Inline::RawInline(_, s) => xml_text(s, &mut self.out),
-            }
+        let date = self.metadata_inlines("date");
+        if !date.is_empty() {
+            info.push(element("date", self.inlines(&date)?));
         }
-    }
-    fn tagged(&mut self, tag: &str, xs: &[Inline]) {
-        self.out.push('<');
-        self.out.push_str(tag);
-        self.out.push('>');
-        self.inlines(xs);
-        self.out.push_str("</");
-        self.out.push_str(tag);
-        self.out.push('>');
-    }
-}
-
-fn meta_text(value: &MetaValue) -> String {
-    match value {
-        MetaValue::String(s) => s.clone(),
-        MetaValue::Inlines(xs) => inline_text(xs),
-        MetaValue::List(xs) => xs.iter().map(meta_text).collect::<Vec<_>>().join(" "),
-        _ => String::new(),
-    }
-}
-fn inline_text(xs: &[Inline]) -> String {
-    let mut out = String::new();
-    for x in xs {
-        match x {
-            Inline::Str(s) | Inline::Code(_, s) => out.push_str(s),
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
-            Inline::Emph(v)
-            | Inline::Strong(v)
-            | Inline::Underline(v)
-            | Inline::Strikeout(v)
-            | Inline::Subscript(v)
-            | Inline::Superscript(v)
-            | Inline::SmallCaps(v)
-            | Inline::Quoted(_, v)
-            | Inline::Cite(_, v)
-            | Inline::Span(_, v) => out.push_str(&inline_text(v)),
-            Inline::Link(_, v, _) | Inline::Image(_, v, _) => out.push_str(&inline_text(v)),
-            _ => {}
-        }
-    }
-    out
-}
-fn is_xml10_char(character: char) -> bool {
-    matches!(character, '\u{9}' | '\u{A}' | '\u{D}' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
-}
-
-fn xml_text(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            _ => out.push(c),
-        }
-    }
-}
-fn attr_escape(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '"' => out.push_str("&quot;"),
-            _ => out.push(c),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::registry::{BufferedOutput, FormatOptions};
-    use folio_core::model::{ContentDigest, MediaAsset, MediaReference};
-    use folio_core::resource::{ConversionContext, ResourceOptions};
-    use sha2::{Digest, Sha256};
-
-    #[test]
-    fn unsupported_block_shapes_are_reported_instead_of_silently_dropped() {
-        let mut document = Document::empty();
-        document
-            .blocks
-            .push(Block::BulletList(vec![vec![Block::Plain(vec![
-                Inline::Str("item".into()),
-            ])]]));
-        let mut context = ConversionContext::new(ResourceOptions {
-            input_base: std::path::PathBuf::from("."),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: Default::default(),
-            source: None,
-        })
-        .unwrap();
-        let mut output = BufferedOutput::default();
-        let error = Fb2Writer
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context,
-                &mut output,
-            )
-            .unwrap_err();
-        assert!(error.message.contains("BulletList"));
-        assert!(output.main.is_empty());
-    }
-
-    #[test]
-    fn local_cover_and_body_image_share_a_binary_with_decoded_source_bytes() {
-        let mut document = Document::empty();
-        document.metadata.insert(
-            "cover-image".into(),
-            MetaValue::String("cover-body.svg".into()),
-        );
-        document.blocks.push(Block::Para(vec![Inline::Image(
-            folio_core::model::Attr::empty(),
-            vec![Inline::Str("Shared cover and body image".into())],
-            folio_core::model::Target {
-                url: "cover-body.svg".into(),
+        let cover = plain(&self.metadata_inlines("cover-image"));
+        if !cover.is_empty() {
+            let target = Target {
+                url: cover,
                 title: String::new(),
-            },
-        )]));
-        let asset_dir =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/compat/fb2/writer");
-        let mut context = ConversionContext::new(ResourceOptions {
-            input_base: asset_dir.clone(),
-            allowed_roots: vec![asset_dir],
-            search_paths: Vec::new(),
-            quotas: Default::default(),
-            source: None,
-        })
-        .unwrap();
-        let mut output = BufferedOutput::default();
-        Fb2Writer
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context,
-                &mut output,
-            )
-            .unwrap();
-        let text = String::from_utf8(output.main).unwrap();
-        assert!(text.contains(
-            "<coverpage><image l:href=\"#image1\" l:type=\"inlineImageType\" alt=\"\" /></coverpage>"
-        ));
-        assert!(text.contains(
-            "<image l:href=\"#image2\" l:type=\"imageType\" alt=\"Shared cover and body image\" />"
-        ));
-        let expected = include_bytes!("../../tests/compat/fb2/writer/cover-body.svg");
-        for id in ["image2", "image1"] {
-            let encoded = text
-                .split_once(&format!(
-                    "<binary id=\"{id}\" content-type=\"image/svg+xml\">"
-                ))
-                .unwrap()
-                .1
-                .split_once("</binary>")
-                .unwrap()
-                .0;
-            let decoded = STANDARD.decode(encoded).unwrap();
-            assert_eq!(decoded, expected);
-            assert_eq!(
-                format!("{:x}", Sha256::digest(&decoded)),
-                "81e46ffbe7dd16602ab632572c1fad1c43c7909d61eb4970c8a13507ad8cd1bd"
-            );
+            };
+            info.push(element(
+                "coverpage",
+                vec![self.image("inlineImageType", &[], &target)],
+            ));
         }
-    }
-
-    #[test]
-    fn emits_fb2_document_with_metadata_and_body_sections() {
-        let mut document = Document::empty();
-        document.metadata.insert(
-            "title".into(),
-            MetaValue::Inlines(vec![Inline::Str("A & B".into())]),
-        );
-        document.metadata.insert(
-            "abstract".into(),
-            MetaValue::Blocks(vec![Block::Para(vec![Inline::Str(
-                "A practical survey.".into(),
-            )])]),
-        );
-        document.metadata.insert(
-            "author".into(),
-            MetaValue::List(vec![
-                MetaValue::Inlines(vec![Inline::Str("Ada Lovelace".into())]),
-                MetaValue::Inlines(vec![Inline::Str("Grace Hopper".into())]),
-            ]),
-        );
-        document
-            .metadata
-            .insert("cover-image".into(), MetaValue::String("cover-art".into()));
-        let bytes: &[u8] = &[1, 2, 3];
-        let digest = ContentDigest(Sha256::digest(bytes).into());
-        document
-            .media
-            .insert(MediaAsset {
-                logical_paths: vec!["cover-art".into()],
-                digest,
-                media_type: Some("image/png".into()),
-                bytes: std::sync::Arc::from(bytes),
-            })
-            .unwrap();
-        document.media_references.push(MediaReference {
-            logical_path: "cover-art".into(),
-            digest,
-        });
-        document.blocks.push(Block::Div(
-            folio_core::model::Attr {
-                identifier: "chapter-1".into(),
-                classes: vec!["section".into()],
-                key_values: vec![],
-            },
+        let language = plain(&self.metadata_inlines("lang"));
+        if let Some(language) = language.split('-').next().filter(|name| !name.is_empty()) {
+            info.push(element("lang", vec![text(language)]));
+        }
+        Ok(element(
+            "description",
             vec![
-                Block::Para(vec![
-                    Inline::Str("Text".into()),
-                    Inline::Space,
-                    Inline::Image(
-                        folio_core::model::Attr::empty(),
-                        vec![],
-                        folio_core::model::Target {
-                            url: "#cover-art".into(),
-                            title: String::new(),
-                        },
-                    ),
-                    Inline::Space,
-                    Inline::Link(
-                        folio_core::model::Attr::empty(),
-                        vec![Inline::Str("chapter".into())],
-                        folio_core::model::Target {
-                            url: "#chapter-1".into(),
-                            title: String::new(),
-                        },
-                    ),
-                    Inline::Space,
-                    Inline::Note(vec![Block::Para(vec![Inline::Str("Note body".into())])]),
-                ]),
-                Block::Div(
-                    folio_core::model::Attr {
-                        identifier: String::new(),
-                        classes: vec!["epigraph".into()],
-                        key_values: vec![],
-                    },
-                    vec![Block::Para(vec![Inline::Str(
-                        "A quoted observation.".into(),
-                    )])],
+                element("title-info", info),
+                element(
+                    "document-info",
+                    vec![element("program-used", vec![text("pandoc")])],
                 ),
             ],
-        ));
-        let mut context = ConversionContext::new(ResourceOptions {
-            input_base: std::path::PathBuf::from("."),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: Default::default(),
-            source: None,
-        })
-        .unwrap();
-        let mut output = BufferedOutput::default();
-        Fb2Writer
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context,
-                &mut output,
-            )
-            .unwrap();
-        let text = String::from_utf8(output.main).unwrap();
-        assert!(text.starts_with("<?xml version=\"1.0\""));
-        assert!(text.contains("<book-title>A &amp; B</book-title>"));
-        assert!(text.contains("<annotation><p>A practical survey.</p></annotation>"));
-        assert!(text.contains("<epigraph><p>A quoted observation.</p></epigraph>"));
-        assert!(text.find("Ada").unwrap() < text.find("Grace").unwrap());
-        assert!(text.contains("<section id=\"chapter-1\"><p>Text <image l:href=\"#cover-art\"/> <a l:href=\"#chapter-1\">chapter</a> <a l:href=\"#n1\" type=\"note\">[1]</a></p><epigraph><p>A quoted observation.</p></epigraph></section>"), "{text}");
-        assert!(text.contains(
-            "<body name=\"notes\"><section id=\"n1\"><title><p>1</p></title><p>Note body</p></section></body>"
-        ));
-        assert!(text.contains("<coverpage><image l:href=\"#cover-art\"/></coverpage>"));
-        assert_eq!(text.matches("<body").count(), 2, "main and notes bodies");
-        let binary = text
-            .split_once("<binary id=\"cover-art\" content-type=\"image/png\">")
-            .unwrap()
-            .1
-            .split_once("</binary>")
-            .unwrap()
-            .0;
-        let decoded = STANDARD.decode(binary).unwrap();
-        let expected: &[u8] = &[1, 2, 3];
-        assert_eq!(decoded, expected);
-        assert_eq!(
-            format!("{:x}", Sha256::digest(&decoded)),
-            "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"
-        );
-        assert_eq!(
-            text.matches("#cover-art").count(),
-            2,
-            "cover and body image refer to the same resource"
-        );
+        ))
     }
 
-    #[test]
-    fn rejects_xml_10_control_characters_without_writing_output() {
-        let mut document = Document::empty();
-        document
-            .blocks
-            .push(Block::Para(vec![Inline::Str("bad\u{1}text".into())]));
-        let mut context = test_context();
-        let mut output = BufferedOutput::default();
-        let error = Fb2Writer
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context,
-                &mut output,
-            )
-            .unwrap_err();
-        assert!(error.message.contains("forbidden by XML 1.0"));
-        assert!(error.message.contains("U+0001"));
-        assert!(output.main.is_empty());
-
-        let mut document = Document::empty();
-        document.blocks.push(Block::Header(
-            1,
-            folio_core::model::Attr {
-                identifier: "bad\u{1}id".into(),
-                classes: Vec::new(),
-                key_values: Vec::new(),
-            },
-            vec![Inline::Str("Title".into())],
-        ));
-        let mut context = test_context();
-        let mut output = BufferedOutput::default();
-        let error = Fb2Writer
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context,
-                &mut output,
-            )
-            .unwrap_err();
-        assert!(error.message.contains("U+0001"));
-        assert!(output.main.is_empty());
+    /// One paragraph for each line of a title.
+    fn title_paragraphs(&mut self, title: &[Inline]) -> Result<Vec<Node>, FormatError> {
+        if title.is_empty() {
+            return Ok(vec![element("p", Vec::new())]);
+        }
+        split_at(title, |inline| *inline == Inline::LineBreak)
+            .into_iter()
+            .map(|line| Ok(element("p", self.inlines(line)?)))
+            .collect()
     }
 
-    #[test]
-    fn section_div_after_ordinary_content_is_well_formed_and_deterministic() {
-        let mut document = Document::empty();
-        document
-            .blocks
-            .push(Block::Para(vec![Inline::Str("First paragraph".into())]));
-        document.blocks.push(Block::Div(
-            folio_core::model::Attr {
-                identifier: "chapter".into(),
-                classes: vec!["section".into()],
-                key_values: vec![],
-            },
-            vec![Block::Para(vec![Inline::Str("Second paragraph".into())])],
-        ));
-        let render = || {
-            let mut context = test_context();
-            let mut output = BufferedOutput::default();
-            Fb2Writer
-                .write(
-                    &document,
-                    &FormatOptions::default(),
-                    &mut context,
-                    &mut output,
-                )
-                .unwrap();
-            String::from_utf8(output.main).unwrap()
-        };
-        let text = render();
-        assert_eq!(text, render());
-        assert!(text.contains("<section><p>First paragraph</p><p>Second paragraph</p></section>"));
-        let mut reader = quick_xml::Reader::from_str(&text);
-        loop {
-            match reader.read_event() {
-                Ok(quick_xml::events::Event::Eof) => break,
-                Ok(_) => {}
-                Err(error) => panic!("invalid XML output: {error}"),
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Vec<Node>, FormatError> {
+        let mut output = Vec::new();
+        for block in blocks {
+            output.extend(self.block(block)?);
+        }
+        Ok(output)
+    }
+
+    fn block(&mut self, block: &Block) -> Result<Vec<Node>, FormatError> {
+        Ok(match block {
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                if let [Inline::Image(_, alternate, target)] = inlines.as_slice() {
+                    return Ok(vec![self.image("imageType", alternate, target)]);
+                }
+                let content = self.inlines(inlines)?;
+                match (block, inlines.as_slice()) {
+                    (Block::Plain(_), _) | (_, [Inline::Math(MathType::DisplayMath, _)]) => content,
+                    _ => vec![element("p", content)],
+                }
             }
+            Block::CodeBlock(_, code) => {
+                let mut lines = vec![empty_line()];
+                lines.extend(
+                    code.lines()
+                        .map(|line| element("p", vec![element("code", vec![text(line)])])),
+                );
+                lines.push(empty_line());
+                lines
+            }
+            Block::RawBlock(format, markup) => {
+                if format == "fb2" {
+                    parse_markup(markup)?
+                } else {
+                    Vec::new()
+                }
+            }
+            Block::Div(_, children) => match section_parts(block) {
+                Some((section, _, _, title, content)) => {
+                    let mut children = Vec::new();
+                    if !title.is_empty() {
+                        children.push(element("title", self.title_paragraphs(title)?));
+                    }
+                    children.extend(self.blocks(content)?);
+                    let mut element = Element::new("section", children);
+                    if !section.identifier.is_empty() {
+                        element = element.with("id", crate::xml_doc::xml_id(&section.identifier));
+                    }
+                    vec![Node::Element(element)]
+                }
+                None => self.blocks(children)?,
+            },
+            Block::BlockQuote(children) => vec![element("cite", self.blocks(children)?)],
+            Block::LineBlock(lines) => {
+                let mut stanzas = Vec::new();
+                for stanza in split_at(lines, Vec::is_empty) {
+                    let mut verses = Vec::new();
+                    for line in stanza {
+                        verses.push(element("v", self.inlines(line)?));
+                    }
+                    stanzas.push(element("stanza", verses));
+                }
+                vec![element("poem", stanzas)]
+            }
+            Block::OrderedList(style, items) => {
+                self.list(items, |index| list_marker(style, index))?
+            }
+            Block::BulletList(items) => self.list(items, |_| "•".into())?,
+            Block::DefinitionList(items) => {
+                let mut output = Vec::new();
+                for (term, definitions) in items {
+                    let term = element("strong", self.inlines(term)?);
+                    output.push(element("p", vec![term]));
+                    let mut blocks = Vec::new();
+                    for definition in definitions {
+                        let mut definition = definition.clone();
+                        definition
+                            .iter_mut()
+                            .for_each(|block| indent(block, DEFINITION_INDENT));
+                        blocks.append(&mut spaced(definition));
+                    }
+                    output.extend(self.blocks(&blocks)?);
+                }
+                output
+            }
+            // Only headings that open a section are written.
+            Block::Header(..) => Vec::new(),
+            Block::HorizontalRule => vec![empty_line()],
+            Block::Table(table) => self.table(table)?,
+            Block::Figure(_, caption, content) => {
+                // Images without alternate text are described by the caption.
+                let outer = self.caption.clone();
+                if self.caption.is_empty() {
+                    self.caption = plain(&blocks_to_inlines(&caption.long));
+                }
+                let content = self.blocks(content)?;
+                self.caption = outer;
+                content
+            }
+        })
+    }
+
+    /// List items are paragraphs that start with their markers.
+    fn list(
+        &mut self,
+        items: &[Vec<Block>],
+        marker: impl Fn(usize) -> String,
+    ) -> Result<Vec<Node>, FormatError> {
+        let outer = self.list_marker.clone();
+        let mut output = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let prefix = format!("{outer}{}{NO_BREAK_SPACE}", marker(index));
+            let margin = NO_BREAK_SPACE.repeat(prefix.chars().count());
+            let mut blocks = item.clone();
+            for (index, block) in blocks.iter_mut().enumerate() {
+                indent(block, if index == 0 { &prefix } else { &margin });
+            }
+            self.list_marker = prefix;
+            output.extend(self.blocks(&spaced(blocks))?);
+        }
+        self.list_marker = outer;
+        Ok(output)
+    }
+
+    fn table(&mut self, table: &Table) -> Result<Vec<Node>, FormatError> {
+        let grid = simple_table(table).map_err(error)?;
+        let mut rows = Vec::new();
+        for (tag, row) in grid
+            .header
+            .iter()
+            .map(|row| ("th", row))
+            .chain(grid.rows.iter().map(|row| ("td", row)))
+        {
+            let mut cells = Vec::new();
+            for (cell, column) in row.iter().zip(&table.columns) {
+                let alignment = match column.alignment {
+                    Alignment::Default | Alignment::Left => "left",
+                    Alignment::Center => "center",
+                    Alignment::Right => "right",
+                };
+                cells.push(Node::Element(
+                    Element::new(tag, self.blocks(cell)?).with("align", alignment),
+                ));
+            }
+            rows.push(element("tr", cells));
+        }
+        let caption = self.inlines(&blocks_to_inlines(&table.caption.long))?;
+        Ok(vec![
+            element("table", rows),
+            element("p", vec![element("emphasis", caption)]),
+        ])
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Vec<Node>, FormatError> {
+        let mut output = Vec::new();
+        for inline in inlines {
+            self.inline(inline, &mut output)?;
+        }
+        Ok(output)
+    }
+
+    fn inline(&mut self, inline: &Inline, output: &mut Vec<Node>) -> Result<(), FormatError> {
+        let node = match inline {
+            Inline::Str(value) => text(value.as_str()),
+            Inline::Space => text(" "),
+            Inline::SoftBreak | Inline::LineBreak => text("\n"),
+            Inline::Emph(children) => element("emphasis", self.inlines(children)?),
+            Inline::Strong(children) => element("strong", self.inlines(children)?),
+            Inline::Underline(children) => element("underline", self.inlines(children)?),
+            Inline::Strikeout(children) => element("strikethrough", self.inlines(children)?),
+            Inline::Superscript(children) => element("sup", self.inlines(children)?),
+            Inline::Subscript(children) => element("sub", self.inlines(children)?),
+            Inline::Code(_, code) => element("code", vec![text(code.as_str())]),
+            Inline::Math(MathType::InlineMath | MathType::DisplayMath, source) => {
+                element("code", vec![text(source.as_str())])
+            }
+            Inline::SmallCaps(children) => {
+                let mut children = children.clone();
+                capitalize(&mut children);
+                output.extend(self.inlines(&children)?);
+                return Ok(());
+            }
+            Inline::Quoted(kind, children) => {
+                let (open, close) = quotation_marks(*kind);
+                output.push(text(open));
+                output.extend(self.inlines(children)?);
+                text(close)
+            }
+            Inline::Cite(_, children) | Inline::Span(_, children) => {
+                output.extend(self.inlines(children)?);
+                return Ok(());
+            }
+            Inline::RawInline(..) => return Ok(()),
+            Inline::Link(_, children, target) => {
+                let url = match target.url.strip_prefix('#') {
+                    Some(fragment) => format!("#{}", crate::xml_doc::xml_id(fragment)),
+                    None => target.url.clone(),
+                };
+                Node::Element(Element::new("a", self.inlines(children)?).with("l:href", url))
+            }
+            Inline::Image(_, alternate, target) => self.image("inlineImageType", alternate, target),
+            Inline::Note(blocks) => {
+                let index = self.notes.len();
+                let outer = std::mem::replace(&mut self.in_note, true);
+                let content = self.blocks(blocks)?;
+                self.in_note = outer;
+                // Pandoc numbers a note inside a note like the outer one,
+                // which then takes its place.
+                self.notes.truncate(index);
+                self.notes.push(content);
+                let number = index + 1;
+                Node::Element(
+                    Element::new("a", vec![text(format!("[{number}]"))])
+                        .with("l:href", format!("#n{number}"))
+                        .with("type", "note"),
+                )
+            }
+        };
+        output.push(node);
+        Ok(())
+    }
+
+    /// An image element, or the alternate text if the image is unavailable.
+    /// Notes keep the element in either case, as in Pandoc's output.
+    fn image(&mut self, kind: &str, alternate: &[Inline], target: &Target) -> Node {
+        self.image_targets.push(target.url.clone());
+        let number = self.image_targets.len();
+        if !self.assets.contains_key(&target.url) {
+            let asset = match self.context.resolve(&target.url) {
+                Ok(ResolvedResource::Embedded { asset, .. }) => Some(asset),
+                _ => self.stored_asset(&target.url),
+            };
+            self.assets.insert(target.url.clone(), asset);
+        }
+        let alternate = if alternate.is_empty() {
+            self.caption.clone()
+        } else {
+            plain(alternate)
+        };
+        if !self.in_note && !matches!(self.assets.get(&target.url), Some(Some(_))) {
+            return if kind == "imageType" {
+                element("p", vec![text(alternate)])
+            } else {
+                text(alternate)
+            };
+        }
+        let mut image = Element::new("image", Vec::new())
+            .with("l:href", format!("#image{number}"))
+            .with("l:type", kind)
+            .with("alt", alternate);
+        if kind == "imageType" && !target.title.is_empty() {
+            image = image.with("title", target.title.as_str());
+        }
+        Node::Element(image)
+    }
+
+    /// Media that came with the document, such as from a package.
+    fn stored_asset(&self, url: &str) -> Option<MediaAsset> {
+        let path = url.trim_start_matches('#');
+        self.document
+            .media_references
+            .iter()
+            .find(|reference| reference.logical_path == path)
+            .and_then(|reference| self.document.media.get(&reference.digest))
+            .cloned()
+    }
+}
+
+const NO_BREAK_SPACE: &str = "\u{a0}";
+const DEFINITION_INDENT: &str = "\u{a0}\u{a0}\u{a0}\u{a0}";
+
+/// Put `prefix` before the text of a block, or before each line of code.
+fn indent(block: &mut Block, prefix: &str) {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) => {
+            inlines.insert(0, Inline::Str(prefix.to_owned()));
+        }
+        Block::CodeBlock(_, code) => {
+            *code = code
+                .lines()
+                .map(|line| format!("{prefix}{line}\n"))
+                .collect();
+        }
+        Block::BlockQuote(children) => children
+            .iter_mut()
+            .for_each(|child| indent(child, DEFINITION_INDENT)),
+        _ => {}
+    }
+}
+
+/// Make bare text a paragraph and leave space after real paragraphs.
+fn spaced(blocks: Vec<Block>) -> Vec<Block> {
+    let mut output = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        match block {
+            Block::Plain(inlines) => output.push(Block::Para(inlines)),
+            Block::Para(_) => output.extend([block, Block::HorizontalRule]),
+            other => output.push(other),
         }
     }
+    output
+}
 
-    #[test]
-    fn local_resource_quota_prevents_embedding_oversized_images() {
-        let mut document = Document::empty();
-        document.metadata.insert(
-            "cover-image".into(),
-            MetaValue::String("cover-body.svg".into()),
-        );
-        let asset_dir =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/compat/fb2/writer");
-        let mut context = ConversionContext::new(ResourceOptions {
-            input_base: asset_dir.clone(),
-            allowed_roots: vec![asset_dir],
-            search_paths: Vec::new(),
-            quotas: folio_core::resource::ResourceQuotas {
-                max_resource_bytes: 1,
-                ..Default::default()
-            },
-            source: None,
-        })
-        .unwrap();
-        let mut output = BufferedOutput::default();
-        Fb2Writer
-            .write(
-                &document,
-                &FormatOptions::default(),
-                &mut context,
-                &mut output,
-            )
-            .unwrap();
-        let text = String::from_utf8(output.main).unwrap();
-        assert!(text.contains("<coverpage><image l:href=\"#cover-body.svg\"/></coverpage>"));
-        assert!(!text.contains("<binary"));
+/// Pieces between separators; one trailing separator does not start a piece.
+fn split_at<T>(items: &[T], is_separator: impl Fn(&T) -> bool) -> Vec<&[T]> {
+    let mut pieces: Vec<&[T]> = items.split(is_separator).collect();
+    if pieces.last().is_some_and(|piece| piece.is_empty()) {
+        pieces.pop();
     }
+    pieces
+}
 
-    fn test_context() -> ConversionContext {
-        ConversionContext::new(ResourceOptions {
-            input_base: std::path::PathBuf::from("."),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: Default::default(),
-            source: None,
-        })
-        .unwrap()
+fn author_element(name: &str) -> Node {
+    let (addresses, names): (Vec<&str>, Vec<&str>) =
+        name.split_whitespace().partition(|word| word.contains('@'));
+    let part = |name: &str, value: String| element(name, vec![text(value)]);
+    let mut children = match names.as_slice() {
+        [] => Vec::new(),
+        [nickname] => vec![part("nickname", (*nickname).into())],
+        [first, last] => vec![
+            part("first-name", (*first).into()),
+            part("last-name", (*last).into()),
+        ],
+        [first, middle @ .., last] => vec![
+            part("first-name", (*first).into()),
+            part("middle-name", middle.concat()),
+            part("last-name", (*last).into()),
+        ],
+    };
+    if let Some(address) = addresses.first() {
+        children.push(part("email", (*address).into()));
+    }
+    element("author", children)
+}
+
+/// Text of inlines for attributes and names. Links keep their address.
+fn plain(inlines: &[Inline]) -> String {
+    let mut output = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Str(value) | Inline::Code(_, value) | Inline::Math(_, value) => {
+                output.push_str(value);
+            }
+            Inline::Space | Inline::SoftBreak => output.push(' '),
+            Inline::LineBreak => output.push('\n'),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Span(_, children)
+            | Inline::Image(_, children, _) => output.push_str(&plain(children)),
+            Inline::Link(_, children, target) => {
+                output.push_str(&plain(children));
+                output.push_str(&format!(" <{}>", target.url));
+            }
+            Inline::Note(_) | Inline::RawInline(..) => {}
+        }
+    }
+    output
+}
+
+fn capitalize(inlines: &mut [Inline]) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(value) => *value = value.to_uppercase(),
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => capitalize(children),
+            Inline::Note(blocks) => blocks.iter_mut().for_each(capitalize_block),
+            Inline::Code(..)
+            | Inline::Space
+            | Inline::SoftBreak
+            | Inline::LineBreak
+            | Inline::Math(..)
+            | Inline::RawInline(..) => {}
+        }
+    }
+}
+
+fn capitalize_block(block: &mut Block) {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+            capitalize(inlines);
+        }
+        Block::LineBlock(lines) => lines.iter_mut().for_each(|line| capitalize(line)),
+        Block::BlockQuote(children) | Block::Div(_, children) | Block::Figure(_, _, children) => {
+            children.iter_mut().for_each(capitalize_block);
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter_mut().flatten().for_each(capitalize_block);
+        }
+        Block::DefinitionList(items) => {
+            for (term, definitions) in items {
+                capitalize(term);
+                definitions.iter_mut().flatten().for_each(capitalize_block);
+            }
+        }
+        Block::Table(_) | Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
+    }
+}
+
+/// Deepest nesting of raw markup.
+const MAX_MARKUP_DEPTH: usize = 512;
+
+/// Raw FictionBook markup, which has to be well-formed to be copied.
+fn parse_markup(markup: &str) -> Result<Vec<Node>, FormatError> {
+    let invalid = |reason: String| error(format!("invalid XML in raw block: {reason}"));
+    let mut reader = quick_xml::Reader::from_str(markup);
+    let mut stack = vec![Element::new("", Vec::new())];
+    let start = |event: &quick_xml::events::BytesStart<'_>| {
+        let mut element = Element::new(&String::from_utf8_lossy(event.name().as_ref()), Vec::new());
+        for attribute in event.attributes() {
+            let attribute = attribute.map_err(|e| invalid(e.to_string()))?;
+            let value = attribute
+                .decoded_and_normalized_value(
+                    quick_xml::XmlVersion::Implicit1_0,
+                    quick_xml::Reader::from_str("").decoder(),
+                )
+                .map_err(|e| invalid(e.to_string()))?;
+            element = element.with(&String::from_utf8_lossy(attribute.key.as_ref()), value);
+        }
+        Ok::<_, FormatError>(element)
+    };
+    loop {
+        let event = reader.read_event().map_err(|e| invalid(e.to_string()))?;
+        let node = match event {
+            Event::Start(event) => {
+                if stack.len() > MAX_MARKUP_DEPTH {
+                    return Err(invalid("nesting is too deep".into()));
+                }
+                stack.push(start(&event)?);
+                continue;
+            }
+            Event::Empty(event) => Node::Element(start(&event)?),
+            Event::End(_) => match stack.pop() {
+                Some(element) => Node::Element(element),
+                None => return Err(invalid("unexpected end tag".into())),
+            },
+            Event::Text(value) => text(value.decode().map_err(|e| invalid(e.to_string()))?),
+            Event::CData(value) => text(value.decode().map_err(|e| invalid(e.to_string()))?),
+            Event::GeneralRef(name) => {
+                let name = name.decode().map_err(|e| invalid(e.to_string()))?;
+                let value = quick_xml::escape::unescape(&format!("&{name};"))
+                    .map_err(|e| invalid(e.to_string()))?
+                    .into_owned();
+                text(value)
+            }
+            Event::Eof => break,
+            _ => continue,
+        };
+        if let Some(parent) = stack.last_mut() {
+            parent.children.push(node);
+        }
+    }
+    match (stack.pop(), stack.is_empty()) {
+        (Some(root), true) => Ok(root.children),
+        _ => Err(invalid("missing end tag".into())),
     }
 }

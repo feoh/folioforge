@@ -1,0 +1,565 @@
+//! XML parsed into a tree for the readers of XML vocabularies.
+//!
+//! External entities and DTDs are never loaded. Entities declared inside the
+//! document are expanded within limits, and the HTML entity names are known,
+//! as in Pandoc.
+
+use crate::texmath::MathmlNode;
+use folio_core::model::{
+    Alignment, Attr, Cell, Document, Inline, MediaReference, MetaValue, Row, ValidationLimits,
+};
+use folio_core::resource::{ConversionContext, ResolvedResource};
+use quick_xml::Reader;
+use quick_xml::events::{BytesStart, Event};
+use std::collections::HashMap;
+
+pub(crate) const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
+/// Most entity references inside entity values.
+const MAX_ENTITY_DEPTH: usize = 16;
+
+pub(crate) const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Content {
+    Element(Element),
+    Text(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Element {
+    /// Name without its prefix.
+    pub(crate) name: String,
+    pub(crate) prefix: String,
+    pub(crate) namespace: String,
+    /// Attributes with their names as written.
+    pub(crate) attributes: Vec<(String, String)>,
+    pub(crate) children: Vec<Content>,
+}
+
+impl Element {
+    /// Value of an attribute, whatever its prefix.
+    pub(crate) fn attribute(&self, name: &str) -> Option<&str> {
+        self.attributes
+            .iter()
+            .find(|(key, _)| key.rsplit(':').next() == Some(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Value of an attribute, or an empty string.
+    pub(crate) fn value(&self, name: &str) -> &str {
+        self.attribute(name).unwrap_or_default()
+    }
+
+    pub(crate) fn elements(&self) -> impl Iterator<Item = &Element> {
+        self.children.iter().filter_map(|child| match child {
+            Content::Element(element) => Some(element),
+            Content::Text(_) => None,
+        })
+    }
+
+    pub(crate) fn named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Element> {
+        self.elements().filter(move |element| element.name == name)
+    }
+
+    pub(crate) fn child(&self, name: &str) -> Option<&Element> {
+        self.elements().find(|element| element.name == name)
+    }
+
+    /// The first descendant with this name, in document order.
+    pub(crate) fn descendant(&self, name: &str) -> Option<&Element> {
+        self.elements().find_map(|element| {
+            if element.name == name {
+                Some(element)
+            } else {
+                element.descendant(name)
+            }
+        })
+    }
+
+    /// All character data below this element.
+    pub(crate) fn text(&self) -> String {
+        let mut text = String::new();
+        self.collect_text(&mut text);
+        text
+    }
+
+    fn collect_text(&self, text: &mut String) {
+        for child in &self.children {
+            match child {
+                Content::Text(value) => text.push_str(value),
+                Content::Element(element) => element.collect_text(text),
+            }
+        }
+    }
+
+    /// Character data directly inside this element.
+    pub(crate) fn own_text(&self) -> String {
+        self.children
+            .iter()
+            .filter_map(|child| match child {
+                Content::Text(value) => Some(value.as_str()),
+                Content::Element(_) => None,
+            })
+            .collect()
+    }
+
+    /// The element's children as markup.
+    pub(crate) fn inner_markup(&self) -> String {
+        let mut markup = String::new();
+        self.write_children(&mut markup);
+        markup
+    }
+
+    fn write_children(&self, markup: &mut String) {
+        for child in &self.children {
+            match child {
+                Content::Text(text) => markup.push_str(&crate::xml_doc::escape(text)),
+                Content::Element(element) => {
+                    let name = element.qualified_name();
+                    markup.push('<');
+                    markup.push_str(&name);
+                    for (name, value) in &element.attributes {
+                        markup.push_str(&format!(" {name}=\"{}\"", crate::xml_doc::escape(value)));
+                    }
+                    markup.push('>');
+                    element.write_children(markup);
+                    markup.push_str(&format!("</{name}>"));
+                }
+            }
+        }
+    }
+
+    pub(crate) fn qualified_name(&self) -> String {
+        if self.prefix.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{}:{}", self.prefix, self.name)
+        }
+    }
+
+    pub(crate) fn mathml(&self) -> MathmlNode {
+        MathmlNode {
+            name: self.name.clone(),
+            attributes: self.attributes.clone(),
+            text: self.own_text(),
+            children: self.elements().map(Element::mathml).collect(),
+        }
+    }
+
+    /// TeX for a MathML `math` element.
+    pub(crate) fn tex(&self) -> Option<String> {
+        crate::texmath::mathml_to_tex(&self.mathml()).ok()
+    }
+}
+
+/// Parse a document or a sequence of elements.
+pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Content>, String> {
+    if source.len() > MAX_XML_BYTES {
+        return Err(format!(
+            "input exceeds the {} MiB limit",
+            MAX_XML_BYTES / (1024 * 1024)
+        ));
+    }
+    let mut parser = Parser {
+        limits,
+        nodes: 0,
+        expanded: 0,
+        entities: HashMap::new(),
+        stack: vec![(Element::default(), Vec::new())],
+    };
+    parser.parse(source, 0)?;
+    match parser.stack.pop() {
+        Some((root, _)) if parser.stack.is_empty() => Ok(root.children),
+        _ => Err("missing end tag".into()),
+    }
+}
+
+struct Parser {
+    limits: ValidationLimits,
+    nodes: usize,
+    /// Bytes that came from entity values.
+    expanded: usize,
+    entities: HashMap<String, String>,
+    /// Open elements with the namespaces that each declares.
+    stack: Vec<(Element, Vec<(String, String)>)>,
+}
+
+impl Parser {
+    fn parse(&mut self, source: &str, entity_depth: usize) -> Result<(), String> {
+        let mut reader = Reader::from_str(source);
+        let base = self.stack.len();
+        loop {
+            let position = reader.buffer_position();
+            let failure = |message: String| format!("invalid XML at byte {position}: {message}");
+            match reader.read_event().map_err(|e| failure(e.to_string()))? {
+                Event::Start(event) => {
+                    let element = self.element(&event).map_err(failure)?;
+                    self.stack.push(element);
+                }
+                Event::Empty(event) => {
+                    let (element, _) = self.element(&event).map_err(failure)?;
+                    self.push(Content::Element(element));
+                }
+                Event::End(_) => {
+                    if self.stack.len() <= base {
+                        return Err(failure("unexpected end tag".into()));
+                    }
+                    if let Some((element, _)) = self.stack.pop() {
+                        self.push(Content::Element(element));
+                    }
+                }
+                Event::Text(text) => {
+                    let text = text.decode().map_err(|e| failure(e.to_string()))?;
+                    self.text(&text).map_err(failure)?;
+                }
+                Event::CData(text) => {
+                    let text = text.decode().map_err(|e| failure(e.to_string()))?;
+                    self.text(&text).map_err(failure)?;
+                }
+                Event::GeneralRef(reference) => {
+                    let name = reference.decode().map_err(|e| failure(e.to_string()))?;
+                    if let Some(text) = character(&name) {
+                        self.text(&text).map_err(failure)?;
+                    } else if let Some(value) = self.entities.get(name.as_ref()).cloned() {
+                        self.charge_expansion(&value, entity_depth)
+                            .map_err(failure)?;
+                        self.parse(&value, entity_depth + 1)?;
+                    } else {
+                        return Err(failure(format!("unresolved entity &{name};")));
+                    }
+                }
+                Event::DocType(declaration) => {
+                    let declaration = declaration.decode().map_err(|e| failure(e.to_string()))?;
+                    self.declare_entities(&declaration);
+                }
+                Event::Eof => break,
+                Event::Comment(_) | Event::PI(_) | Event::Decl(_) => {}
+            }
+        }
+        if self.stack.len() == base {
+            Ok(())
+        } else {
+            Err("missing end tag".into())
+        }
+    }
+
+    fn charge_expansion(&mut self, value: &str, depth: usize) -> Result<(), String> {
+        self.expanded += value.len();
+        if depth >= MAX_ENTITY_DEPTH || self.expanded > MAX_XML_BYTES {
+            return Err("entity expansion exceeds the limit".into());
+        }
+        Ok(())
+    }
+
+    fn count(&mut self) -> Result<(), String> {
+        self.nodes += 1;
+        if self.nodes > self.limits.max_nodes {
+            return Err(format!("more than {} nodes", self.limits.max_nodes));
+        }
+        Ok(())
+    }
+
+    fn text(&mut self, text: &str) -> Result<(), String> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        if let Some((parent, _)) = self.stack.last_mut()
+            && let Some(Content::Text(last)) = parent.children.last_mut()
+        {
+            last.push_str(text);
+            return Ok(());
+        }
+        self.count()?;
+        self.push(Content::Text(text.to_owned()));
+        Ok(())
+    }
+
+    fn push(&mut self, content: Content) {
+        if let Some((parent, _)) = self.stack.last_mut() {
+            parent.children.push(content);
+        }
+    }
+
+    fn element(
+        &mut self,
+        event: &BytesStart<'_>,
+    ) -> Result<(Element, Vec<(String, String)>), String> {
+        self.count()?;
+        if self.stack.len() > self.limits.max_depth {
+            return Err(format!(
+                "elements nest deeper than {}",
+                self.limits.max_depth
+            ));
+        }
+        let qualified = std::str::from_utf8(event.name().into_inner())
+            .map_err(|e| e.to_string())?
+            .to_owned();
+        let (prefix, name) = qualified.split_once(':').unwrap_or(("", &qualified));
+        let mut attributes: Vec<(String, String)> = Vec::new();
+        let mut namespaces = Vec::new();
+        for attribute in event.attributes() {
+            let attribute = attribute.map_err(|e| e.to_string())?;
+            let key = std::str::from_utf8(attribute.key.into_inner())
+                .map_err(|e| e.to_string())?
+                .to_owned();
+            let raw = std::str::from_utf8(&attribute.value).map_err(|e| e.to_string())?;
+            let value = self.attribute_value(raw, 0)?;
+            if key == "xmlns" {
+                namespaces.push((String::new(), value));
+            } else if let Some(prefix) = key.strip_prefix("xmlns:") {
+                namespaces.push((prefix.to_owned(), value));
+            } else {
+                attributes.push((key, value));
+            }
+        }
+        let namespace = namespaces
+            .iter()
+            .chain(self.stack.iter().rev().flat_map(|(_, declared)| declared))
+            .find(|(declared, _)| declared == prefix)
+            .map(|(_, uri)| uri.clone())
+            .unwrap_or_default();
+        Ok((
+            Element {
+                name: name.to_owned(),
+                prefix: prefix.to_owned(),
+                namespace,
+                attributes,
+                children: Vec::new(),
+            },
+            namespaces,
+        ))
+    }
+
+    /// White space in attribute values is normalized to spaces.
+    fn attribute_value(&mut self, raw: &str, depth: usize) -> Result<String, String> {
+        let mut value = String::with_capacity(raw.len());
+        let mut rest = raw;
+        while let Some(start) = rest.find('&') {
+            value.push_str(&rest[..start].replace(['\t', '\n', '\r'], " "));
+            let reference = &rest[start + 1..];
+            let end = reference.find(';').ok_or("incomplete entity reference")?;
+            let name = &reference[..end];
+            if let Some(text) = character(name) {
+                value.push_str(&text);
+            } else if let Some(entity) = self.entities.get(name).cloned() {
+                self.charge_expansion(&entity, depth)?;
+                value.push_str(&self.attribute_value(&entity, depth + 1)?);
+            } else {
+                return Err(format!("unresolved entity &{name};"));
+            }
+            rest = &reference[end + 1..];
+        }
+        value.push_str(&rest.replace(['\t', '\n', '\r'], " "));
+        Ok(value)
+    }
+
+    /// Remember the general entities that a document type declares with a
+    /// literal value.
+    fn declare_entities(&mut self, declaration: &str) {
+        let mut rest = declaration;
+        while let Some(start) = rest.find("<!") {
+            rest = &rest[start..];
+            if let Some(comment) = rest.strip_prefix("<!--") {
+                rest = comment.split_once("-->").map_or("", |(_, after)| after);
+                continue;
+            }
+            let Some(entity) = rest.strip_prefix("<!ENTITY") else {
+                rest = &rest[2..];
+                continue;
+            };
+            rest = entity;
+            let entity = entity.trim_start();
+            let Some((name, value)) = entity.split_once(char::is_whitespace) else {
+                continue;
+            };
+            let value = value.trim_start();
+            let Some(quote) = value.chars().next().filter(|first| "\"'".contains(*first)) else {
+                continue;
+            };
+            if let Some((value, after)) = value[1..].split_once(quote) {
+                // The first declaration of a name counts.
+                self.entities
+                    .entry(name.to_owned())
+                    .or_insert_with(|| value.to_owned());
+                rest = after;
+            }
+        }
+    }
+}
+
+/// Text for a character reference or an entity that needs no declaration.
+fn character(name: &str) -> Option<String> {
+    if let Some(number) = name.strip_prefix('#') {
+        let code = match number.strip_prefix(['x', 'X']) {
+            Some(digits) => u32::from_str_radix(digits, 16).ok()?,
+            None => number.parse().ok()?,
+        };
+        return char::from_u32(code).map(String::from);
+    }
+    match name {
+        "amp" => return Some("&".into()),
+        "lt" => return Some("<".into()),
+        "gt" => return Some(">".into()),
+        "quot" => return Some("\"".into()),
+        "apos" => return Some("'".into()),
+        _ => {}
+    }
+    crate::textile::entities::lookup(name).map(String::from)
+}
+
+/// Inlines in which neighbours of the same kind are joined, as in Pandoc.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Inlines(pub(crate) Vec<Inline>);
+
+impl Inlines {
+    pub(crate) fn push(&mut self, inline: Inline) {
+        let Some(last) = self.0.last_mut() else {
+            self.0.push(inline);
+            return;
+        };
+        match (last, inline) {
+            (Inline::Space, Inline::Space)
+            | (Inline::SoftBreak, Inline::Space | Inline::SoftBreak)
+            | (Inline::LineBreak, Inline::Space | Inline::SoftBreak) => {}
+            (last @ Inline::Space, inline @ (Inline::SoftBreak | Inline::LineBreak))
+            | (last @ Inline::SoftBreak, inline @ Inline::LineBreak) => *last = inline,
+            (Inline::Str(left), Inline::Str(right)) => left.push_str(&right),
+            (Inline::Emph(left), Inline::Emph(right))
+            | (Inline::Underline(left), Inline::Underline(right))
+            | (Inline::Strong(left), Inline::Strong(right))
+            | (Inline::Subscript(left), Inline::Subscript(right))
+            | (Inline::Superscript(left), Inline::Superscript(right))
+            | (Inline::Strikeout(left), Inline::Strikeout(right)) => left.extend(right),
+            (_, inline) => self.0.push(inline),
+        }
+    }
+
+    /// Only the inlines at the seam are joined.
+    pub(crate) fn extend(&mut self, inlines: Vec<Inline>) {
+        let mut inlines = inlines.into_iter();
+        if let Some(first) = inlines.next() {
+            self.push(first);
+            self.0.extend(inlines);
+        }
+    }
+}
+
+impl From<Vec<Inline>> for Inlines {
+    fn from(inlines: Vec<Inline>) -> Self {
+        Self(inlines)
+    }
+}
+
+/// Words and white space of character data.
+pub(crate) fn words(text: &str) -> Vec<Inline> {
+    let is_space = |character: char| matches!(character, ' ' | '\t' | '\n' | '\r');
+    let mut inlines = Vec::new();
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let in_space = is_space(first);
+        let end = rest
+            .find(|character| is_space(character) != in_space)
+            .unwrap_or(rest.len());
+        let (run, after) = rest.split_at(end);
+        inlines.push(if !in_space {
+            Inline::Str(run.to_owned())
+        } else if run.contains(['\n', '\r']) {
+            Inline::SoftBreak
+        } else {
+            Inline::Space
+        });
+        rest = after;
+    }
+    inlines
+}
+
+/// Remove white space at both ends.
+pub(crate) fn trimmed(mut inlines: Vec<Inline>) -> Vec<Inline> {
+    let is_space = |inline: &Inline| {
+        matches!(
+            inline,
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak
+        )
+    };
+    while inlines.last().is_some_and(is_space) {
+        inlines.pop();
+    }
+    let start = inlines
+        .iter()
+        .position(|inline| !is_space(inline))
+        .unwrap_or(inlines.len());
+    inlines.drain(..start);
+    inlines
+}
+
+/// Fit rows to a number of columns: spans are cut to the space there is,
+/// extra cells are dropped and short rows filled with empty cells.
+pub(crate) fn fitted_rows(rows: Vec<Row>, columns: usize) -> Vec<Row> {
+    let count = rows.len();
+    let mut occupied = vec![0usize; columns];
+    rows.into_iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let mut cells = row.cells.into_iter();
+            let mut fitted = Vec::new();
+            let mut column = 0;
+            while column < columns {
+                if occupied[column] > 0 {
+                    occupied[column] -= 1;
+                    column += 1;
+                    continue;
+                }
+                let free = occupied[column..]
+                    .iter()
+                    .take_while(|rows| **rows == 0)
+                    .count();
+                let mut cell = cells.next().unwrap_or(Cell {
+                    attr: Attr::empty(),
+                    alignment: Alignment::Default,
+                    row_span: 1,
+                    column_span: 1,
+                    blocks: Vec::new(),
+                });
+                let within =
+                    |span: i64, limit: usize| usize::try_from(span).unwrap_or(1).clamp(1, limit);
+                let column_span = within(cell.column_span, free);
+                let row_span = within(cell.row_span, count - index);
+                occupied[column..column + column_span].fill(row_span - 1);
+                cell.column_span = i64::try_from(column_span).unwrap_or(1);
+                cell.row_span = i64::try_from(row_span).unwrap_or(1);
+                fitted.push(cell);
+                column += column_span;
+            }
+            Row {
+                attr: row.attr,
+                cells: fitted,
+            }
+        })
+        .collect()
+}
+
+/// Load the local images that a document shows.
+pub(crate) fn load_images(document: &mut Document, context: &mut ConversionContext) {
+    let mut urls = Vec::new();
+    crate::xml_doc::visit_images(&document.blocks, &mut |target| {
+        urls.push(target.url.clone());
+    });
+    for value in document.metadata.values() {
+        if let MetaValue::Blocks(blocks) = value {
+            crate::xml_doc::visit_images(blocks, &mut |target| urls.push(target.url.clone()));
+        }
+    }
+    for url in urls {
+        if let Ok(ResolvedResource::Embedded { asset, .. }) = context.resolve(&url)
+            && let Some(logical_path) = asset.logical_paths.first().cloned()
+        {
+            let digest = asset.digest;
+            if document.media.insert(asset).is_ok() {
+                document.media_references.push(MediaReference {
+                    logical_path,
+                    digest,
+                });
+            }
+        }
+    }
+}

@@ -222,80 +222,47 @@ fn docbook_resolves_allowed_and_embedded_media_without_changing_targets() {
 }
 
 #[test]
-fn docbook_bounds_declared_table_column_count() {
-    const MAX_COLUMNS: usize = 4096;
-    for (cols, expected) in [
-        ("0", 0),
-        ("1", 1),
-        ("4096", MAX_COLUMNS),
-        ("4097", 0),
-        ("18446744073709551615", 0),
-        ("18446744073709551616", 0),
-        ("999999999999999999999999999999999999", 0),
-        ("not-a-number", 0),
-    ] {
+fn docbook_table_columns_come_from_cells_not_the_declared_count() {
+    for cols in ["0", "1", "4096", "18446744073709551616", "not-a-number"] {
         let xml = format!(
             "<article><informaltable><tgroup cols=\"{cols}\"><tbody><row><entry>x</entry></row></tbody></tgroup></informaltable></article>"
         );
         let document = read_xml(xml.as_bytes()).unwrap();
         let columns = document["blocks"][0]["c"][2].as_array().unwrap();
-        assert_eq!(columns.len(), expected, "cols={cols}");
-        assert!(columns.len() <= MAX_COLUMNS, "cols={cols}");
+        assert_eq!(columns.len(), 1, "cols={cols}");
     }
 }
 
 #[test]
-fn docbook_bounds_column_specs_across_the_document() {
-    const TABLE_COLUMNS: usize = 4096;
-    const DOCUMENT_COLUMNS: usize = 65_536;
-
-    let document_with_tables = |count: usize| {
-        let table = format!(
-            "<informaltable><tgroup cols=\"{TABLE_COLUMNS}\"><tbody><row><entry>x</entry></row></tbody></tgroup></informaltable>"
-        );
-        format!("<article>{}</article>", table.repeat(count))
-    };
-    let exact_boundary =
-        read_xml(document_with_tables(DOCUMENT_COLUMNS / TABLE_COLUMNS).as_bytes()).unwrap();
-    let exact_tables = exact_boundary["blocks"].as_array().unwrap();
-    assert_eq!(exact_tables.len(), DOCUMENT_COLUMNS / TABLE_COLUMNS);
-    assert_eq!(
-        exact_tables
-            .iter()
-            .map(|block| block["c"][2].as_array().unwrap().len())
-            .sum::<usize>(),
-        DOCUMENT_COLUMNS
+fn docbook_bounds_the_filled_table_grid() {
+    let xml = format!(
+        "<article><informaltable><tgroup>{}<tbody>{}</tbody></tgroup></informaltable></article>",
+        "<colspec/>".repeat(3_000),
+        "<row/>".repeat(3_000)
     );
-
-    let over_boundary =
-        read_xml(document_with_tables(DOCUMENT_COLUMNS / TABLE_COLUMNS + 1).as_bytes()).unwrap();
-    let over_tables = over_boundary["blocks"].as_array().unwrap();
-    assert_eq!(over_tables.len(), DOCUMENT_COLUMNS / TABLE_COLUMNS);
-    assert_eq!(
-        over_tables
-            .iter()
-            .map(|block| block["c"][2].as_array().unwrap().len())
-            .sum::<usize>(),
-        DOCUMENT_COLUMNS
-    );
+    let error = read_xml(xml.as_bytes()).unwrap_err();
+    assert!(error.contains("table grid exceeds"), "{error}");
 }
 
 #[test]
-fn docbook_rejects_invalid_cals_column_ranges() {
+fn docbook_ignores_unknown_cals_column_ranges() {
     for range in [
         r#"namest="c0" nameend="c1""#,
-        r#"namest="c-1" nameend="c1""#,
         r#"namest="c2" nameend="c1""#,
-        r#"namest="c9223372036854775808" nameend="c9223372036854775809""#,
         r#"namest="c1""#,
         r#"nameend="c2""#,
     ] {
         let xml = format!(
             "<article><informaltable><tgroup cols=\"2\"><tbody><row><entry {range}>x</entry></row></tbody></tgroup></informaltable></article>"
         );
-        assert!(read_xml(xml.as_bytes()).is_err(), "accepted {range}");
+        let document = read_xml(xml.as_bytes()).unwrap();
+        assert_eq!(
+            document["blocks"][0]["c"][4][0][3][0][1][0][3], 1,
+            "{range}"
+        );
     }
 }
+
 #[test]
 fn docbook_bounds_large_shallow_xml_node_count() {
     let mut xml = String::from("<article>");
@@ -305,7 +272,7 @@ fn docbook_bounds_large_shallow_xml_node_count() {
     xml.push_str("</article>");
     assert!(xml.len() < 32 * 1024 * 1024);
     let error = read_xml(xml.as_bytes()).unwrap_err();
-    assert!(error.contains("node count exceeds"), "{error}");
+    assert!(error.contains("more than 1000000 nodes"), "{error}");
 }
 #[test]
 fn docbook_alias_and_empty_minimal_malformed_inputs() {

@@ -27,8 +27,8 @@ fn render(document: &folio_core::model::Document, standalone: bool) -> String {
 }
 
 #[test]
-fn tei_writer_fragment_is_empty_for_empty_document() {
-    assert_eq!(render(&folio_core::model::Document::empty(), false), "");
+fn tei_writer_fragment_is_a_line_end_for_empty_document() {
+    assert_eq!(render(&folio_core::model::Document::empty(), false), "\n");
 }
 
 #[test]
@@ -117,14 +117,14 @@ fn tei_writer_matches_pandoc_table_omissions_for_caption_spans_and_alignment() {
 }
 
 #[test]
-fn tei_writer_replaces_xml_10_forbidden_controls_in_text_and_attributes() {
+fn tei_writer_drops_xml_10_forbidden_controls_in_text_and_attributes() {
     let document = folio_formats::json::decode(
         br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"before\u0001after"},{"t":"Link","c":[["id\u0002",[],[]],[{"t":"Str","c":"link"}],["url\u0003",""]]}]}]}"#,
     )
     .unwrap();
     let output = render(&document, false);
-    assert!(output.contains("before�after"));
-    assert!(output.contains("url�"));
+    assert!(output.contains("beforeafter"));
+    assert!(output.contains("\"url\""));
     assert!(
         !output
             .chars()

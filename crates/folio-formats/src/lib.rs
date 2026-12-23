@@ -76,6 +76,8 @@ mod wiki;
 pub mod word_parts;
 pub mod writer;
 pub mod xlsx;
+pub(crate) mod xml_doc;
+pub(crate) mod xml_tree;
 pub mod xmlast;
 pub mod xwiki;
 pub mod zimwiki;

@@ -5,9 +5,17 @@
     "writer": "xml",
     "input": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
     "json_document": "crates/folio-formats/tests/fixtures/pandoc-1.23.1.2-all-constructors.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["xml-writer", "all-pandoc-constructors", "metadata", "tables", "figures"],
+    "feature_ids": [
+      "xml-writer",
+      "all-pandoc-constructors",
+      "metadata",
+      "tables",
+      "figures"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,9 +26,18 @@
     "writer": "xml",
     "input": "crates/folio-formats/tests/compat/xmlast/writer/ordinary-note.json",
     "json_document": "crates/folio-formats/tests/compat/xmlast/writer/ordinary-note.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["xml-writer", "ordinary-document", "metadata", "quoted-text", "lists", "block-quotes"],
+    "feature_ids": [
+      "xml-writer",
+      "ordinary-document",
+      "metadata",
+      "quoted-text",
+      "lists",
+      "block-quotes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -31,9 +48,16 @@
     "writer": "xml",
     "input": "crates/folio-formats/tests/compat/xmlast/writer/empty-document.json",
     "json_document": "crates/folio-formats/tests/compat/xmlast/writer/empty-document.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["xml-writer", "empty-metadata", "empty-document", "standalone"],
+    "feature_ids": [
+      "xml-writer",
+      "empty-metadata",
+      "empty-document",
+      "standalone"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -44,9 +68,92 @@
     "writer": "xml",
     "input": "crates/folio-formats/tests/compat/xmlast/writer/captioned-table-figure.json",
     "json_document": "crates/folio-formats/tests/compat/xmlast/writer/captioned-table-figure.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["xml-writer", "captions", "table-attributes", "multiple-table-bodies", "figure-attributes"],
+    "feature_ids": [
+      "xml-writer",
+      "captions",
+      "table-attributes",
+      "multiple-table-bodies",
+      "figure-attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xml-writer-shared-blocks",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "xml-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xml-writer-shared-lists",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "xml-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xml-writer-shared-tables",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "xml-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xml-writer-shared-attributes",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "xml-writer",
+      "attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xml-writer-shared-nested-blocks",
+    "reader": "json",
+    "writer": "xml",
+    "input": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "xml-writer",
+      "nested-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

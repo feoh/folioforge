@@ -1,42 +1,506 @@
-//! Native Pandoc XML AST writer.
+//! Writer for Pandoc's XML rendering of the document model.
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
-use folio_core::{model::*, resource::ConversionContext};
-#[derive(Clone)]
-struct N {
-    tag: String,
-    attrs: Vec<(String, String)>,
-    kids: Vec<N>,
-    text: Option<String>,
+use crate::xml_doc::haskell_double;
+use folio_core::model::{
+    Alignment, Attr, Block, Caption, Citation, CitationMode, Document, Inline, ListNumberDelimiter,
+    ListNumberStyle, MathType, MetaValue, QuoteType, Row, Table,
+};
+use folio_core::resource::ConversionContext;
+
+pub struct XmlAstWriter;
+
+impl Writer for XmlAstWriter {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        _: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        let mut xml = Xml::default();
+        if options.standalone {
+            xml.document(document);
+            xml.output.push('\n');
+        } else {
+            for block in &document.blocks {
+                xml.block(block);
+            }
+            xml.output.push('\n');
+        }
+        sink.write_main(xml.output.as_bytes())
+            .map_err(|e| FormatError::new("xml", format!("failed writing output: {e}")))
+    }
 }
-impl N {
-    fn node(t: &str, k: Vec<N>) -> Self {
-        Self {
-            tag: t.into(),
-            attrs: vec![],
-            kids: k,
-            text: None,
+
+type Attributes = Vec<(String, String)>;
+
+fn pair(name: &str, value: impl Into<String>) -> (String, String) {
+    (name.into(), value.into())
+}
+
+fn identity(attr: &Attr) -> Attributes {
+    let mut attributes = Vec::new();
+    if !attr.identifier.is_empty() {
+        attributes.push(pair("id", attr.identifier.as_str()));
+    }
+    let classes = attr.classes.join(" ");
+    if !classes.is_empty() {
+        attributes.push(pair("class", classes));
+    }
+    attributes
+}
+
+fn attributes(attr: &Attr) -> Attributes {
+    let mut attributes = identity(attr);
+    attributes.extend(attr.key_values.iter().cloned());
+    attributes
+}
+
+#[derive(Default)]
+struct Xml {
+    output: String,
+    /// Nesting of the elements whose children go on their own lines.
+    depth: usize,
+}
+
+impl Xml {
+    fn document(&mut self, document: &Document) {
+        let version = document
+            .api_version
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        self.output
+            .push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        self.lines(
+            "Pandoc",
+            &[pair("api-version", version)],
+            2,
+            |xml, index| {
+                if index == 0 {
+                    let entries: Vec<_> = document.metadata.iter().collect();
+                    xml.lines("meta", &[], entries.len(), |xml, index| {
+                        let (key, value) = entries[index];
+                        xml.metadata_entry(key, value);
+                    });
+                } else {
+                    xml.block_lines("blocks", &[], &document.blocks);
+                }
+            },
+        );
+    }
+
+    fn metadata_entry(&mut self, key: &str, value: &MetaValue) {
+        self.lines("entry", &[pair("key", key)], 1, |xml, _| {
+            xml.metadata(value);
+        });
+    }
+
+    fn metadata(&mut self, value: &MetaValue) {
+        match value {
+            MetaValue::Map(map) => {
+                let entries: Vec<_> = map.iter().collect();
+                self.lines("MetaMap", &[], entries.len(), |xml, index| {
+                    let (key, value) = entries[index];
+                    xml.metadata_entry(key, value);
+                });
+            }
+            MetaValue::List(values) => {
+                self.lines("MetaList", &[], values.len(), |xml, index| {
+                    xml.metadata(&values[index]);
+                });
+            }
+            MetaValue::Bool(value) => self.empty("MetaBool", &[pair("value", value.to_string())]),
+            MetaValue::String(value) => self.text_element("MetaString", &[], value),
+            MetaValue::Inlines(inlines) => self.inline_element("MetaInlines", &[], inlines),
+            MetaValue::Blocks(blocks) => self.block_lines("MetaBlocks", &[], blocks),
         }
     }
-    fn t(t: &str, s: &str) -> Self {
-        Self {
-            tag: t.into(),
-            attrs: vec![],
-            kids: vec![],
-            text: Some(s.into()),
+
+    fn start(&mut self, name: &str, attributes: &[(String, String)]) {
+        self.output.push('<');
+        self.output.push_str(name);
+        for (name, value) in attributes {
+            if name.is_empty() {
+                continue;
+            }
+            self.output.push(' ');
+            self.output.push_str(&attribute_name(name));
+            self.output.push_str("=\"");
+            self.escape(value);
+            self.output.push('"');
         }
     }
-    fn a(mut self, k: &str, v: impl Into<String>) -> Self {
-        self.attrs.push((k.into(), v.into()));
-        self
+
+    fn end(&mut self, name: &str) {
+        self.output.push_str("</");
+        self.output.push_str(name);
+        self.output.push('>');
+    }
+
+    fn empty(&mut self, name: &str, attributes: &[(String, String)]) {
+        self.start(name, attributes);
+        self.output.push_str(" />");
+    }
+
+    fn text_element(&mut self, name: &str, attributes: &[(String, String)], text: &str) {
+        self.start(name, attributes);
+        self.output.push('>');
+        self.escape(text);
+        self.end(name);
+    }
+
+    fn escape(&mut self, text: &str) {
+        for character in crate::xml_doc::escape(text).chars() {
+            match character {
+                '\'' => self.output.push_str("&#39;"),
+                other => self.output.push(other),
+            }
+        }
+    }
+
+    /// An element with each of its `count` children on an indented line.
+    fn lines(
+        &mut self,
+        name: &str,
+        attributes: &[(String, String)],
+        count: usize,
+        child: impl Fn(&mut Self, usize),
+    ) {
+        if count == 0 {
+            self.empty(name, attributes);
+            return;
+        }
+        self.start(name, attributes);
+        self.output.push('>');
+        self.depth += 1;
+        for index in 0..count {
+            self.new_line();
+            child(self, index);
+        }
+        self.depth -= 1;
+        self.new_line();
+        self.end(name);
+    }
+
+    fn new_line(&mut self) {
+        self.output.push('\n');
+        self.output.extend(std::iter::repeat_n("  ", self.depth));
+    }
+
+    fn block_lines(&mut self, name: &str, attributes: &[(String, String)], blocks: &[Block]) {
+        self.lines(name, attributes, blocks.len(), |xml, index| {
+            xml.block(&blocks[index]);
+        });
+    }
+
+    fn inline_element(&mut self, name: &str, attributes: &[(String, String)], inlines: &[Inline]) {
+        if inlines.is_empty() {
+            self.empty(name, attributes);
+            return;
+        }
+        self.start(name, attributes);
+        self.output.push('>');
+        self.inlines(inlines);
+        self.end(name);
+    }
+
+    fn block(&mut self, block: &Block) {
+        match block {
+            Block::Plain(inlines) => self.inline_element("Plain", &[], inlines),
+            Block::Para(inlines) => self.inline_element("Para", &[], inlines),
+            Block::LineBlock(lines) => self.lines("LineBlock", &[], lines.len(), |xml, index| {
+                xml.inline_element("line", &[], &lines[index]);
+            }),
+            Block::CodeBlock(attr, code) => {
+                self.text_element("CodeBlock", &attributes(attr), code);
+            }
+            Block::RawBlock(format, markup) => {
+                self.text_element("RawBlock", &[pair("format", format.as_str())], markup);
+            }
+            Block::BlockQuote(children) => self.block_lines("BlockQuote", &[], children),
+            Block::OrderedList(style, items) => {
+                let attributes = [
+                    pair("start", style.start.to_string()),
+                    pair("number-style", number_style(style.style)),
+                    pair("number-delim", number_delimiter(style.delimiter)),
+                ];
+                self.items("OrderedList", &attributes, items);
+            }
+            Block::BulletList(items) => self.items("BulletList", &[], items),
+            Block::DefinitionList(items) => {
+                self.lines("DefinitionList", &[], items.len(), |xml, index| {
+                    let (term, definitions) = &items[index];
+                    xml.lines("item", &[], definitions.len() + 1, |xml, index| match index
+                        .checked_sub(1)
+                    {
+                        None => xml.inline_element("term", &[], term),
+                        Some(index) => xml.block_lines("def", &[], &definitions[index]),
+                    });
+                });
+            }
+            Block::Header(level, attr, title) => {
+                let mut attributes = attributes(attr);
+                attributes.push(pair("level", level.to_string()));
+                self.inline_element("Header", &attributes, title);
+            }
+            Block::HorizontalRule => self.empty("HorizontalRule", &[]),
+            Block::Table(table) => self.table(table),
+            Block::Figure(attr, caption, content) => {
+                self.lines(
+                    "Figure",
+                    &attributes(attr),
+                    content.len() + 1,
+                    |xml, index| match index.checked_sub(1) {
+                        None => xml.caption(caption),
+                        Some(index) => xml.block(&content[index]),
+                    },
+                );
+            }
+            Block::Div(attr, children) => self.block_lines("Div", &attributes(attr), children),
+        }
+    }
+
+    fn items(&mut self, name: &str, attributes: &[(String, String)], items: &[Vec<Block>]) {
+        self.lines(name, attributes, items.len(), |xml, index| {
+            xml.block_lines("item", &[], &items[index]);
+        });
+    }
+
+    fn caption(&mut self, caption: &Caption) {
+        let offset = usize::from(caption.short.is_some());
+        self.lines(
+            "Caption",
+            &[],
+            offset + caption.long.len(),
+            |xml, index| match (&caption.short, index) {
+                (Some(short), 0) => xml.inline_element("ShortCaption", &[], short),
+                _ => xml.block(&caption.long[index - offset]),
+            },
+        );
+    }
+
+    fn table(&mut self, table: &Table) {
+        let bodies = table.bodies.len();
+        self.lines(
+            "Table",
+            &attributes(&table.attr),
+            bodies + 4,
+            |xml, index| match index {
+                0 => xml.caption(&table.caption),
+                1 => xml.lines("colspecs", &[], table.columns.len(), |xml, index| {
+                    let column = &table.columns[index];
+                    let width = column.width.map_or_else(|| "0".into(), haskell_double);
+                    xml.empty(
+                        "ColSpec",
+                        &[
+                            pair("alignment", alignment(column.alignment)),
+                            pair("col-width", width),
+                        ],
+                    );
+                }),
+                2 => xml.rows("TableHead", &attributes(&table.head.attr), &table.head.rows),
+                index if index == bodies + 3 => {
+                    xml.rows("TableFoot", &attributes(&table.foot.attr), &table.foot.rows);
+                }
+                index => {
+                    let body = &table.bodies[index - 3];
+                    let mut attributes = identity(&body.attr);
+                    attributes.push(pair("row-head-columns", body.row_head_columns.to_string()));
+                    attributes.extend(body.attr.key_values.iter().cloned());
+                    xml.lines("TableBody", &attributes, 2, |xml, index| {
+                        if index == 0 {
+                            xml.rows("header", &[], &body.intermediate_head);
+                        } else {
+                            xml.rows("body", &[], &body.body_rows);
+                        }
+                    });
+                }
+            },
+        );
+    }
+
+    fn rows(&mut self, name: &str, row_attributes: &[(String, String)], rows: &[Row]) {
+        self.lines(name, row_attributes, rows.len(), |xml, index| {
+            let row = &rows[index];
+            xml.lines(
+                "Row",
+                &attributes(&row.attr),
+                row.cells.len(),
+                |xml, index| {
+                    let cell = &row.cells[index];
+                    let mut attributes = identity(&cell.attr);
+                    for (name, span) in
+                        [("col-span", cell.column_span), ("row-span", cell.row_span)]
+                    {
+                        if span != 1 {
+                            attributes.push(pair(name, span.to_string()));
+                        }
+                    }
+                    attributes.push(pair("alignment", alignment(cell.alignment)));
+                    attributes.extend(cell.attr.key_values.iter().cloned());
+                    xml.block_lines("Cell", &attributes, &cell.blocks);
+                },
+            );
+        });
+    }
+
+    /// Inlines as mixed content. White space and strings become elements
+    /// where plain text would not be read back as the same inlines.
+    fn inlines(&mut self, inlines: &[Inline]) {
+        let is_break =
+            |inline: Option<&Inline>| matches!(inline, Some(Inline::Space | Inline::SoftBreak));
+        let mut index = 0;
+        let mut after_text = false;
+        while let Some(inline) = inlines.get(index) {
+            let previous = index.checked_sub(1).and_then(|index| inlines.get(index));
+            let next = inlines.get(index + 1);
+            let mut wrote_text = false;
+            match inline {
+                Inline::Space => {
+                    let count = inlines[index..]
+                        .iter()
+                        .take_while(|inline| **inline == Inline::Space)
+                        .count();
+                    if count > 1 {
+                        self.empty("Space", &[pair("count", count.to_string())]);
+                        index += count - 1;
+                    } else if previous.is_none()
+                        || next.is_none()
+                        || is_break(previous)
+                        || is_break(next)
+                    {
+                        self.empty("Space", &[]);
+                    } else {
+                        self.output.push(' ');
+                    }
+                }
+                Inline::SoftBreak => {
+                    if is_break(previous) || is_break(next) {
+                        self.empty("SoftBreak", &[]);
+                    } else {
+                        self.new_line();
+                    }
+                }
+                Inline::Str(text) => {
+                    if text.is_empty() {
+                        self.empty("Str", &[]);
+                    } else if after_text || text.contains(' ') {
+                        self.empty("Str", &[pair("content", text.as_str())]);
+                    } else {
+                        self.escape(text);
+                        wrote_text = true;
+                    }
+                }
+                other => self.inline(other),
+            }
+            after_text = wrote_text;
+            index += 1;
+        }
+    }
+
+    fn inline(&mut self, inline: &Inline) {
+        match inline {
+            Inline::Space | Inline::SoftBreak | Inline::Str(_) => {
+                self.inlines(std::slice::from_ref(inline));
+            }
+            Inline::LineBreak => self.empty("LineBreak", &[]),
+            Inline::Emph(children) => self.inline_element("Emph", &[], children),
+            Inline::Underline(children) => self.inline_element("Underline", &[], children),
+            Inline::Strong(children) => self.inline_element("Strong", &[], children),
+            Inline::Strikeout(children) => self.inline_element("Strikeout", &[], children),
+            Inline::Superscript(children) => self.inline_element("Superscript", &[], children),
+            Inline::Subscript(children) => self.inline_element("Subscript", &[], children),
+            Inline::SmallCaps(children) => self.inline_element("SmallCaps", &[], children),
+            Inline::Quoted(kind, children) => {
+                let kind = match kind {
+                    QuoteType::SingleQuote => "SingleQuote",
+                    QuoteType::DoubleQuote => "DoubleQuote",
+                };
+                self.inline_element("Quoted", &[pair("quote-type", kind)], children);
+            }
+            Inline::Cite(citations, children) => {
+                self.start("Cite", &[]);
+                self.output.push('>');
+                self.lines("citations", &[], citations.len(), |xml, index| {
+                    xml.citation(&citations[index]);
+                });
+                self.inlines(children);
+                self.end("Cite");
+            }
+            Inline::Code(attr, code) => self.text_element("Code", &attributes(attr), code),
+            Inline::Math(kind, source) => {
+                let kind = match kind {
+                    MathType::InlineMath => "InlineMath",
+                    MathType::DisplayMath => "DisplayMath",
+                };
+                self.text_element("Math", &[pair("math-type", kind)], source);
+            }
+            Inline::RawInline(format, markup) => {
+                self.text_element("RawInline", &[pair("format", format.as_str())], markup);
+            }
+            Inline::Link(attr, children, target) | Inline::Image(attr, children, target) => {
+                let (name, address) = match inline {
+                    Inline::Link(..) => ("Link", "href"),
+                    _ => ("Image", "src"),
+                };
+                let mut attributes = attributes(attr);
+                for (name, value) in [(address, &target.url), ("title", &target.title)] {
+                    if !value.is_empty() {
+                        attributes.push(pair(name, value.as_str()));
+                    }
+                }
+                self.inline_element(name, &attributes, children);
+            }
+            Inline::Note(blocks) => self.block_lines("Note", &[], blocks),
+            Inline::Span(attr, children) => {
+                self.inline_element("Span", &attributes(attr), children);
+            }
+        }
+    }
+
+    fn citation(&mut self, citation: &Citation) {
+        let mode = match citation.mode {
+            CitationMode::AuthorInText => "AuthorInText",
+            CitationMode::SuppressAuthor => "SuppressAuthor",
+            CitationMode::NormalCitation => "NormalCitation",
+        };
+        let attributes = [
+            pair("id", citation.id.as_str()),
+            pair("mode", mode),
+            pair("note-num", citation.note_number.to_string()),
+            pair("hash", citation.hash.to_string()),
+        ];
+        let affixes: Vec<_> = [("prefix", &citation.prefix), ("suffix", &citation.suffix)]
+            .into_iter()
+            .filter(|(_, inlines)| !inlines.is_empty())
+            .collect();
+        self.lines("Citation", &attributes, affixes.len(), |xml, index| {
+            let (name, inlines) = affixes[index];
+            xml.inline_element(name, &[], inlines);
+        });
     }
 }
-fn xml_char(c: char) -> bool {
-    matches!(c, '\u{9}' | '\u{A}' | '\u{D}' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
+
+/// An attribute name in which colons and characters that XML does not allow
+/// are written as `_xHHHH_`.
+fn attribute_name(name: &str) -> String {
+    let mut output = String::with_capacity(name.len());
+    for (index, character) in name.chars().enumerate() {
+        if is_name_start(character) || index > 0 && is_name_character(character) {
+            output.push(character);
+        } else {
+            output.push_str(&format!("_x{:04X}_", u32::from(character)));
+        }
+    }
+    output
 }
-fn xml_name_start(c: char) -> bool {
+
+fn is_name_start(character: char) -> bool {
     matches!(
-        c,
-        ':' | 'A'..='Z'
+        character,
+        'A'..='Z'
             | '_'
             | 'a'..='z'
             | '\u{C0}'..='\u{D6}'
@@ -53,258 +517,17 @@ fn xml_name_start(c: char) -> bool {
             | '\u{10000}'..='\u{EFFFF}'
     )
 }
-fn xml_name_char(c: char) -> bool {
-    xml_name_start(c)
+
+fn is_name_character(character: char) -> bool {
+    is_name_start(character)
         || matches!(
-            c,
-            '-' | '.'
-                | '0'..='9'
-                | '\u{B7}'
-                | '\u{0300}'..='\u{036F}'
-                | '\u{203F}'..='\u{2040}'
+            character,
+            '-' | '.' | '0'..='9' | '\u{B7}' | '\u{0300}'..='\u{036F}' | '\u{203F}'..='\u{2040}'
         )
 }
-fn validate_xml_nodes(nodes: &[N]) -> Result<(), FormatError> {
-    fn valid_text(value: &str) -> Result<(), FormatError> {
-        if let Some(character) = value.chars().find(|character| !xml_char(*character)) {
-            return Err(FormatError::new(
-                "xml",
-                format!(
-                    "XML AST contains forbidden XML 1.0 character U+{:04X}",
-                    character as u32
-                ),
-            ));
-        }
-        Ok(())
-    }
-    for node in nodes {
-        for (name, value) in &node.attrs {
-            let mut chars = name.chars();
-            if !chars.next().is_some_and(xml_name_start) || !chars.all(xml_name_char) {
-                return Err(FormatError::new(
-                    "xml",
-                    format!("invalid XML attribute name {name:?}"),
-                ));
-            }
-            valid_text(value)?;
-        }
-        if let Some(text) = &node.text {
-            valid_text(text)?;
-        }
-        validate_xml_nodes(&node.kids)?;
-    }
-    Ok(())
-}
-fn esc(s: &str, o: &mut String, a: bool) {
-    for c in s.chars() {
-        match c {
-            '&' => o.push_str("&amp;"),
-            '<' => o.push_str("&lt;"),
-            '>' => o.push_str("&gt;"),
-            '"' if a => o.push_str("&quot;"),
-            '\'' if a => o.push_str("&apos;"),
-            _ => o.push(c),
-        }
-    }
-}
-fn emit(n: &N, o: &mut String, depth: usize) {
-    if n.tag.is_empty() {
-        if let Some(s) = &n.text {
-            esc(s, o, false)
-        } else {
-            for x in &n.kids {
-                emit(x, o, depth)
-            }
-        }
-        return;
-    }
-    o.push('<');
-    o.push_str(&n.tag);
-    for (k, v) in &n.attrs {
-        o.push(' ');
-        o.push_str(k);
-        o.push_str("=\"");
-        esc(v, o, true);
-        o.push('"')
-    }
-    if n.kids.is_empty() && n.text.as_deref().unwrap_or("").is_empty() {
-        o.push_str(" />");
-        return;
-    }
-    o.push('>');
-    if let Some(s) = &n.text {
-        esc(s, o, false)
-    }
-    let indent_depth = match n.tag.as_str() {
-        "citations" | "Citation" => depth.saturating_sub(2),
-        "Note" => depth.saturating_sub(1),
-        _ => depth,
-    };
-    let pretty = matches!(
-        n.tag.as_str(),
-        "Pandoc"
-            | "meta"
-            | "blocks"
-            | "entry"
-            | "MetaMap"
-            | "MetaList"
-            | "MetaBlocks"
-            | "LineBlock"
-            | "Div"
-            | "BlockQuote"
-            | "OrderedList"
-            | "BulletList"
-            | "DefinitionList"
-            | "item"
-            | "def"
-            | "citations"
-            | "Table"
-            | "colspecs"
-            | "TableHead"
-            | "TableBody"
-            | "header"
-            | "body"
-            | "TableFoot"
-            | "Row"
-            | "Cell"
-            | "Figure"
-            | "Note"
-            | "Citation"
-            | "Caption"
-            | "long"
-    ) && n.kids.iter().all(|child| !child.tag.is_empty());
-    for x in &n.kids {
-        if pretty {
-            o.push('\n');
-            o.push_str(&"  ".repeat(indent_depth + 1));
-        }
-        emit(x, o, depth + 1)
-    }
-    if pretty {
-        o.push('\n');
-        o.push_str(&"  ".repeat(indent_depth));
-    }
-    o.push_str("</");
-    o.push_str(&n.tag);
-    o.push('>')
-}
-fn at(mut n: N, a: &Attr) -> N {
-    if !a.identifier.is_empty() {
-        n.attrs.push(("id".into(), a.identifier.clone()))
-    }
-    if !a.classes.is_empty() {
-        n.attrs.push(("class".into(), a.classes.join(" ")))
-    }
-    for (k, v) in &a.key_values {
-        n.attrs.push((k.clone(), v.clone()))
-    }
-    n
-}
-fn is(xs: &[Inline]) -> Vec<N> {
-    let mut nodes: Vec<N> = Vec::new();
-    for x in xs {
-        if matches!(x, Inline::Space) {
-            if let Some(previous) = nodes.last_mut() {
-                if previous.tag.is_empty() {
-                    if let Some(text) = previous.text.as_mut() {
-                        text.push(' ');
-                        continue;
-                    }
-                }
-            }
-            nodes.push(N::t("Space", ""));
-            continue;
-        }
-        let node = match x {
-            Inline::Space => unreachable!("handled above"),
-            Inline::Str(s) => {
-                if s.chars().any(char::is_whitespace) {
-                    N::t("Str", "").a("content", s)
-                } else {
-                    N::t("", s)
-                }
-            }
-            Inline::Emph(v) => N::node("Emph", is(v)),
-            Inline::Underline(v) => N::node("Underline", is(v)),
-            Inline::Strong(v) => N::node("Strong", is(v)),
-            Inline::Strikeout(v) => N::node("Strikeout", is(v)),
-            Inline::Superscript(v) => N::node("Superscript", is(v)),
-            Inline::Subscript(v) => N::node("Subscript", is(v)),
-            Inline::SmallCaps(v) => N::node("SmallCaps", is(v)),
-            Inline::Quoted(q, v) => N::node("Quoted", is(v)).a(
-                "quote-type",
-                if *q == QuoteType::SingleQuote {
-                    "SingleQuote"
-                } else {
-                    "DoubleQuote"
-                },
-            ),
-            Inline::Code(a, s) => at(N::t("Code", s), a),
-            Inline::SoftBreak => N::t("SoftBreak", ""),
-            Inline::LineBreak => N::t("LineBreak", ""),
-            Inline::Math(t, s) => N::t("Math", s).a(
-                "math-type",
-                if *t == MathType::InlineMath {
-                    "InlineMath"
-                } else {
-                    "DisplayMath"
-                },
-            ),
-            Inline::RawInline(f, s) => N::t("RawInline", s).a("format", f),
-            Inline::Link(a, v, t) => {
-                let mut n = at(N::node("Link", is(v)), a).a("href", &t.url);
-                if !t.title.is_empty() {
-                    n = n.a("title", &t.title)
-                }
-                n
-            }
-            Inline::Image(a, v, t) => {
-                let mut n = at(N::node("Image", is(v)), a).a("src", &t.url);
-                if !t.title.is_empty() {
-                    n = n.a("title", &t.title)
-                }
-                n
-            }
-            Inline::Note(b) => N::node("Note", bs(b)),
-            Inline::Span(a, v) => at(N::node("Span", is(v)), a),
-            Inline::Cite(cs, v) => N::node(
-                "Cite",
-                vec![
-                    N::node(
-                        "citations",
-                        cs.iter()
-                            .map(|c| {
-                                N::node(
-                                    "Citation",
-                                    vec![
-                                        N::node("prefix", is(&c.prefix)),
-                                        N::node("suffix", is(&c.suffix)),
-                                    ],
-                                )
-                                .a("id", &c.id)
-                                .a(
-                                    "mode",
-                                    match c.mode {
-                                        CitationMode::AuthorInText => "AuthorInText",
-                                        CitationMode::SuppressAuthor => "SuppressAuthor",
-                                        CitationMode::NormalCitation => "NormalCitation",
-                                    },
-                                )
-                                .a("note-num", c.note_number.to_string())
-                                .a("hash", c.hash.to_string())
-                            })
-                            .collect(),
-                    ),
-                    N::node("", is(v)),
-                ],
-            ),
-        };
-        nodes.push(node);
-    }
-    nodes
-}
-fn sty(s: ListNumberStyle) -> &'static str {
-    match s {
+
+fn number_style(style: ListNumberStyle) -> &'static str {
+    match style {
         ListNumberStyle::DefaultStyle => "DefaultStyle",
         ListNumberStyle::Example => "Example",
         ListNumberStyle::Decimal => "Decimal",
@@ -314,60 +537,16 @@ fn sty(s: ListNumberStyle) -> &'static str {
         ListNumberStyle::UpperAlpha => "UpperAlpha",
     }
 }
-fn dlim(s: ListNumberDelimiter) -> &'static str {
-    match s {
+
+fn number_delimiter(delimiter: ListNumberDelimiter) -> &'static str {
+    match delimiter {
         ListNumberDelimiter::DefaultDelim => "DefaultDelim",
         ListNumberDelimiter::Period => "Period",
         ListNumberDelimiter::OneParen => "OneParen",
         ListNumberDelimiter::TwoParens => "TwoParens",
     }
 }
-fn bs(xs: &[Block]) -> Vec<N> {
-    xs.iter()
-        .map(|b| match b {
-            Block::Plain(x) => N::node("Plain", is(x)),
-            Block::Para(x) => N::node("Para", is(x)),
-            Block::LineBlock(ls) => N::node(
-                "LineBlock",
-                ls.iter().map(|l| N::node("line", is(l))).collect(),
-            ),
-            Block::CodeBlock(a, s) => at(N::t("CodeBlock", s), a),
-            Block::RawBlock(f, s) => N::t("RawBlock", s).a("format", f),
-            Block::BlockQuote(b) => N::node("BlockQuote", bs(b)),
-            Block::OrderedList(a, it) => N::node(
-                "OrderedList",
-                it.iter().map(|i| N::node("item", bs(i))).collect(),
-            )
-            .a("start", a.start.to_string())
-            .a("number-style", sty(a.style))
-            .a("number-delim", dlim(a.delimiter)),
-            Block::BulletList(it) => N::node(
-                "BulletList",
-                it.iter().map(|i| N::node("item", bs(i))).collect(),
-            ),
-            Block::DefinitionList(ds) => N::node(
-                "DefinitionList",
-                ds.iter()
-                    .map(|(term, defs)| {
-                        N::node(
-                            "item",
-                            std::iter::once(N::node("term", is(term)))
-                                .chain(defs.iter().map(|d| N::node("def", bs(d))))
-                                .collect(),
-                        )
-                    })
-                    .collect(),
-            ),
-            Block::Header(l, a, x) => at(N::node("Header", is(x)), a).a("level", l.to_string()),
-            Block::HorizontalRule => N::t("HorizontalRule", ""),
-            Block::Div(a, b) => at(N::node("Div", bs(b)), a),
-            Block::Table(table) => table_node(table),
-            Block::Figure(attr, caption, blocks) => {
-                at(N::node("Figure", caption_nodes(caption, bs(blocks))), attr)
-            }
-        })
-        .collect()
-}
+
 fn alignment(alignment: Alignment) -> &'static str {
     match alignment {
         Alignment::Default => "AlignDefault",
@@ -376,135 +555,7 @@ fn alignment(alignment: Alignment) -> &'static str {
         Alignment::Center => "AlignCenter",
     }
 }
-fn caption_nodes(caption: &Caption, mut blocks: Vec<N>) -> Vec<N> {
-    let mut caption_node = N::node("Caption", Vec::new());
-    if let Some(short) = &caption.short {
-        caption_node.kids.push(N::node("ShortCaption", is(short)));
-    }
-    caption_node.kids.extend(bs(&caption.long));
-    let mut children = vec![caption_node];
-    children.append(&mut blocks);
-    children
-}
-fn row_node(row: &Row) -> N {
-    at(
-        N::node(
-            "Row",
-            row.cells
-                .iter()
-                .map(|cell| {
-                    let mut node = N::node("Cell", bs(&cell.blocks));
-                    if cell.row_span != 1 {
-                        node = node.a("row-span", cell.row_span.to_string());
-                    }
-                    if cell.column_span != 1 {
-                        node = node.a("col-span", cell.column_span.to_string());
-                    }
-                    at(node.a("alignment", alignment(cell.alignment)), &cell.attr)
-                })
-                .collect(),
-        ),
-        &row.attr,
-    )
-}
-fn rows_node(tag: &str, attr: &Attr, rows: &[Row]) -> N {
-    at(N::node(tag, rows.iter().map(row_node).collect()), attr)
-}
-fn table_node(table: &Table) -> N {
-    let mut children = caption_nodes(&table.caption, Vec::new());
-    children.push(N::node(
-        "colspecs",
-        table
-            .columns
-            .iter()
-            .map(|column| {
-                N::node("ColSpec", Vec::new())
-                    .a("alignment", alignment(column.alignment))
-                    .a("col-width", column.width.unwrap_or(0.0).to_string())
-            })
-            .collect(),
-    ));
-    children.push(rows_node("TableHead", &table.head.attr, &table.head.rows));
-    for body in &table.bodies {
-        children.push(at(
-            N::node(
-                "TableBody",
-                vec![
-                    N::node(
-                        "header",
-                        body.intermediate_head.iter().map(row_node).collect(),
-                    ),
-                    N::node("body", body.body_rows.iter().map(row_node).collect()),
-                ],
-            )
-            .a("row-head-columns", body.row_head_columns.to_string()),
-            &body.attr,
-        ));
-    }
-    children.push(rows_node("TableFoot", &table.foot.attr, &table.foot.rows));
-    at(N::node("Table", children), &table.attr)
-}
-fn meta(v: &MetaValue) -> N {
-    match v {
-        MetaValue::Map(m) => N::node(
-            "MetaMap",
-            m.iter()
-                .map(|(k, v)| N::node("entry", vec![meta(v)]).a("key", k))
-                .collect(),
-        ),
-        MetaValue::List(v) => N::node("MetaList", v.iter().map(meta).collect()),
-        MetaValue::Bool(v) => N::t("MetaBool", "").a("value", if *v { "true" } else { "false" }),
-        MetaValue::String(v) => N::t("MetaString", v),
-        MetaValue::Inlines(v) => N::node("MetaInlines", is(v)),
-        MetaValue::Blocks(v) => N::node("MetaBlocks", bs(v)),
-    }
-}
-pub struct XmlAstWriter;
-impl Writer for XmlAstWriter {
-    fn write(
-        &self,
-        d: &Document,
-        o: &FormatOptions,
-        _: &mut ConversionContext,
-        s: &mut dyn ArtifactSink,
-    ) -> Result<(), FormatError> {
-        let block_nodes = bs(&d.blocks);
-        let mut out = String::new();
-        if o.standalone {
-            out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-            let metadata = d
-                .metadata
-                .iter()
-                .map(|(key, value)| N::node("entry", vec![meta(value)]).a("key", key))
-                .collect();
-            let root = N::node(
-                "Pandoc",
-                vec![N::node("meta", metadata), N::node("blocks", block_nodes)],
-            )
-            .a(
-                "api-version",
-                d.api_version
-                    .iter()
-                    .map(u64::to_string)
-                    .collect::<Vec<_>>()
-                    .join(","),
-            );
-            validate_xml_nodes(std::slice::from_ref(&root))?;
-            emit(&root, &mut out, 0);
-            out.push('\n');
-        } else {
-            validate_xml_nodes(&block_nodes)?;
-            for b in &block_nodes {
-                emit(b, &mut out, 0)
-            }
-            if !d.blocks.is_empty() {
-                out.push('\n');
-            }
-        }
-        s.write_main(out.as_bytes())
-            .map_err(|e| FormatError::new("xml", format!("failed writing output: {e}")))
-    }
-}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -650,7 +701,7 @@ mod tests {
         ] {
             assert!(xml.contains(tag), "missing {tag} in XML output");
         }
-        assert!(write_xml(&Document::empty(), false).unwrap().is_empty());
+        assert_eq!(write_xml(&Document::empty(), false).unwrap(), b"\n");
         assert_eq!(
             String::from_utf8(write_xml(&Document::empty(), true).unwrap()).unwrap(),
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Pandoc api-version=\"\">\n  <meta />\n  <blocks />\n</Pandoc>\n"
@@ -658,37 +709,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_attribute_names_and_xml_10_forbidden_characters() {
+    fn escapes_attribute_names_and_drops_forbidden_characters() {
         let mut document = Document::empty();
-        for name in ["bad name", "safe\"/><Injected"] {
-            let mut attr = Attr::empty();
-            attr.key_values.push((name.into(), "value".into()));
-            document.blocks = vec![Block::Header(1, attr, vec![Inline::Str("safe".into())])];
-            assert!(
-                write_xml(&document, false)
-                    .unwrap_err()
-                    .message
-                    .contains("invalid XML attribute name")
-            );
-        }
-
         let mut attr = Attr::empty();
-        attr.key_values
-            .push(("data-safe".into(), "bad\u{1}value".into()));
-        document.blocks = vec![Block::Div(attr, vec![])];
-        assert!(
-            write_xml(&document, false)
-                .unwrap_err()
-                .message
-                .contains("forbidden XML 1.0 character U+0001")
-        );
-
-        document.blocks = vec![Block::Para(vec![Inline::Str("bad\u{1}text".into())])];
-        assert!(
-            write_xml(&document, false)
-                .unwrap_err()
-                .message
-                .contains("forbidden XML 1.0 character U+0001")
+        attr.key_values.push(("bad name".into(), "a\u{1}b".into()));
+        attr.key_values.push(("x\"/><y".into(), "v".into()));
+        document.blocks = vec![Block::Header(1, attr, vec![Inline::Str("t\u{1}".into())])];
+        assert_eq!(
+            String::from_utf8(write_xml(&document, false).unwrap()).unwrap(),
+            "<Header bad_x0020_name=\"ab\" x_x0022__x002F__x003E__x003C_y=\"v\" level=\"1\">t</Header>\n"
         );
     }
 

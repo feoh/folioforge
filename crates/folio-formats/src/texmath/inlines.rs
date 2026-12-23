@@ -18,6 +18,7 @@ fn unsupported() -> String {
     "expression needs two-dimensional math layout".to_owned()
 }
 
+/// Symbols and spaces stay separate strings, which ICML output shows.
 fn push_text(out: &mut Vec<Inline>, text: &str) {
     out.push(Inline::Str(text.to_owned()));
 }

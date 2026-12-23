@@ -1,0 +1,9 @@
+<article><note id="n"><title>N</title><para>x</para></note><caution role="r"><para>c</para></caution><sidebar id="s"><title>Sb</title><para>x</para></sidebar><informalexample><para>x</para></informalexample><abstract><title>Abs</title><para>x</para></abstract><blockquote role="b"><attribution>Me</attribution><title>BT</title><para>x</para></blockquote><programlisting language="python" id="p" linenumbering="numbered">
+
+a <emphasis>b</emphasis>
+  c
+</programlisting><literallayout>a <emphasis>b</emphasis>
+
+c
+</literallayout><literallayout class="monospaced">a
+ b</literallayout><synopsis>s</synopsis><para role="bold">t<programlisting>x</programlisting>u<itemizedlist><listitem><para>l</para></listitem></itemizedlist></para><formalpara><title>FT</title><para>fp</para></formalpara><bridgehead id="bh">BH</bridgehead><unknown>txt <emphasis>q</emphasis></unknown></article>

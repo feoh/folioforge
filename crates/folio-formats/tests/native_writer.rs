@@ -239,7 +239,7 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
 }
 
 #[test]
-fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
+fn native_writer_bounds_nesting_and_wraps_long_constructors() {
     let mut nested = Inline::Str("bounded".to_owned());
     for _ in 0..600 {
         nested = Inline::Emph(vec![nested]);
@@ -261,10 +261,11 @@ fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
         r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{{"t":"Para","c":[{{"t":"Str","c":"{}"}}]}}]}}"#,
         "x".repeat(70)
     );
-    let error = render(long.as_bytes()).unwrap_err();
-    assert!(
-        error.contains(
-            "native: block constructor exceeds the verified one-line pretty-print layout"
+    assert_eq!(
+        render(long.as_bytes()).unwrap(),
+        format!(
+            "[ Para\n    [ Str\n        \"{}\"\n    ]\n]\n",
+            "x".repeat(70)
         )
     );
 
@@ -287,19 +288,7 @@ fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
     );
 
     let captioned_table = include_bytes!("compat/latex/writer/captioned-tabular.json");
-    assert!(
-        render(captioned_table)
-            .unwrap_err()
-            .contains("native tables currently support")
-    );
-
-    let paragraph_inlines = include_bytes!("compat/native/writer/paragraph-inlines-probe.json");
-    let error = render(paragraph_inlines).unwrap_err();
-    assert!(
-        error.contains(
-            "native: block constructor exceeds the verified one-line pretty-print layout"
-        )
-    );
+    assert!(render(captioned_table).unwrap().contains("(TableHead"));
 
     let empty_document =
         folio_formats::json::decode(include_bytes!("compat/native/writer/empty-probe.json"))
@@ -545,10 +534,14 @@ fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
         standalone: true,
         ..FormatOptions::default()
     };
-    let error = NativeWriter
+    NativeWriter
         .write(&document, &options, &mut context(), &mut output)
-        .unwrap_err();
-    assert!(error.to_string().contains("standalone native output"));
+        .unwrap();
+    assert!(
+        String::from_utf8(output.main)
+            .unwrap()
+            .contains("( \"keywords\" , MetaString \"A\" )")
+    );
 
     let document =
         folio_formats::json::decode(include_bytes!("compat/native/writer/metadata-probe.json"))
@@ -565,16 +558,12 @@ fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
     let ordered_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"OrderedList","c":[[1,{"t":"LowerRoman"},{"t":"Period"}],[[{"t":"Para","c":[{"t":"Str","c":"one"}]}],[{"t":"Para","c":[{"t":"Str","c":"two"}]}]]]}]}"#;
     assert!(
         render(ordered_list)
-            .unwrap_err()
-            .contains("pinned numbering styles")
+            .unwrap()
+            .contains("( 1 , LowerRoman , Period )")
     );
 
     let definition_list = br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"DefinitionList","c":[[[{"t":"Str","c":"term"}],[[{"t":"Plain","c":[{"t":"Str","c":"one"}]}],[{"t":"Plain","c":[{"t":"Str","c":"two"}]}]]]]}]}"#;
-    let error = render(definition_list).unwrap_err();
-    assert!(
-        error.contains("definition lists support"),
-        "unexpected rejection: {error}"
-    );
+    assert!(render(definition_list).unwrap().contains("DefinitionList"));
 
     let registry = FormatRegistry::builtins();
     assert!(registry.writer("native").is_ok());

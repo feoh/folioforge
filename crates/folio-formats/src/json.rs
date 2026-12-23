@@ -2,9 +2,10 @@
 //! core document model is encoded/decoded; malformed and unknown input fails
 //! explicitly with a JSON-pointer location and is never silently discarded.
 use folio_core::model::*;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::io::{self, BufWriter, Write};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JsonCodecError {
@@ -103,12 +104,6 @@ fn enum_value<T: Copy>(v: &Value, p: &str, values: &[(&str, T)]) -> Result<T> {
         .map(|(_, v)| *v)
         .ok_or_else(|| error(p, format!("unknown constructor {name:?}")))
 }
-fn tagged_value(name: &str) -> Value {
-    json!({"t":name})
-}
-fn attr_out(a: &Attr) -> Value {
-    json!([a.identifier, a.classes, a.key_values])
-}
 fn alignment(v: &Value, p: &str) -> Result<Alignment> {
     enum_value(
         v,
@@ -120,14 +115,6 @@ fn alignment(v: &Value, p: &str) -> Result<Alignment> {
             ("AlignCenter", Alignment::Center),
         ],
     )
-}
-fn alignment_out(v: Alignment) -> Value {
-    tagged_value(match v {
-        Alignment::Default => "AlignDefault",
-        Alignment::Left => "AlignLeft",
-        Alignment::Right => "AlignRight",
-        Alignment::Center => "AlignCenter",
-    })
 }
 fn inline(v: &Value, p: &str) -> Result<Inline> {
     let (t, c) = tagged(v, p)?;
@@ -523,253 +510,413 @@ pub fn encode(doc: &Document) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub fn encode_to_writer(doc: &Document, writer: &mut impl std::io::Write) -> Result<()> {
+/// Write a document as JSON, byte for byte as Pandoc does.
+pub fn encode_to_writer(doc: &Document, writer: &mut impl Write) -> Result<()> {
     validate_api_version(&doc.api_version)?;
-    let mut m = serde_json::Map::new();
-    for (k, v) in &doc.metadata {
-        m.insert(k.clone(), meta_out(v)?);
+    let mut encoder = Encoder {
+        output: BufWriter::with_capacity(4096, writer),
+    };
+    encoder
+        .document(doc)
+        .and_then(|()| encoder.output.flush())
+        .map_err(|e| error("", e.to_string()))
+}
+
+/// Version of pandoc-types that output declares, whatever the input said.
+const API_VERSION: [u64; 4] = [1, 23, 1, 2];
+
+struct Encoder<W: Write> {
+    output: W,
+}
+
+impl<W: Write> Encoder<W> {
+    fn raw(&mut self, text: &str) -> io::Result<()> {
+        self.output.write_all(text.as_bytes())
     }
-    let blocks = doc
-        .blocks
-        .iter()
-        .map(block_out)
-        .collect::<Result<Vec<_>>>()?;
-    serde_json::to_writer(
-        writer,
-        &json!({"pandoc-api-version":doc.api_version,"meta":m,"blocks":blocks}),
-    )
-    .map_err(|e| error("", e.to_string()))
-}
-fn tag(t: &str, c: Value) -> Value {
-    json!({"t":t,"c":c})
-}
-fn meta_out(v: &MetaValue) -> Result<Value> {
-    Ok(match v {
-        MetaValue::String(s) => tag("MetaString", json!(s)),
-        MetaValue::Bool(b) => tag("MetaBool", json!(b)),
-        MetaValue::Inlines(a) => tag(
-            "MetaInlines",
-            Value::Array(a.iter().map(inline_out).collect::<Result<_>>()?),
-        ),
-        MetaValue::Blocks(a) => tag(
-            "MetaBlocks",
-            Value::Array(a.iter().map(block_out).collect::<Result<_>>()?),
-        ),
-        MetaValue::List(a) => tag(
-            "MetaList",
-            Value::Array(a.iter().map(meta_out).collect::<Result<_>>()?),
-        ),
-        MetaValue::Map(m) => tag(
-            "MetaMap",
-            Value::Object(
-                m.iter()
-                    .map(|(k, v)| meta_out(v).map(|v| (k.clone(), v)))
-                    .collect::<Result<_>>()?,
-            ),
-        ),
-    })
-}
-fn map_inline(a: &[Inline]) -> Result<Value> {
-    Ok(Value::Array(
-        a.iter().map(inline_out).collect::<Result<_>>()?,
-    ))
-}
-fn map_block(a: &[Block]) -> Result<Value> {
-    Ok(Value::Array(
-        a.iter().map(block_out).collect::<Result<_>>()?,
-    ))
-}
-fn citation_out(c: &Citation) -> Result<Value> {
-    Ok(
-        json!({"citationId":c.id,"citationPrefix":map_inline(&c.prefix)?,"citationSuffix":map_inline(&c.suffix)?,"citationMode":tagged_value(match c.mode{CitationMode::AuthorInText=>"AuthorInText",CitationMode::SuppressAuthor=>"SuppressAuthor",CitationMode::NormalCitation=>"NormalCitation"}),"citationNoteNum":c.note_number,"citationHash":c.hash}),
-    )
-}
-fn inline_out(v: &Inline) -> Result<Value> {
-    Ok(match v {
-        Inline::Str(s) => tag("Str", json!(s)),
-        Inline::Space => tagged_value("Space"),
-        Inline::SoftBreak => tagged_value("SoftBreak"),
-        Inline::LineBreak => tagged_value("LineBreak"),
-        Inline::Emph(a) => tag("Emph", map_inline(a)?),
-        Inline::Underline(a) => tag("Underline", map_inline(a)?),
-        Inline::Strong(a) => tag("Strong", map_inline(a)?),
-        Inline::Strikeout(a) => tag("Strikeout", map_inline(a)?),
-        Inline::Superscript(a) => tag("Superscript", map_inline(a)?),
-        Inline::Subscript(a) => tag("Subscript", map_inline(a)?),
-        Inline::SmallCaps(a) => tag("SmallCaps", map_inline(a)?),
-        Inline::Quoted(q, a) => tag(
-            "Quoted",
-            json!([
-                tagged_value(match q {
+
+    fn string(&mut self, text: &str) -> io::Result<()> {
+        self.raw("\"")?;
+        let mut start = 0;
+        for (index, character) in text.char_indices() {
+            let escaped = match character {
+                '"' => "\\\"".to_owned(),
+                '\\' => "\\\\".to_owned(),
+                '\n' => "\\n".to_owned(),
+                '\r' => "\\r".to_owned(),
+                '\t' => "\\t".to_owned(),
+                '\0'..='\u{1f}' => format!("\\u{:04x}", u32::from(character)),
+                _ => continue,
+            };
+            self.raw(&text[start..index])?;
+            self.raw(&escaped)?;
+            start = index + 1;
+        }
+        self.raw(&text[start..])?;
+        self.raw("\"")
+    }
+
+    fn array<T>(
+        &mut self,
+        items: &[T],
+        mut item: impl FnMut(&mut Self, &T) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.raw("[")?;
+        for (index, value) in items.iter().enumerate() {
+            if index > 0 {
+                self.raw(",")?;
+            }
+            item(self, value)?;
+        }
+        self.raw("]")
+    }
+
+    fn constant(&mut self, name: &str) -> io::Result<()> {
+        self.raw("{\"t\":\"")?;
+        self.raw(name)?;
+        self.raw("\"}")
+    }
+
+    fn tagged(
+        &mut self,
+        name: &str,
+        content: impl FnOnce(&mut Self) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.raw("{\"t\":\"")?;
+        self.raw(name)?;
+        self.raw("\",\"c\":")?;
+        content(self)?;
+        self.raw("}")
+    }
+
+    fn document(&mut self, doc: &Document) -> io::Result<()> {
+        self.raw("{\"pandoc-api-version\":")?;
+        self.array(&API_VERSION, |out, part| out.raw(&part.to_string()))?;
+        self.raw(",\"meta\":")?;
+        self.meta_map(&doc.metadata)?;
+        self.raw(",\"blocks\":")?;
+        self.blocks(&doc.blocks)?;
+        self.raw("}")
+    }
+
+    fn meta_map(&mut self, map: &BTreeMap<String, MetaValue>) -> io::Result<()> {
+        self.raw("{")?;
+        for (index, (key, value)) in map.iter().enumerate() {
+            if index > 0 {
+                self.raw(",")?;
+            }
+            self.string(key)?;
+            self.raw(":")?;
+            self.meta(value)?;
+        }
+        self.raw("}")
+    }
+
+    fn meta(&mut self, value: &MetaValue) -> io::Result<()> {
+        match value {
+            MetaValue::Map(map) => self.tagged("MetaMap", |out| out.meta_map(map)),
+            MetaValue::List(values) => self.tagged("MetaList", |out| {
+                out.array(values, |out, value| out.meta(value))
+            }),
+            MetaValue::Bool(value) => self.tagged("MetaBool", |out| out.raw(&value.to_string())),
+            MetaValue::String(value) => self.tagged("MetaString", |out| out.string(value)),
+            MetaValue::Inlines(value) => self.tagged("MetaInlines", |out| out.inlines(value)),
+            MetaValue::Blocks(value) => self.tagged("MetaBlocks", |out| out.blocks(value)),
+        }
+    }
+
+    fn attr(&mut self, attr: &Attr) -> io::Result<()> {
+        self.raw("[")?;
+        self.string(&attr.identifier)?;
+        self.raw(",")?;
+        self.array(&attr.classes, |out, class| out.string(class))?;
+        self.raw(",")?;
+        self.array(&attr.key_values, |out, (key, value)| {
+            out.raw("[")?;
+            out.string(key)?;
+            out.raw(",")?;
+            out.string(value)?;
+            out.raw("]")
+        })?;
+        self.raw("]")
+    }
+
+    /// `[attr,"text"]`
+    fn verbatim(&mut self, attr: &Attr, text: &str) -> io::Result<()> {
+        self.raw("[")?;
+        self.attr(attr)?;
+        self.raw(",")?;
+        self.string(text)?;
+        self.raw("]")
+    }
+
+    /// `["format","text"]`
+    fn raw_markup(&mut self, format: &str, text: &str) -> io::Result<()> {
+        self.raw("[")?;
+        self.string(format)?;
+        self.raw(",")?;
+        self.string(text)?;
+        self.raw("]")
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) -> io::Result<()> {
+        self.array(inlines, |out, inline| out.inline(inline))
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> io::Result<()> {
+        self.array(blocks, |out, block| out.block(block))
+    }
+
+    fn items(&mut self, items: &[Vec<Block>]) -> io::Result<()> {
+        self.array(items, |out, item| out.blocks(item))
+    }
+
+    fn inline(&mut self, inline: &Inline) -> io::Result<()> {
+        match inline {
+            Inline::Str(text) => self.tagged("Str", |out| out.string(text)),
+            Inline::Emph(children) => self.tagged("Emph", |out| out.inlines(children)),
+            Inline::Underline(children) => self.tagged("Underline", |out| out.inlines(children)),
+            Inline::Strong(children) => self.tagged("Strong", |out| out.inlines(children)),
+            Inline::Strikeout(children) => self.tagged("Strikeout", |out| out.inlines(children)),
+            Inline::Superscript(children) => {
+                self.tagged("Superscript", |out| out.inlines(children))
+            }
+            Inline::Subscript(children) => self.tagged("Subscript", |out| out.inlines(children)),
+            Inline::SmallCaps(children) => self.tagged("SmallCaps", |out| out.inlines(children)),
+            Inline::Quoted(kind, children) => self.tagged("Quoted", |out| {
+                out.raw("[")?;
+                out.constant(match kind {
                     QuoteType::SingleQuote => "SingleQuote",
                     QuoteType::DoubleQuote => "DoubleQuote",
-                }),
-                map_inline(a)?
-            ]),
-        ),
-        Inline::Cite(c, a) => tag(
-            "Cite",
-            json!([
-                c.iter().map(citation_out).collect::<Result<Vec<_>>>()?,
-                map_inline(a)?
-            ]),
-        ),
-        Inline::Code(a, s) => tag("Code", json!([attr_out(a), s])),
-        Inline::Math(m, s) => tag(
-            "Math",
-            json!([
-                tagged_value(match m {
+                })?;
+                out.raw(",")?;
+                out.inlines(children)?;
+                out.raw("]")
+            }),
+            Inline::Cite(citations, children) => self.tagged("Cite", |out| {
+                out.raw("[")?;
+                out.array(citations, |out, citation| out.citation(citation))?;
+                out.raw(",")?;
+                out.inlines(children)?;
+                out.raw("]")
+            }),
+            Inline::Code(attr, text) => self.tagged("Code", |out| out.verbatim(attr, text)),
+            Inline::Space => self.constant("Space"),
+            Inline::SoftBreak => self.constant("SoftBreak"),
+            Inline::LineBreak => self.constant("LineBreak"),
+            Inline::Math(kind, source) => self.tagged("Math", |out| {
+                out.raw("[")?;
+                out.constant(match kind {
                     MathType::DisplayMath => "DisplayMath",
                     MathType::InlineMath => "InlineMath",
-                }),
-                s
-            ]),
-        ),
-        Inline::RawInline(f, s) => tag("RawInline", json!([f, s])),
-        Inline::Link(a, l, t) => tag(
-            "Link",
-            json!([attr_out(a), map_inline(l)?, [t.url, t.title]]),
-        ),
-        Inline::Image(a, l, t) => tag(
-            "Image",
-            json!([attr_out(a), map_inline(l)?, [t.url, t.title]]),
-        ),
-        Inline::Note(b) => tag("Note", map_block(b)?),
-        Inline::Span(a, l) => tag("Span", json!([attr_out(a), map_inline(l)?])),
-    })
-}
-fn caption_out(c: &Caption) -> Result<Value> {
-    Ok(json!([
-        c.short.as_ref().map(|x| map_inline(x)).transpose()?,
-        map_block(&c.long)?
-    ]))
-}
-fn row_out(r: &Row) -> Result<Value> {
-    Ok(json!([
-        attr_out(&r.attr),
-        r.cells.iter().map(cell_out).collect::<Result<Vec<_>>>()?
-    ]))
-}
-fn cell_out(c: &Cell) -> Result<Value> {
-    Ok(json!([
-        attr_out(&c.attr),
-        alignment_out(c.alignment),
-        c.row_span,
-        c.column_span,
-        map_block(&c.blocks)?
-    ]))
-}
-fn table_out(t: &Table) -> Result<Value> {
-    Ok(json!([
-        attr_out(&t.attr),
-        caption_out(&t.caption)?,
-        t.columns
-            .iter()
-            .map(|c| json!([
-                alignment_out(c.alignment),
-                c.width
-                    .map(|w| tag("ColWidth", json!(w)))
-                    .unwrap_or_else(|| tagged_value("ColWidthDefault"))
-            ]))
-            .collect::<Vec<_>>(),
-        [
-            attr_out(&t.head.attr),
-            t.head
-                .rows
-                .iter()
-                .map(row_out)
-                .collect::<Result<Vec<_>>>()?
-        ],
-        t.bodies
-            .iter()
-            .map(|b| Ok(json!([
-                attr_out(&b.attr),
-                b.row_head_columns,
-                b.intermediate_head
-                    .iter()
-                    .map(row_out)
-                    .collect::<Result<Vec<_>>>()?,
-                b.body_rows
-                    .iter()
-                    .map(row_out)
-                    .collect::<Result<Vec<_>>>()?
-            ])))
-            .collect::<Result<Vec<_>>>()?,
-        [
-            attr_out(&t.foot.attr),
-            t.foot
-                .rows
-                .iter()
-                .map(row_out)
-                .collect::<Result<Vec<_>>>()?
-        ]
-    ]))
-}
-fn block_out(v: &Block) -> Result<Value> {
-    Ok(match v {
-        Block::Plain(a) => tag("Plain", map_inline(a)?),
-        Block::Para(a) => tag("Para", map_inline(a)?),
-        Block::LineBlock(a) => tag(
-            "LineBlock",
-            Value::Array(a.iter().map(|x| map_inline(x)).collect::<Result<_>>()?),
-        ),
-        Block::CodeBlock(a, s) => tag("CodeBlock", json!([attr_out(a), s])),
-        Block::RawBlock(f, s) => tag("RawBlock", json!([f, s])),
-        Block::BlockQuote(a) => tag("BlockQuote", map_block(a)?),
-        Block::BulletList(items) => tag(
-            "BulletList",
-            Value::Array(items.iter().map(|x| map_block(x)).collect::<Result<_>>()?),
-        ),
-        Block::OrderedList(a, items) => tag(
-            "OrderedList",
-            json!([
-                [
-                    a.start,
-                    tagged_value(match a.style {
-                        ListNumberStyle::DefaultStyle => "DefaultStyle",
-                        ListNumberStyle::Example => "Example",
-                        ListNumberStyle::Decimal => "Decimal",
-                        ListNumberStyle::LowerRoman => "LowerRoman",
-                        ListNumberStyle::UpperRoman => "UpperRoman",
-                        ListNumberStyle::LowerAlpha => "LowerAlpha",
-                        ListNumberStyle::UpperAlpha => "UpperAlpha",
-                    }),
-                    tagged_value(match a.delimiter {
-                        ListNumberDelimiter::DefaultDelim => "DefaultDelim",
-                        ListNumberDelimiter::Period => "Period",
-                        ListNumberDelimiter::OneParen => "OneParen",
-                        ListNumberDelimiter::TwoParens => "TwoParens",
-                    })
-                ],
-                items
-                    .iter()
-                    .map(|x| map_block(x))
-                    .collect::<Result<Vec<_>>>()?
-            ]),
-        ),
-        Block::DefinitionList(items) => tag(
-            "DefinitionList",
-            Value::Array(
-                items
-                    .iter()
-                    .map(|(term, defs)| {
-                        Ok(json!([
-                            map_inline(term)?,
-                            defs.iter()
-                                .map(|x| map_block(x))
-                                .collect::<Result<Vec<_>>>()?
-                        ]))
-                    })
-                    .collect::<Result<_>>()?,
-            ),
-        ),
-        Block::Header(n, a, x) => tag("Header", json!([n, attr_out(a), map_inline(x)?])),
-        Block::HorizontalRule => tagged_value("HorizontalRule"),
-        Block::Table(t) => tag("Table", table_out(t)?),
-        Block::Figure(a, c, b) => tag(
-            "Figure",
-            json!([attr_out(a), caption_out(c)?, map_block(b)?]),
-        ),
-        Block::Div(a, b) => tag("Div", json!([attr_out(a), map_block(b)?])),
-    })
+                })?;
+                out.raw(",")?;
+                out.string(source)?;
+                out.raw("]")
+            }),
+            Inline::RawInline(format, text) => {
+                self.tagged("RawInline", |out| out.raw_markup(format, text))
+            }
+            Inline::Link(attr, children, target) => {
+                self.tagged("Link", |out| out.reference(attr, children, target))
+            }
+            Inline::Image(attr, children, target) => {
+                self.tagged("Image", |out| out.reference(attr, children, target))
+            }
+            Inline::Note(blocks) => self.tagged("Note", |out| out.blocks(blocks)),
+            Inline::Span(attr, children) => self.tagged("Span", |out| {
+                out.raw("[")?;
+                out.attr(attr)?;
+                out.raw(",")?;
+                out.inlines(children)?;
+                out.raw("]")
+            }),
+        }
+    }
+
+    fn reference(&mut self, attr: &Attr, children: &[Inline], target: &Target) -> io::Result<()> {
+        self.raw("[")?;
+        self.attr(attr)?;
+        self.raw(",")?;
+        self.inlines(children)?;
+        self.raw(",[")?;
+        self.string(&target.url)?;
+        self.raw(",")?;
+        self.string(&target.title)?;
+        self.raw("]]")
+    }
+
+    fn citation(&mut self, citation: &Citation) -> io::Result<()> {
+        self.raw("{\"citationId\":")?;
+        self.string(&citation.id)?;
+        self.raw(",\"citationPrefix\":")?;
+        self.inlines(&citation.prefix)?;
+        self.raw(",\"citationSuffix\":")?;
+        self.inlines(&citation.suffix)?;
+        self.raw(",\"citationMode\":")?;
+        self.constant(match citation.mode {
+            CitationMode::AuthorInText => "AuthorInText",
+            CitationMode::SuppressAuthor => "SuppressAuthor",
+            CitationMode::NormalCitation => "NormalCitation",
+        })?;
+        self.raw(&format!(
+            ",\"citationNoteNum\":{},\"citationHash\":{}}}",
+            citation.note_number, citation.hash
+        ))
+    }
+
+    fn block(&mut self, block: &Block) -> io::Result<()> {
+        match block {
+            Block::Plain(inlines) => self.tagged("Plain", |out| out.inlines(inlines)),
+            Block::Para(inlines) => self.tagged("Para", |out| out.inlines(inlines)),
+            Block::LineBlock(lines) => self.tagged("LineBlock", |out| {
+                out.array(lines, |out, line| out.inlines(line))
+            }),
+            Block::CodeBlock(attr, text) => {
+                self.tagged("CodeBlock", |out| out.verbatim(attr, text))
+            }
+            Block::RawBlock(format, text) => {
+                self.tagged("RawBlock", |out| out.raw_markup(format, text))
+            }
+            Block::BlockQuote(blocks) => self.tagged("BlockQuote", |out| out.blocks(blocks)),
+            Block::OrderedList(attributes, items) => self.tagged("OrderedList", |out| {
+                out.raw(&format!("[[{},", attributes.start))?;
+                out.constant(match attributes.style {
+                    ListNumberStyle::DefaultStyle => "DefaultStyle",
+                    ListNumberStyle::Example => "Example",
+                    ListNumberStyle::Decimal => "Decimal",
+                    ListNumberStyle::LowerRoman => "LowerRoman",
+                    ListNumberStyle::UpperRoman => "UpperRoman",
+                    ListNumberStyle::LowerAlpha => "LowerAlpha",
+                    ListNumberStyle::UpperAlpha => "UpperAlpha",
+                })?;
+                out.raw(",")?;
+                out.constant(match attributes.delimiter {
+                    ListNumberDelimiter::DefaultDelim => "DefaultDelim",
+                    ListNumberDelimiter::Period => "Period",
+                    ListNumberDelimiter::OneParen => "OneParen",
+                    ListNumberDelimiter::TwoParens => "TwoParens",
+                })?;
+                out.raw("],")?;
+                out.items(items)?;
+                out.raw("]")
+            }),
+            Block::BulletList(items) => self.tagged("BulletList", |out| out.items(items)),
+            Block::DefinitionList(items) => self.tagged("DefinitionList", |out| {
+                out.array(items, |out, (term, definitions)| {
+                    out.raw("[")?;
+                    out.inlines(term)?;
+                    out.raw(",")?;
+                    out.items(definitions)?;
+                    out.raw("]")
+                })
+            }),
+            Block::Header(level, attr, title) => self.tagged("Header", |out| {
+                out.raw(&format!("[{level},"))?;
+                out.attr(attr)?;
+                out.raw(",")?;
+                out.inlines(title)?;
+                out.raw("]")
+            }),
+            Block::HorizontalRule => self.constant("HorizontalRule"),
+            Block::Table(table) => self.tagged("Table", |out| out.table(table)),
+            Block::Figure(attr, caption, blocks) => self.tagged("Figure", |out| {
+                out.raw("[")?;
+                out.attr(attr)?;
+                out.raw(",")?;
+                out.caption(caption)?;
+                out.raw(",")?;
+                out.blocks(blocks)?;
+                out.raw("]")
+            }),
+            Block::Div(attr, blocks) => self.tagged("Div", |out| {
+                out.raw("[")?;
+                out.attr(attr)?;
+                out.raw(",")?;
+                out.blocks(blocks)?;
+                out.raw("]")
+            }),
+        }
+    }
+
+    fn caption(&mut self, caption: &Caption) -> io::Result<()> {
+        self.raw("[")?;
+        match &caption.short {
+            Some(short) => self.inlines(short)?,
+            None => self.raw("null")?,
+        }
+        self.raw(",")?;
+        self.blocks(&caption.long)?;
+        self.raw("]")
+    }
+
+    fn alignment(&mut self, alignment: Alignment) -> io::Result<()> {
+        self.constant(match alignment {
+            Alignment::Default => "AlignDefault",
+            Alignment::Left => "AlignLeft",
+            Alignment::Right => "AlignRight",
+            Alignment::Center => "AlignCenter",
+        })
+    }
+
+    fn rows(&mut self, rows: &[Row]) -> io::Result<()> {
+        self.array(rows, |out, row| {
+            out.raw("[")?;
+            out.attr(&row.attr)?;
+            out.raw(",")?;
+            out.array(&row.cells, |out, cell| {
+                out.raw("[")?;
+                out.attr(&cell.attr)?;
+                out.raw(",")?;
+                out.alignment(cell.alignment)?;
+                out.raw(&format!(",{},{},", cell.row_span, cell.column_span))?;
+                out.blocks(&cell.blocks)?;
+                out.raw("]")
+            })?;
+            out.raw("]")
+        })
+    }
+
+    fn table(&mut self, table: &Table) -> io::Result<()> {
+        self.raw("[")?;
+        self.attr(&table.attr)?;
+        self.raw(",")?;
+        self.caption(&table.caption)?;
+        self.raw(",")?;
+        self.array(&table.columns, |out, column| {
+            out.raw("[")?;
+            out.alignment(column.alignment)?;
+            out.raw(",")?;
+            match column.width {
+                Some(width) => out.tagged("ColWidth", |out| {
+                    // JSON has no spelling for infinities.
+                    if width.is_finite() {
+                        out.raw(&crate::xml_doc::haskell_double(width))
+                    } else {
+                        out.raw("null")
+                    }
+                })?,
+                None => out.constant("ColWidthDefault")?,
+            }
+            out.raw("]")
+        })?;
+        self.raw(",[")?;
+        self.attr(&table.head.attr)?;
+        self.raw(",")?;
+        self.rows(&table.head.rows)?;
+        self.raw("],")?;
+        self.array(&table.bodies, |out, body| {
+            out.raw("[")?;
+            out.attr(&body.attr)?;
+            out.raw(&format!(",{},", body.row_head_columns))?;
+            out.rows(&body.intermediate_head)?;
+            out.raw(",")?;
+            out.rows(&body.body_rows)?;
+            out.raw("]")
+        })?;
+        self.raw(",[")?;
+        self.attr(&table.foot.attr)?;
+        self.raw(",")?;
+        self.rows(&table.foot.rows)?;
+        self.raw("]]")
+    }
 }

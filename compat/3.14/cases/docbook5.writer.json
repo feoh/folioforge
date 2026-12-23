@@ -5,9 +5,21 @@
     "writer": "docbook5",
     "input": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/minimal.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["docbook5-writer", "namespace", "xml-ids", "nested-sections", "linkend", "xlink", "media", "cals-table", "programlisting"],
+    "feature_ids": [
+      "docbook5-writer",
+      "namespace",
+      "xml-ids",
+      "nested-sections",
+      "linkend",
+      "xlink",
+      "media",
+      "cals-table",
+      "programlisting"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,9 +30,16 @@
     "writer": "docbook5",
     "input": "crates/folio-formats/tests/compat/docbook/writer/block-shapes.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/block-shapes.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["docbook5-writer", "blockquote", "div-transparent", "heading-in-div"],
+    "feature_ids": [
+      "docbook5-writer",
+      "blockquote",
+      "div-transparent",
+      "heading-in-div"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -31,9 +50,15 @@
     "writer": "docbook5",
     "input": "crates/folio-formats/tests/compat/docbook/writer/linebreak.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/linebreak.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["docbook5-writer", "linebreak", "literallayout"],
+    "feature_ids": [
+      "docbook5-writer",
+      "linebreak",
+      "literallayout"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -45,7 +70,12 @@
     "input": "crates/folio-formats/tests/compat/docbook/writer/figure-caption-shapes.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/figure-caption-shapes.json",
     "compare_as": "xml",
-    "feature_ids": ["docbook5-writer", "figure-rendering", "caption-linebreak", "caption-multiple-blocks"],
+    "feature_ids": [
+      "docbook5-writer",
+      "figure-rendering",
+      "caption-linebreak",
+      "caption-multiple-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -57,7 +87,12 @@
     "input": "crates/folio-formats/tests/compat/docbook/writer/table-cell-code-nested-list.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/table-cell-code-nested-list.json",
     "compare_as": "xml",
-    "feature_ids": ["docbook5-writer", "cals-table", "table-codeblock", "table-nested-list"],
+    "feature_ids": [
+      "docbook5-writer",
+      "cals-table",
+      "table-codeblock",
+      "table-nested-list"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -69,7 +104,11 @@
     "input": "crates/folio-formats/tests/compat/docbook/writer/ordered-list-attributes.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/ordered-list-attributes.json",
     "compare_as": "xml",
-    "feature_ids": ["docbook5-writer", "ordered-list-numeration", "ordered-list-start"],
+    "feature_ids": [
+      "docbook5-writer",
+      "ordered-list-numeration",
+      "ordered-list-start"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -80,9 +119,91 @@
     "writer": "docbook5",
     "input": "crates/folio-formats/tests/compat/docbook/writer/rich-inline-table-cell-linebreak.json",
     "json_document": "crates/folio-formats/tests/compat/docbook/writer/rich-inline-table-cell-linebreak.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "xml",
-    "feature_ids": ["docbook5-writer", "cals-table", "table-cell-strong", "table-cell-linebreak"],
+    "feature_ids": [
+      "docbook5-writer",
+      "cals-table",
+      "table-cell-strong",
+      "table-cell-linebreak"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-shared-blocks",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-shared-lists",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/lists.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-shared-tables",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/tables.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-shared-attributes",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook5-writer-shared-nested-blocks",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/nested-blocks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "nested-blocks"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
