@@ -128,7 +128,6 @@
     "compare_as": "json",
     "feature_ids": ["mediawiki-reader", "malformed-input", "truncated-wikitable"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected end of input"],
     "expected_warnings": []
   },

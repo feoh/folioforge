@@ -224,7 +224,6 @@
     "compare_as": "json",
     "feature_ids": ["ipynb-reader", "truncated-json-error"],
     "expected_exit": 93,
-    "candidate_exit": 2,
     "expected_errors": ["input"],
     "expected_warnings": []
   },

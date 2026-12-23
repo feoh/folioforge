@@ -119,7 +119,6 @@
     "compare_as": "json",
     "feature_ids": ["csv-reader", "malformed-quoted-field"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected end of input"],
     "expected_warnings": []
   }

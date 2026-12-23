@@ -180,7 +180,6 @@
     "compare_as": "json",
     "feature_ids": ["mdoc-reader", "truncated-input-error"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected end of input"],
     "expected_warnings": []
   },
@@ -193,7 +192,6 @@
     "compare_as": "json",
     "feature_ids": ["mdoc-reader", "malformed-input-error"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unexpected"],
     "expected_warnings": []
   },

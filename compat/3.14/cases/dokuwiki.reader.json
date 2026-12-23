@@ -248,7 +248,6 @@
     "compare_as": "json",
     "feature_ids": ["dokuwiki-reader", "truncated-table-cell"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["expecting inline"],
     "expected_warnings": []
   },

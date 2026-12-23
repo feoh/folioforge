@@ -203,7 +203,6 @@
     "compare_as": "json",
     "feature_ids": ["man-reader", "truncated-macro-definition"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["line 7, column 1", "unexpected end of input"],
     "expected_warnings": []
   },
@@ -216,7 +215,6 @@
     "compare_as": "json",
     "feature_ids": ["man-reader", "malformed-font-escape"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["line 3, column 6", "unexpected 'f'"],
     "expected_warnings": []
   },

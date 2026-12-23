@@ -92,7 +92,6 @@
     "compare_as": "json",
     "feature_ids": ["creole-reader", "empty-list-item-error"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["(line 3, column 2):\nunexpected ()"],
     "expected_warnings": []
   },
@@ -105,7 +104,6 @@
     "compare_as": "json",
     "feature_ids": ["creole-reader", "truncated-inline-nowiki"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["(line 1, column 18):\nunexpected '\\n'"],
     "expected_warnings": []
   },

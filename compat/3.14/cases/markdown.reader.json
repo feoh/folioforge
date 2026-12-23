@@ -104,7 +104,6 @@
     "compare_as": "json",
     "feature_ids": ["markdown-reader", "malformed-yaml-recovery"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["unterminated flow sequence"],
     "expected_warnings": []
   },

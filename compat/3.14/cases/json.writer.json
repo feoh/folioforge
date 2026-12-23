@@ -190,7 +190,6 @@
     "compare_as": "json",
     "feature_ids": ["conversion-options", "metadata-file", "invalid-root-diagnostic"],
     "expected_exit": 64,
-    "candidate_exit": 64,
     "expected_errors": ["invalid-metadata.yaml"],
     "expected_warnings": []
   },

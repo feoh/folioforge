@@ -215,7 +215,6 @@
     "compare_as": "json",
     "feature_ids": ["biblatex-reader", "malformed-input"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["(line 3, column 18):", "unexpected 't'"],
     "expected_warnings": []
   },
@@ -228,7 +227,6 @@
     "compare_as": "json",
     "feature_ids": ["biblatex-reader", "truncated-input"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["(line 5, column 1):", "unexpected end of input"],
     "expected_warnings": []
   },

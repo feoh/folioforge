@@ -179,7 +179,6 @@
     "compare_as": "json",
     "feature_ids": ["tikiwiki-reader", "character-escape-out-of-range"],
     "expected_exit": 1,
-    "candidate_exit": 2,
     "expected_errors": ["bad argument: 1114112"],
     "expected_warnings": []
   },

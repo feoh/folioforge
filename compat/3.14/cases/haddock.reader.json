@@ -152,7 +152,6 @@
     "compare_as": "json",
     "feature_ids": ["haddock-reader", "malformed-grid-table-error"],
     "expected_exit": 1,
-    "candidate_exit": 2,
     "expected_errors": ["Index too large"],
     "expected_warnings": []
   },
@@ -165,7 +164,6 @@
     "compare_as": "json",
     "feature_ids": ["haddock-reader", "character-reference-out-of-range"],
     "expected_exit": 1,
-    "candidate_exit": 2,
     "expected_errors": ["bad argument: 1114112"],
     "expected_warnings": []
   },

@@ -92,7 +92,6 @@
     "compare_as": "json",
     "feature_ids": ["epub-reader", "epub-empty-input-error"],
     "expected_exit": 64,
-    "candidate_exit": 2,
     "expected_errors": ["not enough bytes"],
     "expected_warnings": []
   }
