@@ -88,7 +88,7 @@ pub(super) fn markua_attributes(attr: &Attr, prefix: &str) -> String {
     }
     for (key, value) in &attr.key_values {
         parts.push(
-            if matches!(key.as_str(), "alt" | "title") && !value.starts_with('"') {
+            if matches!(key.as_str(), "alt" | "title" | "caption") && !value.starts_with('"') {
                 format!("{key}: \"{value}\"")
             } else {
                 format!("{key}: {value}")

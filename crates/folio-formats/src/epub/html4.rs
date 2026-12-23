@@ -84,8 +84,8 @@ impl Rewrite for Html4Attributes {
     fn block(&mut self, block: &mut Block) {
         visit_block_attributes(block, &mut restrict);
         // Only a list of references has a use for its spacing.
-        if let Block::Header(_, attr, _) = block {
-            drop_spacing(attr);
+        if !matches!(block, Block::Div(..)) {
+            visit_block_attributes(block, &mut drop_spacing);
         }
     }
 

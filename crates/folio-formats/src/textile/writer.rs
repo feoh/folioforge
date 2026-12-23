@@ -104,7 +104,7 @@ impl State {
                 self.paragraph(contents)
             }
             Block::RawBlock(format, source) => {
-                if self.keeps_raw(format) {
+                if matches!(format.as_str(), "html" | "textile") {
                     source.clone()
                 } else {
                     String::new()

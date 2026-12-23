@@ -862,7 +862,7 @@ impl<'a> Roff<'a> {
                 None => Doc::cr()
                     .then(Doc::text(&format!(
                         "[IMAGE: {}] \\\" \"{}\"{}",
-                        self.escape(&crate::passes::plain_text(alt)),
+                        self.escape(&crate::layout::blocks::stringify(alt)),
                         self.escape_text(&target.url, false),
                         points(attr)
                     )))
