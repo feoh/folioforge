@@ -187,6 +187,16 @@
     <style:style style:name="Subscript" style:family="text">
       <style:text-properties style:text-position="sub 58%"/>
     </style:style>
+    <style:style style:name="Table" style:family="paragraph" style:parent-style-name="Caption"/>
+    <style:style style:name="Index" style:family="paragraph" style:parent-style-name="Standard">
+      <style:paragraph-properties text:number-lines="false" text:line-number="0"/>
+    </style:style>
+    <style:style style:name="Citation" style:family="text">
+      <style:text-properties fo:font-style="italic"/>
+    </style:style>
+    <style:style style:name="Teletype" style:family="text">
+      <style:text-properties style:font-name="Liberation Mono"/>
+    </style:style>
     <style:style style:name="Source_20_Text" style:display-name="Source Text" style:family="text">
       <style:text-properties style:font-name="Liberation Mono" fo:font-size="9.5pt"/>
     </style:style>
@@ -274,6 +284,49 @@
         <style:list-level-properties text:space-before="5.4cm" text:min-label-width="0.6cm"/>
       </text:list-level-style-number>
     </text:list-style>
+    <text:list-style style:name="List_20_2" style:display-name="List 2">
+      <text:list-level-style-bullet text:level="1" text:style-name="Bullet_20_Symbols" text:bullet-char="–">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-bullet>
+    </text:list-style>
+    <text:list-style style:name="List_20_3" style:display-name="List 3">
+      <text:list-level-style-bullet text:level="1" text:style-name="Bullet_20_Symbols" text:bullet-char="▪">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-bullet>
+    </text:list-style>
+    <text:list-style style:name="List_20_4" style:display-name="List 4">
+      <text:list-level-style-bullet text:level="1" text:style-name="Bullet_20_Symbols" text:bullet-char="→">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-bullet>
+    </text:list-style>
+    <text:list-style style:name="List_20_5" style:display-name="List 5">
+      <text:list-level-style-bullet text:level="1" text:style-name="Bullet_20_Symbols" text:bullet-char="✓">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-bullet>
+    </text:list-style>
+    <text:list-style style:name="Numbering_20_2" style:display-name="Numbering 2">
+      <text:list-level-style-number text:level="1" text:style-name="Numbering_20_Symbols" style:num-format="1" style:num-suffix=")">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-number>
+    </text:list-style>
+    <text:list-style style:name="Numbering_20_3" style:display-name="Numbering 3">
+      <text:list-level-style-number text:level="1" text:style-name="Numbering_20_Symbols" style:num-format="a" style:num-suffix=".">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-number>
+    </text:list-style>
+    <text:list-style style:name="Numbering_20_4" style:display-name="Numbering 4">
+      <text:list-level-style-number text:level="1" text:style-name="Numbering_20_Symbols" style:num-format="I" style:num-suffix=".">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-number>
+    </text:list-style>
+    <text:list-style style:name="Numbering_20_5" style:display-name="Numbering 5">
+      <text:list-level-style-number text:level="1" text:style-name="Numbering_20_Symbols" style:num-format="i" style:num-suffix=".">
+        <style:list-level-properties text:min-label-width="0.6cm"/>
+      </text:list-level-style-number>
+    </text:list-style>
+    <text:outline-style style:name="Outline">
+      <text:outline-level-style text:level="1" style:num-format=""/>
+    </text:outline-style>
     <text:notes-configuration text:note-class="footnote" text:citation-style-name="Footnote_20_Symbol" text:citation-body-style-name="Footnote_20_anchor" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/>
   </office:styles>
   <office:automatic-styles>

@@ -8,12 +8,25 @@ Observed with pinned Pandoc 3.14.
   (`crates/folio-formats/reference/odt-styles.xml`). It differs from Pandoc's by
   policy, so `odt` and `fodt` pairs cannot match in the raw matrix. Conversion
   times differ too. Cases pass the same `--reference-doc` to both tools instead.
+  `odt-writer-default-look` and `fodt-writer-default-look` run without one,
+  compare everything but the look, and require every named style of Pandoc's.
 - **Highlighted code.** Token boundaries come from the shared highlighter. Every
   other part of the output matches: compare with `--syntax-highlighting=none`.
 - **`xrefs_name` and `xrefs_number`** are not implemented and are rejected.
 - **StarMath annotations** in formula objects differ in spacing for lone or
   leading operators, for example `$(+)$` and `$\cup \cap$`.
 - A reference document's empty directory entries are not copied.
+- **Members of unknown type** in a reference document are declared in the
+  manifest as `application/octet-stream`; Pandoc copies but does not declare
+  them. LibreOffice refuses Pandoc's file. Try any reference saved by
+  LibreOffice that holds `ObjectReplacements/`.
+- **Pictures in headers for `fodt`** are embedded once with one
+  `draw:mime-type`. Pandoc repeats the attribute if the reference document has
+  it, which is not well-formed.
+- A reference document without `meta.xml` gives a package whose manifest does not
+  declare it, as in Pandoc. LibreOffice refuses both files.
+- A reference document without `styles.xml` is an error for `odt` as well as
+  `fodt`; Pandoc uses its own styles for `odt`.
 
 ## EPUB and chunked HTML writers
 

@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 mod archive;
+mod default_look;
 mod epub_identity;
 mod matrix_fixtures;
 mod parity;
@@ -1130,6 +1131,18 @@ fn compare_with_normalizations(
             let left = apply_normalization_exceptions(kind, normalization_exceptions, left)?;
             let right = apply_normalization_exceptions(kind, normalization_exceptions, right)?;
             json_difference(&left, &right, "").map_or(Ok(()), Err)
+        }
+        "zip-default-look" | "xml-default-look" => {
+            let kind = kind.trim_end_matches("-default-look");
+            let normalized = |bytes, side: &str| {
+                let output =
+                    normalize_structural(kind, bytes, scratch, &format!("{label}-{side}"))?;
+                apply_normalization_exceptions(kind, normalization_exceptions, output)
+            };
+            let left = normalized(expected, "reference")?;
+            let right = normalized(actual, "folioforge")?;
+            let compare = |left: &Value, right: &Value| json_difference(left, right, "");
+            default_look::difference(kind, left, right, compare)?.map_or(Ok(()), Err)
         }
         "pdf" => {
             let tools = config.pdf_tools_dir.as_deref().ok_or_else(|| {
