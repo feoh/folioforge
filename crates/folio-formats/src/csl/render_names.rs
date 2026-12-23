@@ -21,6 +21,8 @@ pub(super) enum GivenLevel {
 pub(super) struct Person {
     pub(super) name: Name,
     pub(super) initials: Option<String>,
+    /// How often the citation named the same person before.
+    pub(super) repeated: usize,
 }
 
 /// Text that tells two people apart.
@@ -331,10 +333,17 @@ impl Evaluator<'_> {
     ) -> Node {
         let (shown, truncated) = self.visible(list.len(), options);
         self.truncated |= truncated;
+        let first = self.people.len();
         for name in &list[..shown] {
             let given = name.given.as_deref().unwrap_or_default();
             let hyphen = self.style.initialize_with_hyphen;
+            let key = name_key(name);
+            let before = self.people.iter();
+            let repeated = before
+                .filter(|person| name_key(&person.name) == key)
+                .count();
             self.people.push(Person {
+                repeated,
                 name: name.clone(),
                 initials: options
                     .initialize_with
@@ -352,7 +361,7 @@ impl Evaluator<'_> {
             .enumerate()
             .map(|(index, name)| {
                 (
-                    self.name(names, options, name, inverted(index))
+                    self.name(names, options, name, inverted(index), first + index)
                         .formatted(format)
                         .tagged(Tag::Name),
                     index,
@@ -414,7 +423,7 @@ impl Evaluator<'_> {
                     parts.push(Node::text(" "));
                     let last = list.len() - 1;
                     parts.push(
-                        self.name(names, options, &list[last], inverted(last))
+                        self.name(names, options, &list[last], inverted(last), usize::MAX)
                             .formatted(format)
                             .tagged(Tag::Name),
                     );
@@ -437,7 +446,14 @@ impl Evaluator<'_> {
         Node::Join(String::new(), parts)
     }
 
-    fn name(&self, names: &Names, options: &NameOptions, name: &Name, inverted: bool) -> Node {
+    fn name(
+        &self,
+        names: &Names,
+        options: &NameOptions,
+        name: &Name,
+        inverted: bool,
+        person: usize,
+    ) -> Node {
         let family_format = names.family.clone().unwrap_or_default();
         let given_format = names.given.clone().unwrap_or_default();
         let bare = |format: &Format| Format {
@@ -467,12 +483,9 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        let level = self
-            .entry
-            .disambiguation
-            .given
-            .get(&name_key(name))
-            .copied();
+        let repeated = self.people.get(person).map_or(0, |person| person.repeated);
+        let given_names = &self.entry.disambiguation.given;
+        let level = given_names.get(&(name_key(name), repeated)).copied();
         let short = options.form == Some(NameForm::Short) && level.is_none();
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);

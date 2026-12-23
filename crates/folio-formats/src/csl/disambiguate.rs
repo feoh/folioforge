@@ -14,8 +14,9 @@ const MAX_ADDED_NAMES: usize = 100;
 pub(super) struct Disambiguation {
     /// Names shown at least, whatever the et-al settings say.
     pub(super) shown_names: Option<usize>,
-    /// People whose short names show more of the given name.
-    pub(super) given: HashMap<String, GivenLevel>,
+    /// People whose short names show more of the given name, with how often
+    /// the citation named them before.
+    pub(super) given: HashMap<(String, usize), GivenLevel>,
     pub(super) year_suffix: Option<usize>,
     pub(super) condition: bool,
 }
@@ -44,7 +45,12 @@ impl Processor<'_> {
                     group = self.add_given_names(group, &mut renderings)?;
                 }
                 if options.add_names && !group.is_empty() {
-                    self.add_names(group, by_cite, &mut renderings)?;
+                    self.add_names(group.clone(), by_cite, &mut renderings)?;
+                    if by_cite {
+                        for class in self.ambiguous(&group, &mut renderings)? {
+                            self.add_given_names(class, &mut renderings)?;
+                        }
+                    }
                 }
             }
         }
@@ -130,13 +136,13 @@ impl Processor<'_> {
             let mut left = Vec::new();
             for class in self.ambiguous(&group, renderings)? {
                 left.extend(if given_names {
-                    self.add_given_names(class, renderings)?
+                    self.try_given_names(class, renderings)?
                 } else {
                     class
                 });
             }
             let split = self.classes(&group, renderings)?.len();
-            if split <= classes {
+            if split <= classes && left.len() == group.len() {
                 for (entry, disambiguation) in before {
                     self.entries[entry].disambiguation = disambiguation;
                 }
@@ -149,6 +155,26 @@ impl Processor<'_> {
             classes = self.classes(&group, renderings)?.len();
         }
         Ok(())
+    }
+
+    /// Expand given names, but keep them only when that settles every use.
+    /// Returns the uses that still need more names.
+    fn try_given_names(
+        &mut self,
+        class: Vec<Use>,
+        renderings: &mut usize,
+    ) -> Result<Vec<Use>, String> {
+        let before = class
+            .iter()
+            .map(|(entry, _)| (*entry, self.entries[*entry].disambiguation.given.clone()))
+            .collect::<Vec<_>>();
+        let left = self.add_given_names(class, renderings)?;
+        if !left.is_empty() {
+            for (entry, given) in before {
+                self.entries[entry].disambiguation.given = given;
+            }
+        }
+        Ok(left)
     }
 
     fn most_names(&self, entry: usize) -> usize {
@@ -183,7 +209,7 @@ impl Processor<'_> {
                     self.entries[*entry]
                         .disambiguation
                         .given
-                        .insert(name_key(&person.name), level);
+                        .insert((name_key(&person.name), person.repeated), level);
                 }
             }
             group = self
@@ -230,7 +256,7 @@ impl Processor<'_> {
                     self.entries[entry]
                         .disambiguation
                         .given
-                        .insert(name_key(&person.name), level);
+                        .insert((name_key(&person.name), person.repeated), level);
                 }
             }
         }
