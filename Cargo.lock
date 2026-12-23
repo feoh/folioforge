@@ -333,6 +333,7 @@ dependencies = [
  "folio-formats",
  "serde_json",
  "serde_yaml",
+ "sha1",
  "zip 2.6.1",
 ]
 

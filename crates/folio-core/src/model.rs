@@ -425,6 +425,7 @@ impl Default for ValidationLimits {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiagnosticCode {
+    InvalidEncoding,
     InvalidSourceSpan,
     MissingMediaAsset,
     InvalidTableSpan,

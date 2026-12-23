@@ -314,6 +314,8 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         toc_depth: 2,
         slide_level: Some(3),
         book: Default::default(),
+        reading: Default::default(),
+        markup: Default::default(),
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             variables: vec![("title".into(), "A test".into())],

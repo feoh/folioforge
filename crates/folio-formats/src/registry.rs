@@ -221,6 +221,76 @@ pub struct FormatOptions {
     pub template: crate::template::TemplateOptions,
     /// Settings of the formats that divide a document into several pages.
     pub book: BookOptions,
+    pub reading: ReadingOptions,
+    pub markup: MarkupOptions,
+}
+
+/// Settings of the readers of lightweight markup.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ReadingOptions {
+    /// Extension for image paths that have none.
+    pub default_image_extension: String,
+    /// Classes of Markdown code blocks marked by indentation.
+    pub indented_code_classes: Vec<String>,
+    /// Words after which a space does not break; the built-in list if `None`.
+    pub abbreviations: Option<Vec<String>>,
+    /// Drop HTML comments instead of keeping them as raw HTML.
+    pub strip_comments: bool,
+}
+
+/// Where notes and link references go in text and HTML output.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BlockPosition {
+    /// After the block that refers to them.
+    Block,
+    /// Before the next heading.
+    Section,
+    #[default]
+    Document,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CaptionPosition {
+    Above,
+    Below,
+}
+
+/// Choices between equivalent forms of output markup.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MarkupOptions {
+    /// Write characters outside ASCII as escapes where the format has them.
+    pub ascii: bool,
+    /// Collect link targets instead of writing them in the text.
+    pub reference_links: bool,
+    pub reference_location: BlockPosition,
+    /// `None` is the default of the format.
+    pub figure_caption_position: Option<CaptionPosition>,
+    /// `None` is the default of the format.
+    pub table_caption_position: Option<CaptionPosition>,
+    /// Underline Markdown headings of level one and two.
+    pub setext_headings: bool,
+    /// Write reStructuredText tables as `list-table` directives.
+    pub list_tables: bool,
+    /// Pixels per inch of images and lengths given in pixels.
+    pub dpi: u32,
+    /// Refer to images from OpenDocument packages instead of including them.
+    pub link_images: bool,
+}
+
+impl Default for MarkupOptions {
+    fn default() -> Self {
+        Self {
+            ascii: false,
+            reference_links: false,
+            reference_location: BlockPosition::default(),
+            figure_caption_position: None,
+            table_caption_position: None,
+            setext_headings: false,
+            list_tables: false,
+            dpi: 96,
+            link_images: false,
+        }
+    }
 }
 
 /// How the EPUB and chunked HTML writers build their packages.
@@ -418,6 +488,8 @@ impl Default for FormatOptions {
             slide_level: None,
             template: crate::template::TemplateOptions::default(),
             book: BookOptions::default(),
+            reading: ReadingOptions::default(),
+            markup: MarkupOptions::default(),
         }
     }
 }
