@@ -44,7 +44,8 @@ pub fn read(source: &str) -> Document {
     read_with_options(source, &FormatOptions::default()).unwrap_or_else(|_| {
         // Keep this legacy infallible helper panic-free on oversized input;
         // the fallible Reader adapter enforces the documented source limit.
-        let blocks = parse_document(source.strip_prefix('\u{FEFF}').unwrap_or(source), false);
+        let blocks = parse_document(source.strip_prefix('\u{FEFF}').unwrap_or(source), false)
+            .unwrap_or_default();
         Document {
             api_version: vec![1, 23, 1, 2],
             blocks: convert_blocks(&blocks),
@@ -59,7 +60,7 @@ pub fn read_with_options(source: &str, options: &FormatOptions) -> Result<Docume
     let blocks = parse_document(
         source.strip_prefix('\u{FEFF}').unwrap_or(&source),
         options.preserve_tabs,
-    );
+    )?;
     Ok(Document {
         api_version: vec![1, 23, 1, 2],
         blocks: convert_blocks(&blocks),

@@ -93,6 +93,9 @@ pub(super) struct Parser {
     auto_identifiers: bool,
     depth: usize,
     too_deep: bool,
+    /// Rule attempts left. Unclosed markup makes the reference grammar
+    /// exponential; it does not finish on such input.
+    steps_left: u64,
 }
 
 impl Parser {
@@ -105,6 +108,7 @@ impl Parser {
             auto_identifiers,
             depth: 0,
             too_deep: false,
+            steps_left: 2_000_000 + 1_000 * source.len() as u64,
         }
     }
 
@@ -113,9 +117,12 @@ impl Parser {
         let mut blocks = Vec::new();
         while let Some(parsed) = self.block() {
             blocks.extend(parsed);
-            if self.too_deep {
+            if self.too_deep || self.steps_left == 0 {
                 break;
             }
+        }
+        if self.steps_left == 0 {
+            return Err("the source needs too much backtracking".into());
         }
         if self.too_deep {
             return Err(format!("nesting exceeds the limit of {MAX_DEPTH}"));
@@ -153,6 +160,10 @@ impl Parser {
         let mark = self.mark();
         if self.depth >= MAX_DEPTH {
             self.too_deep = true;
+            return None;
+        }
+        self.steps_left = self.steps_left.saturating_sub(1);
+        if self.steps_left == 0 {
             return None;
         }
         self.depth += 1;

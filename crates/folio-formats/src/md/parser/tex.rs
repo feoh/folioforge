@@ -228,7 +228,7 @@ fn group(text: &str, open: char, close: char) -> Option<usize> {
             }
             _ => {}
         }
-        if !ch.is_whitespace() {
+        if !super::scan::is_space(ch) {
             blank = false;
         }
     }
