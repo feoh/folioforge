@@ -483,7 +483,7 @@ impl Renderer<'_> {
             let mut attr = attr.clone();
             if !target.title.is_empty() {
                 attr.key_values
-                    .push(("title".into(), format!("\"{}\"", target.title)));
+                    .insert(0, ("title".into(), format!("\"{}\"", target.title)));
             }
             return Ok(cat![
                 "[",

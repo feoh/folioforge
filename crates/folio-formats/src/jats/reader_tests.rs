@@ -319,6 +319,69 @@ fn enforces_xml_size_depth_and_node_limits_before_conversion() {
     );
     assert!(read_with_limits("<a><b><c/></b></a>", 100, 2).is_err());
     assert!(read_with_limits("<a><b/><c/></a>", 2, 10).is_err());
+    assert!(read_with_limits("<a><b><c/></b></a>", 100, 3).is_ok());
+    assert!(read_with_limits("<a><b/><c/></a>", 3, 10).is_ok());
+}
+
+#[test]
+fn tables_have_a_bounded_grid() {
+    let table = |columns: usize| {
+        let source = format!(
+            "<article><body><table-wrap><table><colgroup>{}</colgroup><tbody>{}</tbody></table></table-wrap></body></article>",
+            "<col width='1' colwidth='1*'/>".repeat(columns),
+            "<tr><td>x</td></tr>".repeat(5000)
+        );
+        read_with_options(&source, &FormatOptions::default())
+    };
+    assert!(table(3).is_ok());
+    let error = table(801).unwrap_err();
+    assert!(error.message.contains("table grid"), "{}", error.message);
+}
+
+#[test]
+fn quotations_repeat_a_bounded_amount_of_attribution() {
+    // Each level is read once as content and once as an attribution.
+    let nested = |depth: usize| {
+        let source = format!(
+            "<article><body>{}x{}</body></article>",
+            "<disp-quote><attrib>".repeat(depth),
+            "</attrib></disp-quote>".repeat(depth)
+        );
+        read_with_limits(&source, 200, 100)
+    };
+    assert!(nested(3).is_ok());
+    let error = nested(40).unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("attribution exceeds the 200 node limit"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn entities_expand_to_a_bounded_amount_of_text() {
+    let mut entities = format!("<!ENTITY e0 '{}'>", "x".repeat(1000));
+    for level in 1..6 {
+        let inner = format!("&e{};", level - 1).repeat(10);
+        entities.push_str(&format!("<!ENTITY e{level} '{inner}'>"));
+    }
+    let read_entity = |name: &str| {
+        read_with_options(
+            &format!(
+                "<!DOCTYPE article [{entities}]><article><body><p>&{name};</p></body></article>"
+            ),
+            &FormatOptions::default(),
+        )
+    };
+    assert!(read_entity("e2").is_ok());
+    let error = read_entity("e5").unwrap_err();
+    assert!(
+        error.message.contains("entity expansion exceeds the limit"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]

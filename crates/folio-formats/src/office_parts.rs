@@ -35,13 +35,31 @@ impl Relationships {
 pub(crate) struct OfficeParts<'a> {
     package: Package<Cursor<&'a [u8]>>,
     limits: ValidationLimits,
+    max_part_bytes: u64,
 }
 
 impl<'a> OfficeParts<'a> {
     pub(crate) fn open(source: &'a [u8], context: &ConversionContext) -> Result<Self, String> {
+        Self::open_with(source, context, context.max_input_bytes())
+    }
+
+    /// Like [`Self::open`], but one part may take up the whole package limit
+    /// if it is read with [`Self::stream_part`].
+    pub(crate) fn open_large(
+        source: &'a [u8],
+        context: &ConversionContext,
+    ) -> Result<Self, String> {
+        Self::open_with(source, context, context.max_package_bytes())
+    }
+
+    fn open_with(
+        source: &'a [u8],
+        context: &ConversionContext,
+        max_member_bytes: u64,
+    ) -> Result<Self, String> {
         let limits = PackageLimits {
             max_members: context.max_package_members(),
-            max_member_bytes: context.max_input_bytes(),
+            max_member_bytes,
             max_total_bytes: context.max_package_bytes(),
             max_xml_depth: context.max_xml_depth(),
             ..PackageLimits::default()
@@ -52,6 +70,7 @@ impl<'a> OfficeParts<'a> {
                 max_depth: context.max_xml_depth(),
                 max_nodes: context.validation_limits().max_nodes,
             },
+            max_part_bytes: context.max_input_bytes(),
         })
     }
 
@@ -65,24 +84,39 @@ impl<'a> OfficeParts<'a> {
             .map_err(|error| format!("{name}: {error}"))
     }
 
+    fn part_bytes(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        let bytes = self.bytes(name)?;
+        if bytes.len() as u64 > self.max_part_bytes {
+            return Err(format!("{name}: larger than the limit for one part"));
+        }
+        Ok(bytes)
+    }
+
     /// Root element of a part, or `None` if the package has no such part.
     pub(crate) fn part(&mut self, name: &str) -> Result<Option<Element>, String> {
         if !self.contains(name) {
             return Ok(None);
         }
+        let bytes = self.part_bytes(name)?;
+        root_element(name, &bytes, |source| xml_tree::parse(source, self.limits)).map(Some)
+    }
+
+    /// Like [`Self::part`] for a part of any size: elements at `path` below
+    /// the root go to `visit` one at a time and are not in the result.
+    pub(crate) fn stream_part(
+        &mut self,
+        name: &str,
+        path: &[&str],
+        visit: &mut dyn FnMut(Element) -> Result<(), String>,
+    ) -> Result<Option<Element>, String> {
+        if !self.contains(name) {
+            return Ok(None);
+        }
         let bytes = self.bytes(name)?;
-        let source = std::str::from_utf8(&bytes)
-            .map_err(|error| format!("{name}: {error}"))?
-            .trim_start_matches('\u{feff}');
-        xml_tree::parse(source, self.limits)
-            .map_err(|error| format!("{name}: {error}"))?
-            .into_iter()
-            .find_map(|content| match content {
-                Content::Element(element) => Some(element),
-                Content::Text(_) => None,
-            })
-            .map(Some)
-            .ok_or_else(|| format!("{name}: no root element"))
+        root_element(name, &bytes, |source| {
+            xml_tree::parse_streaming(source, self.limits, path, visit)
+        })
+        .map(Some)
     }
 
     /// Root element of a part with conventional namespace prefixes.
@@ -90,7 +124,7 @@ impl<'a> OfficeParts<'a> {
         if !self.contains(name) {
             return Ok(None);
         }
-        let bytes = self.bytes(name)?;
+        let bytes = self.part_bytes(name)?;
         xml::parse(&bytes, self.limits.max_depth)
             .map(Some)
             .map_err(|error| format!("{name}: {error}"))
@@ -134,6 +168,24 @@ impl<'a> OfficeParts<'a> {
             .map(|relationship| relationship.target.clone())
             .ok_or_else(|| "package names no main document".into())
     }
+}
+
+fn root_element(
+    name: &str,
+    bytes: &[u8],
+    parse: impl FnOnce(&str) -> Result<Vec<Content>, String>,
+) -> Result<Element, String> {
+    let source = std::str::from_utf8(bytes)
+        .map_err(|error| format!("{name}: {error}"))?
+        .trim_start_matches('\u{feff}');
+    parse(source)
+        .map_err(|error| format!("{name}: {error}"))?
+        .into_iter()
+        .find_map(|content| match content {
+            Content::Element(element) => Some(element),
+            Content::Text(_) => None,
+        })
+        .ok_or_else(|| format!("{name}: no root element"))
 }
 
 /// Package path of a relationship target, or `None` if it leaves the package.

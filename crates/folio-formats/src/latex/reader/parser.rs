@@ -52,12 +52,62 @@ pub(super) struct Position {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Counters {
-    /// Parts, then chapters, sections and so on by level.
-    pub(super) sections: [usize; 7],
+    /// Number of the last heading, from the chapter or the section down, and
+    /// how many levels of it count. A part leaves none.
+    pub(super) heading: [usize; 7],
+    pub(super) heading_depth: usize,
     pub(super) has_chapters: bool,
-    pub(super) figures: usize,
-    pub(super) tables: usize,
+    pub(super) figures: Number,
+    pub(super) tables: Number,
     pub(super) footnotes: usize,
+}
+
+/// The number of a figure, table or theorem, which starts anew in each
+/// chapter.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Number {
+    chapter: Option<usize>,
+    count: usize,
+}
+
+impl Number {
+    fn advance(&mut self, chapter: Option<usize>) {
+        if self.chapter != chapter {
+            *self = Self { chapter, count: 0 };
+        }
+        self.count += 1;
+    }
+}
+
+impl std::fmt::Display for Number {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(chapter) = self.chapter {
+            write!(formatter, "{chapter}.")?;
+        }
+        write!(formatter, "{}", self.count)
+    }
+}
+
+impl Counters {
+    /// The chapter that numbers now start with, if the document has any.
+    fn chapter(&self) -> Option<usize> {
+        (self.has_chapters && self.heading_depth > 0).then_some(self.heading[0])
+    }
+
+    pub(super) fn next_figure(&mut self) -> String {
+        self.figures.advance(self.chapter());
+        self.figures.to_string()
+    }
+
+    pub(super) fn next_table(&mut self) -> String {
+        self.tables.advance(self.chapter());
+        self.tables.to_string()
+    }
+
+    pub(super) fn next_theorem(&self, number: &mut Number) -> String {
+        number.advance(self.chapter());
+        number.to_string()
+    }
 }
 
 /// A caption waiting for its figure or table.
@@ -131,7 +181,7 @@ pub(super) struct Parser<'a> {
     pub(super) counters: Counters,
     pub(super) theorems: HashMap<String, Theorem>,
     pub(super) theorem_style: TheoremStyle,
-    pub(super) theorem_counts: HashMap<String, usize>,
+    pub(super) theorem_counts: HashMap<String, Number>,
     pub(super) footnote_texts: HashMap<String, Vec<Block>>,
     pub(super) include: Box<Include<'a>>,
     pub(super) include_depth: usize,

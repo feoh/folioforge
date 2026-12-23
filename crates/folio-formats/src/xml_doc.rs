@@ -336,7 +336,7 @@ fn start_tag(tag: &str, attributes: &[(String, String)]) -> String {
         markup.push(' ');
         markup.push_str(name);
         markup.push_str("=\"");
-        markup.push_str(&escape(value));
+        markup.push_str(&escape_attribute(value));
         markup.push('"');
     }
     markup
@@ -361,6 +361,11 @@ pub(crate) fn escape(text: &str) -> String {
         }
     }
     output
+}
+
+/// Escape an attribute value, in which a reader turns line ends into spaces.
+pub(crate) fn escape_attribute(value: &str) -> String {
+    escape(value).replace('\n', "&#10;")
 }
 
 pub(crate) fn attribute(name: &str, value: impl Into<String>) -> (String, String) {

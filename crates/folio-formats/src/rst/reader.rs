@@ -96,8 +96,10 @@ impl Reader for RstReader {
         }
         let text = normalize(text, options.preserve_tabs, tab_stop)
             .map_err(|message| FormatError::new("rst", message))?;
-        let text = expand::expand(&text, tab_stop, context)?;
-        let mut state = State::new(identifiers);
+        let mut state = State::new(
+            identifiers,
+            expand::Sources::new(text.len(), tab_stop, context),
+        );
         state.steps = source.len().saturating_mul(64).saturating_add(1024 * 1024);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
@@ -142,6 +144,7 @@ impl Reader for RstReader {
         }
         resolve::references(&mut blocks, &mut state);
         resolve::notes(&mut blocks, &mut state);
+        state.sources.into_result()?;
         let mut metadata = BTreeMap::new();
         if options.standalone {
             title_transform(&mut blocks, &mut metadata);
@@ -197,7 +200,8 @@ pub(super) struct Role {
     pub(super) classes: Vec<String>,
 }
 
-pub(super) struct State {
+pub(super) struct State<'c> {
+    pub(super) sources: expand::Sources<'c>,
     pub(super) keys: HashMap<String, Target>,
     pub(super) anonymous_keys: Vec<Target>,
     pub(super) substitutions: HashMap<String, Inline>,
@@ -215,9 +219,10 @@ pub(super) struct State {
     pub(super) steps: usize,
 }
 
-impl State {
-    fn new(identifier_options: IdentifierOptions) -> Self {
+impl<'c> State<'c> {
+    fn new(identifier_options: IdentifierOptions, sources: expand::Sources<'c>) -> Self {
         Self {
+            sources,
             keys: HashMap::new(),
             anonymous_keys: Vec::new(),
             substitutions: HashMap::new(),
@@ -242,10 +247,10 @@ impl State {
 
 /// Character-level parser over one source text; nested bodies get their own
 /// parser sharing the [`State`].
-pub(super) struct Parser<'s> {
+pub(super) struct Parser<'s, 'c> {
     pub(super) c: Vec<char>,
     pub(super) pos: usize,
-    pub(super) st: &'s mut State,
+    pub(super) st: &'s mut State<'c>,
     /// Pandoc's `ListItemState`: a list marker at the start of a line ends
     /// the current paragraph.
     pub(super) list_item: bool,
@@ -255,8 +260,8 @@ pub(super) struct Parser<'s> {
     pub(super) address_free: crate::common::closing::AddressFree,
 }
 
-impl<'s> Parser<'s> {
-    pub(super) fn new(text: &str, st: &'s mut State, list_item: bool) -> Self {
+impl<'s, 'c> Parser<'s, 'c> {
+    pub(super) fn new(text: &str, st: &'s mut State<'c>, list_item: bool) -> Self {
         Self {
             c: text.chars().collect(),
             pos: 0,

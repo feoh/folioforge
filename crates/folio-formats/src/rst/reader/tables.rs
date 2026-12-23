@@ -14,7 +14,7 @@ struct GridCell {
     right: usize,
 }
 
-impl Parser<'_> {
+impl Parser<'_, '_> {
     pub(super) fn table(&mut self) -> Option<Vec<Block>> {
         let start = self.pos;
         if let Some(table) = self.grid_table() {
@@ -414,6 +414,76 @@ fn plain_row(cells: Vec<Vec<Block>>) -> Row {
             })
             .collect(),
     }
+}
+
+/// Short rows are filled up, so a small source can ask for a large grid.
+const MAX_LIST_TABLE_CELLS: usize = 1_000_000;
+
+/// The table of a `list-table`: its body is a list of rows, each a list of
+/// cells. The first row sets the number of columns, and only one row can be
+/// the head, as in Pandoc.
+pub(super) fn list_table(
+    title: Vec<folio_core::model::Inline>,
+    body: Vec<Block>,
+    widths: &str,
+    head_rows: usize,
+) -> Result<Block, String> {
+    let only_list = |blocks: Vec<Block>| match <[Block; 1]>::try_from(blocks) {
+        Ok([Block::BulletList(items)]) => items,
+        _ => Vec::new(),
+    };
+    let mut rows: Vec<Vec<Vec<Block>>> = only_list(body).into_iter().map(only_list).collect();
+    let shares: Vec<f64> = widths
+        .split(|ch: char| super::is_space(ch) || ch == ',')
+        .filter(|width| !width.is_empty() && widths.trim() != "auto")
+        .map(|width| width.parse().unwrap_or(0.0))
+        .collect();
+    let total: f64 = shares.iter().sum();
+    let mut columns: Vec<ColumnSpec> = rows
+        .first()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(index, _)| ColumnSpec {
+            alignment: Alignment::Default,
+            width: shares
+                .get(index)
+                .map(|share| share / total)
+                .filter(|share| share.is_finite() && *share > 0.0),
+        })
+        .collect();
+    if !shares.is_empty() {
+        columns.truncate(shares.len());
+    }
+    if columns.len().saturating_mul(rows.len()) > MAX_LIST_TABLE_CELLS {
+        return Err(format!(
+            "a list-table has more than {MAX_LIST_TABLE_CELLS} cells"
+        ));
+    }
+    let mut row = |mut cells: Vec<Vec<Block>>| {
+        cells.resize(columns.len(), Vec::new());
+        Row {
+            attr: Attr::empty(),
+            cells: cells
+                .into_iter()
+                .map(|blocks| Cell {
+                    attr: Attr::empty(),
+                    alignment: Alignment::Default,
+                    row_span: 1,
+                    column_span: 1,
+                    blocks,
+                })
+                .collect(),
+        }
+    };
+    let body_rows = rows.split_off(head_rows.min(1).min(rows.len()));
+    let head: Vec<Row> = rows.into_iter().map(&mut row).collect();
+    let body: Vec<Row> = body_rows.into_iter().map(&mut row).collect();
+    let mut table = make_table(columns, head, body);
+    if !title.is_empty() {
+        table.caption.long = vec![Block::Plain(title)];
+    }
+    Ok(Block::Table(Box::new(table)))
 }
 
 fn make_table(columns: Vec<ColumnSpec>, head_rows: Vec<Row>, body_rows: Vec<Row>) -> Table {

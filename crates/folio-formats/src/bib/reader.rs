@@ -13,16 +13,20 @@ use super::reference::reference;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 /// The reference accepts this extension, but soft breaks in fields are
 /// already spaces, so it never changes the output.
 const EAST_ASIAN_LINE_BREAKS: &str = "east_asian_line_breaks";
 /// Tab stop the reference uses when it expands tabs in text input.
 const TAB_STOP: usize = 4;
-/// Cross-reference chains deeper than this are not followed (the reference
-/// does not terminate on cyclic chains).
-const MAX_CROSSREF_DEPTH: usize = 16;
+/// Longest chain of entries that name several parents at once.
+const MAX_CROSSREF_DEPTH: usize = 256;
+/// Bytes that entries may inherit from others, with [`FIELD_COST`] for each
+/// field and entry that is looked at.
+const MAX_INHERITED_BYTES: usize = 256 * 1024 * 1024;
+const FIELD_COST: usize = 16;
 
 pub struct BibtexReader;
 pub struct BiblatexReader;
@@ -81,10 +85,12 @@ fn read(source: &str, profile: Profile) -> Result<Document, FormatError> {
     source.push('\n');
     let items = parse::parse(&source)
         .map_err(|error| FormatError::new(format_name(profile), error.to_string()))?;
-    let resolved: Vec<Item> = items
+    let mut inheritance = Inheritance::new(&items, profile);
+    let resolved = items
         .iter()
-        .map(|item| resolve_cross_references(item, &items, profile))
-        .collect();
+        .map(|item| inheritance.resolve(item))
+        .collect::<Result<Vec<Item>, String>>()
+        .map_err(|message| FormatError::new(format_name(profile), message))?;
     let references = resolved
         .iter()
         .filter_map(|item| reference(item, profile))
@@ -119,73 +125,268 @@ fn normalize_source(source: &str) -> String {
     normalized
 }
 
+/// The keys in a field. A repeated key adds nothing.
 fn split_keys(keys: &str) -> Vec<&str> {
+    let mut seen = HashSet::new();
     keys.split(|c: char| c == ',' || c.is_whitespace())
-        .filter(|key| !key.is_empty())
+        .filter(|key| !key.is_empty() && seen.insert(*key))
         .collect()
 }
 
-/// Add the fields `xdata` and then `crossref` inherit; fields the entry
-/// already has, and earlier inherited fields, take precedence.
-fn resolve_cross_references(item: &Item, items: &[Item], profile: Profile) -> Item {
-    let mut resolved = item.clone();
-    for key in ["xdata", "crossref"] {
-        let Some(keys) = item.fields.get(key) else {
-            continue;
-        };
-        let inherited: BTreeMap<String, String> = inherited_fields(item, items, keys, profile, 0)
-            .into_iter()
-            .collect();
-        for (name, value) in inherited {
-            resolved.fields.entry(name).or_insert(value);
-        }
-    }
-    resolved
+fn is_parent_field(name: &str) -> bool {
+    name == "crossref" || name == "xdata"
 }
 
-/// Fields of the entries named by `keys` that `base` lacks, in the
-/// reference's order (a later duplicate wins when collected).
-fn inherited_fields(
-    base: &Item,
-    items: &[Item],
-    keys: &str,
+/// What an entry hands down to children of one type, with the names that the
+/// fields take there.
+#[derive(Default)]
+struct Legacy {
+    fields: BTreeMap<String, String>,
+    /// Whether an entry on the way names several parents in one field. Then
+    /// what is handed down also depends on the fields that the child has.
+    depends_on_child: bool,
+}
+
+enum Progress {
+    Started,
+    Done(Rc<Legacy>),
+}
+
+/// Fields that entries take from those named in `xdata` and `crossref`.
+struct Inheritance<'a> {
+    items: &'a [Item],
     profile: Profile,
-    depth: usize,
-) -> Vec<(String, String)> {
-    if depth > MAX_CROSSREF_DEPTH {
-        return Vec::new();
+    by_id: HashMap<&'a str, Vec<usize>>,
+    legacies: HashMap<(&'static str, usize), Progress>,
+    remaining_bytes: usize,
+}
+
+impl<'a> Inheritance<'a> {
+    fn new(items: &'a [Item], profile: Profile) -> Self {
+        let mut by_id: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (index, item) in items.iter().enumerate() {
+            by_id.entry(&item.id).or_default().push(index);
+        }
+        Self {
+            items,
+            profile,
+            by_id,
+            legacies: HashMap::new(),
+            remaining_bytes: MAX_INHERITED_BYTES,
+        }
     }
-    let keys = split_keys(keys);
-    let mut fields = Vec::new();
-    for parent in items.iter().filter(|item| keys.contains(&item.id.as_str())) {
-        for (name, value) in &parent.fields {
-            if name == "crossref" || name == "xdata" {
-                let nested: Vec<_> = split_keys(value)
-                    .into_iter()
-                    .map(|key| inherited_fields(base, items, key, profile, depth + 1))
-                    .collect();
-                if nested.iter().any(Vec::is_empty) {
+
+    fn charge(&mut self, bytes: usize) -> Result<(), String> {
+        self.remaining_bytes = self
+            .remaining_bytes
+            .checked_sub(bytes.saturating_add(FIELD_COST))
+            .ok_or("cross-references repeat more text than the limit allows")?;
+        Ok(())
+    }
+
+    /// Add the fields `xdata` and then `crossref` inherit; fields the entry
+    /// already has, and earlier inherited fields, take precedence.
+    fn resolve(&mut self, item: &Item) -> Result<Item, String> {
+        let mut resolved = item.clone();
+        for key in ["xdata", "crossref"] {
+            let Some(keys) = item.fields.get(key) else {
+                continue;
+            };
+            let mut inherited: BTreeMap<String, String> = BTreeMap::new();
+            for parent in self.parents(keys)? {
+                let legacy = self.legacy(parent, child_type(self.profile, &item.entry_type))?;
+                if legacy.depends_on_child {
+                    let mut path = Vec::new();
+                    inherited.extend(self.lacking_fields(item, parent, &mut path)?);
                     continue;
                 }
-                for (nested_name, nested_value) in nested.into_iter().flatten() {
-                    if !parent.fields.contains_key(&nested_name) {
-                        fields.push((nested_name, nested_value));
+                for (name, value) in &legacy.fields {
+                    self.charge(0)?;
+                    if !item.fields.contains_key(name) {
+                        self.charge(name.len() + value.len())?;
+                        inherited.insert(name.clone(), value.clone());
                     }
+                }
+            }
+            for (name, value) in inherited {
+                resolved.fields.entry(name).or_insert(value);
+            }
+        }
+        Ok(resolved)
+    }
+
+    /// The entries that a field names, in the order of the bibliography.
+    fn parents(&mut self, keys: &str) -> Result<Vec<usize>, String> {
+        let mut parents = Vec::new();
+        for key in split_keys(keys) {
+            let named = self.by_id.get(key).map_or(&[][..], Vec::as_slice);
+            parents.extend_from_slice(named);
+            let cost = named.len().saturating_mul(FIELD_COST);
+            self.charge(cost)?;
+        }
+        parents.sort_unstable();
+        parents.dedup();
+        Ok(parents)
+    }
+
+    /// What the entry at `index` hands down. Ancestors come first, without
+    /// recursion, because chains can be long. An entry that is its own
+    /// ancestor adds nothing to itself; the reference does not end on those.
+    fn legacy(&mut self, index: usize, child_type: &'static str) -> Result<Rc<Legacy>, String> {
+        let mut open = vec![index];
+        while let Some(&current) = open.last() {
+            if let Some(Progress::Done(legacy)) = self.legacies.get(&(child_type, current)) {
+                let legacy = Rc::clone(legacy);
+                open.pop();
+                if open.is_empty() {
+                    return Ok(legacy);
                 }
                 continue;
             }
-            let names = match profile {
-                Profile::Bibtex => vec![name.clone()],
-                Profile::Biblatex => inherited_names(&parent.entry_type, &base.entry_type, name),
-            };
-            for name in names {
-                if !base.fields.contains_key(&name) {
-                    fields.push((name, value.clone()));
+            self.legacies
+                .insert((child_type, current), Progress::Started);
+            let before = open.len();
+            for (name, value) in &self.items[current].fields {
+                if is_parent_field(name) {
+                    for parent in self.parents(value)? {
+                        if !self.legacies.contains_key(&(child_type, parent)) {
+                            open.push(parent);
+                        }
+                    }
+                }
+            }
+            if open.len() == before {
+                let legacy = self.combine(current, child_type)?;
+                self.legacies
+                    .insert((child_type, current), Progress::Done(Rc::new(legacy)));
+            }
+        }
+        Ok(Rc::default())
+    }
+
+    fn combine(&mut self, index: usize, child_type: &'static str) -> Result<Legacy, String> {
+        let item = &self.items[index];
+        let mut legacy = Legacy::default();
+        for (name, value) in &item.fields {
+            self.charge(0)?;
+            if !is_parent_field(name) {
+                for name in self.names_for(item, child_type, name) {
+                    self.charge(name.len() + value.len())?;
+                    legacy.fields.insert(name, value.clone());
+                }
+                continue;
+            }
+            legacy.depends_on_child |= split_keys(value).len() > 1;
+            for parent in self.parents(value)? {
+                let Some(Progress::Done(older)) = self.legacies.get(&(child_type, parent)) else {
+                    continue;
+                };
+                let older = Rc::clone(older);
+                legacy.depends_on_child |= older.depends_on_child;
+                if legacy.depends_on_child {
+                    continue;
+                }
+                for (name, value) in &older.fields {
+                    self.charge(0)?;
+                    if !item.fields.contains_key(name) {
+                        self.charge(name.len() + value.len())?;
+                        legacy.fields.insert(name.clone(), value.clone());
+                    }
                 }
             }
         }
+        if legacy.depends_on_child {
+            legacy.fields.clear();
+        }
+        Ok(legacy)
     }
-    fields
+
+    fn names_for(&self, parent: &Item, child_type: &str, name: &str) -> Vec<String> {
+        match self.profile {
+            Profile::Bibtex => vec![name.to_owned()],
+            Profile::Biblatex => inherited_names(&parent.entry_type, child_type, name),
+        }
+    }
+
+    /// Fields of the entry at `index` that `base` lacks. If one field names
+    /// several parents, all of them must have something to add, or none
+    /// counts, as in the reference.
+    fn lacking_fields(
+        &mut self,
+        base: &Item,
+        index: usize,
+        path: &mut Vec<usize>,
+    ) -> Result<BTreeMap<String, String>, String> {
+        let mut fields = BTreeMap::new();
+        if path.contains(&index) {
+            return Ok(fields);
+        }
+        if path.len() == MAX_CROSSREF_DEPTH {
+            return Err(format!(
+                "cross-references form a chain of more than {MAX_CROSSREF_DEPTH} entries"
+            ));
+        }
+        path.push(index);
+        let parent = &self.items[index];
+        for (name, value) in &parent.fields {
+            self.charge(0)?;
+            if is_parent_field(name) {
+                let mut older = Vec::new();
+                for key in split_keys(value) {
+                    let mut named = BTreeMap::new();
+                    for ancestor in self.parents(key)? {
+                        named.extend(self.lacking_fields(base, ancestor, path)?);
+                    }
+                    if named.is_empty() {
+                        older.clear();
+                        break;
+                    }
+                    older.push(named);
+                }
+                fields.extend(
+                    older
+                        .into_iter()
+                        .flatten()
+                        .filter(|(name, _)| !parent.fields.contains_key(name)),
+                );
+                continue;
+            }
+            for name in self.names_for(parent, &base.entry_type, name) {
+                if !base.fields.contains_key(&name) {
+                    self.charge(name.len() + value.len())?;
+                    fields.insert(name, value.clone());
+                }
+            }
+        }
+        path.pop();
+        Ok(fields)
+    }
+}
+
+/// The type of a child as far as it matters for what the child inherits.
+fn child_type(profile: Profile, entry_type: &str) -> &'static str {
+    const TYPES: [&str; 13] = [
+        "article",
+        "book",
+        "bookinbook",
+        "collection",
+        "inbook",
+        "incollection",
+        "inproceedings",
+        "inreference",
+        "proceedings",
+        "reference",
+        "suppbook",
+        "suppcollection",
+        "suppperiodical",
+    ];
+    match profile {
+        Profile::Bibtex => "",
+        Profile::Biblatex => TYPES
+            .into_iter()
+            .find(|known| *known == entry_type)
+            .unwrap_or(""),
+    }
 }
 
 /// BibLaTeX's default inheritance: the names a parent field takes in a
@@ -286,6 +487,53 @@ mod tests {
         assert!(inherited_names("misc", "misc", "ids").is_empty());
     }
 
+    fn field_values(source: &str, name: &str) -> Result<Vec<Option<String>>, String> {
+        let items = parse::parse(source).map_err(|error| error.to_string())?;
+        let mut inheritance = Inheritance::new(&items, Profile::Bibtex);
+        items
+            .iter()
+            .map(|item| Ok(inheritance.resolve(item)?.fields.get(name).cloned()))
+            .collect()
+    }
+
+    #[test]
+    fn long_chains_hand_down_fields_from_the_first_entry() {
+        let mut source = "@book{k0, note={root}}\n".to_owned();
+        for index in 1..20_000 {
+            source.push_str(&format!("@book{{k{index}, crossref={{k{}}}}}\n", index - 1));
+        }
+        for source in [
+            source.clone(),
+            source.lines().rev().collect::<Vec<_>>().join("\n"),
+        ] {
+            let notes = field_values(&source, "note").unwrap();
+            assert_eq!(notes.len(), 20_000);
+            assert!(notes.iter().all(|note| note.as_deref() == Some("root")));
+        }
+    }
+
+    #[test]
+    fn repeated_inheritance_is_limited() {
+        let mut large = format!("@book{{p, note={{{}}}}}\n", "x".repeat(1_000_000));
+        for index in 0..300 {
+            large.push_str(&format!("@book{{c{index}, crossref={{p}}}}\n"));
+        }
+        assert!(field_values(&large, "note").unwrap_err().contains("limit"));
+
+        let mut branching = "@book{a0, note={n}}\n@book{b0, title={t}}\n".to_owned();
+        for index in 1..60 {
+            let parents = format!("crossref={{a{0},b{0}}}", index - 1);
+            branching.push_str(&format!(
+                "@book{{a{index}, {parents}}}\n@book{{b{index}, {parents}}}\n"
+            ));
+        }
+        assert!(
+            field_values(&branching, "note")
+                .unwrap_err()
+                .contains("limit")
+        );
+    }
+
     #[test]
     fn cyclic_cross_references_terminate() {
         let source = "@book{a, crossref={b}, title={A}}\n@book{b, crossref={a}, note={B}}\n";
@@ -294,5 +542,7 @@ mod tests {
             panic!("references are a list");
         };
         assert_eq!(references.len(), 2);
+        let several = "@book{a, crossref={a,b,a}}\n@book{b, crossref={b,a}, note={B}}\n";
+        assert_eq!(field_values(several, "note").unwrap().len(), 2);
     }
 }

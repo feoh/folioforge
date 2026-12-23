@@ -522,5 +522,20 @@
     "expected_errors": [],
     "expected_warnings": [],
     "writer_spec": "opendocument+native_numbering+empty_paragraphs"
+  },
+  {
+    "id": "opendocument-writer-line-ends-in-attributes",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/xml-family/line-ends-in-attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/line-ends-in-attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "line-ends-in-attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -86,11 +86,13 @@ pub(super) fn markua_attributes(attr: &Attr, prefix: &str) -> String {
         parts.push(format!("class: {class}"));
     }
     for (key, value) in &attr.key_values {
-        parts.push(if key == "alt" && !value.starts_with('"') {
-            format!("{key}: \"{value}\"")
-        } else {
-            format!("{key}: {value}")
-        });
+        parts.push(
+            if matches!(key.as_str(), "alt" | "title") && !value.starts_with('"') {
+                format!("{key}: \"{value}\"")
+            } else {
+                format!("{key}: {value}")
+            },
+        );
     }
     if parts.is_empty() {
         String::new()

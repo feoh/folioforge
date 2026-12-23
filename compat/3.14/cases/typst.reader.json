@@ -283,5 +283,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-slashes-in-headings",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/slashes-in-headings.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/slashes-in-headings.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-headings",
+      "typst-reader-comments"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

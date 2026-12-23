@@ -89,6 +89,10 @@ impl Element {
         })
     }
 
+    fn has_plain_name(&self, name: &str) -> bool {
+        self.prefix.is_empty() && self.name == name
+    }
+
     /// Number of elements and pieces of text, with this element.
     pub(crate) fn node_count(&self) -> usize {
         1 + self
@@ -198,6 +202,18 @@ pub(crate) fn parse_with_html_entities(
     parse_with(source, limits, true)
 }
 
+/// Parse a large document one element at a time: those at `path` below the
+/// root go to `visit` and are left out of the tree that is returned. Only the
+/// nodes held at one time count against the limit.
+pub(crate) fn parse_streaming(
+    source: &str,
+    limits: ValidationLimits,
+    path: &[&str],
+    visit: &mut dyn FnMut(Element) -> Result<(), String>,
+) -> Result<Vec<Content>, String> {
+    parse_elements(source, limits, false, Some(Stream { path, visit }))
+}
+
 fn parse_with(
     source: &str,
     limits: ValidationLimits,
@@ -209,7 +225,17 @@ fn parse_with(
             MAX_XML_BYTES / (1024 * 1024)
         ));
     }
+    parse_elements(source, limits, html_entities, None)
+}
+
+fn parse_elements(
+    source: &str,
+    limits: ValidationLimits,
+    html_entities: bool,
+    stream: Option<Stream<'_>>,
+) -> Result<Vec<Content>, String> {
     let mut parser = Parser {
+        stream,
         limits,
         html_entities,
         nodes: 0,
@@ -224,7 +250,14 @@ fn parse_with(
     }
 }
 
-struct Parser {
+struct Stream<'a> {
+    /// Unprefixed names from a child of the root down to the element.
+    path: &'a [&'a str],
+    visit: &'a mut dyn FnMut(Element) -> Result<(), String>,
+}
+
+struct Parser<'a> {
+    stream: Option<Stream<'a>>,
     limits: ValidationLimits,
     html_entities: bool,
     nodes: usize,
@@ -235,7 +268,7 @@ struct Parser {
     stack: Vec<(Element, Vec<(String, String)>)>,
 }
 
-impl Parser {
+impl Parser<'_> {
     fn parse(&mut self, source: &str, entity_depth: usize) -> Result<(), String> {
         let mut reader = Reader::from_str(source);
         let base = self.stack.len();
@@ -249,14 +282,14 @@ impl Parser {
                 }
                 Event::Empty(event) => {
                     let (element, _) = self.element(&event).map_err(failure)?;
-                    self.push(Content::Element(element));
+                    self.close(element).map_err(failure)?;
                 }
                 Event::End(_) => {
                     if self.stack.len() <= base {
                         return Err(failure("unexpected end tag".into()));
                     }
                     if let Some((element, _)) = self.stack.pop() {
-                        self.push(Content::Element(element));
+                        self.close(element).map_err(failure)?;
                     }
                 }
                 Event::Text(text) => {
@@ -344,6 +377,34 @@ impl Parser {
         }
         self.count()?;
         self.push(Content::Text(text.to_owned()));
+        Ok(())
+    }
+
+    /// Put a finished element where it belongs. Streaming ends with the first
+    /// parent: elements in a later one stay in the tree.
+    fn close(&mut self, element: Element) -> Result<(), String> {
+        if let Some(stream) = &mut self.stream {
+            // The outermost entry only collects the root.
+            let open = self.stack.get(2..).unwrap_or_default();
+            let is_at = |path: &[&str]| {
+                path.split_last().is_some_and(|(last, parents)| {
+                    element.has_plain_name(last)
+                        && self.stack.len() == parents.len() + 2
+                        && open
+                            .iter()
+                            .zip(parents)
+                            .all(|((parent, _), name)| parent.has_plain_name(name))
+                })
+            };
+            if is_at(stream.path) {
+                self.nodes = self.nodes.saturating_sub(element.node_count());
+                return (stream.visit)(element);
+            }
+            if is_at(&stream.path[..stream.path.len().saturating_sub(1)]) {
+                self.stream = None;
+            }
+        }
+        self.push(Content::Element(element));
         Ok(())
     }
 
@@ -648,5 +709,35 @@ pub(crate) fn load_images(document: &mut Document, context: &mut ConversionConte
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streamed_elements_leave_the_tree_and_the_node_count() {
+        let rows = "<row><c>1</c></row>".repeat(50);
+        let source = format!("<s><row/><data><x:row/>{rows}<row/></data><data><row/></data></s>");
+        let limits = ValidationLimits {
+            max_nodes: 20,
+            max_depth: 10,
+        };
+        let mut count = 0;
+        let rest = parse_streaming(&source, limits, &["data", "row"], &mut |_| {
+            count += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(count, 51);
+        let Content::Element(root) = &rest[0] else {
+            panic!("no root");
+        };
+        assert_eq!(
+            root.inner_markup(),
+            "<row /><data><x:row /></data><data><row /></data>"
+        );
+        assert!(parse(&source, limits).unwrap_err().contains("nodes"));
     }
 }

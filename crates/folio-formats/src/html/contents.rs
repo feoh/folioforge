@@ -78,8 +78,11 @@ pub(crate) fn render(renderer: &mut Renderer<'_>, outline: &[Entry]) -> Option<M
     let outer = std::mem::replace(&mut renderer.identifier_prefix, prefix);
     toc_list(renderer, &sections, &mut out);
     renderer.identifier_prefix = outer;
-    // The list is the first block after the notes of the metadata.
+    // The list is the first block after the notes of the metadata. The place
+    // for these notes has the prefix of a slide too, but the notes have not.
+    renderer.note_place_prefix = renderer.fragment_prefix();
     renderer.block_notes(&mut out);
+    renderer.note_place_prefix = "";
     Some(out)
 }
 

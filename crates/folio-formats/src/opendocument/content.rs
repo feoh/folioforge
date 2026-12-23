@@ -69,7 +69,7 @@ pub(super) struct LinkedObjects {
 pub(crate) fn linked_image(url: &str) -> String {
     format!(
         "<draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" />",
-        escape(url)
+        escape_attribute(url)
     )
 }
 
@@ -78,7 +78,7 @@ impl Objects for LinkedObjects {
         let mut attributes = String::new();
         for name in ["width", "height"] {
             if let Some((_, value)) = attr.key_values.iter().find(|(key, _)| key == name) {
-                let _ = write!(attributes, " svg:{name}=\"{}\"", escape(value));
+                let _ = write!(attributes, " svg:{name}=\"{}\"", escape_attribute(value));
             }
         }
         Ok(Picture::Frame {
@@ -111,6 +111,11 @@ pub(crate) fn escape(text: &str) -> String {
         }
     }
     escaped
+}
+
+/// Escape an attribute value, in which a reader turns line ends into spaces.
+pub(crate) fn escape_attribute(value: &str) -> String {
+    escape(value).replace('\n', "&#10;")
 }
 
 /// Escape text, spelling out the spaces and tabs XML readers would collapse.
@@ -694,7 +699,7 @@ impl<'a> ContentWriter<'a> {
             cat![
                 format!(
                     "<text:section text:name=\"{}\">",
-                    escape(&self.objects.identifier(&attr.identifier))
+                    escape_attribute(&self.objects.identifier(&attr.identifier))
                 ),
                 content,
                 "</text:section>"
@@ -1058,8 +1063,8 @@ impl<'a> ContentWriter<'a> {
             Inline::Link(_, children, target) => Ok(cat![
                 format!(
                     "<text:a xlink:type=\"simple\" xlink:href=\"{}\" office:name=\"{}\"><text:span text:style-name=\"Definition\">",
-                    escape(&self.objects.link_target(&target.url)),
-                    escape(&target.title)
+                    escape_attribute(&self.objects.link_target(&target.url)),
+                    escape_attribute(&target.title)
                 ),
                 self.inlines(children)?,
                 "</text:span></text:a>"
@@ -1310,7 +1315,7 @@ fn text_properties(marks: &BTreeSet<Mark>) -> String {
     }
     properties
         .iter()
-        .map(|(name, value)| format!(" {name}=\"{}\"", escape(value)))
+        .map(|(name, value)| format!(" {name}=\"{}\"", escape_attribute(value)))
         .collect()
 }
 

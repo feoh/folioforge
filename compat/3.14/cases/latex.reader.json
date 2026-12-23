@@ -500,5 +500,78 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-number-by-chapter",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/number-by-chapter.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/number-by-chapter.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-figure-references",
+      "latex-reader-theorems"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-heading-numbers",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/heading-numbers.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-heading-references"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-environments-left-open",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/environments-left-open.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/environments-left-open.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-unknown-environments"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-listings-over-lines",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/listings-over-lines.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/listings-over-lines.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-inline-listings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-latin-1",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/latin-1.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/latin-1.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader-latin-1-fallback"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "is not UTF-8 encoded: falling back to latin1."
+    ]
   }
 ]

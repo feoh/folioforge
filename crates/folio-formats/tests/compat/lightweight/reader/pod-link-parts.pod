@@ -1,0 +1,13 @@
+=head1 Links
+
+Quoted sections: L<perlop/"I/O E<sol> Operators">, L<text|perlop/"a E<sol> b">,
+L</"here E<amp> there"> and L<< perlop/"x > y" >>.
+
+Escapes elsewhere: L<https://example.org/?a=E<lt>b>, L<fooE<sol>bar/baz> and
+L<a E<verbar> b|foo>.
+
+Codes: L<I<foo>/B<bar> baz>, L<C<code>|foo/"I<it>">.
+
+Quotes that stay: L<foo/"half>, L<foo/"a" b>, L<foo/""> and L<"foo">.
+
+=cut

@@ -2,8 +2,8 @@
 
 use super::reader::identifier;
 use crate::layout::blocks::{
-    all_rows, breaks_lines, children_mut, edit_inline_lists, full_rows, is_tight_list,
-    list_markers, soft_break, stays_in_section, stringify,
+    all_rows, breaks_lines, full_rows, is_tight_list, list_markers, soft_break, stays_in_section,
+    stringify,
 };
 use crate::layout::{Doc, blankline, cat, cr, hang, prefixed, space, text, vcat, vsep, width};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -27,16 +27,20 @@ impl Writer for DjotWriter {
     ) -> Result<(), FormatError> {
         let mut state = State {
             options,
-            notes: BTreeMap::new(),
+            notes: Vec::new(),
+            title_notes: BTreeMap::new(),
+            references: BTreeMap::new(),
             plus_bullet: false,
             open_marks: Vec::new(),
             outermost: true,
         };
         let variables = template::begin(document, options, &mut state)?;
         state.notes.clear();
+        state.title_notes.clear();
+        state.references.clear();
         state.outermost = true;
         let body = state.blocks(&document.blocks);
-        let body = vsep([body, state.note_definitions()]);
+        let body = vsep([body, state.definitions()]);
         let output = template::finish("djot", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("djot", format!("failed writing output: {error}")))
@@ -45,7 +49,13 @@ impl Writer for DjotWriter {
 
 struct State<'a> {
     options: &'a FormatOptions,
-    notes: BTreeMap<usize, Vec<Block>>,
+    /// Contents of the numbered notes.
+    notes: Vec<(String, Doc)>,
+    /// Notes numbered while looking at a title. They are written first, in
+    /// the order of their numbers as text, so that `10` comes before `2`.
+    title_notes: BTreeMap<String, Doc>,
+    /// Definitions of numbered links and images, also ordered as text.
+    references: BTreeMap<String, Doc>,
     /// The next bullet list follows another one and needs the other bullet.
     plus_bullet: bool,
     open_marks: Vec<&'static str>,
@@ -55,12 +65,12 @@ struct State<'a> {
 impl template::FragmentWriter for State<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let content = State::inlines(self, inlines);
-        Ok(vsep([content, self.note_definitions().chomp()]))
+        Ok(vsep([content, self.definitions().chomp()]))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         self.plus_bullet = false;
         let content = State::blocks(self, blocks);
-        let notes = self.note_definitions();
+        let notes = self.definitions();
         self.plus_bullet = false;
         Ok(vsep([content, notes.chomp()]))
     }
@@ -74,20 +84,54 @@ fn class_attr(class: &str) -> Attr {
 }
 
 impl State<'_> {
-    /// The notes collected so far, which are then forgotten.
-    fn note_definitions(&mut self) -> Doc {
-        self.outermost = false;
-        let mut notes = Vec::new();
-        for (number, blocks) in std::mem::take(&mut self.notes) {
+    /// The links and notes collected so far, which are then forgotten.
+    fn definitions(&mut self) -> Doc {
+        let references = std::mem::take(&mut self.references);
+        let notes = std::mem::take(&mut self.title_notes)
+            .into_iter()
+            .chain(std::mem::take(&mut self.notes));
+        let notes = vsep(notes.map(|(number, contents)| {
             let marker = format!("[^{number}]:");
-            let contents = self.blocks(&blocks);
-            notes.push(if contents.is_empty() {
+            if contents.is_empty() {
                 text(&marker)
             } else {
                 hang(4, format!("{marker} "), contents)
-            });
+            }
+        }));
+        cat![vcat(references.into_values()), cr(), notes]
+    }
+
+    /// Number a note after printing its contents. A note inside another one
+    /// takes the same number and is lost.
+    fn note(&mut self, blocks: &[Block]) -> Doc {
+        let earlier = self.notes.len();
+        let number = (self.title_notes.len() + earlier + 1).to_string();
+        let plus_bullet = std::mem::replace(&mut self.plus_bullet, false);
+        let open_marks = std::mem::take(&mut self.open_marks);
+        let contents = self.inner_blocks(blocks);
+        self.plus_bullet = plus_bullet;
+        self.open_marks = open_marks;
+        let shown = text(&format!("[^{number}]"));
+        self.notes.truncate(earlier);
+        self.notes.push((number, contents));
+        shown
+    }
+
+    /// The address and attributes after the label of a link or an image.
+    fn destination(&mut self, attr: &Attr, target: &Target) -> Doc {
+        let title = (!target.title.is_empty()).then_some(target.title.as_str());
+        if !self.options.markup.reference_links {
+            return cat![format!("({})", target.url), attributes(attr, title)];
         }
-        vsep(notes)
+        let label = (self.references.len() + 1).to_string();
+        let mut definition = attributes(attr, title);
+        if !definition.is_empty() {
+            definition.push(cr());
+        }
+        definition.push(format!("[{label}]: {}", target.url));
+        let shown = cat![format!("[{label}]"), attributes(attr, title)];
+        self.references.insert(label, definition);
+        shown
     }
 
     /// The contents of a block other than a div.
@@ -138,6 +182,9 @@ impl State<'_> {
             Block::HorizontalRule => cat!["* * * *", blankline()],
             Block::Header(level, attr, inlines) => {
                 let marks = "#".repeat(usize::try_from(*level).unwrap_or(0).min(512));
+                if self.outermost {
+                    self.look_at_title(inlines);
+                }
                 let contents = self.inlines(inlines);
                 let mut attr = attr.clone();
                 if self.outermost && attr.identifier == identifier(&stringify(inlines)) {
@@ -213,6 +260,14 @@ impl State<'_> {
         finish_list(contents, is_tight_list(items))
     }
 
+    /// Pandoc prints the title of a section once more to look at it, which
+    /// uses up the numbers of its notes and links.
+    fn look_at_title(&mut self, title: &[Inline]) {
+        let earlier = self.notes.len();
+        self.inlines(title);
+        self.title_notes.extend(self.notes.drain(earlier..));
+    }
+
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
         if let [Block::Header(level, header, title), rest @ ..] = blocks
             && stays_in_section(*level, rest)
@@ -232,9 +287,9 @@ impl State<'_> {
                 }
             }
             section.key_values = key_values;
-            // Pandoc prints the title once more to look at it, which uses up
-            // the numbers of its notes.
-            self.inlines(title);
+            if !self.outermost {
+                self.look_at_title(title);
+            }
             let mut blocks = vec![Block::Header(*level, section, title.clone())];
             blocks.extend(rest.iter().cloned());
             return self.blocks(&blocks);
@@ -519,15 +574,18 @@ impl State<'_> {
                         return cat![format!("<{address}>"), attributes(&attr, title)];
                     }
                 }
-                cat![self.enclosed("[", inner, "]"), destination(attr, target)]
+                cat![
+                    self.enclosed("[", inner, "]"),
+                    self.destination(attr, target)
+                ]
             }
             Inline::Image(attr, alt, target) => {
-                cat![self.enclosed("![", alt, "]"), destination(attr, target)]
+                cat![
+                    self.enclosed("![", alt, "]"),
+                    self.destination(attr, target)
+                ]
             }
-            Inline::Note(blocks) => {
-                let number = number_note(&mut self.notes, blocks.clone());
-                text(&format!("[^{number}]"))
-            }
+            Inline::Note(blocks) => self.note(blocks),
             Inline::Span(attr, inner) => {
                 if attr.identifier.is_empty()
                     && attr.classes == ["mark"]
@@ -540,25 +598,6 @@ impl State<'_> {
             }
         }
     }
-}
-
-/// Number a note and the notes inside it. A note inside another one takes
-/// the same number and is lost.
-fn number_note(notes: &mut BTreeMap<usize, Vec<Block>>, mut blocks: Vec<Block>) -> usize {
-    fn number_inside(notes: &mut BTreeMap<usize, Vec<Block>>, inlines: &mut [Inline]) {
-        for inline in inlines {
-            if let Inline::Note(blocks) = inline {
-                let number = number_note(notes, std::mem::take(blocks));
-                *inline = Inline::RawInline("djot".into(), format!("[^{number}]"));
-            } else if let Some(inner) = children_mut(inline) {
-                number_inside(notes, inner);
-            }
-        }
-    }
-    let number = notes.len() + 1;
-    edit_inline_lists(&mut blocks, &mut |inlines| number_inside(notes, inlines));
-    notes.insert(number, blocks);
-    number
 }
 
 fn is_simple_cell(cell: &Cell) -> bool {
@@ -622,11 +661,6 @@ fn verbatim(source: &str) -> String {
     let before = if source.starts_with('`') { " " } else { "" };
     let after = if source.ends_with('`') { " " } else { "" };
     format!("{fence}{before}{source}{after}{fence}")
-}
-
-fn destination(attr: &Attr, target: &Target) -> Doc {
-    let title = (!target.title.is_empty()).then_some(target.title.as_str());
-    cat![format!("({})", target.url), attributes(attr, title)]
 }
 
 fn block_attributes(attr: &Attr) -> Doc {

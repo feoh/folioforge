@@ -314,5 +314,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "asciidoc_legacy-writer-link-hyphens",
+    "reader": "json",
+    "writer": "asciidoc_legacy",
+    "input": "crates/folio-formats/tests/compat/asciidoc/writer/link-hyphens.json",
+    "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/link-hyphens.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc_legacy-writer",
+      "link-targets"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

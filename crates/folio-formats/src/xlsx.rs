@@ -1,10 +1,14 @@
 //! SpreadsheetML workbooks to the document model: a heading and a table for
 //! each sheet.
+#[cfg(test)]
+mod limit_tests;
 mod values;
 
 use self::values::{DateFormat, parse_number, print_number};
 use crate::{
+    docx::xml,
     office_parts::OfficeParts,
+    pptx::reader::graphics::chart_tables,
     registry::{FormatError, FormatOptions, Reader},
     xml_tree::{Element, words},
 };
@@ -43,19 +47,33 @@ impl Reader for XlsxReader {
 /// Bytes that cells may copy from the table of shared strings.
 const MAX_REPEATED_TEXT: usize = 64 * 1024 * 1024;
 
+/// How many times more nodes a workbook may have than other documents. A
+/// sheet with one value in its last row already has a million cells.
+const NODE_FACTOR: usize = 8;
+
 /// What one document may hold, across all of its sheets.
 struct CellBudget {
-    cells: usize,
+    /// Cells, the block in each of them, and their inlines.
+    nodes: usize,
     /// Text that cells may take from the shared strings.
     shared_bytes: usize,
 }
 
 impl CellBudget {
     fn charge(&mut self, rows: usize, columns: usize) -> Result<(), String> {
-        self.cells = rows
+        self.nodes = rows
             .checked_mul(columns)
-            .and_then(|cells| self.cells.checked_sub(cells))
+            .and_then(|cells| self.nodes.checked_sub(cells))
             .ok_or("workbook covers more cells than the limit allows")?;
+        Ok(())
+    }
+
+    /// Charge the words of a cell with the spaces and styles around them.
+    fn charge_words(&mut self, text: &str) -> Result<(), String> {
+        self.nodes = self
+            .nodes
+            .checked_sub(text.split_whitespace().count() * 2 + 1)
+            .ok_or("cells hold more words than the limit allows")?;
         Ok(())
     }
 
@@ -90,32 +108,44 @@ struct SheetCell {
 /// Row, counted from one, and column, counted from zero.
 type Position = (usize, usize);
 
-fn read(source: &[u8], context: &ConversionContext) -> Result<Document, String> {
-    let mut parts = OfficeParts::open(source, context)?;
+fn read(source: &[u8], context: &mut ConversionContext) -> Result<Document, String> {
+    let mut parts = OfficeParts::open_large(source, context)?;
     let main = parts.main_part()?;
     let root = parts
         .part(&main)?
         .ok_or_else(|| format!("missing workbook {main}"))?;
     let relationships = parts.relationships(&main)?;
-    let mut related = |kind: &str, default: &str| {
-        let name = relationships
+    let related = |kind: &str, default: &'static str| {
+        relationships
             .by_kind(kind)
-            .map_or(default, |relationship| relationship.target.as_str());
-        parts.part(name)
+            .map_or(default, |relationship| relationship.target.as_str())
     };
+    let mut shared_strings = Vec::new();
+    parts.stream_part(
+        related("sharedStrings", "xl/sharedStrings.xml"),
+        &["si"],
+        &mut |item| {
+            shared_strings.push(rich_text(&item));
+            Ok(())
+        },
+    )?;
     let workbook = Workbook {
-        shared_strings: related("sharedStrings", "xl/sharedStrings.xml")?
-            .map(|root| plain(&root, "si").map(rich_text).collect())
-            .unwrap_or_default(),
-        styles: related("styles", "xl/styles.xml")?
+        shared_strings,
+        styles: parts
+            .part(related("styles", "xl/styles.xml"))?
             .map(|root| read_styles(&root))
             .unwrap_or_default(),
         date_1904: root
             .child("workbookPr")
             .is_some_and(|properties| is_true(properties.value("date1904"))),
     };
+    let max_nodes = context
+        .validation_limits()
+        .max_nodes
+        .saturating_mul(NODE_FACTOR);
+    context.allow_document_nodes(max_nodes);
     let mut budget = CellBudget {
-        cells: context.validation_limits().max_nodes,
+        nodes: max_nodes,
         shared_bytes: MAX_REPEATED_TEXT,
     };
     let mut document = Document {
@@ -134,8 +164,11 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, String> 
             .filter(|relationship| !relationship.external)
             .ok_or_else(|| format!("missing sheet relationship {id}"))?
             .target;
+        let mut cells = BTreeMap::new();
         let worksheet = parts
-            .part(part)?
+            .stream_part(part, SHEET_ROWS, &mut |row| {
+                read_row(&row, &workbook, &mut budget, &mut cells)
+            })?
             .ok_or_else(|| format!("missing worksheet {part}"))?;
         let name = match sheet.attribute("name") {
             Some(name) => words(name),
@@ -146,9 +179,51 @@ fn read(source: &[u8], context: &ConversionContext) -> Result<Document, String> 
         document.blocks.push(Block::Header(2, attr, name));
         document
             .blocks
-            .extend(sheet_table(&worksheet, &workbook, &mut budget)?);
+            .extend(sheet_table(cells, &worksheet, &mut budget)?);
+        document
+            .blocks
+            .extend(sheet_charts(part, &mut parts, &mut budget)?);
     }
     Ok(document)
+}
+
+/// Charts of the drawing that belongs to a sheet, as tables of their data.
+/// Like Pandoc, this leaves out parts that are missing or malformed.
+fn sheet_charts(
+    sheet: &str,
+    parts: &mut OfficeParts<'_>,
+    budget: &mut CellBudget,
+) -> Result<Vec<Block>, String> {
+    let relationships = parts.relationships(sheet)?;
+    let Some(drawing) = relationships.by_kind("drawing") else {
+        return Ok(Vec::new());
+    };
+    let Ok(Some(root)) = parts.normalized_part(&drawing.target) else {
+        return Ok(Vec::new());
+    };
+    let relationships = parts.relationships(&drawing.target)?;
+    let mut references = Vec::new();
+    chart_references(&root, &mut references);
+    let mut charts = Vec::new();
+    for reference in references {
+        let Some(relationship) = relationships.by_id(reference) else {
+            continue;
+        };
+        if let Ok(Some(chart)) = parts.normalized_part(&relationship.target) {
+            charts.extend(chart_tables(&chart, &mut budget.nodes)?);
+        }
+    }
+    Ok(charts)
+}
+
+/// Relationships of the charts anywhere in a drawing, in document order.
+fn chart_references<'a>(element: &'a xml::Element, references: &mut Vec<&'a str>) {
+    if element.name.rsplit(':').next() == Some("chart") {
+        references.extend(element.attr("r:id"));
+    }
+    for child in element.elements() {
+        chart_references(child, references);
+    }
 }
 
 /// Children without a namespace prefix, the only ones that Pandoc looks at
@@ -283,20 +358,28 @@ fn merged_ranges(worksheet: &Element) -> BTreeMap<Position, Position> {
         .collect()
 }
 
-fn sheet_table(
-    worksheet: &Element,
+/// Path of the rows below the root of a worksheet.
+const SHEET_ROWS: &[&str] = &["sheetData", "row"];
+
+fn read_row(
+    row: &Element,
     workbook: &Workbook,
     budget: &mut CellBudget,
+    cells: &mut BTreeMap<Position, SheetCell>,
+) -> Result<(), String> {
+    for cell in plain(row, "c") {
+        if let Some(position) = cell.attribute("r").and_then(parse_reference) {
+            cells.insert(position, read_cell(cell, workbook, budget)?);
+        }
+    }
+    Ok(())
+}
+
+fn sheet_table(
+    cells: BTreeMap<Position, SheetCell>,
+    worksheet: &Element,
+    budget: &mut CellBudget,
 ) -> Result<Option<Block>, String> {
-    let cells: BTreeMap<Position, SheetCell> = plain(worksheet, "sheetData")
-        .take(1)
-        .flat_map(|data| plain(data, "row"))
-        .flat_map(|row| plain(row, "c"))
-        .filter_map(|cell| {
-            let position = parse_reference(cell.attribute("r")?)?;
-            Some(read_cell(cell, workbook, budget).map(|cell| (position, cell)))
-        })
-        .collect::<Result<_, _>>()?;
     let Some((&(first_row, _), _)) = cells.first_key_value() else {
         return Ok(None);
     };
@@ -308,7 +391,9 @@ fn sheet_table(
         .find(|(_, cell)| !cell.text.trim().is_empty())
         .map_or(first_row, |((row, _), _)| *row);
     let columns = first_column..=last_column;
-    budget.charge(last_row - first_row + 1, last_column - first_column + 1)?;
+    let (rows, width) = (last_row - first_row + 1, last_column - first_column + 1);
+    // Each cell has one block.
+    budget.charge(rows, width.saturating_mul(2))?;
 
     let grid = Grid {
         cells,
@@ -326,7 +411,7 @@ fn sheet_table(
                 alignment: Alignment::Default,
                 width: None,
             };
-            last_column - first_column + 1
+            width
         ],
         head: TableHead {
             attr: Attr::empty(),
@@ -379,32 +464,36 @@ impl Grid {
                 }
             }
         }
-        Ok(section
-            .map(|row| Row {
+        let mut rows = Vec::new();
+        for row in section {
+            let mut cells = Vec::new();
+            for column in self.columns.clone() {
+                let position = (row, column);
+                if covered.contains(&position) {
+                    continue;
+                }
+                let (row_span, column_span) = spans.get(&position).copied().unwrap_or((1, 1));
+                let content = match self.cells.get(&position) {
+                    Some(cell) => {
+                        budget.charge_words(&cell.text)?;
+                        cell_inlines(cell)
+                    }
+                    None => Vec::new(),
+                };
+                cells.push(Cell {
+                    attr: Attr::empty(),
+                    alignment: Alignment::Default,
+                    row_span: row_span as _,
+                    column_span: column_span as _,
+                    blocks: vec![Block::Plain(content)],
+                });
+            }
+            rows.push(Row {
                 attr: Attr::empty(),
-                cells: self
-                    .columns
-                    .clone()
-                    .map(|column| (row, column))
-                    .filter(|position| !covered.contains(position))
-                    .map(|position| {
-                        let (rows, columns) = spans.get(&position).copied().unwrap_or((1, 1));
-                        Cell {
-                            attr: Attr::empty(),
-                            alignment: Alignment::Default,
-                            row_span: rows as _,
-                            column_span: columns as _,
-                            blocks: vec![Block::Plain(
-                                self.cells
-                                    .get(&position)
-                                    .map(cell_inlines)
-                                    .unwrap_or_default(),
-                            )],
-                        }
-                    })
-                    .collect(),
-            })
-            .collect())
+                cells,
+            });
+        }
+        Ok(rows)
     }
 }
 
@@ -435,20 +524,21 @@ mod tests {
             styles: Vec::new(),
             date_1904: false,
         };
-        sheet_table(
-            worksheet,
-            &workbook,
-            &mut CellBudget {
-                cells: limit,
-                shared_bytes: MAX_REPEATED_TEXT,
-            },
-        )
+        let mut budget = CellBudget {
+            nodes: limit,
+            shared_bytes: MAX_REPEATED_TEXT,
+        };
+        let mut cells = BTreeMap::new();
+        for row in plain(worksheet, "sheetData").flat_map(|data| plain(data, "row")) {
+            read_row(row, &workbook, &mut budget, &mut cells)?;
+        }
+        sheet_table(cells, worksheet, &mut budget)
     }
 
     #[test]
     fn repeated_shared_strings_draw_on_one_budget() {
         let mut budget = CellBudget {
-            cells: 10,
+            nodes: 10,
             shared_bytes: 10,
         };
         assert!(budget.charge_shared(6).is_ok());

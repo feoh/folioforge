@@ -33,3 +33,5 @@ pandoc -f biblatex -t json NAME.bib > NAME.biblatex.expected.json
 The error cases use `empty.*.expected.json` only as a placeholder `json_document`, because the runner needs a path. Folioforge exits 64 for them, and its message contains the reference's position and `unexpected …` text; it does not repeat the file name, which the reader does not know.
 
 `commands.bib` is Folioforge-authored: each entry repeats one line of LaTeX in `note`, `title` and `journal`. It covers citation, footnote, quotation, color, language and font commands, declarations, verbatim text, raw commands with stars and spaced arguments, Unicode quotation marks and nested groups.
+
+`several-parents.bib` and `long-chain.bib` were written for Folioforge: entries that name several parents, and a chain of 25 cross-references.

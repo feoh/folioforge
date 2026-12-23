@@ -96,13 +96,12 @@ impl Outlines<'_> {
         attribute(&title, &mut self.output);
         if !text.is_empty() {
             self.output.push_str("\" _note=\"");
-            // Markdown gathers the references from citations.
-            let text = text
-                .iter()
-                .filter(|block| !matches!(block, Block::Div(attr, _) if attr.identifier == "refs"))
-                .cloned()
-                .collect::<Vec<_>>();
-            let note = self.markdown(&text)?;
+            // A bibliography at the end comes back from the citations.
+            let text = match text.split_last() {
+                Some((Block::Div(attr, _), before)) if attr.identifier == "refs" => before,
+                _ => text,
+            };
+            let note = self.markdown(text)?;
             attribute(note.trim_end(), &mut self.output);
         }
         self.output.push_str("\">\n");

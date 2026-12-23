@@ -506,10 +506,15 @@ fn visit(
         return false;
     }
     if *budget == 0 {
-        diagnostics.push(Diagnostic::new(
-            DiagnosticCode::NodeLimitExceeded,
-            "document node limit exceeded",
-        ));
+        let is_reported = diagnostics
+            .last()
+            .is_some_and(|last| last.code == DiagnosticCode::NodeLimitExceeded);
+        if !is_reported {
+            diagnostics.push(Diagnostic::new(
+                DiagnosticCode::NodeLimitExceeded,
+                "document node limit exceeded",
+            ));
+        }
         return false;
     }
     *budget -= 1;

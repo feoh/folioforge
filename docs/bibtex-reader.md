@@ -50,6 +50,6 @@ Beyond the pinned fixtures, the behavior was surveyed with several thousand ad-h
 
 - These LaTeX commands are not interpreted as the reference does: `\cite` and its variants (the reference makes a `Cite`), `\footnote` (a `Note`), `\textcolor` (a styled `Span`), `\bibstring` (a localized term), `\ttfamily`, `\today`, and macro definitions such as `\let`; they become raw LaTeX instead. Brace-less arguments to such commands, which make the reference drop the field, are also read as raw LaTeX. An unknown command followed by a number (`\foo 1.2`) does not take the number into its raw text.
 - Only the BibLaTeX string keys seen in probes are resolved (`inpress`, `submitted`, `forthcoming`, `inpreparation`, `prepublished`, `jourser`, `newseries`, `oldseries`, `mathesis`, `phdthesis`, `candthesis`, `techreport`, `resreport`, `software`, `datacd`, `audiocd`, `patent`, `patentus`); other keys stay literal.
-- A `crossref` with several parents inside a parent is approximated by concatenating the parents' fields. Cyclic `crossref` chains stop after 16 levels; the reference does not terminate on them.
+- An entry that is its own ancestor adds nothing to itself; the reference does not terminate on such input. Inherited text is limited to 256 MiB, and chains of entries with several parents each to 256 levels. More is an error.
 - Groups, quotes and command arguments nested more than 256 levels deep are not parsed; the rest of the field is kept as text.
 - The reference reads non-UTF-8 input as Latin-1 with a warning; Folioforge rejects it.

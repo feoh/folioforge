@@ -6,12 +6,12 @@ use folio_core::model::{
 };
 
 /// One alternative of Pandoc's `block` choice.
-type BlockParser<'s> = fn(&mut Parser<'s>) -> Option<Vec<Block>>;
+type BlockParser<'s, 'c> = fn(&mut Parser<'s, 'c>) -> Option<Vec<Block>>;
 
 /// Characters usable for section adornments and transitions.
 pub(super) const UNDERLINE_CHARS: &str = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 
-impl<'s> Parser<'s> {
+impl<'s, 'c> Parser<'s, 'c> {
     pub(in crate::rst) fn parse_document(&mut self) -> Vec<Block> {
         self.blank_lines();
         self.parse_blocks()
@@ -37,7 +37,7 @@ impl<'s> Parser<'s> {
         if self.at_eof() {
             return None;
         }
-        let alternatives: [BlockParser<'s>; 16] = [
+        let alternatives: [BlockParser<'s, 'c>; 16] = [
             Self::code_block,
             Self::block_quote,
             Self::field_list,
