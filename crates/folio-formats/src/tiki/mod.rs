@@ -9,6 +9,7 @@ pub(crate) mod identifiers;
 mod nfd_ascii;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
+pub(crate) use builder::Inlines;
 use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 pub(crate) use identifiers::{IdentifierOptions, IdentifierRegistry, inline_list_to_identifier};

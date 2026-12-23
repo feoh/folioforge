@@ -1,6 +1,6 @@
 //! TeX output.
 use super::{
-    Array, Class, ColumnAlignment, Expr, Strike, Style,
+    Array, Class, ColumnAlignment, Expr, FractionKind, Strike, Style,
     mathml_reader::{accent_command, is_function},
     symbols::{COMMANDS, Meaning, TEX_NAMES},
 };
@@ -23,6 +23,12 @@ fn symbol_text(text: &str) -> String {
     for character in text.chars() {
         match tex_name(character) {
             Some(name) => writer.push(name),
+            None if character == ' ' => writer.push("\\ "),
+            None if character == '\u{a0}' => writer.push("~"),
+            None if character == '\u{200b}' => {
+                writer.out.push_str("\\hspace{0pt}");
+                writer.after_command = false;
+            }
             None => writer.push(character.encode_utf8(&mut [0; 4])),
         }
     }
@@ -32,6 +38,12 @@ fn symbol_text(text: &str) -> String {
 fn escape_text(text: &str) -> String {
     let mut escaped = String::new();
     for character in text.chars() {
+        let after_command = escaped
+            .rsplit_once('\\')
+            .is_some_and(|(_, tail)| tail.len() > 1 && !tail.contains(' '));
+        if after_command && character.is_alphanumeric() && escaped.ends_with(char::is_alphabetic) {
+            escaped.push(' ');
+        }
         match character {
             '%' | '$' | '_' | '{' | '}' | '&' | '#' => {
                 escaped.push('\\');
@@ -40,6 +52,7 @@ fn escape_text(text: &str) -> String {
             '\\' => escaped.push_str("\\textbackslash"),
             '~' => escaped.push_str("\\textasciitilde"),
             '\u{a0}' => escaped.push('~'),
+            '\u{2003}' => escaped.push_str("\\quad"),
             '^' => escaped.push_str("\\textasciicircum"),
             _ => escaped.push(character),
         }
@@ -75,10 +88,10 @@ fn takes_limits(expression: &Expr) -> bool {
 fn is_flat(content: &[Expr]) -> bool {
     content.iter().all(|expression| match expression {
         Expr::Number(_) | Expr::Identifier(_) | Expr::Space(_) => true,
+        Expr::Symbol(Class::Binary, _) => true,
         Expr::Symbol(_, text) => !text
             .chars()
-            .any(|character| super::symbols::STRETCHY.contains(character)),
-        Expr::Styled(_, children) => is_flat(children),
+            .any(|character| character == '|' || super::symbols::STRETCHY.contains(character)),
         _ => false,
     })
 }
@@ -159,10 +172,9 @@ impl TexWriter {
             | Expr::Symbol(..)
             | Expr::Styled(..)
             | Expr::Text(..)
-            | Expr::Accent { .. }
-            | Expr::Root(..)
+            | Expr::Fraction(..)
             | Expr::Array(_) => self.expression_piece(base),
-            Expr::Identifier(text) if text.chars().count() <= 1 => self.expression_piece(base),
+            Expr::Identifier(text) if text.chars().count() <= 1 => self.push(&symbol_text(text)),
             Expr::Group(children) if children.is_empty() => self.push("{}"),
             Expr::Delimited(..) => self.expression_piece(base),
             _ => {
@@ -233,28 +245,31 @@ impl TexWriter {
                 }
                 rows.push_str("\\\\\n");
             }
-            for column in 0..array.columns.len() {
+            for (column, cell) in row.iter().enumerate() {
                 if column > 0 {
-                    rows.push_str(" & ");
+                    rows.push_str(if rows.ends_with(' ') { "& " } else { " & " });
                 }
-                match row.get(column).map(Vec::as_slice) {
-                    None | Some([]) => {}
-                    Some(cell @ [_]) => rows.push_str(&render(cell)),
-                    Some(cell) => rows.push_str(&format!("{{{}}}", render(cell))),
+                let is_spaced = |expression: Option<&Expr>| matches!(expression, Some(Expr::Symbol(class, _)) if class.is_spaced());
+                if is_spaced(cell.first()) && !rows.ends_with(' ') {
+                    rows.push(' ');
+                }
+                rows.push_str(&render(cell));
+                if is_spaced(cell.last()) {
+                    rows.push(' ');
                 }
             }
         }
+        if !array.rows.is_empty() {
+            rows.push('\n');
+        }
         self.push(&format!(
-            "\\begin{{{name}}}{arguments}\n{rows}\n\\end{{{name}}}"
+            "\\begin{{{name}}}{arguments}\n{rows}\\end{{{name}}}"
         ));
     }
 
     fn styled(&mut self, style: Style, children: &[Expr]) {
         let command = match style {
-            Style::Normal => {
-                self.sequence(children);
-                return;
-            }
+            Style::Normal => "\\mathrm",
             Style::Bold | Style::BoldItalic => "\\mathbf",
             Style::Italic => "\\mathit",
             Style::Monospace => "\\mathtt",
@@ -263,10 +278,6 @@ impl TexWriter {
             Style::Script => "\\mathcal",
             Style::Fraktur => "\\mathfrak",
         };
-        if let [Expr::Symbol(..)] = children {
-            self.sequence(children);
-            return;
-        }
         self.push(&format!("{command}{{{}}}", render(children)));
     }
 
@@ -299,6 +310,12 @@ impl TexWriter {
             Expr::Function(text) if is_function(text) => self.push(&format!("\\{text}")),
             Expr::Function(text) => {
                 self.push(&format!("\\operatorname{{{}}}", symbol_text(text)));
+            }
+            // Spaces of a fixed width, which need no gap after them.
+            Expr::Symbol(_, text) if text == "\u{2004}" || text == "\u{200a}" => {
+                self.out
+                    .push_str(if text == "\u{2004}" { "\\;" } else { "\\," });
+                self.after_command = false;
             }
             Expr::Symbol(Class::Relation | Class::Binary, text) => {
                 self.gap();
@@ -337,7 +354,7 @@ impl TexWriter {
             }
             Expr::Delimited(open, content, close) => self.delimited(open, content, close),
             Expr::Script { base, sub, sup } => {
-                if matches!(base.as_ref(), Expr::Symbol(Class::Relation, _)) {
+                if matches!(base.as_ref(), Expr::Symbol(class, _) if class.is_spaced()) {
                     self.gap();
                 }
                 self.base(base);
@@ -373,13 +390,18 @@ impl TexWriter {
             }
             Expr::Accent { above, mark, base } => {
                 let command = match accent_command(mark, *above) {
-                    Some("\\hat") if is_wide(base) => "\\widehat",
+                    Some("\\hat") if mark == "\u{302}" && is_wide(base) => "\\widehat",
                     Some("\\tilde") if is_wide(base) => "\\widetilde",
                     Some(command) => command,
                     None => return,
                 };
                 self.braced(command, base);
             }
+            Expr::Fraction(FractionKind::NoLine, upper, lower) => self.push(&format!(
+                "\\binom{{{}}}{{{}}}",
+                render(upper.sequence()),
+                render(lower.sequence())
+            )),
             Expr::Fraction(_, numerator, denominator) => self.push(&format!(
                 "\\frac{{{}}}{{{}}}",
                 render(numerator.sequence()),
@@ -387,7 +409,10 @@ impl TexWriter {
             )),
             Expr::Root(None, radicand) => self.braced("\\sqrt", radicand),
             Expr::Root(Some(index), radicand) => {
-                self.braced(&format!("\\sqrt[{}]", render(index.sequence())), radicand);
+                self.braced(
+                    &format!("\\sqrt[{}]", render(std::slice::from_ref(index))),
+                    radicand,
+                );
             }
             Expr::Scaled(_, inner) => self.expression(inner),
             Expr::Array(array) => {

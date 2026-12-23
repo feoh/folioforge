@@ -36,6 +36,12 @@ enum Class {
     Close,
 }
 
+impl Class {
+    fn is_spaced(self) -> bool {
+        matches!(self, Self::Binary | Self::Relation)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Style {
     Normal,
