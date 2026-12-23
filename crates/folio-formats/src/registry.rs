@@ -418,7 +418,7 @@ impl FormatOptions {
                 || slides
                 || epub
                 || jats
-                || matches!(writer, "ansi" | "ms" | "docx");
+                || matches!(writer, "ansi" | "ms" | "docx" | "pptx");
         }
         if !self.number_sections {
             self.number_offset.clear();
@@ -426,13 +426,8 @@ impl FormatOptions {
         if self.section_divs {
             self.section_divs = html || slides;
         }
-        if self.top_level_division.is_some() {
-            if docx {
-                return Err("--top-level-division");
-            }
-            if !(docbook || latex || beamer || matches!(writer, "context" | "tei")) {
-                self.top_level_division = None;
-            }
+        if !(docx || docbook || latex || beamer || matches!(writer, "context" | "tei")) {
+            self.top_level_division = None;
         }
         if !(html || epub || beamer || slides || writer == "pptx") {
             self.incremental = None;

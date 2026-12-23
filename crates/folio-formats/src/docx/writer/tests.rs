@@ -219,3 +219,37 @@ fn a_reference_document_supplies_the_unwritten_parts() {
         default.part("word/styles.xml")
     );
 }
+
+#[test]
+fn the_document_language_replaces_the_one_of_its_scripts() {
+    use super::package::replace_language;
+    let styles = |attributes: &str| {
+        format!("<w:styles><w:docDefaults><w:lang {attributes}/></w:docDefaults></w:styles>")
+    };
+    let own = styles(r#"w:val="de-DE" w:eastAsia="ja-JP" w:bidi="ar-SA""#);
+    for (language, expected) in [
+        (
+            "de_at",
+            r#"w:val="de-AT" w:eastAsia="ja-JP" w:bidi="ar-SA""#,
+        ),
+        (
+            "zh-hant-tw",
+            r#"w:val="de-DE" w:eastAsia="zh-Hant-TW" w:bidi="ar-SA""#,
+        ),
+        ("he", r#"w:val="de-DE" w:eastAsia="ja-JP" w:bidi="he""#),
+        (
+            "en-GB-oed",
+            r#"w:val="en-GB" w:eastAsia="ja-JP" w:bidi="ar-SA""#,
+        ),
+        ("x", r#"w:val="de-DE" w:eastAsia="ja-JP" w:bidi="ar-SA""#),
+    ] {
+        assert_eq!(
+            replace_language(&own, language),
+            styles(expected),
+            "{language}"
+        );
+    }
+    // Pandoc adds none where the reference document has none.
+    let western = styles(r#"w:val="en-US""#);
+    assert_eq!(replace_language(&western, "ja"), western);
+}

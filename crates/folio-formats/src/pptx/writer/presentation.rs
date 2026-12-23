@@ -3,9 +3,10 @@
 use crate::{
     docx::writer::{
         code_tokens,
-        package::{TOKEN_STYLES, metadata_inlines},
+        package::{highlight_style, metadata_inlines},
     },
-    passes::effective_slide_level,
+    highlight::looks::look_of_macro,
+    passes::{annotate_section_numbers, effective_slide_level, section_number},
     registry::FormatOptions,
     tiki::identifiers::{IdentifierOptions, IdentifierRegistry},
     xml_doc::{blocks_to_inlines, quotation_marks, section_parts, sections, simple_table},
@@ -618,18 +619,17 @@ impl Builder<'_> {
         let source = text.strip_suffix('\n').unwrap_or(text);
         match code_tokens(self.options, attr, source) {
             Some(tokens) => {
+                let style = highlight_style(self.options);
                 for (name, text) in tokens {
-                    let mut run = RunFormat {
+                    let look = look_of_macro(style, name);
+                    let run = RunFormat {
                         code: true,
+                        bold: look.bold,
+                        italic: look.italic,
+                        underline: look.underlined,
+                        color: look.color.map(|color| color.trim_start_matches('#')),
                         ..RunFormat::default()
                     };
-                    if let Some((_, emphasis, color)) =
-                        TOKEN_STYLES.iter().find(|(style, ..)| *style == name)
-                    {
-                        run.bold |= emphasis.contains('b');
-                        run.italic |= emphasis.contains('i');
-                        run.color = (!color.is_empty()).then_some(*color);
-                    }
                     for (index, line) in text.split('\n').enumerate() {
                         if index > 0 {
                             pieces.push(Piece::Break);
@@ -1155,7 +1155,10 @@ fn contents_entries(blocks: &[Block], depth: usize) -> Vec<Vec<Block>> {
         {
             continue;
         }
-        let title = crate::html::without_links_and_notes(title);
+        let mut title = crate::html::without_links_and_notes(title);
+        if let Some(number) = section_number(attr) {
+            title.splice(0..0, [Inline::Str(number.to_owned()), Inline::Space]);
+        }
         let title = if section.identifier.is_empty() {
             title
         } else {
@@ -1251,8 +1254,12 @@ pub(super) fn build(document: &Document, options: &FormatOptions) -> Result<Vec<
         }
     }
     if options.table_of_contents {
-        let content: Vec<_> = blocks.iter().chain(&endnotes).cloned().collect();
-        let entries = contents_entries(&sections(&content)?, options.toc_depth);
+        let mut content = Document::empty();
+        content.blocks = blocks.iter().chain(&endnotes).cloned().collect();
+        if options.number_sections {
+            content = annotate_section_numbers(&content, &[]);
+        }
+        let entries = contents_entries(&sections(&content.blocks)?, options.toc_depth);
         let blocks = [
             Block::Header(
                 builder.slide_level,

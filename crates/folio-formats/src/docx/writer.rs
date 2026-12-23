@@ -10,7 +10,10 @@ mod tests;
 use super::xml::escape;
 use crate::{
     layout::blocks::task_item,
-    registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
+    registry::{
+        ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, TopLevelDivision,
+        Writer,
+    },
 };
 use folio_core::{
     model::{Attr, Block, DiagnosticCode, Document, Inline, MathType},
@@ -163,6 +166,10 @@ struct DocumentWriter<'a> {
     /// even the rest of an outer table for ordinary text.
     left_table: bool,
     section_numbers: Vec<i64>,
+    /// How many blocks other than divisions are open.
+    containers: usize,
+    /// A part or chapter came before.
+    follows_division: bool,
     /// Names of styles the text asks for, by what `folded` makes of them.
     custom_paragraph_styles: BTreeMap<String, String>,
     custom_character_styles: BTreeMap<String, String>,
@@ -291,7 +298,12 @@ impl DocumentWriter<'_> {
                 output.push("<w:p />".to_owned());
             }
             follows_table = is_table;
+            // Headings count as sections only outside lists, quotations, tables
+            // and notes.
+            let holds_sections = matches!(block, Block::Div(..) | Block::Header(..));
+            self.containers += usize::from(!holds_sections);
             self.block(block, format, run, &mut output);
+            self.containers -= usize::from(!holds_sections);
         }
         output
     }
@@ -359,6 +371,13 @@ impl DocumentWriter<'_> {
             }
             Block::Header(level, attr, content) => {
                 self.first_paragraph = true;
+                if !self.in_note && self.is_division(*level) {
+                    if self.follows_division {
+                        let section = self.reference.section_break();
+                        output.push(format!("<w:p><w:pPr>{section}</w:pPr></w:p>"));
+                    }
+                    self.follows_division = true;
+                }
                 output.push(self.heading(*level, attr, content, format, run));
             }
             Block::HorizontalRule => {
@@ -496,9 +515,12 @@ impl DocumentWriter<'_> {
         format: &BlockFormat,
         run: &RunFormat,
     ) -> String {
-        let style = self.paragraph_style(&format!("Heading {}", level.max(1)));
+        let style = self.paragraph_style(&format!("Heading {level}"));
         let mut number = String::new();
-        if self.options.number_sections && !attr.classes.iter().any(|class| class == "unnumbered") {
+        if self.options.number_sections
+            && self.containers == 0
+            && !attr.classes.iter().any(|class| class == "unnumbered")
+        {
             if let Some(text) = self.next_section_number(level) {
                 let numbered = RunFormat {
                     style: Some("SectionNumber".to_owned()),
@@ -522,6 +544,16 @@ impl DocumentWriter<'_> {
             ));
         }
         format!("<w:p>{properties}{runs}</w:p>")
+    }
+
+    /// Whether a heading starts a part or a chapter, which get a section of
+    /// the document each.
+    fn is_division(&self, level: i64) -> bool {
+        match self.options.top_level_division {
+            Some(TopLevelDivision::Part) => level <= 2,
+            Some(TopLevelDivision::Chapter) => level == 1,
+            _ => false,
+        }
     }
 
     fn next_section_number(&mut self, level: i64) -> Option<String> {
@@ -786,6 +818,8 @@ fn encode(
         item_starts: false,
         left_table: false,
         section_numbers: options.number_offset.clone(),
+        containers: 0,
+        follows_division: false,
         custom_paragraph_styles: BTreeMap::new(),
         custom_character_styles: BTreeMap::new(),
         empty_paragraphs: extension_enabled(options, "empty_paragraphs"),

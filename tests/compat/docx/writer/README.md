@@ -13,3 +13,5 @@ hold exactly one section, which decides where their bookmark goes.
 formatted text, truth values and lists, which reach the properties differently.
 
 `build_variants.py` derives further reference documents from the same parts. `localized-styles.docx` identifies styles as Word does from German names and lacks some. `page-setup.docx` has two sections, headers, footers, media, lists and settings of its own. `reference-probe.json` is an original document that uses most styles and sizes images in every way.
+
+`code-styles.json` holds code in several languages and runs once per built-in highlighting style, here and for PPTX. `divisions.json` has headings in and outside containers, with `toc`, `lof` and a German `lang` in its metadata.

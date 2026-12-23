@@ -5,9 +5,14 @@ use crate::{
         reader::{relationships_part, resolve_target},
         xml::{self, escape},
     },
-    highlight::BUILT_IN_STYLES,
+    highlight::{
+        BUILT_IN_STYLES,
+        looks::{background, look_of_macro},
+    },
+    html::terms,
+    opendocument::HIGHLIGHT_TOKENS,
     package::{Package, PackageError, PackageLimits, write_deterministic},
-    registry::SyntaxHighlighting,
+    registry::{FormatOptions, SyntaxHighlighting},
 };
 use folio_core::{
     model::{Block, Inline, MetaValue},
@@ -455,6 +460,12 @@ impl Reference {
             .map_or(DEFAULT, |width| (width / 20) as f64)
     }
 
+    /// The page setup inside a paragraph, which ends a section there.
+    pub(super) fn section_break(&self) -> String {
+        let content = self.section.iter().map(|fragment| fragment.source.as_str());
+        format!("<w:sectPr>{}</w:sectPr>", content.collect::<String>())
+    }
+
     fn section_properties(&self) -> String {
         if self.section.is_empty() {
             return "    <w:sectPr />".to_owned();
@@ -600,40 +611,13 @@ pub(crate) fn utc_timestamp() -> String {
     )
 }
 
-/// Color and emphasis of each kind of code token in the default style.
-pub(crate) const TOKEN_STYLES: [(&str, &str, &str); 31] = [
-    ("KeywordTok", "b", "007020"),
-    ("DataTypeTok", "", "902000"),
-    ("DecValTok", "", "40a070"),
-    ("BaseNTok", "", "40a070"),
-    ("FloatTok", "", "40a070"),
-    ("ConstantTok", "", "880000"),
-    ("CharTok", "", "4070a0"),
-    ("SpecialCharTok", "", "4070a0"),
-    ("StringTok", "", "4070a0"),
-    ("VerbatimStringTok", "", "4070a0"),
-    ("SpecialStringTok", "", "bb6688"),
-    ("ImportTok", "b", "008000"),
-    ("CommentTok", "i", "60a0b0"),
-    ("DocumentationTok", "i", "ba2121"),
-    ("AnnotationTok", "bi", "60a0b0"),
-    ("CommentVarTok", "bi", "60a0b0"),
-    ("OtherTok", "", "007020"),
-    ("FunctionTok", "", "06287e"),
-    ("VariableTok", "", "19177c"),
-    ("ControlFlowTok", "b", "007020"),
-    ("OperatorTok", "", "666666"),
-    ("BuiltInTok", "", "008000"),
-    ("ExtensionTok", "", ""),
-    ("PreprocessorTok", "", "bc7a00"),
-    ("AttributeTok", "", "7d9029"),
-    ("RegionMarkerTok", "", ""),
-    ("InformationTok", "bi", "60a0b0"),
-    ("WarningTok", "bi", "60a0b0"),
-    ("AlertTok", "b", "ff0000"),
-    ("ErrorTok", "b", "ff0000"),
-    ("NormalTok", "", ""),
-];
+/// The built-in style that highlighted code takes its colors from.
+pub(crate) fn highlight_style(options: &FormatOptions) -> &str {
+    match &options.syntax_highlighting {
+        SyntaxHighlighting::Style(name) => name,
+        _ => "pygments",
+    }
+}
 
 /// Package path of the header or footer that a relationship names.
 fn furniture_part(relationship: &Fragment) -> Option<String> {
@@ -642,27 +626,44 @@ fn furniture_part(relationship: &Fragment) -> Option<String> {
 
 const CUSTOM_STYLE: &str = "w:customStyle=\"1\" w:styleId";
 
-fn token_styles(known: &StyleIds) -> String {
+fn token_styles(known: &StyleIds, style: &str) -> String {
     let mut output = String::new();
+    // Word shades each run, so all of them carry the color behind the code.
+    let shading = |color: Option<&str>| {
+        color.map_or_else(String::new, |color| {
+            format!(
+                "<w:shd w:val=\"clear\" w:fill=\"{}\" />",
+                color.trim_start_matches('#')
+            )
+        })
+    };
     if !known.contains(StyleKind::Paragraph, "Source Code") {
         output.push_str(&format!(
-        "<w:style w:type=\"paragraph\" {CUSTOM_STYLE}=\"SourceCode\"><w:name w:val=\"Source Code\" /><w:basedOn w:val=\"Normal\" /><w:link w:val=\"VerbatimChar\" /><w:pPr><w:wordWrap w:val=\"off\" /></w:pPr></w:style>"
+        "<w:style w:type=\"paragraph\" {CUSTOM_STYLE}=\"SourceCode\"><w:name w:val=\"Source Code\" /><w:basedOn w:val=\"Normal\" /><w:link w:val=\"VerbatimChar\" /><w:pPr><w:wordWrap w:val=\"off\" />{}</w:pPr></w:style>",
+        shading(background(style))
         ));
     }
-    for (name, emphasis, color) in TOKEN_STYLES {
-        if known.contains(StyleKind::Character, name) {
+    for token in HIGHLIGHT_TOKENS {
+        let name = format!("{token}Tok");
+        if known.contains(StyleKind::Character, &name) {
             continue;
         }
+        let look = look_of_macro(style, &name);
         let mut run = String::new();
-        if emphasis.contains('b') {
+        if look.bold {
             run.push_str("<w:b />");
         }
-        if emphasis.contains('i') {
+        if look.italic {
             run.push_str("<w:i />");
         }
-        if !color.is_empty() {
+        if let Some(color) = look.color {
+            let color = color.trim_start_matches('#');
             run.push_str(&format!("<w:color w:val=\"{color}\" />"));
         }
+        if look.underlined {
+            run.push_str("<w:u />");
+        }
+        run.push_str(&shading(look.background));
         output.push_str(&format!(
             "<w:style w:type=\"character\" {CUSTOM_STYLE}=\"{name}\"><w:name w:val=\"{name}\" /><w:basedOn w:val=\"VerbatimChar\" /><w:rPr>{run}</w:rPr></w:style>"
         ));
@@ -729,9 +730,10 @@ impl DocumentWriter<'_> {
         };
         let mut elements = Vec::new();
         if !summary.is_empty() {
-            let title = self
-                .metadata("abstract-title")
-                .map_or_else(|| "Abstract".to_owned(), metadata_text);
+            let title = self.metadata("abstract-title").map_or_else(
+                || terms::abstract_title(&run.language.clone().unwrap_or_default()).to_owned(),
+                metadata_text,
+            );
             heading(
                 "AbstractTitle",
                 format!(
@@ -784,23 +786,33 @@ impl DocumentWriter<'_> {
         let title = self
             .metadata("toc-title")
             .map_or_else(|| "Table of Contents".to_owned(), metadata_text);
+        let (figures, tables) =
+            terms::caption_list_titles(run.language.as_deref().unwrap_or_default());
+        // Metadata can ask for these lists as well as the options.
+        let is_wanted = |key: &str| match self.metadata(key) {
+            Some(MetaValue::Bool(value)) => *value,
+            Some(MetaValue::List(values)) => !values.is_empty(),
+            Some(MetaValue::Map(_)) => true,
+            Some(value) => !metadata_text(value).is_empty(),
+            None => false,
+        };
         [
             (
-                self.options.table_of_contents,
+                self.options.table_of_contents || is_wanted("toc"),
                 "Table of Contents",
                 title,
                 format!("TOC \\o \"1-{}\" \\h \\z \\u", self.options.toc_depth),
             ),
             (
-                self.options.list_of_figures,
+                self.options.list_of_figures || is_wanted("lof"),
                 "List of Figures",
-                "List of Figures".to_owned(),
+                figures.to_owned(),
                 "TOC \\h \\z \\t \"Image Caption\" \\c".to_owned(),
             ),
             (
-                self.options.list_of_tables,
+                self.options.list_of_tables || is_wanted("lot"),
                 "List of Tables",
-                "List of Tables".to_owned(),
+                tables.to_owned(),
                 "TOC \\h \\z \\t \"Table Caption\" \\c".to_owned(),
             ),
         ]
@@ -848,7 +860,7 @@ impl DocumentWriter<'_> {
             SyntaxHighlighting::Default | SyntaxHighlighting::Idiomatic => true,
         };
         if highlights {
-            added.push_str(&token_styles(known));
+            added.push_str(&token_styles(known, highlight_style(self.options)));
         }
         let (root, _) = fragments(source, &["styles"])?;
         let mut styles = without_declaration(source).to_owned();
@@ -1163,22 +1175,77 @@ fn without_declaration(source: &str) -> &str {
     }
 }
 
-/// Set the document language in the default run properties.
-fn replace_language(styles: &str, language: &str) -> String {
+/// A language tag in its usual case, up to where it stops being one.
+fn language_tag(language: &str) -> Option<String> {
+    let mut parts = language.split(['-', '_']);
+    let primary = parts.next()?;
+    let is_alphabetic = |part: &str| part.bytes().all(|byte| byte.is_ascii_alphabetic());
+    if !(2..=8).contains(&primary.len()) || !is_alphabetic(primary) {
+        return None;
+    }
+    let mut tag = primary.to_ascii_lowercase();
+    let mut in_extension = false;
+    for part in parts {
+        let is_alphanumeric = part.bytes().all(|byte| byte.is_ascii_alphanumeric());
+        let written = match part.len() {
+            _ if !is_alphanumeric => break,
+            1 => {
+                in_extension = true;
+                part.to_ascii_lowercase()
+            }
+            2..=8 if in_extension => part.to_ascii_lowercase(),
+            2 if is_alphabetic(part) => part.to_ascii_uppercase(),
+            3 if part.bytes().all(|byte| byte.is_ascii_digit()) => part.to_owned(),
+            4 if is_alphabetic(part) => {
+                part[..1].to_ascii_uppercase() + &part[1..].to_ascii_lowercase()
+            }
+            4 if part.starts_with(|c: char| c.is_ascii_digit()) => part.to_ascii_lowercase(),
+            5..=8 => part.to_ascii_lowercase(),
+            _ => break,
+        };
+        tag.push('-');
+        tag.push_str(&written);
+    }
+    Some(tag)
+}
+
+/// Set the document language in the default run properties. Word keeps one for
+/// each group of scripts.
+pub(super) fn replace_language(styles: &str, language: &str) -> String {
+    let Some(tag) = language_tag(language) else {
+        return styles.to_owned();
+    };
+    let slot = match tag.split('-').next() {
+        Some("ja" | "ko" | "zh") => "w:eastAsia",
+        Some("ar" | "he") => "w:bidi",
+        _ => "w:val",
+    };
     let Some(defaults) = styles.find("<w:docDefaults") else {
         return styles.to_owned();
     };
-    let tag = "<w:lang";
-    let Some(start) = styles[defaults..].find(tag).map(|index| index + defaults) else {
+    let Some(start) = styles[defaults..]
+        .find("<w:lang")
+        .map(|index| index + defaults)
+    else {
         return styles.to_owned();
     };
     let Some(end) = styles[start..].find('>').map(|index| index + start) else {
         return styles.to_owned();
     };
+    let attributes = styles[start + "<w:lang".len()..end].trim_end_matches('/');
+    let name = format!(" {slot}=");
+    // Only a language that the reference document sets is replaced.
+    let Some(from) = attributes.find(&name) else {
+        return styles.to_owned();
+    };
+    let value = &attributes[from + name.len()..];
+    let quote = value.chars().next().unwrap_or('"');
+    let rest = value.get(1..).and_then(|value| value.split_once(quote));
     format!(
-        "{}<w:lang w:val=\"{}\" />{}",
+        "{}<w:lang{}{name}\"{tag}\"{}/>{}",
         &styles[..start],
-        escape(language),
+        &attributes[..from],
+        rest.map_or("", |(_, rest)| rest),
         &styles[end + 1..]
     )
 }

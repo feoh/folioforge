@@ -45,6 +45,40 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("zh", "摘要"),
 ];
 
+/// The headings of a list of figures and a list of tables, by primary language
+/// subtag.
+const CAPTION_LISTS: &[(&str, &str, &str)] = &[
+    ("da", "Figurer", "Tabeller"),
+    ("de", "Abbildungsverzeichnis", "Tabellenverzeichnis"),
+    ("es", "Índice de figuras", "Índice de cuadros"),
+    ("fi", "Kuvat", "Taulukot"),
+    ("fr", "Table des figures", "Liste des tableaux"),
+    ("it", "Elenco delle figure", "Elenco delle tabelle"),
+    ("ja", "図目次", "表目次"),
+    ("nb", "Figurer", "Tabeller"),
+    ("nl", "Lijst van figuren", "Lijst van tabellen"),
+    ("nn", "Figurar", "Tabellar"),
+    ("no", "Figurer", "Tabeller"),
+    ("pl", "Spis rysunków", "Spis tabel"),
+    ("pt", "Lista de Figuras", "Lista de Tabelas"),
+    ("ru", "Список иллюстраций", "Список таблиц"),
+    ("sv", "Figurer", "Tabeller"),
+    ("uk", "Перелік ілюстрацій", "Перелік таблиць"),
+];
+
+/// The headings of a list of figures and a list of tables, in English where
+/// the language is not known.
+pub(crate) fn caption_list_titles(language: &str) -> (&'static str, &'static str) {
+    let primary = language.split(['-', '_']).next().unwrap_or_default();
+    CAPTION_LISTS
+        .iter()
+        .find(|(code, ..)| code.eq_ignore_ascii_case(primary))
+        .map_or(
+            ("List of Figures", "List of Tables"),
+            |(_, figures, tables)| (figures, tables),
+        )
+}
+
 /// Like the reference, leave the heading out in a language without a term, and
 /// use English when the name is not that of a language.
 pub(crate) fn abstract_title(language: &str) -> &'static str {

@@ -2563,7 +2563,7 @@ fn unreadable_documents_exit_with_pandoc_statuses_and_no_usage_text() {
 }
 
 #[test]
-fn section_switches_accept_values_and_name_unimplemented_writers() {
+fn section_switches_accept_values_and_reject_others() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let run = |arguments: &[&str]| {
@@ -2586,22 +2586,14 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
     ]);
     assert_eq!(disabled.stdout, plain.stdout);
 
-    for (arguments, message) in [
-        (
-            ["html", "--lof=maybe"],
-            "Argument of --lof must be either true or false",
-        ),
-        (
-            ["docx", "--top-level-division=part"],
-            "--top-level-division is not implemented for docx output yet",
-        ),
-    ] {
-        let output = run(&arguments);
-        assert!(!output.status.success(), "{arguments:?}");
-        let error = String::from_utf8_lossy(&output.stderr);
-        assert!(error.contains(message), "{arguments:?}: {error}");
-        assert!(output.stdout.is_empty(), "{arguments:?}");
-    }
+    let output = run(&["html", "--lof=maybe"]);
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("Argument of --lof must be either true or false"),
+        "{error}"
+    );
+    assert!(output.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
 

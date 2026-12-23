@@ -16,8 +16,13 @@ pub(crate) struct Look {
 /// The look of a token in a built-in style, with the colors of the style
 /// where the token has none.
 pub(crate) fn look(style: &str, kind: TokenKind) -> Look {
+    look_of_macro(style, kind.latex_macro())
+}
+
+/// Like [`look`], for the name that a token has in macros and styles.
+pub(crate) fn look_of_macro(style: &str, name: &str) -> Look {
     // Macro names are the names of the tokens with `Tok` at the end.
-    let token = kind.latex_macro().trim_end_matches("Tok");
+    let token = name.trim_end_matches("Tok");
     let (color, background) = css::text_colors(style);
     let entry = highlight_token_colors(style, token).unwrap_or_default();
     let mut fields = entry.split(' ');
@@ -32,6 +37,11 @@ pub(crate) fn look(style: &str, kind: TokenKind) -> Look {
         italic: flags.contains('i'),
         underlined: flags.contains('u'),
     }
+}
+
+/// The color behind all code in a built-in style.
+pub(crate) fn background(style: &str) -> Option<&'static str> {
+    css::text_colors(style).1
 }
 
 /// The look of line numbers in a built-in style.
