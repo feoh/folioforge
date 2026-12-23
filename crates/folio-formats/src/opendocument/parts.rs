@@ -887,8 +887,7 @@ impl StyleSheet {
         self
     }
 
-    /// Define the list paragraph styles the writer uses when a reference
-    /// document has a `List` style to base them on but lacks them.
+    /// Define the list paragraph styles that older reference documents lack.
     fn with_list_styles(mut self) -> Self {
         let Some(section) = self
             .children
@@ -903,9 +902,6 @@ impl StyleSheet {
                 |piece| matches!(piece, Piece::Element { name: Some(name), .. } if name == wanted),
             )
         };
-        if !has(section, "List") {
-            return self;
-        }
         for (name, label, tight) in [
             ("List_20_Bullet", "List Bullet", false),
             ("List_20_Bullet_20_Tight", "List Bullet Tight", true),

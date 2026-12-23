@@ -6,12 +6,20 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/package-order.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/package-order.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-writer", "package-mimetype-first-stored", "independent-probe"],
+    "feature_ids": [
+      "odt-writer",
+      "package-mimetype-first-stored",
+      "independent-probe"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-package-mimetype-first-stored route json→odt failed [odt-writer, package-mimetype-first-stored, independent-probe]: /content.xml/11/1: reference \"\\n    \", Folioforge \"\\n  \"",
-    "expected_matrix_diff_reason": "The full-package comparison retains an unrelated empty-document content indentation difference; the writer test directly isolates the matching first, stored mimetype entry."
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   },
   {
     "id": "odt-writer-independently-authored-ordinary",
@@ -20,12 +28,22 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-writer", "styled-list", "notes", "table-spans", "independent-probe"],
+    "feature_ids": [
+      "odt-writer",
+      "styled-list",
+      "notes",
+      "table-spans",
+      "independent-probe"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-independently-authored-ordinary route json→odt failed [odt-writer, styled-list, notes, table-spans, independent-probe]: /styles.xml/5/2/0/0: reference \"style:name\", Folioforge \"style:font-family-generic\"",
-    "expected_matrix_diff_reason": "Known broad OpenDocument default-style structure mismatch; retained as a partial diff, not normalized or waived"
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   },
   {
     "id": "odt-writer-reference-doc-style-a",
@@ -34,13 +52,22 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-reference-doc", "selected-reference-style", "reference-page-layout", "reference-master-page", "reference-section-namespace"],
-    "writer_options": ["--reference-doc=reference-doc/reference-a.odt"],
+    "feature_ids": [
+      "odt-reference-doc",
+      "selected-reference-style",
+      "reference-page-layout",
+      "reference-master-page",
+      "reference-section-namespace"
+    ],
+    "writer_options": [
+      "--reference-doc=reference-doc/reference-a.odt"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-reference-doc-style-a route json→odt failed [odt-reference-doc, selected-reference-style, reference-page-layout, reference-master-page, reference-section-namespace]: /styles.xml/1/2/1/0: reference \"xmlns:fo\", Folioforge \"xmlns:calcext\"",
-    "expected_matrix_diff_reason": "The package manifest now matches Pandoc; remaining ODT styles.xml structure differs in generated namespaces and styles, so reference-document style parity remains partial"
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
   },
   {
     "id": "odt-writer-reference-doc-style-b",
@@ -49,13 +76,19 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-reference-doc", "selected-reference-style"],
-    "writer_options": ["--reference-doc=reference-doc/reference-b.odt"],
+    "feature_ids": [
+      "odt-reference-doc",
+      "selected-reference-style"
+    ],
+    "writer_options": [
+      "--reference-doc=reference-doc/reference-b.odt"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-reference-doc-style-b route json→odt failed [odt-reference-doc, selected-reference-style]: /styles.xml/1/2/1/0: reference \"xmlns:fo\", Folioforge \"xmlns:calcext\"",
-    "expected_matrix_diff_reason": "The package manifest now matches Pandoc; remaining ODT styles.xml structure differs in generated namespaces and styles, so reference-document style parity remains partial"
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
   },
   {
     "id": "odt-writer-track-changes-accept-noop",
@@ -64,13 +97,19 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-track-changes-noop"],
-    "writer_options": ["--track-changes=accept"],
+    "feature_ids": [
+      "odt-track-changes-noop"
+    ],
+    "writer_options": [
+      "--track-changes=accept",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-track-changes-accept-noop route json→odt failed [odt-track-changes-noop]: /styles.xml/5/2/0/0: reference \"style:name\", Folioforge \"style:font-family-generic\"",
-    "expected_matrix_diff_reason": "Pandoc accepts this ODT writer option as a no-op; the base ODT default-style structure remains a known mismatch"
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
   },
   {
     "id": "odt-writer-track-changes-reject-noop",
@@ -79,13 +118,19 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-track-changes-noop"],
-    "writer_options": ["--track-changes=reject"],
+    "feature_ids": [
+      "odt-track-changes-noop"
+    ],
+    "writer_options": [
+      "--track-changes=reject",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-track-changes-reject-noop route json→odt failed [odt-track-changes-noop]: /styles.xml/5/2/0/0: reference \"style:name\", Folioforge \"style:font-family-generic\"",
-    "expected_matrix_diff_reason": "Pandoc accepts this ODT writer option as a no-op; the base ODT default-style structure remains a known mismatch"
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
   },
   {
     "id": "odt-writer-track-changes-all-noop",
@@ -94,12 +139,308 @@
     "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
     "compare_as": "zip",
-    "feature_ids": ["odt-track-changes-noop"],
-    "writer_options": ["--track-changes=all"],
+    "feature_ids": [
+      "odt-track-changes-noop"
+    ],
+    "writer_options": [
+      "--track-changes=all",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "expected_matrix_diff": "odt-writer-track-changes-all-noop route json→odt failed [odt-track-changes-noop]: /styles.xml/5/2/0/0: reference \"style:name\", Folioforge \"style:font-family-generic\"",
-    "expected_matrix_diff_reason": "Pandoc accepts this ODT writer option as a no-op; the base ODT default-style structure remains a known mismatch"
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
+  },
+  {
+    "id": "odt-writer-odf-inline-formatting",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "nested-formatting",
+      "bookmarks",
+      "notes",
+      "code",
+      "links",
+      "escaping"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-block-structure",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/block-structure.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "lists",
+      "definition-lists",
+      "figures",
+      "tables",
+      "notes",
+      "sections"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-nested-quotations",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/nested-quotations.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/nested-quotations.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "block-quotes",
+      "nested-lists"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-custom-styles",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/custom-styles.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/custom-styles.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "custom-styles",
+      "languages",
+      "aligned-cells",
+      "ordered-items"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-list-varieties",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/list-varieties.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/list-varieties.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "list-numbering",
+      "loose-lists",
+      "example-lists"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-sized-tables",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/sized-tables.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/sized-tables.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "table-widths",
+      "table-alignment",
+      "table-spans"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-paragraph-context",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/paragraph-context.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/paragraph-context.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "first-paragraphs",
+      "headings"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-title-block",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/title-block.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "metadata",
+      "title-block",
+      "languages"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-metadata-values",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/metadata-values.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/metadata-values.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "metadata",
+      "user-defined-properties"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-formulas",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formulas.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "math",
+      "formula-objects"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-images",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/images.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "images",
+      "image-sizes",
+      "missing-images"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-odf-link-targets",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/link-targets.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/link-targets.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer",
+      "automatic-styles",
+      "relative-links",
+      "identifiers"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

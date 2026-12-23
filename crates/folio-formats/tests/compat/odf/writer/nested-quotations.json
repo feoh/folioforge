@@ -1,0 +1,281 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "BlockQuote",
+   "c": [
+    {
+     "t": "BlockQuote",
+     "c": [
+      {
+       "t": "BlockQuote",
+       "c": [
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "3"
+          }
+         ]
+        },
+        {
+         "t": "BulletList",
+         "c": [
+          [
+           {
+            "t": "BlockQuote",
+            "c": [
+             {
+              "t": "Para",
+              "c": [
+               {
+                "t": "Str",
+                "c": "3L1"
+               }
+              ]
+             },
+             {
+              "t": "BlockQuote",
+              "c": [
+               {
+                "t": "Para",
+                "c": [
+                 {
+                  "t": "Str",
+                  "c": "3L2"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         ]
+        },
+        {
+         "t": "OrderedList",
+         "c": [
+          [
+           1,
+           {
+            "t": "Decimal"
+           },
+           {
+            "t": "Period"
+           }
+          ],
+          [
+           [
+            {
+             "t": "BlockQuote",
+             "c": [
+              {
+               "t": "Para",
+               "c": [
+                {
+                 "t": "Str",
+                 "c": "3O1"
+                }
+               ]
+              },
+              {
+               "t": "BlockQuote",
+               "c": [
+                {
+                 "t": "Para",
+                 "c": [
+                  {
+                   "t": "Str",
+                   "c": "3O2"
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          ]
+         ]
+        },
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "3b"
+          }
+         ]
+        },
+        {
+         "t": "DefinitionList",
+         "c": [
+          [
+           [
+            {
+             "t": "Str",
+             "c": "t"
+            }
+           ],
+           [
+            [
+             {
+              "t": "BlockQuote",
+              "c": [
+               {
+                "t": "Para",
+                "c": [
+                 {
+                  "t": "Str",
+                  "c": "3D1"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           ]
+          ]
+         ]
+        },
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Note",
+           "c": [
+            {
+             "t": "BlockQuote",
+             "c": [
+              {
+               "t": "Para",
+               "c": [
+                {
+                 "t": "Str",
+                 "c": "3N1"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "t": "Div",
+         "c": [
+          [
+           "x",
+           [],
+           []
+          ],
+          [
+           {
+            "t": "BlockQuote",
+            "c": [
+             {
+              "t": "Para",
+              "c": [
+               {
+                "t": "Str",
+                "c": "4"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "t": "BulletList",
+   "c": [
+    [
+     {
+      "t": "BulletList",
+      "c": [
+       [
+        {
+         "t": "BlockQuote",
+         "c": [
+          {
+           "t": "Para",
+           "c": [
+            {
+             "t": "Str",
+             "c": "LL1"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "BlockQuote",
+   "c": [
+    {
+     "t": "BulletList",
+     "c": [
+      [
+       {
+        "t": "BulletList",
+        "c": [
+         [
+          {
+           "t": "BlockQuote",
+           "c": [
+            {
+             "t": "Para",
+             "c": [
+              {
+               "t": "Str",
+               "c": "1LL1"
+              }
+             ]
+            },
+            {
+             "t": "BlockQuote",
+             "c": [
+              {
+               "t": "Para",
+               "c": [
+                {
+                 "t": "Str",
+                 "c": "1LL2"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        ]
+       }
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

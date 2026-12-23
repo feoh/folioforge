@@ -1002,6 +1002,24 @@ fn normalize_structural(
         .map_err(|error| format!("normalizer returned invalid JSON: {error}"))
 }
 
+/// Replace the text of the named elements, which holds a time of conversion.
+fn mask_element_text(events: &mut Value, names: &[&str]) -> Result<(), String> {
+    let events = events
+        .as_array_mut()
+        .ok_or_else(|| "timestamp normalization requires XML events".to_owned())?;
+    let mut masked = false;
+    for event in events {
+        match (event[0].as_str(), event[1].as_str()) {
+            (Some("start"), name) => masked = name.is_some_and(|name| names.contains(&name)),
+            (Some("text"), _) if masked => {
+                event[1] = Value::String("<generated timestamp>".into());
+            }
+            _ => masked = false,
+        }
+    }
+    Ok(())
+}
+
 fn apply_normalization_exceptions(
     kind: &str,
     exceptions: &[String],
@@ -1037,21 +1055,13 @@ fn apply_normalization_exceptions(
                 }
             }
             "fodt-meta-timestamps" if kind == "xml" => {
-                let events = normalized
-                    .as_array_mut()
-                    .ok_or_else(|| "timestamp normalization requires XML events".to_owned())?;
-                let mut in_timestamp = false;
-                for event in events {
-                    match (event[0].as_str(), event[1].as_str()) {
-                        (Some("start"), name) => {
-                            in_timestamp = matches!(name, Some("dc:date" | "meta:creation-date"));
-                        }
-                        (Some("text"), _) if in_timestamp => {
-                            event[1] = Value::String("<generated timestamp>".into());
-                        }
-                        _ => in_timestamp = false,
-                    }
-                }
+                mask_element_text(&mut normalized, &["dc:date", "meta:creation-date"])?;
+            }
+            "odt-meta-timestamps" if kind == "zip" => {
+                let meta = normalized
+                    .get_mut("meta.xml")
+                    .ok_or_else(|| "timestamp normalization requires meta.xml".to_owned())?;
+                mask_element_text(meta, &["dc:date", "meta:creation-date"])?;
             }
             _ => {
                 return Err(format!(

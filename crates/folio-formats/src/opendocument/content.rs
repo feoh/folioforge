@@ -2,7 +2,7 @@
 //! styles the content refers to.
 use crate::{
     highlight::{self, TokenKind},
-    layout::{Doc, blocks::extension, cat, cr, flush, nest, space, text, vcat},
+    layout::{Doc, Node, blocks::extension, cat, cr, flush, nest, space, text, vcat},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,
     writer::WrapMode,
@@ -172,6 +172,11 @@ fn attribute<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
         .iter()
         .find(|(key, _)| key == name)
         .map(|(_, value)| value.as_str())
+}
+
+/// Markup whose line breaks are data and must not be indented.
+fn verbatim(markup: String) -> Doc {
+    Node::Text(markup).into()
 }
 
 fn paragraph(style: &str, content: Doc) -> Doc {
@@ -811,7 +816,19 @@ impl<'a> ContentWriter<'a> {
                 .iter()
                 .find_map(|class| highlight::reference_language(class))?;
             highlight::tokenize(language, code).ok().flatten()
-        })?;
+        });
+        let Some(tokens) = tokens else {
+            // Asking for line numbers formats code as source in any language.
+            let numbered = attr
+                .classes
+                .iter()
+                .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+            return numbered.then(|| {
+                code.split('\n')
+                    .map(|line| vec![(TokenKind::Normal, line.to_owned())])
+                    .collect()
+            });
+        };
         let mut lines = vec![Vec::new()];
         for token in tokens {
             for (index, part) in token.text.split('\n').enumerate() {
@@ -990,7 +1007,7 @@ impl<'a> ContentWriter<'a> {
                         content,
                     } => {
                         self.pictures += 1;
-                        Ok(text(&format!(
+                        Ok(verbatim(format!(
                             "<draw:frame draw:name=\"img{}\" text:anchor-type=\"as-char\"{attributes}>{content}</draw:frame>",
                             self.pictures
                         )))
@@ -1005,7 +1022,7 @@ impl<'a> ContentWriter<'a> {
 
     fn math(&mut self, kind: MathType, source: &str) -> Result<Doc, FormatError> {
         if let Some(formula) = self.objects.formula(kind, source)? {
-            return Ok(text(&formula));
+            return Ok(verbatim(formula));
         }
         match texmath::tex_to_inlines(source) {
             Ok(inlines) => self.inlines(&inlines),
