@@ -4,19 +4,113 @@ use super::TemplateError;
 use super::parser::{Part, Pipe, Variable};
 use super::value::TemplateValue;
 use crate::layout::{self, Doc, Node};
+use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 /// Bounds the work of nested loops over long lists.
 const MAX_STEPS: usize = 2_000_000;
 
+/// What any template may produce, as counted by [`Size`].
+const BASE_BUDGET: usize = 128 * 1024 * 1024;
+
+/// How often a template may produce the size of all its variables together. A
+/// large document appears in its variables once, as the body.
+const VARIABLE_COPIES: usize = 8;
+
+/// The memory of one layout node or value without its text.
+const NODE_WEIGHT: usize = 64;
+
 pub(super) fn render(parts: &[Part], root: TemplateValue) -> Result<Doc, TemplateError> {
+    let mut variables = Size::default();
+    variables.add_value(&root);
+    let copies = variables.weight.saturating_mul(VARIABLE_COPIES);
+    render_within(parts, root, BASE_BUDGET.saturating_add(copies))
+}
+
+fn render_within(parts: &[Part], root: TemplateValue, budget: usize) -> Result<Doc, TemplateError> {
     let mut renderer = Renderer {
         root,
         loops: Vec::new(),
         column: 0,
         steps: 0,
+        budget: Cell::new(budget),
+        blocks: Cell::new(0),
+        rows: Cell::new(0),
     };
     renderer.parts(parts)
+}
+
+/// How large a piece of the output is.
+#[derive(Default)]
+struct Size {
+    /// Bytes of text, prefixes and padding, and the nodes that hold them.
+    weight: usize,
+    /// Places where a line can end.
+    breaks: usize,
+    /// The height of the tallest rectangle.
+    rows: usize,
+}
+
+impl Size {
+    fn of(nodes: &[Node]) -> Self {
+        let mut size = Self::default();
+        size.add_nodes(nodes);
+        size
+    }
+
+    fn add(&mut self, weight: usize, breaks: usize) {
+        self.weight = self
+            .weight
+            .saturating_add(NODE_WEIGHT)
+            .saturating_add(weight);
+        self.breaks = self.breaks.saturating_add(breaks);
+    }
+
+    fn add_nodes(&mut self, nodes: &[Node]) {
+        for node in nodes {
+            match node {
+                Node::Text(text) | Node::Fill(text) | Node::AfterBreak(text) => {
+                    self.add(text.len(), 0);
+                }
+                Node::Rect(columns, lines) => {
+                    let text = lines.iter().map(String::len).sum::<usize>();
+                    let padding = columns
+                        .saturating_add(NODE_WEIGHT)
+                        .saturating_mul(lines.len());
+                    self.add(text.saturating_add(padding), lines.len());
+                    self.rows = self.rows.max(lines.len());
+                }
+                Node::Prefixed(prefix, inner) => {
+                    let inner = Self::of(inner.nodes());
+                    let prefixes = inner.breaks.saturating_add(1).saturating_mul(prefix.len());
+                    self.add(inner.weight.saturating_add(prefixes), inner.breaks);
+                    self.rows = self.rows.max(inner.rows);
+                }
+                Node::BeforeNonBlank(inner) | Node::Flush(inner) => {
+                    self.add(0, 0);
+                    self.add_nodes(inner.nodes());
+                }
+                Node::Space | Node::Cr | Node::NewLine => self.add(0, 1),
+                Node::Blank(count) => self.add(*count, *count),
+            }
+        }
+    }
+
+    fn add_value(&mut self, value: &TemplateValue) {
+        self.add(0, 0);
+        match value {
+            TemplateValue::Null | TemplateValue::Bool(_) => {}
+            TemplateValue::Text(doc) => self.add_nodes(doc.nodes()),
+            TemplateValue::List(values) => values.iter().for_each(|value| self.add_value(value)),
+            TemplateValue::Map(fields) => {
+                for (name, value) in fields {
+                    self.add(name.len(), 0);
+                    self.add_value(value);
+                }
+            }
+        }
+    }
 }
 
 struct Renderer {
@@ -25,6 +119,13 @@ struct Renderer {
     loops: Vec<(Vec<String>, TemplateValue)>,
     column: usize,
     steps: usize,
+    /// How much more may be produced.
+    budget: Cell<usize>,
+    /// The width of all blocks made by pipes. Each can be padded to the height
+    /// of the tallest rectangle, if that stands beside it.
+    blocks: Cell<usize>,
+    /// The height of the tallest rectangle so far.
+    rows: Cell<usize>,
 }
 
 impl Renderer {
@@ -33,7 +134,7 @@ impl Renderer {
         for part in parts {
             self.steps += 1;
             if self.steps > MAX_STEPS {
-                return Err(TemplateError::new("template output is too large"));
+                return Err(too_large());
             }
             output.push(self.part(part)?);
         }
@@ -43,21 +144,41 @@ impl Renderer {
     fn part(&mut self, part: &Part) -> Result<Doc, TemplateError> {
         match part {
             Part::Literal(doc) => {
+                self.charge(Size::of(doc.nodes()).weight)?;
                 self.column = column_after(doc.nodes(), self.column);
                 Ok(doc.clone())
             }
             Part::Interpolate(variable) => {
+                let value = self.resolve(variable)?;
+                let mut size = Size::default();
+                // A map is printed as a word, whatever it holds.
+                if !matches!(*value, TemplateValue::Map(_)) {
+                    size.add_value(&value);
+                }
+                self.charge(size.weight)?;
+                self.place_rows(size.rows, self.column)?;
                 let mut doc = Doc::default();
-                append_text(&self.resolve(variable), &mut doc);
+                append_text(&value, &mut doc);
                 self.column = column_after(doc.nodes(), self.column);
                 Ok(doc)
             }
-            Part::If(condition, then, otherwise) => match self.resolve(condition).is_truthy() {
-                true => self.parts(then),
-                false => self.parts(otherwise),
-            },
+            Part::If(condition, then, otherwise) => {
+                let value = self.resolve(condition)?;
+                let holds = value.is_truthy();
+                if !holds {
+                    // Every value of a list was looked at.
+                    let mut size = Size::default();
+                    size.add_value(&value);
+                    self.charge(size.weight)?;
+                }
+                self.parts(if holds { then } else { otherwise })
+            }
             Part::For(variable, body, separator) => {
-                let values = match self.resolve(variable) {
+                let value = self.resolve(variable)?;
+                let mut size = Size::default();
+                size.add_value(&value);
+                self.charge(size.weight)?;
+                let values = match value.into_owned() {
                     TemplateValue::Null => Vec::new(),
                     TemplateValue::List(values) => values,
                     value => vec![value],
@@ -76,19 +197,44 @@ impl Renderer {
             }
             Part::Nested(parts) => {
                 let column = self.column;
-                Ok(layout::nest(column, self.parts(parts)?))
+                let content = self.parts(parts)?;
+                if column > 0 {
+                    let breaks = Size::of(content.nodes()).breaks;
+                    self.charge(breaks.saturating_add(1).saturating_mul(column))?;
+                }
+                Ok(layout::nest(column, content))
             }
             Part::Partial(parts, pipes) => {
-                let value = TemplateValue::Text(self.parts(parts)?);
-                Ok(match pipes.iter().fold(value, apply) {
-                    TemplateValue::Text(doc) => doc,
-                    _ => Doc::default(),
-                })
+                let column = self.column;
+                let content = self.parts(parts)?;
+                if pipes.is_empty() {
+                    return Ok(content);
+                }
+                let TemplateValue::Text(content) = self.pipe(content.into(), pipes)? else {
+                    return Ok(Doc::default());
+                };
+                self.place_rows(Size::of(content.nodes()).rows, column)?;
+                Ok(content)
             }
         }
     }
 
-    fn resolve(&self, variable: &Variable) -> TemplateValue {
+    fn charge(&self, amount: usize) -> Result<(), TemplateError> {
+        let rest = self.budget.get().checked_sub(amount);
+        self.budget.set(rest.ok_or_else(too_large)?);
+        Ok(())
+    }
+
+    /// Allow for a rectangle of this height that starts at `column`.
+    fn place_rows(&self, rows: usize, column: usize) -> Result<(), TemplateError> {
+        self.charge(rows.saturating_mul(column))?;
+        let more = rows.saturating_sub(self.rows.get());
+        self.charge(more.saturating_mul(self.blocks.get()))?;
+        self.rows.set(self.rows.get() + more);
+        Ok(())
+    }
+
+    fn resolve(&self, variable: &Variable) -> Result<Cow<'_, TemplateValue>, TemplateError> {
         let path = &variable.path;
         let found = if path[0] == "it" {
             self.loops
@@ -105,9 +251,42 @@ impl Renderer {
                 None => self.root.lookup(path),
             }
         };
-        let value = found.cloned().unwrap_or(TemplateValue::Null);
-        variable.pipes.iter().fold(value, apply)
+        let Some(value) = found else {
+            return self
+                .pipe(TemplateValue::Null, &variable.pipes)
+                .map(Cow::Owned);
+        };
+        if variable.pipes.is_empty() {
+            return Ok(Cow::Borrowed(value));
+        }
+        let mut size = Size::default();
+        size.add_value(value);
+        self.charge(size.weight)?;
+        self.pipe(value.clone(), &variable.pipes).map(Cow::Owned)
     }
+
+    fn pipe(&self, value: TemplateValue, pipes: &[Pipe]) -> Result<TemplateValue, TemplateError> {
+        pipes.iter().try_fold(value, |value, pipe| {
+            let mut size = Size::default();
+            size.add_value(&value);
+            self.charge(size.weight)?;
+            if let Pipe::Block(_, columns, left, right) = pipe {
+                // Two rows of wrapped text fill one, unless a break ends them.
+                let own = size.breaks.saturating_add(1).max(self.rows.get());
+                let width = columns
+                    .saturating_add(left.len())
+                    .saturating_add(right.len());
+                self.charge(own.saturating_mul(width))?;
+                self.charge(size.weight)?;
+                self.blocks.set(self.blocks.get().saturating_add(width));
+            }
+            Ok(apply(value, pipe))
+        })
+    }
+}
+
+fn too_large() -> TemplateError {
+    TemplateError::new("template output is too large")
 }
 
 fn append_text(value: &TemplateValue, output: &mut Doc) {
@@ -268,4 +447,69 @@ fn roman(mut number: u32) -> Option<String> {
         }
     }
     Some(numeral)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::parser::parse;
+    use super::super::{TemplateContext, TemplateError};
+    use super::{TemplateValue, render, render_within};
+    use crate::layout::{Doc, text};
+
+    fn variables(entries: Vec<(&str, TemplateValue)>) -> TemplateValue {
+        let mut context = TemplateContext::new();
+        for (name, value) in entries {
+            context.insert(name, value);
+        }
+        context.into_value()
+    }
+
+    fn fill(source: &str, root: TemplateValue) -> Result<Doc, TemplateError> {
+        let partial = |_: &str| Ok("$x$$x$".to_owned());
+        render(&parse(source, &partial)?, root)
+    }
+
+    #[test]
+    fn output_that_outgrows_the_variables_is_an_error() {
+        let long = || TemplateValue::from("w".repeat(200_000));
+        let lines = || TemplateValue::from("w\n".repeat(20_000));
+        let many = || TemplateValue::from(vec!["q"; 5_000]);
+        let bombs = [
+            ("$x$".repeat(20_000), long()),
+            ("$p.t()$".repeat(10_000), long()),
+            ("$for(l)$$x$$endfor$".to_owned(), long()),
+            ("$for(l)$$for(m)$$endfor$$endfor$".to_owned(), long()),
+            ("$x/uppercase$".repeat(20_000), long()),
+            ("$x$$^$$y$".to_owned(), long()),
+            ("$y/left 10000$".to_owned(), long()),
+            (
+                format!("{}$y/left 1$", "$l/first/left 9000$".repeat(1_000)),
+                long(),
+            ),
+            (
+                format!("$y/left 1${}", "$l/first/left 9000$".repeat(1_000)),
+                long(),
+            ),
+        ];
+        for (source, x) in bombs {
+            let root = variables(vec![("x", x), ("y", lines()), ("l", many()), ("m", many())]);
+            let error = fill(&source, root).expect_err(&source[..source.len().min(60)]);
+            assert_eq!(error.message, "template output is too large");
+        }
+    }
+
+    #[test]
+    fn a_large_body_can_be_repeated() {
+        let body = "<p>word</p>\n".repeat(200_000);
+        let source = "$if(body)$$body$$endif$\n  $body$\n$body/nowrap$";
+        let root = variables(vec![("body", body.as_str().into())]);
+        let parts = parse(source, &|_| unreachable!()).unwrap();
+        // The fixed part of the budget is not what makes room for it.
+        let mut size = super::Size::default();
+        size.add_value(&root);
+        let output = render_within(&parts, root, size.weight * super::VARIABLE_COPIES).unwrap();
+        assert!(output.render(None).len() > 3 * body.len());
+        let root = variables(vec![("body", text(&body).into())]);
+        assert!(render_within(&parts, root, size.weight).is_err());
+    }
 }
