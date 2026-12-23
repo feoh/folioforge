@@ -37,7 +37,7 @@ pub(super) fn label(item: &Item) -> Option<String> {
     let mut label = family
         .iter()
         .take(4)
-        .flat_map(|name| name.chars().filter(|c| c.is_alphanumeric()).take(take))
+        .flat_map(|name| name.chars().take(take))
         .collect::<String>();
     if family.is_empty() {
         label.push_str("Xyz");

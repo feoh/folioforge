@@ -496,6 +496,17 @@ fn styles_that_refer_to_themselves_or_grow_without_bound_are_rejected() {
 }
 
 #[test]
+fn an_undefined_macro_is_a_warning() {
+    let source = style(r#"<text macro="none"/><text variable="title"/>"#, "");
+    let report = process(&mut slice(), &source).unwrap();
+    assert!(
+        report.warnings.contains(&"undefined macro none".to_owned()),
+        "{:?}",
+        report.warnings
+    );
+}
+
+#[test]
 fn malformed_styles_are_errors() {
     for source in [
         "",
@@ -506,7 +517,6 @@ fn malformed_styles_are_errors() {
         "<style><citation/></style>",
         r#"<style><citation><layout><foo/></layout></citation></style>"#,
         r#"<style><citation><layout><text/></layout></citation></style>"#,
-        r#"<style><citation><layout><text macro="none"/></layout></citation></style>"#,
         &format!(
             "<style><citation><layout>{}{}</layout></citation></style>",
             "<group>".repeat(5000),

@@ -526,8 +526,16 @@ impl Evaluator<'_> {
             suffix: String::new(),
             ..format.clone()
         };
-        let family_node = |value: &str| self.styled(self.literal(value), &bare(&family_format));
-        let given_node = |value: &str| self.styled(self.literal(value), &bare(&given_format));
+        // A name part in a script without spaces keeps its plain look.
+        let part_node = |value: &str, format: &Format| {
+            if value.contains(is_spaced_script) {
+                self.styled(self.literal(value), &bare(format))
+            } else {
+                self.literal(value)
+            }
+        };
+        let family_node = |value: &str| part_node(value, &family_format);
+        let given_node = |value: &str| part_node(value, &given_format);
         let affixed = |node: Node, format: &Format| {
             let affixes = Format {
                 prefix: format.prefix.clone(),
@@ -543,9 +551,14 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        let short = options.form == Some(NameForm::Short)
-            && level.is_none()
-            && !text(&name.family).is_empty();
+        let short = options.form == Some(NameForm::Short) && level.is_none();
+        if !self.sorts_variable && text(&name.family).is_empty() {
+            // Particles and suffixes only show with a family name.
+            return match name.given.as_deref() {
+                Some(given) if !short => affixed(given_node(given), &given_format),
+                _ => Node::Empty,
+            };
+        }
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
         if self.sorts_variable {
@@ -595,7 +608,11 @@ impl Evaluator<'_> {
         let suffix = text(&name.suffix);
         let dropping = text(&name.dropping_particle);
         if is_unspaced_name(name) {
-            return Node::Join(String::new(), vec![family_node(family), given_node(&given)]);
+            let parts = vec![
+                affixed(family_node(family), &family_format),
+                affixed(given_node(&given), &given_format),
+            ];
+            return Node::Join(String::new(), parts);
         }
         if !inverted {
             let given_parts = vec![given_node(&given), given_node(dropping)];

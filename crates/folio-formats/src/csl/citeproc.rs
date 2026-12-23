@@ -81,10 +81,12 @@ fn process_within(
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 
     let words = locales.locator_words();
-    let near = style.citation_options.near_note_distance;
-    let groups = positioned(&collected.groups, &by_id, &words, near);
+    let groups = positioned(&collected.groups, &by_id, &words, style.is_note);
     for (group, items) in collected.groups.iter().zip(&groups) {
-        for entry in items.iter().filter_map(|item| item.entry) {
+        for entry in items
+            .iter()
+            .filter_map(|item| item.entry.filter(|_| style.is_note))
+        {
             processor.first_notes[entry].get_or_insert(group.note);
         }
     }
@@ -214,12 +216,12 @@ struct Group {
     note: i64,
 }
 
-/// Whether inlines are inside a footnote, and whether they are all of it.
+/// Whether inlines are inside a footnote, and whether they start it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Place {
     Text,
     Note,
-    WholeNote,
+    NoteStart,
 }
 
 impl Place {
@@ -265,6 +267,10 @@ trait Visitor {
         for (index, inline) in inlines.iter_mut().enumerate() {
             match inline {
                 Inline::Cite(citations, content) => {
+                    let place = match place {
+                        Place::NoteStart if index > 0 => Place::Note,
+                        place => place,
+                    };
                     self.cite(citations, content, place, index + 1 == count);
                 }
                 Inline::Emph(children)
@@ -282,12 +288,14 @@ trait Visitor {
                 }
                 Inline::Note(blocks) => {
                     self.enter_note();
-                    let whole = matches!(
-                        blocks.as_slice(),
-                        [Block::Para(only) | Block::Plain(only)]
-                            if matches!(only.as_slice(), [Inline::Cite(..)])
-                    );
-                    self.blocks(blocks, if whole { Place::WholeNote } else { Place::Note });
+                    if let Some((Block::Para(first) | Block::Plain(first), rest)) =
+                        blocks.split_first_mut()
+                    {
+                        self.inlines(first, Place::NoteStart);
+                        self.blocks(rest, Place::Note);
+                    } else {
+                        self.blocks(blocks, Place::Note);
+                    }
                 }
                 Inline::Str(_)
                 | Inline::Code(..)
@@ -454,12 +462,16 @@ fn written_ids(value: &MetaValue, ids: &mut Vec<String>) {
     }
 }
 
+/// Notes this far apart are no longer near. The reference does not follow the
+/// `near-note-distance` of a style.
+const NEAR_NOTES: i64 = 5;
+
 /// Resolve every citation to its reference, locator and position.
 fn positioned(
     groups: &[Group],
     by_id: &HashMap<String, usize>,
     words: &[(String, &'static str)],
-    near_note_distance: i64,
+    is_note: bool,
 ) -> Vec<Vec<CitationItem>> {
     let mut last_note: HashMap<String, (i64, i64)> = HashMap::new();
     let mut previous: Option<(String, Option<locator::Locator>)> = None;
@@ -474,7 +486,10 @@ fn positioned(
         }
         let mut items: Vec<CitationItem> = Vec::with_capacity(group.citations.len());
         for citation in &group.citations {
-            let (found, suffix) = locator::split(&citation.suffix, words);
+            let (found, mut suffix) = locator::split(&citation.suffix, words);
+            if found.is_some() {
+                suffix = locator::pieces(suffix);
+            }
             let position = match (&previous, last_note.contains_key(&citation.id)) {
                 (_, false) => Position::First,
                 (Some((id, before)), true) if *id == citation.id => match (before, &found) {
@@ -486,12 +501,14 @@ fn positioned(
                 },
                 _ => Position::Subsequent,
             };
+            // In-text styles have no notes to count or refer to.
             let known = last_note.get(&citation.id).copied();
+            let known_note = known.filter(|_| is_note);
             let cite = Cite {
                 locator: found.clone(),
                 position,
-                near_note: known.is_some_and(|(_, last)| group.note - last <= near_note_distance),
-                first_note: known.map(|(first, _)| first),
+                near_note: known_note.is_some_and(|(_, last)| group.note - last < NEAR_NOTES),
+                first_note: is_note.then(|| known.map_or(group.note, |(first, _)| first)),
             };
             let first = known.map_or(group.note, |(first, _)| first);
             last_note.insert(citation.id.clone(), (first, group.note));
@@ -538,6 +555,7 @@ impl Placer<'_> {
     fn in_note(rendered: RenderedCitation, author_in_text: bool, last: bool) -> Vec<Inline> {
         let RenderedCitation { author, mut body } = rendered;
         if !author_in_text {
+            output::drop_leading_marks(&mut body);
             drop_final_period(&mut body);
             let mut content = vec![Inline::Str("(".into())];
             content.extend(body);
@@ -587,24 +605,37 @@ impl Visitor for Placer<'_> {
         let author_in_text = mode == Some(CitationMode::AuthorInText);
         *content = match place {
             _ if !self.is_note => joined(rendered),
-            Place::WholeNote => {
-                let RenderedCitation { mut author, body } = rendered;
+            Place::NoteStart => {
+                let RenderedCitation {
+                    mut author,
+                    mut body,
+                } = rendered;
                 if author.is_empty() {
+                    output::drop_leading_marks(&mut body);
+                    if author_in_text && !last {
+                        drop_final_period(&mut body);
+                    }
                     author = body;
                 } else {
-                    author = Self::in_note(RenderedCitation { author, body }, true, true);
+                    author = Self::in_note(RenderedCitation { author, body }, true, last);
                 }
-                vec![Inline::Span(Attr::empty(), author)]
+                if author_in_text {
+                    author
+                } else {
+                    vec![Inline::Span(Attr::empty(), author)]
+                }
             }
             Place::Note => Self::in_note(rendered, author_in_text, last),
             Place::Text => {
                 let RenderedCitation { author, mut body } = rendered;
                 let mut content = author;
+                output::drop_leading_marks(&mut body);
                 text_case::capitalize_first(&mut body);
                 content.push(Inline::Note(vec![Block::Para(body)]));
                 content
             }
         };
+        *content = output::split_at_breaks(std::mem::take(content));
     }
 
     fn list(&mut self, inlines: &mut Vec<Inline>) {
@@ -629,7 +660,11 @@ fn drop_spaces_before_notes(inlines: &mut Vec<Inline>) {
 /// The author, if apart, and the rest of a citation in running text.
 fn joined(rendered: RenderedCitation) -> Vec<Inline> {
     let mut content = rendered.author;
-    if !content.is_empty() && !rendered.body.is_empty() {
+    let separated = matches!(
+        output::first_character(&rendered.body),
+        None | Some(',' | ';' | '.')
+    );
+    if !content.is_empty() && !separated {
         push_inline(&mut content, Inline::Space);
     }
     for inline in rendered.body {
@@ -667,7 +702,7 @@ fn is_mark(inline: &Inline) -> bool {
     matches!(
         inline,
         Inline::Cite(_, content)
-            if matches!(content.first(), Some(Inline::Note(_) | Inline::Superscript(_)))
+            if matches!(content.as_slice(), [Inline::Note(_), ..] | [Inline::Superscript(_)])
     )
 }
 
@@ -723,19 +758,20 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
             drop_empty(inlines, index + 1);
         }
         if after_punctuation && has_note(&inlines[index]) {
-            let stops = |c: char| matches!(c, '.' | ',' | ';' | ':' | '?' | '!');
-            if let Some(marks) = leading_marks(inlines.get_mut(index + 1), stops) {
+            let stops = ['.', ',', ';', ':', '?', '!'];
+            let next = inlines.get_mut(index + 1);
+            let next =
+                next.filter(|next| matches!(next, Inline::Str(text) if text.starts_with(stops)));
+            if let Some(marks) = leading_marks(next, is_punctuation) {
                 drop_empty(inlines, index + 1);
                 if let Inline::Cite(_, content) = &mut inlines[index] {
                     let at = content
                         .iter()
                         .position(|inline| matches!(inline, Inline::Note(_)))
                         .unwrap_or(0);
-                    let repeated = output::last_character(&content[..at]) == Some('.')
-                        && marks.starts_with('.');
-                    let marks = if repeated { &marks[1..] } else { &marks[..] };
-                    if !marks.is_empty() {
-                        content.insert(at, Inline::Str(marks.to_owned()));
+                    let before = output::last_character(&content[..at]);
+                    if !before.is_some_and(|before| stops.contains(&before)) {
+                        content.insert(at, Inline::Str(marks));
                     }
                 }
             }
