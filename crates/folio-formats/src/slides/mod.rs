@@ -68,6 +68,32 @@ impl SlideFormat {
     }
 }
 
+/// Whether the first block starts a slide by itself.
+fn starts_slide(document: &Document, slide_level: i64) -> bool {
+    match document.blocks.first() {
+        Some(Block::HorizontalRule) => true,
+        Some(Block::Header(level, _, _)) => *level <= slide_level,
+        Some(Block::Div(_, blocks)) => {
+            matches!(blocks.first(), Some(Block::Header(level, _, _)) if *level <= slide_level)
+        }
+        _ => false,
+    }
+}
+
+fn is_untitled_break(blocks: &[Block], index: usize, slide_level: i64) -> bool {
+    matches!(blocks[index], Block::HorizontalRule)
+        && !matches!(
+            blocks.get(index + 1),
+            Some(Block::Header(level, _, _)) if *level == slide_level
+        )
+}
+
+pub(crate) fn has_untitled_slide(document: &Document, slide_level: i64) -> bool {
+    !starts_slide(document, slide_level)
+        || (0..document.blocks.len())
+            .any(|index| is_untitled_break(&document.blocks, index, slide_level))
+}
+
 /// Arrange a document into slides. The first slide needs no heading, and a
 /// horizontal rule starts another one like it.
 pub(crate) fn slide_flows<'a>(
@@ -81,15 +107,7 @@ pub(crate) fn slide_flows<'a>(
         attr: untitled,
     };
     let mut sources = Vec::with_capacity(document.blocks.len() + 1);
-    let starts_slide = match document.blocks.first() {
-        Some(Block::HorizontalRule) => true,
-        Some(Block::Header(level, _, _)) => *level <= slide_level,
-        Some(Block::Div(_, blocks)) => {
-            matches!(blocks.first(), Some(Block::Header(level, _, _)) if *level <= slide_level)
-        }
-        _ => false,
-    };
-    if !starts_slide {
+    if !starts_slide(document, slide_level) {
         sources.push(untitled);
     }
     for (index, block) in document.blocks.iter().enumerate() {
@@ -97,11 +115,7 @@ pub(crate) fn slide_flows<'a>(
             sources.push(Source::Block(block));
             continue;
         }
-        let titled_slide_follows = matches!(
-            document.blocks.get(index + 1),
-            Some(Block::Header(level, _, _)) if *level == slide_level
-        );
-        if !titled_slide_follows {
+        if is_untitled_break(&document.blocks, index, slide_level) {
             sources.push(untitled);
         }
     }
@@ -120,7 +134,7 @@ impl Renderer<'_> {
             section
                 .children
                 .iter()
-                .position(|flow| matches!(flow, Flow::Heading(_) | Flow::Section(_)))
+                .position(Flow::has_section)
                 .unwrap_or(section.children.len())
         } else {
             section.children.len()

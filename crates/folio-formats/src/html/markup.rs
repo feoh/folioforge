@@ -147,15 +147,18 @@ impl Markup {
                     column = 0;
                 }
                 Piece::Space | Piece::SoftBreak => {
+                    if wrap != WrapMode::Auto {
+                        output.push(' ');
+                        column += 1;
+                        continue;
+                    }
                     let Some(Piece::Text(next)) = pieces.peek() else {
                         continue;
                     };
                     if column == 0 {
                         continue;
                     }
-                    if wrap == WrapMode::Auto
-                        && column + 1 + UnicodeWidthStr::width(next.as_str()) > columns
-                    {
+                    if column + 1 + UnicodeWidthStr::width(next.as_str()) > columns {
                         output.push('\n');
                         column = 0;
                     } else {
@@ -222,7 +225,7 @@ mod tests {
         );
         assert_eq!(
             markup.render(WrapMode::None, 9),
-            "<p>aaaa bbbb  cccc dd</p>"
+            "<p>aaaa bbbb  cccc  dd</p>"
         );
     }
 

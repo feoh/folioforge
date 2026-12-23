@@ -14,7 +14,7 @@ use crate::registry::{
 };
 use crate::slides::SlideFormat;
 use flow::{FlowBuilder, Source};
-use folio_core::model::{Attr, Block, DiagnosticCode, Document, Inline, MetaValue};
+use folio_core::model::{Attr, DiagnosticCode, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use markup::{Markup, escape_attribute, escape_text};
 pub use reader::HtmlReader;
@@ -134,19 +134,6 @@ fn metadata_plain(value: &MetaValue) -> String {
     }
 }
 
-/// The shallowest level among headings that open sections.
-fn shallowest_level(blocks: &[Block]) -> i64 {
-    blocks
-        .iter()
-        .map(|block| match block {
-            Block::Header(level, _, _) => *level,
-            Block::Div(_, children) => shallowest_level(children),
-            _ => i64::MAX,
-        })
-        .min()
-        .unwrap_or(i64::MAX)
-}
-
 pub struct HtmlWriter {
     format: &'static str,
     slides: Option<SlideFormat>,
@@ -194,8 +181,14 @@ impl HtmlWriter {
         };
         let mut builder = FlowBuilder::new(section_level);
         if options.number_sections {
-            builder =
-                builder.number_from(&options.number_offset, shallowest_level(&document.blocks));
+            let heading = crate::passes::shallowest_heading(&document.blocks);
+            // Untitled slides are numbered like headings.
+            let untitled = self
+                .slides
+                .filter(|_| crate::slides::has_untitled_slide(document, slide_level))
+                .map(|_| slide_level);
+            let shallowest = heading.into_iter().chain(untitled).min();
+            builder = builder.number_from(&options.number_offset, shallowest);
         }
         let untitled = Attr::empty();
         let flows = if self.slides.is_some() {

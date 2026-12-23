@@ -184,8 +184,8 @@ fn flush_slide(current: &mut Option<Slide>, slides: &mut Vec<Slide>) {
 ///
 /// Only headings that open document sections take part: those at the top level
 /// or inside a `Div`. Each heading level has its own counter, so a skipped
-/// level contributes a zero component (`1.0.1`, or `0.1` for a document that
-/// starts at level 2). Unnumbered headings leave the counters alone. To bound
+/// level contributes a zero component (`1.0.1`). Without number offsets the
+/// shallowest heading is numbered as level 1. Unnumbered headings leave the counters alone. To bound
 /// untrusted levels, headings deeper than 1024 levels are unnumbered.
 pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<SectionEntry> {
     build_section_outline_with_offset(document, numbered, &[])
@@ -200,9 +200,7 @@ pub fn build_section_outline_with_offset(
     let mut entries = Vec::new();
     collect_outline(&document.blocks, &mut entries);
     if numbered {
-        // Levels below 1 shift every heading so that the shallowest is level 1.
-        let shallowest = entries.iter().map(|entry| entry.level).min().unwrap_or(1);
-        let shift = 1_i64.saturating_sub(shallowest).max(0);
+        let shift = section_level_shift(shallowest_heading(&document.blocks), number_offset);
         let mut counters = number_offset.to_vec();
         for entry in &mut entries {
             if !entry.unnumbered {
@@ -212,6 +210,41 @@ pub fn build_section_outline_with_offset(
         }
     }
     entries
+}
+
+/// What to add to heading levels before numbering them. Numbers start at the
+/// shallowest heading unless explicit offsets fix the levels.
+pub(crate) fn section_level_shift(shallowest: Option<i64>, number_offset: &[i64]) -> i64 {
+    let shift = 1_i64.saturating_sub(shallowest.unwrap_or(1));
+    if number_offset.iter().any(|offset| *offset != 0) {
+        shift.max(0)
+    } else {
+        shift
+    }
+}
+
+/// The shallowest heading level anywhere in the blocks.
+pub(crate) fn shallowest_heading(blocks: &[Block]) -> Option<i64> {
+    let nested = |blocks: &[Vec<Block>]| {
+        blocks
+            .iter()
+            .filter_map(|blocks| shallowest_heading(blocks))
+            .min()
+    };
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Header(level, _, _) => Some(*level),
+            Block::Div(_, children) | Block::BlockQuote(children) => shallowest_heading(children),
+            Block::Figure(_, _, children) => shallowest_heading(children),
+            Block::BulletList(items) | Block::OrderedList(_, items) => nested(items),
+            Block::DefinitionList(items) => items
+                .iter()
+                .filter_map(|(_, definitions)| nested(definitions))
+                .min(),
+            _ => None,
+        })
+        .min()
 }
 
 /// Attribute that carries a heading's section number to a writer.

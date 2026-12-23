@@ -13,6 +13,8 @@ pub(crate) struct Heading<'a> {
     pub identifier: &'a str,
     pub title: &'a [Inline],
     pub number: Option<String>,
+    /// Whether a Div around the section is already gone or merged.
+    pub merged: bool,
 }
 
 #[derive(Debug)]
@@ -36,16 +38,30 @@ pub(crate) enum Flow<'a> {
     Div(&'a Attr, Vec<Flow<'a>>),
     /// Leaves an empty line and nothing else.
     Empty,
+    /// Ends the section of a flat heading that came out of a Div.
+    SectionEnd,
 }
 
 impl Flow<'_> {
     /// Level at which this item ends the sections before it.
     pub fn leading_level(&self) -> Option<i64> {
         match self {
-            Self::Block(_) | Self::Empty => None,
+            Self::Block(_) | Self::Empty | Self::SectionEnd => None,
             Self::Heading(heading) => Some(heading.level),
             Self::Section(section) => Some(section.heading.level),
             Self::Div(_, children) => children.first().and_then(Self::leading_level),
+        }
+    }
+
+    /// Whether this item is or contains a section, or claims to be one.
+    pub fn has_section(&self) -> bool {
+        match self {
+            Self::Heading(_) | Self::Section(_) => true,
+            Self::Div(attr, children) => {
+                attr.classes.first().is_some_and(|class| class == "section")
+                    || children.iter().any(Self::has_section)
+            }
+            Self::Block(_) | Self::Empty | Self::SectionEnd => false,
         }
     }
 }
@@ -77,9 +93,9 @@ impl FlowBuilder {
         }
     }
 
-    pub fn number_from(mut self, offset: &[i64], shallowest: i64) -> Self {
+    pub fn number_from(mut self, offset: &[i64], shallowest: Option<i64>) -> Self {
         self.counters = Some(offset.to_vec());
-        self.level_shift = 1_i64.saturating_sub(shallowest).max(0);
+        self.level_shift = crate::passes::section_level_shift(shallowest, offset);
         self
     }
 
@@ -153,6 +169,7 @@ impl FlowBuilder {
             identifier: &attr.identifier,
             title,
             number,
+            merged: false,
         }
     }
 }
@@ -188,8 +205,8 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
         return vec![Flow::Div(attr, children)];
     }
     let level = match children.first() {
-        Some(Flow::Heading(heading)) => heading.level,
-        Some(Flow::Section(section)) if section.div.is_none() => section.heading.level,
+        Some(Flow::Heading(heading)) if !heading.merged => heading.level,
+        Some(Flow::Section(section)) if !section.heading.merged => section.heading.level,
         _ => return vec![Flow::Div(attr, children)],
     };
     let one_section = children[1..]
@@ -199,10 +216,22 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
         return vec![Flow::Div(attr, children)];
     }
     if attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty() {
+        match children.first_mut() {
+            Some(Flow::Heading(heading)) => {
+                heading.merged = true;
+                children.push(Flow::SectionEnd);
+            }
+            Some(Flow::Section(section)) => section.heading.merged = true,
+            _ => {}
+        }
         return children;
     }
     match children.remove(0) {
         Flow::Section(section) => vec![Flow::Section(Section {
+            heading: Heading {
+                merged: true,
+                ..section.heading
+            },
             div: Some(attr),
             ..section
         })],
@@ -216,13 +245,18 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
                 0,
                 Flow::Heading(Heading {
                     identifier,
+                    merged: true,
                     ..heading
                 }),
             );
+            children.push(Flow::SectionEnd);
             children
         }
         Flow::Heading(heading) => vec![Flow::Section(Section {
-            heading,
+            heading: Heading {
+                merged: true,
+                ..heading
+            },
             div: Some(attr),
             flat: true,
             is_untitled: false,
@@ -239,6 +273,5 @@ fn adds_only_an_identifier(div: &Attr, heading: &Heading<'_>) -> bool {
         || heading.identifier.is_empty()
         || div.identifier == heading.identifier)
         && div.classes.iter().all(|class| class == "section")
-        && (div.key_values.is_empty()
-            || (heading.number.is_none() && div.key_values == heading.attr.key_values))
+        && (div.key_values.is_empty() || div.key_values == heading.attr.key_values)
 }

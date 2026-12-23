@@ -76,6 +76,9 @@ impl<'a> Renderer<'a> {
     fn flows_spaced(&mut self, flows: &[Flow<'_>], spacing: Spacing, out: &mut Markup) {
         let mut items = Vec::with_capacity(flows.len());
         for (index, flow) in flows.iter().enumerate() {
+            if matches!(flow, Flow::SectionEnd) {
+                continue;
+            }
             items.push(flow);
             if let Flow::Heading(heading) = flow
                 && self.is_section_blank(heading.level, &flows[index + 1..])
@@ -95,9 +98,10 @@ impl<'a> Renderer<'a> {
             .take_while(|flow| self.is_hidden(*flow))
             .count();
         hidden > 0
-            && following
-                .get(hidden)
-                .is_none_or(|flow| flow.leading_level().is_some_and(|next| next <= level))
+            && following.get(hidden).is_none_or(|flow| {
+                matches!(flow, Flow::SectionEnd)
+                    || flow.leading_level().is_some_and(|next| next <= level)
+            })
     }
 
     fn is_hidden(&self, item: &impl Item) -> bool {
@@ -107,7 +111,7 @@ impl<'a> Renderer<'a> {
 
     fn flow(&mut self, flow: &Flow<'_>, out: &mut Markup) {
         match flow {
-            Flow::Empty => {}
+            Flow::Empty | Flow::SectionEnd => {}
             Flow::Block(block) => self.block(block, out),
             Flow::Heading(heading) => {
                 let mut attributes = self.heading_attributes(heading);
@@ -237,6 +241,7 @@ impl<'a> Renderer<'a> {
                     identifier: &attr.identifier,
                     title,
                     number: None,
+                    merged: false,
                 };
                 let mut attributes = Attributes::new();
                 push_identifier(&mut attributes, self.html5, &attr.identifier);
@@ -358,6 +363,7 @@ impl<'a> Renderer<'a> {
         );
         attributes.extend(key_values(
             borrow_pairs(div)
+                .filter(|(name, _)| attribute(heading, name).is_none())
                 .chain(number_pair(&section.heading))
                 .chain(borrow_pairs(heading)),
             self.html5,
