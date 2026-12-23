@@ -1050,7 +1050,7 @@ fn ends_sentence(text: &str) -> bool {
     {
         return false;
     }
-    let text = text.strip_suffix(')').unwrap_or(text);
+    let text = text.strip_suffix([')', ']']).unwrap_or(text);
     text.ends_with(['.', '?', '!', '\u{2026}'])
 }
 

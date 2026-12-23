@@ -45,7 +45,7 @@ impl Writer for VimdocWriter {
             renderer.notes.truncate(notes);
         }
         body = body.above_blank(renderer.note_section());
-        // A complete document is always wrapped.
+        // Lines are wrapped whatever the option says.
         let wrapped = FormatOptions {
             wrap: WrapMode::Auto,
             ..options.clone()
@@ -59,7 +59,7 @@ impl Writer for VimdocWriter {
                 template::fill("vimdoc", &wrapped, variables, body)?
             }
             None => {
-                let body = body.render(wrap_columns(options));
+                let body = body.render(wrap_columns(&wrapped));
                 template::finish_text("vimdoc", options, None, &body, Default::default())?
             }
         };
