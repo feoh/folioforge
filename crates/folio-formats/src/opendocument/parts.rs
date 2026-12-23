@@ -301,7 +301,10 @@ impl Objects for PackagedObjects<'_> {
         if let Some(fragment) = url.strip_prefix('#') {
             return format!("#{}", self.identifier(fragment));
         }
-        if self.embed || has_scheme(url) {
+        let is_uri = url.chars().all(|character| {
+            character.is_ascii_graphic() && !"\"<>\\^`{|}".contains(character)
+        });
+        if self.embed || !is_uri || has_scheme(url) {
             return url.to_owned();
         }
         let path_start = url.strip_prefix("//").map_or(0, |rest| {
