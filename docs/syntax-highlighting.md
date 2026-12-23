@@ -5,6 +5,13 @@ syntax bundle. It does not launch Pandoc or an external highlighter. The first
 code-block class is treated as the language, after excluding Folioforge's line
 number and no-highlight flags. Unknown languages are emitted as plain code.
 
+Bash, C, C++, CSS, Diff, Go, Haskell, HTML, Java, JavaScript, JSON, LaTeX, Lua,
+Make, Perl, PHP, Python, R, Ruby, Rust, SQL, TOML, TypeScript, XML and YAML use
+Folioforge's own lexers in `highlight/lexers`, which give everyday code the token
+classes that Pandoc 3.14 gives it. They were written from observed output, not
+from syntax definition files. Every other language uses the bundled grammars,
+whose token boundaries often differ from Pandoc's.
+
 The pinned grammar provider is `two-face` 0.5.3 (MIT OR Apache-2.0), with
 Syntect 5.3.0 (MIT); `two-face` ships generated grammar acknowledgements.
 Their unpacked Cargo registry source directories are approximately 4.1 MiB

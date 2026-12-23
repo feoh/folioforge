@@ -974,7 +974,10 @@ fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
         String::from_utf8_lossy(&result.stderr)
     );
     let rendered = fs::read_to_string(&output).unwrap();
-    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    assert!(
+        rendered.contains("{\\pict\\pngblip 89504e470d0a1a0a"),
+        "{rendered}"
+    );
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(config).unwrap();
     fs::remove_dir_all(input_dir).unwrap();
@@ -1069,7 +1072,10 @@ fn resource_path_grants_offline_media_lookup_to_the_writer() {
         String::from_utf8_lossy(&result.stderr)
     );
     let rendered = fs::read_to_string(&output).unwrap();
-    assert!(rendered.contains("\\pngblip\\picw2\\pich3"), "{rendered}");
+    assert!(
+        rendered.contains("{\\pict\\pngblip 89504e470d0a1a0a"),
+        "{rendered}"
+    );
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(input_dir).unwrap();
     fs::remove_dir_all(resources).unwrap();

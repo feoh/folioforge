@@ -545,7 +545,13 @@ pub struct OrderedListCounter {
 impl OrderedListCounter {
     pub fn new(attributes: ListAttributes) -> Self {
         Self {
-            next: attributes.start,
+            // Letters have nothing before A, so an earlier start counts as A.
+            next: match attributes.style {
+                ListNumberStyle::LowerAlpha | ListNumberStyle::UpperAlpha => {
+                    attributes.start.max(1)
+                }
+                _ => attributes.start,
+            },
             style: attributes.style,
             delimiter: attributes.delimiter,
         }
@@ -569,9 +575,10 @@ impl OrderedListCounter {
     }
 }
 
+/// Zero has no numeral, and numbers that Roman numerals cannot write are `?`.
 pub(crate) fn roman(mut value: i64) -> String {
-    if value <= 0 || value > 3999 {
-        return value.to_string();
+    if !(0..=3999).contains(&value) {
+        return "?".to_owned();
     }
     let mut output = String::new();
     for (amount, symbol) in [
@@ -597,17 +604,9 @@ pub(crate) fn roman(mut value: i64) -> String {
     output
 }
 
-fn alpha(mut value: i64) -> String {
-    if value <= 0 {
-        return value.to_string();
-    }
-    let mut output = Vec::new();
-    while value > 0 {
-        value -= 1;
-        output.push(char::from(b'A' + (value % 26) as u8));
-        value /= 26;
-    }
-    output.into_iter().rev().collect()
+/// Letters start over after Z.
+fn alpha(value: i64) -> String {
+    char::from(b'A' + (value - 1).rem_euclid(26) as u8).to_string()
 }
 
 /// Collect note bodies in stable document traversal order. Nested notes are

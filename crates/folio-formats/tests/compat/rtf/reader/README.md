@@ -23,4 +23,10 @@ cargo run --locked --offline -p xtask -- compat reader rtf \
 
 The `tab-options.rtf` probe contains both an RTF `\\tab` control word and a literal source tab. Pandoc 3.14 produces the same AST at the default width, width 2, preserve mode, and explicit-false/width-8; the CLI accepts these options as no-ops for this reader.
 
-RTF fonts/color tables, complex list definitions, merged/layout-rich tables, non-PNG/JPEG pictures, and non-hyperlink fields are outside the current compatibility surface; see `docs/rtf-reader.md`.
+Three further inputs were written for this repository and cover the reader in depth:
+
+- `orchard-lists.rtf`: numbering styles and start numbers from the list tables, nested levels, item continuation, a note that contains a list, and an `\ls` number with no definition.
+- `orchard-tables.rtf`: rows of unequal length, merge marks (which Pandoc ignores), several paragraphs, a note and a heading in cells, and a nested table.
+- `signal-text.rtf`: styles, bookmarks, document information, character sets, Unicode fallbacks, every character format, code, fields, picture sizes and a paragraph that ends with the document. Its optional character style `Loud` applies to every paragraph because Pandoc files such styles as the default one.
+
+See `docs/rtf-reader.md` for the rules that these establish.

@@ -1,0 +1,284 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "#include <stdlib.h>\n#ifndef TIDE_H\n#define TIDE_H 1\n#endif\nstruct tide { double level; unsigned long at; struct tide *next; };\n\nstatic int compare(const void *a, const void *b)\n{\n\tconst struct tide *x = a, *y = b;\n\treturn (x->level > y->level) - (x->level < y->level);\n}\n\n/* Free the whole list. */\nvoid tide_free(struct tide *head)\n{\n\twhile (head != NULL) {\n\t\tstruct tide *next = head->next;\n\t\tfree(head);\n\t\thead = next;\n\t}\n\tfprintf(stderr, \"freed %zu bytes: %s\\n\", sizeof(*head), \"ok\");\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cpp"
+     ],
+     []
+    ],
+    "#pragma once\n#include <memory>\n#include <string_view>\n\nnamespace tide {\ntemplate <typename T, size_t N = 4>\nstruct Ring final {\n    static_assert(N > 0, \"empty ring\");\n    void push(T item) { data_[head_++ % N] = std::move(item); }\n    [[nodiscard]] bool empty() const noexcept { return head_ == 0; }\nprivate:\n    T data_[N]{};\n    std::size_t head_{0};\n};\nenum class Level : unsigned char { Low = 'l', High = 'h' };\ninline auto name(Level l) -> std::string_view {\n    switch (l) { case Level::Low: return \"low\"; default: break; }\n    return \"high\\n\";\n}\n}  // namespace tide\nint main(int argc, const char* argv[]) {\n    auto ring = std::make_unique<tide::Ring<int>>();\n    for (const auto& x : {1, 2, 3}) ring->push(x * 2);\n    if (argc > 1 && !ring->empty()) printf(\"%s\\n\", argv[1]);\n    delete new int(5);\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "css"
+     ],
+     []
+    ],
+    "/* Layout */\n.page > header.top { display: flex; align-items: center; padding: 1rem 2rem; }\n.page a:not([href]):hover { text-decoration: underline; color: rebeccapurple; }\n#main .card:nth-of-type(odd) h2::first-line { font: italic bold 1.2em/1.4 Georgia, serif; }\n@media (max-width: 40em) {\n  .card { margin: 0 auto; box-shadow: 0 2px 4px rgba(0, 0, 0, .2); }\n}\n.card { transform: translate(-50%, 10px) scale(1.1); transition: opacity 200ms ease-in; }\ninput[type=\"text\"]:focus { outline: 2px solid #09f; border-radius: 4px 4px 0 0; }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "diff"
+     ],
+     []
+    ],
+    "diff --git a/src/tide.c b/src/tide.c\nindex 1a2b..3c4d 100644\n--- a/src/tide.c\n+++ b/src/tide.c\n@@ -10,7 +10,8 @@ static int compare\n \treturn 0;\n-\told();\n--- not a header\n+\tnew();\n+\tmore();\n }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "go"
+     ],
+     []
+    ],
+    "package tide\n\nimport (\n\t\"errors\"\n\t\"fmt\"\n)\n\n// ErrEmpty reports a missing table.\nvar ErrEmpty = errors.New(\"tide: empty table\")\n\ntype Table struct {\n\tRows []Row `yaml:\"rows\"`\n\thook func(int) (string, error)\n}\n\nfunc (t *Table) Max() (best Row, err error) {\n\tif len(t.Rows) == 0 {\n\t\treturn Row{}, ErrEmpty\n\t}\n\tfor i, r := range t.Rows[1:] {\n\t\tif r.Level > best.Level { best = r }\n\t\t_ = i\n\t}\n\tdefer func() { recover() }()\n\treturn best, fmt.Errorf(\"wrap %w\", err)\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "html"
+     ],
+     []
+    ],
+    "<!doctype html>\n<html>\n  <head>\n    <meta name=\"viewport\" content=\"width=device-width\">\n    <link rel=\"stylesheet\" href=\"/a.css\">\n    <script>\n      document.title = `Tide ${1 + 1}`;\n      if (a < b && c) { run(); }\n    </script>\n    <style>\n      p { margin: 0; }\n    </style>\n  </head>\n  <body>\n    <!-- main -->\n    <p class=\"lead\"\n       id=\"p1\">Low &mdash; <em>water</em><br>\n    <button type=submit disabled onclick='go(\"x\")'>Go</button>\n  </body>\n</html>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "java"
+     ],
+     []
+    ],
+    "package org.example.tide;\n\nimport java.util.*;\n\n/** One station. */\npublic class Station {\n    private final Map<String, List<Integer>> levels = new HashMap<>();\n    protected static volatile boolean ready;\n\n    @Override\n    public String toString() {\n        return String.format(\"Station[%d]\", levels.size());\n    }\n\n    public Optional<Integer> highest(String key) throws IllegalStateException {\n        if (!ready) { throw new IllegalStateException(\"not ready: \" + key); }\n        List<Integer> found = levels.getOrDefault(key, Collections.emptyList());\n        int best = Integer.MIN_VALUE;\n        for (int level : found) { best = Math.max(best, level); }\n        return found.isEmpty() ? Optional.empty() : Optional.of(best);\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javascript"
+     ],
+     []
+    ],
+    "const express = require(\"express\");\nconst app = express();\nlet hits = 0;\n\napp.get(\"/tides/:id\", async (req, res, next) => {\n  try {\n    const { id } = req.params;\n    hits += 1;\n    const tide = await db.find({ id: Number(id), active: true });\n    if (!tide) { return res.status(404).json({ error: \"none\" }); }\n    res.json({ ...tide, hits });\n  } catch (err) { next(err); }\n});\n\nmodule.exports = { app, get hits() { return hits; } };\nclass Queue extends Array { static of(...xs) { return new Queue(...xs); } push(x) { super.push(x); return this.length > 3 ? null : x; } }\ndocument.querySelector(\"#a\").addEventListener(\"click\", function (e) { console.log(e.target.value / 2); });"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "latex"
+     ],
+     []
+    ],
+    "\\documentclass{article}\n\\usepackage{amsmath, graphicx}\n\\title{A Field Guide} \\author{R. Pike \\and M. Reed}\n\\begin{document}\n\\maketitle\n% setup\n\\section{Tides}\\label{sec:tides}\nThe height is $h(t) = A \\cos(\\omega t)$, see~\\eqref{eq:h} and Figure~\\ref{fig:a}.\n\\begin{equation}\\label{eq:h}\n  h = \\sum_{i=0}^{n} a_i \\sin(\\theta_i)\n\\end{equation}\n\\begin{figure}[h]\n  \\centering\n  \\includegraphics[width=0.5\\textwidth]{tide.png}\n  \\caption{A tide \\cite{smith}.}\n\\end{figure}\n\\begin{enumerate}\n  \\item First \\textbf{bold} 100\\%\n\\end{enumerate}\n\\begin{tabular}{l|r}\n  a & b \\\\ \\hline\n\\end{tabular}\n\\end{document}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lua"
+     ],
+     []
+    ],
+    "local Station = {}\nStation.__index = Station\n\n--- Make a station.\nfunction Station.new(name)\n  local self = setmetatable({}, Station)\n  self.name = name or \"none\"\n  self.levels = {}\n  return self\nend\n\nfunction Station:add(level)\n  if type(level) ~= \"number\" then error(\"bad level: \" .. tostring(level)) end\n  table.insert(self.levels, level)\nend\n\nlocal s = Station.new(\"Gannet\")\nfor _, v in ipairs({1.5, 2, 3}) do s:add(v) end\nprint(#s.levels, math.max(unpack(s.levels)))\nreturn Station"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "makefile"
+     ],
+     []
+    ],
+    "SHELL := /bin/bash\nSRC = $(shell find src -name '*.c')\nOBJ = $(patsubst src/%.c,build/%.o,$(SRC))\n.DEFAULT_GOAL := all\n\n.PHONY: all test\nall: build/tide\n\nbuild/tide: $(OBJ)\n\t@mkdir -p $(dir $@)\n\t$(CC) $(LDFLAGS) -o $@ $^\n\nbuild/%.o: src/%.c | build\n\t$(CC) $(CFLAGS) -c $< -o $@\n\ntest: all\n\t@for t in tests/*.sh; do bash $$t || exit 1; done\n\t@echo \"ok\"\nclean:\n\trm -rf build"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "perl"
+     ],
+     []
+    ],
+    "#!/usr/bin/env perl\nuse strict;\nuse warnings;\nuse File::Basename;\n\nmy %count;\nwhile (my $line = <STDIN>) {\n    chomp $line;\n    next if $line =~ /^\\s*$/;\n    my ($name, $level) = split /,\\s*/, $line;\n    $count{$name}++;\n    push @{ $seen{$name} }, $level if defined $level;\n}\nfor my $name (sort { $count{$b} <=> $count{$a} } keys %count) {\n    printf \"%-10s %d\\n\", $name, $count{$name};\n}\nsub total {\n    my $sum = 0;\n    $sum += $_ for @_;\n    return $sum;\n}\nprint total(1, 2, 3), \"\\n\";"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "<?php\ndeclare(strict_types=1);\n\nnamespace Acme\\Inventory;\n\nuse Acme\\Contracts\\Repository;\n\n/**\n * Counts the boxes.\n */\nfinal class BoxCounter implements \\Countable\n{\n    private const LIMIT = 10;\n\n    public function __construct(private readonly Repository $boxes, protected ?int $max = null) {}\n\n    public function count(): int\n    {\n        $total = 0;\n        foreach ($this->boxes->all() as $id => $box) {\n            if ($box->isEmpty() || $id >= self::LIMIT) { continue; }\n            $total += $box->size * 2;\n        }\n        return max($total, 0);\n    }\n}\n$list = array_filter([1, 2, 3], fn (int $n): bool => $n % 2 === 0);\necho \"Found {$list[0]} and $list[1] in \" . PHP_EOL;\n?>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "r"
+     ],
+     []
+    ],
+    "library(ggplot2)\ntides <- read.csv(\"tides.csv\", stringsAsFactors = FALSE)\ntides$level[is.na(tides$level)] <- 0\nsummary(tides)\nmeans <- tapply(tides$level, tides$station, mean, na.rm = TRUE)\nplot_tides <- function(data, title = \"Tides\") {\n  ggplot(data, aes(x = at, y = level)) +\n    geom_line(colour = \"steelblue\") +\n    labs(title = title)\n}\nfor (s in names(means)) cat(sprintf(\"%s: %.2f\\n\", s, means[[s]]))\nmodel <- lm(level ~ at + I(at^2), data = tides)\nif (nrow(tides) >= 10 && !is.null(model)) print(coef(model)[1:2])"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ruby"
+     ],
+     []
+    ],
+    "# frozen_string_literal: true\nmodule Tide\n  class Table\n    include Enumerable\n    attr_reader :rows\n    LIMIT = 10\n\n    def initialize(rows = [], name: \"main\")\n      @rows = rows\n      @name = name\n    end\n\n    def each(&block)\n      return enum_for(:each) unless block\n      @rows.each_with_index { |row, i| block.call(row) if i < LIMIT }\n    end\n\n    def to_s\n      \"#{@name}: #{rows.map(&:level).join(', ')}\"\n    end\n  end\nend\ntable = Tide::Table.new([1, 2])\nputs table.select { |r| r > 1 }.inspect\nFile.open(\"a.txt\", 'w') do |f| f.puts \"done\" end"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rust"
+     ],
+     []
+    ],
+    "use std::{fmt, io::{self, Read}};\n\n/// A reading from one gauge.\n#[derive(Debug, Clone, PartialEq)]\npub struct Reading<'a> { station: &'a str, level: f32 }\n\nimpl<'a> fmt::Display for Reading<'a> {\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {\n        write!(f, \"{}: {:.2}m\", self.station, self.level)\n    }\n}\n\npub fn parse(text: &str) -> Result<Vec<Reading<'_>>, Box<dyn std::error::Error>> {\n    let mut out = Vec::with_capacity(16);\n    for line in text.lines().filter(|l| !l.is_empty()) {\n        let (station, level) = line.split_once(',').ok_or(\"missing comma\")?;\n        out.push(Reading { station, level: level.trim().parse()? });\n    }\n    Ok(out)\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn parses() { assert_eq!(parse(\"a,1.5\").unwrap().len(), 1); }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sql"
+     ],
+     []
+    ],
+    "CREATE VIEW high AS\nSELECT s.name, MAX(t.level) AS top, ROUND(AVG(t.level), 2) avg_level\n  FROM tides t LEFT JOIN stations s ON s.id = t.station_id\n WHERE t.at BETWEEN '2024-01-01' AND '2024-12-31' -- one year\n   AND s.name NOT IN ('North', 'South')\n GROUP BY s.name\nHAVING COUNT(*) >= 3;\nCREATE INDEX idx_at ON tides (at DESC);\nUPDATE stations SET name = 'Gannet''s', active = 1 WHERE id = 7;\nGRANT SELECT ON high TO reader;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "toml"
+     ],
+     []
+    ],
+    "[package]\nname = \"tide\"\nversion = \"0.1.0\"\nedition = \"2021\"\nkeywords = [\"tide\", \"table\"]\n\n[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nlocal = { path = \"../local\", optional = true }\n\n[profile.release]\nlto = true\nopt-level = 3 # size\npanic = 'abort'"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typescript"
+     ],
+     []
+    ],
+    "import { readFile } from \"node:fs/promises\";\n\nexport type Level = \"low\" | \"high\";\nexport interface Tide<T extends Level = Level> {\n  readonly at: Date;\n  level: T;\n  notes?: Array<string>;\n  shift(by: number): Tide<T>;\n}\n\nconst cache = new Map<string, Tide[]>();\n\nexport async function load(path: string, limit = 10): Promise<Tide[]> {\n  const text = await readFile(path, { encoding: \"utf8\" });\n  const rows = text.split(/\\r?\\n/).map((line) => line.trim());\n  if (!rows.length || limit < 0) throw new Error(`empty: ${path}`);\n  return rows.slice(0, limit).map((r): Tide => ({ at: new Date(r), level: \"low\", shift(by) { return this; } }));\n}\n\nexport default class Station {\n  private static count = 0;\n  constructor(private name: string, public tides: Tide[] = []) { Station.count++; }\n  get size(): number { return this.tides.length; }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "xml"
+     ],
+     []
+    ],
+    "<?xml version='1.0'?>\n<?xml-stylesheet type=\"text/xsl\" href=\"a.xsl\"?>\n<tides xmlns=\"urn:x\" xsi:schemaLocation=\"a b\">\n  <!-- one -->\n  <tide level=\"1.5\" at='06:40'><note>Low &amp; slow</note></tide>\n  <empty/>\n  <x:y z=\"1\"><![CDATA[a < b]]></x:y>\n</tides>"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "yaml"
+     ],
+     []
+    ],
+    "name: build\non:\n  push:\n    branches: [main, \"release/*\"]\nenv:\n  RUST_LOG: debug\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix: {os: [linux, macos], rust: [1.85, stable]}\n    steps:\n      - uses: actions/checkout@v4\n      - name: Run tests\n        run: |\n          cargo test --all\n          echo \"done: $?\"\n        timeout-minutes: 10\n      - run: echo hi # note\nversion: \"3.9\""
+   ]
+  }
+ ]
+}

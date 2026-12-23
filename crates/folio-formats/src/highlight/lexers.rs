@@ -4,18 +4,58 @@
 use super::{Token, TokenKind};
 
 mod bash;
+mod c;
+mod css;
+mod diff;
+mod go;
 mod haskell;
+mod html;
+mod java;
+mod javascript;
 mod json;
+mod latex;
+mod lua;
+mod make;
+mod perl;
+mod php;
 mod python;
+mod r;
+mod ruby;
+mod rust;
+mod sql;
+mod toml;
+mod xml;
+mod yaml;
 
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
     let mut lexer = Lexer::new(source);
     match language {
         "bash" => bash::run(&mut lexer),
+        "c" => c::run(&mut lexer, false),
+        "c++" => c::run(&mut lexer, true),
+        "css" => css::run(&mut lexer),
+        "diff" => diff::run(&mut lexer),
+        "go" => go::run(&mut lexer),
         "haskell" => haskell::run(&mut lexer),
+        "html" => html::run(&mut lexer),
+        "java" => java::run(&mut lexer),
+        "javascript" => javascript::run(&mut lexer, false),
         "json" => json::run(&mut lexer),
+        "latex" => latex::run(&mut lexer),
+        "lua" => lua::run(&mut lexer),
+        "makefile" => make::run(&mut lexer),
+        "perl" => perl::run(&mut lexer),
+        "php" => php::run(&mut lexer),
         "python" => python::run(&mut lexer),
+        "r script" => r::run(&mut lexer),
+        "ruby" => ruby::run(&mut lexer),
+        "rust" => rust::run(&mut lexer),
+        "sql" => sql::run(&mut lexer),
+        "toml" => toml::run(&mut lexer),
+        "xml" => xml::run(&mut lexer),
+        "yaml" => yaml::run(&mut lexer),
+        "typescript" => javascript::run(&mut lexer, true),
         _ => return None,
     }
     Some(lexer.tokens)
@@ -43,10 +83,30 @@ const ALERTS: &[&str] = &[
     "###",
 ];
 
+/// The words of a language by the kind of token they are, each list sorted.
+type Words = &'static [(TokenKind, &'static [&'static str])];
+
+fn word_kind(words: Words, word: &str) -> Option<TokenKind> {
+    debug_assert!(words.iter().all(|(_, list)| list.is_sorted()));
+    words
+        .iter()
+        .find(|(_, list)| list.binary_search(&word).is_ok())
+        .map(|(kind, _)| *kind)
+}
+
+fn is_word_character(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
 struct Lexer<'s> {
     source: &'s str,
     position: usize,
     tokens: Vec<Token>,
+    /// Where the line that was last measured ends, which keeps a long line from
+    /// being scanned again for every token.
+    line_end: std::cell::Cell<Option<usize>>,
+    /// The last position asked about in `at_line_start`, and the answer.
+    line_start: std::cell::Cell<(usize, bool)>,
 }
 
 impl<'s> Lexer<'s> {
@@ -55,6 +115,8 @@ impl<'s> Lexer<'s> {
             source,
             position: 0,
             tokens: Vec::new(),
+            line_end: std::cell::Cell::new(None),
+            line_start: std::cell::Cell::new((0, true)),
         }
     }
 
@@ -88,18 +150,97 @@ impl<'s> Lexer<'s> {
             .unwrap_or(rest.len())
     }
 
+    fn take_span(&mut self, kind: TokenKind, matches: impl Fn(char) -> bool) {
+        self.take(kind, self.span(matches));
+    }
+
+    /// The character at a byte offset from the position.
+    fn peek_at(&self, offset: usize) -> Option<char> {
+        self.rest().get(offset..)?.chars().next()
+    }
+
+    /// The first character after `offset` bytes that is not a space.
+    fn next_visible(&self, offset: usize) -> Option<char> {
+        self.rest()
+            .get(offset..)?
+            .chars()
+            .find(|character| !character.is_whitespace())
+    }
+
+    /// Bytes up to and including the end of `close`, or the rest of the source.
+    fn length_through(&self, open: usize, close: &str) -> usize {
+        let rest = self.rest();
+        rest[open..]
+            .find(close)
+            .map_or(rest.len(), |index| open + index + close.len())
+    }
+
+    /// Take a comment, with documentation tags if it is a documentation comment.
+    fn documented_comment(&mut self, length: usize, tag_marks: &[char]) {
+        let end = self.position + length;
+        while self.position < end {
+            let rest = &self.source[self.position..end];
+            let is_tag = |index: &usize| {
+                let mut after = rest[*index..].chars();
+                after.next();
+                after
+                    .next()
+                    .is_some_and(|character| character.is_ascii_alphabetic())
+                    && !rest[..*index]
+                        .chars()
+                        .next_back()
+                        .is_some_and(is_word_character)
+            };
+            let tag = rest
+                .match_indices(tag_marks)
+                .map(|(index, _)| index)
+                .find(is_tag);
+            let Some(start) = tag else {
+                return self.comment(end - self.position);
+            };
+            self.comment(start);
+            let name = 1 + rest[start + 1..]
+                .find(|character: char| !character.is_ascii_alphanumeric())
+                .unwrap_or(rest.len() - start - 1);
+            let tag = &rest[start + 1..start + name];
+            let names_file = tag == "file" && tag_marks.contains(&'\\');
+            let is_parameter = tag == "param" || names_file;
+            self.take(TokenKind::Annotation, name);
+            if is_parameter {
+                let rest = &self.source[self.position..end];
+                let spaces = rest.len() - rest.trim_start_matches(' ').len();
+                self.take(TokenKind::Comment, spaces);
+                let rest = &self.source[self.position..end];
+                let length = if rest.starts_with('{') {
+                    rest.find('}').map_or(0, |index| index + 1)
+                } else if names_file {
+                    rest.find(char::is_whitespace).unwrap_or(rest.len())
+                } else if tag_marks.contains(&'\\') {
+                    rest.find(|character| !is_word_character(character))
+                        .unwrap_or(rest.len())
+                } else {
+                    0
+                };
+                self.take(TokenKind::CommentVariable, length);
+            }
+        }
+    }
+
     fn word(&self) -> &'s str {
-        let length = self.span(|character| character.is_alphanumeric() || character == '_');
+        let length = self.span(is_word_character);
         &self.rest()[..length]
     }
 
     /// Whether only white space precedes the position on its line.
     fn at_line_start(&self) -> bool {
-        self.source[..self.position]
-            .chars()
-            .rev()
-            .take_while(|character| *character != '\n')
-            .all(char::is_whitespace)
+        let (known, was_start) = self.line_start.get();
+        let since = &self.source[known..self.position];
+        let is_start = match since.rfind('\n') {
+            Some(line_end) => since[line_end..].chars().all(char::is_whitespace),
+            None => was_start && since.chars().all(char::is_whitespace),
+        };
+        self.line_start.set((self.position, is_start));
+        is_start
     }
 
     fn previous(&self) -> Option<char> {
@@ -107,7 +248,25 @@ impl<'s> Lexer<'s> {
     }
 
     fn line_length(&self) -> usize {
-        self.span(|character| character != '\n')
+        let end = self
+            .line_end
+            .get()
+            .filter(|end| *end >= self.position)
+            .unwrap_or_else(|| self.position + self.span(|character| character != '\n'));
+        self.line_end.set(Some(end));
+        end - self.position
+    }
+
+    /// The rest of the line, cut off where no real token would still be open. A
+    /// search that fails must not cost the whole of a long line every time.
+    fn nearby_line(&self) -> &'s str {
+        const LIMIT: usize = 4096;
+        let line = &self.rest()[..self.line_length()];
+        let end = (0..=LIMIT.min(line.len()))
+            .rev()
+            .find(|end| line.is_char_boundary(*end))
+            .unwrap_or(0);
+        &line[..end]
     }
 
     /// Take a comment of `length` bytes, one line at a time.
@@ -143,6 +302,34 @@ fn contains(words: &[&str], word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::tokenize;
+
+    const LANGUAGES: &[&str] = &[
+        "bash",
+        "c",
+        "c++",
+        "css",
+        "diff",
+        "go",
+        "haskell",
+        "html",
+        "java",
+        "javascript",
+        "json",
+        "latex",
+        "lua",
+        "makefile",
+        "perl",
+        "php",
+        "python",
+        "r script",
+        "ruby",
+        "rust",
+        "sql",
+        "toml",
+        "typescript",
+        "xml",
+        "yaml",
+    ];
 
     fn classes(language: &str, source: &str) -> String {
         let tokens = tokenize(language, source).unwrap();
@@ -189,6 +376,107 @@ mod tests {
                 "{\"a\": 1.5}",
                 "<fu {><dt \"a\"><fu :> <fl 1.5><fu }>",
             ),
+            (
+                "c",
+                r#"static char *s = "a%d\n"; x += 0x1Fu;"#,
+                r#"<dt static> <dt char> <op *>s <op => <st "a><sc %d\n><st "><op ;> x <op +=> <bn 0x1F><bu u><op ;>"#,
+            ),
+            (
+                "c++",
+                r#"std::cout << value_ << 1.5f;"#,
+                r#"<bu std::>cout <op <<> <va value_> <op <<> <fl 1.5><bu f><op ;>"#,
+            ),
+            (
+                "css",
+                r#".a:hover { color: #fff; margin: 0 auto }"#,
+                r#"<fu .a><in :hover> { <kw color><ch :> <cn #fff><op ;> <kw margin><ch :> <dv 0> <bu auto> }"#,
+            ),
+            ("diff", r#"+added"#, r#"<va +added>"#),
+            (
+                "go",
+                r#"x := []string{`a`}"#,
+                r#"x <op :=> <op []><dt string><op {><st `a`><op }>"#,
+            ),
+            (
+                "html",
+                r#"<a href="b">c &amp; d</a>"#,
+                r#"<dt <><kw a><ot  href><op =><st "b"><dt >>c <dv &amp;> d<dt </><kw a><dt >>"#,
+            ),
+            (
+                "java",
+                r#"@Override public String get() { return a.b; }"#,
+                r#"<at @Override> <kw public> <bu String> <fu get><op ()> <op {> <cf return> a<op .><fu b><op ;> <op }>"#,
+            ),
+            (
+                "javascript",
+                r#"const f = (x) => `a${x}` / 2;"#,
+                r#"<kw const> f <op => (x) <kw =>> <vs `a><sc ${>x<sc }><vs `> <op /> <dv 2><op ;>"#,
+            ),
+            (
+                "latex",
+                r#"\section{A} $x^\alpha$ % c"#,
+                r#"<kw \section>{A} <ss $x^><sc \alpha><ss $> <co % c>"#,
+            ),
+            (
+                "lua",
+                r#"local t = {x = #s .. 'a'}"#,
+                r#"<kw local> <va t> <op => <op {><va x> <op => <op #><va s> <op ..> <st 'a'><op }>"#,
+            ),
+            (
+                "makefile",
+                r#"all: $(OBJ) b"#,
+                r#"<dv all:><dt  ><ch $(><dt OBJ><ch )><dt  b>"#,
+            ),
+            (
+                "perl",
+                r#"my $x = "a $y\n";"#,
+                r#"<kw my> <dt $x> <op => <ot "><st a ><dt $y><ch \n><ot ">;"#,
+            ),
+            (
+                "php",
+                r#"$a->b('c', FOO);"#,
+                r#"<va $a>->b(<st 'c'><ot ,> <cn FOO>)<ot ;>"#,
+            ),
+            (
+                "r script",
+                r#"x <- c(1, b = TRUE)"#,
+                r#"x <ot <-> <fu c>(<dv 1>, <at b => <cn TRUE>)"#,
+            ),
+            (
+                "ruby",
+                r#"puts "a#{b}", :c"#,
+                r#"<fu puts> <st "a><sc #{>b<sc }><st ">, <wa :c>"#,
+            ),
+            (
+                "rust",
+                r#"let v: Vec<u8> = vec![1];"#,
+                r#"<kw let> v<op :> <dt Vec><op <><dt u8><op >> <op => <pp vec!>[<dv 1>]<op ;>"#,
+            ),
+            (
+                "sql",
+                r#"SELECT COUNT(*) FROM t WHERE a = 'b''c'"#,
+                r#"<kw SELECT> <fu COUNT>(<op *>) <kw FROM> t <kw WHERE> a <op => <st 'b><ch ''><st c'>"#,
+            ),
+            (
+                "toml",
+                r#"a.b = [1, 2.5, true]"#,
+                r#"<dt a.b> <op => <op [><dv 1><op ,> <fl 2.5><op ,> <cn true><op ]>"#,
+            ),
+            (
+                "typescript",
+                r#"let x: string | null = y as any;"#,
+                r#"<kw let> x<op :> <dt string> <op |> <dt null> <op => y <im as> <dt any><op ;>"#,
+            ),
+            (
+                "xml",
+                r#"<a b="c">&lt;</a>"#,
+                r#"<<kw a> <ot b=><st "c">><dv &lt;></<kw a>>"#,
+            ),
+            (
+                "yaml",
+                r#"- a: [1, b] # c"#,
+                r#"<kw - ><fu a><kw :><at  ><kw [><dv 1><kw ,><at  b><kw ]><at  ><co # c>"#,
+            ),
         ] {
             assert_eq!(classes(language, source), expected);
         }
@@ -196,7 +484,7 @@ mod tests {
 
     #[test]
     fn unfinished_code_keeps_every_byte() {
-        for language in ["python", "bash", "haskell", "json"] {
+        for language in LANGUAGES {
             for source in [
                 "",
                 "'",
@@ -228,6 +516,69 @@ mod tests {
                 "[[",
                 "((",
                 "for ((",
+                "/*",
+                "/**",
+                "/** @param {",
+                "//",
+                "/a[",
+                "`${",
+                "R\"x(",
+                "#",
+                "#if 0",
+                "#define X \\",
+                "'\\''",
+                "b'",
+                "r#\"",
+                "[[",
+                "[",
+                "{",
+                "a: \"x",
+                "- - ? ",
+                "a = [",
+                "<",
+                "</",
+                "<!",
+                "<!DOCTYPE a [",
+                "<a b=",
+                "<a b=\"é",
+                "<script>",
+                "<?",
+                "&",
+                "&a",
+                "%w[",
+                "<<A\né",
+                "<<<A",
+                "\"#{",
+                "\"{$",
+                "$",
+                "$(",
+                "$(call a,",
+                "\tx \\",
+                "define",
+                "a::b:",
+                "q(",
+                "s{a}",
+                "m/é[",
+                "@{",
+                "%",
+                "\\begin{",
+                "\\begin{align}\\text{",
+                "\\begin{minted}{c}",
+                "\\verb|",
+                "$\\",
+                "a{b:",
+                "a{b:url(",
+                ":nth-child(é",
+                "[a=",
+                "@media (",
+                "--[[",
+                "\\u",
+                "\\x",
+                "1.é",
+                "0é",
+                "1e+",
+                "?é",
+                "é",
             ] {
                 classes(language, source);
             }
@@ -235,6 +586,13 @@ mod tests {
             classes(language, &"\"$(".repeat(5000));
             classes(language, &"f'{".repeat(5000));
             classes(language, &"{-".repeat(5000));
+            for unit in [
+                "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${",
+            ] {
+                let start = std::time::Instant::now();
+                classes(language, &unit.repeat(20_000));
+                assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
+            }
         }
     }
 }

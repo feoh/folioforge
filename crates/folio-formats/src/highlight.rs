@@ -38,6 +38,13 @@ pub enum TokenKind {
     SpecialString,
     Variable,
     VerbatimString,
+    /// A tag or command inside a comment.
+    Annotation,
+    /// A name that such a tag refers to.
+    CommentVariable,
+    Documentation,
+    Information,
+    Warning,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -458,6 +465,11 @@ impl TokenKind {
             Self::Tag => Some("ot"),
             Self::Attribute => Some("at"),
             Self::Alert => Some("al"),
+            Self::Annotation => Some("an"),
+            Self::CommentVariable => Some("cv"),
+            Self::Documentation => Some("do"),
+            Self::Information => Some("in"),
+            Self::Warning => Some("wa"),
             Self::BaseN => Some("bn"),
             Self::BuiltIn => Some("bu"),
             Self::Error => Some("er"),
@@ -489,6 +501,11 @@ impl TokenKind {
             Self::Tag => "OtherTok",
             Self::Attribute => "AttributeTok",
             Self::Alert => "AlertTok",
+            Self::Annotation => "AnnotationTok",
+            Self::CommentVariable => "CommentVarTok",
+            Self::Documentation => "DocumentationTok",
+            Self::Information => "InformationTok",
+            Self::Warning => "WarningTok",
             Self::BaseN => "BaseNTok",
             Self::BuiltIn => "BuiltInTok",
             Self::Error => "ErrorTok",
@@ -628,6 +645,7 @@ pub(crate) fn reference_language(class: &str) -> Option<&'static str> {
         "opencl" => "opencl",
         "pas" | "pascal" | "pp" => "pascal",
         "perl" | "pl" => "perl",
+        "php" => "php",
         "pike" => "pike",
         "postscript" => "postscript",
         "powershell" | "ps1" | "psm1" => "powershell",
