@@ -1060,7 +1060,9 @@ impl<'a> Engine<'a> {
                 .push(body.inside(format!("\\pandocfootnotetext{{{mark}}}{{"), "}"));
             return format!("\\pandocfootnotemark{{{mark}}}").into();
         }
-        let open = if self.slides.is_some() {
+        let open = if self.incremental() {
+            "\\footnote<.->[frame]{"
+        } else if self.slides.is_some() {
             "\\footnote<\\value{beamerpauses}->[frame]{"
         } else {
             "\\footnote{"

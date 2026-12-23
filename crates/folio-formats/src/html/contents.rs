@@ -117,7 +117,7 @@ fn toc_list(
     entries: &[crate::passes::SectionEntry],
     out: &mut Markup,
 ) {
-    out.open("ul", &[]);
+    out.open("ul", &renderer.incremental_class());
     out.newline();
     let mut index = 0;
     while index < entries.len() {
@@ -126,7 +126,7 @@ fn toc_list(
             .iter()
             .position(|other| other.level <= entry.level)
             .map_or(entries.len(), |length| index + 1 + length);
-        out.open("li", &[]);
+        out.open("li", &renderer.incremental_item_class());
         if !entry.identifier.is_empty() {
             let url = renderer.fragment_url(&entry.identifier);
             out.open(

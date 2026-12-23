@@ -645,7 +645,7 @@ impl<'a> Renderer<'a> {
         out.close("blockquote");
     }
 
-    fn incremental_class(&self) -> Attributes {
+    pub(super) fn incremental_class(&self) -> Attributes {
         // reveal.js marks the items, everything else the list.
         if self.incremental && self.slides != Some(SlideFormat::RevealJs) {
             vec![("class".into(), "incremental".into())]
@@ -654,7 +654,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn incremental_item_class(&self) -> Attributes {
+    pub(super) fn incremental_item_class(&self) -> Attributes {
         if self.incremental && self.slides == Some(SlideFormat::RevealJs) {
             vec![("class".into(), "fragment".into())]
         } else {
