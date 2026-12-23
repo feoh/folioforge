@@ -234,7 +234,7 @@ fn convert_table(rows: &[Vec<JiraCell>]) -> Block {
                 table_cell(convert_blocks(blocks))
             })
             .chain(std::iter::repeat_with(|| table_cell(Vec::new())))
-            .take(columns)
+            .take(crate::table_fill::row_width(cells.len(), columns))
             .collect(),
     };
     Block::Table(Box::new(Table {

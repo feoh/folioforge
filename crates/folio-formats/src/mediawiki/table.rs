@@ -207,6 +207,9 @@ fn empty_cell() -> Cell {
 /// accounting for cells that hang down from earlier rows.
 fn normalize_section(width: usize, rows: Vec<Row>) -> Vec<Row> {
     let total = rows.len();
+    if !crate::table_fill::may_fill(total, width) {
+        return rows;
+    }
     let mut hang = vec![1_i64; width];
     rows.into_iter()
         .enumerate()

@@ -299,7 +299,10 @@ impl ConversionContext {
         std::mem::take(&mut self.warnings)
     }
     pub fn validate_document(&self, document: &Document) -> Vec<Diagnostic> {
-        document.validate(&self.validation_limits)
+        document.validate_grids(
+            &self.validation_limits,
+            self.node_allowance().for_filled_table(),
+        )
     }
     /// Accept a document of up to this many nodes, which a reader took from
     /// [`Self::node_allowance`].

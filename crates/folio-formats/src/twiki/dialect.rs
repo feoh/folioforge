@@ -1313,15 +1313,14 @@ fn build_table(head: Option<Vec<(Alignment, Vec<Block>)>>, rows: Vec<Vec<Vec<Blo
                 blocks,
             })
             .collect();
-        while cells.len() < width {
-            cells.push(Cell {
-                attr: Attr::empty(),
-                alignment: Alignment::Default,
-                row_span: 1,
-                column_span: 1,
-                blocks: Vec::new(),
-            });
-        }
+        let filled = crate::table_fill::row_width(cells.len(), width);
+        cells.resize_with(filled, || Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks: Vec::new(),
+        });
         Row {
             attr: Attr::empty(),
             cells,

@@ -5,7 +5,7 @@ use super::{
     inlines::{combine, extend, settle, trim},
     parts::{Indentation, read_numbering_reference},
 };
-use crate::{registry::TrackChanges, xml_doc::blocks_to_inlines};
+use crate::{registry::TrackChanges, table_fill::may_fill, xml_doc::blocks_to_inlines};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, Row, Table,
     TableBody, TableFoot, TableHead,
@@ -637,6 +637,9 @@ impl Converter<'_> {
         if !grid.is_empty() {
             alignments.truncate(grid.len());
         }
+        if !may_fill(head.len() + body.len(), alignments.len()) {
+            return None;
+        }
         let mut head = fit_rows(head, alignments.len());
         let mut body = fit_rows(body, alignments.len());
         let is_simple = |cell: &Cell| match cell.blocks.as_slice() {
@@ -775,6 +778,10 @@ impl Converter<'_> {
                         row.cells.push(TableCell::blank());
                     }
                     self.table_cells(child, &mut row.cells);
+                    let width: i64 = row.cells.iter().map(|cell| cell.column_span).sum();
+                    if !may_fill(1, usize::try_from(width).unwrap_or(usize::MAX)) {
+                        return;
+                    }
                     for cell in &row.cells {
                         for _ in 0..cell.column_span {
                             row.columns.push(cell.alignment);

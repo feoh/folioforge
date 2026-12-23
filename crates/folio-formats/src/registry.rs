@@ -3,6 +3,7 @@
 //! The Pandoc 3.14 inventory is a compatibility target, not a list of working
 //! adapters. Only formats registered here are advertised as available.
 use crate::json::{self, JsonCodecError};
+use crate::table_fill::CellBudget;
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeSet;
@@ -730,7 +731,17 @@ impl Reader for QuotaReader {
         context
             .supply_input(source.len())
             .map_err(|error| FormatError::new(self.name, error.to_string()))?;
-        self.inner.read(source, options, context)
+        let cells = CellBudget::new(context.node_allowance().for_filled_table());
+        let document = cells
+            .clone()
+            .within(|| self.inner.read(source, options, context))?;
+        if cells.is_exceeded() {
+            return Err(FormatError::new(
+                self.name,
+                "tables have more cells than the limit allows",
+            ));
+        }
+        Ok(document)
     }
 }
 

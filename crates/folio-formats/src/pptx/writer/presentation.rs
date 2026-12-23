@@ -430,7 +430,10 @@ impl Builder<'_> {
     }
 
     fn push_text(&self, text: &str, output: &mut Vec<Piece>) {
-        output.push(Piece::Run(self.run.clone(), text.to_owned()));
+        match output.last_mut() {
+            Some(Piece::Run(format, last)) if *format == self.run => last.push_str(text),
+            _ => output.push(Piece::Run(self.run.clone(), text.to_owned())),
+        }
     }
 
     fn push_inline(&mut self, inline: &Inline, output: &mut Vec<Piece>) {

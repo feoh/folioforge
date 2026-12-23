@@ -508,7 +508,8 @@ impl<'a> Parser<'a> {
             .unwrap_or(0);
         let row = |cells: Vec<Vec<Block>>| {
             let mut cells: Vec<Cell> = cells.into_iter().map(cell).collect();
-            cells.resize_with(columns, || cell(Vec::new()));
+            let filled = crate::table_fill::row_width(cells.len(), columns);
+            cells.resize_with(filled, || cell(Vec::new()));
             Row {
                 attr: Attr::empty(),
                 cells,

@@ -37,9 +37,8 @@ fn row(cells: Vec<Cell>) -> Row {
 
 fn simple_row(columns: usize, cells: Vec<Vec<Block>>) -> Row {
     let mut cells: Vec<Cell> = cells.into_iter().take(columns).map(cell).collect();
-    while cells.len() < columns {
-        cells.push(cell(Vec::new()));
-    }
+    let filled = crate::table_fill::row_width(cells.len(), columns);
+    cells.resize_with(filled, || cell(Vec::new()));
     row(cells)
 }
 

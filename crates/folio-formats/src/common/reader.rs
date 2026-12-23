@@ -668,7 +668,7 @@ impl Converter<'_> {
                 let columns = table.alignments.len();
                 let row = |cells: &[String]| Row {
                     attr: Attr::empty(),
-                    cells: (0..columns)
+                    cells: (0..crate::table_fill::row_width(cells.len(), columns))
                         .map(|column| {
                             let inlines = cells
                                 .get(column)
