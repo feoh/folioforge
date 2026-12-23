@@ -1,6 +1,6 @@
 //! The `cs:names` element.
 
-use super::evaluate::{Evaluator, Mode};
+use super::evaluate::{Compared, Evaluator, Mode};
 use super::item::{Item, Name, Variable};
 use super::output::{Node, Tag};
 use super::style::{
@@ -501,7 +501,9 @@ impl Evaluator<'_> {
         let delimiter = options.delimiter.as_deref().unwrap_or(", ");
         // A longer list sorts after a name with any punctuation of its own.
         let words = delimiter.contains(char::is_alphanumeric);
-        let delimiter = if self.mode == Mode::Sort && !words {
+        let delimiter = if self.comparing == Some(Compared::Names) {
+            "\u{1}"
+        } else if self.mode == Mode::Sort && !words {
             "~ "
         } else {
             delimiter
@@ -517,10 +519,13 @@ impl Evaluator<'_> {
         for (position, (name, index)) in rendered.into_iter().enumerate() {
             if position > 0 {
                 let last = position + 1 == count && !truncated;
-                let and = options.and.filter(|_| last).map(|and| match and {
-                    And::Text => self.term("and", TermForm::Long).to_owned(),
-                    And::Symbol => "&".to_owned(),
-                });
+                let and = options
+                    .and
+                    .filter(|_| last && self.comparing != Some(Compared::Names))
+                    .map(|and| match and {
+                        And::Text => self.term("and", TermForm::Long).to_owned(),
+                        And::Symbol => "&".to_owned(),
+                    });
                 let separator = match and {
                     Some(and) => {
                         let before = if precedes(options.precedes_last, count > 2, index - 1) {
@@ -537,7 +542,7 @@ impl Evaluator<'_> {
             }
             parts.push(name);
         }
-        if truncated && self.mode != Mode::Sort && !self.names_only {
+        if truncated && self.mode != Mode::Sort && self.comparing != Some(Compared::Names) {
             let before = if precedes(options.precedes_et_al, count > 1, shown - 1) {
                 delimiter
             } else {
@@ -613,12 +618,21 @@ impl Evaluator<'_> {
         {
             return affixed(family_node(literal), &family_format);
         }
-        let short = options.form == Some(NameForm::Short) && level.is_none();
+        let short = options.form == Some(NameForm::Short)
+            && level.is_none()
+            && !text(&name.family).is_empty();
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
         if short {
-            let parts = vec![family_node(non_dropping), family_node(family)];
-            return affixed(spaced(parts, non_dropping), &family_format);
+            let shown = if is_unspaced_name(name) {
+                family_node(family)
+            } else {
+                spaced(
+                    vec![family_node(non_dropping), family_node(family)],
+                    non_dropping,
+                )
+            };
+            return affixed(shown, &family_format);
         }
         let mut given = text(&name.given).to_owned();
         if let Some(mark) = options.initialize_with.as_deref()

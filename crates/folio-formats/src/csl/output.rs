@@ -437,6 +437,25 @@ pub(super) fn remove_last(inlines: &mut Vec<Inline>) {
     }
 }
 
+/// Text without the marks that formatted quotations would get.
+pub(super) fn text_without_marks(inlines: &[Inline]) -> String {
+    let mut text = String::new();
+    for inline in inlines {
+        match inline {
+            Inline::Quoted(_, children) => text.push_str(&text_without_marks(children)),
+            other => match children(other) {
+                Some(inner) => text.push_str(&text_without_marks(inner)),
+                None => {
+                    text.push_str(&crate::layout::blocks::stringify(std::slice::from_ref(
+                        other,
+                    )));
+                }
+            },
+        }
+    }
+    text
+}
+
 /// Turn quotations into the locale's quotation marks. Quotations inside
 /// others take the inner marks.
 pub(super) fn mark_quotations(

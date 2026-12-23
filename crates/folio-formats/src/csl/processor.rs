@@ -4,7 +4,7 @@ use super::Abbreviations;
 use super::budget::{self, Budget};
 use super::collation::CollationKey;
 use super::disambiguate::Disambiguation;
-use super::evaluate::{Cite, Entry, Evaluator, Mode, identifier_url, is_english};
+use super::evaluate::{Cite, Compared, Entry, Evaluator, Mode, identifier_url, is_english};
 use super::item::Item;
 use super::locale::{self, Locales};
 use super::output::{self, Node, Tag, append, link, span};
@@ -181,7 +181,7 @@ impl<'a> Processor<'a> {
         &self,
         entry: usize,
         cite: &Cite,
-        names_only: bool,
+        comparing: Option<Compared>,
     ) -> Result<(Node, Named), String> {
         let area = &self.style.citation;
         let mut evaluator = Evaluator::new(
@@ -194,7 +194,7 @@ impl<'a> Processor<'a> {
             area,
         );
         evaluator.links = self.link_bibliography;
-        evaluator.names_only = names_only;
+        evaluator.comparing = comparing;
         evaluator.explicit_year_suffix = self.explicit_suffix_in_citation;
         let nodes = evaluator.sequence(&area.children);
         self.budget.check()?;
@@ -216,21 +216,21 @@ impl<'a> Processor<'a> {
         &self,
         entry: usize,
         position: Position,
-        names_only: bool,
+        compared: Compared,
     ) -> Result<(String, Vec<Person>), String> {
         let cite = Cite {
             position,
             ..Cite::default()
         };
         let held = self.budget.held();
-        let (node, named) = self.evaluate_citation(entry, &cite, names_only)?;
+        let (node, named) = self.evaluate_citation(entry, &cite, Some(compared))?;
         // Leaving names out counts even where the style does not show it.
-        let mark = if named.truncated && !names_only {
+        let mark = if named.truncated && compared == Compared::Text {
             "\u{1}"
         } else {
             ""
         };
-        let text = node.plain(self.budget) + mark;
+        let text = output::text_without_marks(&node.render(self.budget)) + mark;
         self.budget.check()?;
         let people = named.people.len() * (size_of::<Person>() + size_of::<usize>());
         self.budget.release(held, (text.len() + people) as u64);
@@ -259,7 +259,7 @@ impl<'a> Processor<'a> {
             let (node, number) = match item.entry {
                 Some(entry) => {
                     keys.push(Rc::clone(&self.citation_keys[entry]));
-                    let (node, named) = self.evaluate_citation(entry, &item.cite, false)?;
+                    let (node, named) = self.evaluate_citation(entry, &item.cite, None)?;
                     self.warnings.extend(named.warnings);
                     let ids = named.people.iter().map(|person| person.identity.id);
                     people = (ids.collect(), named.truncated);
@@ -295,7 +295,7 @@ impl<'a> Processor<'a> {
                         Some(entry) if names.is_empty() => {
                             piece.node = whole.clone();
                             let first = Cite::default();
-                            let mut first = self.evaluate_citation(entry, &first, false)?.0;
+                            let mut first = self.evaluate_citation(entry, &first, None)?.0;
                             first.take(Tag::Names).unwrap_or_default()
                         }
                         _ => names,

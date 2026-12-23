@@ -76,6 +76,15 @@ pub(super) fn is_english(item: &Item) -> Option<bool> {
     Some(language.starts_with("en"))
 }
 
+/// What tells references apart.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Compared {
+    /// All text of a citation.
+    Text,
+    /// The same, but of names only who they are, not how the list ends.
+    Names,
+}
+
 pub(super) struct Evaluator<'a> {
     pub(super) style: &'a Style,
     pub(super) locales: &'a Locales,
@@ -88,8 +97,9 @@ pub(super) struct Evaluator<'a> {
     /// Name options of the sort key that is rendered.
     pub(super) sort_names: NameOptions,
     pub(super) links: bool,
-    /// Leave out the term that stands for further names.
-    pub(super) names_only: bool,
+    /// Whether the output only serves to tell references apart. Text case
+    /// does not do that.
+    pub(super) comparing: Option<Compared>,
     /// Whether the area shows the year suffix with a variable of its own.
     pub(super) explicit_year_suffix: bool,
     pub(super) year_suffix_done: bool,
@@ -167,7 +177,7 @@ impl<'a> Evaluator<'a> {
             names: area.names.clone(),
             sort_names: NameOptions::default(),
             links: false,
-            names_only: false,
+            comparing: None,
             explicit_year_suffix: false,
             year_suffix_done: false,
             substituted: HashSet::new(),
@@ -355,7 +365,7 @@ impl<'a> Evaluator<'a> {
         if format.strip_periods {
             strip_periods(&mut inlines);
         }
-        if let Some(case) = format.text_case {
+        if let Some(case) = format.text_case.filter(|_| self.comparing.is_none()) {
             inlines = text_case::apply(case, inlines, self.entry.english);
         }
         *node = Node::Text(inlines);

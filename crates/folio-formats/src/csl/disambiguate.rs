@@ -4,6 +4,7 @@
 //! that differed before. So the first name that helps can be searched for
 //! without rendering the citations again for every name before it.
 
+use super::evaluate::Compared;
 use super::processor::Processor;
 use super::render_names::{GivenLevel, Person};
 use super::style::{GivenNameRule, Position};
@@ -36,7 +37,7 @@ type Use = (usize, Position);
 /// How a use of a reference looks without locators and affixes.
 struct Rendering {
     revision: u64,
-    names_only: bool,
+    compared: Compared,
     text: Rc<str>,
     people: Vec<Person>,
 }
@@ -71,8 +72,7 @@ struct Disambiguator<'p, 'a> {
     processor: &'p mut Processor<'a>,
     recent: HashMap<Use, VecDeque<Rc<Rendering>>>,
     last_revision: u64,
-    /// Compare citations by the names they show, without "et al.".
-    names_only: bool,
+    compared: Compared,
 }
 
 impl Processor<'_> {
@@ -83,7 +83,7 @@ impl Processor<'_> {
             processor: self,
             recent: HashMap::new(),
             last_revision: 0,
-            names_only: false,
+            compared: Compared::Text,
         };
         disambiguator.run(uses)?;
         budget.release(held, 0);
@@ -110,9 +110,9 @@ impl Disambiguator<'_, '_> {
                     group = self.add_given_names(group, Extent::FirstSplit)?;
                 }
                 if options.add_names && !group.is_empty() {
-                    self.names_only = true;
+                    self.compared = Compared::Names;
                     self.add_names(group.clone(), by_cite)?;
-                    self.names_only = false;
+                    self.compared = Compared::Text;
                     if by_cite {
                         for class in self.ambiguous(&group)? {
                             self.add_given_names(class, Extent::FirstSplit)?;
@@ -178,18 +178,18 @@ impl Disambiguator<'_, '_> {
     fn rendering(&mut self, used: Use) -> Result<Rc<Rendering>, String> {
         let (entry, position) = used;
         let revision = self.state(entry).revision;
-        let names_only = self.names_only;
+        let compared = self.compared;
         let recent = self.recent.entry(used).or_default();
         if let Some(known) = recent
             .iter()
-            .find(|known| known.revision == revision && known.names_only == names_only)
+            .find(|known| known.revision == revision && known.compared == compared)
         {
             return Ok(Rc::clone(known));
         }
-        let (text, people) = self.processor.plain_citation(entry, position, names_only)?;
+        let (text, people) = self.processor.plain_citation(entry, position, compared)?;
         let rendering = Rc::new(Rendering {
             revision,
-            names_only,
+            compared,
             text: text.into(),
             people,
         });
