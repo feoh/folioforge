@@ -1,27 +1,52 @@
-//! Conservative DOCX text reader. Unsupported Word constructs fail rather than disappear.
+//! WordprocessingML to the document model.
+mod blocks;
+mod fields;
+mod inlines;
+mod parts;
+#[cfg(test)]
+mod tests;
+
+use self::{
+    fields::FieldFrame,
+    inlines::{Wrapper, extend, for_each_inline_list, settle, stack, stack_open, text},
+    parts::{Numbering, Relationship, Styles, VerticalAlign, read_relationships},
+};
+use super::{
+    math, symbols,
+    xml::{self, Element, Node},
+};
 use crate::{
-    office_package::OfficePackage,
-    package::PackageLimits,
+    package::{Package, PackageError, PackageLimits},
     registry::{FormatError, FormatOptions, Reader, TrackChanges},
+    tiki::identifiers::{IdentifierOptions, inline_list_to_identifier},
 };
 use folio_core::{
-    model::{Attr, Block, Document, Inline},
+    model::{Attr, Block, Document, Inline, MathType, MediaReference, MetaValue, Target},
     resource::ConversionContext,
 };
-use quick_xml::{
-    NsReader,
-    events::{BytesStart, Event},
-    name::ResolveResult,
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    io::Cursor,
 };
-use std::io::Cursor;
 
-const WORD_NS: &[u8] = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const FORMAT: &str = "docx";
+const EXTENSIONS: [&str; 6] = [
+    "docx",
+    "ascii_identifiers",
+    "auto_identifiers",
+    "empty_paragraphs",
+    "gfm_auto_identifiers",
+    "styles",
+];
+const VERBATIM_STYLE: &str = "verbatim char";
+/// English Metric Units per inch.
+const EMU_PER_INCH: f64 = 914_400.0;
 
 pub struct DocxReader;
 
 impl Reader for DocxReader {
     fn supports_extension(&self, name: &str) -> bool {
-        name == "docx"
+        EXTENSIONS.contains(&name)
     }
 
     fn read(
@@ -32,842 +57,910 @@ impl Reader for DocxReader {
     ) -> Result<Document, FormatError> {
         context
             .check_input_size(source.len())
-            .map_err(|error| FormatError::new("docx", error.message))?;
-        read(source, options.track_changes, context)
+            .map_err(|error| FormatError::new(FORMAT, error.message))?;
+        read(source, ReaderSettings::new(options), context)
     }
 }
 
-fn is_word_parent(stack: &[(Vec<u8>, Vec<u8>, Vec<u8>)], local_name: &[u8]) -> bool {
-    stack.last().is_some_and(|(_, namespace, local)| {
-        namespace.as_slice() == WORD_NS && local.as_slice() == local_name
-    })
+pub(super) struct ReaderSettings {
+    track_changes: TrackChanges,
+    styles: bool,
+    empty_paragraphs: bool,
+    identifiers: IdentifierOptions,
 }
 
-fn append_text(paragraph: &mut Vec<Inline>, text: &str) {
-    let words: Vec<_> = text.split_whitespace().collect();
-    if words.is_empty() {
-        return;
-    }
-    if !paragraph.is_empty()
-        && text.starts_with(char::is_whitespace)
-        && !matches!(paragraph.last(), Some(Inline::Space))
-    {
-        paragraph.push(Inline::Space);
-    }
-    for (index, word) in words.iter().enumerate() {
-        paragraph.push(Inline::Str((*word).to_owned()));
-        if index + 1 < words.len() {
-            paragraph.push(Inline::Space);
+impl ReaderSettings {
+    fn new(options: &FormatOptions) -> Self {
+        let enabled = |name: &str, default: bool| {
+            options
+                .extensions
+                .iter()
+                .rev()
+                .find(|extension| extension.name == name)
+                .map_or(default, |extension| extension.enabled)
+        };
+        Self {
+            track_changes: options.track_changes.unwrap_or(TrackChanges::Accept),
+            styles: enabled("styles", false),
+            empty_paragraphs: enabled("empty_paragraphs", false),
+            identifiers: IdentifierOptions {
+                // Pandoc's reader names headings whether or not this is on.
+                auto: true,
+                gfm: enabled("gfm_auto_identifiers", false),
+                ascii: enabled("ascii_identifiers", false),
+            },
         }
     }
-    if text.ends_with(char::is_whitespace) {
-        paragraph.push(Inline::Space);
+}
+
+pub(super) struct Notes {
+    entries: HashMap<String, Element>,
+    relationships: HashMap<String, Relationship>,
+}
+
+pub(super) struct Parts {
+    styles: Styles,
+    numbering: Numbering,
+    /// Directory of the main document, which relationship targets start from.
+    directory: String,
+    relationships: HashMap<String, Relationship>,
+    footnotes: Notes,
+    endnotes: Notes,
+    comments: HashMap<String, Element>,
+}
+
+fn package_error(error: PackageError) -> FormatError {
+    FormatError::new(FORMAT, error.to_string())
+}
+
+fn read_part(
+    package: &mut Package<Cursor<&[u8]>>,
+    name: &str,
+    max_depth: usize,
+) -> Result<Option<Element>, FormatError> {
+    if !package.contains(name) {
+        return Ok(None);
+    }
+    let bytes = package.read(name).map_err(package_error)?;
+    xml::parse(&bytes, max_depth)
+        .map(Some)
+        .map_err(|error| FormatError::new(FORMAT, format!("{name}: {error}")))
+}
+
+fn relationships_part(part: &str) -> String {
+    match part.rsplit_once('/') {
+        Some((directory, file)) => format!("{directory}/_rels/{file}.rels"),
+        None => format!("_rels/{part}.rels"),
     }
 }
 
-fn reject_attribute_references(element: &BytesStart<'_>) -> Result<(), FormatError> {
-    for attribute in element.attributes() {
-        let attribute = attribute.map_err(|error| FormatError::new("docx", error.to_string()))?;
-        if attribute.value.contains(&b'&') {
-            return Err(FormatError::new(
-                "docx",
-                "XML references in attributes are not accepted",
-            ));
+/// Package path of a relationship target, or `None` if it leaves the package.
+fn resolve_target(directory: &str, target: &str) -> Option<String> {
+    let mut path = match target.strip_prefix('/') {
+        Some(_) => Vec::new(),
+        None => directory
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect(),
+    };
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                path.pop()?;
+            }
+            part => path.push(part),
         }
     }
-    Ok(())
+    Some(path.join("/"))
 }
 
-fn unsupported(name: &[u8]) -> FormatError {
-    FormatError::new(
-        "docx",
-        format!(
-            "unsupported Word construct: {}",
-            String::from_utf8_lossy(name)
-        ),
-    )
+/// Notes or comments of a part, by `w:id`.
+fn entries_by_id(root: Option<Element>, name: &str) -> HashMap<String, Element> {
+    root.map(|root| root.children)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|child| match child {
+            Node::Element(element) if element.name == name => {
+                Some((element.attr("w:id")?.to_owned(), element))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+struct Loader<'a> {
+    package: Package<Cursor<&'a [u8]>>,
+    max_depth: usize,
+}
+
+impl Loader<'_> {
+    fn part(&mut self, name: &str) -> Result<Option<Element>, FormatError> {
+        read_part(&mut self.package, name, self.max_depth)
+    }
+
+    fn relationships(&mut self, part: &str) -> Result<HashMap<String, Relationship>, FormatError> {
+        Ok(self
+            .part(&relationships_part(part))?
+            .map(|root| read_relationships(&root))
+            .unwrap_or_default())
+    }
+
+    fn main_part(&mut self) -> Result<String, FormatError> {
+        self.relationships("")?
+            .into_values()
+            .find(|relationship| relationship.kind.ends_with("/officeDocument"))
+            .and_then(|relationship| resolve_target("", &relationship.target))
+            .ok_or_else(|| FormatError::new(FORMAT, "package names no main Word document"))
+    }
+
+    fn load(&mut self, main: &str) -> Result<Parts, FormatError> {
+        let directory = main
+            .rsplit_once('/')
+            .map_or("", |(directory, _)| directory)
+            .to_owned();
+        let relationships = self.relationships(main)?;
+        let locate = |kind: &str| {
+            relationships
+                .values()
+                .filter(|relationship| !relationship.external && relationship.kind.ends_with(kind))
+                .filter_map(|relationship| resolve_target(&directory, &relationship.target))
+                .min()
+        };
+        let sibling = |file: &str| {
+            if directory.is_empty() {
+                file.to_owned()
+            } else {
+                format!("{directory}/{file}")
+            }
+        };
+        let styles = locate("/styles").unwrap_or_else(|| sibling("styles.xml"));
+        let numbering = locate("/numbering").unwrap_or_else(|| sibling("numbering.xml"));
+        let footnotes = locate("/footnotes").unwrap_or_else(|| sibling("footnotes.xml"));
+        let endnotes = locate("/endnotes").unwrap_or_else(|| sibling("endnotes.xml"));
+        let comments = locate("/comments").unwrap_or_else(|| sibling("comments.xml"));
+        Ok(Parts {
+            styles: self
+                .part(&styles)?
+                .map(|root| Styles::read(&root))
+                .unwrap_or_default(),
+            numbering: self
+                .part(&numbering)?
+                .map(|root| Numbering::read(&root))
+                .unwrap_or_default(),
+            footnotes: Notes {
+                entries: entries_by_id(self.part(&footnotes)?, "w:footnote"),
+                relationships: self.relationships(&footnotes)?,
+            },
+            endnotes: Notes {
+                entries: entries_by_id(self.part(&endnotes)?, "w:endnote"),
+                relationships: self.relationships(&endnotes)?,
+            },
+            comments: entries_by_id(self.part(&comments)?, "w:comment"),
+            directory,
+            relationships,
+        })
+    }
 }
 
 fn read(
     source: &[u8],
-    track_changes: Option<TrackChanges>,
-    context: &ConversionContext,
+    options: ReaderSettings,
+    context: &mut ConversionContext,
 ) -> Result<Document, FormatError> {
+    let max_depth = context.max_xml_depth();
     let limits = PackageLimits {
         max_members: context.max_package_members(),
         max_member_bytes: context.max_input_bytes(),
         max_total_bytes: context.max_package_bytes(),
-        max_xml_depth: context.max_xml_depth(),
+        max_xml_depth: max_depth,
         ..PackageLimits::default()
     };
-    let mut package = OfficePackage::open(Cursor::new(source), limits)
-        .map_err(|error| FormatError::new("docx", error.to_string()))?;
-    let main = package
-        .office_document()
-        .map_err(|error| FormatError::new("docx", error.to_string()))?
-        .to_owned();
-    if package.relationships("").is_some_and(|relationships| {
-        relationships.values().any(|relationship| {
-            relationship.relationship_type.ends_with("/core-properties")
-                || relationship
-                    .relationship_type
-                    .ends_with("/extended-properties")
-        })
-    }) {
-        return Err(FormatError::new(
-            "docx",
-            "document properties are not yet mapped into the document model",
-        ));
-    }
-    let xml = package
-        .read_part(&main)
-        .map_err(|error| FormatError::new("docx", error.to_string()))?;
-    let max_xml_depth = context.max_xml_depth();
-    let mut reader = NsReader::from_reader(xml.as_slice());
-    let mut element_stack: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
-    let mut buffer = Vec::new();
+    let mut loader = Loader {
+        package: Package::open(Cursor::new(source), limits).map_err(package_error)?,
+        max_depth,
+    };
+    let main = loader.main_part()?;
+    let root = loader
+        .part(&main)?
+        .ok_or_else(|| FormatError::new(FORMAT, "main Word document is missing"))?;
+    let body = root
+        .child("w:body")
+        .filter(|_| root.name == "w:document")
+        .ok_or_else(|| FormatError::new(FORMAT, "main Word document has no document body"))?;
+    let parts = loader.load(&main)?;
+
+    let mut converter = Converter {
+        parts: &parts,
+        options: &options,
+        note_relationships: None,
+        in_note: false,
+        lists: blocks::ListContext::default(),
+        fields: Vec::new(),
+        list_counters: HashMap::new(),
+        anchors: HashMap::new(),
+        used_identifiers: HashSet::new(),
+        previous_anchor: None,
+        merged_paragraph: None,
+        drop_cap: Vec::new(),
+        images: Vec::new(),
+    };
     let mut document = Document {
         api_version: vec![1, 23, 1, 2],
         ..Document::empty()
     };
-    let mut blocks = Vec::new();
-    let mut paragraph: Option<Vec<Inline>> = None;
-    let mut run = false;
-    let mut text_depth = 0usize;
-    let mut text_content = String::new();
-    let mut revision: Option<(crate::word_parts::RevisionKind, usize, String)> = None;
-    let mut document_root = false;
-    let mut saw_document_root = false;
-    let mut saw_body = false;
-    loop {
-        buffer.clear();
-        match reader.read_resolved_event_into(&mut buffer) {
-            Ok((ResolveResult::Bound(namespace), Event::Empty(element)))
-                if namespace.as_ref() == WORD_NS =>
-            {
-                reject_attribute_references(&element)?;
-                if element_stack.len().saturating_add(1) > max_xml_depth {
-                    return Err(FormatError::new(
-                        "docx",
-                        "main Word document exceeds XML depth limit",
-                    ));
-                }
-                match element.local_name().as_ref() {
-                    b"body" => {
-                        if !document_root
-                            || !is_word_parent(&element_stack, b"document")
-                            || saw_body
-                        {
-                            return Err(FormatError::new(
-                                "docx",
-                                "Word body is outside document root or duplicated",
-                            ));
-                        }
-                        saw_body = true;
-                    }
-                    b"p" => {
-                        if !saw_body || !is_word_parent(&element_stack, b"body") {
-                            return Err(FormatError::new("docx", "Word paragraph is outside body"));
-                        }
-                    }
-                    b"pPr" | b"rPr" => return Err(unsupported(element.local_name().as_ref())),
-                    b"r" if paragraph.is_none() || run => {
-                        return Err(FormatError::new("docx", "invalid Word run nesting"));
-                    }
-                    b"r" | b"sectPr" => {}
-                    b"tab" | b"br" if paragraph.is_some() => paragraph
-                        .as_mut()
-                        .expect("paragraph exists")
-                        .push(if element.local_name().as_ref() == b"br" {
-                            Inline::LineBreak
-                        } else {
-                            Inline::Space
-                        }),
-                    b"tbl" | b"drawing" | b"pict" | b"object" | b"hyperlink"
-                    | b"footnoteReference" | b"endnoteReference" | b"commentRangeStart"
-                    | b"commentRangeEnd" | b"ins" | b"del" | b"numPr" | b"sdt" => {
-                        return Err(unsupported(element.local_name().as_ref()));
-                    }
-                    name if paragraph.is_some() => return Err(unsupported(name)),
-                    _ => {}
-                }
-            }
-            Ok((ResolveResult::Bound(namespace), Event::Start(element)))
-                if namespace.as_ref() == WORD_NS =>
-            {
-                reject_attribute_references(&element)?;
-                if element_stack.len().saturating_add(1) > max_xml_depth {
-                    return Err(FormatError::new(
-                        "docx",
-                        "main Word document exceeds XML depth limit",
-                    ));
-                }
-                element_stack.push((
-                    element.name().as_ref().to_vec(),
-                    namespace.as_ref().to_vec(),
-                    element.local_name().as_ref().to_vec(),
-                ));
-                let name = element.local_name();
-                match name.as_ref() {
-                    b"document" => {
-                        if saw_document_root || !element_stack[..element_stack.len() - 1].is_empty()
-                        {
-                            return Err(FormatError::new(
-                                "docx",
-                                "invalid main Word document root",
-                            ));
-                        }
-                        document_root = true;
-                        saw_document_root = true;
-                    }
-                    b"body" => {
-                        if !document_root
-                            || !is_word_parent(
-                                &element_stack[..element_stack.len() - 1],
-                                b"document",
-                            )
-                            || saw_body
-                        {
-                            return Err(FormatError::new(
-                                "docx",
-                                "Word body is outside document root or duplicated",
-                            ));
-                        }
-                        saw_body = true;
-                    }
-                    b"pPr" | b"rPr" => return Err(unsupported(name.as_ref())),
-                    b"sectPr" => {}
-                    b"p" => {
-                        if !saw_body
-                            || !is_word_parent(&element_stack[..element_stack.len() - 1], b"body")
-                        {
-                            return Err(FormatError::new("docx", "Word paragraph is outside body"));
-                        }
-                        if paragraph.is_some() {
-                            return Err(FormatError::new("docx", "nested Word paragraph"));
-                        }
-                        paragraph = Some(Vec::new());
-                    }
-                    b"r" => {
-                        if paragraph.is_none() || run {
-                            return Err(FormatError::new("docx", "invalid Word run nesting"));
-                        }
-                        run = true;
-                    }
-                    b"t" | b"delText" if paragraph.is_some() && run => text_depth += 1,
-                    b"tab" | b"br" if paragraph.is_some() => {
-                        paragraph.as_mut().expect("paragraph exists").push(
-                            if name.as_ref() == b"br" {
-                                Inline::LineBreak
-                            } else {
-                                Inline::Space
-                            },
-                        );
-                    }
-                    b"ins" | b"del" | b"moveTo" | b"moveFrom"
-                        if paragraph.is_some() && revision.is_none() =>
-                    {
-                        let kind = if matches!(name.as_ref(), b"ins" | b"moveTo") {
-                            crate::word_parts::RevisionKind::Insertion
-                        } else {
-                            crate::word_parts::RevisionKind::Deletion
-                        };
-                        let author = element
-                            .attributes()
-                            .filter_map(Result::ok)
-                            .find(|attribute| attribute.key.local_name().as_ref() == b"author")
-                            .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned())
-                            .unwrap_or_default();
-                        revision = Some((kind, paragraph.as_ref().unwrap().len(), author));
-                    }
-                    b"tbl" | b"drawing" | b"pict" | b"object" | b"hyperlink"
-                    | b"footnoteReference" | b"endnoteReference" | b"commentRangeStart"
-                    | b"commentRangeEnd" | b"ins" | b"del" | b"moveTo" | b"moveFrom" | b"numPr"
-                    | b"sdt" => {
-                        return Err(unsupported(name.as_ref()));
-                    }
-                    _ => {
-                        if paragraph.is_some() {
-                            return Err(unsupported(name.as_ref()));
-                        }
-                    }
-                }
-            }
-            Ok((_, Event::Text(text))) if text_depth > 0 => {
-                let value = text
-                    .decode()
-                    .map_err(|error| FormatError::new("docx", error.to_string()))?;
-                text_content.push_str(&value);
-            }
-            Ok((_, Event::CData(text))) if text_depth > 0 => {
-                let value = text
-                    .decode()
-                    .map_err(|error| FormatError::new("docx", error.to_string()))?;
-                text_content.push_str(&value);
-            }
-            Ok((_, Event::GeneralRef(reference))) => {
-                if text_depth == 0 {
-                    return Err(FormatError::new(
-                        "docx",
-                        "XML reference is outside Word text",
-                    ));
-                }
-                let value = if let Some(character) = reference
-                    .resolve_char_ref()
-                    .map_err(|error| FormatError::new("docx", error.to_string()))?
-                {
-                    character.to_string()
-                } else {
-                    let name = reference
-                        .decode()
-                        .map_err(|error| FormatError::new("docx", error.to_string()))?;
-                    quick_xml::escape::resolve_predefined_entity(&name)
-                        .map(str::to_owned)
-                        .ok_or_else(|| {
-                            FormatError::new(
-                                "docx",
-                                format!("unsupported XML entity reference: &{name};"),
-                            )
-                        })?
-                };
-                text_content.push_str(&value);
-            }
-            Ok((ResolveResult::Bound(namespace), Event::End(element)))
-                if namespace.as_ref() == WORD_NS =>
-            {
-                let ended_name = element.name().as_ref().to_vec();
-                if element_stack.pop().map(|entry| entry.0).as_deref()
-                    != Some(ended_name.as_slice())
-                {
-                    return Err(FormatError::new(
-                        "docx",
-                        "mismatched XML closing element in main Word document",
-                    ));
-                }
-                match element.local_name().as_ref() {
-                    b"t" | b"delText" => {
-                        if text_depth == 0 {
-                            return Err(FormatError::new("docx", "Word text end without start"));
-                        }
-                        text_depth -= 1;
-                        let is_deleted_text = element.local_name().as_ref() == b"delText";
-                        let mode = track_changes.unwrap_or(TrackChanges::Accept);
-                        let included = revision.as_ref().is_none_or(|(kind, _, _)| match mode {
-                            TrackChanges::Accept => {
-                                *kind == crate::word_parts::RevisionKind::Insertion
-                            }
-                            TrackChanges::Reject => {
-                                *kind == crate::word_parts::RevisionKind::Deletion
-                            }
-                            TrackChanges::All => true,
-                        });
-                        if included
-                            && (!is_deleted_text
-                                || mode == TrackChanges::All
-                                || mode == TrackChanges::Reject)
-                        {
-                            append_text(
-                                paragraph.as_mut().expect("text is in paragraph"),
-                                &text_content,
-                            );
-                        }
-                        text_content.clear();
-                    }
-                    b"ins" | b"del" | b"moveTo" | b"moveFrom" => {
-                        let Some((kind, start, author)) = revision.take() else {
-                            return Err(FormatError::new("docx", "revision end without start"));
-                        };
-                        if track_changes == Some(TrackChanges::All) {
-                            let paragraph = paragraph.as_mut().expect("revision is in paragraph");
-                            let content = paragraph.drain(start..).collect();
-                            let mut attr = Attr::empty();
-                            attr.classes.push(
-                                match kind {
-                                    crate::word_parts::RevisionKind::Insertion => "insertion",
-                                    crate::word_parts::RevisionKind::Deletion => "deletion",
-                                }
-                                .into(),
-                            );
-                            if !author.is_empty() {
-                                attr.key_values.push(("author".into(), author));
-                            }
-                            paragraph.push(Inline::Span(attr, content));
-                        }
-                    }
-                    b"r" => {
-                        if !run {
-                            return Err(FormatError::new("docx", "Word run end without start"));
-                        }
-                        run = false;
-                    }
-                    b"p" => {
-                        let content = paragraph.take().ok_or_else(|| {
-                            FormatError::new("docx", "paragraph end without start")
-                        })?;
-                        if !content.is_empty() {
-                            blocks.push(Block::Para(content));
-                        }
-                    }
-                    b"document" => document_root = false,
-                    _ => {}
-                }
-            }
-            Ok((namespace, Event::Start(element))) => {
-                reject_attribute_references(&element)?;
-                if element_stack.len().saturating_add(1) > max_xml_depth {
-                    return Err(FormatError::new(
-                        "docx",
-                        "main Word document exceeds XML depth limit",
-                    ));
-                }
-                if paragraph.is_some() {
-                    return Err(unsupported(element.local_name().as_ref()));
-                }
-                element_stack.push((
-                    element.name().as_ref().to_vec(),
-                    match namespace {
-                        ResolveResult::Bound(uri) => uri.as_ref().to_vec(),
-                        ResolveResult::Unbound | ResolveResult::Unknown(_) => Vec::new(),
-                    },
-                    element.local_name().as_ref().to_vec(),
-                ));
-            }
-            Ok((_, Event::Empty(element))) => {
-                reject_attribute_references(&element)?;
-                if element_stack.len().saturating_add(1) > max_xml_depth {
-                    return Err(FormatError::new(
-                        "docx",
-                        "main Word document exceeds XML depth limit",
-                    ));
-                }
-                if paragraph.is_some() {
-                    return Err(unsupported(element.local_name().as_ref()));
-                }
-            }
-            Ok((_, Event::End(element))) => {
-                if element_stack.pop().map(|entry| entry.0).as_deref()
-                    != Some(element.name().as_ref())
-                {
-                    return Err(FormatError::new(
-                        "docx",
-                        "mismatched XML closing element in main Word document",
-                    ));
-                }
-            }
-            Ok((_, Event::DocType(_))) => {
-                return Err(FormatError::new(
-                    "docx",
-                    "DOCTYPE declarations are not accepted",
-                ));
-            }
-            Ok((_, Event::Eof)) => break,
-            Ok(_) => {}
-            Err(error) => return Err(FormatError::new("docx", error.to_string())),
+    let content = blocks::unwrap_content_controls(body);
+    let leading = converter.metadata(&content, &mut document.metadata);
+    document.blocks = converter.body(&content[leading..]);
+    converter.resolve_anchors(&mut document.blocks);
+
+    let images = std::mem::take(&mut converter.images);
+    let mut seen = HashSet::new();
+    for image in images {
+        if !seen.insert(image.logical_path.clone()) || !loader.package.contains(&image.member) {
+            continue;
         }
+        let bytes = loader.package.read(&image.member).map_err(package_error)?;
+        let asset = context
+            .register_internal(
+                image.logical_path.clone(),
+                media_type(&image.logical_path).map(str::to_owned),
+                bytes,
+            )
+            .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
+        let digest = asset.digest;
+        document
+            .media
+            .insert(asset)
+            .map_err(|error| FormatError::new(FORMAT, error.to_string()))?;
+        document.media_references.push(MediaReference {
+            logical_path: image.logical_path,
+            digest,
+        });
     }
-    if !element_stack.is_empty() || paragraph.is_some() || run || text_depth != 0 {
-        return Err(FormatError::new(
-            "docx",
-            "truncated main Word document structure",
-        ));
-    }
-    if !saw_document_root || document_root || !saw_body {
-        return Err(FormatError::new(
-            "docx",
-            "main Word document has no document body",
-        ));
-    }
-    document.blocks = blocks;
     Ok(document)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use folio_core::resource::ResourceOptions;
+fn media_type(path: &str) -> Option<&'static str> {
+    let extension = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "emf" => "image/x-emf",
+        "wmf" => "image/x-wmf",
+        "webp" => "image/webp",
+        "pdf" => "application/pdf",
+        _ => return None,
+    })
+}
 
-    fn test_context() -> ConversionContext {
-        ConversionContext::new(ResourceOptions {
-            input_base: std::env::temp_dir(),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: Default::default(),
-            source: Some("docx-test.docx".into()),
-        })
-        .unwrap()
-    }
+struct EmbeddedImage {
+    member: String,
+    logical_path: String,
+}
 
-    fn test_package(document_xml: &str, root_relationships: &str) -> Vec<u8> {
-        let members = std::collections::BTreeMap::from([
-            ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_vec()),
-            ("_rels/.rels".into(), root_relationships.as_bytes().to_vec()),
-            ("word/document.xml".into(), document_xml.as_bytes().to_vec()),
-        ]);
-        crate::package::write_deterministic(&members).unwrap()
-    }
+struct Converter<'a> {
+    parts: &'a Parts,
+    options: &'a ReaderSettings,
+    /// Relationships of the note part being read, if any.
+    note_relationships: Option<&'a HashMap<String, Relationship>>,
+    in_note: bool,
+    lists: blocks::ListContext,
+    fields: Vec<FieldFrame>,
+    list_counters: HashMap<(String, u32), i64>,
+    /// Bookmark name to the identifier it ended up with.
+    anchors: HashMap<String, String>,
+    used_identifiers: HashSet<String>,
+    /// The bookmark just read, which one at the same place joins.
+    previous_anchor: Option<String>,
+    /// Text of a paragraph whose end mark a revision removed.
+    merged_paragraph: Option<Vec<Inline>>,
+    drop_cap: Vec<Inline>,
+    images: Vec<EmbeddedImage>,
+}
 
-    #[test]
-    fn maps_empty_paragraph_tabs_and_line_breaks() {
-        let bytes = include_bytes!("../../../../tests/compat/docx/reader/ordinary-probe.docx");
-        let document = DocxReader
-            .read(bytes, &FormatOptions::default(), &mut test_context())
-            .unwrap();
-        assert_eq!(document.blocks.len(), 2);
-        assert!(
-            matches!(document.blocks[1], Block::Para(ref inlines) if inlines.contains(&Inline::LineBreak))
-        );
-    }
-
-    #[test]
-    fn rejects_empty_paragraph_and_run_properties() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        for property in ["<w:pPr/>", "<w:rPr/>"] {
-            let xml = format!(
-                r#"<w:document xmlns:w="{}"><w:body><w:p>{property}<w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>"#,
-                std::str::from_utf8(WORD_NS).unwrap()
-            );
-            let bytes = test_package(&xml, relationship);
-            let error = DocxReader
-                .read(&bytes, &FormatOptions::default(), &mut test_context())
-                .unwrap_err();
-            assert!(error.message.contains("unsupported Word construct"));
+fn revision_attr(class: &str, revision: &Element) -> Attr {
+    let mut attr = Attr {
+        classes: vec![class.to_owned()],
+        ..Attr::empty()
+    };
+    for (name, key) in [("w:author", "author"), ("w:date", "date")] {
+        if let Some(value) = revision.attr(name) {
+            attr.key_values.push((key.to_owned(), value.to_owned()));
         }
     }
+    attr
+}
 
-    #[test]
-    fn rejects_missing_body() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let bytes = test_package(
-            &format!(
-                r#"<w:document xmlns:w="{}"/>"#,
-                std::str::from_utf8(WORD_NS).unwrap()
-            ),
-            relationship,
-        );
-        let error = DocxReader
-            .read(&bytes, &FormatOptions::default(), &mut test_context())
-            .unwrap_err();
-        assert!(error.message.contains("no document body"));
+fn custom_style_attr(name: &str) -> Attr {
+    Attr {
+        key_values: vec![("custom-style".to_owned(), name.to_owned())],
+        ..Attr::empty()
     }
+}
 
-    #[test]
-    fn accepts_empty_body_and_paragraph_in_valid_contexts() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        for (xml, expected_blocks) in [
-            (
-                format!(
-                    r#"<w:document xmlns:w="{}"><w:body/></w:document>"#,
-                    std::str::from_utf8(WORD_NS).unwrap()
-                ),
-                0,
-            ),
-            (
-                format!(
-                    r#"<w:document xmlns:w="{}"><w:body><w:p/></w:body></w:document>"#,
-                    std::str::from_utf8(WORD_NS).unwrap()
-                ),
-                0,
-            ),
-        ] {
-            let bytes = test_package(&xml, relationship);
-            let document = DocxReader
-                .read(&bytes, &FormatOptions::default(), &mut test_context())
-                .unwrap();
-            assert_eq!(document.blocks.len(), expected_blocks);
-        }
+fn anchor_attr(identifier: &str) -> Attr {
+    Attr {
+        identifier: identifier.to_owned(),
+        classes: vec!["anchor".to_owned()],
+        ..Attr::empty()
     }
+}
 
-    #[test]
-    fn rejects_empty_body_and_paragraph_outside_their_structural_context() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let malformed = [
-            format!(
-                r#"<w:document xmlns:w="{}"><w:body><w:p><w:body/></w:p></w:body></w:document>"#,
-                std::str::from_utf8(WORD_NS).unwrap()
-            ),
-            format!(
-                r#"<w:document xmlns:w="{}"><w:p/></w:document>"#,
-                std::str::from_utf8(WORD_NS).unwrap()
-            ),
-        ];
-        for xml in malformed {
-            let bytes = test_package(&xml, relationship);
-            assert!(
-                DocxReader
-                    .read(&bytes, &FormatOptions::default(), &mut test_context())
-                    .is_err()
-            );
-        }
-    }
+fn is_anchor(attr: &Attr) -> bool {
+    attr.classes == ["anchor"]
+}
 
-    #[test]
-    fn rejects_paragraphs_under_non_word_body_parents_for_empty_and_nonempty_events() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        for paragraph in ["<w:p/>", "<w:p><w:r><w:t>x</w:t></w:r></w:p>"] {
-            let xml = format!(
-                r#"<w:document xmlns:w="{}" xmlns:x="urn:wrong"><w:body><x:wrapper>{paragraph}</x:wrapper></w:body></w:document>"#,
-                std::str::from_utf8(WORD_NS).unwrap()
-            );
-            let bytes = test_package(&xml, relationship);
-            assert!(
-                DocxReader
-                    .read(&bytes, &FormatOptions::default(), &mut test_context())
-                    .is_err(),
-                "accepted paragraph under foreign parent: {paragraph}"
-            );
-        }
-    }
+/// `w:t` text, or the characters a symbol font shows for it.
+fn symbol_text(source: &str, font: Option<&str>) -> String {
+    let Some(font) = font else {
+        return source.to_owned();
+    };
+    source
+        .chars()
+        .map(|character| symbols::character(font, u32::from(character)).unwrap_or(character))
+        .collect()
+}
 
-    #[test]
-    fn rejects_duplicate_document_bodies_for_empty_and_nonempty_events() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let namespace = std::str::from_utf8(WORD_NS).unwrap();
-        for second_body in ["<w:body/>", "<w:body></w:body>"] {
-            let xml =
-                format!(r#"<w:document xmlns:w="{namespace}"><w:body/>{second_body}</w:document>"#);
-            let bytes = test_package(&xml, relationship);
-            assert!(
-                DocxReader
-                    .read(&bytes, &FormatOptions::default(), &mut test_context())
-                    .is_err(),
-                "accepted duplicate body: {second_body}"
-            );
-        }
-    }
+fn image_size(emu: Option<&str>) -> Option<String> {
+    let inches = emu?.parse::<f64>().ok()? / EMU_PER_INCH;
+    Some(format!("{}in", super::haskell_double(inches)))
+}
 
-    #[test]
-    fn rejects_xml_references_outside_word_text() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        for reference in ["&amp;", "&unknown;"] {
-            let xml = format!(
-                r#"<w:document xmlns:w="{}"><w:body>{reference}</w:body></w:document>"#,
-                std::str::from_utf8(WORD_NS).unwrap()
-            );
-            let bytes = test_package(&xml, relationship);
-            assert!(
-                DocxReader
-                    .read(&bytes, &FormatOptions::default(), &mut test_context())
-                    .is_err(),
-                "accepted reference outside Word text: {reference}"
-            );
-        }
-    }
-
-    #[test]
-    fn preserves_cdata_inside_word_text() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let xml = format!(
-            r#"<w:document xmlns:w="{}"><w:body><w:p><w:r><w:t>before<![CDATA[inside & literal]]>after</w:t></w:r></w:p></w:body></w:document>"#,
-            std::str::from_utf8(WORD_NS).unwrap()
-        );
-        let bytes = test_package(&xml, relationship);
-        let document = DocxReader
-            .read(&bytes, &FormatOptions::default(), &mut test_context())
-            .unwrap();
-        assert!(matches!(
-            &document.blocks[0],
-            Block::Para(inlines)
-                if inlines == &[
-                    Inline::Str("beforeinside".into()),
-                    Inline::Space,
-                    Inline::Str("&".into()),
-                    Inline::Space,
-                    Inline::Str("literalafter".into()),
-                ]
-        ));
-    }
-
-    #[test]
-    fn rejects_predefined_references_in_attributes_before_decoding() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let xml = format!(
-            r#"<w:document xmlns:w="{}" data="&amp;"><w:body/></w:document>"#,
-            std::str::from_utf8(WORD_NS).unwrap()
-        );
-        let bytes = test_package(&xml, relationship);
-        let error = DocxReader
-            .read(&bytes, &FormatOptions::default(), &mut test_context())
-            .unwrap_err();
-        assert!(
-            error
-                .message
-                .contains("XML references in attributes are not accepted")
-        );
-    }
-
-    #[test]
-    fn decodes_predefined_and_numeric_xml_references_in_text() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let xml = format!(
-            r#"<w:document xmlns:w="{}"><w:body><w:p><w:r><w:t>A&amp;B&#x21;&#67;</w:t></w:r></w:p></w:body></w:document>"#,
-            std::str::from_utf8(WORD_NS).unwrap()
-        );
-        let bytes = test_package(&xml, relationship);
-        let document = DocxReader
-            .read(&bytes, &FormatOptions::default(), &mut test_context())
-            .unwrap();
-        assert!(
-            matches!(&document.blocks[0], Block::Para(inlines) if inlines == &[Inline::Str("A&B!C".into())])
-        );
-    }
-
-    #[test]
-    fn rejects_mismatched_and_truncated_main_document_nesting() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let malformed = [
-            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:r></w:t></w:p></w:body></w:document>"#,
-            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:t></w:r>"#,
-        ];
-        for xml in malformed {
-            let bytes = test_package(xml, relationship);
-            assert!(
-                DocxReader
-                    .read(&bytes, &FormatOptions::default(), &mut test_context())
-                    .is_err()
-            );
-        }
-    }
-
-    #[test]
-    fn enforces_main_document_depth_quota_at_boundary() {
-        let relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let xml = format!(
-            r#"<w:document xmlns:w="{}"><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>"#,
-            std::str::from_utf8(WORD_NS).unwrap()
-        );
-        let bytes = test_package(&xml, relationship);
-        let quotas = folio_core::resource::ResourceQuotas {
-            max_depth: 5,
-            ..Default::default()
-        };
-        let mut context = ConversionContext::new(ResourceOptions {
-            input_base: std::env::temp_dir(),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas,
-            source: Some("depth.docx".into()),
-        })
-        .unwrap();
-        assert!(
-            DocxReader
-                .read(&bytes, &FormatOptions::default(), &mut context)
-                .is_ok()
-        );
-        context = ConversionContext::new(ResourceOptions {
-            input_base: std::env::temp_dir(),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: folio_core::resource::ResourceQuotas {
-                max_depth: 4,
-                ..Default::default()
-            },
-            source: Some("depth.docx".into()),
-        })
-        .unwrap();
-        let error = DocxReader
-            .read(&bytes, &FormatOptions::default(), &mut context)
-            .unwrap_err();
-        assert!(error.message.contains("depth limit"));
-    }
-
-    #[test]
-    fn rejects_core_and_extended_properties_explicitly() {
-        let xml = format!(
-            r#"<w:document xmlns:w="{}"><w:body/></w:document>"#,
-            std::str::from_utf8(WORD_NS).unwrap()
-        );
-        for suffix in ["core-properties", "extended-properties"] {
-            let relationship = format!(
-                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/{suffix}" Target="docProps/props.xml"/></Relationships>"#
-            );
-            let members = std::collections::BTreeMap::from([
-                ("[Content_Types].xml".into(), br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/docProps/props.xml" ContentType="application/xml"/></Types>"#.to_vec()),
-                ("_rels/.rels".into(), relationship.into_bytes()),
-                ("word/document.xml".into(), xml.as_bytes().to_vec()),
-                ("docProps/props.xml".into(), b"<properties/>".to_vec()),
-            ]);
-            let bytes = crate::package::write_deterministic(&members).unwrap();
-            let error = DocxReader
-                .read(&bytes, &FormatOptions::default(), &mut test_context())
-                .unwrap_err();
-            assert!(
-                error
-                    .message
-                    .contains("document properties are not yet mapped")
-            );
-        }
-    }
-
-    #[test]
-    fn reads_revision_text_using_the_selected_policy() {
-        let bytes = include_bytes!("../../../../tests/compat/docx/reader/revision-policy.docx");
-        for (policy, expected) in [
-            (TrackChanges::Accept, "before inserted after"),
-            (TrackChanges::Reject, "before deleted after"),
-        ] {
-            let document = DocxReader
-                .read(
-                    bytes,
-                    &FormatOptions {
-                        track_changes: Some(policy),
-                        ..FormatOptions::default()
-                    },
-                    &mut test_context(),
-                )
-                .unwrap();
-            let Block::Para(inlines) = &document.blocks[0] else {
-                panic!("expected paragraph")
+impl<'a> Converter<'a> {
+    /// Leading title, author, date and abstract paragraphs; returns how many
+    /// elements they take up.
+    fn metadata(
+        &mut self,
+        content: &[&Element],
+        metadata: &mut BTreeMap<String, MetaValue>,
+    ) -> usize {
+        let mut fields: BTreeMap<&str, Vec<Vec<Inline>>> = BTreeMap::new();
+        let mut consumed = 0;
+        for (index, element) in content.iter().enumerate() {
+            if element.name != "w:p" {
+                break;
+            }
+            let properties = element.child("w:pPr");
+            let name = properties
+                .and_then(|properties| properties.child_val("w:pStyle"))
+                .and_then(|id| self.parts.styles.paragraph_name(id))
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let key = ["title", "subtitle", "author", "date", "abstract"]
+                .into_iter()
+                .find(|key| *key == name);
+            let style_id = properties.and_then(|properties| properties.child_val("w:pStyle"));
+            let is_text =
+                self.numbering_of(properties, style_id).is_none() && !self.is_heading(style_id);
+            let Some(key) = key.filter(|_| is_text) else {
+                if is_text
+                    && properties.is_none_or(|properties| properties.child("w:pBdr").is_none())
+                    && element.elements().all(is_blank_part)
+                {
+                    consumed = index + 1;
+                    continue;
+                }
+                break;
             };
-            let text = inlines
-                .iter()
-                .map(|inline| match inline {
-                    Inline::Str(text) => text.as_str(),
-                    Inline::Space => " ",
-                    _ => panic!("unexpected inline: {inline:?}"),
-                })
-                .collect::<String>();
-            assert_eq!(text, expected);
+            let children = element.elements().collect::<Vec<_>>();
+            let mut value = self.inlines(&children);
+            self.flush_fields(&mut value);
+            settle(&mut value);
+            fields.entry(key).or_default().push(value);
+            consumed = index + 1;
         }
-        let document = DocxReader
-            .read(
-                bytes,
-                &FormatOptions {
-                    track_changes: Some(TrackChanges::All),
-                    ..FormatOptions::default()
-                },
-                &mut test_context(),
-            )
-            .unwrap();
-        let Block::Para(inlines) = &document.blocks[0] else {
-            panic!("expected paragraph")
-        };
-        assert!(inlines.iter().any(
-            |inline| matches!(inline, Inline::Span(attr, _) if attr.classes == ["insertion"])
-        ));
-        assert!(
-            inlines.iter().any(
-                |inline| matches!(inline, Inline::Span(attr, _) if attr.classes == ["deletion"])
-            )
-        );
+        for (key, mut values) in fields {
+            let value = match (key, values.len()) {
+                ("author", 2..) => {
+                    MetaValue::List(values.into_iter().map(MetaValue::Inlines).collect())
+                }
+                ("abstract", 2..) => {
+                    MetaValue::Blocks(values.into_iter().map(Block::Para).collect())
+                }
+                _ => MetaValue::Inlines(values.pop().unwrap_or_default()),
+            };
+            metadata.insert(key.to_owned(), value);
+        }
+        consumed
     }
 
-    #[test]
-    fn defaults_tracked_changes_to_accept() {
-        let bytes = include_bytes!("../../../../tests/compat/docx/reader/revision-policy.docx");
-        let document = DocxReader
-            .read(bytes, &FormatOptions::default(), &mut test_context())
-            .unwrap();
-        let Block::Para(inlines) = &document.blocks[0] else {
-            panic!("expected paragraph")
+    fn inlines(&mut self, children: &[&Element]) -> Vec<Inline> {
+        let mut output = Vec::new();
+        for child in children {
+            self.inline(child, &mut output);
+        }
+        output
+    }
+
+    fn settled_children(&mut self, element: &Element) -> Vec<Inline> {
+        let mut content = self.inlines(&element.elements().collect::<Vec<_>>());
+        settle(&mut content);
+        content
+    }
+
+    fn inline(&mut self, element: &Element, output: &mut Vec<Inline>) {
+        match element.name.as_str() {
+            "w:r" => self.run(element, output),
+            "w:hyperlink" => {
+                let content = self.settled_children(element);
+                let target = self.hyperlink_target(element);
+                let link = stack(vec![Wrapper::Link(Attr::empty(), target)], content);
+                self.emit(output, link);
+            }
+            "w:fldSimple" => {
+                let content = self.settled_children(element);
+                let link = element.attr("w:instr").and_then(fields::field_link);
+                let content = match link {
+                    Some(target) => stack(vec![Wrapper::Link(Attr::empty(), target)], content),
+                    None => content,
+                };
+                self.emit(output, content);
+            }
+            "w:smartTag" | "w:customXml" | "w:sdtContent" => {
+                for child in element.elements() {
+                    self.inline(child, output);
+                }
+            }
+            "w:sdt" => {
+                if let Some(content) = element.child("w:sdtContent") {
+                    self.inline(content, output);
+                }
+            }
+            "w:ins" | "w:moveTo" => self.revision(element, true, output),
+            "w:del" | "w:moveFrom" => self.revision(element, false, output),
+            "w:bookmarkStart" => {
+                let Some(name) = element.attr("w:name") else {
+                    return;
+                };
+                if name == "_GoBack" {
+                    self.previous_anchor = None;
+                } else if let Some(previous) = &self.previous_anchor {
+                    self.anchors.insert(name.to_owned(), previous.clone());
+                } else {
+                    let identifier = if self.used_identifiers.insert(name.to_owned()) {
+                        name.to_owned()
+                    } else {
+                        self.generated_identifier(&[Inline::Str(name.to_owned())])
+                    };
+                    self.anchors.insert(name.to_owned(), identifier.clone());
+                    self.previous_anchor = Some(identifier.clone());
+                    self.emit(output, vec![Inline::Span(anchor_attr(&identifier), vec![])]);
+                }
+            }
+            "m:oMath" => {
+                let math = Inline::Math(MathType::InlineMath, math::omml_to_tex(&[element]));
+                self.emit(output, vec![math]);
+            }
+            "m:oMathPara" => {
+                let formulas = element
+                    .elements()
+                    .filter(|child| child.name == "m:oMath")
+                    .collect::<Vec<_>>();
+                let math = Inline::Math(MathType::DisplayMath, math::omml_to_tex(&formulas));
+                self.emit(output, vec![math]);
+            }
+            "w:commentRangeStart" | "w:commentRangeEnd"
+                if self.options.track_changes != TrackChanges::All =>
+            {
+                self.emit(output, vec![]);
+            }
+            "w:commentRangeStart" if self.options.track_changes == TrackChanges::All => {
+                self.comment_start(element, output);
+            }
+            "w:commentRangeEnd" if self.options.track_changes == TrackChanges::All => {
+                if let Some(id) = element.attr("w:id") {
+                    let attr = Attr {
+                        classes: vec!["comment-end".to_owned()],
+                        key_values: vec![("comment-id".to_owned(), id.to_owned())],
+                        ..Attr::empty()
+                    };
+                    self.emit(output, vec![Inline::Span(attr, vec![])]);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn revision(&mut self, element: &Element, inserted: bool, output: &mut Vec<Inline>) {
+        if element.attr("w:id").is_none() || element.attr("w:author").is_none() {
+            return;
+        }
+        let content = match (self.options.track_changes, inserted) {
+            (TrackChanges::Accept, true) | (TrackChanges::Reject, false) => {
+                self.settled_children(element)
+            }
+            (TrackChanges::Accept, false) | (TrackChanges::Reject, true) => return,
+            (TrackChanges::All, _) => {
+                let class = if inserted { "insertion" } else { "deletion" };
+                let content = self.settled_children(element);
+                stack(vec![Wrapper::Span(revision_attr(class, element))], content)
+            }
         };
-        let text = inlines
-            .iter()
-            .map(|inline| match inline {
-                Inline::Str(text) => text.as_str(),
-                Inline::Space => " ",
-                _ => panic!("unexpected inline: {inline:?}"),
+        self.emit(output, content);
+    }
+
+    fn comment_start(&mut self, element: &Element, output: &mut Vec<Inline>) {
+        let parts = self.parts;
+        let Some(id) = element.attr("w:id") else {
+            return;
+        };
+        let Some(comment) = parts.comments.get(id) else {
+            return;
+        };
+        let mut attr = Attr {
+            classes: vec!["comment-start".to_owned()],
+            key_values: vec![("comment-id".to_owned(), id.to_owned())],
+            ..Attr::empty()
+        };
+        for (name, key) in [("w:author", "author"), ("w:date", "date")] {
+            if let Some(value) = comment.attr(name) {
+                attr.key_values.push((key.to_owned(), value.to_owned()));
+            }
+        }
+        let fields = std::mem::take(&mut self.fields);
+        let blocks = self.body(&blocks::unwrap_content_controls(comment));
+        self.fields = fields;
+        let mut content = Vec::new();
+        for block in blocks {
+            if let Block::Para(inlines) | Block::Plain(inlines) | Block::Header(_, _, inlines) =
+                block
+            {
+                if !content.is_empty() {
+                    content.push(Inline::LineBreak);
+                }
+                extend(&mut content, inlines);
+            }
+        }
+        self.emit(output, vec![Inline::Span(attr, content)]);
+    }
+
+    fn hyperlink_target(&self, element: &Element) -> Target {
+        let mut url = element
+            .attr("r:id")
+            .and_then(|id| {
+                self.note_relationships
+                    .unwrap_or(&self.parts.relationships)
+                    .get(id)
             })
-            .collect::<String>();
-        assert_eq!(text, "before inserted after");
+            .map(|relationship| relationship.target.clone())
+            .unwrap_or_default();
+        if let Some(anchor) = element.attr("w:anchor") {
+            url.push('#');
+            url.push_str(anchor);
+        }
+        Target {
+            url,
+            title: element.attr("w:tooltip").unwrap_or_default().to_owned(),
+        }
+    }
+
+    fn run(&mut self, run: &Element, output: &mut Vec<Inline>) {
+        self.previous_anchor = None;
+        for (reference, notes) in [
+            ("w:footnoteReference", &self.parts.footnotes),
+            ("w:endnoteReference", &self.parts.endnotes),
+        ] {
+            if let Some(id) = run.child(reference).and_then(|note| note.attr("w:id")) {
+                let blocks = self.note(notes, id);
+                self.emit(output, vec![Inline::Note(blocks)]);
+                return;
+            }
+        }
+        let is_picture =
+            |child: &&Element| matches!(child.name.as_str(), "w:drawing" | "w:pict" | "w:object");
+        if run.elements().any(|child| is_picture(&child)) {
+            for picture in run.elements().filter(is_picture) {
+                if let Some(image) = self.picture(picture) {
+                    self.emit(output, vec![image]);
+                }
+            }
+            return;
+        }
+        if let Some(alternatives) = run.child("mc:AlternateContent") {
+            if let Some(fallback) = alternatives.child("mc:Fallback") {
+                self.run(fallback, output);
+            }
+            return;
+        }
+        self.text_run(run, output);
+    }
+
+    fn text_run(&mut self, run: &Element, output: &mut Vec<Inline>) {
+        let properties = run.child("w:rPr");
+        let font = properties
+            .and_then(|properties| properties.child("w:rFonts"))
+            .and_then(|fonts| fonts.attr("w:ascii").or_else(|| fonts.attr("w:hAnsi")));
+        let style_name = properties
+            .and_then(|properties| properties.child_val("w:rStyle"))
+            .and_then(|id| self.parts.styles.character_name(id));
+        let is_code = style_name.is_some_and(|name| name.eq_ignore_ascii_case(VERBATIM_STYLE));
+        let mut content = Vec::new();
+        let mut code = String::new();
+        let mut has_text = false;
+        for child in run.elements() {
+            match child.name.as_str() {
+                "w:fldChar" => {
+                    if has_text || !content.is_empty() || !code.is_empty() {
+                        self.styled_text(properties, is_code, &mut content, &mut code, output);
+                    }
+                    has_text = false;
+                    self.field_mark(child.attr("w:fldCharType"), output);
+                }
+                "w:instrText" => self.field_instruction(&child.text()),
+                name => {
+                    let piece = run_text(name, child, font);
+                    if is_code {
+                        has_text |= name == "w:t";
+                        code.push_str(&piece);
+                    } else if name == "w:br" {
+                        inlines::push(&mut content, Inline::LineBreak);
+                    } else {
+                        has_text |= name == "w:t";
+                        extend(&mut content, text(&piece));
+                    }
+                }
+            }
+        }
+        if has_text || !content.is_empty() || !code.is_empty() {
+            self.styled_text(properties, is_code, &mut content, &mut code, output);
+        } else {
+            self.emit(output, vec![]);
+        }
+    }
+
+    fn styled_text(
+        &mut self,
+        properties: Option<&Element>,
+        is_code: bool,
+        content: &mut Vec<Inline>,
+        code: &mut String,
+        output: &mut Vec<Inline>,
+    ) {
+        let mut wrappers = self.run_wrappers(properties);
+        if is_code {
+            wrappers.retain(|wrapper| matches!(wrapper, Wrapper::Superscript | Wrapper::Subscript));
+            let code = Inline::Code(Attr::empty(), std::mem::take(code));
+            self.emit(output, stack(wrappers, vec![code]));
+            return;
+        }
+        self.emit(output, stack_open(wrappers, std::mem::take(content)));
+    }
+
+    fn run_wrappers(&self, properties: Option<&Element>) -> Vec<Wrapper> {
+        let style = self
+            .parts
+            .styles
+            .run_style(properties, !self.options.styles);
+        let is_on = |value: Option<bool>| value == Some(true);
+        let right_to_left = is_on(style.right_to_left);
+        let mut wrappers = Vec::new();
+        if self.options.styles
+            && let Some(name) = properties
+                .and_then(|properties| properties.child_val("w:rStyle"))
+                .and_then(|id| self.parts.styles.character_name(id))
+        {
+            wrappers.push(Wrapper::Span(custom_style_attr(name)));
+        }
+        let (italic, bold) = if right_to_left {
+            (style.italic_complex, style.bold_complex)
+        } else {
+            (style.italic, style.bold)
+        };
+        if is_on(italic) {
+            wrappers.push(Wrapper::Emph);
+        }
+        if is_on(bold) {
+            wrappers.push(Wrapper::Strong);
+        }
+        if is_on(style.highlight) {
+            wrappers.push(Wrapper::Span(Attr {
+                classes: vec!["mark".to_owned()],
+                ..Attr::empty()
+            }));
+        }
+        if is_on(style.small_caps) {
+            wrappers.push(Wrapper::SmallCaps);
+        }
+        if is_on(style.strike) {
+            wrappers.push(Wrapper::Strikeout);
+        }
+        if right_to_left {
+            wrappers.push(Wrapper::Span(Attr {
+                key_values: vec![("dir".to_owned(), "rtl".to_owned())],
+                ..Attr::empty()
+            }));
+        }
+        match style.vertical {
+            Some(VerticalAlign::Superscript) => wrappers.push(Wrapper::Superscript),
+            Some(VerticalAlign::Subscript) => wrappers.push(Wrapper::Subscript),
+            Some(VerticalAlign::Baseline) | None => {}
+        }
+        if is_on(style.underline) {
+            wrappers.push(Wrapper::Underline);
+        }
+        wrappers
+    }
+
+    /// The literal text of a source code paragraph.
+    fn code_text(&mut self, children: &[&Element]) -> String {
+        let mut code = String::new();
+        for child in children {
+            match child.name.as_str() {
+                "w:r" => {
+                    for piece in child.elements() {
+                        code.push_str(&run_text(&piece.name, piece, None));
+                    }
+                }
+                "w:hyperlink" | "w:smartTag" => {
+                    let children = child.elements().collect::<Vec<_>>();
+                    code.push_str(&self.code_text(&children));
+                }
+
+                _ => {}
+            }
+        }
+        code
+    }
+
+    fn note(&mut self, notes: &'a Notes, id: &str) -> Vec<Block> {
+        let Some(note) = notes.entries.get(id) else {
+            return vec![];
+        };
+        // A note that refers to itself must not be followed again.
+        if self.in_note {
+            return vec![];
+        }
+        let fields = std::mem::take(&mut self.fields);
+        let merged = self.merged_paragraph.take();
+
+        self.in_note = true;
+        self.note_relationships = Some(&notes.relationships);
+        let blocks = self.note_body(&blocks::unwrap_content_controls(note));
+        self.note_relationships = None;
+        self.in_note = false;
+        self.merged_paragraph = merged;
+
+        self.fields = fields;
+        blocks
+    }
+
+    /// Whether a run draws Word's horizontal line.
+    fn is_horizontal_rule(run: &Element) -> bool {
+        run.path(&["w:pict", "v:rect"])
+            .is_some_and(|line| line.attr("o:hr").is_some())
+    }
+
+    fn picture(&mut self, picture: &Element) -> Option<Inline> {
+        let relationships = self.note_relationships.unwrap_or(&self.parts.relationships);
+        let drawing = picture.name == "w:drawing";
+        let id = if drawing {
+            picture.descendant("a:blip")?.attr("r:embed")?
+        } else {
+            picture.descendant("v:imagedata")?.attr("r:id")?
+        };
+        let relationship = relationships.get(id).filter(|found| !found.external)?;
+        let logical_path = relationship.target.clone();
+        self.images.push(EmbeddedImage {
+            member: resolve_target(&self.parts.directory, &logical_path)?,
+            logical_path: logical_path.clone(),
+        });
+        let mut attr = Attr::empty();
+        let mut title = String::new();
+        let mut description = Vec::new();
+        if drawing {
+            if let Some(extent) = picture.descendant("wp:extent") {
+                for (name, key) in [("cx", "width"), ("cy", "height")] {
+                    if let Some(size) = image_size(extent.attr(name)) {
+                        attr.key_values.push((key.to_owned(), size));
+                    }
+                }
+            }
+            if let Some(properties) = picture.descendant("wp:docPr") {
+                title = properties.attr("title").unwrap_or_default().to_owned();
+                description = text(properties.attr("descr").unwrap_or_default());
+            }
+        }
+        Some(Inline::Image(
+            attr,
+            description,
+            Target {
+                url: logical_path,
+                title,
+            },
+        ))
+    }
+
+    fn generated_identifier(&mut self, content: &[Inline]) -> String {
+        let slug = inline_list_to_identifier(self.options.identifiers, content);
+        let base = if slug.is_empty() { "section" } else { &slug };
+        let mut identifier = base.to_owned();
+        let mut suffix = 0_usize;
+        while !self.used_identifiers.insert(identifier.clone()) {
+            suffix += 1;
+            identifier = format!("{base}-{suffix}");
+        }
+        identifier
+    }
+
+    /// Name a heading after its text and point its bookmarks at that name.
+    fn identify_heading(&mut self, attr: &mut Attr, content: &mut Vec<Inline>) {
+        let mut anchors = Vec::new();
+        content.retain(|inline| match inline {
+            Inline::Span(attr, inner) if is_anchor(attr) && inner.is_empty() => {
+                self.used_identifiers.remove(&attr.identifier);
+                anchors.push(attr.identifier.clone());
+                false
+            }
+            _ => true,
+        });
+        attr.identifier = self.generated_identifier(content);
+        for identifier in self.anchors.values_mut() {
+            if anchors.contains(identifier) {
+                identifier.clone_from(&attr.identifier);
+            }
+        }
+    }
+
+    /// Follow links to where their bookmarks ended up, then drop the anchors
+    /// that nothing links to.
+    fn resolve_anchors(&self, blocks: &mut [Block]) {
+        let mut targets = HashSet::new();
+        for_each_inline_list(blocks, &mut |inlines| {
+            for inline in inlines {
+                if let Inline::Link(_, _, target) = inline
+                    && let Some(name) = target.url.strip_prefix('#')
+                {
+                    let resolved = self.anchors.get(name).map_or(name, String::as_str);
+                    targets.insert(resolved.to_owned());
+                    target.url = format!("#{resolved}");
+                }
+            }
+        });
+        for_each_inline_list(blocks, &mut |inlines| {
+            inlines.retain(|inline| {
+                !matches!(inline, Inline::Span(attr, inner)
+                    if is_anchor(attr) && inner.is_empty() && !targets.contains(&attr.identifier))
+            });
+        });
+    }
+}
+
+/// Part of a paragraph that shows nothing but white space.
+fn is_blank_part(part: &Element) -> bool {
+    match part.name.as_str() {
+        "w:pPr" | "w:proofErr" => true,
+        "w:r" => part.elements().all(|child| match child.name.as_str() {
+            "w:t" => child.text().chars().all(|character| character == ' '),
+            "w:rPr" | "w:lastRenderedPageBreak" => true,
+            _ => false,
+        }),
+        _ => false,
+    }
+}
+
+/// Text for one child of a run; empty for anything that is not text.
+pub(super) fn run_text(name: &str, element: &Element, font: Option<&str>) -> String {
+    match name {
+        "w:t" | "w:delText" => symbol_text(&element.text(), font),
+        "w:tab" => "\t".to_owned(),
+        "w:br" => "\n".to_owned(),
+        "w:noBreakHyphen" => "\u{2011}".to_owned(),
+        "w:softHyphen" => "\u{ad}".to_owned(),
+        "w:sym" => element
+            .attr("w:char")
+            .and_then(|code| u32::from_str_radix(code, 16).ok())
+            .and_then(|code| {
+                element.attr("w:font").and_then(|font| {
+                    symbols::character(font, code).or_else(|| char::from_u32(code))
+                })
+            })
+            .map(String::from)
+            .unwrap_or_default(),
+        _ => String::new(),
     }
 }

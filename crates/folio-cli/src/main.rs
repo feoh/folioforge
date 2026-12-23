@@ -2227,7 +2227,8 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     // The RST reader resolves implicit section targets itself. Its generated
     // section target can intentionally differ from an explicit Header ID, so
     // the generic alias pass must not rewrite those links to the explicit ID.
-    if from.0 != "rst" {
+    // The DOCX reader likewise maps every bookmark to its final identifier.
+    if !matches!(from.0.as_str(), "rst" | "docx") {
         document = folio_formats::passes::resolve_internal_links(&document);
     }
     if pass_options.shift_heading_level_by != 0 {
