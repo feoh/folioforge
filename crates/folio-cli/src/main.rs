@@ -108,7 +108,7 @@ const OPTION_HELP: &[&str] = &[
     "      --toc-depth N        Heading depth for the table of contents (default: 3)",
     "      --slide-level N      Slide heading level for slide-capable writers (0-6)",
     "      --template FILE     Use a custom standalone template",
-    "      --reference-doc FILE Use a local reference document when writing ODT, FODT or DOCX",
+    "      --reference-doc FILE Use a local reference document when writing ODT, FODT, DOCX or PPTX",
     "      --track-changes MODE DOCX readers apply accept, reject, or all; ODT readers and writers accept a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
     "      --citeproc          Resolve ordinary citations using an explicit CSL style",
