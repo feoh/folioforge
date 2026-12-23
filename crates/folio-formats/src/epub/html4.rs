@@ -33,6 +33,10 @@ fn restrict(attr: &mut Attr) {
     });
 }
 
+fn drop_spacing(attr: &mut Attr) {
+    attr.key_values.retain(|(name, _)| name != "entry-spacing");
+}
+
 /// Visit the attributes of a block and of the parts of a table.
 pub(super) fn visit_block_attributes(block: &mut Block, visit: &mut dyn FnMut(&mut Attr)) {
     match block {
@@ -79,10 +83,15 @@ pub(super) fn visit_inline_attributes(inline: &mut Inline, visit: &mut dyn FnMut
 impl Rewrite for Html4Attributes {
     fn block(&mut self, block: &mut Block) {
         visit_block_attributes(block, &mut restrict);
+        // Only a list of references has a use for its spacing.
+        if let Block::Header(_, attr, _) = block {
+            drop_spacing(attr);
+        }
     }
 
     fn inline(&mut self, inline: &mut Inline) {
         visit_inline_attributes(inline, &mut restrict);
+        visit_inline_attributes(inline, &mut drop_spacing);
     }
 }
 

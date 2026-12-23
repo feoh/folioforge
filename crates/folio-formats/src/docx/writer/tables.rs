@@ -217,21 +217,69 @@ impl DocumentWriter<'_> {
             in_table: format.in_table || format.list.is_some(),
             ..format.clone()
         };
-        output.append(&mut self.blocks(&table.caption.long, &caption, run));
+        let mut blocks = table.caption.long.clone();
+        if self.native_numbering {
+            self.captioned_tables += 1;
+            let number = self.captioned_tables;
+            let bookmark = match table.attr.identifier.as_str() {
+                "" => format!("table{number}"),
+                identifier => identifier.to_owned(),
+            };
+            self.number_caption(
+                &mut blocks,
+                self.caption_labels.1,
+                "Table",
+                number,
+                &bookmark,
+            );
+        }
+        output.append(&mut self.blocks(&blocks, &caption, run));
+    }
+
+    /// Put a label with a number that Word keeps up to date before a caption.
+    fn number_caption(
+        &mut self,
+        caption: &mut [Block],
+        label: &str,
+        sequence: &str,
+        number: usize,
+        bookmark: &str,
+    ) {
+        let Some(Block::Plain(inlines) | Block::Para(inlines)) = caption.first_mut() else {
+            return;
+        };
+        let raw = |xml: String| Inline::RawInline("openxml".into(), xml);
+        let id = self.unique_id();
+        let name = escape(&super::bookmark_name(bookmark));
+        inlines.splice(
+            0..0,
+            [
+                raw(format!("<w:bookmarkStart w:id=\"{id}\" w:name=\"{name}\" />")),
+                Inline::Str(format!("{label}\u{a0}")),
+                raw(format!(
+                    "<w:fldSimple w:instr=\"SEQ {sequence} \\* ARABIC \"><w:r><w:t>{number}</w:t></w:r></w:fldSimple><w:bookmarkEnd w:id=\"{id}\" />"
+                )),
+                Inline::Str(": ".into()),
+            ],
+        );
     }
 
     fn figure_caption(
         &mut self,
+        attr: &Attr,
         caption: &Caption,
         format: &BlockFormat,
         run: &RunFormat,
         output: &mut Vec<String>,
     ) {
+        if caption.long.is_empty() {
+            return;
+        }
         let caption_format = BlockFormat {
             style: Some(self.paragraph_style("Image Caption")),
             ..format.clone()
         };
-        let caption = caption
+        let mut caption = caption
             .long
             .iter()
             .map(|block| match block {
@@ -239,11 +287,27 @@ impl DocumentWriter<'_> {
                 other => other.clone(),
             })
             .collect::<Vec<_>>();
+        if self.native_numbering {
+            self.captioned_figures += 1;
+            let number = self.captioned_figures;
+            let bookmark = match attr.identifier.as_str() {
+                "" => format!("ref_fig{number}"),
+                identifier => format!("ref_{identifier}"),
+            };
+            self.number_caption(
+                &mut caption,
+                self.caption_labels.0,
+                "Figure",
+                number,
+                &bookmark,
+            );
+        }
         output.append(&mut self.blocks(&caption, &caption_format, run));
     }
 
     pub(super) fn figure(
         &mut self,
+        attr: &Attr,
         caption: &Caption,
         content: &[Block],
         format: &BlockFormat,
@@ -252,7 +316,7 @@ impl DocumentWriter<'_> {
     ) {
         let above = self.options.markup.figure_caption_position == Some(CaptionPosition::Above);
         if above {
-            self.figure_caption(caption, format, run, output);
+            self.figure_caption(attr, caption, format, run, output);
         }
         let image = match content {
             [Block::Plain(inlines) | Block::Para(inlines)] => match inlines.as_slice() {
@@ -313,7 +377,7 @@ impl DocumentWriter<'_> {
             ));
         }
         if !above {
-            self.figure_caption(caption, format, run, output);
+            self.figure_caption(attr, caption, format, run, output);
         }
     }
 }

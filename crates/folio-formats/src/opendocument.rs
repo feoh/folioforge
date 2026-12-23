@@ -43,7 +43,8 @@ impl Writer for OpenDocumentWriter {
         let mut objects = LinkedObjects::default();
         let output = {
             let mut writer = ContentWriter::new(options, &mut objects);
-            standalone::set_direction(&mut writer, &document.metadata);
+            standalone::set_locale(&mut writer, &document.metadata);
+            writer.find_link_targets(&document.blocks);
             if crate::template::is_wanted(options) {
                 standalone::content_document(
                     &mut writer,

@@ -525,7 +525,8 @@ pub(crate) fn build(
     };
     let metadata = metadata_with_formulas(&document.metadata, &mut objects)?;
     let mut writer = ContentWriter::new(&options, &mut objects);
-    standalone::set_direction(&mut writer, &document.metadata);
+    standalone::set_locale(&mut writer, &document.metadata);
+    writer.find_link_targets(&document.blocks);
     let content = standalone::content_document(&mut writer, &document.blocks, &metadata, &options)?;
     let PackagedObjects {
         entries,

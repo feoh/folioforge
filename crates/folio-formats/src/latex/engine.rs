@@ -250,6 +250,11 @@ impl<'a> Engine<'a> {
     pub fn block(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) => self.inlines(inlines),
+            Block::Para(inlines)
+                if inlines.is_empty() && self.options.has_extension("empty_paragraphs", false) =>
+            {
+                "\\hfill\\par".into()
+            }
             Block::Para(inlines) => {
                 let is_pause = |inline: &Inline| match inline {
                     Inline::Str(text) => text == ".",
@@ -467,7 +472,7 @@ impl<'a> Engine<'a> {
         };
         let unnumbered = has_class(attr, "unnumbered");
         let rendered = self.inlines(&protect_title(title));
-        let plain = bookmark_text(title, self.options.markup.ascii);
+        let plain = bookmark_text(title, self.text, self.options.markup.ascii);
         let listed = title_for_contents(title, false);
 
         let mut heading = Doc::from(format!("\\{command}"));
@@ -746,6 +751,15 @@ impl<'a> Engine<'a> {
         } else {
             phantom_label(&attr.identifier).then("%")
         };
+        if self.options.has_extension("literate_haskell", false)
+            && has_class(attr, "haskell")
+            && has_class(attr, "literate")
+        {
+            let body = Doc::from("\\begin{code}")
+                .above(Doc::text(text))
+                .above("\\end{code}");
+            return target.above(body).flush().then(Doc::cr());
+        }
         if self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic {
             return listing(attr, text).flush().then(Doc::cr());
         }
@@ -842,7 +856,12 @@ impl<'a> Engine<'a> {
                 }
                 _ => {}
             }
-            if !matches!(inline, Inline::Space | Inline::SoftBreak) {
+            let shows_nothing = match inline {
+                Inline::Space | Inline::SoftBreak => true,
+                Inline::Span(_, children) => children.is_empty(),
+                _ => false,
+            };
+            if !shows_nothing {
                 line_is_empty = false;
             }
             leading = false;
@@ -934,8 +953,12 @@ impl<'a> Engine<'a> {
             Inline::Image(attr, alt, target) => {
                 self.features.insert(Feature::Graphics);
                 let alt = match attribute(attr, "alt") {
-                    Some(alt) => breakable(alt, self.options.markup.ascii),
-                    None => self.inlines(&plain_inlines(alt)),
+                    Some(alt) => breakable(alt, self.text, self.options.markup.ascii),
+                    None => breakable(
+                        &crate::layout::blocks::stringify(alt),
+                        self.text,
+                        self.options.markup.ascii,
+                    ),
                 };
                 image(attr, alt, &target.url)
             }
@@ -953,13 +976,7 @@ impl<'a> Engine<'a> {
     }
 
     fn quoted(&mut self, kind: QuoteType, children: &[Inline]) -> Doc {
-        let smart = self.text == Context::Text;
-        let (open, close) = match (kind, smart) {
-            (QuoteType::DoubleQuote, true) => ("``", "''"),
-            (QuoteType::SingleQuote, true) => ("`", "'"),
-            (QuoteType::DoubleQuote, false) => ("“", "”"),
-            (QuoteType::SingleQuote, false) => ("‘", "’"),
-        };
+        let (open, close) = quotation_marks(kind, self.text);
         let content = self.inlines(children);
         let text = content.render(None);
         let mut result = Doc::from(open);
@@ -1282,32 +1299,6 @@ fn contains(inlines: &[Inline], wanted: &impl Fn(&Inline) -> bool) -> bool {
 }
 
 /// Text without markup, but with its quotation marks.
-fn plain_inlines(inlines: &[Inline]) -> Vec<Inline> {
-    let mut result = Vec::new();
-    for inline in inlines {
-        match inline {
-            Inline::Quoted(kind, children) => {
-                result.push(Inline::Quoted(*kind, plain_inlines(children)));
-            }
-            Inline::Space | Inline::SoftBreak | Inline::LineBreak => result.push(Inline::Space),
-            Inline::Image(_, children, _) => result.extend(plain_inlines(children)),
-            other => match children_of(other) {
-                Some(children) => result.extend(plain_inlines(children)),
-                None => {
-                    let text = crate::passes::plain_text(std::slice::from_ref(other));
-                    for (index, word) in text.split(' ').enumerate() {
-                        if index > 0 {
-                            result.push(Inline::Space);
-                        }
-                        result.push(Inline::Str(word.to_owned()));
-                    }
-                }
-            },
-        }
-    }
-    result
-}
-
 fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut result = Vec::new();
     for inline in inlines {
@@ -1383,29 +1374,34 @@ fn protect_title(title: &[Inline]) -> Vec<Inline> {
 }
 
 /// Title text for a PDF bookmark: no markup, but with LaTeX quotation marks.
-fn bookmark_text(inlines: &[Inline], ascii: bool) -> String {
+fn quotation_marks(kind: QuoteType, context: Context) -> (&'static str, &'static str) {
+    match (kind, context) {
+        (QuoteType::DoubleQuote, Context::Text) => ("``", "''"),
+        (QuoteType::SingleQuote, Context::Text) => ("`", "'"),
+        (kind, _) => crate::plain::quotation_marks(kind),
+    }
+}
+
+fn bookmark_text(inlines: &[Inline], context: Context, ascii: bool) -> String {
     let mut out = String::new();
     for inline in inlines {
         match inline {
             Inline::Quoted(kind, children) => {
-                let (open, close) = match kind {
-                    QuoteType::DoubleQuote => ("``", "''"),
-                    QuoteType::SingleQuote => ("`", "'"),
-                };
+                let (open, close) = quotation_marks(*kind, context);
                 out.push_str(open);
-                out.push_str(&bookmark_text(children, ascii));
+                out.push_str(&bookmark_text(children, context, ascii));
                 out.push_str(close);
             }
-            Inline::Image(_, children, _) => out.push_str(&bookmark_text(children, ascii)),
+            Inline::Image(_, children, _) => out.push_str(&bookmark_text(children, context, ascii)),
             Inline::RawInline(..) => {}
             other => match children_of(other) {
-                Some(children) => out.push_str(&bookmark_text(children, ascii)),
+                Some(children) => out.push_str(&bookmark_text(children, context, ascii)),
                 None => {
                     let text = crate::passes::plain_text(std::slice::from_ref(other));
                     out.push_str(&if ascii {
-                        escape::escape_to_ascii(&text, Context::Text)
+                        escape::escape_to_ascii(&text, context)
                     } else {
-                        escape::escape(&text, Context::Text)
+                        escape::escape(&text, context)
                     });
                 }
             },

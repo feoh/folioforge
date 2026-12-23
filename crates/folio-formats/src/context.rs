@@ -196,9 +196,6 @@ impl Renderer<'_> {
                 .above("\\stopblockquote")
                 .then(Doc::blank()),
             Block::Div(attr, children) => {
-                if Section::of_div(attr, children).is_some() {
-                    return self.section_div(attr, children);
-                }
                 let content = self.blocks(children);
                 wrap_div(attr, content)
             }
@@ -386,7 +383,7 @@ impl Renderer<'_> {
             let number = index + 1;
             result = result.above(format!("\\setupTABLE[column][{number}][{options}]"));
         }
-        let mut section = |name: &str, rows: Doc| {
+        let section = |name: &str, rows: Doc| {
             Doc::from(format!("\\bTABLE{name}"))
                 .above(rows)
                 .above(format!("\\eTABLE{name}"))

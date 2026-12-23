@@ -9,6 +9,8 @@ mod tests;
 
 use super::xml::escape;
 use crate::extensions::Extensions;
+use crate::html::terms::caption_labels;
+use crate::xml_doc::metadata_text;
 use crate::{
     layout::blocks::task_item,
     registry::{
@@ -166,6 +168,12 @@ struct DocumentWriter<'a> {
     custom_paragraph_styles: BTreeMap<String, String>,
     custom_character_styles: BTreeMap<String, String>,
     empty_paragraphs: bool,
+    /// Number captions with fields.
+    native_numbering: bool,
+    captioned_tables: usize,
+    captioned_figures: usize,
+    /// What figures and tables are called.
+    caption_labels: (&'static str, &'static str),
 }
 
 /// A bookmark name Word accepts: at most 40 characters, starting with `_`.
@@ -437,7 +445,7 @@ impl DocumentWriter<'_> {
             }
             Block::Figure(attr, caption, content) => {
                 self.with_bookmark(&attr.identifier, output, |writer, output| {
-                    writer.figure(caption, content, format, run, output);
+                    writer.figure(attr, caption, content, format, run, output);
                 });
                 self.first_paragraph = true;
             }
@@ -789,6 +797,7 @@ fn encode(
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, String> {
     let reference = Reference::open(options.reference_doc.as_deref(), context)?;
+    let extensions = Extensions::of_writer("docx", options);
     let next_id = reference.first_free_id();
     let mut writer = DocumentWriter {
         options,
@@ -814,7 +823,16 @@ fn encode(
         follows_division: false,
         custom_paragraph_styles: BTreeMap::new(),
         custom_character_styles: BTreeMap::new(),
-        empty_paragraphs: Extensions::of_writer("docx", options).has("empty_paragraphs"),
+        empty_paragraphs: extensions.has("empty_paragraphs"),
+        native_numbering: extensions.has("native_numbering"),
+        captioned_tables: 0,
+        captioned_figures: 0,
+        caption_labels: document
+            .metadata
+            .get("lang")
+            .map_or(("Figure", "Table"), |language| {
+                caption_labels(&metadata_text(language))
+            }),
     };
     let body = writer.document_body();
     writer.package(&body)

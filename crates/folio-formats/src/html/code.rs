@@ -14,6 +14,55 @@ use folio_core::model::Attr;
 
 impl Renderer<'_> {
     pub(super) fn code_block(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
+        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+        if self.options.has_extension("literate_haskell", false)
+            && has_class("haskell")
+            && has_class("literate")
+        {
+            self.literate_code(attr, source, out);
+        } else {
+            let highlighted = self.highlight(attr, source);
+            self.code_lines(attr, source, highlighted, out);
+        }
+    }
+
+    /// Haskell code whose lines are marked as in a literate program.
+    fn literate_code(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
+        let marked = source
+            .split('\n')
+            .map(|line| format!("> {line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let highlighted = self.highlight(attr, source).map(|(_, tokens)| {
+            let mut marked = Vec::new();
+            for (index, line) in token_lines(&tokens, source).into_iter().enumerate() {
+                let end = if index > 0 { "\n" } else { "" };
+                marked.extend(plain_token(end));
+                marked.push(Token {
+                    kind: TokenKind::Other,
+                    text: ">".into(),
+                });
+                marked.extend(plain_token(" "));
+                marked.extend(line);
+            }
+            ("literatehaskell".to_owned(), marked)
+        });
+        let mut attr = attr.clone();
+        if highlighted.is_some() {
+            for class in attr.classes.iter_mut().filter(|class| *class == "haskell") {
+                *class = "literatehaskell".into();
+            }
+        }
+        self.code_lines(&attr, &marked, highlighted, out);
+    }
+
+    fn code_lines(
+        &mut self,
+        attr: &Attr,
+        source: &str,
+        highlighted: Option<(String, Vec<Token>)>,
+        out: &mut Markup,
+    ) {
         if attr.identifier.is_empty() {
             self.code_blocks += 1;
         }
@@ -41,7 +90,6 @@ impl Renderer<'_> {
             .classes
             .iter()
             .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
-        let highlighted = self.highlight(attr, source);
         if !self.highlighting() || (highlighted.is_none() && !number_lines) {
             let mut attributes = attributes(attr, self.naming());
             if self.omits_directives() {

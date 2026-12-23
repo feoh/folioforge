@@ -16,6 +16,7 @@ use folio_core::model::{
     ListNumberDelimiter, ListNumberStyle, MathType, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
+use std::collections::BTreeMap;
 
 pub struct OrgWriter;
 
@@ -40,7 +41,15 @@ impl Writer for OrgWriter {
         };
         let mut variables = template::begin(document, options, &mut state)?;
         if let Some(variables) = &mut variables {
-            variables.define("options", TemplateValue::Map(Default::default()));
+            // Org has to be told about markup that it does not expect.
+            let mut export = BTreeMap::new();
+            if state.smart_quotes {
+                export.insert("'".to_owned(), "t".into());
+            }
+            if !state.special_strings {
+                export.insert("-".to_owned(), "nil".into());
+            }
+            variables.define("options", TemplateValue::Map(export));
         }
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();

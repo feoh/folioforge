@@ -348,7 +348,6 @@ impl Renderer<'_> {
                     return Ok(cat![mark, blankline()]);
                 }
                 // The break that opens such a block is kept.
-                let markua = self.variant == Variant::Markua;
                 let opens_blank = matches!(inner.first(), Some(Block::CodeBlock(..)))
                     && self.variant == Variant::Markua;
                 let contents = if opens_blank {

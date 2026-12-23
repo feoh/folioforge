@@ -20,16 +20,32 @@ use std::collections::HashMap;
 /// requires. A heading leaves it to the Div that only holds its section.
 pub(super) fn identify_sections(blocks: &mut [Block]) {
     walk::blocks(blocks, &mut XmlIdentifiers);
-    identify(blocks, &mut IdentifierRegistry::default(), false);
+    let mut used = IdentifierRegistry::default();
+    reserve_given(blocks, &mut used);
+    identify(blocks, &mut used, false);
+}
+
+fn reserve_given(blocks: &[Block], used: &mut IdentifierRegistry) {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, _) => used.reserve(&attr.identifier),
+            Block::Div(attr, children) => {
+                if is_single_section(children) {
+                    used.reserve(&attr.identifier);
+                }
+                reserve_given(children, used);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn identify(blocks: &mut [Block], used: &mut IdentifierRegistry, first_is_identified: bool) {
     for (index, block) in blocks.iter_mut().enumerate() {
         match block {
-            Block::Header(_, attr, _) if !attr.identifier.is_empty() => {
-                used.reserve(&attr.identifier);
-            }
-            Block::Header(_, attr, title) if index > 0 || !first_is_identified => {
+            Block::Header(_, attr, title)
+                if attr.identifier.is_empty() && (index > 0 || !first_is_identified) =>
+            {
                 attr.identifier = xml_identifier(&used.register(
                     IdentifierOptions {
                         auto: true,
@@ -40,9 +56,6 @@ fn identify(blocks: &mut [Block], used: &mut IdentifierRegistry, first_is_identi
             }
             Block::Div(attr, children) => {
                 let becomes_section = !attr.identifier.is_empty() && is_single_section(children);
-                if becomes_section {
-                    used.reserve(&attr.identifier);
-                }
                 identify(children, used, becomes_section);
             }
             _ => {}
@@ -165,10 +178,6 @@ pub(super) fn add_first_heading(blocks: &mut Vec<Block>, title: Vec<Inline>) {
         return;
     }
     let mut attr = Attr::empty();
-    attr.identifier = title_identifier(&title);
-    if attr.identifier.is_empty() {
-        attr.identifier = "section".into();
-    }
     attr.classes.push("unnumbered".into());
     blocks.insert(0, Block::Header(1, attr, title));
 }

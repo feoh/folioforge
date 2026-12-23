@@ -3,6 +3,7 @@
 //! Textile lists and tables hold one line per item, so anything more is
 //! written as HTML, inside which paragraphs need tags too.
 
+use crate::extensions::Extensions;
 use crate::layout::blocks::{Dimension, all_rows, body_rows, escape_uri, full_rows};
 use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -24,7 +25,10 @@ impl Writer for TextileWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut state = State::default();
+        let mut state = State {
+            keeps_tex: Extensions::of_writer("textile", options).has("raw_tex"),
+            ..State::default()
+        };
         let variables = template::begin(document, options, &mut state)?;
         let mut output = state.blocks(&document.blocks);
         if !state.notes.is_empty() {
@@ -53,9 +57,19 @@ struct State {
     /// The number the next numbered item has to state.
     start: Option<i64>,
     inside_html: bool,
+    /// The `raw_tex` extension.
+    keeps_tex: bool,
 }
 
 impl State {
+    fn keeps_raw(&self, format: &str) -> bool {
+        match format {
+            "html" | "textile" => true,
+            "latex" | "tex" => self.keeps_tex,
+            _ => false,
+        }
+    }
+
     fn blocks(&mut self, blocks: &[Block]) -> String {
         blocks
             .iter()
@@ -90,7 +104,7 @@ impl State {
                 self.paragraph(contents)
             }
             Block::RawBlock(format, source) => {
-                if matches!(format.as_str(), "html" | "textile") {
+                if self.keeps_raw(format) {
                     source.clone()
                 } else {
                     String::new()
@@ -351,7 +365,7 @@ impl State {
                 format!("<span class=\"math\">{}</span>", escape_html(source))
             }
             Inline::RawInline(format, source) => {
-                if matches!(format.as_str(), "html" | "textile") {
+                if self.keeps_raw(format) {
                     source.clone()
                 } else {
                     String::new()

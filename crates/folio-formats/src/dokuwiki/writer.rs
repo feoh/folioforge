@@ -14,6 +14,7 @@ use crate::wiki::{
 use crate::writer::WrapMode;
 use folio_core::model::{Block, Cell, Document, Inline, MathType, Table};
 use folio_core::resource::ConversionContext;
+use std::borrow::Cow;
 
 pub struct DokuWikiWriter;
 
@@ -67,8 +68,28 @@ struct Renderer {
     in_cell: bool,
 }
 
+/// Raw blocks in the same format that follow each other are one block.
+fn joined_raw_blocks(blocks: &[Block]) -> Vec<Cow<'_, Block>> {
+    let mut joined: Vec<Cow<'_, Block>> = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        if let Block::RawBlock(format, source) = block
+            && let Some(last) = joined.last_mut()
+            && matches!(last.as_ref(), Block::RawBlock(before, _) if before == format)
+        {
+            if let Block::RawBlock(_, before) = last.to_mut() {
+                before.push('\n');
+                before.push_str(source);
+            }
+            continue;
+        }
+        joined.push(Cow::Borrowed(block));
+    }
+    joined
+}
+
 impl Renderer {
     fn blocks(&mut self, blocks: &[Block]) -> String {
+        let blocks = joined_raw_blocks(blocks);
         let rendered = blocks.iter().map(|block| {
             let mut text = self.block(block);
             if self.in_cell && text.ends_with('\n') {

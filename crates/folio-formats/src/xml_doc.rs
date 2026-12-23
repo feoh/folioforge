@@ -9,7 +9,7 @@ use crate::writer::WrapMode;
 use crate::xml_tree::Inlines;
 use folio_core::model::{
     Alignment, Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberDelimiter,
-    ListNumberStyle, MathType, QuoteType, Row, Table, TableBody, Target,
+    ListNumberStyle, MathType, MetaValue, QuoteType, Row, Table, TableBody, Target,
 };
 use std::collections::VecDeque;
 use unicode_width::UnicodeWidthStr;
@@ -1012,5 +1012,14 @@ fn starts_tight(item: &[Block]) -> bool {
             .flat_map(|(_, definitions)| definitions)
             .all(|definition| starts_tight(definition)),
         Some(_) => false,
+    }
+}
+
+/// The text of a metadata field that holds one piece of text.
+pub(crate) fn metadata_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::String(text) => text.clone(),
+        MetaValue::Inlines(inlines) => text_of(inlines),
+        _ => String::new(),
     }
 }

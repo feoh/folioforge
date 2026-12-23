@@ -207,12 +207,12 @@ fn is_curly_quote(ch: char) -> bool {
 }
 
 /// Escaped text whose spaces may break.
-pub(crate) fn breakable(text: &str, ascii: bool) -> Doc {
+pub(crate) fn breakable(text: &str, context: Context, ascii: bool) -> Doc {
     let mut doc = Doc::empty();
     let escaped = if ascii {
-        escape_to_ascii(text, Context::Text)
+        escape_to_ascii(text, context)
     } else {
-        escape(text, Context::Text)
+        escape(text, context)
     };
     for (index, word) in escaped.split([' ', '\n']).enumerate() {
         if index > 0 {
