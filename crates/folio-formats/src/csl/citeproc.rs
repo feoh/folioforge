@@ -62,12 +62,19 @@ fn process_within(
     let words = locales.locator_words();
     let near = style.citation_options.near_note_distance;
     let groups = positioned(&collected.groups, &by_id, &words, near);
-    // References that only `nocite` names are compared as if cited once.
+    for item in groups.iter().flatten() {
+        if let (Some(entry), Some(note)) = (item.entry, item.cite.first_note) {
+            processor.first_notes[entry] = Some(note);
+        }
+    }
+    // References that only `nocite` names are compared as if cited once. All
+    // look the same as "ibid.".
     let all = (0..processor.entries.len()).map(|entry| (entry, Position::First));
     let uses = groups
         .iter()
         .flatten()
         .filter_map(|item| Some((item.entry?, item.cite.position)))
+        .filter(|(_, position)| matches!(position, Position::First | Position::Subsequent))
         .chain(all)
         .collect::<Vec<_>>();
     processor.disambiguate(&uses)?;

@@ -52,6 +52,8 @@ pub(super) struct Processor<'a> {
     pub(super) order: Vec<usize>,
     /// Entries in the order that the bibliography lists them.
     listed: Vec<usize>,
+    /// The note that cites each entry first, if another cites it again.
+    pub(super) first_notes: Vec<Option<i64>>,
     pub(super) link_citations: bool,
     pub(super) link_bibliography: bool,
     pub(super) warnings: Vec<String>,
@@ -136,6 +138,7 @@ impl<'a> Processor<'a> {
             locales,
             budget,
             order: (0..items.len()).collect(),
+            first_notes: vec![None; items.len()],
             listed: (0..items.len()).collect(),
             entries: items
                 .into_iter()
@@ -239,6 +242,7 @@ impl<'a> Processor<'a> {
     ) -> Result<(String, Vec<Person>), String> {
         let cite = Cite {
             position,
+            first_note: self.first_notes[entry].filter(|_| position != Position::First),
             ..Cite::default()
         };
         let held = self.budget.held();
