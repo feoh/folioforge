@@ -327,7 +327,7 @@ fn citeproc_is_opt_in_and_requires_a_local_style() {
 }
 
 #[test]
-fn syntax_highlighting_options_reject_writers_without_native_renderers() {
+fn syntax_highlighting_options_are_accepted_by_all_writers() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let output = run_with_stdin(
@@ -335,9 +335,8 @@ fn syntax_highlighting_options_reject_writers_without_native_renderers() {
         b"text\n",
         &home,
     );
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("options are not supported by the"));
-    assert!(output.stdout.is_empty());
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"text\n");
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -354,7 +353,7 @@ fn defaults_files_merge_in_order_with_cli_overrides() {
     fs::write(
         &first,
         format!(
-            "to: plain\nstandalone: true\ncolumns: 50\nmetadata:\n  title: Earlier\ninclude-before-body: [{}]\n",
+            "to: plain\nstandalone: true\ncolumns: 50\nmetadata:\n  author: Earlier\ninclude-before-body: [{}]\n",
             config.join("before.txt").display()
         ),
     )
@@ -362,7 +361,7 @@ fn defaults_files_merge_in_order_with_cli_overrides() {
     fs::write(
         &second,
         format!(
-            "columns: 60\nmetadata:\n  title: Later\ninclude-before-body: [{}]\n",
+            "columns: 60\nmetadata:\n  author: Later\ninclude-before-body: [{}]\n",
             config.join("later.txt").display()
         ),
     )
@@ -374,7 +373,7 @@ fn defaults_files_merge_in_order_with_cli_overrides() {
             "--defaults",
             second.to_str().unwrap(),
             "--metadata",
-            "title=CLI",
+            "author=CLI",
             "--columns=20",
             "-f",
             "markdown",
@@ -388,7 +387,7 @@ fn defaults_files_merge_in_order_with_cli_overrides() {
         String::from_utf8_lossy(&output.stderr)
     );
     let rendered = String::from_utf8(output.stdout).unwrap();
-    assert!(rendered.contains("LaterCLI"), "{rendered}");
+    assert!(rendered.contains("Later; CLI"), "{rendered}");
     assert!(!rendered.contains("Earlier"), "{rendered}");
     assert!(rendered.contains("FIRST INCLUDE"), "{rendered}");
     assert!(rendered.contains("SECOND INCLUDE"), "{rendered}");
@@ -2934,13 +2933,13 @@ fn standalone_json_output_matches_reference_and_drops_the_final_newline() {
         serde_json::from_slice::<Value>(&standalone).unwrap(),
         serde_json::from_slice::<Value>(MARKDOWN_HTML_ORACLE).unwrap()
     );
-    // Custom template inputs stay unsupported for JSON output.
+    // Template inputs have no effect on JSON output.
     let templated = isolated_command(&home)
         .args(["-s", "-f", "markdown", "-t", "json", "-V", "x=y"])
         .arg(MARKDOWN_HTML_SOURCE_PATH)
         .output()
         .unwrap();
-    assert!(!templated.status.success());
+    assert_eq!(templated.stdout, standalone);
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -3046,9 +3045,9 @@ fn standalone_latex_accepts_its_minimal_native_shell() {
         String::from_utf8_lossy(&output.stderr)
     );
     let output = String::from_utf8(output.stdout).unwrap();
-    assert!(output.starts_with("\\documentclass{article}\n"));
+    assert!(output.contains("\n]{article}\n"));
     assert!(output.contains("\\providecommand{\\tightlist}"));
-    assert!(output.contains("\\begin{document}\n\\section{Release summary}"));
+    assert!(output.contains("\\begin{document}\n\n\\section{Release summary}"));
     assert!(output.ends_with("\\end{document}\n"));
     fs::remove_dir_all(home).unwrap();
 }
@@ -3087,7 +3086,7 @@ fn custom_template_uses_data_directory_metadata_and_body_includes() {
     let templates = data_dir.join("templates");
     fs::create_dir_all(&templates).unwrap();
     fs::write(
-        templates.join("custom.template"),
+        templates.join("custom.plain"),
         "$lang$|$include-before$|$title$|$body$|$include-after$",
     )
     .unwrap();
@@ -3253,7 +3252,7 @@ fn ms_cli_supports_standalone_and_pdf_engine_link_options() {
     assert!(standalone.status.success());
     assert!(standalone.stderr.is_empty());
     let standalone_text = String::from_utf8(standalone.stdout).unwrap();
-    assert!(standalone_text.starts_with(".EQ\ndelim @@\n.EN\n.TL\nRiver Survey Field Notes\n"));
+    assert!(standalone_text.contains(".EQ\ndelim @@\n.EN\n.TL\nRiver Survey Field Notes\n"));
 
     fs::remove_file(input).unwrap();
 }

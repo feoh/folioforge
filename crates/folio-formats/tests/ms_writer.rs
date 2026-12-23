@@ -83,10 +83,10 @@ fn ms_standalone_shell_wraps_fragment_with_title_metadata() {
     let fragment = write(FIELD_NOTES, false, None);
     let standalone = write(FIELD_NOTES, true, None);
     assert!(fragment.starts_with(".SH 1\n"));
-    assert!(standalone.starts_with(".EQ\ndelim @@\n.EN\n.TL\nRiver Survey Field Notes\n"));
+    assert!(standalone.contains(".EQ\ndelim @@\n.EN\n.TL\nRiver Survey Field Notes\n"));
     assert!(standalone.contains(".AU\nMorgan Lee\n.AU\nPriya Shah\n"));
     assert!(standalone.find(".1C\n").unwrap() < standalone.find(".SH 1\n").unwrap());
-    assert!(standalone.ends_with(&fragment[fragment.find(".SH 1\n").unwrap()..]));
+    assert!(standalone.ends_with(&format!("{fragment}.pdfsync\n")));
 }
 
 #[test]

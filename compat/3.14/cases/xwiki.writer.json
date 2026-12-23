@@ -5,9 +5,18 @@
     "writer": "xwiki",
     "input": "crates/folio-formats/tests/compat/xwiki/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/xwiki/writer/field-notes.json",
-    "writer_options": ["--standalone"],
+    "writer_options": [
+      "--standalone"
+    ],
     "compare_as": "text",
-    "feature_ids": ["xwiki-writer", "standalone-fragment-equivalence", "heading", "emphasis", "labeled-link", "bullet-list"],
+    "feature_ids": [
+      "xwiki-writer",
+      "standalone-fragment-equivalence",
+      "heading",
+      "emphasis",
+      "labeled-link",
+      "bullet-list"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -19,7 +28,10 @@
     "input": "crates/folio-formats/tests/compat/xwiki/writer/table-header.json",
     "json_document": "crates/folio-formats/tests/compat/xwiki/writer/table-header.json",
     "compare_as": "text",
-    "feature_ids": ["xwiki-writer", "table-header-cells"],
+    "feature_ids": [
+      "xwiki-writer",
+      "table-header-cells"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -31,7 +43,10 @@
     "input": "crates/folio-formats/tests/compat/xwiki/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/xwiki/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": ["xwiki-writer", "raw-inline-fallback"],
+    "feature_ids": [
+      "xwiki-writer",
+      "raw-inline-fallback"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -121,6 +136,48 @@
     "feature_ids": [
       "xwiki-writer",
       "escapes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xwiki-default-template-rich",
+    "reader": "json",
+    "writer": "xwiki",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "rendered-metadata",
+      "table-of-contents"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xwiki-default-template-structured",
+    "reader": "json",
+    "writer": "xwiki",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "structured-metadata",
+      "template-variables"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--variable=header-includes=EXTRA",
+      "--variable=lang=en"
     ],
     "expected_exit": 0,
     "expected_errors": [],

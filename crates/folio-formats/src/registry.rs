@@ -309,11 +309,9 @@ impl FormatOptions {
         if !(html || epub || beamer || slides || writer == "pptx") {
             self.incremental = None;
         }
-        if self.list_of_figures || self.list_of_tables {
-            if !(docx || template) {
-                self.list_of_figures = false;
-                self.list_of_tables = false;
-            }
+        if !(docx || template) {
+            self.list_of_figures = false;
+            self.list_of_tables = false;
         }
         if self.slide_level.is_some() && !(beamer || slides || writer == "pptx") {
             self.slide_level = None;

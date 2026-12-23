@@ -20,10 +20,17 @@ Pandoc 3.14 may be downloaded by test tooling from its official release for orac
 ## Embedded stylesheet rules
 
 - `crates/folio-formats/src/html/citations.rs`: the bibliography rules (the constants `OPENING` and `CLOSING`) are from `data/templates/styles.citations.html` in Pandoc 3.14, offered under the BSD 3-clause license as an alternative to the GPL. EPUB output contains them when it has a bibliography. They are covered by the license text below.
-- `crates/folio-formats/src/highlight/css.rs`: the fixed layout rules for highlighted code (the constants `LAYOUT` and `LINE_ANCHORS`, and the line-number and container rules around the generated colors) are from `skylighting-format-blaze-html` 0.1.3, file `src/Skylighting/Format/HTML.hs`. The introductory comment `/* CSS for syntax highlighting */` is from the templates of Pandoc 3.14, which are offered under the BSD 3-clause license as an alternative to the GPL. HTML and EPUB output contains this stylesheet when it has highlighted code. The rules for each kind of token are generated from Folioforge's own table. These sources are used under this license:
+- `crates/folio-formats/src/highlight/css.rs`: the fixed layout rules for highlighted code (the constants `LAYOUT` and `LINE_ANCHORS`, and the line-number and container rules around the generated colors) are from `skylighting-format-blaze-html` 0.1.3, file `src/Skylighting/Format/HTML.hs`. The introductory comment `/* CSS for syntax highlighting */` is from the templates of Pandoc 3.14, which are offered under the BSD 3-clause license as an alternative to the GPL. HTML and EPUB output contains this stylesheet when it has highlighted code. The rules for each kind of token are generated from Folioforge's own table. They are used under the license below.
+- `crates/folio-formats/src/highlight/preamble.rs`: the fixed definitions that highlighted code needs in the preamble of a document. The definition of each kind of token is generated from Folioforge's own table. LaTeX, Beamer, ConTeXt and Typst output contains these definitions when it has highlighted code.
+  - `LATEX`, `LATEX_FRAMED` and `LATEX_UNFRAMED` are from `skylighting-format-latex` 0.1, file `src/Skylighting/Format/LaTeX.hs` (BSD 3-clause).
+  - `CONTEXT` is from `skylighting-format-context` 0.1.0.2, file `src/Skylighting/Format/ConTeXt.hs` (BSD 3-clause).
+  - `TYPST` is from `skylighting-format-typst` 0.1, file `src/Skylighting/Format/Typst.hs` (BSD 3-clause).
+
+These sources are used under the following license. In the `skylighting-format` packages its third clause reads: "The names of the contributors may not be used to endorse or promote products derived from this software without specific prior written permission."
 
 ```text
 Copyright (c) 2016-2018, John MacFarlane
+Copyright (c) 2022, Albert Krewinkel, John MacFarlane
 Copyright (c) 2014--2024, John MacFarlane
 
 All rights reserved.

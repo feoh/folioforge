@@ -6,7 +6,14 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/field-notes.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/field-notes.json",
     "compare_as": "text",
-    "feature_ids": ["mediawiki-writer", "heading", "emphasis", "piped-internal-link", "bullet-list", "verbatim"],
+    "feature_ids": [
+      "mediawiki-writer",
+      "heading",
+      "emphasis",
+      "piped-internal-link",
+      "bullet-list",
+      "verbatim"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +25,11 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/uri-schemes.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/uri-schemes.json",
     "compare_as": "text",
-    "feature_ids": ["mediawiki-writer", "external-uri-schemes", "internal-wiki-namespace"],
+    "feature_ids": [
+      "mediawiki-writer",
+      "external-uri-schemes",
+      "internal-wiki-namespace"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +41,10 @@
     "input": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/man/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["mediawiki-writer", "empty-document"],
+    "feature_ids": [
+      "mediawiki-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +56,10 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/raw-html.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/raw-html.json",
     "compare_as": "text",
-    "feature_ids": ["mediawiki-writer", "raw-html"],
+    "feature_ids": [
+      "mediawiki-writer",
+      "raw-html"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +71,11 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/code-escaping.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/code-escaping.json",
     "compare_as": "text",
-    "feature_ids": ["mediawiki-writer", "inline-code", "html-escaping"],
+    "feature_ids": [
+      "mediawiki-writer",
+      "inline-code",
+      "html-escaping"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -66,7 +87,11 @@
     "input": "crates/folio-formats/tests/compat/mediawiki/writer/notes.json",
     "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/notes.json",
     "compare_as": "text",
-    "feature_ids": ["mediawiki-writer", "footnote-reference", "references-section"],
+    "feature_ids": [
+      "mediawiki-writer",
+      "footnote-reference",
+      "references-section"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -156,6 +181,48 @@
     "feature_ids": [
       "mediawiki-writer",
       "escapes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-default-template-rich",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "rendered-metadata",
+      "table-of-contents"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "mediawiki-default-template-structured",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "structured-metadata",
+      "template-variables"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--variable=header-includes=EXTRA",
+      "--variable=lang=en"
     ],
     "expected_exit": 0,
     "expected_errors": [],

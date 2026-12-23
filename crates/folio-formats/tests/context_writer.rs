@@ -58,6 +58,6 @@ fn context_writer_supports_empty_minimal_and_standalone_template() {
     );
     assert!(
         write(include_bytes!("compat/context/writer/minimal.json"), true)
-            .starts_with("\\setupinteraction[state=start]\n\\setuppagenumbering[location={footer,middle}]\n\\defineitemgroup[enumerate]\n")
+            .ends_with("\n\\starttext\n\nMinimal text\n\n\\stoptext\n")
     );
 }

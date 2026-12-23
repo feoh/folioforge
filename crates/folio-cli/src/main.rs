@@ -90,6 +90,8 @@ struct Cli {
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
     metadata_files: Vec<PathBuf>,
+    /// Metadata from files, for fields that the document does not set.
+    file_metadata: std::collections::BTreeMap<String, folio_formats::MetaValue>,
     variables: TemplateContext,
     include_in_header: Vec<PathBuf>,
     title_prefix: Option<String>,
@@ -411,6 +413,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         data_dir: None,
         metadata: Vec::new(),
         metadata_files: Vec::new(),
+        file_metadata: Default::default(),
         variables: TemplateContext::new(),
         include_in_header: Vec::new(),
         title_prefix: None,
@@ -1701,7 +1704,6 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
         .chain(cli.metadata_files.iter())
         .cloned()
         .collect::<Vec<_>>();
-    let mut metadata = std::collections::BTreeMap::new();
     if !metadata_paths.is_empty() {
         let current_dir = env::current_dir().map_err(|error| error.to_string())?;
         let mut context = ConversionContext::new(ResourceOptions {
@@ -1725,30 +1727,25 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
         for path in metadata_paths {
             for (key, value) in defaults::load_metadata_file(&path, &mut context)? {
-                metadata.insert(key, value);
+                cli.file_metadata.insert(key, value);
             }
         }
     }
-    let default_metadata_keys = defaults
-        .metadata
-        .keys()
-        .cloned()
-        .collect::<std::collections::BTreeSet<_>>();
-    metadata.extend(defaults.metadata);
+    // Values for the same field add up to a list.
+    let mut metadata = defaults.metadata;
     for (key, value) in std::mem::take(&mut cli.metadata) {
-        if default_metadata_keys.contains(&key) {
-            let existing = metadata
-                .remove(&key)
-                .expect("defaults metadata key is present");
-            let mut values = match existing {
-                folio_formats::MetaValue::List(values) => values,
-                value => vec![value],
-            };
-            values.push(value);
-            metadata.insert(key, folio_formats::MetaValue::List(values));
-        } else {
-            metadata.insert(key, value);
-        }
+        let value = match metadata.remove(&key) {
+            None => value,
+            Some(existing) => {
+                let mut values = match existing {
+                    folio_formats::MetaValue::List(values) => values,
+                    value => vec![value],
+                };
+                values.push(value);
+                folio_formats::MetaValue::List(values)
+            }
+        };
+        metadata.insert(key, value);
     }
     cli.metadata = metadata.into_iter().collect();
     let mut variables = defaults.variables;
@@ -2239,6 +2236,9 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
             *failure_status = reader_failure_status(&from.0);
             error.to_string()
         })?;
+    for (key, value) in cli.file_metadata {
+        document.metadata.entry(key).or_insert(value);
+    }
     for (key, value) in document_metadata {
         document.metadata.insert(key, value);
     }

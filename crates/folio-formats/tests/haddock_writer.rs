@@ -59,5 +59,6 @@ fn haddock_standalone_option_uses_the_template_path() {
             ..Default::default()
         },
     );
-    assert_eq!(fragment, standalone);
+    assert_eq!(fragment, "\n");
+    assert_eq!(standalone, "");
 }

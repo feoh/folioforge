@@ -608,8 +608,38 @@
       "figures"
     ]
   },
-  {"id": "plain-writer-grid-column-rules", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "json_document": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "compare_as": "text", "feature_ids": ["plain-writer", "grid-table-spans"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "plain-writer-raw-blocks-and-figures", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "compare_as": "text", "feature_ids": ["plain-writer", "raw-blocks", "figures", "bibliography"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "plain-writer-grid-column-rules",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/tables/writer/column-rules.json",
+    "json_document": "crates/folio-formats/tests/compat/tables/writer/column-rules.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "grid-table-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-raw-blocks-and-figures",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "raw-blocks",
+      "figures",
+      "bibliography"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "plain-writer-figure-images",
     "reader": "json",
@@ -635,6 +665,48 @@
     "feature_ids": [
       "plain-writer",
       "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-default-template-rich",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "rendered-metadata",
+      "table-of-contents"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-default-template-structured",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "structured-metadata",
+      "template-variables"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--variable=header-includes=EXTRA",
+      "--variable=lang=en"
     ],
     "expected_exit": 0,
     "expected_errors": [],

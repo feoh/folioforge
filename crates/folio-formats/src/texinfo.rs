@@ -45,8 +45,6 @@ impl Writer for TexinfoWriter {
                 || !template::authors(document).is_empty();
             variables.define("titlepage", has_title_page);
             variables.define("strikeout", writer.strikes_out);
-        } else if document.blocks.is_empty() {
-            body.push('\n');
         }
         let output = match variables {
             Some(variables) => {

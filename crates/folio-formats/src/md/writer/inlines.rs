@@ -580,7 +580,7 @@ fn semicolons(parts: Vec<Doc>) -> Doc {
     let mut out = Doc::default();
     for (index, part) in parts.into_iter().enumerate() {
         if index > 0 {
-            out.push(cat![";", space()]);
+            out.push("; ");
         }
         out.push(part);
     }

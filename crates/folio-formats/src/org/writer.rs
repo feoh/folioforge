@@ -559,7 +559,7 @@ impl State<'_> {
         let mut whole = text(&format!("[cite{style}:"));
         for (index, citation) in citations.iter().enumerate() {
             if index > 0 {
-                whole.push(cat![";", space()]);
+                whole.push("; ");
             }
             if !citation.prefix.is_empty() {
                 let mut prefix = self.inlines(&citation.prefix);

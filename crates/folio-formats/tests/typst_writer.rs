@@ -34,13 +34,14 @@ fn typst_writer_handles_empty_and_minimal_documents() {
 }
 
 #[test]
-fn typst_writer_rejects_unimplemented_standalone_output() {
+fn typst_writer_fills_in_its_template() {
     let options = FormatOptions {
         standalone: true,
         ..FormatOptions::default()
     };
-    let error = render_with_options(&Document::empty(), &options).unwrap_err();
-    assert!(error.contains("standalone output is unsupported"));
+    let output = render_with_options(&Document::empty(), &options).unwrap();
+    assert!(output.starts_with("#set terms(hanging-indent: 1.5em)\n"));
+    assert!(output.contains("\n#show: doc => conf(\n"));
 }
 
 #[test]

@@ -5,9 +5,16 @@
     "writer": "markdown_strict",
     "input": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/profile-probe.json",
-    "writer_options": ["--wrap=none"],
+    "writer_options": [
+      "--wrap=none"
+    ],
     "compare_as": "text",
-    "feature_ids": ["markdown-writer", "markdown-strict-html-tables", "markdown-strict-citations", "markdown-strict-footnotes"],
+    "feature_ids": [
+      "markdown-writer",
+      "markdown-strict-html-tables",
+      "markdown-strict-citations",
+      "markdown-strict-footnotes"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -19,7 +26,10 @@
     "input": "crates/folio-formats/tests/compat/md/writer/empty.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/empty.json",
     "compare_as": "text",
-    "feature_ids": ["markdown-strict-writer", "empty-document"],
+    "feature_ids": [
+      "markdown-strict-writer",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -31,7 +41,10 @@
     "input": "crates/folio-formats/tests/compat/md/writer/minimal.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/minimal.json",
     "compare_as": "text",
-    "feature_ids": ["markdown-strict-writer", "minimal-document"],
+    "feature_ids": [
+      "markdown-strict-writer",
+      "minimal-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,9 +55,14 @@
     "writer": "markdown_strict",
     "input": "crates/folio-formats/tests/compat/md/writer/field-guide.json",
     "json_document": "crates/folio-formats/tests/compat/md/writer/field-guide.json",
-    "writer_options": ["--wrap=none"],
+    "writer_options": [
+      "--wrap=none"
+    ],
     "compare_as": "text",
-    "feature_ids": ["markdown-writer", "independently-authored-field-guide"],
+    "feature_ids": [
+      "markdown-writer",
+      "independently-authored-field-guide"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -57,8 +75,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-references-and-notes-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "markdown-strict-writer",
-        "references-and-notes"
+      "markdown-strict-writer",
+      "references-and-notes"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -72,8 +90,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-containers-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "markdown-strict-writer",
-        "containers"
+      "markdown-strict-writer",
+      "containers"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -87,8 +105,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-inlines-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "markdown-strict-writer",
-        "inlines"
+      "markdown-strict-writer",
+      "inlines"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -102,8 +120,8 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-headings-html-links-markdown.json",
     "compare_as": "text",
     "feature_ids": [
-        "markdown-strict-writer",
-        "headings-html-links"
+      "markdown-strict-writer",
+      "headings-html-links"
     ],
     "expected_exit": 0,
     "expected_errors": [],
@@ -117,8 +135,50 @@
     "json_document": "crates/folio-formats/tests/compat/md/reader/probe-alerts-gfm.json",
     "compare_as": "text",
     "feature_ids": [
-        "markdown-strict-writer",
-        "alerts"
+      "markdown-strict-writer",
+      "alerts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-default-template-rich",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/rich.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "rendered-metadata",
+      "table-of-contents"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--toc",
+      "--number-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-strict-default-template-structured",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "json_document": "crates/folio-formats/tests/compat/templates/standalone/structured.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "default-template",
+      "structured-metadata",
+      "template-variables"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--variable=header-includes=EXTRA",
+      "--variable=lang=en"
     ],
     "expected_exit": 0,
     "expected_errors": [],

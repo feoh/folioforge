@@ -95,12 +95,19 @@ fn title_block(variables: &TemplateContext) -> Doc {
         }
         authors.push(author);
     }
+    let has_authors = !authors.is_empty();
+    let date = variables.text("date").unwrap_or_default();
+    // Without a date the line of the authors ends with a break of its own.
+    let ending = (has_authors && date.is_empty())
+        .then(cr)
+        .unwrap_or_default();
     cat![
         variables.text("title").unwrap_or_default(),
         cr(),
         authors,
         cr(),
-        variables.text("date").unwrap_or_default(),
+        date,
+        ending,
     ]
 }
 
