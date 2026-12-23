@@ -833,6 +833,7 @@ impl<'a> Engine<'a> {
     pub fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut result = Doc::empty();
         let mut line_is_empty = true;
+        let mut line_has_text = false;
         let mut leading = true;
         for (index, inline) in inlines.iter().enumerate() {
             match inline {
@@ -840,13 +841,15 @@ impl<'a> Engine<'a> {
                     if leading && index == 0 || leading && inlines[index - 1] == Inline::LineBreak {
                         result.push("\\hfill\\break");
                         result.push(Doc::cr());
+                        line_has_text = true;
                     } else {
-                        // A verbatim box at the end would lose its line height.
-                        if line_is_empty || index > 0 && ends_in_code(&inlines[index - 1]) {
+                        // A line of nothing but verbatim boxes would lose its height.
+                        if !line_has_text {
                             result.push("\\strut ");
                         }
                         result.push("\\\\");
                         result.push(Doc::cr());
+                        line_has_text = false;
                     }
                     line_is_empty = true;
                     continue;
@@ -863,6 +866,7 @@ impl<'a> Engine<'a> {
             };
             if !shows_nothing {
                 line_is_empty = false;
+                line_has_text |= !is_only_code(inline);
             }
             leading = false;
             let rendered = self.inline(inline);
@@ -1190,9 +1194,12 @@ fn is_display_environment(text: &str) -> bool {
         })
 }
 
-fn ends_in_code(inline: &Inline) -> bool {
-    matches!(inline, Inline::Code(..))
-        || children_of(inline).is_some_and(|children| children.last().is_some_and(ends_in_code))
+fn is_only_code(inline: &Inline) -> bool {
+    match inline {
+        Inline::Code(..) | Inline::Space | Inline::SoftBreak => true,
+        Inline::RawInline(format, _) => !matches!(format.as_str(), "latex" | "tex"),
+        _ => children_of(inline).is_some_and(|children| children.iter().all(is_only_code)),
+    }
 }
 
 /// Whether the items of this shape are set without extra space: they start

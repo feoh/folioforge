@@ -211,8 +211,11 @@ impl Renderer<'_> {
                 let tight = items.iter().all(|item| is_tight(item));
                 let options = numbering(*attributes, tight, self.enumerations);
                 self.enumerations += 1;
+                // Pandoc forgets what it saw inside an enumeration.
+                let (urls, highlights) = (self.urls, self.highlights);
                 let list = self.list(&format!("\\startenumerate{options}"), "enumerate", items);
                 self.enumerations -= 1;
+                (self.urls, self.highlights) = (urls, highlights);
                 list
             }
             Block::DefinitionList(items) => {
@@ -623,7 +626,7 @@ impl Renderer<'_> {
         }
         let address = target.replace('#', "\\#").replace('%', "\\%");
         if let [Inline::Str(text)] = children
-            && text == target
+            && *text == crate::latex::escape::percent_decode(target)
         {
             self.urls += 1;
             let number = self.urls;
