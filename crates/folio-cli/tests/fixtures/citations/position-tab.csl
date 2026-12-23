@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info><title>Position after a tab</title><id>position-tab</id></info>
+  <citation disambiguate-add-givenname="true"><layout><choose>
+    <if	position="subsequent"><names variable="author"><name form="short"/></names></if>
+    <else><text variable="title"/></else>
+  </choose></layout></citation>
+</style>

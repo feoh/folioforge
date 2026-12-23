@@ -168,6 +168,10 @@ fn effective_options<'a>(
 }
 
 impl FragmentWriter for Renderer<'_> {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
+
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         Renderer::inlines(self, inlines)
     }

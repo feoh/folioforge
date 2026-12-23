@@ -235,10 +235,16 @@ impl Writer for BbcodeWriter {
 }
 
 impl template::FragmentWriter for Renderer {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
+
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let outer = std::mem::take(&mut self.out);
         Renderer::inlines(self, inlines);
-        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
+        Ok(text(
+            &std::mem::replace(&mut self.out, outer).finish_inlines(),
+        ))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let outer = std::mem::take(&mut self.out);

@@ -117,6 +117,16 @@ impl Layout {
         self.output
     }
 
+    /// The output with a space requested after the last text.
+    pub(crate) fn finish_inlines(self) -> String {
+        let has_space = self.gap == Gap::Space && !self.output.is_empty();
+        let mut output = self.finish();
+        if has_space {
+            output.push(' ');
+        }
+        output
+    }
+
     pub(crate) fn finish(mut self) -> String {
         self.chomp(Mark::default());
         self.output

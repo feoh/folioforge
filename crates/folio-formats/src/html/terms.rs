@@ -1,9 +1,10 @@
-//! Headings that a page supplies in the language of the document.
+//! Headings that a page supplies in the language of the document. The wording is
+//! that of the captions in LaTeX's `babel` package; see `LICENSES.md`.
 
 /// The heading of an abstract, by primary language subtag.
 const ABSTRACT: &[(&str, &str)] = &[
     ("ar", "ملخص"),
-    ("bg", "Резюме"),
+    ("bg", "Абстракт"),
     ("ca", "Resum"),
     ("cs", "Abstrakt"),
     ("da", "Resumé"),
@@ -24,7 +25,7 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("is", "Útdráttur"),
     ("it", "Sommario"),
     ("ja", "概要"),
-    ("ko", "요약"),
+    ("ko", "요 약"),
     ("lt", "Santrauka"),
     ("lv", "Anotācija"),
     ("nb", "Sammendrag"),
@@ -41,7 +42,7 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("sv", "Sammanfattning"),
     ("tr", "Özet"),
     ("uk", "Анотація"),
-    ("vi", "Tóm tắt"),
+    ("vi", "Tóm tắt nội dung"),
     ("zh", "摘要"),
 ];
 
@@ -59,7 +60,7 @@ const CAPTION_LISTS: &[(&str, &str, &str)] = &[
     ("nl", "Lijst van figuren", "Lijst van tabellen"),
     ("nn", "Figurar", "Tabellar"),
     ("no", "Figurer", "Tabeller"),
-    ("pl", "Spis rysunków", "Spis tabel"),
+    ("pl", "Spis rysunków", "Spis tablic"),
     ("pt", "Lista de Figuras", "Lista de Tabelas"),
     ("ru", "Список иллюстраций", "Список таблиц"),
     ("sv", "Figurer", "Tabeller"),

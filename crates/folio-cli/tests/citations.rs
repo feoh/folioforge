@@ -317,3 +317,17 @@ fn only_the_command_line_may_name_a_bibliography_elsewhere() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn attributes_of_a_style_may_follow_any_white_space() {
+    assert_matches(
+        &[
+            "-t",
+            "plain",
+            "-C",
+            "--csl=position-tab.csl",
+            "position-tab.md",
+        ],
+        "position-tab.txt",
+    );
+}
