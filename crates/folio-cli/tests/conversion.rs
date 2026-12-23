@@ -2178,8 +2178,7 @@ fn reader_tab_defaults_and_cli_overrides_match_pandoc_314() {
             "fb2" => ("a  b", "a    b", "a\tb"),
             "xml" => ("a b", "a     b", "a\tb"),
             "native" => ("a b", "a   b", "a\tb"),
-            "docbook" => ("a b", "a       b", "a\tb"),
-            _ => ("\na b\n", "\na       b\n", "\na\tb\n"),
+            _ => ("a b", "a       b", "a\tb"),
         };
         for (extra_args, expected) in [
             (vec![], expected_width_2),

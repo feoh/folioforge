@@ -1,0 +1,703 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {
+  "abstract": {
+   "t": "MetaBlocks",
+   "c": [
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Ropes"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "fray."
+      }
+     ]
+    },
+    {
+     "t": "Header",
+     "c": [
+      1,
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "Method"
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Para",
+     "c": [
+      {
+       "t": "Str",
+       "c": "We"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "pulled."
+      }
+     ]
+    }
+   ]
+  },
+  "author": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Lena"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Voss"
+      }
+     ]
+    },
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Pia"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "R."
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Odell"
+      },
+      {
+       "t": "Note",
+       "c": [
+        {
+         "t": "Para",
+         "c": [
+          {
+           "t": "Str",
+           "c": "Both"
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Str",
+           "c": "authors"
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Str",
+           "c": "tied"
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Str",
+           "c": "knots."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "copyright": {
+   "t": "MetaMap",
+   "c": {
+    "holder": {
+     "t": "MetaString",
+     "c": "The authors"
+    },
+    "statement": {
+     "t": "MetaString",
+     "c": "© Voss and Odell"
+    },
+    "year": {
+     "t": "MetaString",
+     "c": "2021"
+    }
+   }
+  },
+  "date": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "2021-09-03"
+    }
+   ]
+  },
+  "institute": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaInlines",
+     "c": [
+      {
+       "t": "Str",
+       "c": "Quay"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Office,"
+      },
+      {
+       "t": "Space"
+      },
+      {
+       "t": "Str",
+       "c": "Norway"
+      }
+     ]
+    }
+   ]
+  },
+  "license": {
+   "t": "MetaMap",
+   "c": {
+    "text": {
+     "t": "MetaString",
+     "c": "Copy freely."
+    },
+    "type": {
+     "t": "MetaString",
+     "c": "open-access"
+    }
+   }
+  },
+  "references": {
+   "t": "MetaList",
+   "c": [
+    {
+     "t": "MetaMap",
+     "c": {
+      "DOI": {
+       "t": "MetaString",
+       "c": "10.5555/knots"
+      },
+      "author": {
+       "t": "MetaList",
+       "c": [
+        {
+         "t": "MetaMap",
+         "c": {
+          "family": {
+           "t": "MetaInlines",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Voss"
+            }
+           ]
+          },
+          "given": {
+           "t": "MetaInlines",
+           "c": [
+            {
+             "t": "Str",
+             "c": "L."
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "container-title": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Harbour"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "Letters"
+        }
+       ]
+      },
+      "id": {
+       "t": "MetaString",
+       "c": "v1"
+      },
+      "issue": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "2"
+        }
+       ]
+      },
+      "issued": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "2019-4"
+        }
+       ]
+      },
+      "page": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "30-38"
+        }
+       ]
+      },
+      "title": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Knots"
+        }
+       ]
+      },
+      "type": {
+       "t": "MetaString",
+       "c": "article-journal"
+      },
+      "volume": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "7"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": "MetaMap",
+     "c": {
+      "edition": {
+       "t": "MetaString",
+       "c": "2"
+      },
+      "editor": {
+       "t": "MetaList",
+       "c": [
+        {
+         "t": "MetaMap",
+         "c": {
+          "family": {
+           "t": "MetaInlines",
+           "c": [
+            {
+             "t": "Str",
+             "c": "Odell"
+            }
+           ]
+          },
+          "given": {
+           "t": "MetaInlines",
+           "c": []
+          }
+         }
+        }
+       ]
+      },
+      "id": {
+       "t": "MetaString",
+       "c": "v2"
+      },
+      "issued": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "2004"
+        }
+       ]
+      },
+      "page-first": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "5"
+        }
+       ]
+      },
+      "publisher": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Quay"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "Press"
+        }
+       ]
+      },
+      "publisher-place": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Bergen"
+        }
+       ]
+      },
+      "title": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Splicing"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "by"
+        },
+        {
+         "t": "Space"
+        },
+        {
+         "t": "Str",
+         "c": "hand"
+        }
+       ]
+      },
+      "type": {
+       "t": "MetaString",
+       "c": "book"
+      },
+      "url": {
+       "t": "MetaInlines",
+       "c": [
+        {
+         "t": "Str",
+         "c": "https://example.org/splicing"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": "MetaMap",
+     "c": {
+      "id": {
+       "t": "MetaString",
+       "c": "v3"
+      }
+     }
+    }
+   ]
+  },
+  "subtitle": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": ":"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "A"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "winter"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "count"
+    }
+   ]
+  },
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Rope"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "wear"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "at"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Emph",
+     "c": [
+      {
+       "t": "Str",
+       "c": "three"
+      }
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "quays"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "one",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "One"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "See"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Cite",
+     "c": [
+      [
+       {
+        "citationId": "v1",
+        "citationPrefix": [],
+        "citationSuffix": [],
+        "citationMode": {
+         "t": "NormalCitation"
+        },
+        "citationNoteNum": 0,
+        "citationHash": 0
+       },
+       {
+        "citationId": "v2",
+        "citationPrefix": [],
+        "citationSuffix": [],
+        "citationMode": {
+         "t": "NormalCitation"
+        },
+        "citationNoteNum": 0,
+        "citationHash": 0
+       }
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "1,"
+       },
+       {
+        "t": "Space"
+       },
+       {
+        "t": "Str",
+        "c": "2"
+       }
+      ]
+     ]
+    },
+    {
+     "t": "Str",
+     "c": "."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Two"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    3,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Three"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Deep."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Thanks"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "To"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "the"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "crew."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Sources"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Div",
+   "c": [
+    [
+     "refs",
+     [],
+     []
+    ],
+    []
+   ]
+  }
+ ]
+}

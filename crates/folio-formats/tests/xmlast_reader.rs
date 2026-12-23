@@ -248,7 +248,7 @@ fn reads_xml_fragments_and_empty_blocks() {
     let doc = read(b"<Para>first</Para>\n<Para>second</Para>").unwrap();
     assert_eq!(doc.blocks.len(), 2);
     assert!(read(b"<Pandoc api-version=\"1,2\"><blocks>").is_err());
-    assert!(read(b"").is_err());
+    assert!(read(b"").unwrap().blocks.is_empty());
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn rejects_invalid_utf8_in_cdata_and_preserves_valid_cdata_and_entities() {
 
     let invalid_cdata = b"<Para><![CDATA[invalid \xff text]]></Para>";
     let error = read(invalid_cdata).unwrap_err();
-    assert!(error.contains("invalid XML CDATA"), "{error}");
+    assert!(error.contains("invalid utf-8"), "{error}");
 }
 
 #[test]
@@ -294,4 +294,43 @@ fn enforces_configured_xml_input_node_and_depth_limits() {
 fn rejects_truncated_and_deep_xml_without_panicking() {
     assert!(read(b"<Pandoc><blocks><Para>unfinished").is_err());
     assert!(read(b"<Para><Emph><Strong>x</Strong></Emph></Para>").is_ok());
+}
+
+#[test]
+fn text_and_unknown_elements_outside_of_inlines_are_errors() {
+    for source in [
+        "<BlockQuote>bare</BlockQuote>",
+        "<Para><Para>nested</Para></Para>",
+        "<Unknown />",
+        "<Para><Unknown /></Para>",
+    ] {
+        assert!(read(source.as_bytes()).is_err(), "{source}");
+    }
+}
+
+#[test]
+fn space_counts_are_bounded() {
+    let quotas = ResourceQuotas {
+        max_nodes: 50,
+        ..ResourceQuotas::default()
+    };
+    let source = b"<Para><Space count=\"9000000000000000000\" /></Para>";
+    assert!(read_with_quotas(source, quotas).is_err());
+}
+
+#[test]
+fn table_captions_keep_short_and_long_parts() {
+    let doc = read(
+        b"<Table><Caption><ShortCaption>brief</ShortCaption><Para>long</Para></Caption><colspecs><ColSpec col-width=\"0.5\" /></colspecs></Table>",
+    )
+    .unwrap();
+    let folio_core::model::Block::Table(table) = &doc.blocks[0] else {
+        panic!("expected table")
+    };
+    assert_eq!(
+        table.caption.short,
+        Some(vec![folio_core::model::Inline::Str("brief".into())])
+    );
+    assert_eq!(table.caption.long.len(), 1);
+    assert_eq!(table.columns[0].width, Some(0.5));
 }

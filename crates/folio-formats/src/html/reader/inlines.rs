@@ -90,7 +90,13 @@ impl<'a> Parser<'a> {
     fn text(&self, text: &str, out: &mut Inlines) {
         if self.position.in_code {
             if !text.is_empty() {
-                out.push(Inline::Code(self.code.clone(), collapse_spaces(text)));
+                let text = if self.has_extension("smart") {
+                    let content = super::smart::read(self, text).into_vec();
+                    crate::xml_doc::text_of(&content)
+                } else {
+                    collapse_spaces(text)
+                };
+                out.push(Inline::Code(self.code.clone(), text));
             }
         } else if self.position.preformatted {
             for (index, line) in text.split('\n').enumerate() {
@@ -101,6 +107,8 @@ impl<'a> Parser<'a> {
                     out.push(Inline::Str(line.replace(' ', "\u{a0}")));
                 }
             }
+        } else if self.has_extension("smart") {
+            out.append(super::smart::read(self, text).into_vec());
         } else {
             self.text_with_math(text, out);
         }
@@ -124,7 +132,7 @@ impl<'a> Parser<'a> {
     }
 
     /// TeX between delimiters that an extension enables.
-    fn math_at(&self, source: &str) -> Option<(Inline, usize)> {
+    pub fn math_at(&self, source: &str) -> Option<(Inline, usize)> {
         const DELIMITERS: [(&str, &str, &str, MathType); 6] = [
             ("tex_math_dollars", "$$", "$$", MathType::DisplayMath),
             ("tex_math_dollars", "$", "$", MathType::InlineMath),
@@ -160,7 +168,7 @@ impl<'a> Parser<'a> {
             if !self.has_extension(extension) {
                 continue;
             }
-            let Some((tex, after)) = body.split_once(close) else {
+            let Some((tex, after)) = split_at_delimiter(body, close) else {
                 continue;
             };
             let is_money = open == "$"
@@ -415,6 +423,22 @@ impl<'a> Parser<'a> {
 }
 
 /// Elements with a meaning in text. One that has no end stops the text.
+/// Split at a delimiter. A backslash keeps a dollar sign from being one, and
+/// math does not go past a blank line.
+fn split_at_delimiter<'s>(body: &'s str, close: &str) -> Option<(&'s str, &'s str)> {
+    let mut start = 0;
+    loop {
+        let end = start + body[start..].find(close)?;
+        let backslashes = body[..end].bytes().rev().take_while(|byte| *byte == b'\\');
+        if close.starts_with('$') && backslashes.count() % 2 == 1 {
+            start = end + 1;
+            continue;
+        }
+        let is_split = close.starts_with('$') && body[..end].contains("\n\n");
+        return (!is_split).then(|| (&body[..end], &body[end + close.len()..]));
+    }
+}
+
 fn is_text_element(name: &str) -> bool {
     matches!(
         name,
