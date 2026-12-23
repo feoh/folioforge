@@ -946,7 +946,7 @@ impl Renderer<'_> {
         // The caption is lost where nothing would tell it from the text.
         let marks_divs = self.on("fenced_divs") || self.on("native_divs");
         if self.on("implicit_figures") && !marks_divs && self.variant != Variant::Markua {
-            return self.blocks(&blocks);
+            return self.blocks(if self.in_list { content } else { &blocks });
         }
         if !caption.long.is_empty() {
             blocks.push(Block::Div(class("caption"), caption.long.clone()));

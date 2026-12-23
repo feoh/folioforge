@@ -74,7 +74,9 @@ fn write_document(
     let mut state = State {
         options,
         legacy: format == "asciidoc_legacy",
-        automatic_identifiers: extensions.has("auto_identifiers"),
+        // The older dialects have no extension for it but do the same.
+        automatic_identifiers: format != "asciidoc" || extensions.has("auto_identifiers"),
+        identifier_options: extensions.identifiers(),
         identifiers: IdentifierRegistry::default(),
         bullet_level: 0,
         ordered_level: 0,
@@ -106,6 +108,7 @@ struct State<'a> {
     options: &'a FormatOptions,
     legacy: bool,
     automatic_identifiers: bool,
+    identifier_options: IdentifierOptions,
     identifiers: IdentifierRegistry,
     bullet_level: usize,
     ordered_level: usize,
@@ -181,7 +184,7 @@ impl State<'_> {
                 let automatic = self.identifiers.register(
                     IdentifierOptions {
                         auto: true,
-                        ..Default::default()
+                        ..self.identifier_options
                     },
                     inlines,
                 );

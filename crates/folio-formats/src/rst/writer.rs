@@ -16,7 +16,9 @@ use crate::layout::{
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter};
-use crate::tiki::identifiers::{haskell_is_space, inline_list_to_identifier, is_alpha_num};
+use crate::tiki::identifiers::{
+    IdentifierOptions, haskell_is_space, inline_list_to_identifier, is_alpha_num,
+};
 use crate::writer::WrapMode;
 use folio_core::model::{
     Attr, Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType, QuoteType,
@@ -39,6 +41,7 @@ impl Writer for RstWriter {
             options,
             smart: extensions.has("smart"),
             literate: extensions.has("literate_haskell"),
+            identifiers: extensions.identifiers(),
             notes: Vec::new(),
             images: Vec::new(),
             links: Vec::new(),
@@ -126,8 +129,8 @@ fn close_level_gaps(blocks: &mut [Block]) {
 }
 
 /// The identifier Docutils and Pandoc derive from a title by themselves.
-fn automatic_identifier(title: &[Inline]) -> String {
-    let identifier = inline_list_to_identifier(Default::default(), title);
+fn automatic_identifier(options: IdentifierOptions, title: &[Inline]) -> String {
+    let identifier = inline_list_to_identifier(options, title);
     if identifier.is_empty() {
         "section".into()
     } else {
@@ -146,6 +149,7 @@ struct State<'a> {
     options: &'a FormatOptions,
     smart: bool,
     literate: bool,
+    identifiers: IdentifierOptions,
     notes: Vec<Vec<Block>>,
     images: Vec<Image>,
     /// Text and address of the links whose targets come after the text.
@@ -375,7 +379,7 @@ impl State<'_> {
         }
         let mut whole = Doc::default();
         let name = &attr.identifier;
-        if !name.is_empty() && *name != automatic_identifier(inlines) {
+        if !name.is_empty() && *name != automatic_identifier(self.identifiers, inlines) {
             let quote = if name.contains(':') || name.starts_with('_') {
                 "`"
             } else {

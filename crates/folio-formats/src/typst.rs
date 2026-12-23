@@ -35,6 +35,7 @@ impl Writer for TypstWriter {
         let mut writer = Renderer {
             wrap: options.wrap,
             citations: extensions.has("citations"),
+            smart: extensions.has("smart"),
             highlighting: options.syntax_highlighting.clone(),
             syntax_definition: options.syntax_definition.clone(),
             error: RefCell::new(None),
@@ -173,6 +174,8 @@ struct Renderer {
     wrap: WrapMode,
     /// Write citations as Typst markup instead of their text.
     citations: bool,
+    /// Typst makes quotation marks and dashes from ASCII characters.
+    smart: bool,
     highlighting: SyntaxHighlighting,
     syntax_definition: Vec<CustomSyntaxDefinition>,
     error: RefCell<Option<String>>,
@@ -603,7 +606,7 @@ impl Renderer {
 
     fn inline(&self, inline: &Inline, position: Position) -> Doc {
         match inline {
-            Inline::Str(text) => string_text(text, position),
+            Inline::Str(text) => string_text(text, position, self.smart),
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.wrap {
                 WrapMode::Preserve => Doc::cr(),
@@ -618,11 +621,12 @@ impl Renderer {
             Inline::Subscript(children) => self.function("sub", children),
             Inline::SmallCaps(children) => self.function("smallcaps", children),
             Inline::Quoted(kind, children) => {
-                let mark = match kind {
-                    QuoteType::DoubleQuote => "\"",
-                    QuoteType::SingleQuote => "'",
+                let (open, close) = match (kind, self.smart) {
+                    (QuoteType::DoubleQuote, true) => ("\"", "\""),
+                    (QuoteType::SingleQuote, true) => ("'", "'"),
+                    (kind, false) => crate::plain::quotation_marks(*kind),
                 };
-                self.inlines(children, Position::Inside).inside(mark, mark)
+                self.inlines(children, Position::Inside).inside(open, close)
             }
             Inline::Cite(_, children) if !self.citations => {
                 self.inlines(children, Position::Inside)
@@ -782,7 +786,11 @@ fn math(kind: MathType, source: &str) -> Doc {
         }
         Err(_) => {
             let mark = if is_display { "$$" } else { "$" };
-            Doc::text(&escape(&format!("{mark}{source}{mark}"), Position::Inside))
+            Doc::text(&escape(
+                &format!("{mark}{source}{mark}"),
+                Position::Inside,
+                true,
+            ))
         }
     }
 }
@@ -897,7 +905,7 @@ fn image(attr: &Attr, alt: &[Inline], target: &str) -> String {
         .iter()
         .find(|(key, _)| key == "alt")
         .map_or_else(
-            || crate::passes::plain_text(alt),
+            || crate::layout::blocks::stringify(alt),
             |(_, value)| value.clone(),
         );
     if !alt.is_empty() {
@@ -931,8 +939,8 @@ fn dimension(value: &str) -> Option<String> {
 }
 
 /// Text that must not turn into markup where the line happens to break.
-fn string_text(text: &str, position: Position) -> Doc {
-    let escaped = escape(text, position);
+fn string_text(text: &str, position: Position, smart: bool) -> Doc {
+    let escaped = escape(text, position, smart);
     let starts_markup = text.starts_with(['-', '+', '=', '/']);
     let starts_number = text
         .strip_suffix('.')
@@ -946,28 +954,27 @@ fn string_text(text: &str, position: Position) -> Doc {
     Doc::after_break("\\").then(Doc::text(&escaped))
 }
 
-fn escape(text: &str, position: Position) -> String {
+fn escape(text: &str, position: Position, smart: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut previous = None;
     let is_single = text.chars().nth(1).is_none();
     for ch in text.chars() {
         let is_first = previous.is_none();
         let needs_escape = match ch {
-            '#' | '$' | '\\' | '`' | '_' | '*' | '~' | '@' | '<' | '>' | '[' | ']' | '"' | '\'' => {
-                true
-            }
+            '#' | '$' | '\\' | '`' | '_' | '*' | '~' | '@' | '<' | '>' | '[' | ']' => true,
+            '"' | '\'' => smart,
             '(' | ';' => is_first && position != Position::AfterSpace || is_first && ch == ';',
-            '.' => is_first && !is_single || previous == Some('.'),
-            '-' | '?' => previous == Some('-'),
+            '.' => is_first && !is_single || smart && previous == Some('.'),
+            '-' | '?' => smart && previous == Some('-'),
             '/' => previous == Some('/'),
             ':' => position == Position::Term,
             _ => false,
         };
         match ch {
             '\u{a0}' => out.push('~'),
-            '\u{2013}' => out.push_str("--"),
-            '\u{2014}' => out.push_str("---"),
-            '\u{2019}' => out.push('\''),
+            '\u{2013}' if smart => out.push_str("--"),
+            '\u{2014}' if smart => out.push_str("---"),
+            '\u{2019}' if smart => out.push('\''),
             _ => {
                 if needs_escape {
                     out.push('\\');

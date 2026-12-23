@@ -35,6 +35,7 @@ impl Writer for MuseWriter {
             options,
             amuse: extensions.has("amuse"),
             automatic_identifiers: extensions.has("auto_identifiers"),
+            identifier_options: extensions.identifiers(),
             identifiers: IdentifierRegistry::default(),
             notes: Vec::new(),
             written_notes: 0,
@@ -80,6 +81,7 @@ struct State<'a> {
     options: &'a FormatOptions,
     amuse: bool,
     automatic_identifiers: bool,
+    identifier_options: IdentifierOptions,
     identifiers: IdentifierRegistry,
     notes: Vec<Vec<Block>>,
     /// How many of the notes are written.
@@ -292,7 +294,7 @@ impl State<'_> {
         let automatic = self.identifiers.register(
             IdentifierOptions {
                 auto: true,
-                ..Default::default()
+                ..self.identifier_options
             },
             inlines,
         );
