@@ -94,15 +94,18 @@ impl Writer for ChunkedHtmlWriter {
         }
 
         let site = Site::new(document, options, context)?;
+        // Every page can show the contents, but only the index does by itself.
+        let is_custom = options.template.template.is_some();
+        let contents = (options.table_of_contents || is_custom)
+            .then(|| site.contents(&entries, &index).into_doc(options.wrap));
         let mut files = BTreeMap::new();
         let (mut renderer, variables) = site.begin(&title)?;
         let mut body = Markup::default();
         renderer.append_footnotes(&mut body);
         let index_page = PageParts {
             body,
-            contents: options
-                .table_of_contents
-                .then(|| site.contents(&entries, &index)),
+            contents: contents.as_ref(),
+            is_index: true,
             next: pages.first().map(link),
             ..PageParts::default()
         };
@@ -141,7 +144,8 @@ impl Writer for ChunkedHtmlWriter {
                 variables,
                 PageParts {
                     body: out,
-                    contents: None,
+                    contents: contents.as_ref().filter(|_| is_custom),
+                    is_index: false,
                     up: Some(page.up.map_or(home, |up| link(&pages[up]))),
                     top: Some(home),
                     previous: Some(previous.map_or(home, link)),
@@ -353,7 +357,8 @@ fn link(page: &Page) -> Link<'_> {
 #[derive(Default)]
 struct PageParts<'a> {
     body: Markup,
-    contents: Option<Markup>,
+    contents: Option<&'a Doc>,
+    is_index: bool,
     up: Option<Link<'a>>,
     top: Option<Link<'a>>,
     previous: Option<Link<'a>>,
@@ -458,9 +463,10 @@ impl<'a> Site<'a> {
             }
         }
         if let Some(contents) = parts.contents {
-            let contents = contents.into_doc(self.options.wrap);
+            variables.define("table-of-contents", contents.clone());
+        }
+        if parts.is_index && self.options.table_of_contents {
             variables.define("toc", true);
-            variables.define("table-of-contents", contents);
         } else if self.options.template.variables.value("toc").is_none() {
             variables.insert("toc", false);
         }

@@ -1,11 +1,29 @@
 //! In-place traversal of document content.
 
-use folio_core::model::{Block, Caption, Inline, Row};
+use folio_core::model::{Block, Caption, Inline, MetaValue, Row};
 
 /// Changes nodes after their children.
 pub(super) trait Rewrite {
     fn block(&mut self, _block: &mut Block) {}
     fn inline(&mut self, _inline: &mut Inline) {}
+}
+
+pub(super) fn metadata(value: &mut MetaValue, rewrite: &mut dyn Rewrite) {
+    match value {
+        MetaValue::Inlines(content) => inlines(content, rewrite),
+        MetaValue::Blocks(content) => blocks(content, rewrite),
+        MetaValue::List(values) => {
+            for value in values {
+                metadata(value, rewrite);
+            }
+        }
+        MetaValue::Map(fields) => {
+            for value in fields.values_mut() {
+                metadata(value, rewrite);
+            }
+        }
+        MetaValue::String(_) | MetaValue::Bool(_) => {}
+    }
 }
 
 pub(super) fn blocks(blocks: &mut [Block], rewrite: &mut dyn Rewrite) {

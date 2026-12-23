@@ -131,17 +131,12 @@ impl Metadata {
         });
         let mut creators = refined("creator", "role");
         if creators.is_empty() {
-            creators.extend(
-                values(field("author"))
-                    .into_iter()
-                    .filter(|author| !matches!(author, MetaValue::Bool(_)))
-                    .filter(|value| !matches!(value, MetaValue::Map(_) | MetaValue::List(_)))
-                    .map(|value| Refined {
-                        text: plain_text(value),
-                        kind: Some("author".into()),
-                        file_as: None,
-                    }),
-            );
+            let authors = crate::html::page::author_lines(document);
+            creators.extend(authors.iter().map(|author| Refined {
+                text: text_of(author),
+                kind: Some("author".into()),
+                file_as: None,
+            }));
         }
         Self {
             identifiers: refined("identifier", "scheme"),

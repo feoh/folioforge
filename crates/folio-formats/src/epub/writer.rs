@@ -28,7 +28,7 @@ use folio_core::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -178,6 +178,7 @@ impl Writer for EpubWriter {
         };
         // Pandoc names an untitled book after its input file in some places.
         let source_name = source_name(context);
+        let no_files = HashMap::new();
         let style = PageStyle {
             version: self.version,
             language: &metadata.language,
@@ -188,6 +189,7 @@ impl Writer for EpubWriter {
                 .load(self.format)
                 .map_err(|error| self.fail(error))?,
             files: &index.files,
+            no_files: &no_files,
             source_name: &source_name,
         };
         let title = plain_title
@@ -201,9 +203,17 @@ impl Writer for EpubWriter {
             &source_name
         } else {
             title
-        });
+        })
+        .replace('"', "&quot;");
+        let mut front = Document::empty();
+        front.metadata.clone_from(&document.metadata);
+        if self.version == Version::Epub2 {
+            for value in front.metadata.values_mut() {
+                walk::metadata(value, &mut Html4Attributes);
+            }
+        }
         if let Some((_, file)) = &cover {
-            let mut page = style.page(document, "../")?;
+            let mut page = style.page(&front, "../")?;
             let file = &files[*file];
             let (width, height) = ImageSize::read(&file.asset.bytes)
                 .map_or((100.0, 100.0), |size| (size.width, size.height));
@@ -216,7 +226,7 @@ impl Writer for EpubWriter {
         }
         let has_title_page = !options.book.omit_title_page;
         if has_title_page {
-            let mut page = style.page(document, "../")?;
+            let mut page = style.page(&front, "../")?;
             page.set("titlepage", true);
             page.set("pagetitle", page_title.as_str());
             page.set("body-type", "frontmatter");

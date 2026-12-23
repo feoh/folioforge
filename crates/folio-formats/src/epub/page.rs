@@ -27,6 +27,8 @@ pub(super) struct PageStyle<'a> {
     pub template: Template,
     /// The files of the book, for links from one to another.
     pub files: &'a HashMap<String, String>,
+    /// No files, for front matter, whose links stay as they are.
+    pub no_files: &'a HashMap<String, String>,
     /// Names a page without a title.
     pub source_name: &'a str,
 }
@@ -57,7 +59,7 @@ impl<'a> PageStyle<'a> {
             metadata: document.metadata.clone(),
             ..Document::empty()
         };
-        self.start(metadata, root)
+        self.start(metadata, root, self.no_files)
     }
 
     /// Start a page that has only a title.
@@ -70,13 +72,18 @@ impl<'a> PageStyle<'a> {
         metadata
             .metadata
             .insert("title".into(), MetaValue::Inlines(title));
-        self.start(metadata, root)
+        self.start(metadata, root, self.files)
     }
 
-    fn start(&self, metadata: Document, root: &str) -> Result<Page<'a>, FormatError> {
+    fn start(
+        &self,
+        metadata: Document,
+        root: &str,
+        files: &'a HashMap<String, String>,
+    ) -> Result<Page<'a>, FormatError> {
         let mut renderer = self.renderer();
         renderer.book = Some(Book {
-            files: self.files,
+            files,
             notes: match self.version {
                 Version::Epub2 => BookNotes::Epub2,
                 Version::Epub3 => BookNotes::Epub3,
