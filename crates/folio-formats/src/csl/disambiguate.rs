@@ -209,10 +209,12 @@ impl Processor<'_> {
                 if let Some(person) = own.get(position)
                     && let Some(level) = level(person, &people, true)
                 {
-                    self.entries[*entry]
-                        .disambiguation
-                        .given
-                        .insert((name_key(&person.name), person.repeated), level);
+                    // The same person may already have been named.
+                    let key = name_key(&person.name);
+                    let given = &mut self.entries[*entry].disambiguation.given;
+                    for repeated in 0..=person.repeated {
+                        given.insert((key.clone(), repeated), level);
+                    }
                 }
             }
             group = self
