@@ -113,7 +113,12 @@ impl Renderer<'_> {
                 out.open(tag, &[]);
             }
             out.open("code", &inline);
-            push_tokens(&tokens, out);
+            for (index, line) in token_lines(&tokens, source).iter().enumerate() {
+                if index > 0 {
+                    out.newline();
+                }
+                push_tokens(line, out);
+            }
             out.raw("</code>");
             if let Some(tag) = tag {
                 out.close(tag);

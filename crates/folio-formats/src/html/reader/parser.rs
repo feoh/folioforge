@@ -16,6 +16,8 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 const MAX_DEPTH: usize = 512;
+/// Every reference to a note repeats its text, so the total is limited.
+const MAX_NOTE_BYTES: usize = 8 * 1024 * 1024;
 
 /// Where inline content stands, which decides what may interrupt it.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -37,6 +39,7 @@ pub(super) struct Parser<'a> {
     pub code: Attr,
     pub in_single_quote: bool,
     pub in_note: bool,
+    note_bytes: usize,
     /// Content of end notes by identifier.
     pub notes: &'a HashMap<String, Range<usize>>,
     pub base: Option<String>,
@@ -113,6 +116,7 @@ impl<'a> Parser<'a> {
             code: Attr::empty(),
             in_single_quote: false,
             in_note: false,
+            note_bytes: 0,
             notes,
             base: None,
             unended: HashSet::new(),
@@ -207,6 +211,19 @@ impl<'a> Parser<'a> {
         let Some(range) = self.notes.get(id) else {
             return Vec::new();
         };
+        self.note_bytes += self.tags[range.clone()]
+            .iter()
+            .map(|tag| match tag {
+                Tag::Text(text) => text.len() + 1,
+                _ => 1,
+            })
+            .sum::<usize>();
+        if self.note_bytes > MAX_NOTE_BYTES {
+            self.error = Some(format!(
+                "repeated notes exceed the {MAX_NOTE_BYTES} byte limit"
+            ));
+            return Vec::new();
+        }
         let outer = (self.index, self.end, self.position);
         (self.index, self.end) = (range.start, range.end);
         self.position = Position::default();
