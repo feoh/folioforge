@@ -74,7 +74,8 @@ impl Reader for DjotReader {
         if !normalized.is_empty() && !normalized.ends_with('\n') {
             normalized.push('\n');
         }
-        let mut blocks = read_text(&normalized);
+        let mut blocks =
+            read_text(&normalized).map_err(|message| FormatError::new("djot", message))?;
         if east_asian_line_breaks {
             crate::vimwiki::east_asian_blocks(&mut blocks);
         }
@@ -88,15 +89,24 @@ impl Reader for DjotReader {
     }
 }
 
-fn read_text(text: &str) -> Vec<folio_core::model::Block> {
-    let parsed = blocks::parse(text);
+fn read_text(text: &str) -> Result<Vec<folio_core::model::Block>, String> {
+    let parsed = blocks::parse(text)?;
     let mut converter = convert::Converter::new(&parsed);
-    converter.blocks(&parsed.blocks)
+    Ok(converter.blocks(&parsed.blocks))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_source;
+    use super::{normalize_source, read_text};
+
+    #[test]
+    fn deep_nesting_is_an_error_instead_of_a_stack_overflow() {
+        assert!(read_text(&format!("{}x\n", "> ".repeat(400))).is_ok());
+        for marker in ["> ", "- "] {
+            let error = read_text(&format!("{}x\n", marker.repeat(5000))).unwrap_err();
+            assert!(error.contains("nesting exceeds 512"), "{error}");
+        }
+    }
 
     #[test]
     fn preparation_expands_tabs_and_bounds_the_result() {

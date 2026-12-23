@@ -338,6 +338,12 @@ impl StarMath {
     }
 
     fn styled(self, style: Style, children: &[Expr]) -> Piece {
+        // Upright bold is one attribute pair here, not two nested ones.
+        if style == Style::Normal
+            && let [Expr::Styled(Style::Bold, inner)] = children
+        {
+            return self.styled(Style::Bold, inner);
+        }
         let letters: Option<String> = children
             .iter()
             .map(|child| match child {

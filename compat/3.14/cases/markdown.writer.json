@@ -164,5 +164,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "markdown-writer-grid-column-rules", "reader": "json", "writer": "markdown", "input": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "json_document": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "compare_as": "text", "feature_ids": ["markdown-writer", "grid-table-spans"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

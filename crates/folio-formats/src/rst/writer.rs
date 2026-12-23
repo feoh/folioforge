@@ -453,8 +453,12 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = self.blocks(&table.caption.long, false).chomp();
-        let simple =
-            table.columns.len() > 1 && table.columns.iter().all(|column| column.width.is_none());
+        // Simple tables have no syntax for a cell that spans rows.
+        let simple = table.columns.len() > 1
+            && table.columns.iter().all(|column| column.width.is_none())
+            && crate::layout::blocks::all_rows(table)
+                .flat_map(|row| &row.cells)
+                .all(|cell| cell.row_span <= 1);
         let contents = simple
             .then(|| self.simple_table(table))
             .filter(|contents| contents.offset() <= self.columns)

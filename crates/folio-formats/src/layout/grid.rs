@@ -273,7 +273,7 @@ impl Lattice {
     }
 
     /// The rule above `row`, or below the last one. A `column_rule` shows
-    /// every column, even where a cell spans several.
+    /// every column that some row uses, even where a cell spans several.
     fn rule(
         &self,
         row: usize,
@@ -294,9 +294,12 @@ impl Lattice {
                 && self.cell_at(row, column - 1) == self.cell_at(row, column)
         };
         for (column, size) in widths.iter().enumerate() {
-            let inside = !column_rule
-                && (row == 0 || joined(row - 1, column))
-                && (row == self.rows.len() || joined(row, column));
+            let inside = if column_rule {
+                (0..self.rows.len()).all(|row| joined(row, column))
+            } else {
+                (row == 0 || joined(row - 1, column))
+                    && (row == self.rows.len() || joined(row, column))
+            };
             let closed_left = column > 0 && !open(column - 1);
             line.push(if inside && column > 0 {
                 if open(column) { ' ' } else { mark }

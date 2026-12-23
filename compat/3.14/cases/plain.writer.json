@@ -607,5 +607,6 @@
       "plain-writer",
       "figures"
     ]
-  }
+  },
+  {"id": "plain-writer-grid-column-rules", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "json_document": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "compare_as": "text", "feature_ids": ["plain-writer", "grid-table-spans"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

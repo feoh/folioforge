@@ -21,7 +21,10 @@ pub(super) struct Parsed {
     pub(super) footnotes: HashMap<String, Vec<Block>>,
 }
 
-pub(super) fn parse(text: &str) -> Parsed {
+/// Open containers allowed at once; later passes recurse once per level.
+const MAX_DEPTH: usize = 512;
+
+pub(super) fn parse(text: &str) -> Result<Parsed, String> {
     let lines: Vec<Vec<char>> = text
         .split('\n')
         .map(|line| line.chars().collect())
@@ -39,16 +42,21 @@ pub(super) fn parse(text: &str) -> Parsed {
     let mut index = 0;
     while index < parser.lines.len() {
         index = parser.process_line(index);
+        if parser.stack.len() > MAX_DEPTH {
+            return Err(format!(
+                "line {index}: block nesting exceeds {MAX_DEPTH} levels"
+            ));
+        }
     }
     parser.close_to(1);
     let mut document = parser.stack.pop().expect("the document is always open");
     parser.close_sections(&mut document, 0);
-    Parsed {
+    Ok(Parsed {
         blocks: document.children,
         references: parser.references,
         auto_references: parser.auto_references,
         footnotes: parser.footnotes,
-    }
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
