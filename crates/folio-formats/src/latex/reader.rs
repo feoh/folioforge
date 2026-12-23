@@ -31,7 +31,7 @@ const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_NESTING: usize = 512;
 const MAX_INCLUDES: usize = 100;
 /// The nesting quota needs well under this even in unoptimized builds.
-const PARSER_STACK_BYTES: usize = 256 * 1024 * 1024;
+const PARSER_STACK_BYTES: usize = 128 * 1024 * 1024;
 const EXTENSIONS: &[&str] = &[
     "ascii_identifiers",
     "auto_identifiers",
@@ -109,8 +109,8 @@ fn decode(source: &[u8]) -> Result<&str, FormatError> {
             "input exceeds the {MAX_SOURCE_BYTES} byte limit"
         )));
     }
-    let text = std::str::from_utf8(source)
-        .map_err(|e| error(format!("input is not valid UTF-8: {e}")))?;
+    let text =
+        std::str::from_utf8(source).map_err(|e| error(format!("input is not valid UTF-8: {e}")))?;
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }
 

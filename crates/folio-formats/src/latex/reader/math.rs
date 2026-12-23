@@ -89,10 +89,7 @@ impl Parser<'_> {
     }
 
     /// Tokens up to `end` outside braces. `end` consumes the delimiter.
-    fn math_until(
-        &mut self,
-        mut end: impl FnMut(&mut Self) -> Parsed<bool>,
-    ) -> Parsed<Vec<Token>> {
+    fn math_until(&mut self, mut end: impl FnMut(&mut Self) -> Parsed<bool>) -> Parsed<Vec<Token>> {
         let mut depth = 0usize;
         let mut tokens = Vec::new();
         loop {
@@ -132,7 +129,10 @@ impl Parser<'_> {
                 format!("\\begin{{{name}}}\n{source}\n\\end{{{name}}}"),
             ),
             Shape::Content => formula(true, source),
-            Shape::Aligned => formula(true, format!("\\begin{{aligned}}\n{source}\n\\end{{aligned}}")),
+            Shape::Aligned => formula(
+                true,
+                format!("\\begin{{aligned}}\n{source}\n\\end{{aligned}}"),
+            ),
             Shape::Inline => formula(false, source),
         }))
     }

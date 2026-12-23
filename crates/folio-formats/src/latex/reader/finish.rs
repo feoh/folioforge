@@ -197,6 +197,21 @@ fn walk_metadata(value: &mut MetaValue, on_inline: &mut dyn FnMut(&mut Inline)) 
     }
 }
 
+/// Bytes of footnote text that repeated marks may copy.
+const MAX_COPIED_NOTES: usize = 32 * 1024 * 1024;
+
+/// The size of a note, estimated from its text.
+fn text_length(blocks: &mut [Block]) -> usize {
+    let mut length = 16;
+    walk(blocks, &mut |_| {}, &mut |inline| {
+        length += match inline {
+            Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => text.len(),
+            _ => 16,
+        };
+    });
+    length
+}
+
 impl Parser<'_> {
     pub(super) fn finish(
         &mut self,
@@ -214,7 +229,16 @@ impl Parser<'_> {
             &mut |_| {},
         );
         let labels: HashMap<_, _> = std::mem::take(&mut self.labels).into_iter().collect();
-        let notes = std::mem::take(&mut self.footnote_texts);
+        let mut notes = std::mem::take(&mut self.footnote_texts);
+        for blocks in notes.values_mut() {
+            // A note does not hold another note's mark.
+            walk(blocks, &mut |_| {}, &mut |inline| {
+                if matches!(inline, Inline::RawInline(format, _) if format == FOOTNOTE_MARK) {
+                    *inline = Inline::Str(String::new());
+                }
+            });
+        }
+        let mut copied = 0;
         let mut resolve = |inline: &mut Inline| match inline {
             Inline::Link(attr, shown, _) => {
                 if let [(key, _), (_, label)] = attr.key_values.as_slice()
@@ -225,9 +249,12 @@ impl Parser<'_> {
                 }
             }
             Inline::RawInline(format, number) if format == FOOTNOTE_MARK => {
-                *inline = match notes.get(number) {
-                    Some(blocks) => Inline::Note(blocks.clone()),
-                    None => Inline::Str(String::new()),
+                *inline = match notes.get_mut(number) {
+                    Some(blocks) if copied < MAX_COPIED_NOTES => {
+                        copied += text_length(blocks);
+                        Inline::Note(blocks.clone())
+                    }
+                    _ => Inline::Str(String::new()),
                 };
             }
             _ => {}

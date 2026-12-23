@@ -170,9 +170,7 @@ fn typewriter_inside(inline: Inline) -> Inline {
             Inline::Cite(citations, children)
         }
         Inline::Link(attr, children, target) => Inline::Link(attr, typewriter(children), target),
-        Inline::Image(attr, children, target) => {
-            Inline::Image(attr, typewriter(children), target)
-        }
+        Inline::Image(attr, children, target) => Inline::Image(attr, typewriter(children), target),
         Inline::Span(attr, children) => Inline::Span(attr, typewriter(children)),
         Inline::Note(blocks) => Inline::Note(
             blocks

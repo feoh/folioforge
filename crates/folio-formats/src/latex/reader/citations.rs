@@ -67,7 +67,9 @@ impl Parser<'_> {
         };
         self.next_raw()?;
         let starred = self.accept('*')? && command.starred;
-        let mode = if starred && command.mode == CitationMode::NormalCitation && !name.starts_with("citea")
+        let mode = if starred
+            && command.mode == CitationMode::NormalCitation
+            && !name.starts_with("citea")
             && name != "citep"
         {
             CitationMode::SuppressAuthor
@@ -138,7 +140,11 @@ impl Parser<'_> {
     /// `[prefix][suffix]{key,key}`; one option alone is the suffix.
     pub(super) fn cite_group(&mut self, mode: CitationMode) -> Parsed<Vec<Citation>> {
         let first = self.option()?;
-        let second = if first.is_some() { self.option()? } else { None };
+        let second = if first.is_some() {
+            self.option()?
+        } else {
+            None
+        };
         let (prefix, suffix) = match (first, second) {
             (Some(prefix), Some(suffix)) => (prefix, suffix),
             (Some(suffix), None) => (Vec::new(), suffix),

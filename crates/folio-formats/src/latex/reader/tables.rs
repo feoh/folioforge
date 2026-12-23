@@ -1,5 +1,6 @@
 //! `tabular` and its relatives.
-use super::parser::{Parsed, Parser, Scope};
+use super::error;
+use super::parser::{Miss, Parsed, Parser, Scope};
 use super::tokens::{Kind, Token};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Row, Table, TableBody, TableFoot, TableHead,
@@ -14,6 +15,7 @@ struct Column {
 }
 
 const MAX_COLUMNS: usize = 1000;
+const MAX_CELLS: usize = 1_000_000;
 
 impl Parser<'_> {
     /// The table after `\begin{name}`, up to and including its end.
@@ -31,6 +33,12 @@ impl Parser<'_> {
         let mut rows = Vec::new();
         while !self.at_end()? {
             rows.push(self.row(&columns)?);
+            self.table_cells += columns.len();
+            if self.table_cells > MAX_CELLS {
+                return Err(Miss::Fatal(error(format!(
+                    "tables exceed {MAX_CELLS} cells"
+                ))));
+            }
             if self.rules()? && rows.len() == 1 && !has_head {
                 head = std::mem::take(&mut rows);
                 has_head = true;
@@ -238,8 +246,8 @@ impl Parser<'_> {
         let mut tokens = Vec::new();
         while let Some(token) = self.peek()? {
             let name = self.name(token);
-            let separates = token.is(&self.text, '&')
-                || matches!(name, "\\" | "tabularnewline" | "end");
+            let separates =
+                token.is(&self.text, '&') || matches!(name, "\\" | "tabularnewline" | "end");
             if environments == 0 && !math && separates {
                 return Ok(tokens);
             }
@@ -302,7 +310,10 @@ impl Parser<'_> {
     fn skip_verbatim(&mut self) -> Parsed<()> {
         self.attempt(|parser| {
             let name = parser.begin()?;
-            if matches!(name.as_str(), "verbatim" | "Verbatim" | "lstlisting" | "minted") {
+            if matches!(
+                name.as_str(),
+                "verbatim" | "Verbatim" | "lstlisting" | "minted"
+            ) {
                 parser.verbatim_body(&name).map(drop)
             } else {
                 parser.unexpected()
@@ -455,7 +466,9 @@ fn fit_rows(rows: Vec<Vec<Cell>>, count: usize) -> Vec<Row> {
                 if at >= count {
                     break;
                 }
-                let width = usize::try_from(cell.column_span).unwrap_or(1).min(count - at);
+                let width = usize::try_from(cell.column_span)
+                    .unwrap_or(1)
+                    .min(count - at);
                 if covered[at] > 0 {
                     at += covered[at..]
                         .iter()

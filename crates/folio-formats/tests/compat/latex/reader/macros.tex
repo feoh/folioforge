@@ -1,0 +1,21 @@
+\newcommand{\vect}[1]{\mathbf{#1}}
+\newcommand{\pair}[2][x]{(#1, #2)}
+\newcommand\term[1]{\emph{#1}\index{#1}}
+\def\swap#1#2{#2#1}
+\def\span#1->#2.{#1 to #2}
+\DeclareMathOperator{\depth}{depth}
+\newenvironment{aside}[1]{\begin{quote}\textbf{#1.} }{\end{quote}}
+\newif\ifdraft
+\pair{a} \pair[b]{c} \term{kelp} \swap ab \span low->high. $\vect{v}\vect w + \depth x$
+
+\ifdraft Draft \else Final \fi text. \drafttrue \ifdraft Draft \else Final \fi text.
+\iffalse Hidden \iftrue nested \fi \fi
+
+\begin{aside}{Note}
+Mind the step.
+\end{aside}
+
+{\renewcommand{\vect}[1]{#1}$\vect{inner}$} $\vect{outer}$
+\let\oldpair\pair \oldpair{z}
+\newcommand{\nest}[1]{\newcommand{\made}[1]{##1-#1}} \nest{A}\made{B}
+\NewDocumentCommand{\opt}{s m o}{\IfBooleanTF{#1}{starred}{plain} #2} \opt*{a} \opt{b}[c]

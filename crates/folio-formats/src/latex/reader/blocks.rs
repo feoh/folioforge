@@ -95,6 +95,12 @@ impl Parser<'_> {
             }
             _ => {}
         }
+        if name == "hypertarget"
+            && let Some(division) = self.attempt(Self::target_division)?
+        {
+            out.push(division);
+            return Ok(true);
+        }
         if let Some(paragraph) = self.attempt(Self::paragraph)? {
             out.extend(paragraph);
             return Ok(true);
@@ -113,9 +119,19 @@ impl Parser<'_> {
         Ok(true)
     }
 
+    fn target_division(&mut self) -> Parsed<Block> {
+        self.next_raw()?;
+        let identifier = self.group_text()?;
+        let attr = Attr {
+            identifier,
+            ..Attr::empty()
+        };
+        Ok(Block::Div(attr, self.block_argument()?))
+    }
+
     fn paragraph(&mut self) -> Parsed<Option<Block>> {
         let mut out = Inlines::default();
-        if !self.inlines(&mut out)? {
+        if self.inlines(&mut out)? == 0 {
             return self.unexpected();
         }
         let inlines = out.trimmed();
@@ -182,10 +198,7 @@ impl Parser<'_> {
                 break false;
             }
             starts.push(token.start());
-            if self
-                .attempt(|parser| parser.skip_command(&name))?
-                .is_none()
-            {
+            if self.attempt(|parser| parser.skip_command(&name))?.is_none() {
                 break false;
             }
         };
@@ -642,7 +655,13 @@ impl Parser<'_> {
                 vec![Block::CodeBlock(Attr::empty(), code)]
             }
             "Verbatim" | "lstlisting" => {
-                let options = self.option_pairs()?;
+                let options = if self.peek_is('[')? {
+                    let options = self.option_pairs()?;
+                    self.skip_spaces()?;
+                    options
+                } else {
+                    Vec::new()
+                };
                 let code = self.verbatim_body(&name)?;
                 vec![Block::CodeBlock(listing_attributes(options, None), code)]
             }
@@ -876,11 +895,12 @@ impl Parser<'_> {
         if let Some(placement) = placement.filter(|_| name != "subfigure") {
             attr = attributes(&[("latex-placement", &placement)]);
         }
-        if float.label.is_some() || float.caption.is_some() {
+        if float.label.is_some() {
             self.counters.figures += 1;
         }
         if let Some(label) = float.label {
-            self.labels.push((label.clone(), self.counters.figures.to_string()));
+            self.labels
+                .push((label.clone(), self.counters.figures.to_string()));
             attr.identifier = label;
         }
         let content = blocks.into_iter().filter_map(figure_block).collect();
@@ -891,18 +911,17 @@ impl Parser<'_> {
         self.option_tokens()?;
         let scope = self.group_scope();
         let (mut blocks, float) = self.floating(|parser| parser.body(name, scope))?;
-        if self.caption_tables(&mut blocks, &float)
-            && (float.label.is_some() || float.caption.is_some())
-        {
+        if self.caption_tables(&mut blocks, &float) {
             self.count_table(&float);
         }
         Ok(blocks)
     }
 
     fn count_table(&mut self, float: &Float) {
-        self.counters.tables += 1;
         if let Some(label) = &float.label {
-            self.labels.push((label.clone(), self.counters.tables.to_string()));
+            self.counters.tables += 1;
+            self.labels
+                .push((label.clone(), self.counters.tables.to_string()));
         }
     }
 
@@ -940,9 +959,7 @@ impl Parser<'_> {
             // The caption of a surrounding float does not reach this table.
             self.float = Float::default();
             self.caption_tables(&mut blocks, &float);
-            if float.label.is_some() || float.caption.is_some() {
-                self.count_table(&float);
-            }
+            self.count_table(&float);
         } else {
             if float.caption.is_some() {
                 self.float.caption = float.caption;
@@ -1000,7 +1017,11 @@ impl Parser<'_> {
             });
             if let Some(label) = &label {
                 super::finish::remove_label(inlines, label);
-                *inlines = trim(std::mem::take(inlines));
+                let leading = inlines
+                    .iter()
+                    .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
+                    .count();
+                inlines.drain(..leading);
                 break;
             }
         }
@@ -1193,8 +1214,7 @@ fn figure_block(block: Block) -> Option<Block> {
                 .filter(|inline| !super::finish::is_label_span(inline));
             match (content.next(), content.next()) {
                 (None, _) => return None,
-                (Some(Inline::Image(attr, alternative, target)), None)
-                    if matches!(alternative.as_slice(), [Inline::Str(text)] if text == "image") =>
+                (Some(Inline::Image(attr, alternative, target)), None) if matches!(alternative.as_slice(), [Inline::Str(text)] if text == "image") =>
                 {
                     let image = Inline::Image(attr.clone(), Vec::new(), target.clone());
                     inlines = vec![image];

@@ -1,0 +1,36 @@
+\begin{table}[ht]
+\centering
+\caption[Short]{Catch by \emph{week}\label{tab:catch}}
+\begin{tabular}{|l|r@{}c*{2}{p{0.2\linewidth}|}}
+\toprule
+Week & Crab & Eel & Note & \\
+\midrule
+1 & 4 & 5 & a \& b \\
+2 & \multicolumn{2}{c}{none} & {\bf rest} & x \\ [1ex]
+\multirow{2}{*}{3} & 1 & 2 & & \\
+ & 7 & 8 & $p & q$ & \verb|&| \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{longtable}{>{\itshape}ll}
+\caption{Two pages}\label{tab:long}\\
+\hline
+A & B \\
+\hline
+\endhead
+one & two
+
+more \\
+three & \begin{itemize}\item four\end{itemize} \\
+\end{longtable}
+
+Tables \ref{tab:catch} and \ref{tab:long}.
+
+\begin{tabular}{Q}
+unreadable columns
+\end{tabular}
+
+\begin{tabular}{ll}
+\begin{tabular}{l}a \\ b\end{tabular} & c \\
+\end{tabular}

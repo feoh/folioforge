@@ -107,16 +107,16 @@ fn font_declaration(name: &str) -> Option<Wrap> {
 
 impl Parser<'_> {
     /// Inlines up to something that ends them, which is not consumed.
-    /// Returns whether there were any.
-    pub(super) fn inlines(&mut self, out: &mut Inlines) -> Parsed<bool> {
-        let mut found = false;
+    /// Returns the number of elements read.
+    pub(super) fn inlines(&mut self, out: &mut Inlines) -> Parsed<usize> {
+        let mut count = 0;
         while self
             .attempt(|parser| parser.inline(out))?
             .unwrap_or_default()
         {
-            found = true;
+            count += 1;
         }
-        Ok(found)
+        Ok(count)
     }
 
     /// Parse one inline element. Returns false where inline text ends.
@@ -221,7 +221,10 @@ impl Parser<'_> {
             _ => {
                 let double = ch == '“' || ch == '`' && self.accept('`')?;
                 let start = self.input.peek().map_or(usize::MAX, Token::start);
-                if self.extensions.smart && !self.hopeless_quotes.contains(&start) {
+                if self.extensions.smart
+                    && self.depth < super::MAX_NESTING / 2
+                    && !self.hopeless_quotes.contains(&start)
+                {
                     let scope = Scope {
                         quote: Some(if double { Quote::Double } else { Quote::Single }),
                         ..self.scope
@@ -270,8 +273,8 @@ impl Parser<'_> {
         let scope = self.group_scope();
         self.with_local_macros(|parser| {
             let mut inner = Inlines::default();
-            parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
-            let doubled = doubled && parser.after_brace;
+            let count = parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
+            let doubled = doubled && count == 1;
             parser.expect('}')?;
             // Doubled braces count as one pair.
             Ok(match inner.0.as_mut_slice() {
@@ -288,9 +291,7 @@ impl Parser<'_> {
         self.skip_spaces()?;
         match self.peek()? {
             None => self.unexpected(),
-            Some(token) if token.is(&self.text, '{') => {
-                self.group()
-            }
+            Some(token) if token.is(&self.text, '{') => self.group(),
             Some(token) if token.kind == Kind::Control => {
                 let mut out = Inlines::default();
                 let name = self.name(token).to_owned();
@@ -490,8 +491,7 @@ impl Parser<'_> {
             }
             "," => out.text("\u{2006}"),
             "-" => out.text("\u{ad}"),
-            "/" | "@" | "xspace" | "rm" | "BooleanTrue"
-            | "BooleanFalse" => {}
+            "/" | "@" | "xspace" | "rm" | "BooleanTrue" | "BooleanFalse" => {}
             "expandafter" => {
                 self.expand_after()?;
             }
@@ -624,7 +624,8 @@ impl Parser<'_> {
                 if name == "footnote" {
                     self.counters.footnotes += 1;
                     if let Some(label) = label {
-                        self.labels.push((label, self.counters.footnotes.to_string()));
+                        self.labels
+                            .push((label, self.counters.footnotes.to_string()));
                     }
                 }
                 out.push(Inline::Note(std::mem::take(&mut blocks)));
@@ -890,7 +891,8 @@ impl Parser<'_> {
         }
         if !matches!(
             name,
-            "url" | "nolinkurl"
+            "url"
+                | "nolinkurl"
                 | "href"
                 | "hyperref"
                 | "hyperlink"
@@ -1068,8 +1070,18 @@ impl Parser<'_> {
                 && number.chars().all(|ch| ch.is_ascii_digit() || ch == '.')
                 && matches!(
                     unit,
-                    "" | "pt" | "pc" | "in" | "bp" | "cm" | "mm" | "dd" | "cc" | "sp" | "ex"
-                        | "em" | "mu"
+                    "" | "pt"
+                        | "pc"
+                        | "in"
+                        | "bp"
+                        | "cm"
+                        | "mm"
+                        | "dd"
+                        | "cc"
+                        | "sp"
+                        | "ex"
+                        | "em"
+                        | "mu"
                 );
             if !valid {
                 return parser.miss("expected a length");
@@ -1111,7 +1123,10 @@ fn relative_length(length: &str) -> String {
             && number.starts_with(|ch: char| ch.is_ascii_digit())
             && let Ok(number) = number.trim().parse::<f64>()
         {
-            return format!("{}%", crate::latex::engine::short_decimal(number * 100.0, 5));
+            return format!(
+                "{}%",
+                crate::latex::engine::short_decimal(number * 100.0, 5)
+            );
         }
     }
     length.to_owned()

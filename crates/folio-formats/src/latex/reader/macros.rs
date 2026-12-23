@@ -1,7 +1,7 @@
 //! User-defined macros, environments and conditionals.
+use super::error;
 use super::parser::{Miss, Parsed, Parser};
 use super::tokens::{Kind, Token};
-use super::error;
 use std::rc::Rc;
 
 /// Expansions in a row that yield no token before a macro counts as a loop.
@@ -184,6 +184,9 @@ impl Parser<'_> {
     }
 
     fn open_conditional(&mut self, value: bool) -> Parsed<bool> {
+        if !value && self.unclosed_conditional {
+            return Ok(false);
+        }
         let position = self.save();
         self.input.next();
         if value {
@@ -194,6 +197,7 @@ impl Parser<'_> {
             Some(at_else) => self.open_conditionals += usize::from(at_else),
             None => {
                 self.restore(position);
+                self.unclosed_conditional |= !self.detached;
                 return Ok(false);
             }
         }
@@ -342,7 +346,9 @@ impl Parser<'_> {
                 return self.unexpected();
             };
             if depth == 0 && self.matches_literal(token, delimiter) {
-                let grouped = tokens.first().is_some_and(|t: &Token| t.is(&self.text, '{'))
+                let grouped = tokens
+                    .first()
+                    .is_some_and(|t: &Token| t.is(&self.text, '{'))
                     && tokens.last().is_some_and(|t| t.is(&self.text, '}'));
                 if grouped {
                     tokens.pop();

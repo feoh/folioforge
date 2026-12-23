@@ -26,7 +26,10 @@ const COMPOSITIONS: &[(char, &str)] = &[
 ];
 
 fn pairs(letters: &str) -> impl Iterator<Item = (char, char)> + '_ {
-    letters.chars().step_by(2).zip(letters.chars().skip(1).step_by(2))
+    letters
+        .chars()
+        .step_by(2)
+        .zip(letters.chars().skip(1).step_by(2))
 }
 
 fn combining_class(mark: char) -> u8 {

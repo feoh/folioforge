@@ -1,0 +1,15 @@
+\newcommand{\buoy}[1]{\ping{#1}}
+\setup
+
+\setup{now} then \ping[x]{y} go \stop here.
+
+\newpage
+\buoy{red}
+
+\begin{radar}[wide]{2}
+  sweep \buoy{north}
+\end{radar}
+\begin{tabular}{Q}a\end{tabular}
+\ref{x} \label{y} \index{z}
+\vspace{1cm} After.
+\begin{center}\ping x\end{center}

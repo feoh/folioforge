@@ -105,11 +105,16 @@ pub(super) struct Parser<'a> {
     pub(super) switches: HashMap<String, bool>,
     pub(super) toggles: HashMap<String, bool>,
     pub(super) open_conditionals: usize,
+    /// A `\fi` is known to be missing from the rest of the document.
+    pub(super) unclosed_conditional: bool,
+    /// Whether tokens taken out of the document are being parsed.
+    pub(super) detached: bool,
+    pub(super) table_cells: usize,
     /// Expansions since the last token was consumed.
     pub(super) expansion_chain: usize,
     pub(super) expanded_tokens: usize,
     pub(super) enquote_depth: usize,
-    depth: usize,
+    pub(super) depth: usize,
     steps: usize,
     failure: Option<(usize, String)>,
     pub(super) hopeless_quotes: HashSet<usize>,
@@ -157,6 +162,9 @@ impl<'a> Parser<'a> {
             switches: HashMap::new(),
             toggles: HashMap::new(),
             open_conditionals: 0,
+            unclosed_conditional: false,
+            detached: false,
+            table_cells: 0,
             expansion_chain: 0,
             expanded_tokens: 0,
             enquote_depth: 0,
@@ -240,7 +248,11 @@ impl<'a> Parser<'a> {
                 self.scope = scope;
                 self.depth = depth;
                 self.recording = recording;
-                if self.failure.as_ref().is_none_or(|(furthest, _)| at >= *furthest) {
+                if self
+                    .failure
+                    .as_ref()
+                    .is_none_or(|(furthest, _)| at >= *furthest)
+                {
                     self.failure = Some((at, expected));
                 }
                 Ok(None)
@@ -416,10 +428,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn source(&self, tokens: &[Token]) -> String {
-        tokens
-            .iter()
-            .map(|token| token.text(&self.text))
-            .collect()
+        tokens.iter().map(|token| token.text(&self.text)).collect()
     }
 
     /// Append text that was not in the source and return its tokens.
@@ -431,9 +440,10 @@ impl<'a> Parser<'a> {
 
     /// Consume blanks, comments and line ends, including blank lines.
     pub(super) fn skip_white(&mut self) -> Parsed<()> {
-        while self.peek()?.is_some_and(|token| {
-            matches!(token.kind, Kind::Space | Kind::Newline | Kind::Comment)
-        }) {
+        while self
+            .peek()?
+            .is_some_and(|token| matches!(token.kind, Kind::Space | Kind::Newline | Kind::Comment))
+        {
             self.next_raw()?;
         }
         Ok(())
@@ -634,8 +644,7 @@ impl<'a> Parser<'a> {
             let tokens = lex(&self.text, rest, token.end());
             if self.recording > 0 {
                 self.log.pop();
-                self.log
-                    .extend(lex(&self.text, token.start(), rest));
+                self.log.extend(lex(&self.text, token.start(), rest));
             }
             self.input.push(tokens);
             return Ok(out);
@@ -683,6 +692,7 @@ impl<'a> Parser<'a> {
     ) -> Parsed<T> {
         let outer = std::mem::replace(&mut self.input, Input::new(tokens));
         let recording = std::mem::take(&mut self.recording);
+        let detached = std::mem::replace(&mut self.detached, true);
         let result = self.scoped(scope, |parser| {
             let value = parse(parser)?;
             match parser.peek()? {
@@ -691,6 +701,7 @@ impl<'a> Parser<'a> {
             }
         });
         self.recording = recording;
+        self.detached = detached;
         self.input = outer;
         result
     }
