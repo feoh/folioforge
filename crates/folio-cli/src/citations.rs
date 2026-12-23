@@ -4,7 +4,7 @@ use crate::read_local_file;
 use folio_core::model::{Document, MetaValue};
 use folio_core::resource::ConversionContext;
 use folio_formats::csl::{Abbreviations, citeproc};
-use folio_formats::registry::{FormatOptions, FormatRegistry};
+use folio_formats::registry::{CiteMethod, FormatOptions, FormatRegistry};
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -13,6 +13,7 @@ pub struct CitationOptions {
     pub csl: Option<PathBuf>,
     pub bibliographies: Vec<PathBuf>,
     pub abbreviations: Option<PathBuf>,
+    pub method: Option<CiteMethod>,
 }
 
 /// A file named on the command line may be anywhere. One that the document

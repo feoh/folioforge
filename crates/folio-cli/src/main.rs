@@ -6,8 +6,8 @@ use base64::Engine;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
 use folio_core::resource::{ResolvedResource, ResourceQuotas};
 use folio_formats::registry::{
-    ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, MathMethod, OutputKind,
-    PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
+    ArtifactSink, CiteMethod, Direction, FormatOptions, FormatRegistry, IpynbOutput, MathMethod,
+    OutputKind, PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
 };
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::collections::BTreeMap;
@@ -126,6 +126,8 @@ const OPTION_HELP: &[&str] = &[
     "      --extract-media DIR Extract referenced media and rewrite paths",
     "      --embed-resources    Embed referenced media as data URIs",
     "      --self-contained     Alias for --embed-resources",
+    "      --natbib            Use natbib commands for citations in LaTeX output",
+    "      --biblatex          Use biblatex commands for citations in LaTeX output",
     "      --bibliography FILE Local bibliography for the citations (repeatable)",
     "  -M, --metadata KEY[=V] Set a metadata value (repeatable)",
     "  -V, --variable KEY[=V] Set a template variable (repeatable)",
@@ -509,6 +511,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             }
         } else if !positional_only && (raw == "--citeproc" || raw == "-C") {
             cli.citations.citeproc = true;
+        } else if !positional_only && raw == "--natbib" {
+            cli.citations.method = Some(CiteMethod::Natbib);
+        } else if !positional_only && raw == "--biblatex" {
+            cli.citations.method = Some(CiteMethod::Biblatex);
         } else if !positional_only && raw == "--csl" {
             cli.citations.csl = Some(PathBuf::from(arg_value(&args, &mut index, "--csl")?));
         } else if !positional_only && raw == "--citation-abbreviations" {
@@ -2024,6 +2030,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     writer_adapter_options.number_sections = cli.number_sections || cli.number_offset.is_some();
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
     writer_adapter_options.section_divs = cli.section_divs;
+    writer_adapter_options.cite_method = cli.citations.method;
     writer_adapter_options.top_level_division = cli.top_level_division;
     writer_adapter_options.incremental = cli.incremental.then_some(true);
     writer_adapter_options.list_of_figures = cli.list_of_figures;

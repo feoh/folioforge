@@ -771,7 +771,10 @@ impl<'a> Engine<'a> {
             Inline::Superscript(children) => command("textsuperscript", self.inlines(children)),
             Inline::Subscript(children) => command("textsubscript", self.inlines(children)),
             Inline::Quoted(kind, children) => self.quoted(*kind, children),
-            Inline::Cite(_, children) => self.inlines(children),
+            Inline::Cite(citations, children) => match self.options.cite_method {
+                Some(method) => self.citation(method, citations),
+                None => self.inlines(children),
+            },
             Inline::Code(attr, text) => {
                 let code = self.inline_code(attr, text);
                 if self.in_soul {

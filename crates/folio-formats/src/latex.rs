@@ -1,4 +1,5 @@
 //! Native LaTeX adapters for the modeled document tree.
+mod citations;
 pub(crate) mod engine;
 pub(crate) mod escape;
 pub mod reader;
@@ -66,8 +67,13 @@ pub(crate) fn finish_body(
 ) -> Result<String, FormatError> {
     body.truncate(body.trim_end_matches('\n').len());
     if uses_template(options) {
-        body = options
-            .template
+        let mut template = options.template.clone();
+        if let Some(method) = options.cite_method {
+            template
+                .variables
+                .push((method.package().to_owned(), "true".to_owned()));
+        }
+        body = template
             .render(document, &body, format, options.standalone, |text| {
                 escape::escape(text, escape::Context::Text)
             })

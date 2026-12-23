@@ -153,6 +153,30 @@ pub(super) fn split(
     )
 }
 
+/// A page locator at the start of a suffix, without its label, and the rest of
+/// the suffix.
+pub(crate) fn page_locator(suffix: &[Inline]) -> Option<(String, Vec<Inline>)> {
+    const WORDS: [(&str, &str); 12] = [
+        ("p.", "page"),
+        ("pp.", "page"),
+        ("page", "page"),
+        ("pages", "page"),
+        ("bk.", "book"),
+        ("chap.", "chapter"),
+        ("fig.", "figure"),
+        ("no.", "issue"),
+        ("sec.", "section"),
+        ("§", "section"),
+        ("¶", "paragraph"),
+        ("vol.", "volume"),
+    ];
+    let words = WORDS.map(|(word, label)| (word.to_owned(), label));
+    match split(suffix, &words) {
+        (Some(locator), rest) if locator.label == Some("page") => Some((locator.text, rest)),
+        _ => None,
+    }
+}
+
 /// The text of a locator word without the tags that markup in it left.
 fn plain(text: &str) -> String {
     let mut plain = String::new();
@@ -271,10 +295,12 @@ fn word(characters: &[char], start: usize) -> Option<usize> {
 }
 
 fn is_locator(text: &[char]) -> bool {
+    let markup = text.contains(&'<');
     text.iter().any(char::is_ascii_digit)
-        || text
-            .split(|character| !character.is_alphabetic())
-            .any(is_roman)
+        || !markup
+            && text
+                .split(|character| !character.is_alphabetic())
+                .any(is_roman)
 }
 
 fn is_roman(text: &[char]) -> bool {

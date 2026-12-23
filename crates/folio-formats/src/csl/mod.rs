@@ -29,6 +29,7 @@ mod style;
 mod text_case;
 
 pub use abbreviations::Abbreviations;
+pub(crate) use locator::page_locator;
 pub(crate) use markup::{push_inline, text_inlines};
 pub use reader::{CslJsonReader, read};
 
