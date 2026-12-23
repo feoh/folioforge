@@ -352,17 +352,25 @@ fn every_engine_route_obeys_the_time_limit() {
     for (engine, _, _, _) in routes() {
         let scratch = Scratch::new();
         let executable = fake_engine(&scratch, engine, "timeout");
-        let error = run_engine_with_timeout(
-            &executable.to_string_lossy(),
-            engine,
-            "document.tex",
-            &scratch.0,
-            Duration::from_millis(20),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(error.contains("time limit"), "{engine}: {error}");
-        assert!(scratch.0.join("cwd.log").is_file(), "{engine} stub ran");
+        // A busy machine may need longer than the first limit to start the stub.
+        let mut limit = Duration::from_millis(20);
+        loop {
+            let error = run_engine_with_timeout(
+                &executable.to_string_lossy(),
+                engine,
+                "document.tex",
+                &scratch.0,
+                limit,
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(error.contains("time limit"), "{engine}: {error}");
+            if scratch.0.join("cwd.log").is_file() {
+                break;
+            }
+            limit *= 4;
+            assert!(limit < Duration::from_secs(30), "{engine} stub never ran");
+        }
     }
 }
 

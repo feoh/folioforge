@@ -59,6 +59,9 @@ fn pinned_ordinary_block_and_empty_fixtures_match() {
         "titled-list",
         "titled-table",
         "titled-description",
+        "phrases",
+        "structure",
+        "tables",
     ] {
         let document = read(&fixture(&format!("{name}.adoc")), &FormatOptions::default())
             .unwrap_or_else(|error| panic!("{name}.adoc: {error}"));
@@ -126,8 +129,8 @@ fn direct_reader_leading_tabs_select_literal_block_or_plain_text() {
 }
 
 #[test]
-fn leading_tab_preprocessing_respects_the_source_size_limit() {
-    let source = "\tX\n\n".repeat(30_000);
+fn tab_expansion_respects_the_source_size_limit() {
+    let source = "\tX\n\n".repeat(200_000);
     assert!(
         read(source.as_bytes(), &FormatOptions::default())
             .unwrap_err()
@@ -203,9 +206,6 @@ fn includes_are_resolved_with_granted_source_access() {
         .parent()
         .unwrap()
         .join("fragments/paragraph.adoc");
-    // The reader records the include's resolved path, which is canonical; on
-    // Windows canonical paths carry the \\?\ verbatim prefix.
-    let included_path = included_path.canonicalize().unwrap_or(included_path);
     assert_eq!(
         included["c"][0][2][0][1],
         serde_json::json!(included_path.display().to_string())

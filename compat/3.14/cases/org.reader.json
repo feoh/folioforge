@@ -293,5 +293,22 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-reader-org-objects",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/org-objects.org",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/org-objects.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-inline-markup",
+      "org-reader-macros",
+      "org-reader-lists",
+      "org-reader-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

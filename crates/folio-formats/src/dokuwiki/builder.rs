@@ -7,24 +7,24 @@
 use folio_core::model::{Block, Inline, QuoteType};
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Inlines(pub(super) Vec<Inline>);
+pub(crate) struct Inlines(pub(crate) Vec<Inline>);
 
 impl Inlines {
-    pub(super) fn one(inline: Inline) -> Self {
+    pub(crate) fn one(inline: Inline) -> Self {
         Self(vec![inline])
     }
 
-    pub(super) fn str(text: impl Into<String>) -> Self {
+    pub(crate) fn str(text: impl Into<String>) -> Self {
         Self::one(Inline::Str(text.into()))
     }
 
-    pub(super) fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// `xs <> ys`: only the last element of `self` and the first of `other`
     /// can meld; the rest of `other` is appended unchanged.
-    pub(super) fn append(&mut self, other: Inlines) {
+    pub(crate) fn append(&mut self, other: Inlines) {
         let mut rest = other.0.into_iter();
         let Some(first) = rest.next() else {
             return;
@@ -37,7 +37,7 @@ impl Inlines {
     }
 
     /// `trimInlines`: drop leading and trailing `Space`/`SoftBreak`.
-    pub(super) fn trimmed(mut self) -> Self {
+    pub(crate) fn trimmed(mut self) -> Self {
         while matches!(self.0.last(), Some(Inline::Space | Inline::SoftBreak)) {
             self.0.pop();
         }
@@ -91,7 +91,7 @@ fn meld(left: Inline, right: Inline) -> Vec<Inline> {
 
 /// `Text.Pandoc.Builder.text`: runs of ASCII whitespace become `Space`, or
 /// `SoftBreak` when they contain a line ending; everything else is `Str`.
-pub(super) fn text(source: &str) -> Inlines {
+pub(crate) fn text(source: &str) -> Inlines {
     fn is_space(ch: char) -> bool {
         matches!(ch, ' ' | '\t' | '\r' | '\n')
     }
@@ -122,7 +122,7 @@ pub(super) fn text(source: &str) -> Inlines {
 
 /// `Text.Pandoc.Shared.stringify`: plain text of inlines, with notes removed
 /// and quotes rendered as curly quotation marks.
-pub(super) fn stringify(inlines: &[Inline], output: &mut String) {
+pub(crate) fn stringify(inlines: &[Inline], output: &mut String) {
     for inline in inlines {
         match inline {
             Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
@@ -155,7 +155,7 @@ pub(super) fn stringify(inlines: &[Inline], output: &mut String) {
 }
 
 /// `B.plain`: an empty inline sequence produces no block.
-pub(super) fn plain(inlines: Inlines) -> Option<Block> {
+pub(crate) fn plain(inlines: Inlines) -> Option<Block> {
     (!inlines.is_empty()).then_some(Block::Plain(inlines.0))
 }
 
