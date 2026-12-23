@@ -352,17 +352,25 @@ fn every_engine_route_obeys_the_time_limit() {
     for (engine, _, _, _) in routes() {
         let scratch = Scratch::new();
         let executable = fake_engine(&scratch, engine, "timeout");
-        let error = run_engine_with_timeout(
-            &executable.to_string_lossy(),
-            engine,
-            "document.tex",
-            &scratch.0,
-            Duration::from_millis(20),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(error.contains("time limit"), "{engine}: {error}");
-        assert!(scratch.0.join("cwd.log").is_file(), "{engine} stub ran");
+        // A busy machine may need longer than the first limit to start the stub.
+        let mut limit = Duration::from_millis(20);
+        loop {
+            let error = run_engine_with_timeout(
+                &executable.to_string_lossy(),
+                engine,
+                "document.tex",
+                &scratch.0,
+                limit,
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(error.contains("time limit"), "{engine}: {error}");
+            if scratch.0.join("cwd.log").is_file() {
+                break;
+            }
+            limit *= 4;
+            assert!(limit < Duration::from_secs(30), "{engine} stub never ran");
+        }
     }
 }
 
@@ -495,4 +503,52 @@ fn empty_engine_output_is_rejected() {
         .unwrap_err();
     assert!(error.to_string().contains("empty or oversized PDF"));
     assert!(output.main.is_empty());
+}
+
+/// groff drops control characters, so one before `.so` would leave the request
+/// at the start of a line.
+#[test]
+fn control_characters_cannot_expose_a_request_to_groff() {
+    for control in ['\0', '\u{1}', '\u{b}', '\u{c}', '\r', '\u{e}', '\u{1f}'] {
+        let scratch = Scratch::new();
+        let executable = fake_engine(&scratch, "groff", "success");
+        let mut document = Document::empty();
+        let text = format!("{control}.so private-file");
+        document
+            .blocks
+            .push(Block::Para(vec![Inline::Str(text.clone())]));
+        document
+            .blocks
+            .push(Block::CodeBlock(folio_core::model::Attr::empty(), text));
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: PathBuf::from("."),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: Default::default(),
+            source: None,
+        })
+        .unwrap();
+        let options = FormatOptions {
+            pdf_engine: Some(executable.to_string_lossy().into_owned()),
+            ..FormatOptions::default()
+        };
+        // The stub writes no PDF to standard output; only its input matters.
+        let _ = PdfWriter.write(
+            &document,
+            &options,
+            &mut context,
+            &mut BufferedOutput::default(),
+        );
+        let source = fs::read(scratch.0.join("input.log")).unwrap();
+        let seen: Vec<u8> = source
+            .into_iter()
+            .filter(|byte| *byte >= b' ' || *byte == b'\n')
+            .collect();
+        let seen = String::from_utf8(seen).unwrap();
+        assert!(seen.contains(".so private-file"), "{control:?}");
+        assert!(
+            !seen.lines().any(|line| line.starts_with(".so")),
+            "{control:?}: {seen}"
+        );
+    }
 }

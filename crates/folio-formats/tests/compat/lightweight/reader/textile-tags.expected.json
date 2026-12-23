@@ -1,0 +1,222 @@
+{
+  "blocks": [
+    {
+      "c": [
+        2,
+        [
+          "tags-as-blocks",
+          [],
+          []
+        ],
+        [
+          {
+            "c": "Tags",
+            "t": "Str"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "c": "as",
+            "t": "Str"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "c": "blocks",
+            "t": "Str"
+          }
+        ]
+      ],
+      "t": "Header"
+    },
+    {
+      "c": [
+        "html",
+        "<ul>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        "html",
+        "<li>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        {
+          "c": "limpet",
+          "t": "Str"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": [
+            {
+              "c": "one",
+              "t": "Str"
+            }
+          ],
+          "t": "Strong"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        "html",
+        "</li>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        "html",
+        "<li>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        {
+          "c": "whelk",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        "html",
+        "</li>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        "html",
+        "</ul>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        {
+          "c": "before",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        "html",
+        "<output>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        {
+          "c": "shown",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        "html",
+        "</output>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        {
+          "c": [
+            "html",
+            "<option>"
+          ],
+          "t": "RawInline"
+        },
+        {
+          "c": "inline",
+          "t": "Str"
+        },
+        {
+          "c": [
+            "html",
+            "</option>"
+          ],
+          "t": "RawInline"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "c": "and",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        "html",
+        "<dt>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        {
+          "c": "term",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        "html",
+        "</dt>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        "html",
+        "<textarea>"
+      ],
+      "t": "RawBlock"
+    },
+    {
+      "c": [
+        {
+          "c": "kept",
+          "t": "Str"
+        }
+      ],
+      "t": "Para"
+    },
+    {
+      "c": [
+        "html",
+        "</textarea>"
+      ],
+      "t": "RawBlock"
+    }
+  ],
+  "meta": {},
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ]
+}

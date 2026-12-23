@@ -79,3 +79,10 @@ fn deeply_nested_djot_inlines_are_an_error() {
     }
     assert!(read("djot", "*a ".repeat(3000)).is_ok());
 }
+
+#[test]
+fn repeated_typst_content_stops_at_an_output_limit() {
+    let source = format!("#let a=[{}]\n{}", "word ".repeat(5000), "#a ".repeat(5000));
+    let error = read("typst", source).unwrap_err();
+    assert!(error.contains("limit"), "{error}");
+}

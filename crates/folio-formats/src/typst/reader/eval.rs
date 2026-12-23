@@ -17,6 +17,8 @@ use typst_syntax::{SyntaxKind, SyntaxNode};
 const WORK_LIMIT: u64 = 20_000_000;
 /// Nesting of evaluations, through syntax or through function calls.
 const MAX_EVALUATION_DEPTH: u32 = 1536;
+/// Inlines in the document, with 64 bytes of text counted as one more.
+const MAX_OUTPUT: usize = 4_000_000;
 
 #[derive(Debug)]
 pub(super) struct Failure(pub(super) String);
@@ -48,6 +50,7 @@ pub(crate) struct Evaluator {
     /// Calls of user-defined functions in progress.
     calls: u32,
     work: u64,
+    output: usize,
     depth: u32,
 }
 
@@ -68,6 +71,7 @@ impl Evaluator {
             flow: None,
             calls: 0,
             work: 0,
+            output: 0,
             depth: 0,
         }
     }
@@ -76,6 +80,17 @@ impl Evaluator {
         self.work = self.work.saturating_add(amount as u64);
         if self.work > WORK_LIMIT {
             return fail("evaluation exceeds the reader's work limit");
+        }
+        Ok(())
+    }
+
+    /// Account for inlines and text added to the document. Content can be
+    /// repeated by reference, so little source may ask for a lot of output.
+    pub(super) fn produce(&mut self, inlines: usize, bytes: usize) -> Outcome<()> {
+        self.spend(inlines + bytes / 16)?;
+        self.output = self.output.saturating_add(inlines + bytes / 64);
+        if self.output > MAX_OUTPUT {
+            return fail("the document exceeds the reader's output limit");
         }
         Ok(())
     }

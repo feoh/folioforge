@@ -30,3 +30,6 @@ Three further inputs were written for this repository and cover the reader in de
 - `signal-text.rtf`: styles, bookmarks, document information, character sets, Unicode fallbacks, every character format, code, fields, picture sizes and a paragraph that ends with the document. Its optional character style `Loud` applies to every paragraph because Pandoc files such styles as the default one.
 
 See `docs/rtf-reader.md` for the rules that these establish.
+
+`word-fields.rtf` was written for Folioforge. Its link fields have a blank before
+the formatting of the instruction, as Word writes them.

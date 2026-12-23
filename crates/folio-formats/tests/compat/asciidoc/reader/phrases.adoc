@@ -1,0 +1,26 @@
+= Shoreline phrases
+Mara Quill <mara@example.org>; Bo Tern
+v2.1, 2024-06-02: second tide
+:pool: north pool
+
+[#marks]
+== Marks & "`quotes`"
+
+*Low* wa**te**r, _slack_ `tide table` and [.big.red]*spring* tides; #ebb# a#b#c.
+Escaped \*stars*, \_lines_ and *a \*nested\* pair*; H~2~O, m^2^, x^a b^.
+"`Mind the *gap*`" -- said the keeper's '`mate`'... a--b, (C), -> and &copy; &hearts;.
+Raw +*kept*+, ++_kept_ ++, +++<b>made</b>+++ and pass:[<u>under</u>].
+
+The {pool} is not the {missing} pool. +
+Count {counter:walk}, then {counter:walk}, then {counter:row:B} {counter:row}.
+
+[[kelp,Kelp bed]]Kelp grows here; see <<marks>>, <<kelp>>, <<nowhere>> and xref:kelp[the *bed*].
+https://example.org/a_b, https://example.org/c[charts,role=ext], link:++a b.html++[spaced] or keeper@tide.org.
+Press kbd:[Ctrl+S], btn:[Save] or menu:File[Export > Chart]; ((limpet)) (((shell,limpet))).
+Notes.footnote:near[By the _gate_.] Again.footnote:near[] And stem:[a_1 + b].
+image:gull.png[A gull,40,30] icon:anchor[]
+
+[%hardbreaks]
+one
+two *three*
+*four*

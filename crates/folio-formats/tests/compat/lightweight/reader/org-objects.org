@@ -1,0 +1,54 @@
+#+TITLE: Gauge *notes*
+#+LINK: tide https://example.org/tides/
+#+MACRO: port the $1 of $2
+#+LATEX_HEADER: \usepackage{tide}
+
+/Low *water* mark/, *a *b* c*, =x = y=, ~z~, x*no*, +gone+ and ****.
+{{{port(harbor,Quill)}}} is at [[tide:north][north pool]] or [[file:map.html][file:map.png]].
+Set h_{max}, h^2, _alone and a_b_c; run src_sh[:dir /tmp]{ls} [cite:see @quill p. 3].
+Notes[fn:1] [fn::with *inline* text] and "\alpha \unknown{x} \\
+* not a heading"
+
+[fn:1] First note.
+
+   : fixed
+
+
+#+begin_quote
+* A heading ends a quotation
+#+end_quote
+
+| Pool | Depth |
+|------+-------|
+| =a|b= | 3 |
+| c |
+
+- one
+  - nested
+- two
+
+- term :: is text in a bullet list
+- [X] done
+
+  more
+
+#+begin_src sh -n
+ls
+#+end_src
+
+#+RESULTS:
+: hidden
+
+#+begin_example
+    indented
+#+end_example
+
+* One
+** Two
+*** Three
+text
+**** Four
+***** Five
+**** Four again
+* Archived :ARCHIVE:
+lost

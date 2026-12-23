@@ -376,7 +376,7 @@ fn is_uri_word_char(ch: char) -> bool {
 }
 
 /// A bare URI with a known scheme. Returns `(source text, escaped URL, end)`.
-pub(super) fn uri(chars: &[char], at: usize) -> Option<(String, String, usize)> {
+pub(crate) fn uri(chars: &[char], at: usize) -> Option<(String, String, usize)> {
     let mut end = at;
     while end < chars.len()
         && (chars[end].is_ascii_alphanumeric() || matches!(chars[end], '+' | '-' | '.'))

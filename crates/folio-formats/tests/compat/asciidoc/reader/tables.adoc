@@ -1,0 +1,37 @@
+.Counts
+[#counts.wide,width=50%,cols="<1,^2m,>1a"]
+|===
+|Pool |Code |Notes
+
+|North
+|n *1*
+|* shaded
+* deep
+
+2+|joined |x \| y
+.2+|tall e|leaning s|firm
+|b |c
+|===
+
+[%header,format=csv]
+|===
+site,"a, b"
+1,2
+|===
+
+[%footer]
+:===
+a:b
+c:d
+:===
+
+|===
+3*|same
+l|kept
+  text
+|===
+
+|===
+|short |row
+|only
+|===
