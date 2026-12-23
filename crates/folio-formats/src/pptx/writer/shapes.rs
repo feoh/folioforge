@@ -220,9 +220,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             .iter()
             .map(|shape| match shape {
                 Shape::Text(paragraphs) => paragraphs.len() as f64,
-                Shape::Table(grid) => {
-                    (grid.rows.len() + usize::from(grid.head.is_some())) as f64 / 2.0
-                }
+                Shape::Table(grid) => (grid.rows.len() + 1) as f64 / 2.0,
                 Shape::Picture(_) => 2.0,
                 Shape::Raw(_) => 1.0,
             })
@@ -346,7 +344,8 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             Piece::Raw(markup) => markup.clone(),
             Piece::Math(kind, source) => match crate::texmath::tex_to_omml(source, *kind) {
                 Ok(math) => {
-                    let namespace = "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
+                    let namespace =
+                        "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
                     let (tag, rest) = math.split_at(math.find('>').unwrap_or(0));
                     format!("<a14:m>{tag} {namespace}{rest}</a14:m>")
                 }
@@ -406,8 +405,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
         let index = self.output.image(&picture.source)?;
         let media = &self.output.media[index];
         let (width, height) = natural_size(&media.bytes);
-        let target = format!("../media/{}", media.file);
-        let id = self.relationships.add("image", &target, false);
+        let id = self.relationships.add_image(&media.file);
         let has_caption = !picture.description.is_empty();
         let available = Frame {
             height: area.height - if has_caption { CAPTION_HEIGHT } else { 0 },

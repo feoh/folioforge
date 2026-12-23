@@ -171,7 +171,7 @@ fn is_image(inline: &Inline) -> bool {
 fn starts_with_image(block: &Block) -> bool {
     match block {
         Block::Plain(content) | Block::Para(content) => content.first().is_some_and(is_image),
-        Block::Figure(_, _, content) => content.first().is_some_and(starts_with_image),
+        Block::Figure(..) => true,
         _ => false,
     }
 }
@@ -200,8 +200,8 @@ fn is_blank_inline(inline: &Inline) -> bool {
         | Inline::Quoted(_, content)
         | Inline::Cite(_, content)
         | Inline::Link(_, content, _)
-        | Inline::Image(_, content, _)
         | Inline::Span(_, content) => content.iter().all(is_blank_inline),
+        Inline::Image(..) => false,
         Inline::Note(blocks) => blocks.iter().all(is_blank_block),
         Inline::Space | Inline::SoftBreak | Inline::LineBreak => true,
     }
@@ -469,7 +469,11 @@ impl Builder<'_> {
                 };
                 self.with_incremental(incremental, |builder| builder.paragraphs(blocks))
             }
-            Block::Figure(_, _, blocks) => self.paragraphs(blocks),
+            Block::Figure(_, caption, blocks) => {
+                let mut output = self.paragraphs(blocks);
+                output.extend(self.paragraphs(&caption.long));
+                output
+            }
             Block::RawBlock(..) | Block::HorizontalRule | Block::Table(_) => Vec::new(),
         }
     }
@@ -501,7 +505,9 @@ impl Builder<'_> {
         let mut run = self.run.clone();
         run.code = true;
         let mut pieces = Vec::new();
-        match code_tokens(self.options, attr, text) {
+        // Highlighting works on lines, so the last line end is not a break.
+        let source = text.strip_suffix('\n').unwrap_or(text);
+        match code_tokens(self.options, attr, source) {
             Some(tokens) => {
                 for (name, text) in tokens {
                     let mut run = run.clone();
@@ -586,14 +592,9 @@ impl Builder<'_> {
                     return picture;
                 }
             }
-            Block::Figure(_, caption, blocks) => {
-                if let [Block::Plain(content) | Block::Para(content)] = blocks.as_slice()
-                    && let [image] = content.as_slice()
-                    && let Some(Shape::Picture(mut picture)) = self.picture(image)
-                {
-                    let caption: Vec<Inline> = crate::xml_doc::blocks_to_inlines(&caption.long);
-                    picture.description = self.pieces(&caption);
-                    return Shape::Picture(picture);
+            Block::Figure(_, _, blocks) => {
+                if let [block] = blocks.as_slice() {
+                    return self.shape(block);
                 }
             }
             Block::Table(table) => return Shape::Table(self.grid(table)),

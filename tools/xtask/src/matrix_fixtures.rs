@@ -98,10 +98,17 @@ fn comparison_for(writer: &str) -> &'static str {
 /// that vary between runs. Pandoc's own reference document is not ours to ship,
 /// so without a shared one no two packages could be equal.
 fn package_setup(writer: &str) -> Option<(&'static str, &'static [&'static str])> {
-    (writer == "docx").then_some((
-        "tests/compat/docx/writer/reference.docx",
-        &["docx-core-created-modified-timestamps"] as &[&str],
-    ))
+    match writer {
+        "docx" => Some((
+            "tests/compat/docx/writer/reference.docx",
+            &["docx-core-created-modified-timestamps"],
+        )),
+        "pptx" => Some((
+            "tests/compat/pptx/writer/reference.pptx",
+            &["pptx-core-created-modified-timestamps"],
+        )),
+        _ => None,
+    }
 }
 
 /// The `--readers` and `--writers` selection of a matrix run. A pair must be on
