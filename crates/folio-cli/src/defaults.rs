@@ -391,13 +391,14 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
                 if name != "citeproc" {
                     return Err(failure::filter(name));
                 }
-                cli.citations.citeproc = true;
+                cli.citations.citeproc += 1;
             }
         }
         "citeproc" => {
-            cli.citations.citeproc |= value
+            let asked = value
                 .as_bool()
                 .ok_or_else(|| mismatch(given, "true or false"))?;
+            cli.citations.citeproc += usize::from(asked);
         }
         "cite-method" => {
             cli.citations.method = match text()? {

@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub struct CitationOptions {
-    pub citeproc: bool,
+    /// How often the citations are processed: once for each time it is asked.
+    pub citeproc: usize,
     pub csl: Option<PathBuf>,
     pub bibliographies: Vec<PathBuf>,
     pub abbreviations: Option<PathBuf>,
@@ -51,7 +52,7 @@ impl CitationOptions {
                 .metadata
                 .insert("bibliography".into(), MetaValue::List(paths));
         }
-        if !self.citeproc {
+        if self.citeproc == 0 {
             return Ok(Vec::new());
         }
         let sources = |name: &str, set: bool| {
@@ -98,7 +99,16 @@ impl CitationOptions {
         };
         let own = document.metadata.get("references").cloned();
         load_bibliographies(&bibliographies, registry, document, context)?;
-        let result = citeproc::process(document, style.as_deref(), abbreviations);
+        let mut result = citeproc::process(document, style.as_deref(), abbreviations.clone());
+        for _ in 1..self.citeproc {
+            let Ok(first) = result else { break };
+            result = citeproc::process(document, style.as_deref(), abbreviations.clone()).map(
+                |mut report| {
+                    report.warnings.splice(..0, first.warnings);
+                    report
+                },
+            );
+        }
         match own {
             Some(own) => document.metadata.insert("references".into(), own),
             None => document.metadata.remove("references"),

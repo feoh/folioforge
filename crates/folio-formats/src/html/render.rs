@@ -138,8 +138,9 @@ impl<'a> Renderer<'a> {
             renderer.note_position = position;
             if position == BlockPosition::Block {
                 if let Flow::Heading(heading) = flow {
-                    renderer.heading_identifier = Some(heading.identifier.to_owned())
-                        .filter(|identifier| !identifier.is_empty());
+                    renderer.heading_identifier = Some(heading.identifier)
+                        .filter(|identifier| !identifier.is_empty())
+                        .map(|identifier| format!("{}{identifier}", renderer.identifier_prefix));
                 }
                 renderer.notes_after(out);
                 renderer.heading_identifier = None;

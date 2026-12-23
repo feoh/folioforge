@@ -955,7 +955,7 @@ impl Cli {
                 self.deprecated(name, "--syntax-highlighting=none");
                 self.syntax_highlighting = Some(SyntaxHighlighting::None);
             }
-            "citeproc" => self.citations.citeproc = true,
+            "citeproc" => self.citations.citeproc += 1,
             "natbib" => self.citations.method = Some(CiteMethod::Natbib),
             "biblatex" => self.citations.method = Some(CiteMethod::Biblatex),
             "mathml" | "gladtex" => {

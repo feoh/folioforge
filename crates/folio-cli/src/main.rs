@@ -543,7 +543,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
     writer_adapter_options.section_divs = cli.section_divs;
     writer_adapter_options.cite_method = cli.citations.method;
-    if cli.citations.citeproc
+    if cli.citations.citeproc > 0
         && registry
             .writer(&to.0)
             .map_err(|error| error.to_string())?
