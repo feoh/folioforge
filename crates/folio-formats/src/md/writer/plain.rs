@@ -4,8 +4,7 @@ use crate::layout::{Doc, Node, cat, cr};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{BlockPosition, FormatError, FormatOptions};
 use crate::template::{self, TemplateContext};
-use crate::writer::WrapMode;
-use folio_core::model::{Block, Document, Inline};
+use folio_core::model::{Block, Document};
 use folio_core::resource::ConversionContext;
 
 const WRITER: MarkdownWriter = MarkdownWriter {
@@ -63,20 +62,6 @@ pub(crate) fn render(
         };
     }
     template::finish(WRITER.format, options, variables, body)
-}
-
-/// Inlines as plain text, where only line ends of the source may be kept.
-pub(crate) fn inline_text(
-    inlines: &[Inline],
-    wrap: WrapMode,
-    context: &mut ConversionContext,
-) -> Result<String, FormatError> {
-    let options = FormatOptions {
-        wrap,
-        ..FormatOptions::default()
-    };
-    let mut renderer = Renderer::new(&WRITER, &options, extensions(&options)?, context);
-    Ok(renderer.inlines(inlines)?.render(None))
 }
 
 /// The title, the authors and the date on lines of their own.

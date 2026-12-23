@@ -23,11 +23,10 @@ impl Writer for VimdocWriter {
         &self,
         document: &Document,
         options: &FormatOptions,
-        context: &mut ConversionContext,
+        _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut renderer = Renderer {
-            context,
             wrap: options.wrap,
             columns: options.columns,
             prefix: match document.metadata.get("vimdoc-prefix") {
@@ -72,7 +71,7 @@ impl Writer for VimdocWriter {
 /// Vim hides the marks around a tag, which may therefore end further right.
 const HIDDEN_MARKS: usize = 2;
 
-impl template::FragmentWriter for Renderer<'_> {
+impl template::FragmentWriter for Renderer {
     fn keeps_last_space(&self) -> bool {
         true
     }
@@ -84,8 +83,7 @@ impl template::FragmentWriter for Renderer<'_> {
     }
 }
 
-struct Renderer<'a> {
-    context: &'a mut ConversionContext,
+struct Renderer {
     wrap: WrapMode,
     columns: usize,
     /// Put before the identifiers of headings.
@@ -93,7 +91,7 @@ struct Renderer<'a> {
     notes: Vec<Doc>,
 }
 
-impl Renderer<'_> {
+impl Renderer {
     fn define_variables(
         &mut self,
         variables: &mut TemplateContext,
@@ -167,9 +165,13 @@ impl Renderer<'_> {
                             }
                             title => title,
                         };
-                        let title =
-                            crate::md::writer::plain::inline_text(title, self.wrap, self.context);
-                        label.push_str(&title.unwrap_or_default());
+                        let mut bare = BareTitle {
+                            text: String::new(),
+                            spaced: false,
+                            keeps_line_ends: self.wrap == WrapMode::Preserve,
+                        };
+                        bare.inlines(title);
+                        label.push_str(&bare.text);
                         let tag = match target.trim_start_matches('#') {
                             "" => String::new(),
                             target => format!("|{}{target}|", self.prefix),
@@ -617,6 +619,64 @@ fn capitalized(inlines: &[Inline]) -> Vec<Inline> {
         }
     }
     inlines
+}
+
+/// A title as the list of contents shows it: its text without markup, with
+/// the punctuation of the body.
+struct BareTitle {
+    text: String,
+    /// The text ends in a space between words. Such spaces run together, as
+    /// they do around anything that is left out.
+    spaced: bool,
+    /// Line ends of the source are kept.
+    keeps_line_ends: bool,
+}
+
+impl BareTitle {
+    fn push(&mut self, text: &str) {
+        self.text.push_str(text);
+        self.spaced = false;
+    }
+
+    fn inlines(&mut self, inlines: &[Inline]) {
+        for inline in inlines {
+            match inline {
+                Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => {
+                    self.push(&escape(text));
+                }
+                Inline::Space | Inline::SoftBreak | Inline::LineBreak => {
+                    if !self.spaced && !self.text.is_empty() {
+                        let line_end =
+                            self.keeps_line_ends && matches!(inline, Inline::SoftBreak);
+                        self.text.push(if line_end { '\n' } else { ' ' });
+                        self.spaced = true;
+                    }
+                }
+                Inline::Quoted(kind, children) => {
+                    // The closing single quote is written as an apostrophe.
+                    let (open, close) = match kind {
+                        QuoteType::SingleQuote => ("\u{2018}", "'"),
+                        QuoteType::DoubleQuote => ("\u{201c}", "\u{201d}"),
+                    };
+                    self.push(open);
+                    self.inlines(children);
+                    self.push(close);
+                }
+                Inline::Emph(children)
+                | Inline::Underline(children)
+                | Inline::Strong(children)
+                | Inline::Strikeout(children)
+                | Inline::Superscript(children)
+                | Inline::Subscript(children)
+                | Inline::SmallCaps(children)
+                | Inline::Cite(_, children)
+                | Inline::Link(_, children, _)
+                | Inline::Image(_, children, _)
+                | Inline::Span(_, children) => self.inlines(children),
+                Inline::RawInline(..) | Inline::Note(_) => {}
+            }
+        }
+    }
 }
 
 fn escape(text: &str) -> String {
