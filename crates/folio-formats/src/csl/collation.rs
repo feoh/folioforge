@@ -6,7 +6,7 @@ use icu_normalizer::DecomposingNormalizer;
 
 /// Punctuation and symbols that are ignored unless the rest is equal, in
 /// their collation order.
-const IGNORED: &str = "_-‐‑–—―,;:!¡?¿.…·‘‚„\"“”«»()[]{}§¶@*/\\&#%‰†‡•`´^¨°©®+±÷×<=>¬|¦~";
+const IGNORED: &str = "_-‐‑–—―;:!¡?¿.…·‘‚„\"“”«»()[]{}§¶@*/\\&#%‰†‡•`´^¨°©®+±÷×<=>¬|¦~";
 
 #[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct CollationKey {
@@ -81,7 +81,7 @@ pub(super) fn key(text: &str, language: &str) -> CollationKey {
     let mut result = CollationKey::default();
     let mut word = Word::default();
     for character in text.chars() {
-        if character.is_whitespace() || matches!(character, '\'' | '’') {
+        if character.is_whitespace() || matches!(character, '\'' | '’' | ',') {
             if !word.ignored.is_empty() {
                 result.words.push(std::mem::take(&mut word));
             }
@@ -95,6 +95,14 @@ pub(super) fn key(text: &str, language: &str) -> CollationKey {
         for letter in character.to_lowercase() {
             if let Some(after) = nordic(language, letter) {
                 word.push(2, 'z', after);
+                continue;
+            }
+            if letter == 'ü' && nordic(language, 'ö').is_some() {
+                word.push(2, 'y', 0);
+                word.marks
+                    .last_mut()
+                    .into_iter()
+                    .for_each(|marks| marks.push('\u{308}'));
                 continue;
             }
             if language == "es" && letter == 'ñ' {
@@ -167,14 +175,18 @@ mod tests {
     #[test]
     fn punctuation_decides_between_equal_words_before_the_next_word() {
         assert_eq!(
-            sorted(&["Kim, Aa", "Kim. x", "Kim z", "Kim bb", "Kim"], "en-US"),
-            "Kim Kim bb Kim z Kim, Aa Kim. x"
+            sorted(&["Kim, Aa", "Kim. x", "Kim z", "Kim; bb", "Kim"], "en-US"),
+            "Kim Kim, Aa Kim z Kim; bb Kim. x"
         );
     }
 
     #[test]
     fn languages_place_their_own_letters() {
         assert_eq!(sorted(&["Å", "Z", "Äb", "Ö", "Af"], "sv-SE"), "Af Z Å Äb Ö");
+        assert_eq!(
+            sorted(&["Üb", "Z", "Wa", "Yc", "Ya"], "sv-SE"),
+            "Wa Ya Üb Yc Z"
+        );
         assert_eq!(sorted(&["ñu", "nz", "o"], "es-ES"), "nz ñu o");
     }
 }

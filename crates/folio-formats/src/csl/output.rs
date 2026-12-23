@@ -391,7 +391,7 @@ fn children_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
 fn text_end(attr: &Attr, children: &[Inline]) -> usize {
     let is_mark = |inline: &Inline| {
         matches!(inline, Inline::Str(mark)
-            if !mark.is_empty() && mark.chars().all(|c| "\"'“”„‚‘’«»‹›「」『』".contains(c)))
+            if !mark.is_empty() && mark.chars().all(|c| c.is_whitespace() || "\"'“”„‚‘’«»‹›「」『』".contains(c)))
     };
     match children {
         [open, .., close] if *attr == Attr::empty() && is_mark(open) && is_mark(close) => {

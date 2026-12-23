@@ -228,7 +228,8 @@ impl Disambiguator<'_, '_> {
 
     /// Show one more name at a time until the references can be told apart, as
     /// far as more names help at all.
-    fn add_names(&mut self, mut group: Vec<Use>, given_names: bool) -> Result<(), String> {
+    fn add_names(&mut self, group: Vec<Use>, given_names: bool) -> Result<(), String> {
+        let mut group = self.ambiguous(&group)?.concat();
         let most = group
             .iter()
             .map(|(entry, _)| self.most_names(*entry))

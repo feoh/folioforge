@@ -124,13 +124,6 @@ impl Piece<'_> {
         self.node.is_empty() && !self.is_affixed()
     }
 
-    fn has_names(&self) -> bool {
-        !self
-            .groups
-            .iter()
-            .all(|key| matches!(key, GroupKey::Text(_)))
-    }
-
     /// Whether this is only the author of an author-in-text citation.
     fn is_name(&self) -> bool {
         matches!(self.node, Node::Tagged(Tag::Names, _)) && self.number.is_none()
@@ -440,19 +433,15 @@ impl<'a> Processor<'a> {
         {
             body = output::style_text(layout);
         }
-        let mut delimiter = None;
-        for chunk in chunks {
-            let named = chunk.last().is_some_and(Piece::has_names);
+        let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
+        let by_year = options.collapse == Some(Collapse::Year);
+        for (index, chunk) in chunks.into_iter().enumerate() {
             let chunk = self.join_pieces(chunk);
-            if let Some(delimiter) = delimiter.filter(|_| !chunk.is_empty()) {
+            if index > 0 && !chunk.is_empty() {
+                let delimiter = if by_year { after } else { layout };
                 append(&mut body, output::style_text(delimiter));
             }
             append(&mut body, chunk);
-            delimiter = Some(if named {
-                layout
-            } else {
-                self.delimiter_after_nameless()
-            });
         }
         let format = &self.style.citation.format;
         if body.is_empty() {
@@ -471,19 +460,6 @@ impl<'a> Processor<'a> {
                 body
             },
         })
-    }
-
-    /// What follows an item that names nobody.
-    fn delimiter_after_nameless(&self) -> &str {
-        let options = &self.style.citation_options;
-        let after = options.after_collapse_delimiter.as_ref();
-        let years = matches!(
-            options.collapse,
-            Some(Collapse::Year | Collapse::YearSuffix | Collapse::YearSuffixRanged)
-        );
-        after
-            .filter(|_| years)
-            .unwrap_or(&self.style.citation.format.delimiter)
     }
 
     /// Divide the items where one has a prefix or suffix, and sort those
@@ -555,12 +531,10 @@ impl<'a> Processor<'a> {
         let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
         let groups = grouped(pieces);
         let mut previous_size = 0;
-        let mut named = true;
+        let by_year = options.collapse == Some(Collapse::Year);
         for mut group in groups {
             if previous_size > 0 {
-                let delimiter = if !named {
-                    self.delimiter_after_nameless()
-                } else if previous_size > 1 && collapse {
+                let delimiter = if by_year || (previous_size > 1 && collapse) {
                     after
                 } else {
                     layout
@@ -568,7 +542,6 @@ impl<'a> Processor<'a> {
                 append(&mut output, output::style_text(delimiter));
             }
             previous_size = group.len();
-            named = group[0].has_names();
             if collapse {
                 for piece in group.iter_mut().skip(1).filter(|piece| !piece.is_name()) {
                     piece.node.take_all_names();

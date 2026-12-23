@@ -406,12 +406,18 @@ impl Evaluator<'_> {
         let delimiter = options.delimiter.as_deref().unwrap_or(", ");
         // In a macro the names around a delimiter sort as one word.
         let words = delimiter.contains(char::is_alphanumeric);
+        // The reference drops the space before the affix of a name.
+        let delimiter = if format.prefix.is_empty() {
+            delimiter
+        } else {
+            delimiter.trim_end()
+        };
         let delimiter = if self.comparing == Some(Compared::Names) {
             "\u{1}"
         } else if self.sorts_variable {
             " "
         } else if self.mode == Mode::Sort && !words {
-            ","
+            ""
         } else {
             delimiter
         };
