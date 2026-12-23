@@ -805,9 +805,16 @@ impl Renderer<'_> {
                 *block = Block::Para(std::mem::take(inlines));
             }
         }
-        let contents = self.blocks(&blocks)?;
-        let caption = self.blocks(&caption.long)?;
-        Ok(cat![contents, blankline(), caption, blankline()])
+        let class = |name: &str| Attr {
+            classes: vec![name.to_owned()],
+            ..Attr::empty()
+        };
+        if !caption.long.is_empty() {
+            blocks.push(Block::Div(class("caption"), caption.long.clone()));
+        }
+        let mut attr = attr.clone();
+        attr.classes.insert(0, "figure".to_owned());
+        self.div(&attr, &blocks)
     }
 
     /// `> [!NOTE]` for a div shaped like the one readers make of an alert.

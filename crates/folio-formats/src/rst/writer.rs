@@ -46,16 +46,14 @@ impl Writer for RstWriter {
         };
         // The notes of the title are numbered here and then once more as the
         // notes of a variable.
-        let title = if template::is_wanted(options) {
-            title_block(document, &mut state)
+        // They are written even if the title itself is not.
+        let title = title_block(document, &mut state);
+        let mut variables = if template::is_wanted(options) {
+            let metadata = template::metadata_context(document, options, &mut state)?;
+            Some(template::with_user_variables(metadata, options)?)
         } else {
-            Doc::default()
+            None
         };
-        // The notes of the metadata are written even if the rest is not.
-        let metadata = template::metadata_context(document, options, &mut state)?;
-        let mut variables = template::is_wanted(options)
-            .then(|| template::with_user_variables(metadata, options))
-            .transpose()?;
         let mut blocks = document.blocks.clone();
         if variables.is_some() {
             close_level_gaps(&mut blocks);
