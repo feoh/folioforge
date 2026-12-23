@@ -3,7 +3,7 @@ use super::content::{ContentWriter, Direction};
 use crate::{
     layout::{Doc, text},
     registry::{FormatError, FormatOptions},
-    template::{self, FragmentWriter, words},
+    template::{self, FragmentWriter},
     xml_doc::{blocks_to_inlines, text_of},
 };
 use folio_core::model::*;
@@ -40,7 +40,7 @@ pub(crate) fn summary(
     let blocks = match metadata.get("abstract") {
         Some(MetaValue::Blocks(blocks)) => blocks.clone(),
         Some(MetaValue::Inlines(inlines)) => vec![Block::Para(inlines.clone())],
-        Some(MetaValue::String(source)) => vec![Block::Para(words(source))],
+        Some(MetaValue::String(source)) => vec![Block::Para(vec![Inline::Str(source.clone())])],
         _ => return Ok(None),
     };
     writer.styled_blocks("Abstract", &blocks).map(Some)

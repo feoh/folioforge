@@ -138,7 +138,7 @@ impl Markup {
         doc.nodes_mut()
             .extend(self.pieces.into_iter().map(|piece| match piece {
                 Piece::Text(text) => Node::Text(text),
-                Piece::SoftBreak if wrap == WrapMode::Preserve => Node::NewLine,
+                Piece::SoftBreak if wrap == WrapMode::Preserve => Node::Cr,
                 Piece::Space | Piece::SoftBreak => Node::Space,
                 Piece::Newline => Node::NewLine,
                 Piece::Flush(source) => Node::Flush(layout::text(&source)),

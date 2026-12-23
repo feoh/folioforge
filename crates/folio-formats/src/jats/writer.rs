@@ -63,11 +63,18 @@ impl Writer for JatsWriter {
             && options.template.variables.value("title").is_none()
         {
             // Only a title of one line counts as one.
-            let title = template::line_field(document, "title");
+            let title = match document.metadata.get("title") {
+                // A plain string is one word.
+                Some(MetaValue::String(title)) => vec![Inline::Str(title.clone())],
+                _ => template::line_field(document, "title"),
+            };
+            let notes = jats.notes.len();
             let empty = jats.doc.nested();
             let outer = std::mem::replace(&mut jats.doc, empty);
             jats.cell_inlines(&title);
             let title = std::mem::replace(&mut jats.doc, outer);
+            // The first rendering, with the other metadata, kept its notes.
+            jats.notes.truncate(notes);
             variables.insert("title", title.into_doc());
         }
         let mut body = sections(&document.blocks).map_err(error)?;
@@ -203,7 +210,7 @@ impl FragmentWriter for Jats<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
-        let result = self.wrapped_blocks(&paragraphs(blocks), |_| false);
+        let result = self.wrapped_blocks(&sections(&paragraphs(blocks)).map_err(error)?, |_| false);
         let content = std::mem::replace(&mut self.doc, outer);
         result.map(|()| content.into_doc())
     }

@@ -45,12 +45,16 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("zh", "摘要"),
 ];
 
-/// Like the reference, leave the heading out in a language without a term.
+/// Like the reference, leave the heading out in a language without a term, and
+/// use English when the name is not that of a language.
 pub(crate) fn abstract_title(language: &str) -> &'static str {
     let primary = language
         .split(['-', '_'])
         .next()
-        .filter(|primary| !primary.is_empty())
+        .filter(|primary| {
+            (2..=8).contains(&primary.len())
+                && primary.bytes().all(|byte| byte.is_ascii_alphabetic())
+        })
         .unwrap_or("en");
     ABSTRACT
         .iter()

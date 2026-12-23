@@ -1,6 +1,6 @@
 //! The variables that HTML writers add to their templates.
 
-use super::markup::{Attributes, Markup, escape_attribute};
+use super::markup::{Attributes, Markup, escape_text};
 use super::render::Renderer;
 use crate::layout::{self, Doc, Node};
 use crate::registry::{FormatError, MathMethod, SyntaxHighlighting};
@@ -171,7 +171,11 @@ pub(crate) fn define_variables(
     }
     context.define("html5", renderer.html5);
     if slides.is_none() {
-        context.define("document-css", !context.is_set("css"));
+        let has_stylesheet = matches!(
+            context.value("css"),
+            Some(TemplateValue::Text(_) | TemplateValue::List(_))
+        );
+        context.define("document-css", !has_stylesheet);
     } else {
         context.define("document-css", false);
     }
@@ -326,7 +330,9 @@ fn attribute_text(text: &str) -> Doc {
     if text.is_empty() {
         return Doc::default();
     }
-    Node::Text(escape_attribute(&text.replace('\n', " "))).into()
+    // Apostrophes stay, as in the reference.
+    let escaped = escape_text(&text.replace('\n', " ")).replace('"', "&quot;");
+    Node::Text(escaped).into()
 }
 
 /// A metadata value without its markup. Lists and maps have no text.
@@ -334,18 +340,38 @@ pub(crate) fn plain_text(value: &MetaValue) -> String {
     match value {
         MetaValue::String(text) => text.clone(),
         MetaValue::Inlines(inlines) => crate::xml_doc::text_of(inlines),
-        MetaValue::Blocks(blocks) => {
-            let mut text = String::new();
-            crate::xml_doc::visit_blocks(blocks, &mut |block| {
-                if let Block::Para(inlines) | Block::Plain(inlines) | Block::Header(_, _, inlines) =
-                    block
-                {
-                    text.push_str(&crate::xml_doc::text_of(inlines));
-                }
-            });
-            text
-        }
+        MetaValue::Blocks(blocks) => blocks.iter().map(block_text).collect(),
         MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => String::new(),
+    }
+}
+
+/// The words of a block, without those of notes.
+fn block_text(block: &Block) -> String {
+    let all = |blocks: &[Block]| blocks.iter().map(block_text).collect::<String>();
+    match block {
+        Block::Para(inlines) | Block::Plain(inlines) | Block::Header(_, _, inlines) => {
+            crate::xml_doc::text_of(inlines)
+        }
+        Block::LineBlock(lines) => lines
+            .iter()
+            .map(|line| crate::xml_doc::text_of(line))
+            .collect(),
+        Block::BlockQuote(blocks) | Block::Div(_, blocks) | Block::Figure(_, _, blocks) => {
+            all(blocks)
+        }
+        Block::BulletList(items) | Block::OrderedList(_, items) => {
+            items.iter().map(|item| all(item)).collect()
+        }
+        Block::DefinitionList(items) => items
+            .iter()
+            .map(|(term, definitions)| {
+                let definitions = definitions.iter().map(|blocks| all(blocks));
+                crate::xml_doc::text_of(term) + &definitions.collect::<String>()
+            })
+            .collect(),
+        Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule | Block::Table(_) => {
+            String::new()
+        }
     }
 }
 

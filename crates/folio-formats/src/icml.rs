@@ -652,6 +652,8 @@ impl Icml<'_> {
 
 impl FragmentWriter for Icml<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        // Links are numbered anew in every field.
+        self.links = 0;
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
         Icml::inlines(self, &Vec::new(), "", inlines);
@@ -659,6 +661,8 @@ impl FragmentWriter for Icml<'_> {
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        // Links are numbered anew in every field.
+        self.links = 0;
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
         let result = Icml::blocks(self, &Vec::new(), blocks);

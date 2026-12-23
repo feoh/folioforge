@@ -100,9 +100,17 @@ impl FragmentWriter for DocBook<'_> {
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        // Each value has headings of its own.
+        let shallowest = shallowest_heading(&Document {
+            blocks: blocks.to_vec(),
+            ..Document::empty()
+        });
+        let shallowest = std::mem::replace(&mut self.shallowest, shallowest);
+        let blocks = &sections(blocks).map_err(error)?;
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
         let result = DocBook::blocks(self, blocks);
+        self.shallowest = shallowest;
         let content = std::mem::replace(&mut self.doc, outer);
         result.map(|()| content.into_doc())
     }

@@ -183,29 +183,41 @@ impl<'a> Renderer<'a> {
             .split(|item| has_pauses && item.block().is_some_and(is_pause))
             .enumerate()
         {
-            let shown = part
-                .iter()
-                .filter(|item| !self.is_hidden(**item))
-                .collect::<Vec<_>>();
             if part.is_empty() {
                 continue;
             }
             if index == 0 {
-                for item in shown {
-                    separate(out);
-                    render(self, item, out);
+                for item in part {
+                    if self.is_hidden(*item) {
+                        self.discard(*item, &mut render);
+                    } else {
+                        separate(out);
+                        render(self, item, out);
+                    }
                 }
                 continue;
             }
             separate(out);
             let class = self.slides.map_or("", SlideFormat::pause_class);
             out.open("div", &[("class".into(), class.into())]);
-            for item in shown {
-                out.newline();
-                render(self, item, out);
+            for item in part {
+                if self.is_hidden(*item) {
+                    self.discard(*item, &mut render);
+                } else {
+                    out.newline();
+                    render(self, item, out);
+                }
             }
             out.newline();
             out.close("div");
+        }
+    }
+
+    /// Pass over an item that is not shown. Speaker notes can have footnotes
+    /// and code, which still count for the rest of the page.
+    fn discard<T: Item>(&mut self, item: &T, render: &mut impl FnMut(&mut Self, &T, &mut Markup)) {
+        if item.div().is_some_and(|attr| self.drops_notes(attr)) {
+            render(self, item, &mut Markup::default());
         }
     }
 
