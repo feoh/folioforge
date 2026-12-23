@@ -1,6 +1,5 @@
 //! Bounded native AsciiDoc reader backed by the parser-only `acdc-parser` crate.
 use crate::registry::{FormatError, FormatOptions, Reader};
-use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, MathType, MediaReference, MetaValue, Row, Table,
@@ -185,7 +184,7 @@ impl Reader for AsciiDocReader {
         let normalized_source =
             normalize_tabs(source, options.tab_stop.unwrap_or(4), options.preserve_tabs)?;
         let source = normalized_source.as_ref();
-        let identifiers = identifier_options(options)?;
+        check_extensions(options)?;
         let mut east_asian_line_breaks = false;
         for extension in &options.extensions {
             match extension.name.as_str() {
@@ -221,8 +220,7 @@ impl Reader for AsciiDocReader {
             FormatError::new("asciidoc", format!("AsciiDoc parse failed: {error}"))
         })?;
         let mut state = ReaderState {
-            identifiers,
-            identifier_registry: IdentifierRegistry::default(),
+            used_identifiers: HashSet::new(),
             context,
             media: folio_core::model::MediaStore::default(),
             media_references: Vec::new(),
@@ -254,36 +252,27 @@ impl Reader for AsciiDocReader {
     }
 }
 
-fn identifier_options(options: &FormatOptions) -> Result<IdentifierOptions, FormatError> {
-    let mut identifiers = IdentifierOptions {
-        auto: true,
-        gfm: false,
-        ascii: false,
-    };
+/// Pandoc lists the identifier extensions for AsciiDoc but they change nothing.
+fn check_extensions(options: &FormatOptions) -> Result<(), FormatError> {
+    const KNOWN: &[&str] = &[
+        "auto_identifiers",
+        "gfm_auto_identifiers",
+        "ascii_identifiers",
+        "east_asian_line_breaks",
+    ];
     for extension in &options.extensions {
-        match extension.name.as_str() {
-            // The AsciiDoc reader exposes this option in Pandoc's inventory,
-            // but Pandoc 3.14 generates section identifiers even when disabled.
-            "auto_identifiers" => {}
-            "gfm_auto_identifiers" => identifiers.gfm = extension.enabled,
-            // AsciiDoc's identifier policy in Pandoc 3.14 ignores this
-            // Markdown-oriented override.
-            "ascii_identifiers" => {}
-            "east_asian_line_breaks" => {}
-            name => {
-                return Err(FormatError::new(
-                    "asciidoc",
-                    format!("unknown extension {name:?}"),
-                ));
-            }
+        if !KNOWN.contains(&extension.name.as_str()) {
+            return Err(FormatError::new(
+                "asciidoc",
+                format!("unknown extension {:?}", extension.name),
+            ));
         }
     }
-    Ok(identifiers)
+    Ok(())
 }
 
 struct ReaderState<'a> {
-    identifiers: IdentifierOptions,
-    identifier_registry: IdentifierRegistry,
+    used_identifiers: HashSet<String>,
     context: &'a mut ConversionContext,
     media: folio_core::model::MediaStore,
     media_references: Vec<MediaReference>,
@@ -322,15 +311,9 @@ impl ReaderState<'_> {
                     .metadata
                     .id
                     .as_ref()
+                    .or_else(|| section.metadata.anchors.first())
                     .map(|anchor| anchor.id.clone())
-                    .unwrap_or_else(|| {
-                        let generated = self.identifier_registry.register(self.identifiers, &title);
-                        if generated.is_empty() {
-                            String::new()
-                        } else {
-                            format!("_{generated}")
-                        }
-                    });
+                    .unwrap_or_else(|| self.section_identifier(&title));
                 let mut blocks = vec![Block::Header(
                     i64::from(section.level),
                     Attr {
@@ -380,21 +363,34 @@ impl ReaderState<'_> {
             }
             A::TableOfContents(_) | A::DocumentAttribute(_) | A::Comment(_) => Ok(Vec::new()),
             A::ThematicBreak(_) | A::PageBreak(_) => Ok(vec![Block::HorizontalRule]),
-            A::Image(image) => {
-                let inline = self.image(image)?;
-                Ok(vec![Block::Para(vec![inline])])
-            }
+            A::Image(image) => Ok(vec![self.figure(image)?]),
             A::UnorderedList(list) => self.unordered_list(list, depth),
             A::OrderedList(list) => self.ordered_list(list, depth),
             A::DescriptionList(list) => self.description_list(list, depth),
             A::Admonition(admonition) => {
                 let class = admonition.variant.to_string();
+                let title = if admonition.title.is_empty() {
+                    let mut letters = class.chars();
+                    let label = letters
+                        .next()
+                        .map(|first| first.to_uppercase().chain(letters).collect())
+                        .unwrap_or_default();
+                    vec![Inline::Str(label)]
+                } else {
+                    self.inlines(&admonition.title)?
+                };
+                let heading = Attr {
+                    classes: vec!["title".to_owned()],
+                    ..Attr::empty()
+                };
+                let mut contents = vec![Block::Div(heading, vec![Block::Para(title)])];
+                contents.extend(self.blocks(&admonition.blocks, depth)?);
                 Ok(vec![Block::Div(
                     Attr {
                         classes: vec![class],
                         ..attributes(&admonition.metadata)
                     },
-                    self.blocks(&admonition.blocks, depth)?,
+                    contents,
                 )])
             }
             A::CalloutList(_) => Err(unsupported("callout lists")),
@@ -511,8 +507,20 @@ impl ReaderState<'_> {
                 },
                 self.blocks(blocks, depth)?,
             )],
-            D::DelimitedQuote(blocks) => vec![Block::BlockQuote(self.blocks(blocks, depth)?)],
-            D::DelimitedTable(table) => vec![Block::Table(Box::new(self.table(table, depth)?))],
+            D::DelimitedQuote(blocks) => {
+                let mut contents = self.blocks(blocks, depth)?;
+                contents.extend(self.attribution(&block.metadata)?);
+                vec![Block::BlockQuote(contents)]
+            }
+            D::DelimitedTable(table) => {
+                let mut parsed = self.table(table, depth)?;
+                if let Some(columns) = block.metadata.attributes.get_string("cols") {
+                    for (column, spec) in parsed.columns.iter_mut().zip(column_specs(&columns)) {
+                        *column = spec;
+                    }
+                }
+                vec![Block::Table(Box::new(parsed))]
+            }
             D::DelimitedStem(stem) => vec![Block::Para(vec![Inline::Math(
                 if block.delimiter == "$$$" {
                     MathType::DisplayMath
@@ -569,8 +577,13 @@ impl ReaderState<'_> {
         }
         let blocks = vec![Block::OrderedList(
             ListAttributes {
-                start: 1,
-                style: ListNumberStyle::DefaultStyle,
+                start: list
+                    .metadata
+                    .attributes
+                    .get_string("start")
+                    .and_then(|start| start.parse().ok())
+                    .unwrap_or(1),
+                style: numbering_style(list.metadata.style.as_deref()),
                 delimiter: ListNumberDelimiter::DefaultDelim,
             },
             items,
@@ -686,11 +699,28 @@ impl ReaderState<'_> {
     }
 
     fn inlines(&mut self, source: &[acdc_parser::InlineNode]) -> Result<Vec<Inline>, FormatError> {
+        let mut merged: Vec<Inline> = Vec::new();
+        for inline in self.separate_inlines(source)? {
+            match (merged.last_mut(), inline) {
+                (Some(Inline::Str(first)), Inline::Str(second)) => first.push_str(&second),
+                (_, inline) => merged.push(inline),
+            }
+        }
+        Ok(merged)
+    }
+
+    fn separate_inlines(
+        &mut self,
+        source: &[acdc_parser::InlineNode],
+    ) -> Result<Vec<Inline>, FormatError> {
         use acdc_parser::{InlineMacro as M, InlineNode as N};
         let mut result = Vec::new();
         for node in source {
             match node {
                 N::PlainText(text) => result.extend(text_inlines(&restore_marker(&text.content))),
+                N::RawText(text) if !text.content.contains('<') => {
+                    result.extend(text_inlines(&restore_marker(&text.content)));
+                }
                 N::RawText(text) => result.push(Inline::RawInline(
                     "asciidoc".to_owned(),
                     restore_marker(&text.content),
@@ -698,18 +728,34 @@ impl ReaderState<'_> {
                 N::VerbatimText(text) => result.push(Inline::Str(restore_marker(&text.content))),
                 N::BoldText(text) => result.push(Inline::Strong(self.inlines(&text.content)?)),
                 N::ItalicText(text) => result.push(Inline::Emph(self.inlines(&text.content)?)),
-                N::MonospaceText(text) => result.push(Inline::Code(
-                    Attr {
+                // Pandoc marks up each word of monospaced text by itself.
+                N::MonospaceText(text) => {
+                    let attr = Attr {
                         identifier: text.id.clone().unwrap_or_default(),
                         classes: text.role.iter().cloned().collect(),
                         key_values: Vec::new(),
-                    },
-                    inlines_text(&text.content),
-                )),
+                    };
+                    let code = inlines_text(&text.content);
+                    for (index, word) in code.split_whitespace().enumerate() {
+                        if index > 0 {
+                            result.push(Inline::Space);
+                        }
+                        result.push(Inline::Code(attr.clone(), word.to_owned()));
+                    }
+                }
                 N::HighlightText(text) => result.push(Inline::Span(
                     Attr {
-                        classes: vec!["mark".to_owned()],
-                        ..Attr::empty()
+                        identifier: text.id.clone().unwrap_or_default(),
+                        classes: match &text.role {
+                            Some(role) => role
+                                .split(['.', ' '])
+                                .filter(|class| !class.is_empty())
+                                .map(str::to_owned)
+                                .collect(),
+                            None if text.id.is_some() => Vec::new(),
+                            None => vec!["mark".to_owned()],
+                        },
+                        key_values: Vec::new(),
                     },
                     self.inlines(&text.content)?,
                 )),
@@ -821,6 +867,84 @@ impl ReaderState<'_> {
             }
         }
         Ok(result)
+    }
+
+    /// The line that names the source of a quotation.
+    fn attribution(
+        &mut self,
+        metadata: &acdc_parser::BlockMetadata,
+    ) -> Result<Option<Block>, FormatError> {
+        let author = match &metadata.attribution {
+            Some(author) => self.inlines(author)?,
+            None => Vec::new(),
+        };
+        let title = match &metadata.citetitle {
+            Some(title) => self.inlines(title)?,
+            None => Vec::new(),
+        };
+        if author.is_empty() && title.is_empty() {
+            return Ok(None);
+        }
+        let mut line = vec![Inline::Str("—".into()), Inline::Space];
+        line.extend(author);
+        if !title.is_empty() {
+            match line.last_mut() {
+                Some(Inline::Str(text)) if text != "—" => text.push(','),
+                _ => line.push(Inline::Str(",".into())),
+            }
+            line.push(Inline::Space);
+            line.extend(title);
+        }
+        Ok(Some(Block::Para(line)))
+    }
+
+    /// Asciidoctor's section identifiers: words joined by underscores.
+    fn section_identifier(&mut self, title: &[Inline]) -> String {
+        let text = crate::layout::blocks::stringify(title).to_lowercase();
+        let words: Vec<&str> = text
+            .split(|ch: char| ch.is_whitespace() || matches!(ch, '-' | '.' | '_'))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let base = format!("_{}", words.join("_"));
+        let mut identifier = base.clone();
+        let mut number = 1_usize;
+        while !self.used_identifiers.insert(identifier.clone()) {
+            number += 1;
+            identifier = format!("{base}_{number}");
+        }
+        identifier
+    }
+
+    /// A block image; its attributes go on a wrapper Pandoc puts around it.
+    fn figure(&mut self, image: &acdc_parser::Image) -> Result<Block, FormatError> {
+        let caption = self.inlines(&image.title)?;
+        let Inline::Image(attr, _, target) = self.image(image)? else {
+            return Err(unsupported("image block"));
+        };
+        let mut key_values = attr.key_values;
+        let alt = key_values
+            .iter()
+            .position(|(key, _)| key == "alt")
+            .map(|index| key_values.remove(index).1)
+            .unwrap_or_default();
+        key_values.sort();
+        let long = if caption.is_empty() {
+            Vec::new()
+        } else {
+            vec![Block::Plain(caption)]
+        };
+        let picture = Inline::Image(Attr::empty(), text_inlines(&alt), target);
+        let figure = Block::Figure(
+            Attr::empty(),
+            Caption { short: None, long },
+            vec![Block::Plain(vec![picture])],
+        );
+        if attr.identifier.is_empty() && attr.classes.is_empty() && key_values.is_empty() {
+            return Ok(figure);
+        }
+        key_values.insert(0, ("wrapper".to_owned(), "1".to_owned()));
+        let wrapper = Attr { key_values, ..attr };
+        Ok(Block::Div(wrapper, vec![figure]))
     }
 
     fn image(&mut self, image: &acdc_parser::Image) -> Result<Inline, FormatError> {
@@ -954,6 +1078,55 @@ fn plain_inlines(source: &acdc_parser::Title) -> Result<Vec<Inline>, FormatError
         }
     }
     Ok(result)
+}
+
+fn numbering_style(style: Option<&str>) -> ListNumberStyle {
+    match style {
+        Some("arabic") => ListNumberStyle::Decimal,
+        Some("loweralpha") => ListNumberStyle::LowerAlpha,
+        Some("upperalpha") => ListNumberStyle::UpperAlpha,
+        Some("lowerroman") => ListNumberStyle::LowerRoman,
+        Some("upperroman") => ListNumberStyle::UpperRoman,
+        _ => ListNumberStyle::DefaultStyle,
+    }
+}
+
+/// Column alignments and widths from a `cols` attribute.
+fn column_specs(source: &str) -> Vec<ColumnSpec> {
+    let mut alignments = Vec::new();
+    let mut weights: Vec<Option<f64>> = Vec::new();
+    for column in source.split([',', ';']) {
+        let column = column.trim();
+        let (count, column) = match column.split_once('*') {
+            Some((count, rest)) => (count.trim().parse().unwrap_or(1_usize).min(1000), rest),
+            None => (1, column),
+        };
+        let alignment = match column.chars().next() {
+            Some('<') => Alignment::Left,
+            Some('>') => Alignment::Right,
+            Some('^') => Alignment::Center,
+            _ => Alignment::Default,
+        };
+        let digits: String = column
+            .chars()
+            .skip_while(|ch| !ch.is_ascii_digit())
+            .take_while(char::is_ascii_digit)
+            .collect();
+        for _ in 0..count {
+            alignments.push(alignment);
+            weights.push(digits.parse().ok());
+        }
+    }
+    let total: f64 = weights.iter().map(|weight| weight.unwrap_or(1.0)).sum();
+    let weighted = weights.iter().any(Option::is_some) && total > 0.0;
+    alignments
+        .into_iter()
+        .zip(weights)
+        .map(|(alignment, weight)| ColumnSpec {
+            alignment,
+            width: weighted.then(|| weight.unwrap_or(1.0) / total),
+        })
+        .collect()
 }
 
 fn attributes(metadata: &acdc_parser::BlockMetadata) -> Attr {
