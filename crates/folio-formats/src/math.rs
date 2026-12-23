@@ -4,6 +4,9 @@
 //! writer boundary; unsupported input is returned to the adapter for a visible
 //! fallback rather than dropped.
 
+pub(crate) mod inlines;
+mod symbols;
+
 use folio_core::model::{Block, Document, Inline, MathType};
 use quick_xml::Reader;
 use quick_xml::events::Event;

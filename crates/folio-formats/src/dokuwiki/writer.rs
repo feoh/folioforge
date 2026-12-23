@@ -203,7 +203,7 @@ impl Renderer {
             .chain(unspanned_body(table))
             .map(|row| self.table_row(&row))
             .collect();
-        pad_columns(table, &mut rows, 2);
+        pad_columns(table, &mut rows, 0);
         for (index, row) in rows.iter().enumerate() {
             let delimiter = if has_head && index == 0 { "^" } else { "|" };
             output.push_str(delimiter);

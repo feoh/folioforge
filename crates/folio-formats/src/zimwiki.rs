@@ -2,10 +2,11 @@
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::wiki::grid::{
-    column_alignment, is_headless, pad_columns, unspanned_body, unspanned_rows,
+    column_alignment, has_head, pad_columns, unspanned_body, unspanned_head,
 };
 use crate::wiki::{
     blocks_to_inlines, curly_quotes, image_query, is_autolink, page_target, stringify,
+    stringify_blocks,
 };
 use crate::writer::WrapMode;
 use folio_core::model::{Alignment, Attr, Block, Cell, Document, Inline, MathType, Table};
@@ -123,41 +124,44 @@ impl Renderer {
 
     fn table(&mut self, table: &Table) -> String {
         let mut output = String::new();
-        if !table.caption.long.is_empty() {
-            output.push_str(&self.inlines(&blocks_to_inlines(&table.caption.long)));
+        let caption = self.inlines(&blocks_to_inlines(&table.caption.long));
+        if !caption.is_empty() {
+            output.push_str(&caption);
             output.push('\n');
         }
         let outer = std::mem::replace(&mut self.in_table, true);
-        let mut head = Vec::new();
-        if !is_headless(table) {
-            for row in unspanned_rows(table.head.rows.iter(), table.columns.len()) {
-                head.push(self.table_row(&row));
-            }
-        }
-        let mut rows = Vec::new();
-        for row in unspanned_body(table) {
-            rows.push(self.table_row(&row));
-        }
+        let has_head = has_head(table);
+        let mut rows: Vec<_> = unspanned_head(table)
+            .skip(1)
+            .chain(unspanned_body(table))
+            .map(|row| self.table_row(&row))
+            .collect();
         self.in_table = outer;
         // Zim tables always have a header, so the first row doubles as one.
-        if head.is_empty() {
-            head.extend(rows.first().cloned());
-        }
-        head.append(&mut rows);
-        let mut rows = head;
-        if rows.is_empty() {
+        let head: Option<Vec<String>> = if has_head {
+            unspanned_head(table).next().map(|row| {
+                row.iter()
+                    .map(|cell| cell.map(|cell| stringify_blocks(&cell.blocks)))
+                    .map(Option::unwrap_or_default)
+                    .collect()
+            })
+        } else {
+            rows.first().cloned()
+        };
+        let Some(head) = head else {
             output.push_str("||\n");
             return output;
-        }
-        let widths = pad_columns(table, &mut rows);
+        };
+        rows.insert(0, head);
+        let widths = pad_columns(table, &mut rows, usize::from(has_head));
         let rules = widths
             .iter()
             .enumerate()
             .map(|(column, width)| match column_alignment(table, column) {
                 Alignment::Default => "-".repeat(*width),
-                Alignment::Left => format!(":{}", "-".repeat(width - 1)),
-                Alignment::Right => format!("{}:", "-".repeat(width - 1)),
-                Alignment::Center => format!(":{}:", "-".repeat(width - 2)),
+                Alignment::Left => format!(":{}", "-".repeat(width.saturating_sub(1))),
+                Alignment::Right => format!("{}:", "-".repeat(width.saturating_sub(1))),
+                Alignment::Center => format!(":{}:", "-".repeat(width.saturating_sub(2))),
             })
             .collect();
         rows.insert(1, rules);

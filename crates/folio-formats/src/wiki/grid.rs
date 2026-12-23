@@ -111,32 +111,34 @@ pub(crate) fn has_head(table: &Table) -> bool {
         .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()))
 }
 
-/// Pad every cell to its column's width, the padding showing the alignment.
-/// An aligned side of a cell keeps at least `margin` spaces. Returns the
-/// column widths.
+/// Pad every cell to its column's width so that the padding shows the column
+/// alignment: at least two spaces on each free side, except in the first
+/// `tight_rows` rows. Returns the column widths.
 pub(crate) fn pad_columns(
     table: &Table,
     rows: &mut [Vec<String>],
-    margin: usize,
+    tight_rows: usize,
 ) -> Vec<usize> {
     let mut widths = vec![0; table.columns.len()];
     for (column, width) in widths.iter_mut().enumerate() {
         let alignment = column_alignment(table, column);
-        let margins = match alignment {
+        let margin = match alignment {
             Alignment::Default => 0,
-            Alignment::Left | Alignment::Right => margin,
-            Alignment::Center => 2 * margin,
+            Alignment::Left | Alignment::Right => 2,
+            Alignment::Center => 4,
         };
-        let count = |cell: &String| cell.chars().count();
         *width = rows
             .iter()
-            .map(|row| count(&row[column]))
+            .enumerate()
+            .map(|(index, row)| {
+                let margin = if index < tight_rows { 0 } else { margin };
+                row[column].chars().count() + margin
+            })
             .max()
-            .unwrap_or(0)
-            + margins;
+            .unwrap_or(0);
         for row in rows.iter_mut() {
             let cell = &mut row[column];
-            let missing = *width - count(cell);
+            let missing = *width - cell.chars().count();
             let before = match alignment {
                 Alignment::Default | Alignment::Left => 0,
                 Alignment::Right => missing,
