@@ -551,18 +551,18 @@ impl Renderer<'_> {
         let count = table.columns.len();
         let gaps = count.saturating_sub(1);
         let available = self.columns.saturating_sub(gaps);
-        let has_widths = table.columns.iter().any(|column| column.width.is_some());
-        let widths: Vec<usize> = table
+        let declared: Vec<Option<usize>> = table
             .columns
             .iter()
-            .map(|column| {
-                let share = if has_widths {
-                    column.width.unwrap_or(0.0).clamp(0.0, 1.0) * available as f64
-                } else {
-                    available as f64 / count as f64
-                };
-                (share as usize).max(1)
-            })
+            .map(|column| Some((column.width?.clamp(0.0, 1.0) * available as f64) as usize))
+            .collect();
+        // Columns without a width share what the others leave.
+        let taken: usize = declared.iter().flatten().sum();
+        let undeclared = declared.iter().filter(|width| width.is_none()).count();
+        let share = available.saturating_sub(taken) / undeclared.max(1);
+        let widths: Vec<usize> = declared
+            .iter()
+            .map(|width| width.unwrap_or(share).max(1))
             .collect();
         let rule = || {
             join(

@@ -784,13 +784,13 @@ impl<'a> Engine<'a> {
                 Doc::text(text.trim())
             }
             Inline::Math(MathType::DisplayMath, text) => {
-                Doc::text(&format!("\\[{}\\]", text.trim()))
+                Doc::text(&format!("\\[{}\\]", math_source(text)))
             }
             Inline::Math(MathType::InlineMath, text) if self.in_soul => {
-                Doc::text(&format!("${}$", text.trim()))
+                Doc::text(&format!("${}$", math_source(text)))
             }
             Inline::Math(MathType::InlineMath, text) => {
-                Doc::text(&format!("\\({}\\)", text.trim()))
+                Doc::text(&format!("\\({}\\)", math_source(text)))
             }
             Inline::RawInline(format, text) => {
                 if is_tex(format)
@@ -1545,4 +1545,19 @@ fn push_token(token: &Token, inline: bool, split_indent: bool, out: &mut String)
         }
     }
     out.push('}');
+}
+
+/// Math source that can be followed by its closing delimiter: a comment on the
+/// last line needs a line end first.
+fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
+    let source = source.trim();
+    let has_comment = source.lines().last().is_some_and(|line| {
+        line.match_indices('%')
+            .any(|(index, _)| !line[..index].ends_with('\\'))
+    });
+    if has_comment {
+        format!("{source}\n").into()
+    } else {
+        source.into()
+    }
 }

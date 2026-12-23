@@ -4,7 +4,7 @@ use folio_core::model::{ListNumberDelimiter, ListNumberStyle};
 use std::collections::HashMap;
 
 /// `w:val` toggles are on when the element is present without a value.
-fn toggle(properties: &Element, name: &str) -> Option<bool> {
+pub(super) fn toggle(properties: &Element, name: &str) -> Option<bool> {
     let element = properties.child(name)?;
     match element.attr("w:val") {
         None | Some("true" | "1" | "on") => Some(true),

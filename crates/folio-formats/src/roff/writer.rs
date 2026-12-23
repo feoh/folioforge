@@ -868,10 +868,13 @@ impl<'a> Roff<'a> {
         encoded
     }
 
+    /// Escape text. A period after a line break inside the text would start a
+    /// request, such as `.so`, which includes a file.
     fn escape(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         for ch in text.chars() {
             out.push_str(match ch {
+                '.' if out.ends_with('\n') => "\\&.",
                 '"' => "\\(dq",
                 '\'' => "\\(aq",
                 '-' if self.is_man() => "\\-",
