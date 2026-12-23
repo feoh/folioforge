@@ -11,7 +11,7 @@ use crate::layout::{Doc, cat};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
-use folio_core::model::{Block, Document, Inline};
+use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 
 const MAX_DEPTH: usize = 512;
@@ -73,6 +73,10 @@ impl Writer for MarkdownWriter {
             ));
         }
         let mut renderer = Renderer::new(self, options, extensions, context);
+        // Notes in metadata are numbered first, even when it is not printed.
+        for value in document.metadata.values() {
+            renderer.metadata_notes(value)?;
+        }
         let body = renderer.blocks(&document.blocks)?;
         let notes = renderer.notes()?;
         let columns = crate::layout::blocks::wrap_columns(options);
@@ -129,6 +133,16 @@ impl<'a> Renderer<'a> {
             depth: 0,
             in_list: false,
             in_header: false,
+        }
+    }
+
+    fn metadata_notes(&mut self, value: &MetaValue) -> Result<(), FormatError> {
+        match value {
+            MetaValue::Map(values) => values.values().try_for_each(|v| self.metadata_notes(v)),
+            MetaValue::List(values) => values.iter().try_for_each(|v| self.metadata_notes(v)),
+            MetaValue::Inlines(inlines) => self.inlines(inlines).map(drop),
+            MetaValue::Blocks(blocks) => self.blocks(blocks).map(drop),
+            MetaValue::Bool(_) | MetaValue::String(_) => Ok(()),
         }
     }
 

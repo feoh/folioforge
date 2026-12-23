@@ -146,6 +146,12 @@ impl Renderer<'_> {
                 if contents.is_empty() {
                     return Ok(cat!["> ", blankline()]);
                 }
+                // The blank line that opens a definition list is kept.
+                let contents = if matches!(inner.first(), Some(Block::DefinitionList(_))) {
+                    cat![Node::Text(String::new()), contents]
+                } else {
+                    contents
+                };
                 cat![prefixed("> ", contents), blankline()]
             }
             Block::BulletList(items) => self.bullet_list(items)?,
@@ -626,7 +632,7 @@ impl Renderer<'_> {
 
     fn div(&mut self, attr: &Attr, inner: &[Block]) -> Result<Doc, FormatError> {
         let outer = std::mem::replace(&mut self.in_list, false);
-        let contents = self.blocks(inner)?.chomp().nestle();
+        let contents = self.blocks(inner)?.chomp();
         self.in_list = outer;
         if self.on("fenced_divs") {
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
