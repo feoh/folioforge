@@ -7,8 +7,8 @@ use super::blocks::{
 };
 use super::inlines::{InlineContext, MAX_INLINE_DEPTH, parse_inlines};
 use super::scan::{LinkRefDefinition, normalize_label, unescape};
-use super::yaml::{self, Yaml};
 use crate::markdown::MarkdownOptions;
+use crate::md::yaml;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes, MathType,
@@ -231,23 +231,19 @@ impl Reader for CommonMarkReader {
         document.api_version = vec![1, 23, 1, 2];
         let mut body = source.as_str();
         if extensions.yaml_metadata_block
-            && let Some((yaml_text, rest)) = metadata_block(&source)
+            && let Some((yaml_text, length)) = yaml::metadata_block(&source)
         {
-            let parsed = yaml::parse_document(yaml_text).map_err(|error| {
+            let entries = yaml::mapping(yaml_text).map_err(|error| {
                 FormatError::new(name, format!("Error parsing YAML metadata: {error}"))
             })?;
             // A block whose YAML is not a mapping is ordinary CommonMark text.
-            match parsed {
-                Yaml::Mapping(entries) => {
-                    for (key, value) in entries {
-                        let value = meta_value(value, &extensions)
-                            .map_err(|error| FormatError::new(name, error))?;
-                        document.metadata.insert(key, value);
-                    }
-                    body = rest;
+            if let Some(entries) = entries {
+                for (key, value) in entries {
+                    let value = meta_value(value, &extensions)
+                        .map_err(|error| FormatError::new(name, error))?;
+                    document.metadata.insert(key, value);
                 }
-                Yaml::Null => body = rest,
-                _ => {}
+                body = &source[length..];
             }
         }
         let link_base = if extensions.rebase_relative_paths {
@@ -271,91 +267,31 @@ impl Reader for CommonMarkReader {
     }
 }
 
-/// Pandoc's `yamlMetaBlock`: `---`, a non-blank line, and a `---`/`...` closing line.
-fn metadata_block(source: &str) -> Option<(&str, &str)> {
-    let first_end = source.find('\n')?;
-    if source[..first_end].trim_end() != "---" {
-        return None;
-    }
-    let body_start = first_end + 1;
-    let first_body_line = source[body_start..].split('\n').next()?;
-    if first_body_line.trim().is_empty() {
-        return None;
-    }
-    let mut offset = body_start;
-    while offset < source.len() {
-        let line_end = source[offset..]
-            .find('\n')
-            .map_or(source.len(), |index| offset + index);
-        let line = &source[offset..line_end];
-        if (line.starts_with("---") || line.starts_with("...")) && line[3..].trim().is_empty() {
-            let yaml = &source[body_start..offset];
-            let mut rest = (line_end + 1).min(source.len());
-            while rest < source.len() {
-                let next_end = source[rest..]
-                    .find('\n')
-                    .map_or(source.len(), |index| rest + index);
-                if !source[rest..next_end].trim().is_empty() {
-                    break;
-                }
-                rest = (next_end + 1).min(source.len());
-            }
-            return Some((yaml, &source[rest..]));
-        }
-        offset = line_end + 1;
-    }
-    None
-}
-
-fn meta_value(value: Yaml, extensions: &Extensions) -> Result<MetaValue, String> {
+fn meta_value(value: yaml::Value, extensions: &Extensions) -> Result<MetaValue, String> {
     Ok(match value {
-        Yaml::Null => MetaValue::String(String::new()),
-        Yaml::Bool(value) => MetaValue::Bool(value),
-        Yaml::Sequence(items) => MetaValue::List(
+        yaml::Value::Null => MetaValue::String(String::new()),
+        yaml::Value::Bool(value) => MetaValue::Bool(value),
+        yaml::Value::Sequence(items) => MetaValue::List(
             items
                 .into_iter()
                 .map(|item| meta_value(item, extensions))
                 .collect::<Result<_, _>>()?,
         ),
-        Yaml::Mapping(entries) => MetaValue::Map(
+        yaml::Value::Mapping(entries) => MetaValue::Map(
             entries
                 .into_iter()
                 .map(|(key, value)| Ok((key, meta_value(value, extensions)?)))
                 .collect::<Result<BTreeMap<_, _>, String>>()?,
         ),
-        Yaml::Text(text) => {
+        yaml::Value::Text(text) => {
             let blocks = parse_document_blocks(&text, extensions, None)?;
             if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                 MetaValue::Blocks(blocks)
             } else {
-                MetaValue::Inlines(blocks_to_inlines(blocks))
+                MetaValue::Inlines(yaml::blocks_to_inlines(blocks))
             }
         }
     })
-}
-
-/// Collapse a metadata scalar's blocks into inline content.
-fn blocks_to_inlines(blocks: Vec<Block>) -> Vec<Inline> {
-    let mut inlines = Vec::new();
-    for block in blocks {
-        match block {
-            Block::Plain(content) | Block::Para(content) | Block::Header(_, _, content) => {
-                inlines.extend(content);
-            }
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                for item in items {
-                    inlines.extend(blocks_to_inlines(item));
-                }
-            }
-            Block::BlockQuote(content) | Block::Div(_, content) => {
-                inlines.extend(blocks_to_inlines(content));
-            }
-            Block::CodeBlock(attr, text) => inlines.push(Inline::Code(attr, text)),
-            Block::RawBlock(format, text) => inlines.push(Inline::RawInline(format, text)),
-            _ => {}
-        }
-    }
-    inlines
 }
 
 /// Pandoc's input filters: drop carriage returns, expand tabs to 4-column stops

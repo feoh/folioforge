@@ -1459,13 +1459,11 @@ pub(super) fn split_table_row(line: &str) -> Vec<String> {
         match ch {
             '\\' => {
                 let cell = cells.last_mut().expect("at least one cell");
-                match chars.next() {
-                    Some('|') => cell.push('|'),
-                    Some(next) => {
-                        cell.push('\\');
-                        cell.push(next);
-                    }
-                    None => cell.push('\\'),
+                // A bar right after any backslash is text.
+                if chars.next_if_eq(&'|').is_some() {
+                    cell.push('|');
+                } else {
+                    cell.push('\\');
                 }
             }
             '|' => cells.push(String::new()),

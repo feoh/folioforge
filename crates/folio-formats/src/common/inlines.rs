@@ -242,7 +242,18 @@ impl InlineParser<'_, '_> {
             let candidate = search + offset;
             let length = backtick_run(&self.src[candidate..]);
             if length == run {
-                let content = self.src[start..candidate].replace('\n', " ");
+                let content = self.src[start..candidate]
+                    .split('\n')
+                    .enumerate()
+                    .map(|(index, line)| {
+                        if index > 0 {
+                            line.trim_start_matches(' ')
+                        } else {
+                            line
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
                 let content = if content.len() >= 2
                     && content.starts_with(' ')
                     && content.ends_with(' ')
@@ -511,9 +522,10 @@ impl InlineParser<'_, '_> {
             title = parsed;
             index += whitespace + consumed;
             index += skip_whitespace(&self.src[index..]);
-        } else {
+        } else if url.is_empty() {
             index += whitespace;
         }
+        // Without a title, the reference accepts no blanks before the `)`.
         if self.src.as_bytes().get(index) != Some(&b')') {
             return None;
         }

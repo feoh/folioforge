@@ -134,9 +134,6 @@ impl Parser<'_> {
         };
         self.source.pos = self.skip_blank_lines(start + end);
         for (key, value) in entries {
-            if key.ends_with('_') {
-                continue;
-            }
             let value = self.metadata_value(value);
             self.metadata.insert(key, value);
         }
@@ -155,7 +152,7 @@ impl Parser<'_> {
             ),
             yaml::Value::Mapping(entries) => {
                 let mut map = BTreeMap::new();
-                for (key, value) in entries.into_iter().filter(|(key, _)| !key.ends_with('_')) {
+                for (key, value) in entries {
                     map.insert(key, self.metadata_value(value));
                 }
                 MetaValue::Map(map)

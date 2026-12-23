@@ -50,6 +50,8 @@ pub(crate) fn mapping(source: &str) -> Result<Option<BTreeMap<String, Value>>, S
 fn convert_mapping(entries: serde_yaml::Mapping) -> Result<BTreeMap<String, Value>, String> {
     entries
         .into_iter()
+        // Pandoc leaves fields whose name ends in `_` to other programs.
+        .filter(|(key, _)| !key.as_str().is_some_and(|key| key.ends_with('_')))
         .map(|(key, value)| {
             let key = match convert(key)? {
                 Value::Text(text) => text,

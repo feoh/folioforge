@@ -7,7 +7,6 @@ mod entities;
 mod inlines;
 mod reader;
 mod scan;
-mod yaml;
 
 pub use reader::CommonMarkReader;
 use reader::Extensions;
