@@ -267,6 +267,8 @@ pub(crate) struct ContentWriter<'a> {
     list_styles: BTreeMap<(u8, u8), (usize, ListAttributes)>,
     tables: Vec<TableStyle>,
     quote_level: usize,
+    /// Quotations in a definition are indented even if nothing surrounds it.
+    in_definition: bool,
     pub(crate) direction: Option<Direction>,
     /// What figures and tables are called.
     pub(crate) caption_labels: (&'static str, &'static str),
@@ -299,6 +301,7 @@ impl<'a> ContentWriter<'a> {
             list_styles: BTreeMap::new(),
             tables: Vec::new(),
             quote_level: 0,
+            in_definition: false,
             direction: None,
             caption_labels: ("Figure", "Table"),
             first_paragraph: false,
@@ -432,7 +435,7 @@ impl<'a> ContentWriter<'a> {
             Block::BlockQuote(blocks) => {
                 self.first_paragraph = true;
                 let outer = self.quote_level;
-                self.quote_level += 1;
+                self.quote_level = outer.max(1);
                 let quote = self.quotation(blocks);
                 self.quote_level = outer;
                 quote
@@ -581,16 +584,17 @@ impl<'a> ContentWriter<'a> {
     fn quotation_style(&mut self) -> String {
         let level = self.quote_level;
         let direction = self.direction;
-        if level <= 1 {
+        if level <= 1 && !self.in_definition {
             return "Quotations".into();
         }
+        let steps = level.saturating_sub(1).max(1);
         let position = self.paragraph_styles.iter().position(|style| {
             matches!(style, ParagraphStyle::Quotation(own, other)
-                if *own == level - 1 && *other == direction)
+                if *own == steps && *other == direction)
         });
         let index = position.unwrap_or_else(|| {
             self.paragraph_styles
-                .push(ParagraphStyle::Quotation(level - 1, direction));
+                .push(ParagraphStyle::Quotation(steps, direction));
             self.paragraph_styles.len() - 1
         });
         format!("P{}", index + 1)
@@ -673,14 +677,13 @@ impl<'a> ContentWriter<'a> {
             };
             let content = self.inlines(term)?;
             parts.push(self.paragraph(&format!("Definition_20_Term{tight}"), content));
-            let outer = self.quote_level;
-            self.quote_level = outer.max(1);
+            let outer = std::mem::replace(&mut self.in_definition, true);
             for definition in definitions {
                 let blocks =
                     self.styled_blocks(&format!("Definition_20_Definition{tight}"), definition);
                 parts.push(blocks?);
             }
-            self.quote_level = outer;
+            self.in_definition = outer;
         }
         Ok(vcat(parts))
     }

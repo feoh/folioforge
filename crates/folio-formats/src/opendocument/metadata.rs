@@ -44,7 +44,6 @@ fn block_text(block: &Block, out: &mut String) {
             inline_text(inlines, out);
         }
         Block::LineBlock(lines) => lines.iter().for_each(|line| inline_text(line, out)),
-        Block::CodeBlock(_, text) => out.push_str(text),
         Block::BlockQuote(blocks) | Block::Div(_, blocks) | Block::Figure(_, _, blocks) => {
             blocks.iter().for_each(|block| block_text(block, out));
         }
@@ -63,7 +62,11 @@ fn block_text(block: &Block, out: &mut String) {
                     .for_each(|block| block_text(block, out));
             }
         }
-        Block::RawBlock(..) | Block::HorizontalRule | Block::Table(_) => {}
+        Block::Table(table) => {
+            let table = [Block::Table(table.clone())];
+            out.push_str(&crate::docx::writer::tables::stringify_blocks(&table));
+        }
+        Block::CodeBlock(..) | Block::RawBlock(..) | Block::HorizontalRule => {}
     }
 }
 
@@ -114,6 +117,8 @@ pub(super) fn office_meta(document: &Document) -> String {
     let field = |name: &str| document.metadata.get(name).map(plain).unwrap_or_default();
     let without_bool = |name: &str| match document.metadata.get(name) {
         Some(MetaValue::Bool(_)) => String::new(),
+        // Only a title on one line counts.
+        Some(MetaValue::Blocks(_)) if name == "title" => String::new(),
         _ => field(name),
     };
     let timestamp = utc_timestamp(

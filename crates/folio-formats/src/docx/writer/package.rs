@@ -530,8 +530,18 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
     match value {
         MetaValue::Bool(true) => "True".to_owned(),
         MetaValue::Bool(false) => "False".to_owned(),
+        MetaValue::Blocks(blocks) => super::tables::stringify_blocks(blocks),
         other => super::inlines::stringify(&metadata_inlines(other)),
     }
+}
+
+/// Paragraphs of a description, separated the way Office stores line ends.
+pub(crate) fn description(blocks: &[Block]) -> String {
+    let lines: Vec<_> = blocks
+        .iter()
+        .map(|block| super::tables::stringify_blocks(std::slice::from_ref(block)))
+        .collect();
+    lines.join("_x000d_\n")
 }
 
 /// Metadata as the presentation and OpenDocument properties take it: formatted
@@ -933,7 +943,11 @@ impl DocumentWriter<'_> {
         let authors = self.metadata("author").map(authors).unwrap_or_default();
         let mut output = format!(
             "{DECLARATION}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>",
-            escape(&without_bool("title")),
+            escape(&match self.metadata("title") {
+                // Only a title on one line counts.
+                Some(MetaValue::Blocks(_)) => String::new(),
+                _ => without_bool("title"),
+            }),
             escape(&authors),
         );
         for (key, tag) in [
@@ -943,10 +957,10 @@ impl DocumentWriter<'_> {
             ("subject", "dc:subject"),
         ] {
             if self.metadata(key).is_some() {
-                let content = if key == "description" {
-                    without_bool(key)
-                } else {
-                    text(key)
+                let content = match self.metadata(key) {
+                    Some(MetaValue::Blocks(blocks)) if key == "description" => description(blocks),
+                    _ if key == "description" => without_bool(key),
+                    _ => text(key),
                 };
                 output.push_str(&format!("<{tag}>{}</{tag}>", escape(&content)));
             }

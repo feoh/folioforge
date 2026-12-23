@@ -432,8 +432,8 @@ fn divided_length(value: &str, divisor: usize) -> Option<String> {
     }
 }
 
-/// Text of a caption for readers that announce the table.
-fn stringify_blocks(blocks: &[Block]) -> String {
+/// The text in blocks without any code.
+pub(crate) fn stringify_blocks(blocks: &[Block]) -> String {
     fn collect(blocks: &[Block], output: &mut String) {
         for block in blocks {
             match block {

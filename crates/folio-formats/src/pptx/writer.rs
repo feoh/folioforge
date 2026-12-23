@@ -14,9 +14,8 @@ use self::{
 use crate::{
     docx::{
         writer::{
-            inlines::stringify,
             package::{
-                authors, formatted_text, keywords, metadata_inlines, metadata_text, utc_timestamp,
+                authors, description, formatted_text, keywords, metadata_text, utc_timestamp,
             },
             pictures::{file_extension, load_picture, media_type},
         },
@@ -26,7 +25,7 @@ use crate::{
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
 };
 use folio_core::{
-    model::{Block, Document, MetaValue},
+    model::{Document, MetaValue},
     resource::ConversionContext,
 };
 use std::{
@@ -690,15 +689,6 @@ fn without_last_view(source: &str) -> String {
         output.replace_range(attribute, "");
     }
     output
-}
-
-/// Paragraphs of a description, separated the way Office stores line ends.
-fn description(blocks: &[Block]) -> String {
-    let lines: Vec<_> = blocks
-        .iter()
-        .map(|block| stringify(&metadata_inlines(&MetaValue::Blocks(vec![block.clone()]))))
-        .collect();
-    lines.join("_x000d_\n")
 }
 
 /// The relationships that `r:id` attributes name.

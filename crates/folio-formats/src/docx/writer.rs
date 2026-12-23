@@ -3,7 +3,7 @@ pub(crate) mod inlines;
 mod numbering;
 pub(crate) mod package;
 pub(crate) mod pictures;
-mod tables;
+pub(crate) mod tables;
 #[cfg(test)]
 mod tests;
 
