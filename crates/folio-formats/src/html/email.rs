@@ -107,3 +107,17 @@ fn disguised_text(markup: &str) -> String {
     }
     output
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{character_references, disguised_text};
+
+    #[test]
+    fn text_is_disguised_and_tags_are_not() {
+        assert_eq!(character_references("ab"), "&#x61;&#98;");
+        assert_eq!(
+            disguised_text("<em title=\"a&gt;\">b</em>&amp;"),
+            "<em title=\"a&gt;\">&#98;</em>&#38;"
+        );
+    }
+}

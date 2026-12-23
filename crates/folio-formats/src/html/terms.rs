@@ -9,6 +9,7 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("da", "Resumé"),
     ("de", "Zusammenfassung"),
     ("el", "Περίληψη"),
+    ("en", "Abstract"),
     ("eo", "Resumo"),
     ("es", "Resumen"),
     ("et", "Kokkuvõte"),
@@ -44,12 +45,17 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("zh", "摘要"),
 ];
 
+/// Like the reference, leave the heading out in a language without a term.
 pub(crate) fn abstract_title(language: &str) -> &'static str {
-    let primary = language.split(['-', '_']).next().unwrap_or_default();
+    let primary = language
+        .split(['-', '_'])
+        .next()
+        .filter(|primary| !primary.is_empty())
+        .unwrap_or("en");
     ABSTRACT
         .iter()
         .find(|(code, _)| code.eq_ignore_ascii_case(primary))
-        .map_or("Abstract", |(_, title)| title)
+        .map_or("", |(_, title)| title)
 }
 
 #[cfg(test)]
@@ -57,10 +63,11 @@ mod tests {
     use super::abstract_title;
 
     #[test]
-    fn regions_do_not_matter_and_unknown_languages_are_english() {
+    fn regions_do_not_matter_and_unknown_languages_have_no_heading() {
         assert_eq!(abstract_title("de-AT"), "Zusammenfassung");
         assert_eq!(abstract_title("FR"), "Résumé");
         assert_eq!(abstract_title("en-GB"), "Abstract");
         assert_eq!(abstract_title(""), "Abstract");
+        assert_eq!(abstract_title("tlh"), "");
     }
 }

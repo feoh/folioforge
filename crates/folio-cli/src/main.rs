@@ -1886,7 +1886,8 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     cli.standalone |= cli.template.is_some()
         || !cli.include_in_header.is_empty()
         || !cli.include_before_body.is_empty()
-        || !cli.include_after_body.is_empty();
+        || !cli.include_after_body.is_empty()
+        || cli.title_prefix.is_some();
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     // Packages are complete documents, so readers treat the input as one too.
     from.1.standalone = cli.standalone

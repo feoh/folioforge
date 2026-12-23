@@ -348,3 +348,70 @@ pub(crate) fn plain_text(value: &MetaValue) -> String {
         MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => String::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{author_lines, date_of, math_scripts};
+    use crate::registry::MathMethod;
+    use crate::slides::SlideFormat;
+    use crate::writer::WrapMode;
+    use crate::xml_doc::text_of;
+    use folio_core::model::{Block, Document, Inline, MetaValue};
+
+    fn scripts(method: MathMethod, slides: Option<SlideFormat>) -> Option<String> {
+        math_scripts(Some(&method), slides).map(|markup| markup.render(WrapMode::None, 0))
+    }
+
+    #[test]
+    fn script_addresses_have_defaults_and_are_escaped() {
+        let mathjax = |url: &str| MathMethod::MathJax { url: url.into() };
+        assert!(
+            scripts(mathjax(""), None)
+                .unwrap()
+                .contains("src=\"https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js\"")
+        );
+        assert!(
+            scripts(mathjax("https://example.test/m.js?a=\"b\"&c"), None)
+                .unwrap()
+                .contains("src=\"https://example.test/m.js?a=&quot;b&quot;&amp;c\"")
+        );
+        let katex = MathMethod::Katex {
+            url: "https://example.test/\"k\"/".into(),
+        };
+        let katex = scripts(katex, None).unwrap();
+        assert!(katex.contains("src=\"https://example.test/&quot;k&quot;/katex.min.js\""));
+        assert!(katex.contains("href=\"https://example.test/&quot;k&quot;/katex.min.css\""));
+        assert_eq!(scripts(mathjax(""), Some(SlideFormat::RevealJs)), None);
+        assert_eq!(scripts(MathMethod::MathML, None), None);
+    }
+
+    #[test]
+    fn authors_are_lines_of_text_with_marked_up_ones_first() {
+        let text = |text: &str| vec![Inline::Str(text.into())];
+        let mut document = Document::empty();
+        let authors = vec![
+            MetaValue::Bool(true),
+            MetaValue::String("plain".into()),
+            MetaValue::Blocks(vec![Block::Para(text("one"))]),
+            MetaValue::Blocks(vec![Block::Para(text("two")), Block::Para(text("more"))]),
+            MetaValue::Inlines(text("marked")),
+        ];
+        document
+            .metadata
+            .insert("author".into(), MetaValue::List(authors));
+        let lines = author_lines(&document);
+        let lines = lines.iter().map(|line| text_of(line)).collect::<Vec<_>>();
+        assert_eq!(lines, ["marked", "one", "plain"]);
+    }
+
+    #[test]
+    fn dates_name_a_day_or_a_whole_year() {
+        let date = |text: &str| date_of(&MetaValue::String(text.into()));
+        assert_eq!(date("2020").as_deref(), Some("2020-01-01"));
+        assert_eq!(date("3 March 2020").as_deref(), Some("2020-03-03"));
+        assert_eq!(date("04/03/2020").as_deref(), Some("2020-04-03"));
+        for incomplete in ["2020-03", "March 2020", "2020-02-30", "today", ""] {
+            assert_eq!(date(incomplete), None, "{incomplete}");
+        }
+    }
+}
