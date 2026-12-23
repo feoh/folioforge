@@ -96,6 +96,8 @@ pub(super) struct Evaluator<'a> {
     pub(super) names: NameOptions,
     /// Name options of the sort key that is rendered.
     pub(super) sort_names: NameOptions,
+    /// Whether a sort key is a variable with names rather than a macro.
+    pub(super) sorts_variable: bool,
     pub(super) links: bool,
     /// Whether the output only serves to tell references apart. Text case
     /// does not do that.
@@ -176,6 +178,7 @@ impl<'a> Evaluator<'a> {
             mode,
             names: area.names.clone(),
             sort_names: NameOptions::default(),
+            sorts_variable: false,
             links: false,
             comparing: None,
             explicit_year_suffix: false,

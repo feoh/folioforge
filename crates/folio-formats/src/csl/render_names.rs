@@ -419,12 +419,14 @@ impl Evaluator<'_> {
             .filter(|(name, _)| !name.is_empty())
             .collect::<Vec<_>>();
         let delimiter = options.delimiter.as_deref().unwrap_or(", ");
-        // A longer list sorts after a name with any punctuation of its own.
+        // In a macro the names around a delimiter sort as one word.
         let words = delimiter.contains(char::is_alphanumeric);
         let delimiter = if self.comparing == Some(Compared::Names) {
             "\u{1}"
+        } else if self.sorts_variable {
+            " "
         } else if self.mode == Mode::Sort && !words {
-            "~ "
+            ","
         } else {
             delimiter
         };
@@ -537,6 +539,17 @@ impl Evaluator<'_> {
             && !text(&name.family).is_empty();
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
+        if self.sorts_variable {
+            let parts = [
+                family,
+                text(&name.dropping_particle),
+                non_dropping,
+                text(&name.given),
+                text(&name.suffix),
+            ];
+            let parts = parts.into_iter().map(|part| self.literal(part)).collect();
+            return Node::Join(" ".into(), parts);
+        }
         let with_particle = || {
             let parts = vec![family_node(non_dropping), family_node(family)];
             spaced(parts, non_dropping, &bare(&family_format))

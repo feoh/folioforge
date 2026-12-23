@@ -84,6 +84,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
             let text = if let Some(date) = entry.item.date(name) {
                 sortable_date(date, 3)
             } else if entry.item.names(name).is_some() {
+                evaluator.sorts_variable = true;
                 let names = Element {
                     kind: Kind::Names(Box::new(whole_names(name))),
                     format: Format::default(),
