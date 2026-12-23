@@ -1,5 +1,5 @@
 //! Native Typst readers and writers for the modeled document tree.
-mod reader;
+pub(crate) mod reader;
 
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::tex_layout::{Doc, concat, join, stack};

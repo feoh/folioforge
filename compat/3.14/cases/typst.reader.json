@@ -172,5 +172,116 @@
     "candidate_exit": 64,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-programs",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/programs.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/programs.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-programs",
+      "typst-reader-closures",
+      "typst-reader-control-flow",
+      "typst-reader-data"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-elements",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/elements.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/elements.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-core-elements",
+      "typst-reader-labels",
+      "typst-reader-notes",
+      "typst-reader-figures"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-tables",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/tables.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/tables.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-tables",
+      "typst-reader-spans",
+      "typst-reader-alignment"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-math",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/math.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/math.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-math",
+      "typst-reader-symbols"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-template",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/template.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/template.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-set-rules",
+      "typst-reader-show-rules"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-article",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/article.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/article.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-set-rules",
+      "typst-reader-show-rules"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "typst-reader-markup",
+    "reader": "typst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/typst/reader/markup.typ",
+    "json_document": "crates/folio-formats/tests/compat/typst/reader/markup.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "typst-reader-markup",
+      "typst-reader-quotes",
+      "typst-reader-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

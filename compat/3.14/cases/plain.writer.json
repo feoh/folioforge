@@ -609,5 +609,35 @@
     ]
   },
   {"id": "plain-writer-grid-column-rules", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "json_document": "crates/folio-formats/tests/compat/tables/writer/column-rules.json", "compare_as": "text", "feature_ids": ["plain-writer", "grid-table-spans"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "plain-writer-raw-blocks-and-figures", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "compare_as": "text", "feature_ids": ["plain-writer", "raw-blocks", "figures", "bibliography"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "plain-writer-raw-blocks-and-figures", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "json_document": "crates/folio-formats/tests/compat/md/writer/raw-blocks-and-figures.json", "compare_as": "text", "feature_ids": ["plain-writer", "raw-blocks", "figures", "bibliography"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "plain-writer-figure-images",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/plain/writer/figure-images.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/figure-images.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "figures"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-rich-cells",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/plain/writer/rich-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/plain/writer/rich-cells.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer",
+      "tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

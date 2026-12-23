@@ -270,7 +270,10 @@ fn image_resources_are_embedded_with_a_verified_digest() {
         hash,
         "bf0892103ddf583f090d80b992e6a0c3be0f39d6c36994a77f1d16fa5c54ef33"
     );
-    assert_eq!(asset.logical_paths, ["diagram.svg"]);
+    assert_eq!(asset.logical_paths[0], "diagram.svg");
+    // As in the reference converter, the path includes the input's directory.
+    let path = format!("{}/diagram.svg", fixture_root.to_string_lossy());
+    assert_eq!(reference.logical_path, path);
 }
 
 #[test]
@@ -292,7 +295,7 @@ fn remote_images_remain_references_without_network_access() {
 }
 
 #[test]
-fn image_paths_outside_the_granted_root_are_rejected_without_reading() {
+fn image_paths_outside_the_granted_root_stay_references_without_reading() {
     let base = std::env::temp_dir().join(format!("folioforge-typst-image-{}", std::process::id()));
     let input = base.join("input");
     std::fs::create_dir_all(&input).unwrap();
@@ -309,19 +312,22 @@ fn image_paths_outside_the_granted_root_are_rejected_without_reading() {
     .unwrap();
     let registry = FormatRegistry::builtins();
     let reader = registry.reader("typst").unwrap();
-    let error = reader
+    let document = reader
         .read(
             b"#image(\"../private.svg\")",
             &FormatOptions::default(),
             &mut context,
         )
-        .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("resource resolves outside explicitly allowed roots"),
-        "{error}"
-    );
+        .unwrap();
+    // The reference converter keeps the path as well; nothing is embedded.
+    assert!(document.media.is_empty());
+    let folio_core::model::Block::Para(inlines) = &document.blocks[0] else {
+        panic!("image should be in a paragraph");
+    };
+    let folio_core::model::Inline::Image(_, _, target) = &inlines[0] else {
+        panic!("expected image inline");
+    };
+    assert_eq!(target.url, "../private.svg");
     assert_eq!(std::fs::read(&sentinel).unwrap(), before);
     std::fs::remove_dir_all(base).unwrap();
 }
@@ -332,9 +338,51 @@ fn source_size_and_syntax_depth_limits_fail_cleanly() {
     let error = read_json(&oversized).unwrap_err();
     assert!(error.contains("1 MiB reader limit"), "{error}");
 
-    let nested = format!("#{}1{}", "f(".repeat(140), ")".repeat(140));
+    let nested = format!("#{}1{}", "f(".repeat(600), ")".repeat(600));
     let error = read_json(nested.as_bytes()).unwrap_err();
-    assert!(error.contains("128-level"), "{error}");
+    assert!(error.contains("512-level"), "{error}");
+}
+
+#[test]
+fn hostile_programs_stop_at_a_limit() {
+    let loops = |body: &str| format!("#let a = (1,); #let c = [x]; #let s = \"x\"; #{{ {body} }}");
+    for source in [
+        "#while true {}".to_owned(),
+        "#let f(x) = f(x); #f(1)".to_owned(),
+        "#let f(x) = eval(\"f(1)\", scope: (f: f)); #f(1)".to_owned(),
+        loops("for i in range(60) { a = (a, a) }; a"),
+        loops("for i in range(60) { a = (a, a) }; repr(a).len()"),
+        loops("for i in range(60) { c = box(c + c) }; c"),
+        loops("for i in range(60) { s = s + s }; s"),
+        loops("for i in range(100000) { a = (a,) }; a"),
+        loops("for i in range(100000) { let g = a; a = () => g }; type(a)"),
+        "#(\"a\" * 100000000000)".to_owned(),
+        "#range(100000000000)".to_owned(),
+        "#table(columns: 100000000000, [a])".to_owned(),
+        "#regex(\"(((a{1000}){1000}){1000})\")".to_owned(),
+        "[".repeat(1_000_000),
+        "*_".repeat(500_000),
+        "- ".repeat(500_000),
+        format!("${}x$", "x^".repeat(400_000)),
+        format!("#(1{})", "+1".repeat(400_000)),
+        format!("#({}true)", "not ".repeat(200_000)),
+        format!("#{}{}", "(".repeat(2000), ")".repeat(2000)),
+    ] {
+        let start: String = source.chars().take(60).collect();
+        assert!(read_json(source.as_bytes()).is_err(), "{start}");
+    }
+}
+
+#[test]
+fn recursion_and_long_loops_within_the_limits_work() {
+    let source = "#let f(n) = if n == 0 { 0 } else { n + f(n - 1) }
+#f(100) #{ let n = 0; for i in range(5000) { n += i }; n }";
+    let document = read_document(source.as_bytes(), &FormatOptions::default()).unwrap();
+    let shown = format!("{:?}", document.blocks);
+    assert!(
+        shown.contains("5050") && shown.contains("12497500"),
+        "{shown}"
+    );
 }
 
 #[test]

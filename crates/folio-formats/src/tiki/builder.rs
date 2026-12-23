@@ -5,28 +5,28 @@
 use folio_core::model::Inline;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Inlines(pub(super) Vec<Inline>);
+pub(crate) struct Inlines(pub(crate) Vec<Inline>);
 
 impl Inlines {
-    pub(super) fn one(inline: Inline) -> Self {
+    pub(crate) fn one(inline: Inline) -> Self {
         Self(vec![inline])
     }
 
-    pub(super) fn str(text: impl Into<String>) -> Self {
+    pub(crate) fn str(text: impl Into<String>) -> Self {
         Self::one(Inline::Str(text.into()))
     }
 
-    pub(super) fn space() -> Self {
+    pub(crate) fn space() -> Self {
         Self::one(Inline::Space)
     }
 
-    pub(super) fn is_space(&self) -> bool {
+    pub(crate) fn is_space(&self) -> bool {
         self.0.as_slice() == [Inline::Space]
     }
 
     /// `B.text`: split on ASCII whitespace runs; a run containing a newline is
     /// a `SoftBreak`, any other run a `Space`. No melding inside the text.
-    pub(super) fn text(text: &str) -> Self {
+    pub(crate) fn text(text: &str) -> Self {
         let mut out = Vec::new();
         let mut word = String::new();
         let mut gap: Option<bool> = None;
@@ -61,7 +61,7 @@ impl Inlines {
         Self(out)
     }
 
-    pub(super) fn append(&mut self, other: Inlines) {
+    pub(crate) fn append(&mut self, other: Inlines) {
         let mut rest = other.0.into_iter();
         let Some(first) = rest.next() else {
             return;
@@ -73,7 +73,7 @@ impl Inlines {
         self.0.extend(rest);
     }
 
-    pub(super) fn concat(parts: impl IntoIterator<Item = Inlines>) -> Self {
+    pub(crate) fn concat(parts: impl IntoIterator<Item = Inlines>) -> Self {
         let mut out = Self::default();
         for part in parts {
             out.append(part);
@@ -83,7 +83,7 @@ impl Inlines {
 
     /// `B.trimInlines`: drop leading and trailing spaces and soft breaks
     /// (hard line breaks are kept).
-    pub(super) fn trimmed(self) -> Self {
+    pub(crate) fn trimmed(self) -> Self {
         let is_break = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let mut inlines = self.0;
         let end = inlines

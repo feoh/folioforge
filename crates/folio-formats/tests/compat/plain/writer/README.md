@@ -19,3 +19,5 @@
 | Format extensions | Plain's writer extension list is not registered; overrides are rejected rather than silently ignored. ANSI's `east_asian_line_breaks` is likewise not registered yet. | same | pinned manifest lists defaults; no on/off compatibility case is claimed |
 
 `image.json` is a minimal image-alt probe; the ANSI differential case verifies Pandoc's `[image: alt]` fallback and omission of the image target, while plain retains its bracketed alt text. CJK table, long-link, note, and wrap-mode combinations remain unit probes rather than separate differential cases. ANSI standalone currently requires an explicit template because Pandoc uses a distinct centered title layout; `east_asian_line_breaks` and writer extension toggles remain unregistered and are reported as unsupported.
+
+`figure-images.json` and `rich-cells.json` are original probes. The first covers which text plain shows for an image in a figure: the caption when neither the figure nor the image has attributes, as in Markdown's implicit figures, and the image's own description otherwise. The second covers partly given column widths, code and nested tables in cells, and an empty table header.

@@ -569,9 +569,16 @@ impl MathmlReader {
                 if index == columns.len() {
                     columns.push(alignment);
                 }
-                contents.push(self.row(&cell.children, Role::Row, depth + 1)?);
+                let sequence = self.row(&cell.children, Role::Row, depth + 1)?;
+                contents.push(match sequence.len() {
+                    0 => sequence,
+                    _ => vec![Expr::from_sequence(sequence)],
+                });
             }
             rows.push(contents);
+        }
+        for row in &mut rows {
+            row.resize(columns.len(), Vec::new());
         }
         Ok(Expr::Array(Array {
             columns,
@@ -648,7 +655,7 @@ fn decode(text: &str) -> (Option<Style>, String) {
     (style, plain)
 }
 
-fn identifier(text: &str, variant: Option<Style>) -> Expr {
+pub(super) fn identifier(text: &str, variant: Option<Style>) -> Expr {
     if is_function(text) {
         return Expr::Function(text.to_owned());
     }
