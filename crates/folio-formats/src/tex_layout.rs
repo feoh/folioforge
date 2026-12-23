@@ -183,6 +183,15 @@ impl Doc {
         open.into().then(self).then(close)
     }
 
+    /// Drop trailing blank-line requests only.
+    #[must_use]
+    pub fn chomp_blank(mut self) -> Self {
+        while matches!(self.tokens.last(), Some(Token::BlankLines(_))) {
+            self.tokens.pop();
+        }
+        self
+    }
+
     /// Drop trailing spaces, breaks and blank lines.
     #[must_use]
     pub fn chomp(mut self) -> Self {
@@ -255,6 +264,22 @@ impl Doc {
             .map(UnicodeWidthStr::width)
             .max()
             .unwrap_or(0)
+    }
+
+    /// Like [`Doc::width`], but counting every space of a run.
+    pub fn offset(&self) -> usize {
+        let mut widest = 0;
+        let mut column = 0;
+        for token in &self.tokens {
+            match token {
+                Token::Text(_, width) | Token::Block(width, _) => column += width,
+                Token::Space => column += 1,
+                Token::CarriageReturn | Token::NewLine | Token::BlankLines(_) => column = 0,
+                _ => {}
+            }
+            widest = widest.max(column);
+        }
+        widest
     }
 
     /// Width of the longest line when every space breaks.
