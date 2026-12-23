@@ -576,8 +576,7 @@ impl<'a> Processor<'a> {
         let options = &self.style.bibliography_options;
         let cite = Cite::default();
         let mut rendered = Vec::new();
-        let mut previous: Option<Node> = None;
-        let mut replaced = 0;
+        let mut before = Repeated::default();
         for &index in &self.listed {
             let entry = &self.entries[index];
             let mut evaluator = Evaluator::new(
@@ -602,22 +601,16 @@ impl<'a> Processor<'a> {
             }
             let parts = nodes.iter().filter(|node| !node.is_empty()).count();
             if let Some(substitute) = &options.subsequent_author_substitute {
-                let names = nodes.iter().find_map(|node| node.find(Tag::Names)).cloned();
-                if let (Some(names), Some(previous)) = (&names, &previous)
-                    && let Some(target) =
-                        nodes.iter_mut().find_map(|node| node.find_mut(Tag::Names))
-                {
-                    replaced = substitute_names(
-                        target,
-                        &names_of(names),
-                        &names_of(previous),
-                        plain(names) == plain(previous),
-                        substitute,
-                        options.substitute_rule,
-                        replaced,
-                    );
+                match nodes.iter_mut().find_map(|node| node.find_mut(Tag::Names)) {
+                    Some(target) => {
+                        let count = count_names(target);
+                        let people = evaluator.people.iter().take(count);
+                        let names = people.map(|person| name_key(&person.name)).collect();
+                        let rule = options.substitute_rule;
+                        substitute_names(target, names, &mut before, substitute, rule);
+                    }
+                    None => before = Repeated::default(),
                 }
-                previous = names;
             }
             if self.link_bibliography {
                 link_title(&mut nodes, &entry.item, options.second_field_align);
@@ -742,88 +735,97 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     groups
 }
 
-fn names_of(node: &Node) -> Vec<String> {
-    let mut names = Vec::new();
-    collect_names(node, &mut names);
-    names
-}
-
-fn collect_names(node: &Node, names: &mut Vec<String>) {
+fn count_names(node: &Node) -> usize {
     match node {
-        Node::Tagged(Tag::Name, _) => names.push(plain(node)),
-        Node::Join(_, children) => {
-            for child in children {
-                collect_names(child, names);
-            }
-        }
+        Node::Tagged(Tag::Name, _) => 1,
+        Node::Join(_, children) => children.iter().map(count_names).sum(),
         Node::Format(_, child)
         | Node::Tagged(_, child)
         | Node::Link(_, child)
-        | Node::NoCase(child) => collect_names(child, names),
-        Node::Empty | Node::Text(_) => {}
+        | Node::NoCase(child) => count_names(child),
+        Node::Empty | Node::Text(_) => 0,
     }
 }
 
-/// Replace names that repeat those of the entry before, in which `replaced`
-/// names were. Returns how many are when names are replaced one by one.
+/// The names that were last spelled out, or the text that stood in for them.
+#[derive(Default)]
+struct Repeated {
+    text: String,
+    names: Vec<String>,
+}
+
+/// Replace names that repeat those of the entries before.
 fn substitute_names(
     target: &mut Node,
-    names: &[String],
-    previous: &[String],
-    same: bool,
+    names: Vec<String>,
+    before: &mut Repeated,
     substitute: &str,
     rule: SubstituteRule,
-    replaced: usize,
-) -> usize {
-    let text = Node::text(substitute);
+) {
+    let text = plain(target);
+    let same = if names.is_empty() {
+        before.names.is_empty() && text == before.text
+    } else {
+        names == before.names
+    };
     let shared = names
         .iter()
-        .zip(previous)
+        .zip(&before.names)
         .take_while(|(left, right)| left == right)
         .count();
+    let substitute = Node::text(substitute);
     if names.is_empty() {
         // Whatever stood in for the names is repeated.
         if same {
-            *target = text.tagged(Tag::Names);
+            *target = substitute.tagged(Tag::Names);
         }
-        return 0;
+    } else {
+        match rule {
+            SubstituteRule::CompleteAll if same => {
+                replace_all_names(target, &mut Some(substitute));
+            }
+            SubstituteRule::CompleteEach if same => {
+                replace_names(target, &substitute, &mut names.iter(), &|_| true);
+            }
+            SubstituteRule::PartialEach if shared > 0 => {
+                let repeated = &names[..shared];
+                replace_names(target, &substitute, &mut names.iter(), &|name| {
+                    repeated.contains(name)
+                });
+                return;
+            }
+            SubstituteRule::PartialFirst if shared > 0 => {
+                replace_names(target, &substitute, &mut names[..1].iter(), &|_| true);
+            }
+            _ => {}
+        }
     }
-    match rule {
-        SubstituteRule::CompleteAll if same => replace_all_names(target, &mut Some(text)),
-        SubstituteRule::CompleteEach if same => {
-            replace_names(target, &text, &mut usize::MAX.clone())
-        }
-        SubstituteRule::PartialEach => {
-            // A name that the entry before still spelled out is spelled out
-            // again, once any of its names were replaced.
-            let most = if replaced > 0 { replaced } else { shared };
-            replace_names(target, &text, &mut shared.min(most));
-            return shared.min(most);
-        }
-        SubstituteRule::PartialFirst => replace_names(target, &text, &mut shared.min(1)),
-        SubstituteRule::CompleteAll | SubstituteRule::CompleteEach => {}
-    }
-    0
+    before.text = text;
+    before.names = names;
 }
 
-fn replace_names(node: &mut Node, text: &Node, count: &mut usize) {
-    if *count == 0 {
-        return;
-    }
+/// Replace the names that are accepted. `names` tells who they are.
+fn replace_names(
+    node: &mut Node,
+    text: &Node,
+    names: &mut std::slice::Iter<'_, String>,
+    accept: &dyn Fn(&String) -> bool,
+) {
     match node {
         Node::Tagged(Tag::Name, child) => {
-            **child = text.clone();
-            *count -= 1;
+            if names.next().is_some_and(accept) {
+                **child = text.clone();
+            }
         }
         Node::Join(_, children) => {
             for child in children {
-                replace_names(child, text, count);
+                replace_names(child, text, names, accept);
             }
         }
         Node::Format(_, child)
         | Node::Tagged(_, child)
         | Node::Link(_, child)
-        | Node::NoCase(child) => replace_names(child, text, count),
+        | Node::NoCase(child) => replace_names(child, text, names, accept),
         Node::Empty | Node::Text(_) => {}
     }
 }
