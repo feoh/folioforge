@@ -1665,13 +1665,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             .ok_or_else(|| "arguments must be UTF-8".to_owned())?;
         if matches!(
             arg,
-            "--shard-index"
-                | "--shard-count"
-                | "--report"
-                | "--jobs"
-                | "--readers"
-                | "--writers"
-                | "--formats"
+            "--shard-index" | "--shard-count" | "--report" | "--jobs" | "--readers" | "--writers"
         ) {
             cursor += 1;
             let value = args
@@ -1704,6 +1698,8 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 }
                 _ => filter.set(arg, value)?,
             }
+        } else if arg == "--either" {
+            filter.either = true;
         } else {
             filtered.push(args[cursor].clone());
         }
@@ -1729,7 +1725,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         _ => return Err(format!("invalid compat command arguments: {positionals:?}")),
     }
     if command != "matrix" && (jobs.is_some() || filter.is_active()) {
-        return Err("--jobs, --readers, --writers and --formats apply only to matrix".into());
+        return Err("--jobs, --readers, --writers and --either apply only to matrix".into());
     }
     let cases = parse_cases()?;
     let scratch =
@@ -2024,6 +2020,17 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             })
         })
         .collect::<Vec<_>>();
+    if filter.is_active() {
+        for pair in &pair_results {
+            if pair["status"] == "missing_adapter" {
+                println!(
+                    "MISSING_ADAPTER {}→{}",
+                    pair["reader"].as_str().unwrap_or("unknown"),
+                    pair["writer"].as_str().unwrap_or("unknown")
+                );
+            }
+        }
+    }
     let passed = results
         .iter()
         .filter(|row| row["status"] == "passed")
@@ -2176,7 +2183,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
         Some("package-zip") => run_package_zip(&args.collect::<Vec<_>>()),
         Some("--help" | "-h") | None => {
             println!(
-                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--formats A,B]\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
+                "Usage: cargo run -p xtask -- compat {{reader NAME|writer NAME|pair FROM TO|matrix|ledger}} --pandoc PATH --archive TAR [--folioforge BIN] [--shard-index N --shard-count M] [--report PATH] [--jobs N] [--readers A,B] [--writers A,B] [--either]\n       cargo run -p xtask -- compat matrix-report --reports-dir DIR --report compat/report.json --markdown compat/report.md\n       cargo run -p xtask -- sbom --output PATH [--target TRIPLE]\n       cargo run -p xtask -- package-zip --input-dir DIR --output PATH\n\nThe runner requires the checksum-pinned official Pandoc 3.14 Linux amd64 archive and a built Folioforge CLI. Matrix shards partition the pinned reference inventory, not the candidate registry. Reports remain partial when pairs are uncovered or conditional engines are unavailable."
             );
             Ok(())
         }

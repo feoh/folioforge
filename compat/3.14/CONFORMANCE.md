@@ -35,12 +35,12 @@ These rows apply no normalization exception and have no expected-difference list
 Every converter and comparison process is killed after 120 seconds. Fixtures reference only local media, so no network is needed. Fixture pairs run on `--jobs N` threads (default: up to four). To list the differences for some formats only:
 
 ```sh
-target/debug/xtask compat matrix --formats docx,odt \
+target/debug/xtask compat matrix --readers rst,org --writers rst,org --either \
   --pandoc /path/to/pandoc-3.14/bin/pandoc \
   --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-`--readers` and `--writers` restrict one side each; `--formats` keeps a pair when either side is listed. Each difference is printed as one `DIFF reader→writer: detail` line.
+`--readers` and `--writers` together select the pairs on both lists; with `--either`, a pair on one list is enough. Each difference is printed as one `DIFF reader→writer: detail` line, and a filtered run also prints a `MISSING_ADAPTER` line for each pair Folioforge does not register.
 
 
 The archive must match `manifest.json`'s Linux amd64 SHA-256 and the executable must report exactly `pandoc 3.14`. An optional `--folioforge /absolute/path/to/folioforge` selects a non-default candidate; otherwise the runner uses `target/debug/folioforge`. The reference process has an isolated temporary `HOME`/`XDG_DATA_HOME`, `C.UTF-8`, UTC and a PATH containing only the reference binary directory; `PANDOC_DATA_DIR` points to an isolated empty directory inside that temporary home, so caller-installed templates/data cannot affect the run; the reference's built-in defaults remain the pinned executable's embedded data. The candidate receives the same locale/timezone and isolated home but an empty PATH, so it cannot find the reference by accident. Inputs run from their fixture directory. No expected files are updated or written by the runner.

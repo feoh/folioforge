@@ -94,13 +94,13 @@ fn comparison_for(writer: &str) -> &'static str {
     }
 }
 
-/// The `--readers`, `--writers` and `--formats` selection of a matrix run.
-/// `formats` keeps a pair when either side is listed; the filters combine.
+/// The `--readers` and `--writers` selection of a matrix run. A pair must be on
+/// both lists, or on at least one of them when `either` is set.
 #[derive(Default)]
 pub(super) struct PairFilter {
     readers: BTreeSet<String>,
     writers: BTreeSet<String>,
-    formats: BTreeSet<String>,
+    pub(super) either: bool,
 }
 
 impl PairFilter {
@@ -108,7 +108,6 @@ impl PairFilter {
         let target = match option {
             "--readers" => &mut self.readers,
             "--writers" => &mut self.writers,
-            "--formats" => &mut self.formats,
             _ => return Err(format!("unknown matrix filter {option:?}")),
         };
         for name in value.split(',').map(str::trim) {
@@ -121,29 +120,34 @@ impl PairFilter {
     }
 
     pub(super) fn is_active(&self) -> bool {
-        !(self.readers.is_empty() && self.writers.is_empty() && self.formats.is_empty())
+        self.either || !(self.readers.is_empty() && self.writers.is_empty())
     }
 
     pub(super) fn accepts(&self, reader: &str, writer: &str) -> bool {
-        (self.readers.is_empty() || self.readers.contains(reader))
-            && (self.writers.is_empty() || self.writers.contains(writer))
-            && (self.formats.is_empty()
-                || self.formats.contains(reader)
-                || self.formats.contains(writer))
+        if self.either {
+            self.readers.contains(reader) || self.writers.contains(writer)
+        } else {
+            (self.readers.is_empty() || self.readers.contains(reader))
+                && (self.writers.is_empty() || self.writers.contains(writer))
+        }
     }
 
     /// Rejects a name that is not in the pinned inventory, so a typo cannot
     /// select nothing and look like a clean result.
     pub(super) fn check(&self, pairs: &[(String, String)]) -> Result<(), String> {
-        let unknown = |names: &BTreeSet<String>, known: &dyn Fn(&str) -> bool| {
-            names.iter().find(|name| !known(name)).cloned()
-        };
-        let is_reader = |name: &str| pairs.iter().any(|(reader, _)| reader == name);
-        let is_writer = |name: &str| pairs.iter().any(|(_, writer)| writer == name);
-        let found = unknown(&self.readers, &is_reader)
-            .or_else(|| unknown(&self.writers, &is_writer))
-            .or_else(|| unknown(&self.formats, &|name| is_reader(name) || is_writer(name)));
-        match found {
+        if self.either && (self.readers.is_empty() || self.writers.is_empty()) {
+            return Err("--either needs both --readers and --writers".into());
+        }
+        let unknown = self
+            .readers
+            .iter()
+            .find(|name| !pairs.iter().any(|(reader, _)| reader == *name))
+            .or_else(|| {
+                self.writers
+                    .iter()
+                    .find(|name| !pairs.iter().any(|(_, writer)| writer == *name))
+            });
+        match unknown {
             Some(name) => Err(format!("matrix filter names an unknown format {name:?}")),
             None => Ok(()),
         }
@@ -709,16 +713,20 @@ mod tests {
 
     #[test]
     fn filters_combine_and_reject_unknown_names() {
+        let pairs = reference_pairs().unwrap();
         let mut filter = PairFilter::default();
         assert!(!filter.is_active() && filter.accepts("rst", "html"));
-        filter.set("--formats", "rst, org").unwrap();
+        filter.set("--readers", "rst, org").unwrap();
         assert!(filter.is_active());
-        assert!(filter.accepts("rst", "html") && filter.accepts("html", "org"));
-        assert!(!filter.accepts("html", "latex"));
-        filter.set("--writers", "html").unwrap();
         assert!(filter.accepts("rst", "html") && !filter.accepts("html", "org"));
-        let pairs = reference_pairs().unwrap();
+        filter.either = true;
+        assert!(filter.check(&pairs).unwrap_err().contains("--either"));
+        filter.set("--writers", "html").unwrap();
         assert!(filter.check(&pairs).is_ok());
+        assert!(filter.accepts("rst", "man") && filter.accepts("man", "html"));
+        assert!(!filter.accepts("man", "man"));
+        filter.either = false;
+        assert!(filter.accepts("rst", "html") && !filter.accepts("rst", "man"));
         // `pod` is only a reader, so it cannot select a writer.
         filter.set("--writers", "pod").unwrap();
         assert!(filter.check(&pairs).unwrap_err().contains("\"pod\""));
