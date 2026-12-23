@@ -966,7 +966,7 @@ impl Jats<'_> {
     }
 
     fn reference_entries(&mut self, children: &[Block]) -> Result<(), FormatError> {
-        let Some(items) = &self.references else {
+        let Some(items) = self.references.as_ref().filter(|items| !items.is_empty()) else {
             return self.blocks(children);
         };
         element_citations::write(&mut self.doc, self.identifier_prefix, items);

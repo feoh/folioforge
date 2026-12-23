@@ -22,4 +22,4 @@ Nothing here comes from Pandoc's tests.
 
 `table-heads-and-feet.json` was written for Folioforge as JSON. It covers tables with several rows in the head, a foot, line breaks in cells and cells that end in a space.
 
-`element-citations.json` was made from Markdown written for Folioforge; its works are invented. It covers references as `element-citation` elements in JATS.
+`element-citations.json` was made from Markdown written for Folioforge; its works are invented. It covers references as `element-citation` elements in JATS. `reference-list-without-references.json` was made the same way: without references, the list keeps its text.
