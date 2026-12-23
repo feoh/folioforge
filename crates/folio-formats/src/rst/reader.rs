@@ -98,10 +98,17 @@ impl Reader for RstReader {
             .map_err(|message| FormatError::new("rst", message))?;
         let text = expand::expand(&text, tab_stop, context)?;
         let mut state = State::new(identifiers);
+        state.steps = source.len().saturating_mul(64).saturating_add(1024 * 1024);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
             parser.parse_document()
         };
+        if state.steps == 0 {
+            return Err(FormatError::new(
+                "rst",
+                "the markup is too ambiguous to read",
+            ));
+        }
         if state.too_deep {
             return Err(FormatError::new(
                 "rst",
@@ -182,10 +189,21 @@ pub(super) struct HeaderStyle {
 }
 
 /// Everything collected while parsing that later references resolve against.
+/// A role defined by the document: what it is based on and what it adds.
+#[derive(Clone)]
+pub(super) struct Role {
+    pub(super) base: String,
+    pub(super) format: String,
+    pub(super) classes: Vec<String>,
+}
+
 pub(super) struct State {
     pub(super) keys: HashMap<String, Target>,
     pub(super) anonymous_keys: Vec<Target>,
     pub(super) substitutions: HashMap<String, Inline>,
+    /// Roles made with `.. role::`.
+    pub(super) roles: HashMap<String, Role>,
+    pub(super) default_role: String,
     pub(super) notes: Vec<(String, Vec<Block>)>,
     pub(super) citations: BTreeMap<String, Vec<Block>>,
     pub(super) header_styles: Vec<HeaderStyle>,
@@ -193,6 +211,8 @@ pub(super) struct State {
     pub(super) identifiers: IdentifierRegistry,
     pub(super) depth: usize,
     pub(super) too_deep: bool,
+    /// How many more characters may be looked at, repeatedly or not.
+    pub(super) steps: usize,
 }
 
 impl State {
@@ -201,6 +221,8 @@ impl State {
             keys: HashMap::new(),
             anonymous_keys: Vec::new(),
             substitutions: HashMap::new(),
+            roles: HashMap::new(),
+            default_role: "title-reference".to_owned(),
             notes: Vec::new(),
             citations: BTreeMap::new(),
             header_styles: Vec::new(),
@@ -208,6 +230,7 @@ impl State {
             identifiers: IdentifierRegistry::default(),
             depth: 0,
             too_deep: false,
+            steps: usize::MAX,
         }
     }
 

@@ -325,6 +325,39 @@ impl Parser<'_> {
         found
     }
 
+    /// `.. role:: name(base)`. Only code keeps the classes of a base role.
+    fn define_role(&mut self, declaration: &str, directive: &Directive) {
+        let (name, parent) = declaration.split_once('(').unwrap_or((declaration, ""));
+        let name = name.split_whitespace().next().unwrap_or_default();
+        if name.is_empty() {
+            return;
+        }
+        let parent = parent.split(')').next().unwrap_or_default().trim();
+        let parent = if parent.is_empty() { "span" } else { parent };
+        let mut role = self
+            .st
+            .roles
+            .get(parent)
+            .cloned()
+            .unwrap_or_else(|| super::Role {
+                base: parent.to_owned(),
+                format: String::new(),
+                classes: Vec::new(),
+            });
+        if let Some(format) = directive.field("format") {
+            role.format = format;
+        }
+        let classes = directive.field("class").unwrap_or_else(|| name.to_owned());
+        role.classes
+            .extend(classes.split_whitespace().map(str::to_owned));
+        if role.base == "code"
+            && let Some(language) = directive.field("language")
+        {
+            role.classes.push(language);
+        }
+        self.st.roles.insert(name.to_owned(), role);
+    }
+
     fn interpret(&mut self, directive: Directive) -> Vec<Block> {
         let label = directive.label.as_str();
         let name = directive.name();
@@ -333,6 +366,18 @@ impl Parser<'_> {
         let body = directive.body_text();
         let top = trim(&directive.top).to_owned();
         match label {
+            "role" => {
+                self.define_role(&top, &directive);
+                Vec::new()
+            }
+            "default-role" => {
+                self.st.default_role = if top.is_empty() {
+                    "title-reference".to_owned()
+                } else {
+                    top
+                };
+                Vec::new()
+            }
             "raw" => vec![Block::RawBlock(
                 top,
                 strip_trailing_newlines(&directive.body),
