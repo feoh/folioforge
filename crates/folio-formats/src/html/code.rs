@@ -67,8 +67,9 @@ impl Renderer<'_> {
         } else {
             String::new()
         };
-        out.raw(&format!(
-            "<code class=\"{}\"{counter}>",
+        out.raw("<code class=");
+        out.verbatim(&format!(
+            "\"{}\"{counter}>",
             escape_attribute(&code_class(language.as_deref()))
         ));
         for (index, line) in token_lines(&tokens, source).iter().enumerate() {

@@ -4,6 +4,7 @@
 //! element is read only if its end can be found by the rules in [`super::elements`];
 //! otherwise its start tag is ignored and its content read in place.
 
+use super::super::attributes::is_html5_attribute;
 use super::super::tags::{Open, Tag, tokenize};
 use super::builder::{Inlines, is_space};
 use super::elements::ends_element;
@@ -310,10 +311,10 @@ impl<'a> Parser<'a> {
             "figure" => self.attempt(|parser, open| Some(vec![parser.figure(open)])),
             "iframe" => self.attempt(|parser, open| parser.data_frame(open)),
             "div" | "section" | "header" | "aside" | "main" => {
-                self.attempt(|parser, open| Some(parser.container(open)))
+                self.attempt(|parser, open| parser.container(open))
             }
             _ if open.has_role("doc-endnotes") => {
-                self.attempt(|parser, open| Some(parser.container(open)))
+                self.attempt(|parser, open| parser.container(open))
             }
             "head" => {
                 self.index = matching_end(self.tags, self.index).min(self.end);
@@ -487,7 +488,7 @@ impl<'a> Parser<'a> {
         Some(vec![Block::Div(attr, blocks)])
     }
 
-    fn container(&mut self, open: &Open) -> Vec<Block> {
+    fn container(&mut self, open: &Open) -> Option<Vec<Block>> {
         self.position.in_list = false;
         let mut attr = attributes(open, &[]);
         if open.name == "div"
@@ -496,11 +497,7 @@ impl<'a> Parser<'a> {
             && attr.key_values.is_empty()
             && attr.classes == ["line-block"]
         {
-            let start = self.index;
-            if let Some(lines) = self.line_block() {
-                return vec![Block::LineBlock(lines)];
-            }
-            self.index = start;
+            return Some(vec![Block::LineBlock(self.line_block()?)]);
         }
         let mut blocks = self.blocks_until_end_of(&open.name);
         if open.has_role("doc-endnotes") {
@@ -511,7 +508,7 @@ impl<'a> Parser<'a> {
                 )
             });
             if blocks.is_empty() {
-                return blocks;
+                return Some(blocks);
             }
         }
         match open.name.as_str() {
@@ -523,11 +520,11 @@ impl<'a> Parser<'a> {
             }
             _ => {}
         }
-        if self.has_extension("native_divs") {
+        Some(if self.has_extension("native_divs") {
             vec![Block::Div(attr, blocks)]
         } else {
             blocks
-        }
+        })
     }
 
     fn line_block(&mut self) -> Option<Vec<Vec<Inline>>> {
@@ -666,7 +663,11 @@ pub(super) fn attributes(open: &Open, consumed: &[&str]) -> Attr {
                 if name == "epub:type" {
                     epub_types = words(value);
                 }
-                let name = name.strip_prefix("data-").unwrap_or(name);
+                // The prefix stays where the bare name has another meaning.
+                let name = name
+                    .strip_prefix("data-")
+                    .filter(|bare| !is_html5_attribute(bare))
+                    .unwrap_or(name);
                 attr.key_values.push((name.to_owned(), value.clone()));
             }
         }

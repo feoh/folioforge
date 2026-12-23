@@ -95,8 +95,33 @@ impl Reader for HtmlReader {
                 ascii_only: has_extension("ascii_identifiers", false),
             },
         );
+        drop_repeated_identifiers(&mut document.blocks);
         crate::md::media::resolve_embedded_images(&mut document, context, "html")?;
         Ok(document)
+    }
+}
+
+/// A heading that starts a container needs no identifier of its own when the
+/// container already has the same one.
+fn drop_repeated_identifiers(blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Div(attr, children) => {
+                if let Some(Block::Header(_, heading, _)) = children.first_mut()
+                    && heading.identifier == attr.identifier
+                {
+                    heading.identifier.clear();
+                }
+                drop_repeated_identifiers(children);
+            }
+            Block::BlockQuote(children) => drop_repeated_identifiers(children),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                items
+                    .iter_mut()
+                    .for_each(|item| drop_repeated_identifiers(item));
+            }
+            _ => {}
+        }
     }
 }
 

@@ -50,12 +50,16 @@ fn is_writable_name(name: &str) -> bool {
         })
 }
 
+pub(super) fn is_html5_attribute(name: &str) -> bool {
+    HTML5_ATTRIBUTES.binary_search(&name).is_ok()
+}
+
 fn output_name(name: &str, html5: bool) -> String {
     if html5
         && !name.contains(':')
         && !name.starts_with("data-")
         && !name.starts_with("aria-")
-        && HTML5_ATTRIBUTES.binary_search(&name).is_err()
+        && !is_html5_attribute(name)
     {
         format!("data-{name}")
     } else {
