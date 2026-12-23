@@ -1,5 +1,6 @@
 //! A bounded element tree for package parts, with prefixes normalized by
 //! namespace so that lookups do not depend on the names an author chose.
+use crate::package::NodeBudget;
 use quick_xml::{
     NsReader,
     events::{BytesStart, Event},
@@ -127,13 +128,19 @@ fn canonical_prefixes(reader: &NsReader<&[u8]>, prefixes: &str) -> String {
     names.join(" ")
 }
 
-fn read_element(reader: &NsReader<&[u8]>, start: &BytesStart<'_>) -> Result<Element, String> {
+fn read_element(
+    reader: &NsReader<&[u8]>,
+    start: &BytesStart<'_>,
+    budget: &mut NodeBudget,
+) -> Result<Element, String> {
+    budget.charge(1)?;
     let (namespace, local) = reader.resolver().resolve_element(start.name());
     let mut element = Element {
         name: qualified(&namespace, start.name().as_ref(), local.as_ref()),
         ..Element::default()
     };
     for attribute in start.attributes() {
+        budget.charge(1)?;
         let attribute = attribute.map_err(|error| error.to_string())?;
         if attribute.key.as_namespace_binding().is_some() {
             continue;
@@ -155,10 +162,16 @@ fn read_element(reader: &NsReader<&[u8]>, start: &BytesStart<'_>) -> Result<Elem
             value,
         ));
     }
+    element.attributes.shrink_to_fit();
     Ok(element)
 }
 
-fn append_text(parent: Option<&mut Element>, text: &str) -> Result<(), String> {
+fn append_text(
+    parent: Option<&mut Element>,
+    text: &str,
+    budget: &mut NodeBudget,
+) -> Result<(), String> {
+    budget.charge_text(text)?;
     let Some(parent) = parent else {
         return if text.trim().is_empty() {
             Ok(())
@@ -176,7 +189,11 @@ fn append_text(parent: Option<&mut Element>, text: &str) -> Result<(), String> {
 
 /// Parse a package part. Document type declarations are refused, so an entity
 /// can only be one that XML predefines.
-pub(crate) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> {
+pub(crate) fn parse(
+    source: &[u8],
+    max_depth: usize,
+    budget: &mut NodeBudget,
+) -> Result<Element, String> {
     let source = source.strip_prefix(b"\xef\xbb\xbf").unwrap_or(source);
     let mut reader = NsReader::from_reader(source);
     let mut stack: Vec<Element> = Vec::new();
@@ -190,13 +207,13 @@ pub(crate) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> 
                 if stack.len() >= max_depth {
                     return Err("XML depth limit exceeded".into());
                 }
-                stack.push(read_element(&reader, &start)?);
+                stack.push(read_element(&reader, &start, budget)?);
             }
             Event::Empty(start) => {
                 if stack.len() >= max_depth {
                     return Err("XML depth limit exceeded".into());
                 }
-                let element = read_element(&reader, &start)?;
+                let element = read_element(&reader, &start, budget)?;
                 match stack.last_mut() {
                     Some(parent) => parent.children.push(Node::Element(element)),
                     None if root.is_none() => root = Some(element),
@@ -204,7 +221,8 @@ pub(crate) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> 
                 }
             }
             Event::End(_) => {
-                let element = stack.pop().ok_or("unexpected closing XML element")?;
+                let mut element = stack.pop().ok_or("unexpected closing XML element")?;
+                element.children.shrink_to_fit();
                 match stack.last_mut() {
                     Some(parent) => parent.children.push(Node::Element(element)),
                     None => root = Some(element),
@@ -212,11 +230,11 @@ pub(crate) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> 
             }
             Event::Text(text) => {
                 let text = text.xml10_content().map_err(|error| error.to_string())?;
-                append_text(stack.last_mut(), &text)?;
+                append_text(stack.last_mut(), &text, budget)?;
             }
             Event::CData(text) => {
                 let text = text.decode().map_err(|error| error.to_string())?;
-                append_text(stack.last_mut(), &text)?;
+                append_text(stack.last_mut(), &text, budget)?;
             }
             Event::GeneralRef(reference) => {
                 let character = reference
@@ -231,7 +249,7 @@ pub(crate) fn parse(source: &[u8], max_depth: usize) -> Result<Element, String> 
                             .to_owned()
                     }
                 };
-                append_text(stack.last_mut(), &text)?;
+                append_text(stack.last_mut(), &text, budget)?;
             }
             Event::DocType(_) => {
                 return Err("DOCTYPE declarations are not accepted".into());

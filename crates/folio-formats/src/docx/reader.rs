@@ -16,7 +16,7 @@ use super::{
     xml::{self, Element, Node},
 };
 use crate::{
-    package::{Package, PackageError, PackageLimits},
+    package::{NodeBudget, Package, PackageError, PackageLimits},
     registry::{FormatError, FormatOptions, Reader, TrackChanges},
     tiki::identifiers::{IdentifierOptions, inline_list_to_identifier},
 };
@@ -24,7 +24,7 @@ use folio_core::{
     model::{
         Attr, Block, DiagnosticCode, Document, Inline, MathType, MediaReference, MetaValue, Target,
     },
-    resource::ConversionContext,
+    resource::{ConversionContext, NodeAllowance},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -41,6 +41,8 @@ const EXTENSIONS: [&str; 6] = [
     "styles",
 ];
 const VERBATIM_STYLE: &str = "verbatim char";
+/// Bytes that references to notes and comments may bring into the text.
+const MAX_REPEATED_TEXT: usize = 64 * 1024 * 1024;
 /// English Metric Units per inch.
 const EMU_PER_INCH: f64 = 914_400.0;
 
@@ -121,12 +123,15 @@ fn read_part(
     package: &mut Package<Cursor<&[u8]>>,
     name: &str,
     max_depth: usize,
+    nodes: &mut NodeBudget,
+    allowance: NodeAllowance,
 ) -> Result<Option<Element>, FormatError> {
     if !package.contains(name) {
         return Ok(None);
     }
     let bytes = package.read(name).map_err(package_error)?;
-    xml::parse(&bytes, max_depth)
+    nodes.raise(allowance.for_package(package.total_read()));
+    xml::parse(&bytes, max_depth, nodes)
         .map(Some)
         .map_err(|error| FormatError::new(FORMAT, format!("{name}: {error}")))
 }
@@ -176,11 +181,19 @@ fn entries_by_id(root: Option<Element>, name: &str) -> HashMap<String, Element> 
 struct Loader<'a> {
     package: Package<Cursor<&'a [u8]>>,
     max_depth: usize,
+    nodes: NodeBudget,
+    allowance: NodeAllowance,
 }
 
 impl Loader<'_> {
     fn part(&mut self, name: &str) -> Result<Option<Element>, FormatError> {
-        read_part(&mut self.package, name, self.max_depth)
+        read_part(
+            &mut self.package,
+            name,
+            self.max_depth,
+            &mut self.nodes,
+            self.allowance,
+        )
     }
 
     fn relationships(&mut self, part: &str) -> Result<HashMap<String, Relationship>, FormatError> {
@@ -254,16 +267,13 @@ fn read(
     context: &mut ConversionContext,
 ) -> Result<Document, FormatError> {
     let max_depth = context.max_xml_depth();
-    let limits = PackageLimits {
-        max_members: context.max_package_members(),
-        max_member_bytes: context.max_input_bytes(),
-        max_total_bytes: context.max_package_bytes(),
-        max_xml_depth: max_depth,
-        ..PackageLimits::default()
-    };
+    let limits = PackageLimits::for_archive(context, source.len());
+    let allowance = context.node_allowance();
     let mut loader = Loader {
         package: Package::open(Cursor::new(source), limits).map_err(package_error)?,
         max_depth,
+        nodes: NodeBudget::new(allowance.for_package(0)),
+        allowance,
     };
     let main = loader.main_part()?;
     let root = loader
@@ -274,6 +284,7 @@ fn read(
         .filter(|_| root.name == "w:document")
         .ok_or_else(|| FormatError::new(FORMAT, "main Word document has no document body"))?;
     let parts = loader.load(&main)?;
+    context.allow_document_nodes(allowance.for_package(loader.package.total_read()));
 
     let mut converter = Converter {
         parts: &parts,
@@ -290,6 +301,7 @@ fn read(
         open_comments: Vec::new(),
         simplified_comments: BTreeSet::new(),
         expansion_left: context.validation_limits().max_nodes,
+        expansion_bytes_left: MAX_REPEATED_TEXT,
         merged_paragraph: None,
         drop_cap: Vec::new(),
         images: Vec::new(),
@@ -386,6 +398,7 @@ struct Converter<'a> {
     simplified_comments: BTreeSet<&'a str>,
     /// How many elements of notes and comments may still be read.
     expansion_left: usize,
+    expansion_bytes_left: usize,
     /// Text of a paragraph whose end mark a revision removed.
     merged_paragraph: Option<Vec<Inline>>,
     drop_cap: Vec<Inline>,
@@ -659,10 +672,19 @@ impl<'a> Converter<'a> {
     fn may_expand(&mut self, part: &Element) -> bool {
         let mut waiting = vec![part];
         while let Some(element) = waiting.pop() {
-            if self.expansion_left == 0 {
+            let mut nodes = 1;
+            for child in &element.children {
+                if let Node::Text(text) = child {
+                    nodes += 2 * text.split_ascii_whitespace().count();
+                    self.expansion_bytes_left =
+                        self.expansion_bytes_left.saturating_sub(text.len());
+                }
+            }
+            self.expansion_left = self.expansion_left.saturating_sub(nodes);
+            if self.expansion_left == 0 || self.expansion_bytes_left == 0 {
+                self.expansion_left = 0;
                 return false;
             }
-            self.expansion_left -= 1;
             waiting.extend(element.elements());
         }
         true

@@ -20,7 +20,7 @@ use std::fmt;
 /// Extensions Pandoc 3.14 lists for `mdoc`. `east_asian_line_breaks` has no
 /// observable effect: the reader joins lines with spaces, never soft breaks.
 pub const EXTENSIONS: &[&str] = &["east_asian_line_breaks"];
-pub const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
 
 pub struct MdocReader;
 
@@ -44,7 +44,7 @@ impl Reader for MdocReader {
             }
         }
         if source.len() > MAX_SOURCE_BYTES {
-            return Err(FormatError::new("mdoc", "input exceeds the 32 MiB limit"));
+            return Err(FormatError::new("mdoc", "input exceeds the 128 MiB limit"));
         }
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("mdoc", format!("input is not UTF-8: {error}")))?;
@@ -111,7 +111,7 @@ fn normalize_source(text: &str, tab_stop: usize, preserve_tabs: bool) -> Result<
             '\t' => {
                 let width = tab_stop - column % tab_stop;
                 if width > MAX_SOURCE_BYTES.saturating_sub(out.len()) {
-                    return Err("normalized input exceeds the 32 MiB limit".into());
+                    return Err("normalized input exceeds the 128 MiB limit".into());
                 }
                 out.extend(std::iter::repeat_n(' ', width));
                 column += width;
@@ -126,7 +126,7 @@ fn normalize_source(text: &str, tab_stop: usize, preserve_tabs: bool) -> Result<
             }
         }
         if out.len() > MAX_SOURCE_BYTES {
-            return Err("normalized input exceeds the 32 MiB limit".into());
+            return Err("normalized input exceeds the 128 MiB limit".into());
         }
     }
     Ok(out)

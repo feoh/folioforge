@@ -498,12 +498,7 @@ pub(crate) fn build(
             context
                 .check_input_size(bytes.len())
                 .map_err(|error| fail(error.message))?;
-            let limits = PackageLimits {
-                max_members: context.max_package_members(),
-                max_total_bytes: context.max_package_bytes(),
-                max_xml_depth: context.max_xml_depth(),
-                ..PackageLimits::default()
-            };
+            let limits = PackageLimits::for_archive(context, bytes.len());
             Reference::open(bytes, limits)?
         }
         None => Reference::bundled(),

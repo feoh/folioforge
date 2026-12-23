@@ -12,8 +12,11 @@ use folio_core::resource::{ConversionContext, ResolvedResource};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::collections::HashMap;
+use std::rc::Rc;
 
-pub(crate) const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_XML_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
+/// Text that a document may gain from entities, or from content used twice.
+const MAX_COPIED_BYTES: usize = 32 * 1024 * 1024;
 /// Most entity references inside entity values.
 const MAX_ENTITY_DEPTH: usize = 16;
 
@@ -31,11 +34,13 @@ pub(crate) struct Element {
     /// Name without its prefix.
     pub(crate) name: String,
     pub(crate) prefix: String,
-    pub(crate) namespace: String,
+    /// Shared, because a document can declare a long address once and use it
+    /// for every element.
+    pub(crate) namespace: Rc<str>,
     /// Attributes with their names as written.
     pub(crate) attributes: Vec<(String, String)>,
     /// Positions and namespaces of the attributes that have a declared prefix.
-    pub(crate) attribute_namespaces: Vec<(usize, String)>,
+    pub(crate) attribute_namespaces: Vec<(usize, Rc<str>)>,
     pub(crate) children: Vec<Content>,
 }
 
@@ -52,7 +57,7 @@ impl Element {
     pub(crate) fn attribute_in(&self, namespace: &str, name: &str) -> Option<&str> {
         self.attribute_namespaces
             .iter()
-            .filter(|(_, declared)| declared == namespace)
+            .filter(|(_, declared)| **declared == *namespace)
             .filter_map(|(index, _)| self.attributes.get(*index))
             .find(|(key, _)| key.rsplit(':').next() == Some(name))
             .map(|(_, value)| value.as_str())
@@ -219,12 +224,6 @@ fn parse_with(
     limits: ValidationLimits,
     html_entities: bool,
 ) -> Result<Vec<Content>, String> {
-    if source.len() > MAX_XML_BYTES {
-        return Err(format!(
-            "input exceeds the {} MiB limit",
-            MAX_XML_BYTES / (1024 * 1024)
-        ));
-    }
     parse_elements(source, limits, html_entities, None)
 }
 
@@ -256,6 +255,9 @@ struct Stream<'a> {
     visit: &'a mut dyn FnMut(Element) -> Result<(), String>,
 }
 
+/// Prefixes and the addresses they stand for.
+type Namespaces = Vec<(String, Rc<str>)>;
+
 struct Parser<'a> {
     stream: Option<Stream<'a>>,
     limits: ValidationLimits,
@@ -265,7 +267,7 @@ struct Parser<'a> {
     expanded: usize,
     entities: HashMap<String, String>,
     /// Open elements with the namespaces that each declares.
-    stack: Vec<(Element, Vec<(String, String)>)>,
+    stack: Vec<(Element, Namespaces)>,
 }
 
 impl Parser<'_> {
@@ -351,7 +353,7 @@ impl Parser<'_> {
 
     fn charge_expansion(&mut self, value: &str, depth: usize) -> Result<(), String> {
         self.expanded += value.len();
-        if depth >= MAX_ENTITY_DEPTH || self.expanded > MAX_XML_BYTES {
+        if depth >= MAX_ENTITY_DEPTH || self.expanded > MAX_COPIED_BYTES {
             return Err("entity expansion exceeds the limit".into());
         }
         Ok(())
@@ -414,10 +416,7 @@ impl Parser<'_> {
         }
     }
 
-    fn element(
-        &mut self,
-        event: &BytesStart<'_>,
-    ) -> Result<(Element, Vec<(String, String)>), String> {
+    fn element(&mut self, event: &BytesStart<'_>) -> Result<(Element, Namespaces), String> {
         self.count()?;
         if self.stack.len() > self.limits.max_depth {
             return Err(format!(
@@ -430,7 +429,7 @@ impl Parser<'_> {
             .to_owned();
         let (prefix, name) = qualified.split_once(':').unwrap_or(("", &qualified));
         let mut attributes: Vec<(String, String)> = Vec::new();
-        let mut namespaces = Vec::new();
+        let mut namespaces: Namespaces = Vec::new();
         for attribute in event.attributes().with_checks(false) {
             let attribute = attribute.map_err(|e| e.to_string())?;
             let key = std::str::from_utf8(attribute.key.into_inner())
@@ -439,9 +438,9 @@ impl Parser<'_> {
             let raw = std::str::from_utf8(&attribute.value).map_err(|e| e.to_string())?;
             let value = self.attribute_value(raw, 0)?;
             if key == "xmlns" {
-                namespaces.push((String::new(), value));
+                namespaces.push((String::new(), value.into()));
             } else if let Some(prefix) = key.strip_prefix("xmlns:") {
-                namespaces.push((prefix.to_owned(), value));
+                namespaces.push((prefix.to_owned(), value.into()));
             } else {
                 attributes.push((key, value));
             }
@@ -451,7 +450,7 @@ impl Parser<'_> {
                 .iter()
                 .chain(self.stack.iter().rev().flat_map(|(_, declared)| declared))
                 .find(|(declared, _)| declared == prefix)
-                .map(|(_, uri)| uri.clone())
+                .map(|(_, uri)| Rc::clone(uri))
         };
         let namespace = resolve(prefix).unwrap_or_default();
         let attribute_namespaces = attributes
@@ -553,8 +552,8 @@ impl CopyBudget {
         if self.nodes > self.max_nodes {
             return Err(format!("exceeds the {} node limit", self.max_nodes));
         }
-        if self.bytes > MAX_XML_BYTES {
-            return Err(format!("exceeds the {MAX_XML_BYTES} byte limit"));
+        if self.bytes > MAX_COPIED_BYTES {
+            return Err(format!("exceeds the {MAX_COPIED_BYTES} byte limit"));
         }
         Ok(())
     }
@@ -715,6 +714,24 @@ pub(crate) fn load_images(document: &mut Document, context: &mut ConversionConte
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elements_share_the_address_of_their_namespace() {
+        let source = format!(
+            r#"<r xmlns:n="{}"><n:a n:b=""/><n:a/></r>"#,
+            "u".repeat(1000)
+        );
+        let content = parse(&source, ValidationLimits::default()).unwrap();
+        let Content::Element(root) = &content[0] else {
+            panic!("no root");
+        };
+        let children: Vec<_> = root.elements().collect();
+        assert!(Rc::ptr_eq(&children[0].namespace, &children[1].namespace));
+        assert!(Rc::ptr_eq(
+            &children[0].namespace,
+            &children[0].attribute_namespaces[0].1
+        ));
+    }
 
     #[test]
     fn streamed_elements_leave_the_tree_and_the_node_count() {

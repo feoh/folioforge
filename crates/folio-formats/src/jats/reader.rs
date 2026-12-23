@@ -234,7 +234,7 @@ fn formula(element: &Element) -> Option<String> {
 }
 
 fn is_mathml(element: &Element) -> bool {
-    element.name == "math" && element.namespace == MATHML
+    element.name == "math" && *element.namespace == *MATHML
 }
 
 fn title_element(element: &Element) -> Option<&Element> {

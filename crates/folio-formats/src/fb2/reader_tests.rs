@@ -38,7 +38,7 @@ fn reader_matches_pandoc_oracle_fixtures() {
 fn reader_enforces_input_and_embedded_media_quotas() {
     let options = FormatOptions::default();
     let input_quotas = folio_core::resource::ResourceQuotas {
-        max_resource_bytes: 1,
+        max_input_bytes: 1,
         ..Default::default()
     };
     let mut context = ConversionContext::new(ResourceOptions {

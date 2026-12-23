@@ -34,7 +34,7 @@ pub fn read(source: &[u8]) -> Result<Document, FormatError> {
 fn read_with_limits(source: &[u8], limits: ValidationLimits) -> Result<Document, FormatError> {
     let error = |message: String| FormatError::new(FORMAT, message);
     if source.len() > MAX_XML_BYTES {
-        return Err(error("input exceeds the 32 MiB limit".into()));
+        return Err(error("input exceeds the 128 MiB limit".into()));
     }
     let source = std::str::from_utf8(source)
         .map_err(|cause| error(format!("input is not UTF-8: {cause}")))?

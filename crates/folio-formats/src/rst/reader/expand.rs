@@ -489,6 +489,7 @@ mod tests {
             allowed_roots: vec![tree.path().to_owned()],
             search_paths: Vec::new(),
             quotas: ResourceQuotas {
+                max_input_bytes: 1024 * 1024,
                 max_resource_bytes: 1024 * 1024,
                 max_total_bytes: 4 * 1024 * 1024,
                 max_resources: 128,

@@ -1,10 +1,13 @@
 //! Reading of Office packages as element trees, shared by the PPTX and XLSX readers.
 use crate::{
     docx::xml,
-    package::{Package, PackageLimits},
+    package::{NodeBudget, Package, PackageLimits},
     xml_tree::{self, Content, Element},
 };
-use folio_core::{model::ValidationLimits, resource::ConversionContext};
+use folio_core::{
+    model::ValidationLimits,
+    resource::{ConversionContext, NodeAllowance},
+};
 use std::io::Cursor;
 
 pub(crate) struct Relationship {
@@ -35,6 +38,9 @@ impl Relationships {
 pub(crate) struct OfficeParts<'a> {
     package: Package<Cursor<&'a [u8]>>,
     limits: ValidationLimits,
+    allowance: NodeAllowance,
+    /// What the parts read with [`Self::normalized_part`] hold together.
+    nodes: NodeBudget,
     max_part_bytes: u64,
 }
 
@@ -58,18 +64,18 @@ impl<'a> OfficeParts<'a> {
         max_member_bytes: u64,
     ) -> Result<Self, String> {
         let limits = PackageLimits {
-            max_members: context.max_package_members(),
             max_member_bytes,
-            max_total_bytes: context.max_package_bytes(),
-            max_xml_depth: context.max_xml_depth(),
-            ..PackageLimits::default()
+            ..PackageLimits::for_archive(context, source.len())
         };
+        let allowance = context.node_allowance();
         Ok(Self {
             package: Package::open(Cursor::new(source), limits).map_err(|e| e.to_string())?,
             limits: ValidationLimits {
                 max_depth: context.max_xml_depth(),
-                max_nodes: context.validation_limits().max_nodes,
+                max_nodes: allowance.for_package(0),
             },
+            allowance,
+            nodes: NodeBudget::new(allowance.for_package(0)),
             max_part_bytes: context.max_input_bytes(),
         })
     }
@@ -79,9 +85,18 @@ impl<'a> OfficeParts<'a> {
     }
 
     pub(crate) fn bytes(&mut self, name: &str) -> Result<Vec<u8>, String> {
-        self.package
+        let bytes = self
+            .package
             .read(name)
-            .map_err(|error| format!("{name}: {error}"))
+            .map_err(|error| format!("{name}: {error}"))?;
+        self.limits.max_nodes = self.max_nodes();
+        self.nodes.raise(self.limits.max_nodes);
+        Ok(bytes)
+    }
+
+    /// Nodes that the parts read so far may turn into.
+    pub(crate) fn max_nodes(&self) -> usize {
+        self.allowance.for_package(self.package.total_read())
     }
 
     fn part_bytes(&mut self, name: &str) -> Result<Vec<u8>, String> {
@@ -125,7 +140,7 @@ impl<'a> OfficeParts<'a> {
             return Ok(None);
         }
         let bytes = self.part_bytes(name)?;
-        xml::parse(&bytes, self.limits.max_depth)
+        xml::parse(&bytes, self.limits.max_depth, &mut self.nodes)
             .map(Some)
             .map_err(|error| format!("{name}: {error}"))
     }

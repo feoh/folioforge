@@ -3,6 +3,7 @@
 //! Format-specific manifests and relationship semantics belong in adapters;
 //! this module only owns safe package access and deterministic package output.
 use folio_core::model::{ContentDigest, MediaAsset};
+use folio_core::resource::ConversionContext;
 use quick_xml::{NsReader, events::Event, name::ResolveResult};
 use sha2::{Digest, Sha256};
 use std::{
@@ -20,6 +21,10 @@ pub struct PackageLimits {
     pub max_member_bytes: u64,
     pub max_total_bytes: u64,
     pub max_central_directory_bytes: u64,
+    /// Bytes that members may inflate to together, whatever their ratio.
+    /// Repetitive but ordinary markup shrinks up to a thousandfold.
+    pub max_unchecked_bytes: u64,
+    /// Beyond that, inflated bytes for each byte of the archive.
     pub max_compression_ratio: u64,
     pub max_xml_depth: usize,
 }
@@ -30,8 +35,25 @@ impl Default for PackageLimits {
             max_member_bytes: 64 * 1024 * 1024,
             max_total_bytes: 512 * 1024 * 1024,
             max_central_directory_bytes: 16 * 1024 * 1024,
+            max_unchecked_bytes: 64 * 1024 * 1024,
             max_compression_ratio: 200,
             max_xml_depth: 256,
+        }
+    }
+}
+impl PackageLimits {
+    /// Limits for an input or reference document of `archive_bytes`.
+    pub fn for_archive(context: &ConversionContext, archive_bytes: usize) -> Self {
+        // Media are stored about as large as they are, on top of the text.
+        let max_total_bytes = context
+            .max_package_bytes()
+            .saturating_add(archive_bytes as u64);
+        Self {
+            max_members: context.max_package_members(),
+            max_member_bytes: context.max_package_bytes(),
+            max_total_bytes,
+            max_xml_depth: context.max_xml_depth(),
+            ..Self::default()
         }
     }
 }
@@ -69,6 +91,37 @@ impl From<zip::result::ZipError> for PackageError {
     }
 }
 
+/// Counts what the XML parts of one package hold: elements, attributes, and
+/// the words of the text with the spaces between them. Converting a part
+/// yields no more document nodes than that, so this bounds both.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NodeBudget {
+    max_nodes: usize,
+    used: usize,
+}
+impl NodeBudget {
+    pub(crate) fn new(max_nodes: usize) -> Self {
+        Self { max_nodes, used: 0 }
+    }
+    /// For a document that the user picked as a model, not as input.
+    pub(crate) fn for_reference_document() -> Self {
+        Self::new(8_000_000)
+    }
+    pub(crate) fn raise(&mut self, max_nodes: usize) {
+        self.max_nodes = self.max_nodes.max(max_nodes);
+    }
+    pub(crate) fn charge(&mut self, nodes: usize) -> Result<(), String> {
+        self.used = self.used.saturating_add(nodes);
+        if self.used > self.max_nodes {
+            return Err(format!("more than {} nodes", self.max_nodes));
+        }
+        Ok(())
+    }
+    pub(crate) fn charge_text(&mut self, text: &str) -> Result<(), String> {
+        self.charge(2 * text.split_ascii_whitespace().count() + 1)
+    }
+}
+
 /// A seekable archive with normalized, ambiguity-free names and bounded reads.
 pub struct Package<R: Read + Seek> {
     archive: ZipArchive<R>,
@@ -76,13 +129,14 @@ pub struct Package<R: Read + Seek> {
     /// Member names in central-directory order.
     order: Vec<String>,
     limits: PackageLimits,
+    archive_bytes: u64,
     total_read: u64,
 }
 impl<R: Read + Seek> Package<R> {
     /// Open a bounded classic ZIP archive after validating its central directory.
     /// ZIP64, central-directory digital signatures, and legacy non-ASCII CP437 names are unsupported.
     pub fn open(mut reader: R, limits: PackageLimits) -> Result<Self, PackageError> {
-        scan_central_directory(
+        let archive_bytes = scan_central_directory(
             &mut reader,
             limits.max_members,
             limits.max_central_directory_bytes,
@@ -113,6 +167,7 @@ impl<R: Read + Seek> Package<R> {
             names,
             order,
             limits,
+            archive_bytes,
             total_read: 0,
         })
     }
@@ -125,6 +180,10 @@ impl<R: Read + Seek> Package<R> {
     /// Member names in the order the archive lists them.
     pub fn archive_order(&self) -> impl Iterator<Item = &str> {
         self.order.iter().map(String::as_str)
+    }
+    /// Inflated bytes of everything read so far.
+    pub fn total_read(&self) -> u64 {
+        self.total_read
     }
     pub(crate) fn reset_read_total(&mut self) {
         self.total_read = 0;
@@ -170,25 +229,25 @@ impl<R: Read + Seek> Package<R> {
         }
         let file = self.archive.by_name(&name)?;
         let size = file.size();
-        let compressed = file.compressed_size();
         if size > self.limits.max_member_bytes {
             return Err(PackageError::Limit("member bytes"));
         }
-        if size > 0
-            && (compressed == 0
-                || size > compressed.saturating_mul(self.limits.max_compression_ratio))
-        {
-            return Err(PackageError::Limit("compression ratio"));
-        }
-        if self.total_read.saturating_add(size) > self.limits.max_total_bytes {
+        let total = self.total_read.saturating_add(size);
+        if total > self.limits.max_total_bytes {
             return Err(PackageError::Limit("total bytes"));
+        }
+        let by_ratio = self
+            .archive_bytes
+            .saturating_mul(self.limits.max_compression_ratio);
+        if total > by_ratio.max(self.limits.max_unchecked_bytes) {
+            return Err(PackageError::Limit("compression ratio"));
         }
         let mut bytes = Vec::with_capacity(size as usize);
         file.take(size.saturating_add(1)).read_to_end(&mut bytes)?;
         if bytes.len() as u64 != size {
             return Err(PackageError::Limit("inflated member size"));
         }
-        self.total_read += size;
+        self.total_read = total;
         Ok(bytes)
     }
 }
@@ -201,7 +260,7 @@ fn scan_central_directory<R: Read + Seek>(
     reader: &mut R,
     max_members: usize,
     max_central_directory_bytes: u64,
-) -> Result<(), PackageError> {
+) -> Result<u64, PackageError> {
     const EOCD: &[u8; 4] = b"PK\x05\x06";
     const ZIP64_LOCATOR: &[u8; 4] = b"PK\x06\x07";
     const CENTRAL: &[u8; 4] = b"PK\x01\x02";
@@ -317,7 +376,7 @@ fn scan_central_directory<R: Read + Seek>(
         }
         reader.seek(io::SeekFrom::Current((extra_len + comment_len) as i64))?;
     }
-    Ok(())
+    Ok(file_len)
 }
 
 fn normalize_name(name: &str) -> Result<String, PackageError> {
@@ -883,6 +942,7 @@ mod tests {
         let mut ratio_limited = Package::open(
             Cursor::new(repetitive),
             PackageLimits {
+                max_unchecked_bytes: 0,
                 max_compression_ratio: 2,
                 ..PackageLimits::default()
             },
@@ -890,6 +950,32 @@ mod tests {
         .unwrap();
         assert!(matches!(
             ratio_limited.read("bomb.bin"),
+            Err(PackageError::Limit("compression ratio"))
+        ));
+    }
+    #[test]
+    fn repetitive_members_are_limited_by_what_they_inflate_to() {
+        let markup = b"<w:p/>".repeat(100_000);
+        let bytes = write_deterministic(&BTreeMap::from([
+            ("a.xml".into(), markup.clone()),
+            ("b.xml".into(), markup.clone()),
+        ]))
+        .unwrap();
+        assert!(2 * markup.len() > 200 * bytes.len());
+        let mut package =
+            Package::open(Cursor::new(bytes.clone()), PackageLimits::default()).unwrap();
+        assert_eq!(package.read("a.xml").unwrap(), markup);
+        assert_eq!(package.total_read(), markup.len() as u64);
+
+        // Members share the allowance, so splitting a bomb gains nothing.
+        let limits = PackageLimits {
+            max_unchecked_bytes: markup.len() as u64,
+            ..PackageLimits::default()
+        };
+        let mut package = Package::open(Cursor::new(bytes), limits).unwrap();
+        package.read("a.xml").unwrap();
+        assert!(matches!(
+            package.read("b.xml"),
             Err(PackageError::Limit("compression ratio"))
         ));
     }

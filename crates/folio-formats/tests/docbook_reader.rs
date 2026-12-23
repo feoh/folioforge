@@ -264,15 +264,21 @@ fn docbook_ignores_unknown_cals_column_ranges() {
 }
 
 #[test]
-fn docbook_bounds_large_shallow_xml_node_count() {
-    let mut xml = String::from("<article>");
-    for _ in 0..1_000_001 {
-        xml.push_str("<para/>");
-    }
-    xml.push_str("</article>");
-    assert!(xml.len() < 32 * 1024 * 1024);
+fn docbook_bounds_the_nodes_of_a_small_document_that_expands() {
+    let xml = format!(
+        "<!DOCTYPE article [<!ENTITY a \"{}\"><!ENTITY b \"{}\">]><article>{}</article>",
+        "<para/>".repeat(1000),
+        "&a;".repeat(100),
+        "&b;".repeat(11),
+    );
     let error = read_xml(xml.as_bytes()).unwrap_err();
     assert!(error.contains("more than 1000000 nodes"), "{error}");
+}
+
+#[test]
+fn docbook_accepts_more_nodes_in_a_document_that_writes_them_out() {
+    let xml = format!("<article>{}</article>", "<para/>".repeat(1_000_001));
+    assert!(read_xml(xml.as_bytes()).is_ok());
 }
 #[test]
 fn docbook_alias_and_empty_minimal_malformed_inputs() {

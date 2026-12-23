@@ -716,7 +716,7 @@ impl Reader for QuotaReader {
         context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         context
-            .check_input_size(source.len())
+            .supply_input(source.len())
             .map_err(|error| FormatError::new(self.name, error.to_string()))?;
         self.inner.read(source, options, context)
     }

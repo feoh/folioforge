@@ -8,22 +8,28 @@ use crate::model::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Default for [`ResourceQuotas::max_input_bytes`].
+pub const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
+
 #[derive(Clone, Copy, Debug)]
 pub struct ResourceQuotas {
+    /// Maximum bytes of one input document.
+    pub max_input_bytes: u64,
     /// Maximum bytes read for one unique resource.
     pub max_resource_bytes: u64,
     /// Maximum bytes retained by this conversion, counting deduplicated assets once.
     pub max_total_bytes: u64,
     /// Maximum number of unique resources retained.
     pub max_resources: usize,
-    /// Document structure ceilings shared with model validation.
+    /// Document nodes that any input may have, however small it is. Input
+    /// beyond [`BYTES_PER_NODE_SHARE`] raises this in proportion to its size.
     pub max_nodes: usize,
     pub max_depth: usize,
     /// Cooperative elapsed-time limit checked before and after I/O.
@@ -32,6 +38,7 @@ pub struct ResourceQuotas {
 impl Default for ResourceQuotas {
     fn default() -> Self {
         Self {
+            max_input_bytes: MAX_INPUT_BYTES,
             max_resource_bytes: 32 * 1024 * 1024,
             max_total_bytes: 128 * 1024 * 1024,
             max_resources: 4096,
@@ -39,6 +46,56 @@ impl Default for ResourceQuotas {
             max_depth: 512,
             max_elapsed: Duration::from_secs(30),
         }
+    }
+}
+
+/// Input for which [`ResourceQuotas::max_nodes`] is meant. With the default
+/// quota a larger input may have one node for each of its bytes, which is what
+/// text of one-letter words needs.
+pub const BYTES_PER_NODE_SHARE: u64 = 1_000_000;
+/// Shares that the content of a small package may reach. Deflate shrinks
+/// repeated markup up to a thousandfold, so the inflated size alone would let
+/// a tiny file ask for any number of nodes.
+const SMALL_PACKAGE_SHARES: u64 = 8;
+/// Shares that no input goes beyond.
+const MAX_NODE_SHARES: u64 = 32;
+
+/// How many document nodes an input may have, as a function of its size.
+#[derive(Clone, Copy, Debug)]
+pub struct NodeAllowance {
+    max_nodes: usize,
+    /// Bytes that the user supplied, as they were stored.
+    supplied: u64,
+}
+
+impl NodeAllowance {
+    fn for_bytes(self, bytes: u64) -> usize {
+        let bytes = bytes.clamp(BYTES_PER_NODE_SHARE, MAX_NODE_SHARES * BYTES_PER_NODE_SHARE);
+        let nodes = self.max_nodes as u128 * u128::from(bytes) / u128::from(BYTES_PER_NODE_SHARE);
+        usize::try_from(nodes).unwrap_or(usize::MAX)
+    }
+
+    /// Nodes for a document that is written out in the input.
+    pub fn for_text(self) -> usize {
+        self.for_bytes(self.supplied)
+    }
+
+    /// Nodes for package content that takes `inflated` bytes.
+    pub fn for_package(self, inflated: u64) -> usize {
+        self.for_bytes(
+            inflated.min(
+                self.supplied
+                    .max(SMALL_PACKAGE_SHARES * BYTES_PER_NODE_SHARE),
+            ),
+        )
+    }
+
+    /// Nodes for a table whose short rows are filled up. A sheet with one
+    /// value in its last row already has a million cells. Each cell counts in
+    /// addition to its content, which doubles what a byte can ask for.
+    pub fn for_filled_table(self) -> usize {
+        self.for_bytes(SMALL_PACKAGE_SHARES * BYTES_PER_NODE_SHARE)
+            .max(self.for_text().saturating_mul(2))
     }
 }
 
@@ -82,7 +139,9 @@ pub struct ConversionContext {
     search_paths: Vec<PathBuf>,
     quotas: ResourceQuotas,
     validation_limits: ValidationLimits,
-    max_document_nodes: usize,
+    /// Bytes of the inputs and of the files that they include.
+    supplied_bytes: u64,
+    included_files: HashSet<PathBuf>,
     started: Instant,
     total_bytes: u64,
     source_bytes: u64,
@@ -117,7 +176,8 @@ impl ConversionContext {
                 max_nodes: options.quotas.max_nodes,
                 max_depth: options.quotas.max_depth,
             },
-            max_document_nodes: options.quotas.max_nodes,
+            supplied_bytes: 0,
+            included_files: HashSet::new(),
             started: Instant::now(),
             total_bytes: 0,
             source_bytes: 0,
@@ -169,13 +229,14 @@ impl ConversionContext {
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
     }
-    /// Maximum size accepted for one input document or resolved resource.
+    /// Maximum size accepted for one input document.
     pub fn max_input_bytes(&self) -> u64 {
-        self.quotas.max_resource_bytes
+        self.quotas.max_input_bytes
     }
     pub fn resource_count(&self) -> usize {
         self.assets.len()
     }
+    /// Limits for the document, given the input supplied so far.
     pub fn validation_limits(&self) -> ValidationLimits {
         self.validation_limits
     }
@@ -192,9 +253,34 @@ impl ConversionContext {
         self.quotas.max_depth
     }
 
-    /// Reject an input that exceeds the per-resource byte quota.
+    /// Reject an input that exceeds the input byte quota.
     pub fn check_input_size(&self, size: usize) -> Result<(), Diagnostic> {
-        self.check_resource_size(size as u64)
+        self.check_time()?;
+        if size as u64 > self.quotas.max_input_bytes {
+            return Err(diag(
+                DiagnosticCode::ResourceLimitExceeded,
+                "input byte limit exceeded",
+                self.source.as_deref(),
+                None,
+            ));
+        }
+        Ok(())
+    }
+    /// Check an input document, and let the result be as large as it warrants.
+    pub fn supply_input(&mut self, size: usize) -> Result<(), Diagnostic> {
+        self.check_input_size(size)?;
+        self.supply(size);
+        Ok(())
+    }
+    fn supply(&mut self, size: usize) {
+        self.supplied_bytes = self.supplied_bytes.saturating_add(size as u64);
+        self.allow_document_nodes(self.node_allowance().for_text());
+    }
+    pub fn node_allowance(&self) -> NodeAllowance {
+        NodeAllowance {
+            max_nodes: self.quotas.max_nodes,
+            supplied: self.supplied_bytes,
+        }
     }
     /// Record a non-fatal conversion warning for the CLI or embedding caller.
     pub fn warn(
@@ -213,14 +299,12 @@ impl ConversionContext {
         std::mem::take(&mut self.warnings)
     }
     pub fn validate_document(&self, document: &Document) -> Vec<Diagnostic> {
-        document.validate(&ValidationLimits {
-            max_nodes: self.max_document_nodes,
-            ..self.validation_limits
-        })
+        document.validate(&self.validation_limits)
     }
-    /// Accept a larger document from a reader that counts its nodes itself.
+    /// Accept a document of up to this many nodes, which a reader took from
+    /// [`Self::node_allowance`].
     pub fn allow_document_nodes(&mut self, max_nodes: usize) {
-        self.max_document_nodes = self.max_document_nodes.max(max_nodes);
+        self.validation_limits.max_nodes = self.validation_limits.max_nodes.max(max_nodes);
     }
 
     /// Read a source file beneath an explicitly granted root without adding it
@@ -328,6 +412,10 @@ impl ConversionContext {
             self.check_time()?;
             self.source_bytes = next;
             self.source_files += 1;
+            // Naming a file again supplies nothing new.
+            if self.included_files.insert(canonical.clone()) {
+                self.supply(bytes.len());
+            }
             return Ok((canonical, bytes));
         }
         if denied {
