@@ -4,18 +4,30 @@
 use super::{Token, TokenKind};
 
 mod bash;
+mod c;
+mod go;
 mod haskell;
+mod java;
+mod javascript;
 mod json;
 mod python;
+mod rust;
 
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
     let mut lexer = Lexer::new(source);
     match language {
         "bash" => bash::run(&mut lexer),
+        "c" => c::run(&mut lexer, false),
+        "c++" => c::run(&mut lexer, true),
+        "go" => go::run(&mut lexer),
         "haskell" => haskell::run(&mut lexer),
+        "java" => java::run(&mut lexer),
+        "javascript" => javascript::run(&mut lexer, false),
         "json" => json::run(&mut lexer),
         "python" => python::run(&mut lexer),
+        "rust" => rust::run(&mut lexer),
+        "typescript" => javascript::run(&mut lexer, true),
         _ => return None,
     }
     Some(lexer.tokens)
@@ -42,6 +54,20 @@ const ALERTS: &[&str] = &[
     "WARNING",
     "###",
 ];
+
+/// The words of a language by the kind of token they are, each list sorted.
+type Words = &'static [(TokenKind, &'static [&'static str])];
+
+fn word_kind(words: Words, word: &str) -> Option<TokenKind> {
+    words
+        .iter()
+        .find(|(_, list)| list.binary_search(&word).is_ok())
+        .map(|(kind, _)| *kind)
+}
+
+fn is_word_character(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
 
 struct Lexer<'s> {
     source: &'s str,
@@ -88,8 +114,80 @@ impl<'s> Lexer<'s> {
             .unwrap_or(rest.len())
     }
 
+    fn take_span(&mut self, kind: TokenKind, matches: impl Fn(char) -> bool) {
+        self.take(kind, self.span(matches));
+    }
+
+    /// The character at a byte offset from the position.
+    fn peek_at(&self, offset: usize) -> Option<char> {
+        self.rest().get(offset..)?.chars().next()
+    }
+
+    /// The first character after `offset` bytes that is not a space.
+    fn next_visible(&self, offset: usize) -> Option<char> {
+        self.rest()
+            .get(offset..)?
+            .chars()
+            .find(|character| !character.is_whitespace())
+    }
+
+    /// Bytes up to and including the end of `close`, or the rest of the source.
+    fn length_through(&self, open: usize, close: &str) -> usize {
+        let rest = self.rest();
+        rest[open..]
+            .find(close)
+            .map_or(rest.len(), |index| open + index + close.len())
+    }
+
+    /// Take a comment, with documentation tags if it is a documentation comment.
+    fn documented_comment(&mut self, length: usize, tag_marks: &[char]) {
+        let end = self.position + length;
+        while self.position < end {
+            let rest = &self.source[self.position..end];
+            let is_tag = |index: &usize| {
+                let mut after = rest[*index..].chars();
+                after.next();
+                after
+                    .next()
+                    .is_some_and(|character| character.is_ascii_alphabetic())
+                    && !rest[..*index]
+                        .chars()
+                        .next_back()
+                        .is_some_and(is_word_character)
+            };
+            let tag = rest
+                .match_indices(tag_marks)
+                .map(|(index, _)| index)
+                .find(is_tag);
+            let Some(start) = tag else {
+                return self.comment(end - self.position);
+            };
+            self.comment(start);
+            let name = 1 + rest[start + 1..]
+                .find(|character: char| !character.is_ascii_alphanumeric())
+                .unwrap_or(rest.len() - start - 1);
+            let is_parameter = &rest[start + 1..start + name] == "param";
+            self.take(TokenKind::Annotation, name);
+            if is_parameter {
+                let rest = &self.source[self.position..end];
+                let spaces = rest.len() - rest.trim_start_matches(' ').len();
+                self.take(TokenKind::Comment, spaces);
+                let rest = &self.source[self.position..end];
+                let length = if rest.starts_with('{') {
+                    rest.find('}').map_or(0, |index| index + 1)
+                } else if tag_marks.contains(&'\\') {
+                    rest.find(|character| !is_word_character(character))
+                        .unwrap_or(rest.len())
+                } else {
+                    0
+                };
+                self.take(TokenKind::CommentVariable, length);
+            }
+        }
+    }
+
     fn word(&self) -> &'s str {
-        let length = self.span(|character| character.is_alphanumeric() || character == '_');
+        let length = self.span(is_word_character);
         &self.rest()[..length]
     }
 

@@ -794,7 +794,11 @@ fn token_settings(kind: TokenKind) -> Option<&'static str> {
         | TokenKind::String
         | TokenKind::VerbatimString => "36;22;23;24",
         TokenKind::Operator | TokenKind::SpecialString => "90;22;23;24",
-        TokenKind::Comment => "90;22;3;24",
+        TokenKind::Comment
+        | TokenKind::Annotation
+        | TokenKind::CommentVariable
+        | TokenKind::Information
+        | TokenKind::Warning => "90;22;3;24",
         TokenKind::Preprocessor | TokenKind::Attribute => "33;22;23;24",
         TokenKind::Type | TokenKind::Constant => "31;22;23;24",
         TokenKind::Function | TokenKind::Variable => "34;22;23;24",

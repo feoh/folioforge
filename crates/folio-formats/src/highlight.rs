@@ -38,6 +38,12 @@ pub enum TokenKind {
     SpecialString,
     Variable,
     VerbatimString,
+    /// A tag or command inside a comment.
+    Annotation,
+    /// A name that such a tag refers to.
+    CommentVariable,
+    Information,
+    Warning,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -458,6 +464,10 @@ impl TokenKind {
             Self::Tag => Some("ot"),
             Self::Attribute => Some("at"),
             Self::Alert => Some("al"),
+            Self::Annotation => Some("an"),
+            Self::CommentVariable => Some("cv"),
+            Self::Information => Some("in"),
+            Self::Warning => Some("wa"),
             Self::BaseN => Some("bn"),
             Self::BuiltIn => Some("bu"),
             Self::Error => Some("er"),
@@ -489,6 +499,10 @@ impl TokenKind {
             Self::Tag => "OtherTok",
             Self::Attribute => "AttributeTok",
             Self::Alert => "AlertTok",
+            Self::Annotation => "AnnotationTok",
+            Self::CommentVariable => "CommentVarTok",
+            Self::Information => "InformationTok",
+            Self::Warning => "WarningTok",
             Self::BaseN => "BaseNTok",
             Self::BuiltIn => "BuiltInTok",
             Self::Error => "ErrorTok",
