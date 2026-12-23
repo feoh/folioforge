@@ -518,9 +518,12 @@ impl<'a> Jats<'a> {
             _ if column_elements.is_empty() => widest_row,
             _ => widest_row.min(column_elements.len()),
         };
-        let row_count = bodies.iter().chain(&head).chain(&foot).map(Vec::len).sum();
+        let row_count: usize = bodies.iter().chain(&head).chain(&foot).map(Vec::len).sum();
         if columns.saturating_mul(row_count) > MAX_TABLE_CELLS {
             self.error = Some(format!("table grid exceeds {MAX_TABLE_CELLS} cells"));
+            return Vec::new();
+        }
+        if !crate::table_fill::may_fill(row_count, columns) {
             return Vec::new();
         }
         let total: f64 = widths.iter().flatten().sum();

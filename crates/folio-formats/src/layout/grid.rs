@@ -283,6 +283,18 @@ impl Lattice {
         aligned: Option<&Table>,
     ) -> Doc {
         let mut line = String::new();
+        let closes_right = |alignment| matches!(alignment, Alignment::Right | Alignment::Center);
+        // A spanning cell shows its alignment at both of its ends.
+        let mut marks_right = vec![false; widths.len()];
+        if let Some(table) = aligned {
+            for (mark, column) in marks_right.iter_mut().zip(&table.columns) {
+                *mark = closes_right(column.alignment);
+            }
+            for cell in self.cells.iter().filter(|cell| cell.span > 1) {
+                marks_right[cell.column + cell.span - 1] |=
+                    closes_right(table.columns[cell.column].alignment);
+            }
+        }
         let open = |column: usize| {
             row > 0
                 && row < self.rows.len()
@@ -314,17 +326,7 @@ impl Lattice {
             }
             let alignment = aligned.map(|table| table.columns[column].alignment);
             let left = matches!(alignment, Some(Alignment::Left | Alignment::Center));
-            let closes_right =
-                |alignment| matches!(alignment, Alignment::Right | Alignment::Center);
-            // A spanning cell shows its alignment at both of its ends.
-            let right = aligned.is_some_and(|table| {
-                closes_right(table.columns[column].alignment)
-                    || self.cells.iter().any(|cell| {
-                        cell.span > 1
-                            && cell.column + cell.span == column + 1
-                            && closes_right(table.columns[cell.column].alignment)
-                    })
-            });
+            let right = marks_right[column];
             line.push(if left { ':' } else { mark });
             line.extend(std::iter::repeat_n(mark, *size));
             line.push(if right { ':' } else { mark });

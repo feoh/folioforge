@@ -70,9 +70,10 @@ pub(crate) fn may_fill(rows: usize, columns: usize) -> bool {
 }
 
 /// How many cells to give a row that has `given` of its own in a table with
-/// this many columns: all of them, or no more than it has at the limit.
+/// this many columns: all of them, or no more than it has at the limit. Only
+/// the cells that are added count, since the input holds the others.
 pub(crate) fn row_width(given: usize, columns: usize) -> usize {
-    if may_fill(1, columns) {
+    if may_fill(1, columns.saturating_sub(given)) {
         columns
     } else {
         given.min(columns)
@@ -85,7 +86,7 @@ mod tests {
 
     #[test]
     fn rows_are_filled_until_the_budget_is_used_up() {
-        let budget = CellBudget::new(25);
+        let budget = CellBudget::new(20);
         budget.clone().within(|| {
             assert_eq!(row_width(1, 10), 10);
             let elsewhere = CellBudget::current().unwrap();

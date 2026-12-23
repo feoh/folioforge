@@ -3,6 +3,7 @@ use super::attributes::attributes;
 use super::metadata::plain_cell;
 use super::scan;
 use super::{Parser, sequence};
+use crate::table_fill::{may_fill, row_width};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, Row, Table, TableBody, TableFoot,
     TableHead,
@@ -37,7 +38,7 @@ fn row(cells: Vec<Cell>) -> Row {
 
 fn simple_row(columns: usize, cells: Vec<Vec<Block>>) -> Row {
     let mut cells: Vec<Cell> = cells.into_iter().take(columns).map(cell).collect();
-    let filled = crate::table_fill::row_width(cells.len(), columns);
+    let filled = row_width(cells.len(), columns);
     cells.resize_with(filled, || cell(Vec::new()));
     row(cells)
 }
@@ -455,6 +456,10 @@ impl Parser<'_> {
                 at = self.next_line(at);
                 break;
             }
+            // A short line still has a cell under each run of dashes.
+            if !may_fill(1, columns.len()) {
+                return None;
+            }
             lines.push(split_line(&text[at..self.line_end(at)], &columns));
             at = self.next_line(at);
         }
@@ -542,6 +547,9 @@ impl Parser<'_> {
                 at = self.next_line(at);
             }
             if !lines.is_empty() {
+                if !may_fill(1, columns.len()) {
+                    return None;
+                }
                 rows.push(transpose(&lines));
             }
             if at >= text.len() {

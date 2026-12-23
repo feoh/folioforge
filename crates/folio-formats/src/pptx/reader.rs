@@ -130,6 +130,17 @@ fn is_title(shape: &Element) -> bool {
 /// Replace every set of alternatives by its first choice that needs nothing
 /// beyond Office 2010 drawing, or else by its fallback.
 fn resolve_alternatives(element: &mut Element) {
+    if !element
+        .elements()
+        .any(|child| child.name == "mc:AlternateContent")
+    {
+        for child in &mut element.children {
+            if let Node::Element(child) = child {
+                resolve_alternatives(child);
+            }
+        }
+        return;
+    }
     let children = std::mem::take(&mut element.children);
     for child in children {
         match child {

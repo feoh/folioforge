@@ -744,8 +744,8 @@ impl DocumentWriter<'_> {
             elements.append(&mut self.blocks(&summary, &format, &run));
         }
         elements.append(&mut self.contents_lists(&run));
-        let blocks = self.document.blocks.clone();
-        elements.append(&mut self.blocks(&blocks, &format, &run));
+        let document = self.document;
+        elements.append(&mut self.blocks(&document.blocks, &format, &run));
         self.metadata_links(&run);
         if elements.is_empty() {
             elements.push(String::new());

@@ -354,9 +354,9 @@ fn the_node_limit_grows_with_the_bytes_supplied() {
     // A tiny archive can inflate to anything.
     let small = context(tree.path(), limits).node_allowance();
     assert_eq!(small.for_package(1_000_000), 17);
-    assert_eq!(small.for_package(4_000_000), 4 * 17);
-    assert_eq!(small.for_package(90_000_000), 8 * 17);
-    assert_eq!(small.for_filled_table(), 8 * 17);
+    assert_eq!(small.for_package(3_000_000), 3 * 17);
+    assert_eq!(small.for_package(90_000_000), 4 * 17);
+    assert_eq!(small.for_filled_table(), 5 * 17);
 }
 
 #[test]

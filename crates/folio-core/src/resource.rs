@@ -56,7 +56,9 @@ pub const BYTES_PER_NODE_SHARE: u64 = 1_000_000;
 /// Shares that the content of a small package may reach. Deflate shrinks
 /// repeated markup up to a thousandfold, so the inflated size alone would let
 /// a tiny file ask for any number of nodes.
-const SMALL_PACKAGE_SHARES: u64 = 8;
+const SMALL_PACKAGE_SHARES: u64 = 4;
+/// Shares that a table may reach by filling up its rows.
+const FILLED_TABLE_SHARES: u64 = 5;
 /// Shares that no input goes beyond.
 const MAX_NODE_SHARES: u64 = 32;
 
@@ -94,7 +96,7 @@ impl NodeAllowance {
     /// value in its last row already has a million cells. Each cell counts in
     /// addition to its content, which doubles what a byte can ask for.
     pub fn for_filled_table(self) -> usize {
-        self.for_bytes(SMALL_PACKAGE_SHARES * BYTES_PER_NODE_SHARE)
+        self.for_bytes(FILLED_TABLE_SHARES * BYTES_PER_NODE_SHARE)
             .max(self.for_text().saturating_mul(2))
     }
 }
