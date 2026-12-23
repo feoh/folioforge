@@ -436,8 +436,9 @@ impl Converter<'_> {
             index += 1;
             match node {
                 Node::Text(text) | Node::Raw(text) => {
-                    self.evaluator.spend(text.len() / 16)?;
-                    output.append(Inlines::text(text));
+                    let text_inlines = Inlines::text(text);
+                    self.evaluator.produce(text_inlines.0.len(), text.len())?;
+                    output.append(text_inlines);
                 }
                 Node::Label(label) => {
                     let attributes = attributes(label, "", Vec::new());

@@ -10,6 +10,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+/// Limit for text copied from `@string` definitions, which can double at each
+/// definition.
+const MAX_EXPANDED_BYTES: usize = 16 * 1024 * 1024;
+
 /// One entry before its fields are interpreted.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Item {
@@ -27,11 +31,19 @@ pub(super) struct ParseError {
     column: usize,
     /// `None` at the end of the input.
     unexpected: Option<char>,
+    /// The input is well formed, but its `@string` values grow too large.
+    too_large: bool,
 }
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "Error at (line {}, column {}):", self.line, self.column)?;
+        if self.too_large {
+            return write!(
+                f,
+                "@string values exceed the {MAX_EXPANDED_BYTES} byte limit"
+            );
+        }
         match self.unexpected {
             None => write!(f, "unexpected end of input"),
             Some(c) => write!(f, "unexpected '{}'", haskell_char(c)),
@@ -62,6 +74,7 @@ pub(super) fn parse(source: &str) -> Result<Vec<Item>, ParseError> {
         chars: source.chars().collect(),
         pos: 0,
         strings: BTreeMap::new(),
+        expanded: 0,
     };
     let mut items = Vec::new();
     loop {
@@ -79,6 +92,8 @@ struct Parser {
     chars: Vec<char>,
     pos: usize,
     strings: BTreeMap<String, String>,
+    /// Bytes copied from `@string` definitions so far.
+    expanded: usize,
 }
 
 fn is_name_char(c: char) -> bool {
@@ -114,6 +129,7 @@ impl Parser {
             line,
             column,
             unexpected: self.peek(),
+            too_large: self.expanded > MAX_EXPANDED_BYTES,
         }
     }
 
@@ -299,7 +315,14 @@ impl Parser {
             Some('"') => self.quoted(),
             Some(c) if is_name_char(c) => {
                 let name = self.name()?;
-                Ok(self.strings.get(&name).cloned().unwrap_or(name))
+                let Some(value) = self.strings.get(&name) else {
+                    return Ok(name);
+                };
+                self.expanded = self.expanded.saturating_add(value.len());
+                if self.expanded > MAX_EXPANDED_BYTES {
+                    return Err(self.error());
+                }
+                Ok(value.clone())
             }
             _ => Err(self.error()),
         }
@@ -402,5 +425,17 @@ mod tests {
     fn comment_blocks_fall_back_to_entries_when_unbraced() {
         assert!(parse("@commentary{k, title={x}}\n").unwrap()[0].entry_type == "commentary");
         assert!(parse("@comment junk\n").is_err());
+    }
+
+    #[test]
+    fn doubling_string_definitions_stop_at_a_limit() {
+        let mut source = String::from("@string{a0 = \"xxxxxxxxxxxxxxxx\"}\n");
+        for step in 1..40 {
+            let before = step - 1;
+            source.push_str(&format!("@string{{a{step} = a{before} # a{before}}}\n"));
+        }
+        source.push_str("@misc{k, title = a39}\n");
+        let error = parse(&source).unwrap_err().to_string();
+        assert!(error.contains("byte limit"), "{error}");
     }
 }
