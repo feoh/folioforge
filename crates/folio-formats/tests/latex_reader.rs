@@ -185,11 +185,13 @@ fn local_images_are_embedded_only_from_granted_roots() {
         expected("image"),
     );
 
-    let mut denied = context();
-    assert!(
-        reader
-            .read(&source, &FormatOptions::default(), &mut denied)
-            .is_err()
+    let document = reader
+        .read(&source, &FormatOptions::default(), &mut context())
+        .unwrap();
+    assert_eq!(document.media.len(), 0);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&folio_formats::json::encode(&document).unwrap()).unwrap(),
+        expected("image"),
     );
 }
 
@@ -237,9 +239,21 @@ fn source_and_macro_expansion_quotas_are_enforced() {
 }
 
 #[test]
-fn malformed_input_and_missing_includes_are_reported_without_execution() {
+fn malformed_input_fails_and_missing_includes_warn() {
     let error = read("truncated", &options(None)).unwrap_err();
     assert!(error.contains("unexpected end of input"), "{error}");
-    let error = read("unresolved-input", &options(None)).unwrap_err();
-    assert!(error.contains("unresolved include"), "{error}");
+    let source = std::fs::read(Path::new(FIXTURES).join("unresolved-input.tex")).unwrap();
+    let mut context = context();
+    let document = FormatRegistry::builtins()
+        .reader("latex")
+        .unwrap()
+        .read(&source, &FormatOptions::default(), &mut context)
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&folio_formats::json::encode(&document).unwrap()).unwrap(),
+        expected("unresolved-input"),
+    );
+    let warnings = context.take_warnings();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].message.contains("missing-fragment.tex"));
 }

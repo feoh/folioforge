@@ -96,6 +96,8 @@ pub(super) struct Parser<'a> {
     steps: usize,
     failure: Option<(usize, String)>,
     pub(super) hopeless_quotes: HashSet<usize>,
+    /// Whether the unknown command at a position forms a raw block.
+    pub(super) raw_blocks: HashMap<usize, bool>,
     pub(super) metadata: BTreeMap<String, MetaValue>,
     pub(super) labels: HashMap<String, String>,
     pub(super) float: Float,
@@ -142,6 +144,7 @@ impl<'a> Parser<'a> {
             steps,
             failure: None,
             hopeless_quotes: HashSet::new(),
+            raw_blocks: HashMap::new(),
             metadata: BTreeMap::new(),
             labels: HashMap::new(),
             float: Float::default(),
@@ -192,12 +195,6 @@ impl<'a> Parser<'a> {
     pub(super) fn restore(&mut self, position: Position) {
         self.input = position.input;
         self.log.truncate(position.log);
-    }
-
-    /// Whether only blanks stand between a saved position and this one.
-    pub(super) fn blank_before(&mut self, position: &Position) -> bool {
-        let mut before = position.input.clone();
-        before.peek().map(Token::start) != self.input.peek().map(Token::start)
     }
 
     /// Run `parse`; if it does not apply, go back and return `None`.

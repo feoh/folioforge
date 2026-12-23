@@ -97,8 +97,6 @@ impl Parser<'_> {
                     | "cmidrule"
                     | "endhead"
                     | "endfirsthead"
-                    | "endfoot"
-                    | "endlastfoot"
             ) {
                 return Ok(found);
             }

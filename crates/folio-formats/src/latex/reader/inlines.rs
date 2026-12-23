@@ -45,7 +45,6 @@ const SIMPLE_COMMANDS: &[&str] = &[
     "ifdim",
     "ifstrequal",
     "iftoggle",
-    "ignorespaces",
     "includegraphics",
     "includesvg",
     "lowercase",
@@ -439,6 +438,7 @@ impl Parser<'_> {
                 .strip_prefix("text")
                 .is_some_and(|language| names::polyglossia_language(language, &[]).is_some())
             || value_test(name).is_some()
+            || is_ignored(name)
             || !name.starts_with(|ch: char| ch.is_ascii_alphabetic())
     }
 
@@ -464,7 +464,7 @@ impl Parser<'_> {
             }
             "," => out.text("\u{2006}"),
             "-" => out.text("\u{ad}"),
-            "/" | "@" | "protect" | "xspace" | "rm" | "ignorespaces" | "BooleanTrue"
+            "/" | "@" | "xspace" | "rm" | "BooleanTrue"
             | "BooleanFalse" => {}
             "expandafter" => {
                 self.frozen = self.peek_raw().map(Token::start);
@@ -505,7 +505,11 @@ impl Parser<'_> {
                 let inner = self.scoped(scope, Self::argument)?;
                 out.append(typewriter(inner));
             }
-            "mbox" | "hbox" | "vbox" | "nohyphens" if self.peek_is('{')? => {
+            "mbox" | "hbox" | "vbox" if !self.extensions.raw_tex && self.peek_is('{')? => {
+                let inlines = self.group()?;
+                out.append(inlines);
+            }
+            "nohyphens" if self.peek_is('{')? => {
                 let inlines = self.group()?;
                 out.append(inlines);
             }
@@ -971,28 +975,11 @@ impl Parser<'_> {
         if self.accept('*')? {
             self.skip_spaces()?;
         }
+        while self.peek_is('[')? && self.option_tokens()?.is_some() {}
         let mut groups = 0usize;
-        loop {
-            let position = self.save();
-            let mut options = false;
-            while self.option_tokens()?.is_some() {
-                options = true;
-            }
-            self.skip_spaces()?;
-            if self.peek_is('{')? {
-                // Only blanks right after the name may precede a group.
-                if groups > 0 && !options && self.blank_before(&position) {
-                    self.restore(position);
-                    break;
-                }
-                self.group_tokens()?;
-                groups += 1;
-                continue;
-            }
-            if groups > 0 || !options {
-                self.restore(position);
-            }
-            break;
+        while self.peek_is('{')? {
+            self.group_tokens()?;
+            groups += 1;
         }
         if groups == 0 {
             self.skip_length()?;
@@ -1057,7 +1044,7 @@ fn value_test(name: &str) -> Option<(&str, &str)> {
 
 /// Commands that never leave a trace, even with `raw_tex`.
 fn is_ignored(name: &str) -> bool {
-    matches!(name, "newif" | "expandafter" | "xspace" | "rm")
+    matches!(name, "graphicspath")
 }
 
 pub(super) fn label_span(label: &str) -> Inline {

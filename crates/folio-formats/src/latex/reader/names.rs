@@ -261,7 +261,6 @@ pub(super) fn is_raw_inline(name: &str) -> bool {
         name,
         "Cref"
             | "autoref"
-            | "centering"
             | "cref"
             | "eqref"
             | "hbox"

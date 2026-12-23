@@ -116,26 +116,77 @@ impl Parser<'_> {
         Ok((!inlines.is_empty()).then_some(Block::Para(inlines)))
     }
 
-    /// An unknown command that is a paragraph of its own, or that always
-    /// forms a block.
+    /// An unknown command that ends its line, that is followed by such a
+    /// command or a heading, or that always forms a block.
     fn raw_block(&mut self, name: &str) -> Parsed<String> {
-        if names::is_raw_inline(name) || self.is_known_inline(name) {
+        if !self.may_be_raw_block(name) {
             return self.unexpected();
         }
+        let start = self.peek_raw().map_or(0, |token| token.start());
+        if !names::is_leading_raw_block(name) {
+            let known = self.raw_blocks.get(&start).copied();
+            let forms_block = match known {
+                Some(known) => known,
+                None => self.starts_raw_block()?,
+            };
+            if !forms_block {
+                return self.unexpected();
+            }
+        }
         let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
-        if names::is_leading_raw_block(name) {
-            return Ok(source);
+        Ok(source)
+    }
+
+    fn may_be_raw_block(&self, name: &str) -> bool {
+        !name.is_empty()
+            && name != "end"
+            && name != "begin"
+            && !names::is_block(name)
+            && !super::macros::is_definition(name)
+            && !names::is_raw_inline(name)
+            && !self.is_known_inline(name)
+    }
+
+    /// Look past a run of unknown commands for what follows it.
+    fn starts_raw_block(&mut self) -> Parsed<bool> {
+        let position = self.save();
+        let mut starts = Vec::new();
+        let verdict = loop {
+            let Some(token) = self.peek()? else {
+                break !self.scope.cell;
+            };
+            let name = self.name(token).to_owned();
+            if token.kind == Kind::Newline {
+                break true;
+            }
+            if token.kind == Kind::Space {
+                self.next_raw()?;
+                break match self.peek()? {
+                    None => !self.scope.cell,
+                    Some(token) => token.kind == Kind::Newline,
+                };
+            }
+            if !starts.is_empty()
+                && (heading_level(&name).is_some() || names::is_raw_block(&name))
+            {
+                break true;
+            }
+            if !self.may_be_raw_block(&name) {
+                break false;
+            }
+            starts.push(token.start());
+            if self
+                .attempt(|parser| parser.skip_command(&name))?
+                .is_none()
+            {
+                break false;
+            }
+        };
+        self.restore(position);
+        for start in starts {
+            self.raw_blocks.insert(start, verdict);
         }
-        while self
-            .peek_raw()
-            .is_some_and(|token| matches!(token.kind, Kind::Space | Kind::Comment))
-        {
-            self.next_raw()?;
-        }
-        match self.peek_raw() {
-            Some(token) if token.kind != Kind::Newline => self.unexpected(),
-            _ => Ok(source),
-        }
+        Ok(verdict)
     }
 
     /// The content of a `{...}` group as blocks.
@@ -653,10 +704,16 @@ impl Parser<'_> {
             return self.unexpected();
         }
         if self.extensions.raw_tex {
-            let ((), source) = self.recorded(|parser| {
-                let name = parser.begin()?;
-                parser.environment_tokens(&name).map(drop)
+            let name = self.begin()?;
+            let ((), options) = self.recorded(|parser| {
+                while parser.peek_is('[')? && parser.option_tokens()?.is_some() {}
+                Ok(())
             })?;
+            if !options.is_empty() {
+                self.skip_spaces()?;
+            }
+            let (_, body) = self.recorded(|parser| parser.environment_tokens(&name))?;
+            let source = format!("\\begin{{{name}}}{options}{body}");
             return Ok(Block::RawBlock("latex".to_owned(), source));
         }
         let name = self.begin()?;
@@ -906,7 +963,7 @@ impl Parser<'_> {
         let title = self.option()?;
         let label = self.attempt(|parser| {
             parser.skip_white()?;
-            if parser.accept_name("label")? {
+            if !parser.extensions.raw_tex && parser.accept_name("label")? {
                 parser.group_text()
             } else {
                 parser.unexpected()
