@@ -1,8 +1,7 @@
 //! The parts of an OpenDocument text package, and their flat XML form.
 use super::{
     content::{ContentWriter, Objects, Picture, escape},
-    fail, highlight_styles, metadata,
-    standalone::{self, Includes},
+    fail, highlight_styles, metadata, standalone,
 };
 use crate::{
     image_size::{ImageSize, Length, round_number, show_number},
@@ -417,7 +416,6 @@ pub(crate) fn build(
     let styles = StyleSheet::parse(&reference.styles, metadata::language(document))?;
     let mut options = options.clone();
     options.wrap = WrapMode::None;
-    let includes = Includes::read(&options)?;
     let mut objects = PackagedObjects {
         document,
         context,
@@ -429,14 +427,7 @@ pub(crate) fn build(
     };
     let metadata = metadata_with_formulas(&document.metadata, &mut objects)?;
     let mut writer = ContentWriter::new(&options, &mut objects);
-    let body = standalone::body(
-        &mut writer,
-        &document.blocks,
-        &metadata,
-        &options,
-        &includes,
-    )?;
-    let content = standalone::document_content(&writer.automatic_styles(), &body);
+    let content = standalone::content_document(&mut writer, &document.blocks, &metadata, &options)?;
     let PackagedObjects {
         entries,
         formulas,

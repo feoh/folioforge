@@ -2,152 +2,33 @@
 
 mod attributes;
 pub(crate) mod book;
-pub(crate) mod citations;
 mod code;
+pub(crate) mod contents;
 mod email;
 pub(crate) mod flow;
 pub(crate) mod markup;
 mod math_output;
+pub(crate) mod page;
 mod reader;
 pub(crate) mod render;
 mod table;
 mod tags;
+mod terms;
 
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, MathMethod, SyntaxHighlighting, Writer,
 };
 use crate::slides::SlideFormat;
+use crate::template;
 pub(crate) use attributes::output_identifier;
+pub(crate) use contents::without_links_and_notes;
 use flow::{FlowBuilder, Source};
-use folio_core::model::{Attr, DiagnosticCode, Document, Inline, MetaValue};
+use folio_core::model::{Attr, DiagnosticCode, Document};
 use folio_core::resource::ConversionContext;
-use markup::{Markup, escape_attribute, escape_text};
+use markup::Markup;
 pub use reader::HtmlReader;
 use render::Renderer;
 pub(crate) use tags::decode_text;
-
-pub(crate) fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
-    match method {
-        Some(MathMethod::Katex { url }) => {
-            let base = if url.is_empty() {
-                "https://cdn.jsdelivr.net/npm/katex@latest/dist/".to_owned()
-            } else {
-                url.clone()
-            };
-            let script_url = escape_attribute(&format!("{base}katex.min.js"));
-            let style_url = escape_attribute(&format!("{base}katex.min.css"));
-            out.push_str(&format!(
-                "<script defer=\"\" src=\"{script_url}\"></script><script>document.addEventListener(\"DOMContentLoaded\", function () {{\n var mathElements = document.getElementsByClassName(\"math\");\n var macros = [];\n for (var i = 0; i < mathElements.length; i++) {{\n  var texText = mathElements[i].firstChild;\n  if (mathElements[i].tagName == \"SPAN\") {{\n   katex.render(texText.data, mathElements[i], {{\n    displayMode: mathElements[i].classList.contains('display'),\n    throwOnError: false,\n    macros: macros,\n    fleqn: false\n   }});\n}}}});\n</script><link rel=\"stylesheet\" href=\"{style_url}\" />"
-            ));
-        }
-        Some(MathMethod::MathJax { url }) => {
-            let src = if url.is_empty() {
-                "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"
-            } else {
-                url
-            };
-            let escaped = escape_attribute(src);
-            out.push_str(&format!(
-                "<script defer=\"\" src=\"{escaped}\" type=\"text/javascript\"></script>"
-            ));
-        }
-        _ => {}
-    }
-}
-
-/// Render outline entries as nested lists of links.
-pub(crate) fn toc_list(
-    renderer: &mut Renderer<'_>,
-    entries: &[crate::passes::SectionEntry],
-    out: &mut Markup,
-) {
-    out.open("ul", &[]);
-    out.newline();
-    let mut index = 0;
-    while index < entries.len() {
-        let entry = &entries[index];
-        let end = entries[index + 1..]
-            .iter()
-            .position(|other| other.level <= entry.level)
-            .map_or(entries.len(), |length| index + 1 + length);
-        out.open("li", &[]);
-        if !entry.identifier.is_empty() {
-            out.open(
-                "a",
-                &[
-                    ("href".into(), renderer.fragment_url(&entry.identifier)),
-                    (
-                        "id".into(),
-                        format!(
-                            "{}{}toc-{}",
-                            renderer.fragment_prefix(),
-                            renderer.options.identifier_prefix,
-                            output_identifier(&entry.identifier, renderer.html5)
-                        ),
-                    ),
-                ],
-            );
-        }
-        if let Some(number) = &entry.number {
-            out.open("span", &[("class".into(), "toc-section-number".into())]);
-            out.text(&crate::passes::number_text(number));
-            out.close("span");
-            out.space();
-        }
-        renderer.inlines(&without_links_and_notes(&entry.title), out);
-        if !entry.identifier.is_empty() {
-            out.close("a");
-        }
-        if index + 1 < end {
-            out.newline();
-            toc_list(renderer, &entries[index + 1..end], out);
-        }
-        out.close("li");
-        out.newline();
-        index = end;
-    }
-    out.close("ul");
-}
-
-pub(crate) fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
-    let mut output = Vec::new();
-    for inline in inlines {
-        let nested = without_links_and_notes;
-        output.push(match inline {
-            Inline::Note(_) => continue,
-            Inline::Link(_, children, _) => {
-                output.extend(nested(children));
-                continue;
-            }
-            Inline::Emph(children) => Inline::Emph(nested(children)),
-            Inline::Underline(children) => Inline::Underline(nested(children)),
-            Inline::Strong(children) => Inline::Strong(nested(children)),
-            Inline::Strikeout(children) => Inline::Strikeout(nested(children)),
-            Inline::Superscript(children) => Inline::Superscript(nested(children)),
-            Inline::Subscript(children) => Inline::Subscript(nested(children)),
-            Inline::SmallCaps(children) => Inline::SmallCaps(nested(children)),
-            Inline::Quoted(kind, children) => Inline::Quoted(*kind, nested(children)),
-            Inline::Cite(citations, children) => Inline::Cite(citations.clone(), nested(children)),
-            Inline::Span(attr, children) => Inline::Span(attr.clone(), nested(children)),
-            other => other.clone(),
-        });
-    }
-    output
-}
-
-fn metadata_plain(value: &MetaValue) -> String {
-    match value {
-        MetaValue::String(value) => value.clone(),
-        MetaValue::Inlines(inlines) => render::plain_text(inlines),
-        MetaValue::List(values) => values
-            .iter()
-            .map(metadata_plain)
-            .collect::<Vec<_>>()
-            .join(", "),
-        MetaValue::Bool(value) => value.to_string(),
-        MetaValue::Map(_) | MetaValue::Blocks(_) => String::new(),
-    }
-}
 
 pub(crate) fn warn_about_math(
     document: &Document,
@@ -208,13 +89,14 @@ impl HtmlWriter {
             .map_or(self.format != "html4", SlideFormat::is_html5)
     }
 
-    /// Render the document body without surrounding page markup.
+    /// The body without surrounding page markup, and its table of contents.
     fn body(
         &self,
         document: &Document,
         options: &FormatOptions,
         renderer: &mut Renderer<'_>,
-    ) -> Result<String, FormatError> {
+        wants_contents: bool,
+    ) -> Result<(Markup, Option<Markup>), FormatError> {
         let fail = |message: String| FormatError::new(self.format, message);
         let slide_level = i64::from(crate::passes::effective_slide_level(
             document,
@@ -228,97 +110,39 @@ impl HtmlWriter {
         } else {
             i64::MIN
         };
-        let mut builder = FlowBuilder::new(section_level);
-        if options.number_sections {
-            let heading = crate::passes::shallowest_heading(&document.blocks);
-            // Untitled slides are numbered like headings.
-            let untitled = self
-                .slides
-                .filter(|_| crate::slides::has_untitled_slide(document, slide_level))
-                .map(|_| slide_level);
-            let shallowest = heading.into_iter().chain(untitled).min();
-            builder = builder.number_from(&options.number_offset, shallowest);
-        }
         let untitled = Attr::empty();
-        let flows = if self.slides.is_some() {
-            crate::slides::slide_flows(document, slide_level, &untitled, builder)
-        } else {
-            builder.build(document.blocks.iter().map(Source::Block))
-        }
-        .map_err(fail)?;
-        let mut out = Markup::default();
-        if options.standalone && options.table_of_contents {
-            let entries = crate::passes::build_section_outline_with_offset(
-                document,
-                options.number_sections,
-                &options.number_offset,
-            )
-            .into_iter()
-            .filter(|entry| {
-                usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
-            })
-            .collect::<Vec<_>>();
-            if !entries.is_empty() {
-                let mut attributes = vec![("id".into(), "TOC".into())];
-                if self.html5() {
-                    attributes.push(("role".into(), "doc-toc".into()));
-                }
-                let tag = if self.html5() { "nav" } else { "div" };
-                out.open(tag, &attributes);
-                out.newline();
-                toc_list(renderer, &entries, &mut out);
-                out.newline();
-                out.close(tag);
-                out.newline();
+        let flows = |section_level| {
+            let mut builder = FlowBuilder::new(section_level);
+            if options.number_sections {
+                let heading = crate::passes::shallowest_heading(&document.blocks);
+                // Untitled slides are numbered like headings.
+                let untitled = self
+                    .slides
+                    .filter(|_| crate::slides::has_untitled_slide(document, slide_level))
+                    .map(|_| slide_level);
+                let shallowest = heading.into_iter().chain(untitled).min();
+                builder = builder.number_from(&options.number_offset, shallowest);
             }
-        }
-        renderer.flows(&flows, &mut out);
-        let mut footnotes = Markup::default();
-        renderer.footnotes(&mut footnotes);
-        if !footnotes.is_empty() {
-            out.newline();
-            out.append(footnotes);
-        }
+            if self.slides.is_some() {
+                crate::slides::slide_flows(document, slide_level, &untitled, builder)
+            } else {
+                builder.build(document.blocks.iter().map(Source::Block))
+            }
+        };
+        let mut out = Markup::default();
+        renderer.flows(&flows(section_level).map_err(fail)?, &mut out);
+        renderer.append_footnotes(&mut out);
+        // S5 has a menu of its own.
+        let contents = if wants_contents && self.slides != Some(SlideFormat::S5) {
+            let outline = contents::outline(&flows(i64::MAX).map_err(fail)?);
+            contents::render(renderer, &outline)
+        } else {
+            None
+        };
         if let Some(error) = renderer.error.take() {
             return Err(error);
         }
-        let mut body = out.render(options.wrap, options.columns);
-        if !body.is_empty() || !options.standalone {
-            body.push('\n');
-        }
-        Ok(body)
-    }
-
-    fn page_start(
-        &self,
-        document: &Document,
-        options: &FormatOptions,
-        has_highlight: bool,
-    ) -> String {
-        let title = document
-            .metadata
-            .get("title")
-            .map(metadata_plain)
-            .unwrap_or_default();
-        let mut out = String::from(if self.html5() {
-            "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>"
-        } else {
-            "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" /><title>"
-        });
-        out.push_str(&escape_text(&title));
-        out.push_str("</title>");
-        if has_highlight {
-            let style = match &options.syntax_highlighting {
-                SyntaxHighlighting::Style(style) => style.as_str(),
-                _ => "pygments",
-            };
-            out.push_str("<style>");
-            out.push_str(&crate::highlight::css::stylesheet(style));
-            out.push_str("</style>");
-        }
-        append_math_bootstrap(&mut out, options.math_method.as_ref());
-        out.push_str("</head><body>");
-        out
+        Ok((out, contents))
     }
 }
 
@@ -340,66 +164,29 @@ impl Writer for HtmlWriter {
         }
         warn_about_math(document, options, context);
         let mut renderer = Renderer::new(self.format, self.html5(), self.slides, options);
-        let body = self.body(document, options, &mut renderer)?;
-        let output = if options.standalone {
-            format!(
-                "{}{body}</body></html>",
-                self.page_start(document, options, renderer.has_highlight)
-            )
+        let variables = template::begin(document, options, &mut renderer)?;
+        let wants_contents = variables.is_some() && options.table_of_contents;
+        let (body, contents) = self.body(document, options, &mut renderer, wants_contents)?;
+        let output = if let Some(mut variables) = variables {
+            page::define_variables(
+                &mut variables,
+                document,
+                &renderer,
+                &crate::epub::source_name(context),
+            );
+            if let Some(contents) = contents {
+                let contents = contents.into_doc(options.wrap);
+                variables.define("table-of-contents", contents.clone());
+                variables.define("toc", contents);
+            }
+            template::fill(self.format, options, variables, body.into_doc(options.wrap))?
         } else {
+            let mut body = body.render(options.wrap, options.columns);
+            body.push('\n');
             body
         };
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new(self.format, format!("failed writing output: {error}"))
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::append_math_bootstrap;
-    use crate::registry::MathMethod;
-
-    #[test]
-    fn katex_bootstrap_uses_pinned_default_resources() {
-        let mut html = String::new();
-        append_math_bootstrap(&mut html, Some(&MathMethod::Katex { url: String::new() }));
-        assert!(html.contains("https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.js"));
-        assert!(html.contains("https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.css"));
-        assert!(html.contains("katex.render(texText.data, mathElements[i]"));
-    }
-
-    #[test]
-    fn mathjax_bootstrap_uses_pinned_default_resource() {
-        let mut html = String::new();
-        append_math_bootstrap(&mut html, Some(&MathMethod::MathJax { url: String::new() }));
-        assert!(html.contains("src=\"https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js\""));
-    }
-
-    #[test]
-    fn mathjax_bootstrap_preserves_safe_custom_url() {
-        let mut html = String::new();
-        append_math_bootstrap(
-            &mut html,
-            Some(&MathMethod::MathJax {
-                url: "https://example.test/math.js?theme=light&v=1".into(),
-            }),
-        );
-        assert!(html.contains("src=\"https://example.test/math.js?theme=light&amp;v=1\""));
-        assert!(html.contains("type=\"text/javascript\""));
-    }
-
-    #[test]
-    fn katex_bootstrap_escapes_custom_resource_urls() {
-        let mut html = String::new();
-        append_math_bootstrap(
-            &mut html,
-            Some(&MathMethod::Katex {
-                url: "https://example.test/katex?theme=\"dark\"&v=1/".into(),
-            }),
-        );
-        assert!(
-            html.contains("https://example.test/katex?theme=&quot;dark&quot;&amp;v=1/katex.min.js")
-        );
     }
 }

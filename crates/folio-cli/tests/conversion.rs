@@ -3075,10 +3075,10 @@ fn standalone_html_accepts_its_native_shell_and_title_metadata() {
         String::from_utf8_lossy(&output.stderr)
     );
     let html = String::from_utf8(output.stdout).unwrap();
-    assert!(html.starts_with("<!DOCTYPE html>"));
-    assert!(html.contains("<title>Reference</title>"));
-    assert!(html.contains("<body><p>body</p>"));
-    assert!(html.ends_with("</body></html>"));
+    assert!(html.starts_with("<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\""));
+    assert!(html.contains("\n  <title>Reference</title>\n"));
+    assert!(html.contains("<h1 class=\"title\">Reference</h1>"));
+    assert!(html.ends_with("\n<p>body</p>\n</body>\n</html>\n"));
 }
 
 #[test]

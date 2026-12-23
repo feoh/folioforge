@@ -3,7 +3,8 @@
 //! [`XmlDoc`] collects markup as layout tokens and fills lines when rendered,
 //! so markup itself never breaks and only spaces of the source text do.
 
-use crate::registry::{FormatOptions, TopLevelDivision};
+use crate::layout::{Doc, Node};
+use crate::registry::{FormatOptions, MathMethod, TopLevelDivision};
 use crate::writer::WrapMode;
 use crate::xml_tree::Inlines;
 use folio_core::model::{
@@ -135,17 +136,6 @@ impl XmlDoc {
         self.fresh_line();
     }
 
-    /// Indent what follows, for a start tag written with [`Self::raw`].
-    pub(crate) fn indent(&mut self) {
-        self.tokens.push(Token::Indent);
-        self.fresh_line();
-    }
-
-    pub(crate) fn dedent(&mut self) {
-        self.fresh_line();
-        self.tokens.push(Token::Dedent);
-    }
-
     pub(crate) fn close_block(&mut self, tag: &str) {
         self.fresh_line();
         self.tokens.push(Token::Dedent);
@@ -207,6 +197,44 @@ impl XmlDoc {
 
     pub(crate) fn token_count(&self) -> usize {
         self.tokens.len()
+    }
+
+    /// The same markup as a layout document, to be placed in others.
+    pub(crate) fn into_doc(self) -> Doc {
+        type Close = fn(Doc) -> Node;
+        let mut closed: Vec<(Close, Doc)> = Vec::new();
+        let mut current = Doc::default();
+        let mut tokens = self.tokens;
+        while tokens.last() == Some(&Token::FreshLine) {
+            tokens.pop();
+        }
+        for token in tokens
+            .into_iter()
+            .skip_while(|token| *token == Token::FreshLine)
+        {
+            match token {
+                Token::Text(text) => current.push(Node::Text(text)),
+                Token::Space => current.push(Node::Space),
+                Token::FreshLine => current.push(Node::Cr),
+                Token::Newline => current.push(Node::NewLine),
+                Token::Indent => closed.push((
+                    |doc| Node::Prefixed("  ".into(), doc),
+                    std::mem::take(&mut current),
+                )),
+                Token::FlushStart => closed.push((Node::Flush, std::mem::take(&mut current))),
+                Token::Dedent | Token::FlushEnd => {
+                    if let Some((close, outer)) = closed.pop() {
+                        let inner = std::mem::replace(&mut current, outer);
+                        current.push(close(inner));
+                    }
+                }
+            }
+        }
+        while let Some((close, outer)) = closed.pop() {
+            let inner = std::mem::replace(&mut current, outer);
+            current.push(close(inner));
+        }
+        current
     }
 
     /// Lay out the document with exactly one final newline.
@@ -334,6 +362,11 @@ pub(crate) fn xml_id(identifier: &str) -> String {
     } else {
         format!("id_{identifier}")
     }
+}
+
+/// Whether math is written as MathML, which the templates have to know.
+pub(crate) fn uses_mathml(options: &FormatOptions) -> bool {
+    matches!(options.math_method, None | Some(MathMethod::MathML))
 }
 
 pub(crate) fn key_value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {

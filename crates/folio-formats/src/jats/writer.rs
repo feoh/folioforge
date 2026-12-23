@@ -1,9 +1,11 @@
 //! JATS article output for the three tag sets.
+use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template::{self, FragmentWriter, TemplateContext, TemplateValue};
 use crate::xml_doc::{
     Attributes, GridCell, XmlDoc, attribute, code_language, email_link, grid_rows, key_value,
     list_marker, prefixed_mathml, quotation_marks, rows_are_empty, section_parts, sections,
-    text_of,
+    text_of, uses_mathml,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberDelimiter,
@@ -20,20 +22,11 @@ pub enum JatsProfile {
 }
 
 impl JatsProfile {
-    fn doctype(self) -> (&'static str, &'static str) {
+    fn format(self) -> &'static str {
         match self {
-            Self::Archiving => (
-                "-//NLM//DTD JATS (Z39.96) Journal Archiving and Interchange DTD v1.2 20190208//EN",
-                "JATS-archivearticle1.dtd",
-            ),
-            Self::ArticleAuthoring => (
-                "-//NLM//DTD JATS (Z39.96) Article Authoring DTD v1.2 20190208//EN",
-                "JATS-articleauthoring1.dtd",
-            ),
-            Self::Publishing => (
-                "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD v1.2 20190208//EN",
-                "JATS-publishing1.dtd",
-            ),
+            Self::Archiving => "jats_archiving",
+            Self::ArticleAuthoring => "jats_articleauthoring",
+            Self::Publishing => "jats_publishing",
         }
     }
 }
@@ -64,22 +57,50 @@ impl Writer for JatsWriter {
             notes: Vec::new(),
             identifier_prefix: &options.identifier_prefix,
         };
-        if options.standalone {
-            jats.front_matter(document)?;
-        }
+        let variables = template::begin(document, options, &mut jats)?;
         let mut body = sections(&document.blocks).map_err(error)?;
         let references = take_references(&mut body);
         jats.blocks(&body)?;
-        if options.standalone {
-            jats.doc.fresh_line();
-            if body.is_empty() {
-                jats.doc.raw("\n");
+        let output = if let Some(mut variables) = variables {
+            variables.define("mathml", uses_mathml(options));
+            if options.template.variables.value("date").is_none() {
+                set_date(&mut variables, document);
             }
+            let body = jats.doc.nested();
+            let body = std::mem::replace(&mut jats.doc, body);
             jats.back_matter(references)?;
-        }
-        sink.write_main(jats.doc.render().as_bytes())
+            variables.define("back", jats.doc.into_doc());
+            template::fill(self.profile.format(), options, variables, body.into_doc())?
+        } else {
+            jats.doc.render()
+        };
+        sink.write_main(output.as_bytes())
             .map_err(|e| error(e.to_string()))
     }
+}
+
+/// Split a date into its parts for the template. A date that is no single day
+/// is left out, unless the document gives the parts itself.
+fn set_date(variables: &mut TemplateContext, document: &Document) {
+    let Some(value) = document.metadata.get("date") else {
+        return;
+    };
+    if matches!(value, MetaValue::Map(_)) {
+        return;
+    }
+    let Some(date) = crate::html::page::full_date(&crate::html::page::plain_text(value)) else {
+        variables.remove("date");
+        return;
+    };
+    let mut parts = date
+        .split('-')
+        .map(|part| part.trim_start_matches('0').to_owned());
+    let fields = ["year", "month", "day"]
+        .into_iter()
+        .map(|name| (name.to_owned(), parts.next().unwrap_or_default().into()))
+        .chain([("iso-8601".to_owned(), date.as_str().into())])
+        .collect();
+    variables.insert("date", TemplateValue::Map(fields));
 }
 
 fn error(message: impl Into<String>) -> FormatError {
@@ -142,6 +163,23 @@ struct Jats<'a> {
     /// Rendered footnotes, for the tag sets that keep them in the back matter.
     notes: Vec<XmlDoc>,
     identifier_prefix: &'a str,
+}
+
+impl FragmentWriter for Jats<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        Jats::inlines(self, inlines);
+        Ok(std::mem::replace(&mut self.doc, outer).into_doc())
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        let result = Jats::blocks(self, blocks);
+        let content = std::mem::replace(&mut self.doc, outer);
+        result.map(|()| content.into_doc())
+    }
 }
 
 impl Jats<'_> {
@@ -827,71 +865,7 @@ impl Jats<'_> {
         self.notes.push(note);
     }
 
-    fn front_matter(&mut self, document: &Document) -> Result<(), FormatError> {
-        let (public, system) = self.profile.doctype();
-        self.doc.raw(&format!("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<!DOCTYPE article PUBLIC \"{public}\"\n                  \"{system}\">\n<article xmlns:mml=\"http://www.w3.org/1998/Math/MathML\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" dtd-version=\"1.2\" article-type=\"other\">\n<front>\n"));
-        if self.profile != JatsProfile::ArticleAuthoring {
-            self.doc.raw("<journal-meta>\n<journal-id></journal-id>\n<journal-title-group>\n</journal-title-group>\n<issn></issn>\n<publisher>\n<publisher-name></publisher-name>\n</publisher>\n</journal-meta>\n");
-        }
-        self.doc.raw("<article-meta>\n");
-        if let Some(MetaValue::Inlines(title)) = document.metadata.get("title") {
-            self.doc.raw("<title-group>\n");
-            self.element("article-title", &[], title);
-            self.doc.raw("\n</title-group>\n");
-        }
-        if let Some(MetaValue::List(authors)) = document.metadata.get("author") {
-            self.doc.raw("<contrib-group>\n");
-            for author in authors {
-                self.doc.raw("<contrib contrib-type=\"author\">\n");
-                self.contributor(author);
-                self.doc.raw("</contrib>\n");
-            }
-            self.doc.raw("</contrib-group>\n");
-        }
-        self.doc.raw("<permissions>\n</permissions>\n");
-        if let Some(MetaValue::Blocks(blocks)) = document.metadata.get("abstract") {
-            self.doc.raw("<abstract>\n");
-            self.blocks(blocks)?;
-            self.doc.raw("</abstract>\n");
-        }
-        self.doc.raw("</article-meta>\n</front>\n<body>\n");
-        Ok(())
-    }
-
-    fn contributor(&mut self, author: &MetaValue) {
-        let MetaValue::Map(fields) = author else {
-            self.metadata_element("string-name", Some(author));
-            return;
-        };
-        if fields.contains_key("given-names") || fields.contains_key("surname") {
-            self.doc.raw("<name>\n");
-            self.metadata_element("surname", fields.get("surname"));
-            self.metadata_element("given-names", fields.get("given-names"));
-            self.doc.raw("</name>\n");
-        } else if let Some(name) = fields.get("name") {
-            self.metadata_element("string-name", Some(name));
-        } else {
-            // The template sees only that the author is set.
-            self.doc.raw("<string-name>true</string-name>\n");
-        }
-        if fields.contains_key("affiliation") {
-            self.doc.raw("<aff id=\"aff-\">\n<institution-wrap>\n<institution></institution>\n</institution-wrap>\n</aff>\n");
-        }
-    }
-
-    fn metadata_element(&mut self, tag: &str, value: Option<&MetaValue>) {
-        self.doc.open(tag, &[]);
-        match value {
-            Some(MetaValue::Inlines(inlines)) => self.inlines(inlines),
-            Some(MetaValue::String(text)) => self.doc.text(text),
-            _ => {}
-        }
-        self.doc.close(tag);
-        self.doc.raw("\n");
-    }
-
     fn back_matter(&mut self, references: Option<References>) -> Result<(), FormatError> {
-        self.doc.raw("</body>\n<back>\n");
         if let Some(References { title, block }) = references {
             if section_parts(&block).is_some() {
                 self.section(&block)?;
@@ -912,7 +886,6 @@ impl Jats<'_> {
             self.doc.close_block("fn-group");
             self.doc.fresh_line();
         }
-        self.doc.raw("</back>\n</article>\n");
         Ok(())
     }
 

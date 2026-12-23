@@ -1,9 +1,11 @@
 //! DocBook 4 and 5 output from the shared document model.
+use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
+use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, blocks_to_inlines, code_language, dimension, email_link, escape,
     is_tight, section_depth, section_parts, sections, shallowest_heading, simple_table, text_of,
-    visit_blocks, xml_id,
+    uses_mathml, visit_blocks, xml_id,
 };
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
@@ -44,29 +46,31 @@ impl Writer for DocBookWriter {
                 .top_level_division
                 .unwrap_or(TopLevelDivision::Default),
             shallowest: shallowest_heading(document),
-            standalone: options.standalone,
+            standalone: template::is_wanted(options),
+            mathml: uses_mathml(options),
             identifier_prefix: &options.identifier_prefix,
         };
-        if options.standalone {
-            writer.front_matter(document);
-        }
-        let content = sections(&document.blocks).map_err(error)?;
-        if options.standalone {
-            let empty = writer.doc.nested();
-            let front = std::mem::replace(&mut writer.doc, empty);
-            writer.blocks(&content)?;
-            let body = std::mem::replace(&mut writer.doc, front);
-            // The template indents the first line even if the body starts at
-            // the margin.
-            writer.doc.flush_start();
-            writer.doc.raw("  ");
-            writer.doc.flush_end();
-            writer.doc.append(body);
-            writer.doc.close_block("article");
+        let variables = if writer.standalone {
+            let mut metadata = template::metadata_context(document, options, &mut writer)?;
+            let authors = writer.authors(document)?;
+            metadata.insert("author", authors);
+            Some(template::with_user_variables(metadata, options)?)
         } else {
-            writer.blocks(&content)?;
-        }
-        sink.write_main(writer.doc.render().as_bytes())
+            None
+        };
+        let content = sections(&document.blocks).map_err(error)?;
+        writer.blocks(&content)?;
+        let output = if let Some(mut variables) = variables {
+            variables.define("mathml", writer.mathml);
+            let format = match self.0 {
+                DocBookVersion::V4 => "docbook4",
+                DocBookVersion::V5 => "docbook5",
+            };
+            template::fill(format, options, variables, writer.doc.into_doc())?
+        } else {
+            writer.doc.render()
+        };
+        sink.write_main(output.as_bytes())
             .map_err(|e| error(format!("failed writing output: {e}")))
     }
 }
@@ -81,36 +85,71 @@ struct DocBook<'a> {
     division: TopLevelDivision,
     shallowest: i64,
     standalone: bool,
+    /// Whether math is MathML rather than ordinary text.
+    mathml: bool,
     identifier_prefix: &'a str,
 }
 
+impl FragmentWriter for DocBook<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        DocBook::inlines(self, inlines);
+        Ok(std::mem::replace(&mut self.doc, outer).into_doc())
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        let result = DocBook::blocks(self, blocks);
+        let content = std::mem::replace(&mut self.doc, outer);
+        result.map(|()| content.into_doc())
+    }
+}
+
 impl DocBook<'_> {
-    fn front_matter(&mut self, document: &Document) {
-        self.doc
-            .raw("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n");
-        let info = match self.version {
-            DocBookVersion::V4 => {
-                self.doc.raw("<!DOCTYPE article PUBLIC \"-//OASIS//DTD DocBook EBNF Module V1.1CR1//EN\"\n                  \"http://www.oasis-open.org/docbook/xml/mathml/1.1CR1/dbmathml.dtd\">\n");
-                self.doc.open_block("article", &[]);
-                "articleinfo"
-            }
-            DocBookVersion::V5 => {
-                self.doc.raw("<!DOCTYPE article>\n<article\n  xmlns=\"http://docbook.org/ns/docbook\" version=\"5.0\"\n  xmlns:mml=\"http://www.w3.org/1998/Math/MathML\"\n  xmlns:xlink=\"http://www.w3.org/1999/xlink\" ");
-                self.doc.raw(">");
-                self.doc.indent();
-                "info"
-            }
+    /// The authors, with the last word of each name as the surname. Like the
+    /// reference, take the markup of a name for text.
+    fn authors(&mut self, document: &Document) -> Result<Vec<Doc>, FormatError> {
+        let values = match document.metadata.get("author") {
+            Some(MetaValue::List(authors)) => authors.iter().collect(),
+            Some(author) => vec![author],
+            None => Vec::new(),
         };
-        self.doc.open_block(info, &[]);
-        self.doc.open("title", &[]);
-        match document.metadata.get("title") {
-            Some(MetaValue::Inlines(title)) => self.inlines(title),
-            Some(MetaValue::String(title)) => self.doc.text(title),
-            _ => {}
+        let mut authors = Vec::with_capacity(values.len());
+        for value in values {
+            let words;
+            let name = match value {
+                MetaValue::Inlines(inlines) => inlines,
+                MetaValue::String(text) => {
+                    words = template::words(text);
+                    &words
+                }
+                _ => continue,
+            };
+            let name = FragmentWriter::inlines(self, name)?.render(None);
+            authors.push(self.author(&name));
         }
-        self.doc.close("title");
-        self.doc.close_block(info);
-        self.doc.fresh_line();
+        Ok(authors)
+    }
+
+    fn author(&self, name: &str) -> Doc {
+        let mut doc = self.doc.nested();
+        doc.open_block("personname", &[]);
+        if let Some((surname, first)) = name.split_once(',') {
+            doc.element_text("firstname", &[], &format!(",{first}"));
+            doc.element_text("surname", &[], surname);
+        } else {
+            let words = name.split_whitespace().collect::<Vec<_>>();
+            let (surname, first) = words
+                .split_last()
+                .map_or(("", &[][..]), |(last, first)| (*last, first));
+            doc.element_text("firstname", &[], &first.join(" "));
+            doc.fresh_line();
+            doc.element_text("surname", &[], surname);
+        }
+        doc.close_block("personname");
+        doc.into_doc()
     }
 
     fn id_name(&self) -> &'static str {
@@ -632,7 +671,11 @@ impl DocBook<'_> {
             MathType::InlineMath => ("inlineequation", "$"),
             MathType::DisplayMath => ("informalequation", "$$"),
         };
-        if let Some(mathml) = crate::xml_doc::prefixed_mathml(source, kind, true) {
+        if !self.mathml
+            && let Ok(inlines) = crate::texmath::tex_to_inlines(source)
+        {
+            self.inlines(&inlines);
+        } else if let Some(mathml) = crate::xml_doc::prefixed_mathml(source, kind, true) {
             self.doc.open(tag, &[]);
             self.doc.raw(&format!("<mml:math>{mathml}</mml:math>"));
             self.doc.close(tag);

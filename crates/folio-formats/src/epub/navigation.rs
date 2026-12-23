@@ -1,12 +1,12 @@
 //! Tables of contents for readers of either EPUB version.
 
 use super::{
-    chapters::{Entry, FileIndex},
+    chapters::FileIndex,
     metadata::Version,
     page::PageStyle,
     xml::{Node, element, parse, text_element},
 };
-use crate::html::markup::escape_text;
+use crate::html::{contents::Entry, markup::escape_text};
 use crate::xml_doc::text_of;
 use folio_core::model::{Attr, Inline};
 

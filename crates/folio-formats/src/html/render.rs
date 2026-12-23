@@ -24,6 +24,9 @@ pub(crate) struct Renderer<'a> {
     /// Whether the slides being rendered already share a reveal.js stack.
     pub in_slide_stack: bool,
     pub has_highlight: bool,
+    pub has_math: bool,
+    /// Whether a quotation was marked up as an element.
+    pub has_q_tags: bool,
     /// The entry spacing of the last bibliography, once there was one.
     pub bibliography: Option<Option<i64>>,
     pub error: Option<FormatError>,
@@ -60,6 +63,8 @@ impl<'a> Renderer<'a> {
             incremental: options.incremental.unwrap_or(false),
             in_slide_stack: false,
             has_highlight: false,
+            has_math: false,
+            has_q_tags: false,
             bibliography: None,
             error: None,
             book: None,
@@ -745,6 +750,7 @@ impl<'a> Renderer<'a> {
                 out.close("span");
             }
             Inline::Quoted(_, children) if self.options.html_q_tags => {
+                self.has_q_tags = true;
                 self.wrapped("q", children, out);
             }
             Inline::Quoted(kind, children) => {
@@ -1062,6 +1068,16 @@ impl<'a> Renderer<'a> {
         out.close("a");
     }
 
+    /// Put the notes collected so far below the text.
+    pub fn append_footnotes(&mut self, out: &mut Markup) {
+        let mut footnotes = Markup::default();
+        self.footnotes(&mut footnotes);
+        if !footnotes.is_empty() {
+            out.newline();
+            out.append(footnotes);
+        }
+    }
+
     /// The notes collected so far, if any.
     pub fn footnotes(&mut self, out: &mut Markup) {
         if self.notes.is_empty() {
@@ -1104,6 +1120,7 @@ impl<'a> Renderer<'a> {
     }
 
     fn math(&mut self, source: &str, kind: MathType, out: &mut Markup) {
+        self.has_math = true;
         let options = self.options;
         let method = options.math_method.as_ref().unwrap_or(&MathMethod::MathML);
         super::math_output::render(self, source, kind, method, out);

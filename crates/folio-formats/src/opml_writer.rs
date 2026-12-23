@@ -1,11 +1,14 @@
 //! OPML outline writer: sections become outline items, with their content as
 //! Markdown notes.
-use crate::html::HtmlWriter;
-use crate::registry::{
-    ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, Writer,
+use crate::html::{
+    HtmlWriter,
+    page::{full_date, plain_text},
 };
+use crate::layout::{Doc, text};
+use crate::registry::{ArtifactSink, BufferedOutput, FormatError, FormatOptions, Writer};
+use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{section_parts, sections};
-use folio_core::model::{Block, Document, Inline, MetaValue};
+use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 
 pub struct OpmlWriter;
@@ -18,38 +21,37 @@ impl Writer for OpmlWriter {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let registry = FormatRegistry::builtins();
-        let markdown = registry
-            .writer("markdown")
-            .map_err(|e| error(e.to_string()))?;
+        // Everything but the outline is laid out on its own.
+        let inner = FormatOptions {
+            wrap: options.wrap,
+            columns: options.columns,
+            ..FormatOptions::default()
+        };
         let mut outlines = Outlines {
-            markdown,
             output: String::new(),
+            options: &inner,
             context,
+        };
+        let variables = if template::is_wanted(options) {
+            let mut metadata = template::metadata_context(document, options, &mut outlines)?;
+            let date = document
+                .metadata
+                .get("date")
+                .and_then(|date| full_date(&plain_text(date)));
+            metadata.insert("date", date.as_deref().map(opml_date).unwrap_or_default());
+            Some(template::with_user_variables(metadata, options)?)
+        } else {
+            None
         };
         let content = sections(&document.blocks).map_err(error)?;
         for block in &content {
             outlines.section(block, 0)?;
         }
-        let body = outlines.output;
-        let mut output = String::new();
-        if options.standalone {
-            output.push_str(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n  <head>\n",
-            );
-            output.push_str("    <title>");
-            xml_text(&meta_text(document, "title"), &mut output);
-            output.push_str("</title>\n    <dateModified>");
-            xml_text(&opml_date(&meta_text(document, "date")), &mut output);
-            output.push_str("</dateModified>\n    <ownerName>");
-            xml_text(&meta_text(document, "author"), &mut output);
-            output.push_str("</ownerName>\n  </head>\n  <body>\n");
-            output.push_str(&body);
-            output.push_str("  </body>\n</opml>\n");
-        } else if body.is_empty() {
+        let mut output = outlines.output;
+        if let Some(variables) = variables {
+            output = template::fill("opml", options, variables, text(&output))?;
+        } else if output.is_empty() {
             output.push('\n');
-        } else {
-            output = body;
         }
         sink.write_main(output.as_bytes())
             .map_err(|e| error(format!("failed writing output: {e}")))
@@ -62,11 +64,27 @@ fn error(message: impl Into<String>) -> FormatError {
 
 struct Outlines<'a> {
     output: String,
+    options: &'a FormatOptions,
     context: &'a mut ConversionContext,
-    markdown: &'a dyn Writer,
+}
+
+impl FragmentWriter for Outlines<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let source = self.markdown(&[Block::Plain(inlines.to_vec())])?;
+        Ok(text(source.trim_end()))
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let source = self.markdown(blocks)?;
+        Ok(text(&format!("{}\n", source.trim_end())))
+    }
 }
 
 impl Outlines<'_> {
+    fn markdown(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
+        crate::md::writer::fragment("markdown", blocks, self.options, self.context)
+    }
+
     /// One outline item. Its note holds the blocks before its first
     /// subsection; blocks that belong to no section are left out.
     fn section(&mut self, block: &Block, depth: usize) -> Result<(), FormatError> {
@@ -80,15 +98,18 @@ impl Outlines<'_> {
         let (text, subsections) = content.split_at(end);
         indent(&mut self.output, depth);
         self.output.push_str("<outline text=\"");
-        let title = self.render(
-            &HtmlWriter::new("html5"),
-            vec![Block::Plain(title.to_vec())],
-        )?;
+        let title = self.title(title)?;
         attribute(&title, &mut self.output);
         if !text.is_empty() {
             self.output.push_str("\" _note=\"");
-            let note = self.render(self.markdown, text.to_vec())?;
-            attribute(&note, &mut self.output);
+            // Markdown gathers the references from citations.
+            let text = text
+                .iter()
+                .filter(|block| !matches!(block, Block::Div(attr, _) if attr.identifier == "refs"))
+                .cloned()
+                .collect::<Vec<_>>();
+            let note = self.markdown(&text)?;
+            attribute(note.trim_end(), &mut self.output);
         }
         self.output.push_str("\">\n");
         for block in subsections {
@@ -99,14 +120,13 @@ impl Outlines<'_> {
         Ok(())
     }
 
-    fn render(&mut self, writer: &dyn Writer, blocks: Vec<Block>) -> Result<String, FormatError> {
+    fn title(&mut self, inlines: &[Inline]) -> Result<String, FormatError> {
         let document = Document {
-            api_version: vec![1, 23, 1, 2],
-            blocks,
+            blocks: vec![Block::Plain(inlines.to_vec())],
             ..Document::empty()
         };
         let mut output = BufferedOutput::default();
-        writer.write(
+        HtmlWriter::new("html5").write(
             &document,
             &FormatOptions::default(),
             self.context,
@@ -122,18 +142,7 @@ fn attribute(value: &str, output: &mut String) {
     output.push_str(&crate::xml_doc::escape(value).replace('\n', "&#10;"));
 }
 
-fn inline_text(inlines: &[Inline]) -> String {
-    crate::xml_doc::text_of(inlines)
-}
-
-fn meta_text(document: &Document, key: &str) -> String {
-    document
-        .metadata
-        .get(key)
-        .map(meta_value_text)
-        .unwrap_or_default()
-}
-
+/// A complete date in the form of an email.
 fn opml_date(value: &str) -> String {
     let components: Vec<_> = value.split('-').collect();
     if components.is_empty() || components.len() > 3 {
@@ -190,31 +199,6 @@ fn opml_date(value: &str) -> String {
         months[(month - 1) as usize],
         year
     )
-}
-
-fn meta_value_text(value: &MetaValue) -> String {
-    match value {
-        MetaValue::String(value) => value.clone(),
-        MetaValue::Inlines(value) => inline_text(value),
-        MetaValue::Bool(value) => value.to_string(),
-        MetaValue::List(values) => values
-            .iter()
-            .map(meta_value_text)
-            .collect::<Vec<_>>()
-            .join(", "),
-        MetaValue::Map(_) | MetaValue::Blocks(_) => String::new(),
-    }
-}
-
-fn xml_text(value: &str, output: &mut String) {
-    for character in value.chars() {
-        match character {
-            '&' => output.push_str("&amp;"),
-            '<' => output.push_str("&lt;"),
-            '>' => output.push_str("&gt;"),
-            other => output.push(other),
-        }
-    }
 }
 
 fn indent(output: &mut String, depth: usize) {

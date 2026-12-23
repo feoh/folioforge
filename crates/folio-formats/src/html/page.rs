@@ -1,0 +1,311 @@
+//! The variables that HTML writers add to their templates.
+
+use super::markup::{Attributes, Markup, escape_attribute};
+use super::render::Renderer;
+use crate::layout::{self, Doc, Node};
+use crate::registry::{FormatError, MathMethod, SyntaxHighlighting};
+use crate::slides::SlideFormat;
+use crate::template::{FragmentWriter, TemplateContext, TemplateValue};
+use folio_core::model::{Block, Document, Inline, MetaValue};
+
+impl FragmentWriter for Renderer<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let mut out = Markup::default();
+        Renderer::inlines(self, inlines, &mut out);
+        self.finished(out)
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let mut out = Markup::default();
+        Renderer::blocks(self, blocks, &mut out);
+        self.finished(out)
+    }
+}
+
+impl Renderer<'_> {
+    fn finished(&mut self, markup: Markup) -> Result<Doc, FormatError> {
+        match self.error.take() {
+            Some(error) => Err(error),
+            None => Ok(markup.into_doc(self.options.wrap)),
+        }
+    }
+}
+
+/// Where each slide format looks for its scripts unless told otherwise.
+const FRAMEWORK_URLS: [(&str, &str); 4] = [
+    ("slidy-url", "https://www.w3.org/Talks/Tools/Slidy2"),
+    ("slideous-url", "slideous"),
+    ("revealjs-url", "https://unpkg.com/reveal.js@^6"),
+    ("s5-url", "s5/default"),
+];
+
+/// The reveal.js configuration, in the notation of its script.
+const REVEALJS_SETTINGS: [(&str, &str); 42] = [
+    ("controls", "true"),
+    ("controlsTutorial", "true"),
+    ("controlsLayout", "bottom-right"),
+    ("controlsBackArrows", "faded"),
+    ("progress", "true"),
+    ("slideNumber", "false"),
+    ("showSlideNumber", "all"),
+    ("hash", "true"),
+    ("hashOneBasedIndex", "false"),
+    ("respondToHashChanges", "true"),
+    ("history", "false"),
+    ("keyboard", "true"),
+    ("overview", "true"),
+    ("disableLayout", "false"),
+    ("center", "true"),
+    ("touch", "true"),
+    ("loop", "false"),
+    ("rtl", "false"),
+    ("navigationMode", "default"),
+    ("shuffle", "false"),
+    ("fragments", "true"),
+    ("fragmentInURL", "true"),
+    ("embedded", "false"),
+    ("help", "true"),
+    ("pause", "true"),
+    ("showNotes", "false"),
+    ("autoPlayMedia", "null"),
+    ("preloadIframes", "null"),
+    ("autoSlide", "0"),
+    ("autoSlideStoppable", "true"),
+    ("autoSlideMethod", "null"),
+    ("defaultTiming", "null"),
+    ("mouseWheel", "false"),
+    ("display", "block"),
+    ("hideInactiveCursor", "true"),
+    ("hideCursorTime", "5000"),
+    ("previewLinks", "false"),
+    ("transition", "slide"),
+    ("transitionSpeed", "default"),
+    ("backgroundTransition", "fade"),
+    ("viewDistance", "3"),
+    ("mobileViewDistance", "2"),
+];
+
+/// Set what a page needs besides the document's own metadata, unless the
+/// document or the user already did. `renderer` has rendered the page.
+pub(crate) fn define_variables(
+    context: &mut TemplateContext,
+    document: &Document,
+    renderer: &Renderer<'_>,
+    source_name: &str,
+) {
+    let options = renderer.options;
+    let slides = renderer.slides;
+    let field = |name: &str| document.metadata.get(name);
+    if renderer.has_highlight {
+        let style = match &options.syntax_highlighting {
+            SyntaxHighlighting::Style(style) => style,
+            _ => "pygments",
+        };
+        let rules = crate::highlight::css::rules(style);
+        context.define("highlighting-css", rules.trim_end());
+    }
+    if let Some(spacing) = renderer.bibliography {
+        context.define("csl-css", true);
+        if let Some(spacing) = spacing {
+            context.define("csl-entry-spacing", format!("{spacing}em"));
+        }
+    }
+    define_math(context, renderer);
+    context.define("quotes", renderer.has_q_tags);
+    if slides == Some(SlideFormat::RevealJs) {
+        for (name, value) in REVEALJS_SETTINGS {
+            context.define(
+                name,
+                match value {
+                    "true" => TemplateValue::Bool(true),
+                    "false" => TemplateValue::Bool(false),
+                    text => text.into(),
+                },
+            );
+        }
+        context.define("scrollActivationWidth", "0");
+        if options.syntax_highlighting == SyntaxHighlighting::Idiomatic {
+            context.define("highlight-js", true);
+            context.define("highlightjs-theme", "monokai");
+        }
+    }
+    if slides == Some(SlideFormat::DzSlides) {
+        context.define(
+            "dzslides-core",
+            include_str!("../../templates/dzslides-core.html"),
+        );
+    }
+    for (name, url) in FRAMEWORK_URLS {
+        context.define(name, url);
+    }
+    let authors = match field("author") {
+        Some(MetaValue::List(authors)) => authors.iter().collect(),
+        Some(author) => vec![author],
+        None => Vec::new(),
+    };
+    context.define(
+        "author-meta",
+        authors
+            .into_iter()
+            .filter(|author| !matches!(author, MetaValue::Map(_) | MetaValue::List(_)))
+            .map(|author| attribute_text(&plain_text(author)))
+            .collect::<Vec<_>>(),
+    );
+    if let Some(date) = field("date").and_then(|date| full_date(&plain_text(date))) {
+        context.define("date-meta", date);
+    }
+    if let Some(description) = field("description") {
+        context.define("description-meta", attribute_text(&plain_text(description)));
+    }
+    let title = field("title").map(plain_text).unwrap_or_default();
+    context.define(
+        "pagetitle",
+        attribute_text(if title.is_empty() {
+            source_name
+        } else {
+            &title
+        }),
+    );
+    if !options.identifier_prefix.is_empty() {
+        context.define("idprefix", options.identifier_prefix.as_str());
+    }
+    context.define("html5", renderer.html5);
+    if slides.is_none() {
+        context.define("document-css", !context.is_set("css"));
+    } else {
+        context.define("document-css", false);
+    }
+    context.define(
+        "abstract-title",
+        super::terms::abstract_title(&field("lang").map(plain_text).unwrap_or_default()),
+    );
+}
+
+fn define_math(context: &mut TemplateContext, renderer: &Renderer<'_>) {
+    let method = renderer.options.math_method.as_ref();
+    if let Some(MathMethod::MathJax { url }) = method {
+        let url = mathjax_url(url);
+        context.define("mathjax", true);
+        context.define("mathjaxurl", url.split('?').next().unwrap_or_default());
+    } else {
+        context.define("mathjax", false);
+    }
+    if matches!(method, Some(MathMethod::Plain | MathMethod::WebTeX { .. })) {
+        context.define("displaymath-css", true);
+    }
+    if !renderer.has_math {
+        return;
+    }
+    if let Some(markup) = math_scripts(method, renderer.slides) {
+        let options = renderer.options;
+        let markup = if renderer.format == "chunkedhtml" {
+            // The reference lays this out before it is put in place.
+            layout::text(&markup.render(options.wrap, options.columns))
+        } else {
+            markup.into_doc(options.wrap)
+        };
+        context.define("math", markup);
+    }
+}
+
+fn mathjax_url(url: &str) -> &str {
+    if url.is_empty() {
+        "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"
+    } else {
+        url
+    }
+}
+
+/// The elements that load the scripts of a math method.
+fn math_scripts(method: Option<&MathMethod>, slides: Option<SlideFormat>) -> Option<Markup> {
+    let script = |url: String, kind: Option<&str>| {
+        let mut attributes: Attributes = vec![("defer".into(), String::new()), ("src".into(), url)];
+        attributes.extend(kind.map(|kind| ("type".into(), kind.into())));
+        attributes
+    };
+    let mut out = Markup::default();
+    match method? {
+        // reveal.js loads MathJax itself.
+        MathMethod::MathJax { url } if slides != Some(SlideFormat::RevealJs) => {
+            let attributes = script(mathjax_url(url).to_owned(), Some("text/javascript"));
+            out.open("script", &attributes);
+            if slides == Some(SlideFormat::Slideous) {
+                out.raw("MathJax.Hub.Queue([\"Typeset\",MathJax.Hub]);");
+            }
+            out.close("script");
+        }
+        MathMethod::Katex { url } => {
+            let base = if url.is_empty() {
+                "https://cdn.jsdelivr.net/npm/katex@latest/dist/"
+            } else {
+                url
+            };
+            out.open("script", &script(format!("{base}katex.min.js"), None));
+            out.close("script");
+            out.newline();
+            out.raw("<script>");
+            out.verbatim(KATEX_SCRIPT);
+            out.raw("</script>");
+            out.newline();
+            out.void(
+                "link",
+                &[
+                    ("rel".into(), "stylesheet".into()),
+                    ("href".into(), format!("{base}katex.min.css")),
+                ],
+            );
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+const KATEX_SCRIPT: &str = "document.addEventListener(\"DOMContentLoaded\", function () {
+ var mathElements = document.getElementsByClassName(\"math\");
+ var macros = [];
+ for (var i = 0; i < mathElements.length; i++) {
+  var texText = mathElements[i].firstChild;
+  if (mathElements[i].tagName == \"SPAN\") {
+   katex.render(texText.data, mathElements[i], {
+    displayMode: mathElements[i].classList.contains('display'),
+    throwOnError: false,
+    macros: macros,
+    fleqn: false
+   });
+}}});
+";
+
+/// A date for the head of a page. Dates without a day are left out, except
+/// for whole years.
+pub(crate) fn full_date(text: &str) -> Option<String> {
+    let date = crate::epub::normalize_date(text)?;
+    match date.len() {
+        4 => Some(format!("{date}-01-01")),
+        7 => None,
+        _ => Some(date),
+    }
+}
+
+fn attribute_text(text: &str) -> Doc {
+    Node::Text(escape_attribute(&text.replace('\n', " "))).into()
+}
+
+/// A metadata value without its markup. Lists and maps have no text.
+pub(crate) fn plain_text(value: &MetaValue) -> String {
+    match value {
+        MetaValue::String(text) => text.clone(),
+        MetaValue::Inlines(inlines) => crate::xml_doc::text_of(inlines),
+        MetaValue::Blocks(blocks) => {
+            let mut text = String::new();
+            crate::xml_doc::visit_blocks(blocks, &mut |block| {
+                if let Block::Para(inlines) | Block::Plain(inlines) | Block::Header(_, _, inlines) =
+                    block
+                {
+                    text.push_str(&crate::xml_doc::text_of(inlines));
+                }
+            });
+            text
+        }
+        MetaValue::Bool(_) | MetaValue::List(_) | MetaValue::Map(_) => String::new(),
+    }
+}

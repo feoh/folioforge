@@ -102,7 +102,7 @@ struct PackageSetup {
     exceptions: &'static [&'static str],
 }
 
-/// Pandoc's own reference document, stylesheet and page template are not ours
+/// Pandoc's own reference document and stylesheet are not ours
 /// to ship, so without shared ones no two packages could be equal.
 fn package_setup(writer: &str) -> Option<PackageSetup> {
     Some(match writer {
@@ -130,11 +130,6 @@ fn package_setup(writer: &str) -> Option<PackageSetup> {
             option: "--css",
             path: "crates/folio-formats/reference/epub.css",
             exceptions: &["epub-generated-identity"],
-        },
-        "chunkedhtml" => PackageSetup {
-            option: "--template",
-            path: "crates/folio-formats/templates/chunkedhtml.template",
-            exceptions: &[],
         },
         _ => return None,
     })

@@ -646,7 +646,7 @@ const MONTHS: [&str; 12] = [
 
 /// A date in one of the usual forms as `YYYY-MM-DD`. A year alone, or with a
 /// month, stays as it is.
-pub(super) fn normalize_date(text: &str) -> Option<String> {
+pub(crate) fn normalize_date(text: &str) -> Option<String> {
     let text = text.trim();
     if text.len() == 4 && text.bytes().all(|byte| byte.is_ascii_digit()) {
         return Some(text.to_owned());

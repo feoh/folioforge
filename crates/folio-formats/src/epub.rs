@@ -1,7 +1,6 @@
 //! EPUB package reader and writers.
 mod chapters;
 pub mod chunked_html;
-mod highlighting;
 mod html4;
 mod media;
 mod metadata;
@@ -14,4 +13,6 @@ mod relators;
 mod walk;
 pub mod writer;
 mod xml;
+pub(crate) use metadata::normalize_date;
 pub use reader::EpubReader;
+pub(crate) use writer::source_name;

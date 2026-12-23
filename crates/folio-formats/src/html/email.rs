@@ -17,10 +17,11 @@ impl Renderer<'_> {
         url: &str,
         out: &mut Markup,
     ) -> bool {
-        let Some(address) = url
-            .strip_prefix("mailto:")
-            .filter(|_| self.options.email_obfuscation != EmailObfuscation::None)
-        else {
+        let Some(address) = url.strip_prefix("mailto:").filter(|_| {
+            // Pandoc has no use for scripts in books.
+            self.options.email_obfuscation != EmailObfuscation::None
+                && !self.needs_alternative_text()
+        }) else {
             return false;
         };
         let mut content = Markup::default();
@@ -66,13 +67,15 @@ impl Renderer<'_> {
             .collect::<String>();
         out.raw("<script");
         out.space();
-        out.unbroken(&format!(
-            "type=\"text/javascript\">\n<!--\nh='{}';a='&#64;';n='{}';e=n+a+h;\n\
+        out.raw("type=\"text/javascript\">");
+        out.verbatim(&format!(
+            "\n<!--\nh='{}';a='&#64;';n='{}';e=n+a+h;\n\
              document.write('<a h'+'ref'+'=\"ma'+'ilto'+':'+e+'\" clas'+'s=\"em' + 'ail{classes}\"{others}>'+{link_text}+'<\\/'+'a'+'>');\n\
-             // -->\n</script><noscript>{alternative}</noscript>",
+             // -->\n",
             character_references(host),
             character_references(user),
         ));
+        out.raw(&format!("</script><noscript>{alternative}</noscript>"));
         true
     }
 }

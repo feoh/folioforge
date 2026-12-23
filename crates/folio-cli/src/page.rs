@@ -2,12 +2,8 @@
 
 use folio_formats::registry::{EmailObfuscation, FormatOptions};
 use std::ffi::OsString;
-use std::path::PathBuf;
 
 pub(super) const HELP: &[&str] = &[
-    "  -H, --include-in-header FILE",
-    "                          Include a file in the document header (repeatable)",
-    "  -T, --title-prefix TEXT  Put TEXT before the page title in the HTML head",
     "      --id-prefix TEXT    Put TEXT before identifiers in HTML, DocBook, JATS and TEI output",
     "      --email-obfuscation METHOD  Hide mail addresses in HTML: none, javascript or references",
     "      --html-q-tags       Mark quotations up as <q> elements in HTML",
@@ -15,8 +11,6 @@ pub(super) const HELP: &[&str] = &[
 
 #[derive(Default)]
 pub(super) struct PageArguments {
-    pub(super) in_header: Vec<PathBuf>,
-    pub(super) title_prefix: Option<String>,
     identifier_prefix: String,
     email_obfuscation: EmailObfuscation,
     html_q_tags: bool,
@@ -24,28 +18,14 @@ pub(super) struct PageArguments {
 
 /// The option an argument names, and a value given in the same argument.
 fn option_name(argument: &str) -> Option<(&'static str, Option<&str>)> {
-    if !argument.starts_with("--") {
-        for (short, name) in [("-H", "--include-in-header"), ("-T", "--title-prefix")] {
-            if let Some(value) = argument.strip_prefix(short) {
-                return Some((name, (!value.is_empty()).then_some(value)));
-            }
-        }
-        return None;
-    }
     let (name, value) = match argument.split_once('=') {
         Some((name, value)) => (name, Some(value)),
         None => (argument, None),
     };
-    [
-        "--include-in-header",
-        "--title-prefix",
-        "--id-prefix",
-        "--email-obfuscation",
-        "--html-q-tags",
-    ]
-    .into_iter()
-    .find(|known| *known == name)
-    .map(|known| (known, value))
+    ["--id-prefix", "--email-obfuscation", "--html-q-tags"]
+        .into_iter()
+        .find(|known| *known == name)
+        .map(|known| (known, value))
 }
 
 impl PageArguments {
@@ -74,15 +54,10 @@ impl PageArguments {
                     .ok_or_else(|| format!("option {name} requires a value"))?
             }
         };
-        if name == "--include-in-header" {
-            self.in_header.push(value.into());
-            return Ok(true);
-        }
         let text = value
             .into_string()
             .map_err(|_| format!("value of {name} is not UTF-8"))?;
         match name {
-            "--title-prefix" => self.title_prefix = Some(text),
             "--id-prefix" => self.identifier_prefix = text,
             _ => {
                 self.email_obfuscation = match text.as_str() {
@@ -129,18 +104,12 @@ mod tests {
     #[test]
     fn values_follow_or_are_attached() {
         let parsed = parse(&[
-            "-Ha.html",
-            "--include-in-header",
-            "b.html",
-            "-T",
-            "Site",
-            "--id-prefix=x-",
+            "--id-prefix",
+            "x-",
             "--email-obfuscation=references",
             "--html-q-tags",
         ])
         .expect("valid options");
-        assert_eq!(parsed.in_header.len(), 2);
-        assert_eq!(parsed.title_prefix.as_deref(), Some("Site"));
         assert_eq!(parsed.identifier_prefix, "x-");
         assert_eq!(parsed.email_obfuscation, EmailObfuscation::References);
         assert!(parsed.html_q_tags);

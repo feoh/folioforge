@@ -7,29 +7,28 @@ use super::{
     metadata::{Metadata, Version},
     mime,
     navigation::{Contents, landmarks},
-    page::{Page, PageStyle},
+    page::PageStyle,
     walk,
     xml::{Node, element},
 };
 use crate::{
     html::{
-        book::{Book, BookNotes},
-        flow::{FlowBuilder, Source},
-        markup::Markup,
+        flow::{Flow, FlowBuilder, Source},
+        markup::escape_text,
     },
     image_size::ImageSize,
     package::write_deterministic_with_first_stored,
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
+    template::{TemplateOptions, TemplateValue},
     writer::WrapMode,
 };
 use folio_core::{
-    model::{Document, MetaValue},
+    model::{Block, Document, Inline, MetaValue},
     resource::{ConversionContext, ResolvedResource},
 };
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -59,16 +58,6 @@ impl EpubWriter {
 
     fn fail(&self, message: impl ToString) -> FormatError {
         FormatError::new(self.format, message.to_string())
-    }
-
-    fn included(&self, paths: &[PathBuf]) -> Result<String, FormatError> {
-        let mut markup = Vec::with_capacity(paths.len());
-        for path in paths {
-            let source = std::fs::read_to_string(path)
-                .map_err(|error| self.fail(format!("cannot read {}: {error}", path.display())))?;
-            markup.push(source.trim_end_matches('\n').to_owned());
-        }
-        Ok(markup.join("\n"))
     }
 
     fn stylesheets(
@@ -125,6 +114,11 @@ impl Writer for EpubWriter {
         } else {
             random_identifier(document)
         };
+        if metadata.language.is_empty()
+            && let Some(TemplateValue::Text(language)) = options.template.variables.value("lang")
+        {
+            metadata.language = language.render(None);
+        }
         metadata.complete(identifier, environment_language(), &timestamp);
         let stylesheets = self.stylesheets(&metadata, options, context)?;
         crate::html::warn_about_math(document, options, context);
@@ -136,6 +130,7 @@ impl Writer for EpubWriter {
             None => Vec::new(),
         };
         let plain_title = Some(crate::xml_doc::text_of(&title)).filter(|title| !title.is_empty());
+        let title_inlines = without_notes(&title);
         chapters::add_first_heading(&mut blocks, title);
         chapters::identify_sections(&mut blocks);
         if self.version == Version::Epub2 {
@@ -159,7 +154,7 @@ impl Writer for EpubWriter {
         let flows = builder
             .build(blocks.iter().map(Source::Block))
             .map_err(|message| self.fail(message))?;
-        let entries = chapters::outline(&flows);
+        let entries = crate::html::contents::outline(&flows);
         let chapters = chapters::split(flows, options.book.split_level.unwrap_or(1));
         let names = (1..=chapters.len())
             .map(|number| format!("ch{number:03}.xhtml"))
@@ -172,21 +167,28 @@ impl Writer for EpubWriter {
         let stylesheet_paths = (1..=stylesheets.len())
             .map(|number| format!("styles/stylesheet{number}.css"))
             .collect::<Vec<_>>();
+        let page_options = FormatOptions {
+            template: TemplateOptions {
+                metadata: Vec::new(),
+                ..options.template.clone()
+            },
+            // Pages are not wrapped, but runs of spaces still become one.
+            wrap: WrapMode::Auto,
+            ..options.clone()
+        };
+        // Pandoc names an untitled book after its input file in some places.
+        let source_name = source_name(context);
         let style = PageStyle {
             version: self.version,
             language: &metadata.language,
             stylesheets: &stylesheet_paths,
-            options,
-            head: options
+            options: &page_options,
+            template: options
                 .template
-                .variables
-                .texts("header-includes")
-                .iter()
-                .map(|value| value.render(None))
-                .collect::<Vec<_>>()
-                .join("\n  "),
-            before: self.included(&options.template.before_body)?,
-            after: self.included(&options.template.after_body)?,
+                .load(self.format)
+                .map_err(|error| self.fail(error))?,
+            files: &index.files,
+            source_name: &source_name,
         };
         let title = plain_title
             .as_deref()
@@ -196,72 +198,34 @@ impl Writer for EpubWriter {
         let mut pages = Vec::new();
 
         if let Some((_, file)) = &cover {
-            let body = cover_body(&files[*file]);
-            let page = style.page(&Page {
-                title,
-                body_id: "cover",
-                root: "../",
-                body: &body,
-                ..Page::default()
-            });
-            pages.push(("cover.xhtml".to_owned(), page));
+            let mut page = style.page(document, "../")?;
+            let file = &files[*file];
+            let (width, height) = ImageSize::read(&file.asset.bytes)
+                .map_or((100.0, 100.0), |size| (size.width, size.height));
+            page.set("coverpage", true);
+            page.set("pagetitle", escape_text(title));
+            page.set("cover-image", file.path.trim_start_matches("media/"));
+            page.set("cover-image-width", width.to_string());
+            page.set("cover-image-height", height.to_string());
+            pages.push(("cover.xhtml".to_owned(), style.finish_front(page)?));
         }
         let has_title_page = !options.book.omit_title_page;
         if has_title_page {
-            let page = style.page(&Page {
-                title,
-                body_type: "frontmatter",
-                root: "../",
-                direction: match document.metadata.get("dir") {
-                    Some(direction) => Some(super::metadata::plain_text(direction)),
-                    None => None,
-                }
-                .as_deref(),
-                // Variables take the place of metadata.
-                head: &if style.head.is_empty() {
-                    style.document_head(document)
-                } else {
-                    String::new()
-                },
-                body: &style.title_page_body(document, "Abstract"),
-                ..Page::default()
-            });
-            pages.push(("title_page.xhtml".to_owned(), page));
+            let mut page = style.page(document, "../")?;
+            page.set("titlepage", true);
+            page.set("pagetitle", escape_text(title));
+            page.set("body-type", "frontmatter");
+            pages.push(("title_page.xhtml".to_owned(), style.finish_front(page)?));
         }
-        let notes = match self.version {
-            Version::Epub2 => BookNotes::Epub2,
-            Version::Epub3 => BookNotes::Epub3,
-        };
         for (chapter, name) in chapters.iter().zip(&names) {
-            let mut renderer = style.renderer();
-            renderer.book = Some(Book {
-                files: &index.files,
-                notes,
-                hides_section_numbers: false,
-            });
-            let mut out = Markup::default();
-            renderer.flows(chapter, &mut out);
-            let mut footnotes = Markup::default();
-            renderer.footnotes(&mut footnotes);
-            if !footnotes.is_empty() {
-                out.newline();
-                out.append(footnotes);
-            }
-            if let Some(error) = renderer.error.take() {
-                return Err(error);
-            }
-            let page = style.page(&Page {
-                title: name,
-                body_type: "bodymatter",
-                has_includes: true,
-                root: "../",
-                highlighting: renderer.has_highlight,
-                citations: renderer
-                    .bibliography
-                    .map(crate::html::citations::stylesheet),
-                body: &out.render(WrapMode::Auto, usize::MAX),
-                ..Page::default()
-            });
+            let heading = match chapter.first() {
+                Some(Flow::Section(section)) => without_notes(section.heading.title),
+                _ => Vec::new(),
+            };
+            let mut page = style.titled_page(heading, "../")?;
+            page.set("pagetitle", name.as_str());
+            page.set("body-type", "bodymatter");
+            let page = style.finish_chapter(page, chapter)?;
             pages.push((name.clone(), page));
         }
 
@@ -275,15 +239,10 @@ impl Writer for EpubWriter {
             files: &index,
         };
         let marks = landmarks(has_title_page, options.table_of_contents, cover.is_some());
-        // Pandoc names an untitled book after its input file here.
-        let source_name = source_name(context);
-        let navigation = style.page(&Page {
-            title: plain_title.as_deref().unwrap_or(&source_name),
-            body_type: "frontmatter",
-            has_includes: true,
-            body: &contents.navigation(&style, &contents_title, &marks),
-            ..Page::default()
-        });
+        let mut page = style.titled_page(title_inlines, "")?;
+        page.set("body-type", "frontmatter");
+        let navigation =
+            style.finish_navigation(page, &contents.navigation(&style, &contents_title, &marks))?;
         let cover_source = cover.as_ref().map(|(source, _)| item_id(source));
         let ncx = contents.ncx(
             metadata.identifier(),
@@ -328,6 +287,23 @@ impl Writer for EpubWriter {
     }
 }
 
+fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
+    struct Notes;
+    impl walk::Rewrite for Notes {
+        fn inline(&mut self, inline: &mut Inline) {
+            if matches!(inline, Inline::Note(_)) {
+                *inline = Inline::Str(String::new());
+            }
+        }
+    }
+    let mut blocks = vec![Block::Plain(inlines.to_vec())];
+    walk::blocks(&mut blocks, &mut Notes);
+    match blocks.pop() {
+        Some(Block::Plain(inlines)) => inlines,
+        _ => Vec::new(),
+    }
+}
+
 /// The document with the metadata set on the command line.
 pub(super) fn with_metadata_options(document: &Document, options: &FormatOptions) -> Document {
     let mut document = document.clone();
@@ -356,7 +332,7 @@ pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
 }
 
 /// The input file without its extension, or `-` when there is none.
-pub(super) fn source_name(context: &ConversionContext) -> String {
+pub(crate) fn source_name(context: &ConversionContext) -> String {
     context.source_path().map_or_else(
         || "-".to_owned(),
         |path| {
@@ -442,15 +418,6 @@ fn item_id(path: &str) -> String {
             }
         })
         .collect()
-}
-
-fn cover_body(file: &MediaFile) -> String {
-    let (width, height) =
-        ImageSize::read(&file.asset.bytes).map_or((100.0, 100.0), |size| (size.width, size.height));
-    format!(
-        "<div id=\"cover-image\">\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" version=\"1.1\" width=\"100%\" height=\"100%\" viewBox=\"0 0 {width} {height}\" preserveAspectRatio=\"xMidYMid\">\n<image width=\"{width}\" height=\"{height}\" xlink:href=\"../{}\" />\n</svg>\n</div>",
-        file.path
-    )
 }
 
 struct PackageDocument<'a> {

@@ -1,5 +1,6 @@
 //! Markup under construction, and its layout into lines.
 
+use crate::layout::{self, Doc, Node};
 use crate::writer::WrapMode;
 use unicode_width::UnicodeWidthStr;
 
@@ -12,6 +13,8 @@ enum Piece {
     /// A space that `--wrap=preserve` keeps as a line break.
     SoftBreak,
     Newline,
+    /// Lines that no indentation reaches and whose width does not matter.
+    Flush(String),
 }
 
 /// Serialized HTML that still knows where its lines may break.
@@ -81,13 +84,7 @@ impl Markup {
     /// Append preformatted markup, whose width does not decide whether the
     /// line before it breaks.
     pub fn verbatim(&mut self, source: &str) {
-        self.pieces.push(Piece::Text(String::new()));
-        self.raw(source);
-    }
-
-    /// Append markup of several lines that counts as one long word.
-    pub fn unbroken(&mut self, source: &str) {
-        self.pieces.push(Piece::Text(source.to_owned()));
+        self.pieces.push(Piece::Flush(source.to_owned()));
     }
 
     /// Append escaped text. Single spaces may break; longer runs may not.
@@ -135,6 +132,24 @@ impl Markup {
         self.raw(end);
     }
 
+    /// The same markup as a layout document, to be placed in others.
+    pub fn into_doc(self, wrap: WrapMode) -> Doc {
+        let space = match wrap {
+            WrapMode::Auto => Node::Space,
+            _ => Node::Text(" ".into()),
+        };
+        let mut doc = Doc::default();
+        doc.nodes_mut()
+            .extend(self.pieces.into_iter().map(|piece| match piece {
+                Piece::Text(text) => Node::Text(text),
+                Piece::SoftBreak if wrap == WrapMode::Preserve => Node::NewLine,
+                Piece::Space | Piece::SoftBreak => space.clone(),
+                Piece::Newline => Node::NewLine,
+                Piece::Flush(source) => Node::Flush(layout::text(&source)),
+            }));
+        doc
+    }
+
     /// Lay the markup out in lines of at most `columns` cells where possible.
     /// The result has no trailing newline.
     pub fn render(&self, wrap: WrapMode, columns: usize) -> String {
@@ -145,7 +160,14 @@ impl Markup {
             match piece {
                 Piece::Text(text) => {
                     output.push_str(text);
-                    column += width(text);
+                    column += UnicodeWidthStr::width(text.as_str());
+                }
+                Piece::Flush(source) => {
+                    output.push_str(source);
+                    column = match source.rfind('\n') {
+                        Some(end) => UnicodeWidthStr::width(&source[end + 1..]),
+                        None => column + UnicodeWidthStr::width(source.as_str()),
+                    };
                 }
                 Piece::SoftBreak if wrap == WrapMode::Preserve => {
                     output.push('\n');
@@ -157,13 +179,21 @@ impl Markup {
                         column += 1;
                         continue;
                     }
-                    let Some(Piece::Text(next)) = pieces.peek() else {
-                        continue;
-                    };
-                    if column == 0 {
+                    if column == 0
+                        || !matches!(pieces.peek(), Some(Piece::Text(_) | Piece::Flush(_)))
+                    {
                         continue;
                     }
-                    if column + 1 + width(next) > columns {
+                    // Pieces up to the next break stay together.
+                    let word = pieces
+                        .clone()
+                        .map_while(|piece| match piece {
+                            Piece::Text(text) => Some(UnicodeWidthStr::width(text.as_str())),
+                            Piece::Flush(_) => Some(0),
+                            _ => None,
+                        })
+                        .sum::<usize>();
+                    if column + 1 + word > columns {
                         output.push('\n');
                         column = 0;
                     } else {
@@ -180,14 +210,6 @@ impl Markup {
         output.truncate(output.trim_end_matches('\n').len());
         output
     }
-}
-
-/// Cells taken by the longest line.
-fn width(text: &str) -> usize {
-    text.split('\n')
-        .map(UnicodeWidthStr::width)
-        .max()
-        .unwrap_or(0)
 }
 
 pub(crate) fn escape_text(source: &str) -> String {

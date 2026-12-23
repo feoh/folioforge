@@ -73,6 +73,6 @@ fn opml_writer_drops_documents_without_headings_and_standalone_wraps_head_and_bo
                 ..FormatOptions::default()
             }
         ),
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n  <head>\n    <title>No heading</title>\n    <dateModified></dateModified>\n    <ownerName></ownerName>\n  </head>\n  <body>\n  </body>\n</opml>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n  <head>\n    <title>No heading</title>\n    <dateModified></dateModified>\n    <ownerName></ownerName>\n  </head>\n  <body>\n\n  </body>\n</opml>\n"
     );
 }

@@ -1,6 +1,8 @@
 //! InDesign ICML writer.
 use crate::common::media::stored;
+use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template::{self, FragmentWriter, TemplateContext};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, blocks_to_inlines, haskell_double, key_value, parse_dimension,
     quotation_marks, short_decimal, simple_table, xml_id,
@@ -32,12 +34,20 @@ impl Writer for IcmlWriter {
             document,
             image_sizes: HashMap::new(),
         };
+        let variables = template::begin(document, options, &mut icml)?;
+        // What the metadata needs is not declared, as in the reference.
+        icml.hyperlinks.clear();
+        icml.paragraph_styles.clear();
+        icml.character_styles.clear();
+        icml.links = 0;
         icml.blocks(&Vec::new(), &document.blocks)?;
-        let body = icml.doc.render();
-        let output = if options.standalone {
-            icml.standalone(&body, options)
+        let output = if let Some(mut variables) = variables {
+            let body = icml.doc.nested();
+            let body = std::mem::replace(&mut icml.doc, body);
+            icml.define_styles(&mut variables);
+            template::fill("icml", options, variables, body.into_doc())?
         } else {
-            body
+            icml.doc.render()
         };
         sink.write_main(output.as_bytes())
             .map_err(|e| error(format!("failed writing output: {e}")))
@@ -610,81 +620,43 @@ impl Icml<'_> {
         size
     }
 
-    fn standalone(&self, body: &str, options: &FormatOptions) -> String {
-        let mut doc = XmlDoc::new(options);
-        doc.raw("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<?aid style=\"50\" type=\"snippet\" readerVersion=\"6.0\" featureSet=\"513\" product=\"8.0(370)\" ?>\n<?aid SnippetType=\"InCopyInterchange\"?>\n");
-        doc.open_block(
-            "Document",
-            &[
-                attribute("DOMVersion", "8.0"),
-                attribute("Self", "pandoc_doc"),
-            ],
-        );
-        doc.indent();
-        doc.open_block(
-            "RootCharacterStyleGroup",
-            &[attribute("Self", "pandoc_character_styles")],
-        );
-        doc.empty(
-            "CharacterStyle",
-            &[
-                attribute("Self", NORMAL_CHARACTER),
-                attribute("Name", "Default"),
-            ],
-        );
+    fn define_styles(&self, variables: &mut TemplateContext) {
+        let mut character_styles = self.doc.nested();
         for name in &self.character_styles {
-            doc.fresh_line();
-            character_style(&mut doc, name);
+            character_styles.fresh_line();
+            character_style(&mut character_styles, name);
         }
-        if self.character_styles.is_empty() {
-            blank_line(&mut doc, 6);
-        }
-        doc.close_block("RootCharacterStyleGroup");
-        doc.fresh_line();
-        doc.open_block(
-            "RootParagraphStyleGroup",
-            &[attribute("Self", "pandoc_paragraph_styles")],
-        );
-        doc.raw("<ParagraphStyle Self=\"$ID/NormalParagraphStyle\" Name=\"$ID/NormalParagraphStyle\"\n    SpaceBefore=\"6\" SpaceAfter=\"6\"> <!-- paragraph spacing -->\n  <Properties>\n    <TabList type=\"list\">\n      <ListItem type=\"record\">\n        <Alignment type=\"enumeration\">LeftAlign</Alignment>\n        <AlignmentCharacter type=\"string\">.</AlignmentCharacter>\n        <Leader type=\"string\"></Leader>\n        <Position type=\"unit\">10</Position> <!-- first tab stop -->\n      </ListItem>\n    </TabList>\n  </Properties>\n</ParagraphStyle>");
+        let mut paragraph_styles = self.doc.nested();
         for name in &self.paragraph_styles {
-            doc.fresh_line();
-            paragraph_style(&mut doc, name);
+            paragraph_styles.fresh_line();
+            paragraph_style(&mut paragraph_styles, name);
         }
-        if self.paragraph_styles.is_empty() {
-            blank_line(&mut doc, 6);
-        }
-        doc.close_block("RootParagraphStyleGroup");
-        doc.fresh_line();
-        doc.raw("<RootTableStyleGroup Self=\"pandoc_table_styles\">\n  <TableStyle Self=\"TableStyle/Table\" Name=\"Table\" />\n</RootTableStyleGroup>\n<RootCellStyleGroup Self=\"pandoc_cell_styles\">\n  <CellStyle Self=\"CellStyle/Cell\" AppliedParagraphStyle=\"ParagraphStyle/$ID/[No paragraph style]\" Name=\"Cell\" />\n</RootCellStyleGroup>\n");
-        doc.dedent();
-        doc.raw("<Story Self=\"pandoc_story\"\n    TrackChanges=\"false\"\n    StoryTitle=\"\"\n    AppliedTOCStyle=\"n\"\n    AppliedNamedGrid=\"n\" >\n  <StoryPreference OpticalMarginAlignment=\"true\" OpticalMarginSize=\"12\" />\n\n");
-        doc.flush_start();
-        doc.raw(
-            "<!-- body needs to be non-indented, otherwise code blocks are indented too far -->\n",
-        );
-        doc.raw(body.strip_suffix('\n').unwrap_or(body));
-        doc.raw("\n");
-        doc.raw("\n");
-        doc.flush_end();
-        doc.raw("</Story>");
+        let mut hyperlinks = self.doc.nested();
         for link in self.hyperlinks.iter().rev() {
-            doc.fresh_line();
-            hyperlink(&mut doc, link);
+            hyperlinks.fresh_line();
+            hyperlink(&mut hyperlinks, link);
         }
-        if self.hyperlinks.is_empty() {
-            blank_line(&mut doc, 2);
-        }
-        doc.close_block("Document");
-        doc.render()
+        variables.define("charStyles", character_styles.into_doc());
+        variables.define("parStyles", paragraph_styles.into_doc());
+        variables.define("hyperlinks", hyperlinks.into_doc());
     }
 }
 
-/// The template indents its parts even when they are empty.
-fn blank_line(doc: &mut XmlDoc, width: usize) {
-    doc.fresh_line();
-    doc.flush_start();
-    doc.raw(&" ".repeat(width));
-    doc.flush_end();
+impl FragmentWriter for Icml<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        Icml::inlines(self, &Vec::new(), "", inlines);
+        Ok(std::mem::replace(&mut self.doc, outer).into_doc())
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        let result = Icml::blocks(self, &Vec::new(), blocks);
+        let content = std::mem::replace(&mut self.doc, outer);
+        result.map(|()| content.into_doc())
+    }
 }
 
 fn hyperlink(doc: &mut XmlDoc, link: &Hyperlink) {

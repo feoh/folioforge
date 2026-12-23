@@ -15,12 +15,27 @@ Pandoc 3.14 may be downloaded by test tooling from its official release for orac
 
 ## Embedded templates
 
-- `crates/folio-formats/templates/`: the files named `*.<format>` listed in its `README.md` are unmodified from `data/templates` in Pandoc 3.14, offered under the BSD 3-clause license as an alternative to the GPL. Copyright (c) 2014--2024, John MacFarlane. Standalone output contains their text. They are covered by the license text below.
+- `crates/folio-formats/templates/`: the files from Pandoc listed in its `README.md` are unmodified from `data/templates` in Pandoc 3.14, offered under the BSD 3-clause license as an alternative to the GPL. Copyright (c) 2014--2024, John MacFarlane. Standalone output contains their text. They are covered by the license text below.
+
+- `crates/folio-formats/templates/default.dzslides` also contains CSS and JavaScript from Paul Rouget's DZSlides, as Pandoc's `COPYRIGHT` states. `crates/folio-formats/templates/dzslides-core.html` is the unmodified "dzslides core" section of `template.html` in DZSlides, by Paul Rouget and contributors, from <https://github.com/paulrouget/dzslides> at commit `1538ad655574570cf6799b9f997d82d930bdcd5c` (2013-06-07); that `template.html` has the SHA-256 `828362c04c355645a5cb3d542fa7b22342944289bf6caa9cb1a1b7ad50675d64`. DZSlides output contains both. They are used under this license:
+
+```text
+                DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+                        Version 2, December 2004
+
+    Everyone is permitted to copy and distribute verbatim or modified
+    copies of this license document, and changing it is allowed as long
+    as the name is changed.
+
+                DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+      TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
+
+    0. You just DO WHAT THE FUCK YOU WANT TO.
+```
 
 ## Embedded stylesheet rules
 
-- `crates/folio-formats/src/html/citations.rs`: the bibliography rules (the constants `OPENING` and `CLOSING`) are from `data/templates/styles.citations.html` in Pandoc 3.14, offered under the BSD 3-clause license as an alternative to the GPL. EPUB output contains them when it has a bibliography. They are covered by the license text below.
-- `crates/folio-formats/src/highlight/css.rs`: the fixed layout rules for highlighted code (the constants `LAYOUT` and `LINE_ANCHORS`, and the line-number and container rules around the generated colors) are from `skylighting-format-blaze-html` 0.1.3, file `src/Skylighting/Format/HTML.hs`. The introductory comment `/* CSS for syntax highlighting */` is from the templates of Pandoc 3.14, which are offered under the BSD 3-clause license as an alternative to the GPL. HTML and EPUB output contains this stylesheet when it has highlighted code. The rules for each kind of token are generated from Folioforge's own table. These sources are used under this license:
+- `crates/folio-formats/src/highlight/css.rs`: the fixed layout rules for highlighted code (the constants `LAYOUT` and `LINE_ANCHORS`, and the line-number and container rules around the generated colors) are from `skylighting-format-blaze-html` 0.1.3, file `src/Skylighting/Format/HTML.hs`. HTML and EPUB output contains this stylesheet when it has highlighted code. The rules for each kind of token are generated from Folioforge's own table. These sources are used under this license:
 
 ```text
 Copyright (c) 2016-2018, John MacFarlane

@@ -18,20 +18,15 @@ Observed with pinned Pandoc 3.14.
 ## EPUB and chunked HTML writers
 
 - **Default look.** The stylesheet without `--css` is Folioforge's own
-  (`crates/folio-formats/reference/epub.css`), and so is the page template of
-  `chunkedhtml` without `--template`
-  (`crates/folio-formats/templates/chunkedhtml.template`). Both differ from
-  Pandoc's by policy. The matrix and the cases pass the same `--css` or
-  `--template` to both tools.
+  (`crates/folio-formats/reference/epub.css`). It differs from Pandoc's by
+  policy, so the matrix and the cases pass the same `--css` to both tools. The
+  page templates are Pandoc's.
 - **Values that vary per run.** The exception `epub-generated-identity` masks
   random `urn:uuid:` identifiers, times of conversion and the generator name.
   With `SOURCE_DATE_EPOCH`, Folioforge also derives the identifier from the
   document; Pandoc's stays random.
-- **Citation styles.** Pandoc adds eleven lines of CSS for bibliography entries to
-  the head of each chapter that has some. They are Pandoc's own, so Folioforge
-  leaves them out; its default stylesheet has rules for those entries.
-- **`abstract-title`** is always "Abstract" unless the document sets it. Pandoc
-  translates it into the document's language.
+- **`abstract-title`** follows the document's language from Folioforge's own list
+  of translations, which can differ from Pandoc's in some languages.
 - **Custom templates.** `--template` is rejected for the EPUB formats.
 - **Remote media** are never fetched. As in Pandoc without a network, a missing
   file keeps its address with `../` in front.

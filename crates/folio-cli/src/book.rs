@@ -123,6 +123,10 @@ impl BookArguments {
         Ok(true)
     }
 
+    pub(super) fn stylesheets(&self) -> &[PathBuf] {
+        &self.stylesheets
+    }
+
     pub(super) fn load(self, writer: &str) -> Result<BookOptions, String> {
         let is_epub = matches!(writer, "epub" | "epub2" | "epub3");
         let unsupported = if is_epub || writer == "chunkedhtml" {
@@ -150,11 +154,6 @@ impl BookArguments {
                 .filter(|_| is_epub)
                 .map(|path| read_local_file(path, "stylesheet"))
                 .collect::<Result<_, _>>()?,
-            stylesheet_names: self
-                .stylesheets
-                .iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect(),
             chunk_template: self.chunk_template,
             cover_image: self
                 .cover_image

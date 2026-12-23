@@ -70,8 +70,12 @@ fn book_options_select_styles_levels_and_directories() {
     );
     assert!(member(&output.stdout, "OPS/text/ch002.xhtml").contains("<h2>Two</h2>"));
     assert!(!member(&output.stdout, "OPS/content.opf").contains("title_page"));
-    let refused = run(&["-t", "html", "--css=a.css"], &directory);
-    assert!(!refused.status.success());
+    let linked = run(&["-t", "html", "-s", "--css=a.css"], &directory);
+    assert!(
+        String::from_utf8(linked.stdout)
+            .unwrap()
+            .contains("\n  <link rel=\"stylesheet\" href=\"a.css\" />\n")
+    );
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -82,7 +86,7 @@ fn chunked_html_becomes_a_directory_unless_a_zip_is_named() {
     let output = run(&["-t", "chunkedhtml", "-o", "site"], &directory);
     assert!(output.status.success());
     let index = fs::read_to_string(directory.join("site/index.html")).unwrap();
-    assert!(index.contains("<h1>Tide <em>book</em></h1>"));
+    assert!(index.contains("<h1 class=\"title\">Tide <em>book</em></h1>"));
     assert!(directory.join("site/1-one.html").is_file());
     assert!(directory.join("site/sitemap.json").is_file());
     let again = run(&["-t", "chunkedhtml", "-o", "site"], &directory);

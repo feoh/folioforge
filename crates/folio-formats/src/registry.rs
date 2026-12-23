@@ -246,8 +246,6 @@ pub struct BookOptions {
     pub split_level: Option<i64>,
     /// Contents of the stylesheets, after those the document names.
     pub stylesheets: Vec<Vec<u8>>,
-    /// The stylesheets as they were named, for pages that only link to them.
-    pub stylesheet_names: Vec<String>,
     /// File name pattern of the pages of chunked HTML.
     pub chunk_template: Option<String>,
     /// File name and content of the cover image.
@@ -315,11 +313,9 @@ impl FormatOptions {
         if !(html || epub || beamer || slides || writer == "pptx") {
             self.incremental = None;
         }
-        if self.list_of_figures || self.list_of_tables {
-            if !(docx || template) {
-                self.list_of_figures = false;
-                self.list_of_tables = false;
-            }
+        if !(docx || template) {
+            self.list_of_figures = false;
+            self.list_of_tables = false;
         }
         if self.slide_level.is_some() && !(beamer || slides || writer == "pptx") {
             self.slide_level = None;

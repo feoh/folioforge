@@ -1,13 +1,13 @@
 //! TEI Simple output writer.
 
+use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
+use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, code_language, dimension, email_link, section_depth,
-    section_parts, sections, shallowest_heading, simple_table, xml_id,
+    section_parts, sections, shallowest_heading, simple_table, uses_mathml, xml_id,
 };
-use folio_core::model::{
-    Attr, Block, Document, Inline, ListNumberStyle, MathType, MetaValue, Table, Target,
-};
+use folio_core::model::{Attr, Block, Document, Inline, ListNumberStyle, MathType, Table, Target};
 use folio_core::resource::ConversionContext;
 
 pub struct TeiWriter;
@@ -28,15 +28,15 @@ impl Writer for TeiWriter {
             shallowest: shallowest_heading(document),
             identifier_prefix: &options.identifier_prefix,
         };
-        if options.standalone {
-            tei.header(document);
-        }
+        let variables = template::begin(document, options, &mut tei)?;
         tei.blocks(&sections(&document.blocks).map_err(error)?)?;
-        if options.standalone {
-            tei.doc.fresh_line();
-            tei.doc.raw("</body>\n</text>\n</TEI>\n");
-        }
-        sink.write_main(tei.doc.render().as_bytes())
+        let output = if let Some(mut variables) = variables {
+            variables.define("mathml", uses_mathml(options));
+            template::fill("tei", options, variables, tei.doc.into_doc())?
+        } else {
+            tei.doc.render()
+        };
+        sink.write_main(output.as_bytes())
             .map_err(|e| error(format!("failed writing output: {e}")))
     }
 }
@@ -52,50 +52,24 @@ struct Tei<'a> {
     identifier_prefix: &'a str,
 }
 
+impl FragmentWriter for Tei<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        Tei::inlines(self, inlines);
+        Ok(std::mem::replace(&mut self.doc, outer).into_doc())
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let empty = self.doc.nested();
+        let outer = std::mem::replace(&mut self.doc, empty);
+        let result = Tei::blocks(self, blocks);
+        let content = std::mem::replace(&mut self.doc, outer);
+        result.map(|()| content.into_doc())
+    }
+}
+
 impl Tei<'_> {
-    fn header(&mut self, document: &Document) {
-        let mut root = vec![attribute("xmlns", "http://www.tei-c.org/ns/1.0")];
-        match document.metadata.get("lang") {
-            Some(MetaValue::String(lang)) => root.push(attribute("xml:lang", lang.as_str())),
-            Some(MetaValue::Inlines(lang)) => {
-                root.push(attribute("xml:lang", crate::passes::plain_text(lang)))
-            }
-            _ => {}
-        }
-        self.doc.raw("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
-        self.doc.open("TEI", &root);
-        self.doc
-            .raw("\n<teiHeader>\n  <fileDesc>\n    <titleStmt>\n");
-        self.metadata_element("title", document.metadata.get("title"));
-        match document.metadata.get("author") {
-            Some(MetaValue::List(authors)) => {
-                for author in authors {
-                    self.metadata_element("author", Some(author));
-                }
-            }
-            Some(author) => self.metadata_element("author", Some(author)),
-            None => {}
-        }
-        self.doc.raw("    </titleStmt>\n    <publicationStmt>\n");
-        if let Some(date) = document.metadata.get("date") {
-            self.metadata_element("date", Some(date));
-        }
-        self.doc.raw("    </publicationStmt>\n    <sourceDesc>\n      <p>Produced by pandoc.</p>\n    </sourceDesc>\n  </fileDesc>\n</teiHeader>\n<text>\n<body>\n");
-    }
-
-    fn metadata_element(&mut self, tag: &str, value: Option<&MetaValue>) {
-        self.doc.raw("      ");
-        self.doc.open(tag, &[]);
-        match value {
-            Some(MetaValue::Inlines(inlines)) => self.inlines(inlines),
-            Some(MetaValue::String(text)) => self.doc.text(text),
-            Some(MetaValue::Map(_)) => self.doc.text("true"),
-            _ => {}
-        }
-        self.doc.close(tag);
-        self.doc.raw("\n");
-    }
-
     fn blocks(&mut self, blocks: &[Block]) -> Result<(), FormatError> {
         for block in blocks {
             self.doc.fresh_line();

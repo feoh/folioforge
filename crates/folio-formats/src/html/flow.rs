@@ -29,6 +29,16 @@ pub(crate) struct Section<'a> {
     pub children: Vec<Flow<'a>>,
 }
 
+impl<'a> Section<'a> {
+    /// A Div that only holds its section names it.
+    pub fn identifier(&self) -> &'a str {
+        match self.div {
+            Some(div) if !div.identifier.is_empty() => &div.identifier,
+            _ => self.heading.identifier,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum Flow<'a> {
     Block(&'a Block),

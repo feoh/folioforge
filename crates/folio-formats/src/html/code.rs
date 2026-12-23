@@ -5,12 +5,27 @@ use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
 use crate::highlight::{Token, TokenKind, reference_language, start_line};
 use crate::registry::SyntaxHighlighting;
+use crate::slides::SlideFormat;
+use crate::writer::WrapMode;
 use folio_core::model::Attr;
 
 impl Renderer<'_> {
     pub(super) fn code_block(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
         if attr.identifier.is_empty() {
             self.code_blocks += 1;
+        }
+        if self.slides == Some(SlideFormat::RevealJs)
+            && self.options.syntax_highlighting == SyntaxHighlighting::Idiomatic
+        {
+            // highlight.js reads the language from the code element.
+            let mut attr = attr.clone();
+            if let Some(language) = attr.classes.first_mut() {
+                language.insert_str(0, "language-");
+            }
+            out.raw("<pre>");
+            out.open("code", &attributes(&attr, self.naming()));
+            out.verbatim(&format!("{}</code></pre>", escape_attribute(source)));
+            return;
         }
         let number_lines = attr
             .classes
@@ -20,8 +35,7 @@ impl Renderer<'_> {
         if !self.highlighting() || (highlighted.is_none() && !number_lines) {
             out.open("pre", &attributes(attr, self.naming()));
             out.raw("<code>");
-            out.verbatim(&escape_attribute(source));
-            out.raw("</code></pre>");
+            out.verbatim(&format!("{}</code></pre>", escape_attribute(source)));
             return;
         }
         let start = if number_lines {
@@ -69,13 +83,14 @@ impl Renderer<'_> {
             String::new()
         };
         out.raw("<code class=");
-        out.verbatim(&format!(
+        let mut lines = Markup::default();
+        lines.raw(&format!(
             "\"{}\"{counter}>",
             escape_attribute(&code_class(language.as_deref()))
         ));
         for (index, line) in token_lines(&tokens, source).iter().enumerate() {
             if index > 0 {
-                out.newline();
+                lines.newline();
             }
             let number = start + index;
             let line_id = escape_attribute(&format!("{id}-{number}"));
@@ -85,13 +100,14 @@ impl Renderer<'_> {
                 (false, true) => " aria-hidden=\"true\" tabindex=\"-1\"".to_owned(),
                 (false, false) => " tabindex=\"-1\"".to_owned(),
             };
-            out.raw(&format!(
+            lines.raw(&format!(
                 "<span id=\"{line_id}\"><a href=\"#{line_id}\"{accessibility}></a>"
             ));
-            push_tokens(line, out);
-            out.raw("</span>");
+            push_tokens(line, &mut lines);
+            lines.raw("</span>");
         }
-        out.raw("</code></pre></div>");
+        lines.raw("</code></pre></div>");
+        out.verbatim(&lines.render(WrapMode::None, 0));
     }
 
     pub(super) fn code(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
@@ -142,7 +158,10 @@ impl Renderer<'_> {
     }
 
     fn highlighting(&self) -> bool {
-        !matches!(self.options.syntax_highlighting, SyntaxHighlighting::None)
+        !matches!(
+            self.options.syntax_highlighting,
+            SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+        )
     }
 
     /// The code's language and tokens, when one of its classes names a

@@ -1793,29 +1793,6 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
 /// The version whose templates and output Folioforge follows.
 const PANDOC_VERSION: &str = "3.14";
 
-/// Writers that build a complete document without a template so far.
-const WITHOUT_TEMPLATES: &[&str] = &[
-    "docbook",
-    "docbook4",
-    "docbook5",
-    "dzslides",
-    "fb2",
-    "html",
-    "html4",
-    "html5",
-    "icml",
-    "jats",
-    "jats_archiving",
-    "jats_articleauthoring",
-    "jats_publishing",
-    "opml",
-    "revealjs",
-    "s5",
-    "slideous",
-    "slidy",
-    "tei",
-];
-
 /// Exit status for command-line and other failures without a more specific one.
 const USAGE_FAILURE: i32 = 2;
 
@@ -2000,17 +1977,6 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     if let Some(columns) = cli.columns {
         to.1.columns = columns;
     }
-    if (cli.template.is_some()
-        || !cli.include_in_header.is_empty()
-        || !cli.include_before_body.is_empty()
-        || !cli.include_after_body.is_empty())
-        && WITHOUT_TEMPLATES.contains(&to.0.as_str())
-    {
-        return Err(format!(
-            "template options are not supported by output format {:?}",
-            to.0
-        ));
-    }
     let source = cli.input.as_deref().unwrap_or(Path::new("-"));
     let target = cli.output.as_deref().unwrap_or(Path::new("-"));
     let directory = env::current_dir().map_err(|error| error.to_string())?;
@@ -2022,6 +1988,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         ("pandoc-version", PANDOC_VERSION.into()),
     ] {
         cli.variables.define(name, value.as_ref());
+    }
+    if !to.0.starts_with("epub") {
+        for stylesheet in cli.book.stylesheets() {
+            cli.variables
+                .append("css", stylesheet.to_string_lossy().as_ref());
+        }
     }
     if let Some(prefix) = cli.title_prefix {
         cli.variables.define("title-prefix", prefix);

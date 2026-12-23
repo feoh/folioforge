@@ -41,16 +41,13 @@ impl Writer for OpenDocumentWriter {
         let mut objects = LinkedObjects::default();
         let output = {
             let mut writer = ContentWriter::new(options, &mut objects);
-            if options.standalone {
-                let includes = standalone::Includes::read(options)?;
-                let body = standalone::body(
+            if crate::template::is_wanted(options) {
+                standalone::content_document(
                     &mut writer,
                     &document.blocks,
                     &document.metadata,
                     options,
-                    &includes,
-                )?;
-                standalone::document_content(&writer.automatic_styles(), &body)
+                )?
             } else {
                 let body = writer.blocks(&document.blocks)?;
                 if body.is_empty() {

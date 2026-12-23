@@ -6,7 +6,6 @@
     "input": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
     "json_document": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
     "writer_options": [
-      "--template=../../../../templates/chunkedhtml.template",
       "--toc"
     ],
     "compare_as": "zip",
@@ -30,7 +29,6 @@
     "input": "crates/folio-formats/tests/compat/epub/writer/structure.json",
     "json_document": "crates/folio-formats/tests/compat/epub/writer/structure.json",
     "writer_options": [
-      "--template=../../../../templates/chunkedhtml.template",
       "--number-sections",
       "--split-level=2",
       "--section-divs",
@@ -56,7 +54,6 @@
     "input": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
     "json_document": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
     "writer_options": [
-      "--template=../../../../templates/chunkedhtml.template",
       "--chunk-template=%n-%i.html",
       "--css=book.css"
     ],

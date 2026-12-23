@@ -3,7 +3,7 @@
 use crate::opendocument::highlight_token_colors;
 
 // The fixed rules are from skylighting-format-blaze-html 0.1.3 (BSD-3-Clause,
-// see LICENSES.md); the introduction is from Pandoc's templates.
+// see LICENSES.md).
 const LAYOUT: &str = r#"html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
 pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
@@ -31,7 +31,6 @@ pre.numberSource code > span > a:first-child::before
     -khtml-user-select: none; -moz-user-select: none;
     -ms-user-select: none; user-select: none;
     padding: 0 4px; width: 4em;"#;
-const INTRODUCTION: &str = "/* CSS for syntax highlighting */";
 const LINE_ANCHORS: &str = r#"@media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }"#;
@@ -140,11 +139,6 @@ const TOKENS: [(&str, &str); 31] = [
     ("wa", "Warning"),
 ];
 
-/// The introduction and rules for one of the built-in styles.
-pub(crate) fn stylesheet(name: &str) -> String {
-    format!("{INTRODUCTION}\n{}", rules(name))
-}
-
 /// The rules for one of the built-in styles, or for the default one.
 pub(crate) fn rules(name: &str) -> String {
     let style = STYLES
@@ -216,13 +210,13 @@ fn declarations(entry: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{STYLES, TOKENS, stylesheet};
+    use super::{STYLES, TOKENS, rules};
 
     #[test]
     fn every_built_in_style_has_rules() {
         for style in STYLES {
             assert!(crate::highlight::is_supported_style(style.name));
-            let css = stylesheet(style.name);
+            let css = rules(style.name);
             assert!(css.contains("code span.co {"), "{}", style.name);
             assert_eq!(css.matches('{').count(), css.matches('}').count());
         }
@@ -235,7 +229,7 @@ mod tests {
 
     #[test]
     fn colors_and_emphasis_come_from_the_style() {
-        let css = stylesheet("pygments");
+        let css = rules("pygments");
         assert!(css.contains("code span.kw { color: #007020; font-weight: bold; } /* Keyword */"));
         assert!(css.contains("code span.ex { } /* Extension */"));
         assert!(!css.contains("RegionMarker"));

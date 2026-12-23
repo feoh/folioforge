@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     html::{
+        contents::Entry,
         flow::{Flow, Heading, Section},
         output_identifier,
     },
@@ -14,15 +15,6 @@ use crate::{
 };
 use folio_core::model::{Attr, Block, Inline};
 use std::collections::HashMap;
-
-/// One entry of the navigation.
-pub(super) struct Entry {
-    pub identifier: String,
-    pub title: Vec<Inline>,
-    pub number: Option<String>,
-    pub level: i64,
-    pub children: Vec<Entry>,
-}
 
 /// Give every section an identifier, and all identifiers the form that XML
 /// requires. A heading leaves it to the Div that only holds its section.
@@ -220,46 +212,6 @@ fn starts_chapter(flow: &Flow<'_>, level: i64) -> bool {
     matches!(flow, Flow::Section(section) if section.heading.level <= level)
 }
 
-pub(super) fn section_identifier<'a>(section: &Section<'a>) -> &'a str {
-    match section.div {
-        Some(div) if !div.identifier.is_empty() => &div.identifier,
-        _ => section.heading.identifier,
-    }
-}
-
-/// Outline of the sections. Those marked as unlisted are only part of it when
-/// they are numbered.
-pub(super) fn outline(flows: &[Flow<'_>]) -> Vec<Entry> {
-    let mut entries = Vec::new();
-    for flow in flows {
-        let mut flow = flow;
-        while let Flow::Div(_, children) = flow
-            && let [child @ (Flow::Div(..) | Flow::Section(_))] = children.as_slice()
-        {
-            flow = child;
-        }
-        let Flow::Section(section) = flow else {
-            continue;
-        };
-        let classes = &section.heading.attr.classes;
-        if section.heading.number.is_none() && classes.iter().any(|class| class == "unlisted") {
-            continue;
-        }
-        entries.push(Entry {
-            identifier: section_identifier(section).to_owned(),
-            title: section.heading.title.to_vec(),
-            number: section.heading.number.clone().or_else(|| {
-                let numbers = &section.heading.attr.key_values;
-                let given = numbers.iter().find(|(name, _)| name == "number");
-                given.map(|(_, number)| number.clone())
-            }),
-            level: section.heading.level,
-            children: outline(&section.children),
-        });
-    }
-    entries
-}
-
 /// The file that holds each identifier. The first one counts.
 #[derive(Default)]
 pub(super) struct FileIndex {
@@ -283,7 +235,7 @@ impl FileIndex {
                 }),
                 Flow::Heading(heading) => self.add_heading(heading, file),
                 Flow::Section(section) => {
-                    let identifier = section_identifier(section);
+                    let identifier = section.identifier();
                     self.sections
                         .entry(identifier.to_owned())
                         .or_insert_with(|| file.to_owned());
