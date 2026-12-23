@@ -416,6 +416,9 @@ impl Parser<'_> {
 
     fn span_alignment(&mut self, declaration: Vec<Token>) -> Parsed<Alignment> {
         let declaration = self.source(&declaration);
+        if declaration.contains(['@', '>', '<', '!']) {
+            return self.miss("expected a column");
+        }
         match declaration
             .trim_matches(|ch: char| ch == '|' || ch.is_whitespace())
             .chars()

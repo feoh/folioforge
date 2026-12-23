@@ -647,7 +647,8 @@ impl Parser<'_> {
     }
 
     fn define_shared(&mut self, name: String, definition: Rc<Macro>) {
-        if !self.extensions.macros {
+        // Pandoc's own templates define `\pandocbounded`, which the reader knows.
+        if !self.extensions.macros || name == "pandocbounded" {
             return;
         }
         let previous = self.macros.insert(name.clone(), definition);

@@ -87,6 +87,24 @@ impl Parser<'_> {
                 return Ok(true);
             }
             "" => {}
+            "bgroup" if self.extensions.raw_tex => {
+                let position = self.save();
+                let group = self.attempt(|parser| {
+                    parser.next_raw()?;
+                    parser.scoped(parser.group_scope(), |p| p.inlines(&mut Inlines::default()))?;
+                    match parser.accept_name("egroup")? {
+                        true => Ok(()),
+                        false => parser.unexpected(),
+                    }
+                })?;
+                self.restore(position);
+                if group.is_none() {
+                    self.next_raw()?;
+                    let source = token.text(&self.text).to_owned();
+                    out.push(Block::RawBlock("latex".to_owned(), source));
+                    return Ok(true);
+                }
+            }
             _ if self.extensions.raw_tex => {
                 if let Some(source) = self.attempt(|parser| parser.raw_block(&name))? {
                     out.push(Block::RawBlock("latex".to_owned(), source));
@@ -245,12 +263,12 @@ impl Parser<'_> {
                 let scope = self.group_scope();
                 let mut authors = Vec::new();
                 loop {
+                    let blank = self.peek_is('}')? || self.peek_name()? == "and";
                     self.skip_white()?;
                     let mut author = Inlines::default();
                     self.scoped(scope, |parser| parser.inlines(&mut author))?;
-                    let author = author.trimmed();
-                    if !author.is_empty() {
-                        authors.push(MetaValue::Inlines(author));
+                    if !blank {
+                        authors.push(MetaValue::Inlines(author.trimmed()));
                     }
                     self.skip_white()?;
                     if self.accept('}')? {
@@ -740,7 +758,8 @@ impl Parser<'_> {
                 while parser.peek_is('[')? && parser.option_tokens()?.is_some() {}
                 Ok(())
             })?;
-            if !options.is_empty() {
+            let symbol_follows = self.input.clone().symbol_follows(&self.text);
+            if !options.is_empty() && !symbol_follows {
                 self.skip_spaces()?;
             }
             let (_, body) = self.recorded(|parser| {
@@ -837,6 +856,10 @@ impl Parser<'_> {
 
     fn definition_list(&mut self, name: &str) -> Parsed<Block> {
         self.option_tokens()?;
+        self.skip_white()?;
+        if !matches!(self.peek_name()?.as_str(), "item" | "end") {
+            return self.unexpected();
+        }
         let items = self.items(name)?;
         let mut definitions = Vec::new();
         for (label, blocks) in items {

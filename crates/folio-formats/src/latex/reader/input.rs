@@ -1,6 +1,6 @@
 //! The token stream: a stack of slices, so that saving a position to return
 //! to and inserting the expansion of a macro are both cheap.
-use super::tokens::Token;
+use super::tokens::{Kind, Token};
 use std::rc::Rc;
 
 #[derive(Clone)]
@@ -52,6 +52,22 @@ impl Input {
             self.at += 1;
         }
         token
+    }
+
+    /// Whether a control symbol such as `\{` comes after any white space.
+    pub(super) fn symbol_follows(mut self, source: &str) -> bool {
+        while let Some(token) = self.next() {
+            match token.kind {
+                Kind::Space | Kind::Newline => {}
+                Kind::Control => {
+                    return !token
+                        .name(source)
+                        .starts_with(|ch: char| ch.is_alphabetic());
+                }
+                _ => return false,
+            }
+        }
+        false
     }
 
     /// Put tokens in front of the stream.

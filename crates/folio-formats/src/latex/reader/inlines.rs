@@ -57,6 +57,7 @@ const SIMPLE_COMMANDS: &[&str] = &[
     "nhttfamily",
     "nohyphens",
     "nolinkurl",
+    "pandocbounded",
     "ps",
     "rm",
     "texorpdfstring",
@@ -545,7 +546,7 @@ impl Parser<'_> {
                 let inlines = self.group()?;
                 out.append(inlines);
             }
-            "nohyphens" if self.peek_is('{')? => {
+            "nohyphens" | "pandocbounded" if self.peek_is('{')? => {
                 let inlines = self.group()?;
                 out.append(inlines);
             }
@@ -660,6 +661,14 @@ impl Parser<'_> {
             "verb" => {
                 self.accept('*')?;
                 let code = self.delimited_code()?;
+                out.push(Inline::Code(Attr::empty(), code));
+            }
+            "Verb"
+                if let Some(code) = self.attempt(|parser| {
+                    parser.accept('*')?;
+                    parser.delimited_code()
+                })? =>
+            {
                 out.push(Inline::Code(Attr::empty(), code));
             }
             "Verb" | "lstinline" => {
@@ -1080,7 +1089,8 @@ impl Parser<'_> {
                 && number.chars().all(|ch| ch.is_ascii_digit() || ch == '.')
                 && matches!(
                     unit,
-                    "" | "pt"
+                    "" | "px"
+                        | "pt"
                         | "pc"
                         | "in"
                         | "bp"

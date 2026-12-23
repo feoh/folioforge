@@ -176,7 +176,7 @@ impl Parser<'_> {
             }
             let verbatim = match command.as_str() {
                 "url" | "href" | "nolinkurl" => true,
-                "verb" | "lstinline" => !self.text[token.end()..].starts_with('{'),
+                "verb" | "Verb" | "lstinline" => !self.text[token.end()..].starts_with('{'),
                 _ => false,
             };
             tokens.push(token);
