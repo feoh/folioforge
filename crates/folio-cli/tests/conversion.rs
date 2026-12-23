@@ -2681,7 +2681,7 @@ fn unsupported_conversion_options_fail_explicitly() {
     assert!(!unsupported_reference.status.success());
     assert!(
         String::from_utf8_lossy(&unsupported_reference.stderr)
-            .contains("--reference-doc is only supported when writing odt or docx")
+            .contains("--reference-doc is only supported when writing odt, fodt or docx")
     );
     assert!(unsupported_reference.stdout.is_empty());
     let target = "pptx";
@@ -2702,7 +2702,7 @@ fn unsupported_conversion_options_fail_explicitly() {
     );
     assert!(
         String::from_utf8_lossy(&unavailable_office_target.stderr)
-            .contains("--reference-doc is only supported when writing odt or docx"),
+            .contains("--reference-doc is only supported when writing odt, fodt or docx"),
         "{target}: {}",
         String::from_utf8_lossy(&unavailable_office_target.stderr)
     );
@@ -2848,7 +2848,7 @@ fn json_to_json_from_stdin_to_stdout_preserves_the_pandoc_ast() {
 }
 
 #[test]
-fn json_conversion_resolves_heading_title_fragments_to_existing_ids() {
+fn json_conversion_keeps_link_targets_as_written() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     let input = serde_json::json!({
@@ -2870,7 +2870,8 @@ fn json_conversion_resolves_heading_title_fragments_to_existing_ids() {
         String::from_utf8_lossy(&output.stderr)
     );
     let actual: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(actual["blocks"][1]["c"][0]["c"][2][0], "#custom-section");
+    // Pandoc 3.14 passes the fragment through; it is not a heading reference.
+    assert_eq!(actual["blocks"][1]["c"][0]["c"][2][0], "#Cross References");
     fs::remove_dir_all(home).unwrap();
 }
 
