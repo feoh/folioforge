@@ -538,5 +538,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-rst-roles",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/lightweight/reader/rst-roles.rst",
+    "json_document": "crates/folio-formats/tests/compat/lightweight/reader/rst-roles.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader-roles",
+      "rst-reader-tables",
+      "rst-reader-line-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

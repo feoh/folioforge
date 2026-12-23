@@ -296,7 +296,7 @@ impl<'a> Parser<'a> {
             && self.place.after_space != Some(self.place.at)
             && self.peek(1).is_none_or(|next| {
                 let around = self.place.open.len().checked_sub(2);
-                "-\t\n !\"'),.:;?}[\u{200b}".contains(next)
+                AFTER_MARKUP.contains(next)
                     || around.is_some_and(|index| self.place.open[index] == next)
             })
     }
@@ -326,7 +326,10 @@ impl<'a> Parser<'a> {
             .iter()
             .take_while(|ch| **ch == mark)
             .count();
-        if run > 2 && is_blank(self.peek(run)) {
+        let ends = self
+            .peek(run)
+            .is_none_or(|next| AFTER_MARKUP.contains(next));
+        if run > 2 && ends {
             self.place.at += run;
             self.place.after_word = Some(self.place.at);
             let inner = vec![Inline::Str(mark.to_string().repeat(run - 2))];
@@ -952,6 +955,9 @@ fn marked_up(mark: char, content: Vec<Inline>) -> Inlines {
         _ => Inline::Strikeout(content),
     })
 }
+
+/// Characters that may come after closing markup.
+const AFTER_MARKUP: &str = "-\t\n !\"'),.:;?}[\u{200b}";
 
 /// Characters that end a word. Everything else is plain text.
 fn is_special(ch: char) -> bool {

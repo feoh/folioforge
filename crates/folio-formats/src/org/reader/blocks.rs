@@ -22,7 +22,6 @@ pub(super) fn read_document(
     lines: &[&str],
     extensions: Extensions,
 ) -> Result<Document, FormatError> {
-    let (body, notes) = split_notes(lines);
     let mut state = State {
         extensions,
         metadata: BTreeMap::new(),
@@ -48,7 +47,8 @@ pub(super) fn read_document(
     for line in lines {
         state.settings(line);
     }
-    state.shield_blocks(&body);
+    state.shield_blocks(lines);
+    let (body, notes) = state.split_notes(lines);
     for (label, contents) in notes {
         let blocks = state.blocks(&contents)?;
         state.notes.insert(label, blocks);
@@ -115,45 +115,6 @@ struct State {
 }
 
 type NoteSource<'a> = Vec<(String, Vec<&'a str>)>;
-
-/// Take the note definitions out of the text.
-fn split_notes<'a>(lines: &[&'a str]) -> (Vec<&'a str>, NoteSource<'a>) {
-    let mut body = Vec::new();
-    let mut notes: NoteSource<'a> = Vec::new();
-    let mut at = 0;
-    while at < lines.len() {
-        let defined = note_start(lines[at]).filter(|(_, first)| {
-            let text = first.trim();
-            let follows = lines
-                .get(at + 1)
-                .is_some_and(|line| !line.trim().is_empty());
-            heading(text).is_none() && note_start(text).is_none() && (!text.is_empty() || follows)
-        });
-        let Some((label, first)) = defined else {
-            body.push(lines[at]);
-            at += 1;
-            continue;
-        };
-        let mut contents = vec![first];
-        at += 1;
-        let mut blank = 0;
-        while at < lines.len() {
-            let line = lines[at];
-            if note_start(line).is_some() || heading(line).is_some() {
-                break;
-            }
-            blank = if line.trim().is_empty() { blank + 1 } else { 0 };
-            if blank == 2 {
-                break;
-            }
-            contents.push(line);
-            at += 1;
-        }
-        body.push("");
-        notes.push((label.to_owned(), contents));
-    }
-    (body, notes)
-}
 
 fn note_start(line: &str) -> Option<(&str, &str)> {
     let (label, rest) = line.strip_prefix('[')?.split_once(']')?;
@@ -330,6 +291,47 @@ impl State {
             }
             at += 1;
         }
+    }
+
+    /// Take the note definitions out of the text.
+    fn split_notes<'a>(&self, lines: &[&'a str]) -> (Vec<&'a str>, NoteSource<'a>) {
+        let mut body = Vec::new();
+        let mut notes: NoteSource<'a> = Vec::new();
+        let mut at = 0;
+        while at < lines.len() {
+            let defined = note_start(lines[at]).filter(|(_, first)| {
+                let text = first.trim();
+                let follows = lines
+                    .get(at + 1)
+                    .is_some_and(|line| !line.trim().is_empty());
+                heading(text).is_none()
+                    && note_start(text).is_none()
+                    && (!text.is_empty() || follows)
+            });
+            let Some((label, first)) = defined else {
+                body.push(lines[at]);
+                at += 1;
+                continue;
+            };
+            let mut contents = vec![first];
+            at += 1;
+            let mut blank = 0;
+            while at < lines.len() {
+                let line = lines[at];
+                if note_start(line).is_some() || self.section_heading(line).is_some() {
+                    break;
+                }
+                blank = if line.trim().is_empty() { blank + 1 } else { 0 };
+                if blank == 2 {
+                    break;
+                }
+                contents.push(line);
+                at += 1;
+            }
+            body.push("");
+            notes.push((label.to_owned(), contents));
+        }
+        (body, notes)
     }
 
     /// The heading in a line of the document's own text.
