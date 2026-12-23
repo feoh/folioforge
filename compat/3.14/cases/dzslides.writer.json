@@ -1,0 +1,110 @@
+[
+  {
+    "id": "dzslides-writer-sections",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "slide-breaks",
+      "pauses",
+      "speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dzslides-writer-sections-level-2-numbered",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "writer_options": [
+      "--slide-level=2",
+      "--number-sections",
+      "--incremental"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "title-slides",
+      "number-sections",
+      "incremental"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dzslides-writer-sections-section-divs",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/slides/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/sections.json",
+    "writer_options": [
+      "--slide-level=1",
+      "--section-divs"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "section-divs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dzslides-writer-mixed",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/slides/mixed.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/mixed.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "columns",
+      "speaker-notes",
+      "footnotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dzslides-writer-incremental",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/slides/incremental.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/incremental.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "incremental-lists",
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "dzslides-writer-attributes",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/slides/attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/slides/attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "dzslides-writer",
+      "slide-attributes",
+      "media",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

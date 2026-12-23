@@ -6,7 +6,10 @@
     "input": "crates/folio-formats/tests/compat/html/reader/empty.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/empty.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "empty-document"],
+    "feature_ids": [
+      "html-reader",
+      "empty-document"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -18,7 +21,12 @@
     "input": "crates/folio-formats/tests/compat/html/reader/minimal.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/minimal.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "paragraph", "heading", "auto-identifiers"],
+    "feature_ids": [
+      "html-reader",
+      "paragraph",
+      "heading",
+      "auto-identifiers"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -30,7 +38,11 @@
     "input": "crates/folio-formats/tests/compat/html/reader/pre-code-whitespace.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/pre-code-whitespace.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "preformatted-code", "whitespace"],
+    "feature_ids": [
+      "html-reader",
+      "preformatted-code",
+      "whitespace"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -42,7 +54,11 @@
     "input": "crates/folio-formats/tests/compat/html/reader/preformatted-plain.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/preformatted-plain.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "preformatted-text", "tab-expansion"],
+    "feature_ids": [
+      "html-reader",
+      "preformatted-text",
+      "tab-expansion"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -54,7 +70,11 @@
     "input": "crates/folio-formats/tests/compat/html/reader/pre-leading-line-feed.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/pre-leading-line-feed.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "preformatted-text", "leading-line-feed"],
+    "feature_ids": [
+      "html-reader",
+      "preformatted-text",
+      "leading-line-feed"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -66,7 +86,13 @@
     "input": "crates/folio-formats/tests/compat/html/reader/preformatted-text.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/preformatted-text.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "preformatted-text", "preformatted-code", "nested-inlines", "tab-expansion"],
+    "feature_ids": [
+      "html-reader",
+      "preformatted-text",
+      "preformatted-code",
+      "nested-inlines",
+      "tab-expansion"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -78,7 +104,12 @@
     "input": "crates/folio-formats/tests/compat/html/reader/figure-caption.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/figure-caption.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "figure", "caption", "image"],
+    "feature_ids": [
+      "html-reader",
+      "figure",
+      "caption",
+      "image"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -90,7 +121,12 @@
     "input": "crates/folio-formats/tests/compat/html/reader/table-rowspan.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/table-rowspan.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "table", "rowspan", "colspan"],
+    "feature_ids": [
+      "html-reader",
+      "table",
+      "rowspan",
+      "colspan"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -102,7 +138,11 @@
     "input": "crates/folio-formats/tests/compat/html/reader/note-backreference.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/note-backreference.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "footnote", "backreference"],
+    "feature_ids": [
+      "html-reader",
+      "footnote",
+      "backreference"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -114,7 +154,11 @@
     "input": "crates/folio-formats/tests/compat/html/reader/escaped-attributes.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/escaped-attributes.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "attributes", "character-references"],
+    "feature_ids": [
+      "html-reader",
+      "attributes",
+      "character-references"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -126,7 +170,11 @@
     "input": "crates/folio-formats/tests/compat/html/reader/malformed-truncated.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/malformed-truncated.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "html5-tree-recovery", "truncated-input"],
+    "feature_ids": [
+      "html-reader",
+      "html5-tree-recovery",
+      "truncated-input"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -138,7 +186,13 @@
     "input": "crates/folio-formats/tests/compat/html/reader/ordinary.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/ordinary.expected.json",
     "compare_as": "json",
-    "feature_ids": ["html-reader", "ordinary-document", "metadata", "lists", "links"],
+    "feature_ids": [
+      "html-reader",
+      "ordinary-document",
+      "metadata",
+      "lists",
+      "links"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -150,7 +204,11 @@
     "input": "crates/folio-formats/tests/compat/html/reader/tabs.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tabs-default.expected.json",
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "html-default-width-4"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "html-default-width-4"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -161,9 +219,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/html/reader/tabs.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tabs-stop-2.expected.json",
-    "writer_options": ["--tab-stop=2"],
+    "writer_options": [
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "html-width-2"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "html-width-2"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -174,9 +238,15 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/html/reader/tabs.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tabs-stop-8.expected.json",
-    "writer_options": ["--tab-stop=8"],
+    "writer_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "html-width-8"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "html-width-8"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -187,9 +257,16 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/html/reader/tabs.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tabs-preserve-false-stop-8.expected.json",
-    "writer_options": ["--preserve-tabs=false", "--tab-stop=8"],
+    "writer_options": [
+      "--preserve-tabs=false",
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "preserve-tabs-explicit-false"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "preserve-tabs-explicit-false"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -200,9 +277,17 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/html/reader/tab-boundaries.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tab-boundaries.stop-2.expected.json",
-    "writer_options": ["--tab-stop=2"],
+    "writer_options": [
+      "--tab-stop=2"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "unicode", "crlf", "bom"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "unicode",
+      "crlf",
+      "bom"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -213,9 +298,17 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/html/reader/tab-boundaries.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tab-boundaries.stop-8.expected.json",
-    "writer_options": ["--tab-stop=8"],
+    "writer_options": [
+      "--tab-stop=8"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "tab-stop", "unicode", "crlf", "bom"],
+    "feature_ids": [
+      "conversion-options",
+      "tab-stop",
+      "unicode",
+      "crlf",
+      "bom"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -226,9 +319,17 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/html/reader/tab-boundaries.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tab-boundaries.preserve.expected.json",
-    "writer_options": ["--preserve-tabs"],
+    "writer_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "preserve-tabs", "unicode", "crlf", "bom"],
+    "feature_ids": [
+      "conversion-options",
+      "preserve-tabs",
+      "unicode",
+      "crlf",
+      "bom"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -239,9 +340,104 @@
     "writer": "json",
     "input": "crates/folio-formats/tests/compat/html/reader/tabs.html",
     "json_document": "crates/folio-formats/tests/compat/html/reader/tabs-preserve.expected.json",
-    "writer_options": ["--preserve-tabs"],
+    "writer_options": [
+      "--preserve-tabs"
+    ],
     "compare_as": "json",
-    "feature_ids": ["conversion-options", "preserve-tabs", "preformatted-text"],
+    "feature_ids": [
+      "conversion-options",
+      "preserve-tabs",
+      "preformatted-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-text-elements",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/text-elements.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/text-elements.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "inline-elements",
+      "container-elements",
+      "images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-lists-code-figures-notes",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/lists-code-figures-notes.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/lists-code-figures-notes.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "lists",
+      "task-lists",
+      "definition-lists",
+      "code",
+      "figures",
+      "notes",
+      "line-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-table-structure",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/table-structure.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/table-structure.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "tables",
+      "column-widths",
+      "table-spans",
+      "row-heads"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-head-and-base",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/head-and-base.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/head-and-base.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "metadata",
+      "base-address",
+      "embedded-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-unended-elements",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/unended-elements.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/unended-elements.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "missing-end-tags",
+      "misplaced-end-tags"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
