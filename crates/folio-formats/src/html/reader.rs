@@ -43,7 +43,11 @@ impl Reader for HtmlReader {
         let notes = note_sources(&tags, extensions.has("epub_html_exts"));
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
-        let base = read_metadata(&tags, &mut document);
+        let base = read_metadata(
+            &tags,
+            &Parser::new(&tags, &notes, &extensions),
+            &mut document,
+        );
         let main_parts = main_elements(&tags);
         if main_parts.is_empty() {
             let mut parser = Parser::new(&tags, &notes, &extensions);
@@ -127,7 +131,7 @@ fn main_elements(tags: &[Tag]) -> Vec<Range<usize>> {
 }
 
 /// Read the document head and return the base address, if it has one.
-fn read_metadata(tags: &[Tag], document: &mut Document) -> Option<String> {
+fn read_metadata(tags: &[Tag], parser: &Parser<'_>, document: &mut Document) -> Option<String> {
     let mut base = None;
     let mut head_end = 0;
     for (index, tag) in tags.iter().enumerate() {
@@ -148,7 +152,7 @@ fn read_metadata(tags: &[Tag], document: &mut Document) -> Option<String> {
             "title" if index < head_end => {
                 let mut title = Inlines::default();
                 if let Some(Tag::Text(text)) = tags.get(index + 1) {
-                    title.push_text(text);
+                    parser.text(text, &mut title);
                 }
                 let title = title.trimmed();
                 if !title.is_empty() {

@@ -194,6 +194,11 @@ impl Styles {
         result
     }
 
+    /// The names of a character style and of those it is based on.
+    pub(super) fn character_names<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a str> {
+        Self::ancestry(&self.character, id).map(|entry| entry.name.as_str())
+    }
+
     pub(super) fn character_name(&self, id: &str) -> Option<&str> {
         self.character.get(id).map(|entry| entry.name.as_str())
     }

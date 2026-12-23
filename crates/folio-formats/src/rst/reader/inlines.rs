@@ -1,7 +1,7 @@
 //! Inline grammar: Pandoc's `inline`/`inlineContent` alternatives, in the
 //! reference order, plus the pandoc-types `Inlines` monoid.
 use super::{Parser, is_space, to_key};
-use folio_core::model::{Attr, Inline, MathType, Target};
+use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
 
 /// Characters that end a `str` run.
 const SPECIAL: &str = "\\`|*_<>$:/[]{}()-.\"'\u{2018}\u{2019}\u{201c}\u{201d}";
@@ -485,6 +485,11 @@ impl Parser<'_, '_> {
         {
             return Some(role);
         }
+        if self.st.smart
+            && let Some(inlines) = self.smart(ch, Self::inline)
+        {
+            return Some(inlines);
+        }
         if ch == '-' {
             return Some(vec![self.hyphens()]);
         }
@@ -535,6 +540,72 @@ impl Parser<'_, '_> {
         found
     }
 
+    /// Quotes, apostrophes, dashes and ellipses. `read` reads the text between
+    /// quotes.
+    fn smart(
+        &mut self,
+        ch: char,
+        read: fn(&mut Self) -> Option<Vec<Inline>>,
+    ) -> Option<Vec<Inline>> {
+        let (text, length) = match ch {
+            '\'' | '"' => return Some(self.quoted(ch, read)),
+            '\u{2019}' => ("\u{2019}", 1),
+            '-' if self.starts_with("---") => ("\u{2014}", 3),
+            '-' if self.starts_with("--") => ("\u{2013}", 2),
+            '.' if self.starts_with("...") => ("\u{2026}", 3),
+            _ => return None,
+        };
+        self.pos += length;
+        Some(vec![Inline::Str(text.to_owned())])
+    }
+
+    /// A quotation, or the mark alone where none starts or it does not end.
+    fn quoted(&mut self, mark: char, read: fn(&mut Self) -> Option<Vec<Inline>>) -> Vec<Inline> {
+        let start = self.pos;
+        let is_double = mark == '"';
+        let opens = self.at_start()
+            && self.quotation != Some(mark)
+            && self.st.quotations < super::MAX_DEPTH
+            && self.peek_at(1).is_some_and(|next| !is_space(next));
+        self.pos += 1;
+        if opens {
+            let saved = self.last_str_end;
+            let outer = self.quotation.replace(mark);
+            self.st.quotations += 1;
+            let mut content = Builder::default();
+            let closed = loop {
+                let ends_word =
+                    is_double || !self.peek_at(1).is_some_and(|next| next.is_alphanumeric());
+                if self.peek() == Some(mark) && ends_word {
+                    break is_double || !content.is_empty();
+                }
+                match read(self) {
+                    Some(inlines) => content.extend(inlines),
+                    None => break false,
+                }
+            };
+            self.st.quotations -= 1;
+            self.quotation = outer;
+            if closed {
+                self.pos += 1;
+                let kind = if is_double {
+                    QuoteType::DoubleQuote
+                } else {
+                    QuoteType::SingleQuote
+                };
+                return vec![Inline::Quoted(kind, content.0)];
+            }
+            self.pos = start + 1;
+            self.last_str_end = saved;
+        }
+        let text = match (is_double, opens) {
+            (true, true) => "\u{201c}",
+            (true, false) => "\u{201d}",
+            (false, _) => "\u{2019}",
+        };
+        vec![Inline::Str(text.to_owned())]
+    }
+
     fn hyphens(&mut self) -> Inline {
         let start = self.pos;
         while self.peek() == Some('-') {
@@ -563,6 +634,11 @@ impl Parser<'_, '_> {
                 Some(vec![Inline::Space])
             }
             '\n' => self.endline().map(|inline| vec![inline]),
+            _ if self.st.smart
+                && let Some(inlines) = self.smart(ch, Self::plain_content) =>
+            {
+                Some(inlines)
+            }
             '-' => Some(vec![self.hyphens()]),
             '\\' if self.pos + 1 < self.c.len() => Some(self.escaped_char()),
             _ if !SPECIAL.contains(ch) => Some(vec![self.str_run()]),

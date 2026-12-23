@@ -716,10 +716,11 @@ impl<'a> Converter<'a> {
         let font = properties
             .and_then(|properties| properties.child("w:rFonts"))
             .and_then(|fonts| fonts.attr("w:ascii").or_else(|| fonts.attr("w:hAnsi")));
-        let style_name = properties
-            .and_then(|properties| properties.child_val("w:rStyle"))
-            .and_then(|id| self.parts.styles.character_name(id));
-        let is_code = style_name.is_some_and(|name| name.eq_ignore_ascii_case(VERBATIM_STYLE));
+        let style = properties.and_then(|properties| properties.child_val("w:rStyle"));
+        let is_code = style.is_some_and(|id| {
+            let mut names = self.parts.styles.character_names(id);
+            names.any(|name| name.eq_ignore_ascii_case(VERBATIM_STYLE))
+        });
         let mut content = Vec::new();
         let mut code = String::new();
         let mut has_text = false;
@@ -752,7 +753,10 @@ impl<'a> Converter<'a> {
         if has_text || !content.is_empty() || !code.is_empty() {
             self.styled_text(properties, is_code, &mut content, &mut code, output);
         } else if !is_field {
-            self.emit(output, vec![]);
+            let name = style.and_then(|id| self.parts.styles.character_name(id));
+            let shown = name.filter(|_| self.options.styles);
+            let marker = shown.map(|name| Inline::Span(custom_style_attr(name), Vec::new()));
+            self.emit(output, marker.into_iter().collect());
         }
     }
 

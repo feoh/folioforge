@@ -798,7 +798,7 @@ impl<'a> Parser<'a> {
             if let Some(end) = self.find(name_end, &closing) {
                 let end = end + closing.chars().count();
                 let source = self.slice(self.place.at, end);
-                let found = if is_math_environment(&name) {
+                let found = if crate::texmath::is_math_environment(&name) {
                     Inline::RawInline("latex".into(), source)
                 } else {
                     Inline::Str(source)
@@ -1072,26 +1072,6 @@ fn citations(
         result.push(citation);
     }
     (!result.is_empty()).then_some(result)
-}
-
-/// Environments that Pandoc reads as LaTeX inside a paragraph.
-fn is_math_environment(name: &str) -> bool {
-    matches!(
-        name.strip_suffix('*').unwrap_or(name),
-        "align"
-            | "alignat"
-            | "darray"
-            | "dgroup"
-            | "displaymath"
-            | "dmath"
-            | "eqnarray"
-            | "equation"
-            | "flalign"
-            | "gather"
-            | "math"
-            | "multline"
-            | "subequations"
-    )
 }
 
 /// The Unicode text of an Org entity or a TeX symbol.

@@ -59,6 +59,8 @@ impl Reader for RstReader {
             expand::Sources::new(text.len(), tab_stop, context),
         );
         state.columns = options.columns;
+        state.smart = extensions.has("smart");
+        state.literate = extensions.has("literate_haskell");
         state.steps = source.len().saturating_mul(64).saturating_add(1024 * 1024);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
@@ -178,6 +180,12 @@ pub(super) struct State<'c> {
     pub(super) too_deep: bool,
     /// How many more characters may be looked at, repeatedly or not.
     pub(super) steps: usize,
+    /// The `smart` extension.
+    pub(super) smart: bool,
+    /// The `literate_haskell` extension.
+    pub(super) literate: bool,
+    /// Number of quotations around the current text.
+    pub(super) quotations: usize,
 }
 
 impl<'c> State<'c> {
@@ -188,6 +196,9 @@ impl<'c> State<'c> {
             anonymous_keys: Vec::new(),
             substitutions: HashMap::new(),
             columns: 72,
+            smart: false,
+            literate: false,
+            quotations: 0,
             roles: HashMap::new(),
             default_role: "title-reference".to_owned(),
             notes: Vec::new(),
@@ -220,6 +231,8 @@ pub(super) struct Parser<'s, 'c> {
     /// inline markup cannot start there.
     pub(super) last_str_end: Option<usize>,
     pub(super) address_free: crate::common::closing::AddressFree,
+    /// The mark of the innermost quotation being read.
+    pub(super) quotation: Option<char>,
 }
 
 impl<'s, 'c> Parser<'s, 'c> {
@@ -231,6 +244,7 @@ impl<'s, 'c> Parser<'s, 'c> {
             list_item,
             last_str_end: None,
             address_free: Default::default(),
+            quotation: None,
         }
     }
 

@@ -270,6 +270,13 @@ impl Converter<'_> {
             return;
         }
 
+        let unnumbered;
+        let children = if is_named(&style_name, &CAPTION_STYLES) {
+            unnumbered = without_caption_number(children);
+            unnumbered.as_slice()
+        } else {
+            children
+        };
         let mut content = self.inlines(children);
         self.flush_fields(&mut content);
 
@@ -1167,6 +1174,21 @@ fn is_empty_paragraph(block: &Block) -> bool {
     }
 }
 
+/// The contents of a caption after its number, which a simple field shows. Any
+/// label before the number is lost with it, but not a link target.
+fn without_caption_number<'e>(children: &[&'e Element]) -> Vec<&'e Element> {
+    let Some(number) = children
+        .iter()
+        .position(|child| child.name == "w:fldSimple")
+    else {
+        return children.to_vec();
+    };
+    let targets = children[..number]
+        .iter()
+        .filter(|child| child.name == "w:bookmarkStart");
+    targets.chain(&children[number + 1..]).copied().collect()
+}
+
 /// Append a block, joining quotations and code that follow each other.
 fn push_block(output: &mut Vec<Block>, block: Block) {
     match (output.last_mut(), block) {
@@ -1174,6 +1196,14 @@ fn push_block(output: &mut Vec<Block>, block: Block) {
         (Some(Block::CodeBlock(attr, left)), Block::CodeBlock(other, right)) if *attr == other => {
             left.push('\n');
             left.push_str(&right);
+        }
+        // The same code in a container that tells its style.
+        (Some(Block::Div(attr, left)), Block::Div(other, right))
+            if *attr == other
+                && matches!(left.last(), Some(Block::CodeBlock(..)))
+                && matches!(right.first(), Some(Block::CodeBlock(..))) =>
+        {
+            right.into_iter().for_each(|block| push_block(left, block));
         }
         (_, block) => output.push(block),
     }

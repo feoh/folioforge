@@ -380,7 +380,9 @@ impl<'a> Parser<'a> {
             }
             "table" => self.attempt(|parser, open| Some(parser.table(open)?.into_iter().collect())),
             "figure" => self.attempt(|parser, open| Some(vec![parser.figure(open)])),
-            "iframe" => self.attempt(|parser, open| parser.data_frame(open)),
+            "iframe" if !self.has_extension("raw_html") => {
+                self.attempt(|parser, open| parser.data_frame(open))
+            }
             "div" | "section" | "header" | "aside" | "main" => {
                 self.attempt(|parser, open| parser.container(open))
             }
@@ -686,11 +688,11 @@ impl<'a> Parser<'a> {
         {
             return Some(vec![Block::LineBlock(self.line_block()?)]);
         }
-        if !self.has_extension("native_divs") && !open.has_role("doc-endnotes") {
+        let is_endnotes = is_endnotes(open, self.has_extension("epub_html_exts"));
+        if !self.has_extension("native_divs") && !is_endnotes {
             return None;
         }
         let mut blocks = self.blocks_until_end_of(&open.name);
-        let is_endnotes = is_endnotes(open, self.has_extension("epub_html_exts"));
         if is_endnotes {
             blocks.retain(|block| !matches!(block, Block::HorizontalRule | Block::OrderedList(..)));
             if blocks.is_empty() {
@@ -706,11 +708,7 @@ impl<'a> Parser<'a> {
             }
             _ => {}
         }
-        Some(if self.has_extension("native_divs") {
-            vec![Block::Div(attr, blocks)]
-        } else {
-            blocks
-        })
+        Some(vec![Block::Div(attr, blocks)])
     }
 
     fn line_block(&mut self) -> Option<Vec<Vec<Inline>>> {

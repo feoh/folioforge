@@ -37,8 +37,9 @@ impl<'s, 'c> Parser<'s, 'c> {
         if self.at_eof() {
             return None;
         }
-        let alternatives: [BlockParser<'s, 'c>; 16] = [
+        let alternatives: [BlockParser<'s, 'c>; 17] = [
             Self::code_block,
+            Self::literate_code,
             Self::block_quote,
             Self::field_list,
             Self::definition,
@@ -65,6 +66,49 @@ impl<'s, 'c> Parser<'s, 'c> {
             self.last_str_end = last;
         }
         self.blank_lines().map(|_| Vec::new())
+    }
+
+    /// Haskell between `\\begin{code}` and `\\end{code}` or after `>` marks.
+    fn literate_code(&mut self) -> Option<Vec<Block>> {
+        if !self.st.literate {
+            return None;
+        }
+        let mut lines = Vec::new();
+        if self.peek() == Some('>') {
+            while self.peek() == Some('>') {
+                self.pos += 1;
+                lines.push(self.any_line()?);
+            }
+            let indented = |line: &String| line.is_empty() || line.starts_with(' ');
+            if lines.iter().all(indented) {
+                for line in &mut lines {
+                    line.drain(..line.len().min(1));
+                }
+            }
+            if !self.at_eof() {
+                self.blank_lines()?;
+            }
+        } else {
+            if self.any_line()?.trim_end() != "\\begin{code}" {
+                return None;
+            }
+            loop {
+                let line = self.any_line()?;
+                if line.trim_end() == "\\end{code}" {
+                    break;
+                }
+                lines.push(line);
+            }
+            if !self.at_eof() {
+                self.blank_lines()?;
+            }
+        }
+        let attr = Attr {
+            classes: vec!["haskell".to_owned(), "literate".to_owned()],
+            ..Attr::empty()
+        };
+        let code = lines.join("\n").trim_end_matches('\n').to_owned();
+        Some(vec![Block::CodeBlock(attr, code)])
     }
 
     /// Pandoc's `indentedBlock`: indented lines, possibly separated by blank
