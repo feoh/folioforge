@@ -3,14 +3,26 @@
     "id": "docx-writer-reference-app-properties",
     "reader": "json",
     "writer": "docx",
-    "input": "crates/folio-formats/tests/compat/docx/writer/ordinary-subset.json",
-    "json_document": "crates/folio-formats/tests/compat/docx/writer/ordinary-subset.json",
-    "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/docx/writer/reference.docx"],
-    "normalization_exceptions": ["docx-core-created-modified-timestamps"],
-    "expected_matrix_diff": "docx-writer-reference-app-properties route json→docx failed [docx-writer, paragraphs, headings, strong, emphasis, bullet-list, ordered-list, reference-doc, reference-app-properties-pass-through]: /word~1document.xml/1/2/0/0: reference \"xmlns:a\", Folioforge \"xmlns:r\"",
-    "expected_matrix_diff_reason": "DOCX document XML namespace serialization remains an exact-package parity gap; app.xml pass-through is asserted separately",
+    "input": "tests/compat/docx/writer/ordinary-subset.json",
+    "json_document": "tests/compat/docx/writer/ordinary-subset.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
     "compare_as": "zip",
-    "feature_ids": ["docx-writer", "paragraphs", "headings", "strong", "emphasis", "bullet-list", "ordered-list", "reference-doc", "reference-app-properties-pass-through"],
+    "feature_ids": [
+      "docx-writer",
+      "paragraphs",
+      "headings",
+      "strong",
+      "emphasis",
+      "bullet-list",
+      "ordered-list",
+      "reference-doc",
+      "reference-app-properties-pass-through"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -19,14 +31,99 @@
     "id": "docx-writer-internal-link-bookmark",
     "reader": "json",
     "writer": "docx",
-    "input": "crates/folio-formats/tests/compat/docx/writer/internal-link.json",
-    "json_document": "crates/folio-formats/tests/compat/docx/writer/internal-link.json",
-    "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/docx/writer/reference.docx"],
-    "normalization_exceptions": ["docx-core-created-modified-timestamps"],
+    "input": "tests/compat/docx/writer/internal-link.json",
+    "json_document": "tests/compat/docx/writer/internal-link.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
     "compare_as": "zip",
-    "feature_ids": ["docx-writer", "heading-bookmark", "internal-link"],
-    "expected_matrix_diff": "docx-writer-internal-link-bookmark route json→docx failed [docx-writer, heading-bookmark, internal-link]: /word~1document.xml/1/2/0/0: reference \"xmlns:a\", Folioforge \"xmlns:r\"",
-    "expected_matrix_diff_reason": "Word document XML namespace serialization remains an exact-package parity gap; internal bookmark and hyperlink content are additionally asserted by the focused writer unit test",
+    "feature_ids": [
+      "docx-writer",
+      "heading-bookmark",
+      "internal-link"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-structure",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/structure.json",
+    "json_document": "tests/compat/docx/writer/structure.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "metadata",
+      "tables",
+      "notes",
+      "numbering",
+      "math",
+      "revisions",
+      "definition-list",
+      "custom-style"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-sections-contents",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/structure.json",
+    "json_document": "tests/compat/docx/writer/structure.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx",
+      "--toc",
+      "--number-sections",
+      "--list-of-figures",
+      "--list-of-tables"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "toc",
+      "number-sections",
+      "list-of-figures",
+      "list-of-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-figures",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/figures.json",
+    "json_document": "tests/compat/docx/writer/figures.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer",
+      "figures",
+      "images",
+      "image-size"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

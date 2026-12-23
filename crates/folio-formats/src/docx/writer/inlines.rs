@@ -4,7 +4,7 @@ use crate::docx::xml::escape;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MathType, QuoteType, Target};
 
 const NOTE_MARK: &str = "<w:r>\n  <w:rPr>\n    <w:rStyle w:val=\"FootnoteReference\" />\n  </w:rPr>\n  <w:footnoteRef />\n</w:r>";
-const NOTE_SPACE: &str = "<w:r><w:t xml:space=\"preserve\"> </w:t></w:r>";
+const NOTE_SPACE: &str = "<w:t xml:space=\"preserve\"> </w:t>";
 
 /// Text that ends up in one run: words with the spaces between them.
 fn leading_text(content: &[Inline]) -> Option<(String, usize)> {
@@ -201,8 +201,9 @@ impl DocumentWriter<'_> {
                     .find("</w:pPr>")
                     .map_or(0, |index| index + "</w:pPr>".len());
                 format!(
-                    "{}{NOTE_MARK}{NOTE_SPACE}{}",
+                    "{}{NOTE_MARK}{}{}",
                     &content[..start],
+                    run.run(NOTE_SPACE),
                     &content[start..]
                 )
             }
