@@ -38,6 +38,7 @@ pub(super) fn read_document(
         links: HashMap::new(),
         macros: HashMap::new(),
         steps: cell::Cell::new(steps_for(lines)),
+        items: 0,
         shielded: HashSet::new(),
         unclosed: HashSet::new(),
         results: None,
@@ -103,6 +104,8 @@ struct State {
     links: HashMap<String, String>,
     macros: HashMap<String, String>,
     steps: cell::Cell<usize>,
+    /// How many list items are around the text.
+    items: usize,
     /// The addresses of lines that delimited blocks contain.
     shielded: HashSet<usize>,
     /// Closing lines that are missing, with the last line looked at.
@@ -124,7 +127,7 @@ fn split_notes<'a>(lines: &[&'a str]) -> (Vec<&'a str>, NoteSource<'a>) {
             let follows = lines
                 .get(at + 1)
                 .is_some_and(|line| !line.trim().is_empty());
-            !text.starts_with("* ") && note_start(text).is_none() && (!text.is_empty() || follows)
+            heading(text).is_none() && note_start(text).is_none() && (!text.is_empty() || follows)
         });
         let Some((label, first)) = defined else {
             body.push(lines[at]);
@@ -737,11 +740,24 @@ impl State {
             .iter()
             .enumerate()
             .position(|(index, line)| {
+                // A line break takes in the line ending, whatever follows.
+                if index > 0 && lines[index - 1].trim_end().ends_with("\\\\") {
+                    return line.trim().is_empty();
+                }
                 interrupts(line) || (index > 0 && line.trim_start().starts_with("\\begin{"))
             })
             .unwrap_or(lines.len())
             .max(1);
         self.paragraph(&lines[..count], out);
+        let list_follows = lines
+            .get(count)
+            .is_some_and(|line| item_start(line).is_some());
+        if self.items > 0
+            && list_follows
+            && let Some(last) = out.last_mut()
+        {
+            tighten(std::slice::from_mut(last));
+        }
         Ok(count)
     }
 
@@ -944,7 +960,10 @@ impl State {
         let is_definition = |line: &str| {
             !first.ordered && (line.contains(" :: ") || line.trim_end().ends_with(" ::"))
         };
-        let definitions = is_definition(lines[0]);
+        let is_unnamed = lines[0]
+            .get(first.offset..)
+            .is_some_and(|text| text.trim_start().starts_with("::"));
+        let definitions = is_definition(lines[0]) && !is_unnamed;
         let mut items: Vec<(Vec<Inline>, Vec<Block>)> = Vec::new();
         let mut start = 1;
         let mut loose = false;
@@ -952,7 +971,7 @@ impl State {
         while at < lines.len() {
             let same = item_start(lines[at])
                 .filter(|item| item.indent == first.indent && item.ordered == first.ordered)
-                .filter(|_| is_definition(lines[at]) == definitions);
+                .filter(|_| !definitions || is_definition(lines[at]));
             let Some(item) = same else { break };
             let end = at + item_length(&lines[at..], item.indent);
             let mut text = lines[at].get(item.offset..).unwrap_or("").trim_start();
@@ -1015,7 +1034,17 @@ impl State {
                 loose = false;
             }
             loose |= trailing > 0 && more && !text.is_empty();
-            let mut contents = self.blocks(&body[..kept])?;
+            self.items += usize::from(!definitions);
+            let contents = self.blocks(&body[..kept]);
+            self.items -= usize::from(!definitions);
+            let mut contents = contents?;
+            // Text right before the next item is not a paragraph.
+            if trailing == 0
+                && more
+                && let Some(last) = contents.last_mut()
+            {
+                tighten(std::slice::from_mut(last));
+            }
             loose |= contents.iter().skip(1).any(|block| !is_list(block))
                 || body[..kept]
                     .windows(2)
@@ -1027,26 +1056,25 @@ impl State {
                     });
             if !definitions && !term.is_empty() {
                 match contents.first_mut() {
-                    Some(Block::Para(inlines)) => {
+                    Some(Block::Para(inlines) | Block::Plain(inlines)) => {
                         term.append(inlines);
                         *inlines = std::mem::take(&mut term);
                     }
                     _ => contents.insert(0, Block::Para(std::mem::take(&mut term))),
                 }
             }
-            if definitions && !loose {
+            if definitions && !loose && !contents.iter().any(is_list) {
                 tighten(&mut contents);
             }
+            let ends_with_list = contents.last().is_some_and(is_list);
             items.push((term, contents));
             at = end;
-            if trailing > 1 {
+            if trailing > 1 + usize::from(ends_with_list) {
                 break;
             }
         }
-        if !definitions && !loose {
-            for (_, contents) in &mut items {
-                tighten(contents);
-            }
+        if !definitions {
+            compact(&mut items);
         }
         out.push(if definitions {
             let items = items.into_iter();
@@ -1172,6 +1200,30 @@ fn tighten(blocks: &mut [Block]) {
     for block in blocks {
         if let Block::Para(inlines) = block {
             *block = Block::Plain(std::mem::take(inlines));
+        }
+    }
+}
+
+/// A list without paragraphs, or with one only at its very end, is tight;
+/// in any other list all text becomes paragraphs.
+fn compact(items: &mut [(Vec<Inline>, Vec<Block>)]) {
+    let paragraphs = items
+        .iter()
+        .flat_map(|(_, contents)| contents)
+        .filter(|block| matches!(block, Block::Para(_)))
+        .count();
+    let last = items
+        .last_mut()
+        .and_then(|(_, contents)| contents.last_mut());
+    match last {
+        Some(last @ Block::Para(_)) if paragraphs == 1 => tighten(std::slice::from_mut(last)),
+        _ if paragraphs == 0 => {}
+        _ => {
+            for block in items.iter_mut().flat_map(|(_, contents)| contents) {
+                if let Block::Plain(inlines) = block {
+                    *block = Block::Para(std::mem::take(inlines));
+                }
+            }
         }
     }
 }

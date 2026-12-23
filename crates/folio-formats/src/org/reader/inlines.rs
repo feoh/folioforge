@@ -326,11 +326,11 @@ impl<'a> Parser<'a> {
             .iter()
             .take_while(|ch| **ch == mark)
             .count();
-        if run > 2 && mark == '*' && is_blank(self.peek(run)) {
+        if run > 2 && is_blank(self.peek(run)) {
             self.place.at += run;
             self.place.after_word = Some(self.place.at);
             let inner = vec![Inline::Str(mark.to_string().repeat(run - 2))];
-            return Some(Inlines::one(Inline::Strong(inner)));
+            return Some(marked_up(mark, inner));
         }
         self.open(mark);
         let mut content = Inlines::default();
@@ -347,13 +347,7 @@ impl<'a> Parser<'a> {
             }
         }
         self.close();
-        let content = content.trimmed().0;
-        Some(Inlines::one(match mark {
-            '*' => Inline::Strong(content),
-            '/' => Inline::Emph(content),
-            '_' => Inline::Underline(content),
-            _ => Inline::Strikeout(content),
-        }))
+        Some(marked_up(mark, content.trimmed().0))
     }
 
     fn verbatim(&mut self, mark: char) -> Option<Inlines> {
@@ -638,7 +632,7 @@ impl<'a> Parser<'a> {
                             title: String::new(),
                         },
                     ),
-                    None => link_to(&target, self.nested(&label).trimmed().0),
+                    None => link_to(&target, self.nested(&label).0),
                 }
             }
             _ => return None,
@@ -830,7 +824,14 @@ impl<'a> Parser<'a> {
             return Some(Inlines::one(found));
         }
         end += usize::from(is_starred);
-        while let Some(open @ ('[' | '{')) = self.chars.get(end).copied() {
+        loop {
+            let spaces = self.chars[end..]
+                .iter()
+                .take_while(|ch| is_space(**ch))
+                .count();
+            let Some(open @ ('[' | '{')) = self.chars.get(end + spaces).copied() else {
+                break;
+            };
             let close = if open == '[' { "]" } else { "}" };
             let Some(argument) = self.find(end, close) else {
                 break;
@@ -941,6 +942,15 @@ impl<'a> Parser<'a> {
         let attr = super::blocks::source_attr(&language, &settings);
         Some(Inlines::one(Inline::Code(attr, code)))
     }
+}
+
+fn marked_up(mark: char, content: Vec<Inline>) -> Inlines {
+    Inlines::one(match mark {
+        '*' => Inline::Strong(content),
+        '/' => Inline::Emph(content),
+        '_' => Inline::Underline(content),
+        _ => Inline::Strikeout(content),
+    })
 }
 
 /// Characters that end a word. Everything else is plain text.
