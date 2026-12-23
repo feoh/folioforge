@@ -501,7 +501,7 @@ fn collapse_path(path: &str) -> String {
     }
 }
 
-fn unescape_uri(uri: &str) -> String {
+pub(super) fn unescape_uri(uri: &str) -> String {
     let bytes = uri.as_bytes();
     let mut unescaped = Vec::with_capacity(bytes.len());
     let mut index = 0;

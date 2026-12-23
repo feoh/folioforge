@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 mod archive;
+mod epub_identity;
 mod matrix_fixtures;
 mod parity;
 mod parity_results;
@@ -142,7 +143,7 @@ elif kind == 'zip':
         result={}
         for name in sorted(names):
             payload=archive.read(name)
-            if name.lower().endswith(('.xml','.rels','.xhtml','.opf','container.xml')):
+            if name.lower().endswith(('.xml','.rels','.xhtml','.opf','.ncx')):
                 try: result[name]=xml_events(payload)
                 except expat.ExpatError: result[name]={'invalid_xml_hex':payload.hex()}
             else: result[name]={'bytes_hex':payload.hex()}
@@ -1063,6 +1064,7 @@ fn apply_normalization_exceptions(
                     .ok_or_else(|| "timestamp normalization requires meta.xml".to_owned())?;
                 mask_element_text(meta, &["dc:date", "meta:creation-date"])?;
             }
+            "epub-generated-identity" if kind == "zip" => epub_identity::mask(&mut normalized)?,
             _ => {
                 return Err(format!(
                     "unsupported normalization exception {exception:?} for {kind}"

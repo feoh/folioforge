@@ -179,7 +179,7 @@ pub(super) fn document_meta(document: &Document) -> String {
     )
 }
 
-fn utc_timestamp(seconds: u64) -> String {
+pub(crate) fn utc_timestamp(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64;
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);

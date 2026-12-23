@@ -194,7 +194,7 @@ fn read_attributes(source: &str) -> (Attributes, bool, &str) {
 
 /// Replace character references. A known name may lack its semicolon when
 /// nothing that could belong to a longer name follows.
-fn decode_text(source: &str) -> String {
+pub(crate) fn decode_text(source: &str) -> String {
     let mut decoded = String::with_capacity(source.len());
     let mut rest = source;
     while let Some(index) = rest.find('&') {

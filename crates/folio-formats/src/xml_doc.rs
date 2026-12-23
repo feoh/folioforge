@@ -746,7 +746,7 @@ pub(crate) fn visit_images<'a>(blocks: &'a [Block], visit: &mut dyn FnMut(&'a Ta
     });
 }
 
-fn walk_blocks<'a>(
+pub(crate) fn walk_blocks<'a>(
     blocks: &'a [Block],
     on_block: &mut dyn FnMut(&'a Block),
     on_inline: &mut dyn FnMut(&'a Inline),

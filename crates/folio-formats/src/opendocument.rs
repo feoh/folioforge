@@ -11,6 +11,7 @@ mod standalone;
 mod styles;
 mod xml;
 
+pub(crate) use metadata::utc_timestamp;
 pub use reader::OpenDocumentReader;
 
 use crate::{

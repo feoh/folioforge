@@ -94,14 +94,30 @@ fn comparison_for(writer: &str) -> &'static str {
     }
 }
 
-/// The reference document both tools style their output with, and the values
-/// that vary between runs. Pandoc's own reference document is not ours to ship,
-/// so without a shared one no two packages could be equal.
-fn package_setup(writer: &str) -> Option<(&'static str, &'static [&'static str])> {
-    (writer == "docx").then_some((
-        "tests/compat/docx/writer/reference.docx",
-        &["docx-core-created-modified-timestamps"] as &[&str],
-    ))
+/// What both tools style a package with, and the values that vary between runs.
+struct PackageSetup {
+    /// The option that names the shared file.
+    option: &'static str,
+    path: &'static str,
+    exceptions: &'static [&'static str],
+}
+
+/// Pandoc's own reference document and stylesheet are not ours to ship, so
+/// without shared ones no two packages could be equal.
+fn package_setup(writer: &str) -> Option<PackageSetup> {
+    Some(match writer {
+        "docx" => PackageSetup {
+            option: "--reference-doc",
+            path: "tests/compat/docx/writer/reference.docx",
+            exceptions: &["docx-core-created-modified-timestamps"],
+        },
+        "epub" | "epub2" | "epub3" => PackageSetup {
+            option: "--css",
+            path: "crates/folio-formats/reference/epub.css",
+            exceptions: &["epub-generated-identity"],
+        },
+        _ => return None,
+    })
 }
 
 /// The `--readers` and `--writers` selection of a matrix run. A pair must be on
@@ -341,13 +357,19 @@ fn run_pair(
         args.push(format!("--pdf-engine={}", engine.display()));
     }
     let setup = package_setup(writer);
-    if let Some((reference_doc, _)) = setup {
-        let path = Path::new(ROOT).join("../../").join(reference_doc);
-        args.push(format!("--reference-doc={}", path.display()));
-        row["reference_doc"] = json!(reference_doc);
+    if let Some(setup) = &setup {
+        let path = Path::new(ROOT).join("../../").join(setup.path);
+        args.push(format!("{}={}", setup.option, path.display()));
+        row["shared_style"] = json!(setup.path);
     }
     let exceptions: Vec<String> = setup
-        .map(|(_, exceptions)| exceptions.iter().map(|name| (*name).to_owned()).collect())
+        .map(|setup| {
+            setup
+                .exceptions
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect()
+        })
         .unwrap_or_default();
     let extra_paths = config.execution_paths();
     let reference = run_reference(

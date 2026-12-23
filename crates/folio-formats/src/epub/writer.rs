@@ -1,51 +1,94 @@
-//! EPUB 3 writer with deterministic chapter splitting at level-one headers.
+//! Writer for EPUB 2 and EPUB 3 packages.
+
+use super::{
+    chapters::{self, FileIndex},
+    html4::Html4Attributes,
+    media::{Media, MediaFile},
+    metadata::{Metadata, Version},
+    mime,
+    navigation::{Contents, landmarks},
+    page::{Page, PageStyle},
+    walk,
+    xml::{Node, element},
+};
 use crate::{
-    html::HtmlWriter,
+    html::{
+        book::{Book, BookNotes},
+        flow::{FlowBuilder, Source},
+        markup::Markup,
+    },
+    image_size::ImageSize,
     package::write_deterministic_with_first_stored,
-    registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
+    registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
+    writer::WrapMode,
 };
 use folio_core::{
-    model::{Block, Document},
-    resource::ConversionContext,
+    model::{Document, MetaValue},
+    resource::{ConversionContext, ResolvedResource},
 };
-use std::collections::BTreeMap;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
-pub struct Epub3Writer;
+const DEFAULT_STYLESHEET: &[u8] = include_bytes!("../../reference/epub.css");
+const CONTAINER_NAMESPACE: &str = "urn:oasis:names:tc:opendocument:xmlns:container";
+const XHTML: &str = "application/xhtml+xml";
 
-fn split_chapters(document: &Document) -> Vec<Document> {
-    let mut blocks = Vec::new();
-    let mut chapters = Vec::new();
-    for block in &document.blocks {
-        if matches!(block, Block::Header(1, _, _)) && !blocks.is_empty() {
-            let mut chapter = document.clone();
-            chapter.blocks = std::mem::take(&mut blocks);
-            chapters.push(chapter);
+pub struct EpubWriter {
+    format: &'static str,
+    version: Version,
+}
+
+impl EpubWriter {
+    pub const fn epub2(format: &'static str) -> Self {
+        Self {
+            format,
+            version: Version::Epub2,
         }
-        blocks.push(block.clone());
     }
-    if !blocks.is_empty() || chapters.is_empty() {
-        let mut chapter = document.clone();
-        chapter.blocks = blocks;
-        chapters.push(chapter);
+
+    pub const fn epub3(format: &'static str) -> Self {
+        Self {
+            format,
+            version: Version::Epub3,
+        }
     }
-    chapters
+
+    fn fail(&self, message: impl ToString) -> FormatError {
+        FormatError::new(self.format, message.to_string())
+    }
+
+    fn stylesheets(
+        &self,
+        metadata: &Metadata,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+    ) -> Result<Vec<Vec<u8>>, FormatError> {
+        let mut stylesheets = Vec::new();
+        for path in &metadata.stylesheets {
+            match context.resolve(path) {
+                Ok(ResolvedResource::Embedded { asset, .. }) => {
+                    stylesheets.push(asset.bytes.to_vec());
+                }
+                Ok(ResolvedResource::Remote(_)) => {
+                    return Err(self.fail(format!("remote stylesheet {path:?} is not fetched")));
+                }
+                Err(error) => {
+                    return Err(self.fail(format!("cannot read stylesheet {path:?}: {error}")));
+                }
+            }
+        }
+        stylesheets.extend(options.book.stylesheets.iter().cloned());
+        if stylesheets.is_empty() {
+            stylesheets.push(DEFAULT_STYLESHEET.to_vec());
+        }
+        Ok(stylesheets)
+    }
 }
 
-fn chapter_heading_id(chapter: &Document) -> Option<&str> {
-    chapter.blocks.iter().find_map(|block| match block {
-        Block::Header(1, attr, _) if !attr.identifier.is_empty() => Some(attr.identifier.as_str()),
-        _ => None,
-    })
-}
-
-fn chapter_heading_html(body: &str) -> Option<&str> {
-    let heading_start = body.find("<h1")?;
-    let content_start = body[heading_start..].find('>')? + heading_start + 1;
-    let content_end = body[content_start..].find("</h1>")? + content_start;
-    Some(&body[content_start..content_end])
-}
-
-impl Writer for Epub3Writer {
+impl Writer for EpubWriter {
     fn write(
         &self,
         document: &Document,
@@ -53,111 +96,538 @@ impl Writer for Epub3Writer {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let numbered;
-        let document = if options.number_sections {
-            // Number before splitting so counters run across chapters.
-            numbered = crate::passes::number_sections(document, &options.number_offset);
-            &numbered
+        if let SyntaxHighlighting::Style(style) = &options.syntax_highlighting
+            && !crate::highlight::is_supported_style(style)
+        {
+            return Err(self.fail(format!("unsupported syntax-highlighting style {style:?}")));
+        }
+        let document = &with_metadata_options(document, options);
+        let timestamp = crate::opendocument::utc_timestamp(source_seconds());
+        let mut metadata = Metadata::from_document(document);
+        if let Some(elements) = &options.book.metadata {
+            metadata
+                .merge_elements(elements, context.validation_limits())
+                .map_err(|message| self.fail(format!("invalid EPUB metadata: {message}")))?;
+        }
+        let identifier = if metadata.has_identifier() {
+            String::new()
         } else {
-            document
+            random_identifier(document)
         };
-        let chapters = split_chapters(document);
-        let chapter_files = chapters
-            .iter()
-            .enumerate()
-            .map(|(index, chapter)| {
-                let name = if chapters.len() == 1 {
-                    "chapter.xhtml".to_owned()
-                } else {
-                    format!("chapter-{:03}.xhtml", index + 1)
-                };
-                (name, chapter)
-            })
+        metadata.complete(identifier, environment_language(), &timestamp);
+        let stylesheets = self.stylesheets(&metadata, options, context)?;
+        crate::html::warn_about_math(document, options, context);
+
+        let mut blocks = document.blocks.clone();
+        chapters::identify_headings(&mut blocks);
+        let title = match document.metadata.get("title") {
+            Some(MetaValue::Inlines(title)) => title.clone(),
+            Some(value) => first_title(value),
+            None => Vec::new(),
+        };
+        let plain_title = Some(crate::xml_doc::text_of(&title)).filter(|title| !title.is_empty());
+        chapters::add_first_heading(&mut blocks, title);
+        if self.version == Version::Epub2 {
+            walk::blocks(&mut blocks, &mut Html4Attributes);
+        }
+        let mut media = Media::new(document, context, self.format);
+        media.collect(&mut blocks)?;
+        let cover = match (&options.book.cover_image, &metadata.cover_image) {
+            (Some((name, bytes)), _) => Some((name.clone(), media.add(name, bytes)?)),
+            (None, Some(url)) => media.new_file(url)?.map(|index| (url.clone(), index)),
+            (None, None) => None,
+        };
+        let files = media.files;
+
+        let mut builder = FlowBuilder::new(i64::MAX);
+        // Pandoc ignores number offsets in books.
+        if options.number_sections {
+            let shallowest = crate::passes::shallowest_heading(&blocks);
+            builder = builder.number_from(&[], shallowest);
+        }
+        let flows = builder
+            .build(blocks.iter().map(Source::Block))
+            .map_err(|message| self.fail(message))?;
+        let entries = chapters::outline(&flows);
+        let chapters = chapters::split(flows, options.book.split_level.unwrap_or(1));
+        let names = (1..=chapters.len())
+            .map(|number| format!("ch{number:03}.xhtml"))
             .collect::<Vec<_>>();
-        let mut chapter_xhtml = Vec::with_capacity(chapters.len());
-        let mut chapter_labels = Vec::with_capacity(chapters.len());
-        for (index, (filename, chapter)) in chapter_files.iter().enumerate() {
-            let mut chapter_options = options.clone();
-            chapter_options.standalone = false;
-            chapter_options.number_sections = false;
-            let mut output = crate::registry::BufferedOutput::default();
-            HtmlWriter::new("html").write(chapter, &chapter_options, context, &mut output)?;
-            let mut body = String::from_utf8(output.main).map_err(|error| {
-                FormatError::new(
-                    "epub",
-                    format!("HTML writer emitted invalid UTF-8: {error}"),
-                )
-            })?;
-            for (target_index, (target_file, target)) in chapter_files.iter().enumerate() {
-                if index != target_index {
-                    if let Some(identifier) = chapter_heading_id(target) {
-                        body = body.replace(
-                            &format!("href=\"#{identifier}\""),
-                            &format!("href=\"{target_file}#{identifier}\""),
-                        );
-                    }
+        let mut index = FileIndex::default();
+        for (chapter, name) in chapters.iter().zip(&names) {
+            index.add_chapter(chapter, name);
+        }
+
+        let stylesheet_paths = (1..=stylesheets.len())
+            .map(|number| format!("styles/stylesheet{number}.css"))
+            .collect::<Vec<_>>();
+        let style = PageStyle {
+            version: self.version,
+            language: &metadata.language,
+            stylesheets: &stylesheet_paths,
+            options,
+        };
+        let title = plain_title
+            .as_deref()
+            .or_else(|| metadata.title())
+            .unwrap_or("UNTITLED");
+        let mut package = PackageFiles::new(options.book.directory.as_deref().unwrap_or("EPUB"));
+        let mut pages = Vec::new();
+
+        if let Some((_, file)) = &cover {
+            let body = cover_body(&files[*file]);
+            let page = style.page(&Page {
+                title,
+                body_id: "cover",
+                root: "../",
+                body: &body,
+                ..Page::default()
+            });
+            pages.push(("cover.xhtml".to_owned(), page));
+        }
+        let has_title_page = !options.book.omit_title_page;
+        if has_title_page {
+            let page = style.page(&Page {
+                title,
+                body_type: "frontmatter",
+                root: "../",
+                direction: match document.metadata.get("dir") {
+                    Some(direction) => Some(super::metadata::plain_text(direction)),
+                    None => None,
                 }
+                .as_deref(),
+                head: &style.head(document),
+                body: &style.title_page_body(document, "Abstract"),
+                ..Page::default()
+            });
+            pages.push(("title_page.xhtml".to_owned(), page));
+        }
+        let notes = match self.version {
+            Version::Epub2 => BookNotes::Epub2,
+            Version::Epub3 => BookNotes::Epub3,
+        };
+        for (chapter, name) in chapters.iter().zip(&names) {
+            let mut renderer = style.renderer();
+            renderer.book = Some(Book {
+                files: &index.files,
+                notes,
+            });
+            let mut out = Markup::default();
+            renderer.flows(chapter, &mut out);
+            let mut footnotes = Markup::default();
+            renderer.footnotes(&mut footnotes);
+            if !footnotes.is_empty() {
+                out.newline();
+                out.append(footnotes);
             }
-            chapter_labels.push(
-                chapter_heading_html(&body)
-                    .map(str::to_owned)
-                    .filter(|label| !label.is_empty())
-                    .unwrap_or_else(|| format!("Chapter {}", index + 1)),
-            );
-            chapter_xhtml.push((filename.clone(), format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Chapter</title></head><body>{body}</body></html>"
-            )));
+            if let Some(error) = renderer.error.take() {
+                return Err(error);
+            }
+            let page = style.page(&Page {
+                title: name,
+                body_type: "bodymatter",
+                root: "../",
+                highlighting: renderer.has_highlight,
+                body: &out.render(WrapMode::None, 0),
+                ..Page::default()
+            });
+            pages.push((name.clone(), page));
         }
-        let manifest = chapter_files.iter().enumerate().map(|(index, (filename, _))| {
-            let id = if chapter_files.len() == 1 { "chapter".to_owned() } else { format!("chapter{}", index + 1) };
-            format!("<item id=\"{id}\" href=\"text/{filename}\" media-type=\"application/xhtml+xml\"/>")
-        }).collect::<String>();
-        let spine = (0..chapter_files.len())
-            .map(|index| {
-                let id = if chapter_files.len() == 1 {
-                    "chapter".to_owned()
-                } else {
-                    format!("chapter{}", index + 1)
-                };
-                format!("<itemref idref=\"{id}\"/>")
-            })
-            .collect::<String>();
-        let navigation = chapter_files
-            .iter()
-            .enumerate()
-            .map(|(index, (filename, chapter))| {
-                let href = chapter_heading_id(chapter).map_or_else(
-                    || format!("text/{filename}"),
-                    |id| format!("text/{filename}#{id}"),
-                );
-                format!("<li><a href=\"{href}\">{}</a></li>", chapter_labels[index])
-            })
-            .collect::<String>();
-        let mut members = BTreeMap::from([
-            (
-                "META-INF/container.xml".to_owned(),
-                b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"EPUB/package.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>".to_vec(),
-            ),
-            (
-                "EPUB/package.opf".to_owned(),
-                format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"book-id\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"book-id\">urn:folioforge:book</dc:identifier><dc:title>Untitled</dc:title><dc:language>en</dc:language></metadata><manifest>{manifest}<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/></manifest><spine>{spine}</spine></package>").into_bytes(),
-            ),
-            (
-                "EPUB/nav.xhtml".to_owned(),
-                format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Navigation</title></head><body><nav epub:type=\"toc\" id=\"toc\"><h1>Contents</h1><ol>{navigation}</ol></nav></body></html>").into_bytes(),
-            ),
-        ]);
-        for (filename, content) in chapter_xhtml {
-            members.insert(format!("EPUB/text/{filename}"), content.into_bytes());
+
+        let contents_title = document
+            .metadata
+            .get("toc-title")
+            .map_or_else(|| title.to_owned(), super::metadata::plain_text);
+        let contents = Contents {
+            entries: &entries,
+            depth: i64::try_from(options.toc_depth).unwrap_or(i64::MAX),
+            files: &index,
+        };
+        let marks = landmarks(has_title_page, options.table_of_contents, cover.is_some());
+        // Pandoc names an untitled book after its input file here.
+        let source_name = context.source_path().map_or_else(
+            || "-".to_owned(),
+            |path| {
+                path.file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            },
+        );
+        let navigation = style.page(&Page {
+            title: plain_title.as_deref().unwrap_or(&source_name),
+            body_type: "frontmatter",
+            body: &contents.navigation(&style, &contents_title, &marks),
+            ..Page::default()
+        });
+        let cover_source = cover.as_ref().map(|(source, _)| item_id(source));
+        let ncx = contents.ncx(
+            metadata.identifier(),
+            title,
+            has_title_page.then(|| plain_title.as_deref().unwrap_or_default()),
+            cover_source.as_deref(),
+        );
+        let package_document = PackageDocument {
+            version: self.version,
+            metadata: &metadata,
+            timestamp: &timestamp,
+            stylesheets: &stylesheet_paths,
+            pages: &pages,
+            media: &files,
+            cover: cover.map(|(_, file)| file),
+            fonts: &options.book.fonts,
+            contents_title: &contents_title,
+            contents_in_spine: options.table_of_contents,
+            has_title: plain_title.is_some(),
+        };
+        package.add("content.opf", package_document.node().document());
+        package.add("toc.ncx", ncx.document());
+        package.add("nav.xhtml", navigation);
+        for (path, bytes) in stylesheet_paths.iter().zip(stylesheets) {
+            package.add(path, bytes);
         }
-        let bytes =
-            write_deterministic_with_first_stored("mimetype", b"application/epub+zip", &members)
-                .map_err(|error| FormatError::new("epub", error.to_string()))?;
-        sink.write_main(&bytes)
-            .map_err(|error| FormatError::new("epub", error.to_string()))
+        for (name, page) in &pages {
+            package.add(&format!("text/{name}"), page.as_bytes());
+        }
+        for file in &files {
+            package.add(&file.path, file.asset.bytes.to_vec());
+        }
+        for (name, bytes) in &options.book.fonts {
+            package.add(&format!("fonts/{name}"), bytes.as_slice());
+        }
+        let bytes = package.write().map_err(|error| self.fail(error))?;
+        sink.write_main(&bytes).map_err(|error| self.fail(error))
     }
 
     fn output_kind(&self) -> OutputKind {
         OutputKind::Binary
+    }
+}
+
+/// The document with the metadata set on the command line.
+fn with_metadata_options(document: &Document, options: &FormatOptions) -> Document {
+    let mut document = document.clone();
+    for (name, value) in &options.template.metadata {
+        document.metadata.insert(name.clone(), value.clone());
+    }
+    document
+}
+
+fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
+    match value {
+        MetaValue::List(values) => values.first().map(first_title).unwrap_or_default(),
+        MetaValue::Map(fields) => fields.get("text").map(first_title).unwrap_or_default(),
+        MetaValue::Inlines(inlines) => inlines.clone(),
+        MetaValue::Blocks(blocks) => crate::xml_doc::blocks_to_inlines(blocks),
+        MetaValue::String(text) => crate::xml_tree::words(text),
+        MetaValue::Bool(_) => Vec::new(),
+    }
+}
+
+fn source_seconds() -> u64 {
+    std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_secs())
+        })
+        // The last second of the year 9999.
+        .min(253_402_300_799)
+}
+
+/// An identifier for a book that has none. It only depends on the book when
+/// `SOURCE_DATE_EPOCH` asks for reproducible output.
+fn random_identifier(document: &Document) -> String {
+    let mut hash = Sha256::new();
+    hash.update(format!("{:?}{:?}", document.metadata, document.blocks));
+    if std::env::var_os("SOURCE_DATE_EPOCH").is_none() {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        hash.update(now.to_le_bytes());
+        hash.update(std::process::id().to_le_bytes());
+    } else {
+        hash.update(source_seconds().to_le_bytes());
+    }
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&hash.finalize()[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let digits = bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    format!(
+        "urn:uuid:{}-{}-{}-{}-{}",
+        &digits[..8],
+        &digits[8..12],
+        &digits[12..16],
+        &digits[16..20],
+        &digits[20..]
+    )
+}
+
+/// The language of the user's environment, for books that name none.
+fn environment_language() -> String {
+    std::env::var("LANG")
+        .ok()
+        .map(|language| {
+            language
+                .split('.')
+                .next()
+                .unwrap_or_default()
+                .replace('_', "-")
+        })
+        .filter(|language| !language.is_empty())
+        .unwrap_or_else(|| "en-US".into())
+}
+
+/// A manifest identifier for a file.
+fn item_id(path: &str) -> String {
+    path.rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .map(|character| {
+            if character.is_alphanumeric() || matches!(character, '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn cover_body(file: &MediaFile) -> String {
+    let (width, height) =
+        ImageSize::read(&file.asset.bytes).map_or((100.0, 100.0), |size| (size.width, size.height));
+    format!(
+        "<div id=\"cover-image\">\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" version=\"1.1\" width=\"100%\" height=\"100%\" viewBox=\"0 0 {width} {height}\" preserveAspectRatio=\"xMidYMid\">\n<image width=\"{width}\" height=\"{height}\" xlink:href=\"../{}\" />\n</svg>\n</div>",
+        file.path
+    )
+}
+
+struct PackageDocument<'a> {
+    version: Version,
+    metadata: &'a Metadata,
+    timestamp: &'a str,
+    stylesheets: &'a [String],
+    pages: &'a [(String, String)],
+    media: &'a [MediaFile],
+    cover: Option<usize>,
+    fonts: &'a [(String, Vec<u8>)],
+    contents_title: &'a str,
+    contents_in_spine: bool,
+    has_title: bool,
+}
+
+impl PackageDocument<'_> {
+    fn node(&self) -> Node {
+        let mut attributes = vec![
+            (
+                "version",
+                match self.version {
+                    Version::Epub2 => "2.0",
+                    Version::Epub3 => "3.0",
+                },
+            ),
+            ("xmlns", "http://www.idpf.org/2007/opf"),
+        ];
+        if self.version == Version::Epub3 {
+            attributes.push(("xml:lang", &self.metadata.language));
+        }
+        attributes.push(("unique-identifier", "epub-id-1"));
+        if self.version == Version::Epub3 {
+            attributes.push((
+                "prefix",
+                "ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/",
+            ));
+        }
+        let cover_id = self.cover.map(|index| item_id(&self.media[index].path));
+        let reference = |kind: &str, title: &str, href: &str| {
+            element(
+                "reference",
+                &[("type", kind), ("title", title), ("href", href)],
+                Vec::new(),
+            )
+        };
+        let mut guide = vec![reference("toc", self.contents_title, "nav.xhtml")];
+        if self.cover.is_some() {
+            guide.push(reference("cover", "Cover", "text/cover.xhtml"));
+        }
+        element(
+            "package",
+            &attributes,
+            vec![
+                self.metadata
+                    .element(self.version, self.timestamp, cover_id.as_deref()),
+                element("manifest", &[], self.manifest()),
+                self.spine(),
+                element("guide", &[], guide),
+            ],
+        )
+    }
+
+    fn manifest(&self) -> Vec<Node> {
+        let item = |id: &str, href: &str, media_type: &str, properties: &str| {
+            let mut attributes = vec![("id", id), ("href", href), ("media-type", media_type)];
+            if self.version == Version::Epub3 && !properties.is_empty() {
+                attributes.push(("properties", properties));
+            }
+            element("item", &attributes, Vec::new())
+        };
+        let mut items = vec![
+            item("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+            item("nav", "nav.xhtml", XHTML, "nav"),
+        ];
+        for (index, path) in self.stylesheets.iter().enumerate() {
+            items.push(item(
+                &format!("stylesheet{}", index + 1),
+                path,
+                "text/css",
+                "",
+            ));
+        }
+        for (name, page) in self.pages {
+            let properties = [("<math", "mathml"), ("<svg", "svg")]
+                .into_iter()
+                .filter(|(tag, _)| page.contains(tag))
+                .map(|(_, property)| property)
+                .collect::<Vec<_>>()
+                .join(" ");
+            items.push(item(
+                &item_id(name),
+                &format!("text/{name}"),
+                XHTML,
+                &properties,
+            ));
+        }
+        for (index, file) in self.media.iter().enumerate().rev() {
+            let id = item_id(&file.path);
+            let media_type = file
+                .media_type
+                .as_deref()
+                .unwrap_or("application/octet-stream");
+            if self.version == Version::Epub3 && self.cover == Some(index) {
+                items.push(element(
+                    "item",
+                    &[
+                        ("properties", "cover-image"),
+                        ("id", &id),
+                        ("href", &file.path),
+                        ("media-type", media_type),
+                    ],
+                    Vec::new(),
+                ));
+            } else {
+                items.push(item(&id, &file.path, media_type, ""));
+            }
+        }
+        for (name, _) in self.fonts {
+            items.push(item(
+                &item_id(name),
+                &format!("fonts/{name}"),
+                mime::from_path(name).unwrap_or("application/octet-stream"),
+                "",
+            ));
+        }
+        items
+    }
+
+    fn spine(&self) -> Node {
+        let mut attributes = vec![("toc", "ncx")];
+        if self.version == Version::Epub3
+            && let Some(direction) = self.metadata.page_direction
+        {
+            attributes.push(("page-progression-direction", direction));
+        }
+        let mut references = Vec::new();
+        let mut contents = self
+            .contents_in_spine
+            .then(|| element("itemref", &[("idref", "nav")], Vec::new()));
+        for (name, _) in self.pages {
+            let id = item_id(name);
+            if name == "title_page.xhtml" {
+                let linear = if self.has_title { "yes" } else { "no" };
+                references.push(element(
+                    "itemref",
+                    &[("idref", &id), ("linear", linear)],
+                    Vec::new(),
+                ));
+                references.extend(contents.take());
+                continue;
+            }
+            if name != "cover.xhtml" {
+                references.extend(contents.take());
+            }
+            references.push(element("itemref", &[("idref", &id)], Vec::new()));
+        }
+        element("spine", &attributes, references)
+    }
+}
+
+struct PackageFiles {
+    directory: String,
+    members: BTreeMap<String, Vec<u8>>,
+}
+
+impl PackageFiles {
+    fn new(directory: &str) -> Self {
+        let mut members = BTreeMap::new();
+        let directory = if directory.is_empty() {
+            String::new()
+        } else {
+            format!("{directory}/")
+        };
+        let package_document = format!("{directory}content.opf");
+        let container = element(
+            "container",
+            &[("version", "1.0"), ("xmlns", CONTAINER_NAMESPACE)],
+            vec![element(
+                "rootfiles",
+                &[],
+                vec![element(
+                    "rootfile",
+                    &[
+                        ("full-path", &package_document),
+                        ("media-type", "application/oebps-package+xml"),
+                    ],
+                    Vec::new(),
+                )],
+            )],
+        );
+        members.insert(
+            "META-INF/container.xml".into(),
+            container.document().into_bytes(),
+        );
+        let options = element(
+            "display_options",
+            &[],
+            vec![element(
+                "platform",
+                &[("name", "*")],
+                vec![super::xml::text_element(
+                    "option",
+                    &[("name", "specified-fonts")],
+                    "true",
+                )],
+            )],
+        );
+        members.insert(
+            "META-INF/com.apple.ibooks.display-options.xml".into(),
+            options.document().into_bytes(),
+        );
+        Self { directory, members }
+    }
+
+    fn add(&mut self, path: &str, bytes: impl Into<Vec<u8>>) {
+        self.members
+            .insert(format!("{}{path}", self.directory), bytes.into());
+    }
+
+    fn write(&self) -> Result<Vec<u8>, crate::package::PackageError> {
+        write_deterministic_with_first_stored("mimetype", b"application/epub+zip", &self.members)
     }
 }

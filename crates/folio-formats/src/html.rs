@@ -1,6 +1,7 @@
 //! HTML 4/5 writers and the HTML5-tree-based reader.
 
 mod attributes;
+pub(crate) mod book;
 mod code;
 pub(crate) mod flow;
 pub(crate) mod markup;
@@ -20,6 +21,7 @@ use folio_core::resource::ConversionContext;
 use markup::{Markup, escape_attribute, escape_text};
 pub use reader::HtmlReader;
 use render::Renderer;
+pub(crate) use tags::decode_text;
 
 fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {
     match method {
@@ -96,7 +98,7 @@ fn toc_list(
     out.close("ul");
 }
 
-fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
+pub(crate) fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {
     let mut output = Vec::new();
     for inline in inlines {
         match inline {
@@ -132,6 +134,40 @@ fn metadata_plain(value: &MetaValue) -> String {
             .join(", "),
         MetaValue::Bool(value) => value.to_string(),
         MetaValue::Map(_) | MetaValue::Blocks(_) => String::new(),
+    }
+}
+
+pub(crate) fn warn_about_math(
+    document: &Document,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) {
+    match options.math_method {
+        None | Some(MathMethod::MathML) => {
+            for (source, error) in
+                crate::math::conversion_warnings_with(document, |source, kind| {
+                    crate::texmath::tex_to_annotated_mathml(source, kind).map(|_| ())
+                })
+            {
+                context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source:?}; rendering as TeX"),
+                    Some(error),
+                );
+            }
+        }
+        Some(MathMethod::Plain) => {
+            for (source, error) in crate::math::conversion_warnings_with(document, |source, _| {
+                crate::texmath::tex_to_inlines(source).map(|_| ())
+            }) {
+                context.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("Could not convert TeX math {source}, rendering as TeX"),
+                    Some(error),
+                );
+            }
+        }
+        _ => {}
     }
 }
 
@@ -241,43 +277,6 @@ impl HtmlWriter {
         Ok(body)
     }
 
-    fn warn_about_math(
-        &self,
-        document: &Document,
-        options: &FormatOptions,
-        context: &mut ConversionContext,
-    ) {
-        match options.math_method {
-            None | Some(MathMethod::MathML) => {
-                for (source, error) in
-                    crate::math::conversion_warnings_with(document, |source, kind| {
-                        crate::texmath::tex_to_annotated_mathml(source, kind).map(|_| ())
-                    })
-                {
-                    context.warn(
-                        DiagnosticCode::MathConversionFallback,
-                        format!("Could not convert TeX math {source:?}; rendering as TeX"),
-                        Some(error),
-                    );
-                }
-            }
-            Some(MathMethod::Plain) => {
-                for (source, error) in
-                    crate::math::conversion_warnings_with(document, |source, _| {
-                        crate::texmath::tex_to_inlines(source).map(|_| ())
-                    })
-                {
-                    context.warn(
-                        DiagnosticCode::MathConversionFallback,
-                        format!("Could not convert TeX math {source}, rendering as TeX"),
-                        Some(error),
-                    );
-                }
-            }
-            _ => {}
-        }
-    }
-
     fn page_start(
         &self,
         document: &Document,
@@ -327,7 +326,7 @@ impl Writer for HtmlWriter {
                 format!("unsupported syntax-highlighting style {style:?}"),
             ));
         }
-        self.warn_about_math(document, options, context);
+        warn_about_math(document, options, context);
         let mut renderer = Renderer::new(self.format, self.html5(), self.slides, options);
         let body = self.body(document, options, &mut renderer)?;
         let output = if options.standalone {

@@ -219,7 +219,30 @@ pub struct FormatOptions {
     pub track_changes: Option<TrackChanges>,
     /// Template, metadata, variable and include inputs for template-capable writers.
     pub template: crate::template::TemplateOptions,
+    /// Settings of the formats that divide a document into several pages.
+    pub book: BookOptions,
 }
+
+/// How the EPUB and chunked HTML writers build their packages.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BookOptions {
+    /// Deepest heading level that starts a new page; 1 unless set.
+    pub split_level: Option<i64>,
+    /// Contents of the stylesheets, after those the document names.
+    pub stylesheets: Vec<Vec<u8>>,
+    /// File name pattern of the pages of chunked HTML.
+    pub chunk_template: Option<String>,
+    /// File name and content of the cover image.
+    pub cover_image: Option<(String, Vec<u8>)>,
+    /// Dublin Core elements to add to the metadata.
+    pub metadata: Option<String>,
+    pub omit_title_page: bool,
+    /// File names and contents of fonts to embed.
+    pub fonts: Vec<(String, Vec<u8>)>,
+    /// Directory of the package's content, `EPUB` unless set.
+    pub directory: Option<String>,
+}
+
 impl FormatOptions {
     /// Drop section and slide options that have no effect on `writer`, as
     /// Pandoc does, and name the first one that Pandoc honors for this writer
@@ -262,9 +285,6 @@ impl FormatOptions {
             self.number_offset.clear();
         }
         if self.section_divs {
-            if epub {
-                return Err("--section-divs");
-            }
             self.section_divs = html || slides;
         }
         if self.top_level_division.is_some() {
@@ -395,6 +415,7 @@ impl Default for FormatOptions {
             toc_depth: 3,
             slide_level: None,
             template: crate::template::TemplateOptions::default(),
+            book: BookOptions::default(),
         }
     }
 }

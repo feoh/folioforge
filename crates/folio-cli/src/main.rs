@@ -1,3 +1,4 @@
+mod book;
 mod defaults;
 
 use base64::Engine;
@@ -19,16 +20,20 @@ const MAX_INPUT_BYTES: u64 = 128 * 1024 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn read_reference_document(path: &Path) -> Result<Vec<u8>, String> {
+    read_local_file(path, "reference document")
+}
+
+fn read_local_file(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
     let mut file = File::open(path)
-        .map_err(|error| format!("cannot open reference document {}: {error}", path.display()))?;
+        .map_err(|error| format!("cannot open {kind} {}: {error}", path.display()))?;
     let mut bytes = Vec::new();
     Read::by_ref(&mut file)
         .take(MAX_INPUT_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("cannot read reference document {}: {error}", path.display()))?;
+        .map_err(|error| format!("cannot read {kind} {}: {error}", path.display()))?;
     if bytes.len() as u64 > MAX_INPUT_BYTES {
         return Err(format!(
-            "reference document {} exceeds the {MAX_INPUT_BYTES}-byte input limit",
+            "{kind} {} exceeds the {MAX_INPUT_BYTES}-byte input limit",
             path.display()
         ));
     }
@@ -96,6 +101,7 @@ struct Cli {
     embed_resources: bool,
     self_contained: bool,
     list: Option<Direction>,
+    book: book::BookArguments,
 }
 
 /// One entry per option line of `--help`, in display order. A new option adds a line here.
@@ -347,7 +353,7 @@ fn usage() -> String {
     format!(
         "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n{}",
         env!("CARGO_PKG_VERSION"),
-        OPTION_HELP.join("\n")
+        [OPTION_HELP, book::HELP].concat().join("\n")
     )
 }
 
@@ -412,6 +418,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         embed_resources: false,
         self_contained: false,
         list: None,
+        book: book::BookArguments::default(),
     };
     let mut index = 0;
     let mut positional_only = false;
@@ -734,6 +741,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             if cli.track_changes.replace(value).is_some() {
                 return Err("--track-changes may be specified only once".into());
             }
+        } else if !positional_only && cli.book.parse(&args, &mut index)? {
         } else if !positional_only && raw == "--reference-doc" {
             if cli
                 .reference_doc
@@ -1947,7 +1955,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     // themselves instead of from a template.
     let assembled_package = matches!(
         to.0.as_str(),
-        "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3"
+        "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3" | "chunkedhtml"
     ) && cli.template.is_none()
         && cli.data_dir.is_none()
         && cli.variables.is_empty()
@@ -2042,6 +2050,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         .map_err(|option| format!("{option} is not implemented for {} output yet", to.0))?;
     writer_adapter_options.template = pass_options.template;
     writer_adapter_options.reference_doc = reference_doc;
+    writer_adapter_options.book = cli.book.load(&to.0)?;
 
     if cli.embed_resources && cli.extract_media.is_some() {
         return Err(

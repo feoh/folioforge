@@ -25,6 +25,8 @@ pub(crate) struct Renderer<'a> {
     pub in_slide_stack: bool,
     pub has_highlight: bool,
     pub error: Option<FormatError>,
+    /// The book this page is part of.
+    pub book: Option<super::book::Book<'a>>,
     pub(super) code_blocks: usize,
     notes: Vec<Markup>,
     in_link: bool,
@@ -57,6 +59,7 @@ impl<'a> Renderer<'a> {
             in_slide_stack: false,
             has_highlight: false,
             error: None,
+            book: None,
             code_blocks: 0,
             notes: Vec::new(),
             in_link: false,
@@ -136,7 +139,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    pub(super) fn blocks(&mut self, blocks: &[Block], out: &mut Markup) {
+    pub(crate) fn blocks(&mut self, blocks: &[Block], out: &mut Markup) {
         self.blocks_spaced(blocks, Spacing::Lines, out);
     }
 
@@ -747,6 +750,7 @@ impl<'a> Renderer<'a> {
             return;
         }
         let url = match target.url.strip_prefix('#') {
+            Some(fragment) if self.book.is_some() => self.fragment_url(fragment),
             Some(fragment) => format!(
                 "#{}{}",
                 self.fragment_prefix(),
@@ -832,7 +836,9 @@ impl<'a> Renderer<'a> {
         let text = plain_text(children);
         let (tag, fallback) = match media_kind(&target.url) {
             MediaKind::Image => {
-                if !text.is_empty() && attribute(attr, "alt").is_none() {
+                if (!text.is_empty() || self.needs_alternative_text())
+                    && attribute(attr, "alt").is_none()
+                {
                     image.push(("alt".into(), text));
                 }
                 out.void("img", &image);
@@ -924,6 +930,13 @@ impl<'a> Renderer<'a> {
         let index = self.notes.len();
         let number = index + 1;
         let prefix = self.fragment_prefix();
+        let outer_link = std::mem::replace(&mut self.in_link, false);
+        if let Some(content) = self.epub_note(number, blocks, out) {
+            self.in_link = outer_link;
+            self.notes.truncate(index);
+            self.notes.push(content);
+            return;
+        }
         let mut content = Markup::default();
         let mut backlink = vec![
             ("href".into(), format!("#{prefix}fnref{number}")),
@@ -936,7 +949,6 @@ impl<'a> Renderer<'a> {
         link.open("a", &backlink);
         link.text("↩\u{fe0e}");
         link.close("a");
-        let outer_link = std::mem::replace(&mut self.in_link, false);
         match blocks.split_last() {
             None => {}
             Some((last @ (Block::Para(inlines) | Block::Plain(inlines)), rest))
@@ -988,6 +1000,10 @@ impl<'a> Renderer<'a> {
         if self.notes.is_empty() {
             return;
         }
+        let mut notes = std::mem::take(&mut self.notes);
+        if self.epub_footnotes(&mut notes, out) {
+            return;
+        }
         let class = if self.slides.is_some() && !self.html5 {
             "footnotes slide"
         } else {
@@ -1007,7 +1023,7 @@ impl<'a> Renderer<'a> {
         out.void("hr", &[]);
         out.newline();
         out.open("ol", &[]);
-        for (index, note) in std::mem::take(&mut self.notes).into_iter().enumerate() {
+        for (index, note) in notes.into_iter().enumerate() {
             out.newline();
             out.open("li", &[("id".into(), format!("fn{}", index + 1))]);
             out.append(note);
