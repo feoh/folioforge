@@ -290,7 +290,7 @@ impl FormatOptions {
             self.section_divs = html || slides;
         }
         if self.top_level_division.is_some() {
-            if docx || epub {
+            if docx {
                 return Err("--top-level-division");
             }
             if !(docbook || latex || beamer || matches!(writer, "context" | "tei")) {
@@ -301,7 +301,7 @@ impl FormatOptions {
             self.incremental = None;
         }
         if self.list_of_figures || self.list_of_tables {
-            if epub || (standalone && writer == "context") {
+            if standalone && writer == "context" {
                 return Err("--list-of-figures/--list-of-tables");
             }
             if !(docx || (standalone && (latex || beamer))) {

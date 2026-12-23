@@ -441,9 +441,15 @@ impl<'a> Site<'a> {
                 .map(|name| TemplateValue::String(escape(name))),
         );
         self.context.insert("css", list(stylesheets));
-        let mut math = String::new();
-        crate::html::append_math_bootstrap(&mut math, options.math_method.as_ref());
-        self.context.insert("math", TemplateValue::String(math));
+        let mut has_math = false;
+        crate::xml_doc::walk_blocks(&document.blocks, &mut |_| {}, &mut |inline| {
+            has_math |= matches!(inline, Inline::Math(..));
+        });
+        if has_math {
+            let mut math = String::new();
+            crate::html::append_math_bootstrap(&mut math, options.math_method.as_ref());
+            self.context.insert("math", TemplateValue::String(math));
+        }
         self.context.insert("html5", TemplateValue::Bool(true));
         for (name, paths) in [
             ("include-before", &options.template.before_body),
@@ -452,10 +458,7 @@ impl<'a> Site<'a> {
             if paths.is_empty() {
                 continue;
             }
-            let mut included = values(field(name))
-                .into_iter()
-                .map(|value| self.value(value))
-                .collect::<Vec<_>>();
+            let mut included = Vec::with_capacity(paths.len());
             for path in paths {
                 let source = std::fs::read_to_string(path)
                     .map_err(|error| fail(format!("cannot read {}: {error}", path.display())))?;

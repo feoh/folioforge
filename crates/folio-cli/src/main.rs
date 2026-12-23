@@ -1865,7 +1865,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         }
     };
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
-    from.1.standalone = cli.standalone;
+    // Packages are complete documents, so readers treat the input as one too.
+    from.1.standalone = cli.standalone
+        || matches!(
+            to.0.as_str(),
+            "docx" | "odt" | "pptx" | "pdf" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+        );
     from.1.preserve_tabs = cli.preserve_tabs.unwrap_or(false);
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
@@ -2003,7 +2008,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3"
     ) && cli.template.is_none()
         && cli.data_dir.is_none()
-        && cli.variables.is_empty()
+        && (cli.variables.is_empty() || to.0.starts_with("epub"))
         && cli.language.is_none();
     if template_requested
         && !assembled_package

@@ -2633,12 +2633,8 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
             "Argument of --lof must be either true or false",
         ),
         (
-            ["epub", "--section-divs"],
-            "--section-divs is not implemented for epub output yet",
-        ),
-        (
-            ["epub", "--lot"],
-            "--list-of-figures/--list-of-tables is not implemented for epub output yet",
+            ["docx", "--top-level-division=part"],
+            "--top-level-division is not implemented for docx output yet",
         ),
     ] {
         let output = run(&arguments);

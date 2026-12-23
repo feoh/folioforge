@@ -1,0 +1,84 @@
+[
+  {
+    "id": "epub2-writer-handbook",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
+    "writer_options": [
+      "--css=book.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub2-writer",
+      "epub-metadata",
+      "epub-cover-image",
+      "epub-title-page",
+      "epub-chapter-splitting",
+      "epub-cross-chapter-links",
+      "epub-notes",
+      "epub-navigation",
+      "media",
+      "math",
+      "highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub2-writer-numbered-deep-split",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/epub/writer/structure.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/structure.json",
+    "writer_options": [
+      "--css=book.css",
+      "--number-sections",
+      "--toc",
+      "--split-level=2"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub2-writer",
+      "epub-section-divs",
+      "section-numbering",
+      "split-level",
+      "table-of-contents",
+      "epub-identifiers",
+      "raw-html-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub2-writer-metadata-fields",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/epub/writer/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/metadata.json",
+    "writer_options": [
+      "--css=book.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub2-writer",
+      "epub-metadata",
+      "epub-collections",
+      "epub-accessibility"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

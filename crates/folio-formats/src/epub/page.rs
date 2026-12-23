@@ -15,6 +15,11 @@ pub(super) struct PageStyle<'a> {
     /// Paths below the directory of the package document.
     pub stylesheets: &'a [String],
     pub options: &'a FormatOptions,
+    /// Markup from the command line for the head of every page.
+    pub head: String,
+    /// Markup around the body of chapters and of the navigation.
+    pub before: String,
+    pub after: String,
 }
 
 #[derive(Default)]
@@ -28,6 +33,7 @@ pub(super) struct Page<'a> {
     pub direction: Option<&'a str>,
     pub head: &'a str,
     pub highlighting: bool,
+    pub has_includes: bool,
     pub body: &'a str,
 }
 
@@ -87,8 +93,10 @@ impl PageStyle<'_> {
                 escape_attribute(path)
             ));
         }
-        if !page.head.is_empty() {
-            out.push_str(&format!("  {}\n", page.head));
+        for head in [page.head, &self.head] {
+            if !head.is_empty() {
+                out.push_str(&format!("  {head}\n"));
+            }
         }
         out.push_str("</head>\n<body");
         if !page.body_id.is_empty() {
@@ -98,10 +106,19 @@ impl PageStyle<'_> {
             out.push_str(&format!(" epub:type=\"{}\"", page.body_type));
         }
         out.push_str(">\n");
+        let include = |markup: &'_ str| {
+            if page.has_includes && !markup.is_empty() {
+                format!("{markup}\n")
+            } else {
+                String::new()
+            }
+        };
+        out.push_str(&include(&self.before));
         if !page.body.is_empty() {
             out.push_str(page.body);
             out.push('\n');
         }
+        out.push_str(&include(&self.after));
         out.push_str("</body>\n</html>\n");
         out
     }
@@ -205,7 +222,7 @@ impl PageStyle<'_> {
     }
 
     /// Markup that the document adds to the head of its title page.
-    pub(super) fn head(&self, document: &Document) -> String {
+    pub(super) fn document_head(&self, document: &Document) -> String {
         values(document.metadata.get("header-includes"))
             .into_iter()
             .map(|value| self.value(value))

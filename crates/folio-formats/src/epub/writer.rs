@@ -29,6 +29,7 @@ use folio_core::{
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
+    path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -58,6 +59,16 @@ impl EpubWriter {
 
     fn fail(&self, message: impl ToString) -> FormatError {
         FormatError::new(self.format, message.to_string())
+    }
+
+    fn included(&self, paths: &[PathBuf]) -> Result<String, FormatError> {
+        let mut markup = Vec::with_capacity(paths.len());
+        for path in paths {
+            let source = std::fs::read_to_string(path)
+                .map_err(|error| self.fail(format!("cannot read {}: {error}", path.display())))?;
+            markup.push(source.trim_end_matches('\n').to_owned());
+        }
+        Ok(markup.join("\n"))
     }
 
     fn stylesheets(
@@ -166,6 +177,16 @@ impl Writer for EpubWriter {
             language: &metadata.language,
             stylesheets: &stylesheet_paths,
             options,
+            head: options
+                .template
+                .variables
+                .iter()
+                .filter(|(name, _)| name == "header-includes")
+                .map(|(_, value)| value.as_str())
+                .collect::<Vec<_>>()
+                .join("\n  "),
+            before: self.included(&options.template.before_body)?,
+            after: self.included(&options.template.after_body)?,
         };
         let title = plain_title
             .as_deref()
@@ -196,7 +217,12 @@ impl Writer for EpubWriter {
                     None => None,
                 }
                 .as_deref(),
-                head: &style.head(document),
+                // Variables take the place of metadata.
+                head: &if style.head.is_empty() {
+                    style.document_head(document)
+                } else {
+                    String::new()
+                },
                 body: &style.title_page_body(document, "Abstract"),
                 ..Page::default()
             });
@@ -227,6 +253,7 @@ impl Writer for EpubWriter {
             let page = style.page(&Page {
                 title: name,
                 body_type: "bodymatter",
+                has_includes: true,
                 root: "../",
                 highlighting: renderer.has_highlight,
                 body: &out.render(WrapMode::Auto, usize::MAX),
@@ -250,6 +277,7 @@ impl Writer for EpubWriter {
         let navigation = style.page(&Page {
             title: plain_title.as_deref().unwrap_or(&source_name),
             body_type: "frontmatter",
+            has_includes: true,
             body: &contents.navigation(&style, &contents_title, &marks),
             ..Page::default()
         });

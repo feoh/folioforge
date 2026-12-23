@@ -1,16 +1,134 @@
 [
   {
+    "id": "epub-writer-handbook",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/handbook.json",
+    "writer_options": [
+      "--css=book.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer",
+      "epub-metadata",
+      "epub-cover-image",
+      "epub-title-page",
+      "epub-chapter-splitting",
+      "epub-cross-chapter-links",
+      "epub-notes",
+      "epub-navigation",
+      "media",
+      "math",
+      "highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-writer-numbered-deep-split",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/structure.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/structure.json",
+    "writer_options": [
+      "--css=book.css",
+      "--number-sections",
+      "--toc",
+      "--split-level=2"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer",
+      "epub-section-divs",
+      "section-numbering",
+      "split-level",
+      "table-of-contents",
+      "epub-identifiers",
+      "raw-html-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-writer-metadata-fields",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/metadata.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/metadata.json",
+    "writer_options": [
+      "--css=book.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer",
+      "epub-metadata",
+      "epub-collections",
+      "epub-accessibility"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-writer-package-options",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "writer_options": [
+      "--css=book.css",
+      "--epub-subdirectory=OPS",
+      "--epub-title-page=false",
+      "--epub-cover-image=limpet.png",
+      "--epub-metadata=elements.xml",
+      "--epub-embed-font=book.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer",
+      "epub-metadata-file",
+      "epub-fonts",
+      "epub-package-directory"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "epub-writer-two-chapters-relative-cross-link",
     "reader": "json",
     "writer": "epub",
     "input": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
     "json_document": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "writer_options": [
+      "--css=book.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
     "compare_as": "zip",
-    "feature_ids": ["epub-writer", "epub-chapter-splitting", "epub-cross-chapter-links", "independent-probe"],
+    "feature_ids": [
+      "epub-writer",
+      "epub-chapter-splitting",
+      "epub-cross-chapter-links"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "expected_matrix_diff": "epub-writer-two-chapters-relative-cross-link route json→epub failed [epub-writer, epub-chapter-splitting, epub-cross-chapter-links, independent-probe]: /EPUB~1content.opf: missing from Folioforge output",
-    "expected_matrix_diff_reason": "Pandoc's package entry is content.opf while this bounded EPUB writer currently emits package.opf; chapter contents and link behavior are asserted independently by the focused writer test."
+    "expected_warnings": []
   }
 ]

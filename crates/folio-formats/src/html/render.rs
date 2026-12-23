@@ -378,7 +378,7 @@ impl<'a> Renderer<'a> {
         attributes.extend(key_values(
             borrow_pairs(div)
                 .filter(|(name, _)| attribute(heading, name).is_none())
-                .chain(number_pair(&section.heading))
+                .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
                 .chain(self.heading_pairs(heading)),
             self.html5,
         ));
