@@ -143,5 +143,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "commonmark-writer-quotations-breaks-and-captions",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quotations-breaks-and-captions.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "commonmark-writer",
+      "quotations-breaks-and-captions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

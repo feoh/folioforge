@@ -2,7 +2,9 @@
 use super::blocks::is_empty_attr;
 use super::{Renderer, Variant, escape, html};
 use crate::layout::grid::{GridOptions, grid_table};
-use crate::layout::{Doc, Justify, blankline, blocks as shape, cat, cr, fill, nest, rect, text};
+use crate::layout::{
+    Doc, Justify, blankline, blocks as shape, cat, cr, fill, nest, rect, space, text,
+};
 use crate::registry::FormatError;
 use crate::writer::WrapMode;
 use folio_core::model::{Alignment, Block, Cell, Inline, Table};
@@ -46,8 +48,8 @@ impl Renderer<'_> {
         let mut caption = self.inlines(&caption_inlines)?;
         if !is_empty_attr(&table.attr) && !caption.is_empty() {
             caption.push(cat![
-                " ",
-                escape::attributes(&table.attr, &self.options.identifier_prefix)
+                space(),
+                escape::breakable_attributes(&table.attr, &self.options.identifier_prefix)
             ]);
         }
         let caption = if caption.is_empty() {
@@ -66,24 +68,20 @@ impl Renderer<'_> {
         let headed = table
             .head
             .rows
-            .iter()
-            .any(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
+            .first()
+            .is_some_and(|row| row.cells.iter().any(|cell| !cell.blocks.is_empty()));
         let markua = self.variant == Variant::Markua;
         let plain = |renderer: &Self, extension: &str| !markua && renderer.on(extension);
-        if simple
-            && !relative
-            && plain(self, "simple_tables")
-            && table.head.rows.len() <= 1
-            && table.foot.rows.is_empty()
-        {
+        if simple && !relative && plain(self, "simple_tables") && table.foot.rows.is_empty() {
             let body = self.dashed_table(table, headed, false)?;
             return Ok(cat![nest(2, body), nest(2, caption), blankline()]);
         }
-        if simple && !relative && (markua || self.on("pipe_tables")) {
+        // Only a grid keeps the foot apart.
+        let has_grid_foot = !table.foot.rows.is_empty() && plain(self, "grid_tables");
+        if simple && !relative && !has_grid_foot && (markua || self.on("pipe_tables")) {
             return Ok(cat![self.pipe_table(table)?, caption, blankline()]);
         }
         let flat = !spans
-            && table.head.rows.len() <= 1
             && table.foot.rows.is_empty()
             && shape::all_rows(table)
                 .flat_map(|row| &row.cells)
@@ -110,7 +108,7 @@ impl Renderer<'_> {
     }
 
     fn cell(&mut self, cell: &Cell) -> Result<Doc, FormatError> {
-        Ok(self.blocks(&cell.blocks)?.chomp().nestle())
+        Ok(self.blocks(&cell.blocks)?.chomp_breaks().nestle())
     }
 
     /// Every row's cells by column; positions covered by a span stay empty.

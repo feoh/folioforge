@@ -493,6 +493,22 @@ pub(crate) fn clear_link_identifiers(contents: &mut [Block]) {
     });
 }
 
+/// Inlines with every line break turned into a space.
+pub(crate) fn without_breaks(inlines: &[Inline]) -> Vec<Inline> {
+    let mut line = [Block::Plain(one_line(inlines))];
+    crate::walk::blocks(&mut line, &mut |part| {
+        if let crate::walk::Part::Inline(inline) = part
+            && *inline == Inline::LineBreak
+        {
+            *inline = Inline::Space;
+        }
+    });
+    let [Block::Plain(inlines)] = line else {
+        return Vec::new();
+    };
+    inlines
+}
+
 /// Inlines without the line ends of the source, for text that takes one line.
 pub(crate) fn one_line(inlines: &[Inline]) -> Vec<Inline> {
     let mut line = [Block::Plain(inlines.to_vec())];

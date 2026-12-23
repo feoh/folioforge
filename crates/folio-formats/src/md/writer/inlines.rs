@@ -59,9 +59,8 @@ impl Renderer<'_> {
                 out.push(" ");
                 continue;
             }
-            // `!` directly before a link would turn it into an image.
-            if let (Inline::Str(source), Some(Inline::Link(..))) = (inline, next)
-                && self.variant != Variant::Plain
+            // `!` directly before brackets would turn them into an image.
+            if let (Inline::Str(source), Some(Inline::Link(..) | Inline::Span(..))) = (inline, next)
                 && let Some(before) = source.strip_suffix('!')
             {
                 out.push(self.string(before));

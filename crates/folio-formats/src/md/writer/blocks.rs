@@ -231,10 +231,16 @@ fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
 /// Contents that continue a line after a list marker: a quote mark is printed
 /// beside the marker, while the cells of an indented table start on the next line.
 fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
+    let mut marks = String::new();
+    let mut first = (blocks.first(), contents.nodes().first());
+    while let (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) = first {
+        marks.push_str(prefix);
+        first = (inner.first(), quoted.nodes().first());
+    }
+    if !marks.is_empty() {
+        return cat![marks, contents];
+    }
     match (blocks.first(), contents.nodes_mut().first()) {
-        (Some(Block::BlockQuote(_)), Some(Node::Prefixed(prefix, _))) => {
-            cat![prefix.clone(), contents]
-        }
         (Some(Block::Table(_)), Some(Node::Prefixed(_, table)))
             if matches!(table.nodes().first(), Some(Node::Rect(..))) =>
         {
@@ -384,8 +390,9 @@ impl Renderer<'_> {
         if self.variant == Variant::Plain {
             return self.inlines(inlines);
         }
-        let inlines = shape::trim_inlines(inlines);
-        let mut contents = self.inlines(inlines)?;
+        let blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+        let leading = inlines.iter().take_while(blank).count();
+        let mut contents = self.inlines(&inlines[leading..])?;
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
         let marker = escape::ordered_marker_length(first_line);
@@ -739,11 +746,10 @@ impl Renderer<'_> {
             let label = self.lead(term)?;
             if native {
                 let plain = self.variant == Variant::Plain;
-                let tight = match definitions.first().and_then(|blocks| blocks.first()) {
-                    Some(Block::Plain(_)) => true,
-                    None => plain,
-                    _ => false,
-                };
+                let tight = matches!(
+                    definitions.first().and_then(|blocks| blocks.first()),
+                    Some(Block::Plain(_))
+                );
                 let mark = if plain { " " } else { ":" };
                 let width = if self.on("four_space_rule") {
                     self.tab_stop().max(2)
@@ -755,7 +761,9 @@ impl Renderer<'_> {
                 out.push(if tight { cr() } else { blankline() });
                 for definition in definitions {
                     let contents = self.blocks(definition)?.chomp();
-                    out.push(if plain {
+                    out.push(if plain && contents.is_empty() {
+                        Doc::from(mark.as_str())
+                    } else if plain {
                         nest(width, open_container(contents, definition))
                     } else {
                         hang(width, mark.as_str(), begin_beside(contents, definition))
@@ -785,24 +793,18 @@ impl Renderer<'_> {
         }
         let automatic = self.automatic_identifier(inlines, &attr.identifier);
         let keeps_breaks =
-            self.variant == Variant::CommonMark && level < 3 && shape::contains_line_break(inlines);
+            self.variant == Variant::CommonMark && shape::contains_line_break(inlines);
         let flattened;
         let inlines = if keeps_breaks {
             inlines
         } else {
-            flattened = inlines
-                .iter()
-                .map(|inline| match inline {
-                    Inline::LineBreak | Inline::SoftBreak => Inline::Space,
-                    other => other.clone(),
-                })
-                .collect::<Vec<_>>();
+            flattened = shape::without_breaks(inlines);
             &flattened
         };
         let contents = self.inlines(inlines)?.nowrap();
         let setext = level < 3 && self.options.markup.setext_headings;
         let plain = attr.classes.is_empty() && attr.key_values.is_empty();
-        let implied = plain && automatic;
+        let implied = plain && automatic && !keeps_breaks;
         let suffix = if self.variant == Variant::Markua && setext {
             escape::markua_attributes(attr, &self.options.identifier_prefix)
         } else if is_empty_attr(attr) || implied || self.variant == Variant::Markua {
@@ -817,10 +819,9 @@ impl Renderer<'_> {
         } else {
             String::new()
         };
-        if keeps_breaks || setext {
+        if level < 3 && keeps_breaks || setext {
             let mark = if level == 1 { "=" } else { "-" };
             let width = contents.offset();
-            let suffix = if setext { suffix } else { String::new() };
             return Ok(cat![
                 contents,
                 suffix,
@@ -850,7 +851,7 @@ impl Renderer<'_> {
     }
 
     fn plain_header(&mut self, level: usize, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        let inlines = shape::one_line(inlines);
+        let inlines = shape::without_breaks(inlines);
         let gutenberg = self.on("gutenberg");
         let contents = if gutenberg && level == 1 {
             self.in_capitals(&inlines)?
@@ -1040,7 +1041,9 @@ impl Renderer<'_> {
             let contents = self.blocks(&note)?.chomp();
             let starts_with_text =
                 matches!(note.first(), None | Some(Block::Plain(_) | Block::Para(_)));
-            let gap = if starts_with_text {
+            let gap = if note.is_empty() {
+                Doc::default()
+            } else if starts_with_text {
                 Doc::from(" ")
             } else if self.variant == Variant::Markua {
                 blankline()
