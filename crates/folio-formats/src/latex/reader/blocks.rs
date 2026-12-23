@@ -71,7 +71,7 @@ impl Parser<'_> {
                     return Ok(true);
                 }
                 if let Some(block) = self.attempt(Self::unknown_environment)? {
-                    out.push(block);
+                    out.extend(block);
                     return Ok(true);
                 }
             }
@@ -219,15 +219,7 @@ impl Parser<'_> {
     }
 
     pub(super) fn add_metadata(&mut self, key: &str, value: MetaValue) {
-        let merged = match self.metadata.remove(key) {
-            None => value,
-            Some(MetaValue::List(mut values)) => {
-                values.push(value);
-                MetaValue::List(values)
-            }
-            Some(first) => MetaValue::List(vec![first, value]),
-        };
-        self.metadata.insert(key.to_owned(), merged);
+        self.metadata.push((key.to_owned(), value));
     }
 
     fn metadata_command(&mut self, name: &str) -> Parsed<()> {
@@ -255,40 +247,32 @@ impl Parser<'_> {
                         return self.unexpected();
                     }
                 }
-                let mut all = match self.metadata.remove("author") {
-                    Some(MetaValue::List(all)) => all,
-                    _ => Vec::new(),
-                };
-                all.extend(authors);
-                self.metadata
-                    .insert("author".to_owned(), MetaValue::List(all));
+                self.add_metadata("author", MetaValue::List(authors));
             }
             "bibliography" | "addbibresource" => {
                 self.option_tokens()?;
                 let files = self.group_text()?;
-                let mut all = match self.metadata.remove("bibliography") {
-                    Some(MetaValue::List(all)) => all,
-                    _ => Vec::new(),
-                };
-                all.extend(files.split(',').map(str::trim).filter(|f| !f.is_empty()).map(
-                    |file| {
+                let files = files
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|file| !file.is_empty())
+                    .map(|file| {
                         let suffix = if name == "bibliography" && !file.ends_with(".bib") {
                             ".bib"
                         } else {
                             ""
                         };
                         MetaValue::Inlines(vec![string(format!("{file}{suffix}"))])
-                    },
-                ));
-                self.metadata
-                    .insert("bibliography".to_owned(), MetaValue::List(all));
+                    })
+                    .collect();
+                self.add_metadata("bibliography", MetaValue::List(files));
             }
             "setmainlanguage" | "setdefaultlanguage" => {
                 let options = self.option_pairs()?;
                 let language = self.group_text()?;
                 if let Some(tag) = names::polyglossia_language(&language, &options) {
-                    self.metadata
-                        .insert("lang".to_owned(), MetaValue::Inlines(vec![string(tag)]));
+                    self.metadata.retain(|(key, _)| key != "lang");
+                    self.add_metadata("lang", MetaValue::Inlines(vec![string(tag)]));
                 }
             }
             _ => {
@@ -544,7 +528,7 @@ impl Parser<'_> {
                 parser.unexpected()
             }
         })?;
-        self.has_chapters |= level == 0;
+        self.counters.has_chapters |= level == 0;
         if attr.classes.is_empty() {
             self.number_heading(level, label.as_deref());
         }
@@ -558,17 +542,17 @@ impl Parser<'_> {
         let mut number = String::new();
         if level >= 0 {
             let depth = usize::try_from(level).unwrap_or(0).min(6);
-            self.section_numbers[depth] += 1;
-            self.section_numbers[depth + 1..].fill(0);
-            let first = usize::from(!self.has_chapters);
-            number = self.section_numbers[first.min(depth)..=depth]
+            self.counters.sections[depth] += 1;
+            self.counters.sections[depth + 1..].fill(0);
+            let first = usize::from(!self.counters.has_chapters);
+            number = self.counters.sections[first.min(depth)..=depth]
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join(".");
         }
         if let Some(label) = label {
-            self.labels.insert(label.to_owned(), number);
+            self.labels.push((label.to_owned(), number));
         }
     }
 
@@ -713,7 +697,7 @@ impl Parser<'_> {
 
     /// An environment without a meaning of its own: its source with
     /// `raw_tex`, else a division.
-    fn unknown_environment(&mut self) -> Parsed<Block> {
+    fn unknown_environment(&mut self) -> Parsed<Option<Block>> {
         let position = self.save();
         let name = self.begin()?;
         if super::math::is_math_environment(&name)
@@ -734,15 +718,23 @@ impl Parser<'_> {
             if !options.is_empty() {
                 self.skip_spaces()?;
             }
-            let (_, body) = self.recorded(|parser| parser.environment_tokens(&name))?;
+            let (_, body) = self.recorded(|parser| {
+                parser.with_local_macros(|parser| parser.environment_tokens(&name))
+            })?;
             let source = format!("\\begin{{{name}}}{options}{body}");
-            return Ok(Block::RawBlock("latex".to_owned(), source));
+            return Ok(Some(Block::RawBlock("latex".to_owned(), source)));
         }
         let name = self.begin()?;
-        while self.option_tokens()?.is_some() {}
-        let scope = self.group_scope();
-        let blocks = self.body(&name, scope)?;
-        Ok(Block::Div(class(&name), blocks))
+        let division = self.attempt(|parser| {
+            while parser.option_tokens()?.is_some() {}
+            let scope = parser.group_scope();
+            parser.body(&name, scope)
+        })?;
+        if division.is_none() {
+            // What cannot be read is left out with its environment.
+            self.with_local_macros(|parser| parser.tokens_to_end(&name, false))?;
+        }
+        Ok(division.map(|blocks| Block::Div(class(&name), blocks)))
     }
 
     /// Text up to `\end{name}` as written.
@@ -790,6 +782,7 @@ impl Parser<'_> {
             list: true,
             ..self.group_scope()
         };
+        let empty = self.peek_name()? == "end";
         let items = self.with_local_macros(|parser| {
             parser.scoped(scope, |parser| {
                 parser.blocks()?;
@@ -803,6 +796,9 @@ impl Parser<'_> {
             })
         })?;
         self.end(name)?;
+        if items.is_empty() && !empty && name != "enumerate" {
+            return self.miss("expected an item");
+        }
         Ok(items)
     }
 
@@ -881,10 +877,10 @@ impl Parser<'_> {
             attr = attributes(&[("latex-placement", &placement)]);
         }
         if float.label.is_some() || float.caption.is_some() {
-            self.figures += 1;
+            self.counters.figures += 1;
         }
         if let Some(label) = float.label {
-            self.labels.insert(label.clone(), self.figures.to_string());
+            self.labels.push((label.clone(), self.counters.figures.to_string()));
             attr.identifier = label;
         }
         let content = blocks.into_iter().filter_map(figure_block).collect();
@@ -904,9 +900,9 @@ impl Parser<'_> {
     }
 
     fn count_table(&mut self, float: &Float) {
-        self.tables += 1;
+        self.counters.tables += 1;
         if let Some(label) = &float.label {
-            self.labels.insert(label.clone(), self.tables.to_string());
+            self.labels.push((label.clone(), self.counters.tables.to_string()));
         }
     }
 
@@ -1047,7 +1043,7 @@ impl Parser<'_> {
         }
         let mut attr = class(name);
         if let Some(label) = label {
-            self.labels.insert(label.clone(), number);
+            self.labels.push((label.clone(), number));
             attr.identifier = label;
         }
         Ok(Block::Div(attr, blocks))
@@ -1067,6 +1063,9 @@ impl Parser<'_> {
             }) {
                 name.push_str(token.text(&self.text));
                 self.next_raw()?;
+            }
+            if name.is_empty() {
+                return self.unexpected();
             }
             name
         };

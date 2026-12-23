@@ -61,13 +61,29 @@ pub(super) fn is_definition(name: &str) -> bool {
     DEFINITIONS.contains(&name)
 }
 
-/// Whether a control word opens a conditional that `\fi` closes.
-fn opens_conditional(name: &str) -> bool {
-    name.starts_with("if")
-        && !matches!(
-            name,
-            "ifstrequal" | "iftoggle" | "ifthenelse" | "ifblank" | "ifstrempty" | "ifdefempty"
-        )
+/// Primitive conditionals, which `\fi` closes.
+fn is_conditional(name: &str) -> bool {
+    matches!(
+        name,
+        "if" | "ifcase"
+            | "ifcat"
+            | "ifcsname"
+            | "ifdefined"
+            | "ifdim"
+            | "ifeof"
+            | "iffalse"
+            | "ifhbox"
+            | "ifhmode"
+            | "ifinner"
+            | "ifmmode"
+            | "ifnum"
+            | "ifodd"
+            | "iftrue"
+            | "ifvbox"
+            | "ifvmode"
+            | "ifvoid"
+            | "ifx"
+    )
 }
 
 impl Parser<'_> {
@@ -94,7 +110,7 @@ impl Parser<'_> {
             "else" if self.open_conditionals > 0 => {
                 self.input.next();
                 self.open_conditionals -= 1;
-                self.skip_branch(false)?;
+                self.skip_branch(false);
                 Ok(true)
             }
             "fi" if self.open_conditionals > 0 => {
@@ -168,28 +184,42 @@ impl Parser<'_> {
     }
 
     fn open_conditional(&mut self, value: bool) -> Parsed<bool> {
+        let position = self.save();
         self.input.next();
         if value {
             self.open_conditionals += 1;
-        } else if self.skip_branch(true)? {
-            self.open_conditionals += 1;
+            return Ok(true);
+        }
+        match self.skip_branch(true) {
+            Some(at_else) => self.open_conditionals += usize::from(at_else),
+            None => {
+                self.restore(position);
+                return Ok(false);
+            }
         }
         Ok(true)
     }
 
-    /// Skip a branch that does not apply. Returns whether it ended at `\else`.
-    fn skip_branch(&mut self, stop_at_else: bool) -> Parsed<bool> {
+    /// Skip a branch that does not apply. Returns whether it ended at `\else`,
+    /// or nothing if it does not end.
+    fn skip_branch(&mut self, stop_at_else: bool) -> Option<bool> {
         let mut depth = 0usize;
         while let Some(token) = self.input.next() {
             match token.name(&self.text) {
-                "fi" if depth == 0 => return Ok(false),
+                "fi" if depth == 0 => return Some(false),
                 "fi" => depth -= 1,
-                "else" if depth == 0 && stop_at_else => return Ok(true),
-                name if opens_conditional(name) => depth += 1,
+                "else" if depth == 0 && stop_at_else => return Some(true),
+                name if is_conditional(name)
+                    || name
+                        .strip_prefix("if")
+                        .is_some_and(|name| self.switches.contains_key(name)) =>
+                {
+                    depth += 1;
+                }
                 _ => {}
             }
         }
-        Ok(false)
+        None
     }
 
     /// Replace `\begin{name}` or `\end{name}` of a user-defined environment
@@ -441,13 +471,12 @@ impl Parser<'_> {
         let Some(count) = self.raw_option()? else {
             return Ok(Arguments::Count(0, None));
         };
-        let Some(count) = self
-            .source(&count)
-            .trim()
-            .parse()
-            .ok()
-            .filter(|count| *count <= 9)
-        else {
+        let count = self.source(&count);
+        let count = match count.trim() {
+            "" => Some(0),
+            count => count.parse().ok().filter(|count| *count <= 9),
+        };
+        let Some(count) = count else {
             return self.miss("expected at most nine macro arguments");
         };
         let default = if count > 0 { self.raw_option()? } else { None };

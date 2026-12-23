@@ -6,7 +6,7 @@ use super::tokens::{Kind, Token, lex};
 use super::{Extensions, MAX_NESTING, error};
 use crate::registry::FormatError;
 use folio_core::model::{Block, Inline, MetaValue};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Why a construct did not parse.
@@ -45,6 +45,19 @@ pub(super) struct Scope {
 pub(super) struct Position {
     input: Input,
     log: usize,
+    metadata: usize,
+    labels: usize,
+    counters: Counters,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Counters {
+    /// Parts, then chapters, sections and so on by level.
+    pub(super) sections: [usize; 7],
+    pub(super) has_chapters: bool,
+    pub(super) figures: usize,
+    pub(super) tables: usize,
+    pub(super) footnotes: usize,
 }
 
 /// A caption waiting for its figure or table.
@@ -102,17 +115,16 @@ pub(super) struct Parser<'a> {
     pub(super) hopeless_quotes: HashSet<usize>,
     /// Whether the unknown command at a position forms a raw block.
     pub(super) raw_blocks: HashMap<usize, bool>,
-    pub(super) metadata: BTreeMap<String, MetaValue>,
-    pub(super) labels: HashMap<String, String>,
+    /// Fields in the order they were set, so that a failed reading can be
+    /// undone.
+    pub(super) metadata: Vec<(String, MetaValue)>,
+    /// Labels and the numbers they stand for, likewise.
+    pub(super) labels: Vec<(String, String)>,
     pub(super) float: Float,
-    pub(super) section_numbers: [usize; 7],
-    pub(super) has_chapters: bool,
-    pub(super) figures: usize,
-    pub(super) tables: usize,
+    pub(super) counters: Counters,
     pub(super) theorems: HashMap<String, Theorem>,
     pub(super) theorem_style: TheoremStyle,
     pub(super) theorem_counts: HashMap<String, usize>,
-    pub(super) footnote_marks: usize,
     pub(super) footnote_texts: HashMap<String, Vec<Block>>,
     pub(super) include: Box<Include<'a>>,
     pub(super) include_depth: usize,
@@ -153,17 +165,13 @@ impl<'a> Parser<'a> {
             failure: None,
             hopeless_quotes: HashSet::new(),
             raw_blocks: HashMap::new(),
-            metadata: BTreeMap::new(),
-            labels: HashMap::new(),
+            metadata: Vec::new(),
+            labels: Vec::new(),
             float: Float::default(),
-            section_numbers: [0; 7],
-            has_chapters: false,
-            figures: 0,
-            tables: 0,
+            counters: Counters::default(),
             theorems: HashMap::new(),
             theorem_style: TheoremStyle::Plain,
             theorem_counts: HashMap::new(),
-            footnote_marks: 0,
             footnote_texts: HashMap::new(),
             include,
             include_depth: 0,
@@ -204,12 +212,18 @@ impl<'a> Parser<'a> {
         Position {
             input: self.input.clone(),
             log: self.log.len(),
+            metadata: self.metadata.len(),
+            labels: self.labels.len(),
+            counters: self.counters,
         }
     }
 
     pub(super) fn restore(&mut self, position: Position) {
         self.input = position.input;
         self.log.truncate(position.log);
+        self.metadata.truncate(position.metadata);
+        self.labels.truncate(position.labels);
+        self.counters = position.counters;
     }
 
     /// Run `parse`; if it does not apply, go back and return `None`.

@@ -4,6 +4,7 @@ use super::inlines::FOOTNOTE_MARK;
 use super::parser::Parser;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Block, Inline, MetaValue, Table};
+use std::collections::{BTreeMap, HashMap};
 
 pub(super) fn is_label_span(inline: &Inline) -> bool {
     matches!(
@@ -197,7 +198,11 @@ fn walk_metadata(value: &mut MetaValue, on_inline: &mut dyn FnMut(&mut Inline)) 
 }
 
 impl Parser<'_> {
-    pub(super) fn finish(&mut self, blocks: &mut [Block], identifiers: IdentifierOptions) {
+    pub(super) fn finish(
+        &mut self,
+        blocks: &mut [Block],
+        identifiers: IdentifierOptions,
+    ) -> BTreeMap<String, MetaValue> {
         let mut lowest = 1;
         walk(
             blocks,
@@ -208,7 +213,7 @@ impl Parser<'_> {
             },
             &mut |_| {},
         );
-        let labels = std::mem::take(&mut self.labels);
+        let labels: HashMap<_, _> = std::mem::take(&mut self.labels).into_iter().collect();
         let notes = std::mem::take(&mut self.footnote_texts);
         let mut resolve = |inline: &mut Inline| match inline {
             Inline::Link(attr, shown, _) => {
@@ -242,8 +247,23 @@ impl Parser<'_> {
             },
             &mut resolve,
         );
-        for value in self.metadata.values_mut() {
-            walk_metadata(value, &mut resolve);
+        let mut metadata = BTreeMap::new();
+        for (key, mut value) in std::mem::take(&mut self.metadata) {
+            walk_metadata(&mut value, &mut resolve);
+            let merged = match (metadata.remove(&key), value) {
+                (None, value) => value,
+                (Some(MetaValue::List(mut values)), MetaValue::List(more)) => {
+                    values.extend(more);
+                    MetaValue::List(values)
+                }
+                (Some(MetaValue::List(mut values)), value) => {
+                    values.push(value);
+                    MetaValue::List(values)
+                }
+                (Some(first), value) => MetaValue::List(vec![first, value]),
+            };
+            metadata.insert(key, merged);
         }
+        metadata
     }
 }

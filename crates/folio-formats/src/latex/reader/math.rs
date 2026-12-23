@@ -140,6 +140,12 @@ impl Parser<'_> {
     /// The expanded tokens of an environment up to its `\end`, which is
     /// consumed.
     pub(super) fn environment_tokens(&mut self, name: &str) -> Parsed<Vec<Token>> {
+        self.tokens_to_end(name, true)
+    }
+
+    /// The tokens up to `\end{name}`, or up to the one that closes the
+    /// environment if `nests`.
+    pub(super) fn tokens_to_end(&mut self, name: &str, nests: bool) -> Parsed<Vec<Token>> {
         let mut depth = 0usize;
         let mut tokens = Vec::new();
         loop {
@@ -163,7 +169,7 @@ impl Parser<'_> {
                 if same && !begins && depth == 0 {
                     return Ok(tokens);
                 }
-                if same {
+                if same && nests {
                     depth = if begins { depth + 1 } else { depth - 1 };
                 }
                 self.restore(position);

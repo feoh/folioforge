@@ -187,9 +187,6 @@ impl Parser<'_> {
                     },
                 });
             }
-            if columns.is_empty() {
-                return parser.miss("expected table columns");
-            }
             Ok(columns)
         })
     }
@@ -206,6 +203,9 @@ impl Parser<'_> {
     }
 
     fn row(&mut self, columns: &[Column]) -> Parsed<Vec<Cell>> {
+        if columns.is_empty() {
+            return self.miss("expected table columns");
+        }
         let mut cells: Vec<Cell> = Vec::new();
         for column in columns {
             let tokens = self.cell_tokens()?;

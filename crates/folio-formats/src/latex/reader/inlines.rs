@@ -321,7 +321,11 @@ impl Parser<'_> {
 
     fn rest_of_group(&mut self) -> Parsed<Vec<Inline>> {
         let mut out = Inlines::default();
-        self.nested(|parser| parser.inlines(&mut out))?;
+        let scope = Scope {
+            quote: None,
+            ..self.scope
+        };
+        self.scoped(scope, |parser| parser.inlines(&mut out))?;
         Ok(out.0)
     }
 
@@ -479,8 +483,8 @@ impl Parser<'_> {
         match name {
             "%" | "&" | "#" | "$" | "_" | "{" | "}" => out.text(name),
             " " | "\n" => {
-                while self.peek_raw().is_some_and(|token| token.kind == Kind::Space) {
-                    self.next_raw()?;
+                if name == " " {
+                    self.skip_spaces()?;
                 }
                 out.text("\u{a0}");
             }
@@ -618,9 +622,9 @@ impl Parser<'_> {
                 let mut blocks = self.block_argument()?;
                 let label = std::mem::replace(&mut self.float.label, outer);
                 if name == "footnote" {
-                    self.footnote_marks += 1;
+                    self.counters.footnotes += 1;
                     if let Some(label) = label {
-                        self.labels.insert(label, self.footnote_marks.to_string());
+                        self.labels.push((label, self.counters.footnotes.to_string()));
                     }
                 }
                 out.push(Inline::Note(std::mem::take(&mut blocks)));
@@ -629,8 +633,8 @@ impl Parser<'_> {
                 let number = match self.option_text()? {
                     Some(number) => number,
                     None => {
-                        self.footnote_marks += 1;
-                        self.footnote_marks.to_string()
+                        self.counters.footnotes += 1;
+                        self.counters.footnotes.to_string()
                     }
                 };
                 out.push(Inline::RawInline(FOOTNOTE_MARK.to_owned(), number));
@@ -638,7 +642,7 @@ impl Parser<'_> {
             "footnotetext" => {
                 let number = self
                     .option_text()?
-                    .unwrap_or_else(|| self.footnote_marks.max(1).to_string());
+                    .unwrap_or_else(|| self.counters.footnotes.max(1).to_string());
                 let blocks = self.block_argument()?;
                 self.footnote_texts.insert(number, blocks);
             }
@@ -991,11 +995,14 @@ impl Parser<'_> {
     /// length assigned to it.
     pub(super) fn skip_command(&mut self, name: &str) -> Parsed<()> {
         self.next_raw()?;
-        if !name.starts_with(|ch: char| ch.is_ascii_alphabetic()) || names::is_switch(name) {
+        if names::is_switch(name) {
             return Ok(());
         }
         if name == "write" {
             self.skip_length()?;
+            if !self.peek_is('{')? {
+                return self.unexpected();
+            }
         }
         if self.accept('*')? {
             // Blanks after the star are not part of the command's source.
@@ -1006,6 +1013,13 @@ impl Parser<'_> {
         let mut options = false;
         while self.peek_is('[')? && self.option_tokens()?.is_some() {
             options = true;
+        }
+        if options {
+            let after = self.save();
+            self.skip_spaces()?;
+            if !self.peek_is('{')? {
+                self.restore(after);
+            }
         }
         let mut groups = 0usize;
         while self.peek_is('{')? {

@@ -152,8 +152,8 @@ fn parse(
     let complete = blocks.is_ok() && matches!(parser.peek(), Ok(None));
     match blocks {
         Ok(mut blocks) if complete => {
-            parser.finish(&mut blocks, extensions.identifiers);
-            Ok((std::mem::take(&mut parser.metadata), blocks))
+            let metadata = parser.finish(&mut blocks, extensions.identifiers);
+            Ok((metadata, blocks))
         }
         Err(Miss::Fatal(failure)) => Err(failure),
         _ => Err(parser.failure()),
