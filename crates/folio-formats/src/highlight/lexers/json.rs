@@ -73,8 +73,8 @@ fn string(lexer: &mut Lexer<'_>, is_key: bool) {
             Some('"') => return lexer.take(kind, 1),
             Some('\\') => {
                 let escape = lexer.rest();
-                let length = if escape.starts_with("\\u") {
-                    2 + escape[2..]
+                let length = if let Some(digits) = escape.strip_prefix("\\u") {
+                    2 + digits
                         .bytes()
                         .take(4)
                         .take_while(u8::is_ascii_hexdigit)

@@ -249,13 +249,12 @@ fn signature_length(lexer: &Lexer<'_>) -> Option<usize> {
         declared
             .find(|character| !is_name(character))
             .unwrap_or(declared.len())
-    } else if let Some(operator) = declared.strip_prefix('(') {
+    } else {
+        let operator = declared.strip_prefix('(')?;
         let length = operator
             .find(|character| !OPERATORS.contains(character))
             .filter(|length| *length > 0)?;
         operator[length..].starts_with(')').then_some(length + 2)?
-    } else {
-        return None;
     };
     let after = &declared[name..];
     let gap = after.len() - after.trim_start_matches(' ').len();

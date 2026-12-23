@@ -275,10 +275,8 @@ impl FormatOptions {
                 self.top_level_division = None;
             }
         }
-        if self.incremental.is_some() {
-            if !(html || epub || beamer || slides) {
-                self.incremental = None;
-            }
+        if !(html || epub || beamer || slides) {
+            self.incremental = None;
         }
         if self.list_of_figures || self.list_of_tables {
             if docx || epub || (standalone && writer == "context") {
