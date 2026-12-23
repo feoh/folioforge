@@ -461,8 +461,8 @@ impl<'a> Site<'a> {
             let contents = contents.into_doc(self.options.wrap);
             variables.define("toc", true);
             variables.define("table-of-contents", contents);
-        } else if self.options.table_of_contents {
-            variables.define("toc", false);
+        } else if self.options.template.variables.value("toc").is_none() {
+            variables.insert("toc", false);
         }
         define_variables(&mut variables, self.document, renderer, &self.source_name);
         variables.define("body", parts.body.into_doc(self.options.wrap));

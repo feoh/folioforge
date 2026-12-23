@@ -33,7 +33,11 @@ impl Renderer<'_> {
             .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
         let highlighted = self.highlight(attr, source);
         if !self.highlighting() || (highlighted.is_none() && !number_lines) {
-            out.open("pre", &attributes(attr, self.naming()));
+            let mut attributes = attributes(attr, self.naming());
+            if self.omits_directives() {
+                attributes.retain(|(name, _)| name != "startFrom");
+            }
+            out.open("pre", &attributes);
             out.raw("<code>");
             out.verbatim(&format!("{}</code></pre>", escape_attribute(source)));
             return;

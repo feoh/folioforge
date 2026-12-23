@@ -81,7 +81,7 @@ pub(super) fn plain_text(value: &MetaValue) -> String {
         MetaValue::String(text) => text.clone(),
         MetaValue::Bool(value) => value.to_string(),
         MetaValue::Inlines(inlines) => text_of(inlines),
-        MetaValue::Blocks(blocks) => text_of(&crate::xml_doc::blocks_to_inlines(blocks)),
+        MetaValue::Blocks(_) => crate::html::page::plain_text(value),
         MetaValue::List(_) | MetaValue::Map(_) => String::new(),
     }
 }
@@ -134,6 +134,7 @@ impl Metadata {
             creators.extend(
                 values(field("author"))
                     .into_iter()
+                    .filter(|author| !matches!(author, MetaValue::Bool(_)))
                     .filter(|value| !matches!(value, MetaValue::Map(_) | MetaValue::List(_)))
                     .map(|value| Refined {
                         text: plain_text(value),

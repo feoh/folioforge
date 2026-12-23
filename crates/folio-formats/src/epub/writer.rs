@@ -197,13 +197,18 @@ impl Writer for EpubWriter {
         let mut package = PackageFiles::new(options.book.directory.as_deref().unwrap_or("EPUB"));
         let mut pages = Vec::new();
 
+        let page_title = escape_text(if title.is_empty() {
+            &source_name
+        } else {
+            title
+        });
         if let Some((_, file)) = &cover {
             let mut page = style.page(document, "../")?;
             let file = &files[*file];
             let (width, height) = ImageSize::read(&file.asset.bytes)
                 .map_or((100.0, 100.0), |size| (size.width, size.height));
             page.set("coverpage", true);
-            page.set("pagetitle", escape_text(title));
+            page.set("pagetitle", page_title.as_str());
             page.set("cover-image", file.path.trim_start_matches("media/"));
             page.set("cover-image-width", width.to_string());
             page.set("cover-image-height", height.to_string());
@@ -213,7 +218,7 @@ impl Writer for EpubWriter {
         if has_title_page {
             let mut page = style.page(document, "../")?;
             page.set("titlepage", true);
-            page.set("pagetitle", escape_text(title));
+            page.set("pagetitle", page_title.as_str());
             page.set("body-type", "frontmatter");
             pages.push(("title_page.xhtml".to_owned(), style.finish_front(page)?));
         }
@@ -261,7 +266,7 @@ impl Writer for EpubWriter {
             fonts: &options.book.fonts,
             contents_title: &contents_title,
             contents_in_spine: options.table_of_contents,
-            has_title: plain_title.is_some(),
+            has_title: document.metadata.contains_key("title"),
         };
         package.add("content.opf", package_document.node().document());
         package.add("toc.ncx", ncx.document());
@@ -325,7 +330,10 @@ pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
         },
         MetaValue::Map(fields) => fields.get("text").map(first_title).unwrap_or_default(),
         MetaValue::Inlines(inlines) => inlines.clone(),
-        MetaValue::Blocks(blocks) => crate::xml_doc::blocks_to_inlines(blocks),
+        MetaValue::Blocks(blocks) => match blocks.as_slice() {
+            [Block::Plain(inlines) | Block::Para(inlines)] => inlines.clone(),
+            _ => Vec::new(),
+        },
         MetaValue::String(text) => crate::xml_tree::words(text),
         MetaValue::Bool(_) => Vec::new(),
     }
