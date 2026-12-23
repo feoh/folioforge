@@ -1043,5 +1043,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "latex-base-header-level-3", "reader": "json", "writer": "latex", "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "writer_options": ["--base-header-level=3"], "compare_as": "text", "feature_ids": ["html-writer", "base-header-level", "deprecated-option-warning"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Deprecated: --base-header-level"]},
+  {"id": "html-base-header-level-1", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "json_document": "crates/folio-formats/tests/compat/html/writer/section-numbering.json", "writer_options": ["--base-header-level=1"], "compare_as": "html", "feature_ids": ["html-writer", "base-header-level", "deprecated-option-warning"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Deprecated: --base-header-level"]}
 ]
