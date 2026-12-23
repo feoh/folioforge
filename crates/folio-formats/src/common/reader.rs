@@ -512,14 +512,17 @@ impl Converter<'_> {
             Kind::FencedDiv(_, _, attr) => Block::Div(attr.clone(), self.children(index, false)),
             Kind::DefinitionList => {
                 let mut items: Vec<(Vec<Inline>, Vec<Vec<Block>>)> = Vec::new();
+                let mut is_loose = false;
                 for &child in &node.children {
                     match &self.tree.nodes[child].kind {
                         Kind::DefinitionTerm => {
+                            is_loose = false;
                             items.push((self.inlines(&self.tree.nodes[child].content), Vec::new()))
                         }
                         Kind::Definition(_, tight) => {
+                            is_loose |= !tight;
                             if let Some((_, definitions)) = items.last_mut() {
-                                definitions.push(self.children(child, *tight));
+                                definitions.push(self.children(child, !is_loose));
                             }
                         }
                         _ => {}

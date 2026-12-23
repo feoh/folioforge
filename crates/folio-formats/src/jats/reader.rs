@@ -305,7 +305,17 @@ impl<'a> Jats<'a> {
                     .collect();
                 vec![match list.value("list-type") {
                     "bullet" => Block::BulletList(items),
-                    kind => Block::OrderedList(list_attributes(kind), items),
+                    kind => {
+                        let mut attributes = list_attributes(kind);
+                        let first = list.named("list-item").next();
+                        if let Some(number) = first
+                            .and_then(|item| item.child("label"))
+                            .and_then(|label| label_number(&label.own_text()))
+                        {
+                            attributes.start = number;
+                        }
+                        Block::OrderedList(attributes, items)
+                    }
                 }]
             }),
             "def-list" => self.section(element, None, |reader, list| {
@@ -949,6 +959,19 @@ fn class_attr(element: &Element) -> Attr {
         classes: vec![element.name.clone()],
         ..identifier_attr(element)
     }
+}
+
+/// The number that a label such as `3` or `(3)` gives.
+fn label_number(label: &str) -> Option<i64> {
+    let mut number = label.trim();
+    while let Some(inner) = number
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        number = inner.trim();
+    }
+    let digits = number.strip_prefix('-').unwrap_or(number);
+    (!digits.starts_with('+')).then(|| number.parse().ok())?
 }
 
 fn list_attributes(kind: &str) -> ListAttributes {

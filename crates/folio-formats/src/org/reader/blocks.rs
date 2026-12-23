@@ -803,24 +803,24 @@ impl State {
     }
 
     fn latex_environment(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Option<usize> {
-        let name = lines[0]
-            .trim()
+        let (name, _) = lines[0]
+            .trim_start()
             .strip_prefix("\\begin{")?
-            .strip_suffix('}')?;
+            .split_once('}')?;
         let closing = format!("\\end{{{name}}}");
         let key = (closing.clone(), lines.last()?.as_ptr() as usize);
         if self.unclosed.contains(&key) {
             return None;
         }
-        let Some(end) = lines.iter().position(|line| line.contains(&closing)) else {
+        let Some(end) = lines
+            .iter()
+            .position(|line| line.trim_end().ends_with(&closing))
+        else {
             self.unclosed.insert(key);
             return None;
         };
-        if !lines[end].trim().ends_with(&closing) {
-            return None;
-        }
         self.flush(out);
-        let source = lines[..=end].join("\n");
+        let source = lines[..=end].join("\n").trim_start().to_owned();
         let math = matches!(
             name.trim_end_matches('*'),
             "equation"
@@ -860,6 +860,11 @@ impl State {
         let contents = &dedented;
         let affiliated = std::mem::take(&mut self.affiliated);
         let raw = |format: &str| Block::RawBlock(format.to_owned(), literal(contents));
+        let spelled = lines[0]
+            .trim_start()
+            .get("#+begin_".len()..)
+            .and_then(|rest| rest.get(..name.len()))
+            .unwrap_or(name);
         match name {
             "comment" => {}
             "src" => {
@@ -878,7 +883,10 @@ impl State {
                 };
                 out.push(Block::CodeBlock(attr, literal(contents)));
             }
-            "export" => out.push(raw(arguments_.split_whitespace().next().unwrap_or(""))),
+            "export" => {
+                let format = arguments_.split_whitespace().next().unwrap_or("");
+                out.push(raw(&format.to_lowercase()));
+            }
             "html" | "latex" | "ascii" | "beamer" => out.push(raw(name)),
             "quote" => out.push(Block::BlockQuote(self.blocks(contents)?)),
             "verse" => {
@@ -897,22 +905,24 @@ impl State {
                 });
                 out.push(Block::LineBlock(verses.collect()));
             }
-            "abstract" => {
+            "abstract" if spelled == name => {
                 let contents = self.blocks(contents)?;
                 self.metadata
                     .insert("abstract".into(), MetaValue::Blocks(contents));
             }
             _ => {
                 let mut inner = self.blocks(contents)?;
+                let mut class = spelled;
                 if matches!(name, "note" | "warning" | "tip" | "caution" | "important") {
                     let title = name[..1].to_uppercase() + &name[1..];
                     let title = vec![Block::Para(vec![Inline::Str(title)])];
                     inner.insert(0, Block::Div(class_attr(&["title"]), title));
+                    class = name;
                 }
                 let attr = Attr {
                     identifier: affiliated.name,
                     key_values: arguments(arguments_),
-                    ..class_attr(&[name])
+                    ..class_attr(&[class])
                 };
                 out.push(Block::Div(attr, inner));
             }

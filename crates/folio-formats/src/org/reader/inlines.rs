@@ -795,10 +795,14 @@ impl<'a> Parser<'a> {
         {
             let name = self.slice(self.place.at + 7, name_end);
             let closing = format!("\\end{{{name}}}");
-            if let Some(end) = self.find(name_end, &closing) {
+            let is_math = crate::texmath::is_math_environment(&name);
+            if let Some(end) = self
+                .find(name_end, &closing)
+                .filter(|end| is_math || !self.chars[self.place.at..*end].contains(&'\n'))
+            {
                 let end = end + closing.chars().count();
                 let source = self.slice(self.place.at, end);
-                let found = if crate::texmath::is_math_environment(&name) {
+                let found = if is_math {
                     Inline::RawInline("latex".into(), source)
                 } else {
                     Inline::Str(source)
@@ -853,6 +857,10 @@ impl<'a> Parser<'a> {
         }
         let source = self.slice(self.place.at, end);
         self.place.at = end;
+        // The ends of an environment are no commands.
+        if matches!(name.as_str(), "begin" | "end") {
+            return Some(Inlines::one(Inline::Str(source)));
+        }
         // Pandoc tries the command as math first.
         let mut found = Inlines::default();
         match crate::texmath::tex_to_inlines(&source) {

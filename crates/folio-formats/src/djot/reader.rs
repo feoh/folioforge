@@ -79,6 +79,11 @@ impl Reader for DjotReader {
     }
 }
 
+/// White space in djot. A non-breaking space is text.
+fn is_space(ch: char) -> bool {
+    matches!(ch, ' ' | '\t' | '\n' | '\r')
+}
+
 fn read_text(text: &str) -> Result<Vec<folio_core::model::Block>, String> {
     let parsed = blocks::parse(text)?;
     let mut converter = convert::Converter::new(&parsed);

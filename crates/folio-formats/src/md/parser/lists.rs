@@ -400,7 +400,7 @@ impl Parser<'_> {
         if wanted > 0 && gap >= wanted {
             Some(indent + 1 + wanted)
         } else {
-            (gap > 0).then_some(indent + 1 + gap)
+            (gap > 0 || self.blank_at(at + indent + 1)).then_some(indent + 1 + gap)
         }
     }
 

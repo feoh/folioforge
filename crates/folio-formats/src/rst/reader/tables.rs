@@ -104,14 +104,14 @@ impl Parser<'_, '_> {
                         .to_owned()
                 })
                 .collect();
-            let indent = text_lines
+            // Any more space than the one after the border is a quotation's.
+            if text_lines
                 .iter()
-                .filter(|line| !line.trim().is_empty())
-                .map(|line| line.len() - line.trim_start_matches(' ').len())
-                .min()
-                .unwrap_or(0);
-            for line in &mut text_lines {
-                *line = line.chars().skip(indent).collect();
+                .all(|line| line.is_empty() || line.starts_with(' '))
+            {
+                for line in &mut text_lines {
+                    *line = line.chars().skip(1).collect();
+                }
             }
             let text = text_lines.join("\n") + "\n\n";
             contents.push(self.parse_blocks_text(&text, false));
