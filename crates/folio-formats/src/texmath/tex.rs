@@ -565,6 +565,7 @@ impl Parser {
                 return Err(format!("unexpected {character:?} in TeX math"));
             }
             '~' => Expr::Space(222),
+            ':' if self.eat('=') => Expr::Symbol(Class::Relation, ":=".into()),
             _ => {
                 if let Ok(index) =
                     CHARACTERS.binary_search_by(|(symbol, _, _)| symbol.cmp(&character))
@@ -575,7 +576,12 @@ impl Parser {
                 if character.is_alphabetic() {
                     Expr::Identifier(character.to_string())
                 } else {
-                    Expr::Symbol(Class::Ordinary, character.to_string())
+                    let text = character.to_string();
+                    let command = COMMANDS.iter().find(|(_, symbol, _)| *symbol == text);
+                    if let Some((_, text, meaning)) = command {
+                        return Ok(Some(nucleus(text, *meaning)));
+                    }
+                    Expr::Symbol(Class::Ordinary, text)
                 }
             }
         };
@@ -769,7 +775,7 @@ impl Parser {
             "hspace" | "mspace" => Expr::Space(self.length()?),
             "not" => self.negation()?,
             "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" | "nonumber"
-            | "notag" => return Ok(None),
+            | "allowbreak" => return Ok(None),
             "color" | "label" | "tag" => {
                 self.raw_argument()?;
                 return Ok(None);
@@ -1053,7 +1059,7 @@ impl Parser {
             }
             _ => {}
         }
-        if matches!(base, "equation" | "math" | "displaymath") {
+        if base == "equation" {
             let content = self.sequence(End::Cell)?;
             self.finish_environment(&name)?;
             return Ok(Expr::from_sequence(content));
@@ -1117,7 +1123,14 @@ impl Parser {
     }
 
     fn text(&mut self, style: Style) -> Parsed<Expr> {
-        let source = self.raw_argument()?;
+        self.skip_space();
+        let source = match self.peek() {
+            Some(character) if character.is_alphanumeric() => {
+                self.position += 1;
+                vec![character]
+            }
+            _ => self.raw_argument()?,
+        };
         let mut parts = Vec::new();
         let mut text = String::new();
         let mut index = 0;
