@@ -1,8 +1,8 @@
 //! Rendering of document blocks and inlines as HTML.
 
 use super::attributes::{
-    Dimension, attributes, borrow_pairs, dimension, identifier_and_classes, key_values,
-    merge_style, output_identifier, push_classes, push_identifier,
+    Dimension, Naming, attributes, borrow_pairs, dimension, identifier_and_classes, key_values,
+    merge_style, push_classes, push_identifier,
 };
 use super::flow::{Flow, Heading, Section};
 use super::markup::{Attributes, Markup};
@@ -31,7 +31,7 @@ pub(crate) struct Renderer<'a> {
     pub book: Option<super::book::Book<'a>>,
     pub(super) code_blocks: usize,
     notes: Vec<Markup>,
-    in_link: bool,
+    pub(super) in_link: bool,
     /// Paragraphs of a bibliography entry are not marked up as such.
     in_bibliography_entry: bool,
 }
@@ -121,7 +121,7 @@ impl<'a> Renderer<'a> {
             Flow::Block(block) => self.block(block, out),
             Flow::Heading(heading) => {
                 let mut attributes = self.heading_attributes(heading);
-                push_identifier(&mut attributes, self.html5, heading.identifier);
+                push_identifier(&mut attributes, self.naming(), heading.identifier);
                 self.heading(heading, heading_tag(heading.level), attributes, out);
             }
             Flow::Section(section) => {
@@ -250,7 +250,7 @@ impl<'a> Renderer<'a> {
                     merged: false,
                 };
                 let mut attributes = Attributes::new();
-                push_identifier(&mut attributes, self.html5, &attr.identifier);
+                push_identifier(&mut attributes, self.naming(), &attr.identifier);
                 attributes.extend(self.heading_attributes(&heading));
                 self.heading(&heading, heading_tag(*level), attributes, out);
             }
@@ -339,7 +339,7 @@ impl<'a> Renderer<'a> {
             .div
             .is_some_and(|div| !div.identifier.is_empty() && div.identifier != heading_id)
         {
-            push_identifier(&mut attributes, self.html5, heading_id);
+            push_identifier(&mut attributes, self.naming(), heading_id);
         }
         // The role belongs to the section.
         attributes.extend(
@@ -358,7 +358,7 @@ impl<'a> Renderer<'a> {
         let mut attributes = Attributes::new();
         push_identifier(
             &mut attributes,
-            self.html5,
+            self.naming(),
             if div.identifier.is_empty() {
                 &heading.identifier
             } else {
@@ -434,7 +434,7 @@ impl<'a> Renderer<'a> {
         out: &mut Markup,
         render: impl FnOnce(&mut Self, &T, &mut Markup),
     ) {
-        let mut own = identifier_and_classes(attr, self.html5);
+        let mut own = identifier_and_classes(attr, self.naming());
         own.extend(key_values(
             borrow_pairs(attr).filter(|(name, _)| *name != "wrapper"),
             self.html5,
@@ -499,7 +499,7 @@ impl<'a> Renderer<'a> {
             return;
         }
         let mut attributes = Attributes::new();
-        push_identifier(&mut attributes, self.html5, &attr.identifier);
+        push_identifier(&mut attributes, self.naming(), &attr.identifier);
         push_classes(&mut attributes, classes);
         let width = attr
             .key_values
@@ -681,7 +681,7 @@ impl<'a> Renderer<'a> {
         } else {
             ("div", vec![("class".into(), "float".into())])
         };
-        attributes_.extend(attributes(attr, self.html5));
+        attributes_.extend(attributes(attr, self.naming()));
         out.open(tag, &attributes_);
         out.newline();
         self.blocks(blocks, out);
@@ -744,6 +744,9 @@ impl<'a> Renderer<'a> {
                 self.inlines(children, out);
                 out.close("span");
             }
+            Inline::Quoted(_, children) if self.options.html_q_tags => {
+                self.wrapped("q", children, out);
+            }
             Inline::Quoted(kind, children) => {
                 let (open, close) = match kind {
                     QuoteType::SingleQuote => ("‘", "’"),
@@ -780,22 +783,20 @@ impl<'a> Renderer<'a> {
     fn link(&mut self, attr: &Attr, children: &[Inline], target: &Target, out: &mut Markup) {
         if self.in_link {
             // HTML forbids nested links.
-            out.open("span", &attributes(attr, self.html5));
+            out.open("span", &attributes(attr, self.naming()));
             self.inlines(children, out);
             out.close("span");
             return;
         }
         let url = match target.url.strip_prefix('#') {
-            Some(fragment) if self.book.is_some() => self.fragment_url(fragment),
-            Some(fragment) => format!(
-                "#{}{}",
-                self.fragment_prefix(),
-                output_identifier(fragment, self.html5)
-            ),
+            Some(fragment) => self.fragment_url(fragment),
             None => target.url.clone(),
         };
+        if self.obfuscated_link(attr, children, &url, out) {
+            return;
+        }
         let mut link = vec![("href".into(), self.url(&url))];
-        link.extend(attributes(attr, self.html5));
+        link.extend(attributes(attr, self.naming()));
         if !target.title.is_empty() && !target.url.starts_with("mailto:") {
             link.push(("title".into(), target.title.clone()));
         }
@@ -806,8 +807,20 @@ impl<'a> Renderer<'a> {
         out.close("a");
     }
 
+    pub(super) fn naming(&self) -> Naming<'a> {
+        Naming {
+            html5: self.html5,
+            prefix: &self.options.identifier_prefix,
+        }
+    }
+
+    /// The identifier of generated content such as a note.
+    pub(super) fn generated_identifier(&self, name: impl std::fmt::Display) -> String {
+        format!("{}{name}", self.options.identifier_prefix)
+    }
+
     /// reveal.js routes slides through the URL fragment.
-    fn fragment_prefix(&self) -> &'static str {
+    pub(crate) fn fragment_prefix(&self) -> &'static str {
         if self.slides == Some(SlideFormat::RevealJs) {
             "/"
         } else {
@@ -851,7 +864,7 @@ impl<'a> Renderer<'a> {
         if !target.title.is_empty() {
             image.push(("title".into(), target.title.clone()));
         }
-        image.extend(identifier_and_classes(attr, self.html5));
+        image.extend(identifier_and_classes(attr, self.naming()));
         let mut style = Vec::new();
         let mut pixels = Attributes::new();
         for name in ["width", "height"] {
@@ -936,7 +949,7 @@ impl<'a> Renderer<'a> {
             }
         }
         let mut attributes = Attributes::new();
-        push_identifier(&mut attributes, self.html5, &attr.identifier);
+        push_identifier(&mut attributes, self.naming(), &attr.identifier);
         push_classes(&mut attributes, classes);
         let style = styles.concat();
         attributes.extend(key_values(
@@ -977,8 +990,14 @@ impl<'a> Renderer<'a> {
             return;
         }
         let mut content = Markup::default();
+        // The reference forgets the identifier prefix in reveal.js.
+        let reference = if self.slides == Some(SlideFormat::RevealJs) {
+            format!("fnref{number}")
+        } else {
+            self.generated_identifier(format_args!("fnref{number}"))
+        };
         let mut backlink = vec![
-            ("href".into(), format!("#{prefix}fnref{number}")),
+            ("href".into(), format!("#{prefix}{reference}")),
             ("class".into(), "footnote-back".into()),
         ];
         if self.html5 {
@@ -1020,9 +1039,18 @@ impl<'a> Renderer<'a> {
         self.notes.push(content);
 
         let mut attributes = vec![
-            ("href".into(), format!("#{prefix}fn{number}")),
+            (
+                "href".into(),
+                format!(
+                    "#{prefix}{}",
+                    self.generated_identifier(format_args!("fn{number}"))
+                ),
+            ),
             ("class".into(), "footnote-ref".into()),
-            ("id".into(), format!("fnref{number}")),
+            (
+                "id".into(),
+                self.generated_identifier(format_args!("fnref{number}")),
+            ),
         ];
         if self.html5 {
             attributes.push(("role".into(), "doc-noteref".into()));
@@ -1050,7 +1078,7 @@ impl<'a> Renderer<'a> {
         };
         let mut attributes = Attributes::new();
         if self.html5 {
-            attributes.push(("id".into(), "footnotes".into()));
+            attributes.push(("id".into(), self.generated_identifier("footnotes")));
         }
         attributes.push(("class".into(), class.into()));
         if self.html5 {
@@ -1064,7 +1092,8 @@ impl<'a> Renderer<'a> {
         out.open("ol", &[]);
         for (index, note) in notes.into_iter().enumerate() {
             out.newline();
-            out.open("li", &[("id".into(), format!("fn{}", index + 1))]);
+            let id = self.generated_identifier(format_args!("fn{}", index + 1));
+            out.open("li", &[("id".into(), id)]);
             out.append(note);
             out.close("li");
         }
@@ -1081,7 +1110,7 @@ impl<'a> Renderer<'a> {
     }
 
     pub(super) fn cell_style(&self, attr: &Attr, align: Option<&str>) -> Attributes {
-        let mut attributes = identifier_and_classes(attr, self.html5);
+        let mut attributes = identifier_and_classes(attr, self.naming());
         let Some(align) = align else {
             attributes.extend(key_values(borrow_pairs(attr), self.html5));
             return attributes;

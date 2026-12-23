@@ -221,6 +221,22 @@ pub struct FormatOptions {
     pub template: crate::template::TemplateOptions,
     /// Settings of the formats that divide a document into several pages.
     pub book: BookOptions,
+    /// Put before the identifiers in HTML, DocBook, JATS and TEI output.
+    pub identifier_prefix: String,
+    pub email_obfuscation: EmailObfuscation,
+    /// Mark quotations up as `<q>` elements.
+    pub html_q_tags: bool,
+}
+
+/// How HTML writers hide mail addresses from address harvesters.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EmailObfuscation {
+    #[default]
+    None,
+    /// Assemble the link in a script.
+    JavaScript,
+    /// Write every character as a character reference.
+    References,
 }
 
 /// How the EPUB and chunked HTML writers build their packages.
@@ -418,6 +434,9 @@ impl Default for FormatOptions {
             slide_level: None,
             template: crate::template::TemplateOptions::default(),
             book: BookOptions::default(),
+            identifier_prefix: String::new(),
+            email_obfuscation: EmailObfuscation::default(),
+            html_q_tags: false,
         }
     }
 }

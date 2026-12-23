@@ -4,6 +4,7 @@ mod attributes;
 pub(crate) mod book;
 pub(crate) mod citations;
 mod code;
+mod email;
 pub(crate) mod flow;
 pub(crate) mod markup;
 mod math_output;
@@ -75,7 +76,15 @@ pub(crate) fn toc_list(
                 "a",
                 &[
                     ("href".into(), renderer.fragment_url(&entry.identifier)),
-                    ("id".into(), format!("toc-{}", entry.identifier)),
+                    (
+                        "id".into(),
+                        format!(
+                            "{}{}toc-{}",
+                            renderer.fragment_prefix(),
+                            renderer.options.identifier_prefix,
+                            output_identifier(&entry.identifier, renderer.html5)
+                        ),
+                    ),
                 ],
             );
         }

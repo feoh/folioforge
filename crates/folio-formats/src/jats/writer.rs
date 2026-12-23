@@ -62,6 +62,7 @@ impl Writer for JatsWriter {
             profile: self.profile,
             number_sections: options.number_sections,
             notes: Vec::new(),
+            identifier_prefix: &options.identifier_prefix,
         };
         if options.standalone {
             jats.front_matter(document)?;
@@ -134,15 +135,16 @@ fn take_references(body: &mut Vec<Block>) -> Option<References> {
 /// Which child blocks of an element have to be wrapped in a paragraph.
 type NeedsWrapper = fn(&Block) -> bool;
 
-struct Jats {
+struct Jats<'a> {
     doc: XmlDoc,
     profile: JatsProfile,
     number_sections: bool,
     /// Rendered footnotes, for the tag sets that keep them in the back matter.
     notes: Vec<XmlDoc>,
+    identifier_prefix: &'a str,
 }
 
-impl Jats {
+impl Jats<'_> {
     fn blocks(&mut self, blocks: &[Block]) -> Result<(), FormatError> {
         self.wrapped_blocks(blocks, |_| false)
     }
@@ -224,7 +226,7 @@ impl Jats {
                 self.doc.close_block("disp-quote");
             }
             Block::CodeBlock(attr, code) => {
-                let attributes = code_attributes(attr);
+                let attributes = code_attributes(self.identifier_prefix, attr);
                 let tag = if code_language(attr).is_some() {
                     "code"
                 } else {
@@ -276,7 +278,7 @@ impl Jats {
         let Some((section, _, attr, title, content)) = section_parts(block) else {
             return Ok(());
         };
-        let mut attributes = id_attribute(section);
+        let mut attributes = id_attribute(self.identifier_prefix, section);
         attributes.extend(known_attributes(attr, &["sec-type", "specific-use"]));
         self.doc.open_block("sec", &attributes);
         if self.number_sections
@@ -303,12 +305,13 @@ impl Jats {
         if attr.identifier.starts_with("ref-")
             && let [Block::Para(inlines) | Block::Plain(inlines)] = children
         {
-            self.doc.open_block("ref", &id_attribute(attr));
+            self.doc
+                .open_block("ref", &id_attribute(self.identifier_prefix, attr));
             self.element("mixed-citation", &[], inlines);
             self.doc.close_block("ref");
             return Ok(());
         }
-        let mut attributes = id_attribute(attr);
+        let mut attributes = id_attribute(self.identifier_prefix, attr);
         attributes.extend(key_value(attr, "lang").map(|language| attribute("xml:lang", language)));
         let named = matches!(attr.classes.as_slice(), [name]
             if matches!(name.as_str(), "fig" | "caption" | "table-wrap"));
@@ -397,7 +400,7 @@ impl Jats {
         caption: &Caption,
         body: &[Block],
     ) -> Result<(), FormatError> {
-        let mut attributes = id_attribute(attr);
+        let mut attributes = id_attribute(self.identifier_prefix, attr);
         attributes.extend(known_attributes(
             attr,
             &["fig-type", "orientation", "position", "specific-use"],
@@ -451,7 +454,7 @@ impl Jats {
             self.doc.close_block("caption");
             self.doc.fresh_line();
         }
-        let mut attributes = id_attribute(&table.attr);
+        let mut attributes = id_attribute(self.identifier_prefix, &table.attr);
         attributes.extend(known_attributes(
             &table.attr,
             &[
@@ -525,11 +528,13 @@ impl Jats {
             return Ok(());
         }
         self.doc.fresh_line();
-        self.doc.open_block(tag, &table_part_attributes(attr));
+        self.doc
+            .open_block(tag, &table_part_attributes(self.identifier_prefix, attr));
         for (rows, is_head) in groups {
             for (attr, cells) in grid_rows(rows, table.columns.len()).map_err(error)? {
                 self.doc.fresh_line();
-                self.doc.open_block("tr", &table_part_attributes(attr));
+                self.doc
+                    .open_block("tr", &table_part_attributes(self.identifier_prefix, attr));
                 let (heads, data): (Vec<_>, Vec<_>) = cells
                     .iter()
                     .partition(|cell| *is_head || cell.column < row_heads);
@@ -580,7 +585,7 @@ impl Jats {
             }
         }
         if let Some(cell) = placed.cell {
-            attributes.extend(id_attribute(&cell.attr));
+            attributes.extend(id_attribute(self.identifier_prefix, &cell.attr));
             attributes.extend(known_attributes(
                 &cell.attr,
                 &[
@@ -661,7 +666,8 @@ impl Jats {
             }
             Inline::Cite(_, children) => self.inlines(children),
             Inline::Code(attr, text) => {
-                self.doc.open("monospace", &code_attributes(attr));
+                self.doc
+                    .open("monospace", &code_attributes(self.identifier_prefix, attr));
                 self.doc.text(text);
                 self.doc.close("monospace");
             }
@@ -714,12 +720,15 @@ impl Jats {
             self.doc.close("email");
             return;
         }
-        let mut attributes = id_attribute(attr);
+        let mut attributes = id_attribute(self.identifier_prefix, attr);
         if let Some(fragment) = target.url.strip_prefix('#') {
             if !label.is_empty() {
                 attributes.push(attribute("alt", text_of(label)));
             }
-            attributes.push(attribute("rid", nc_name(fragment)));
+            attributes.push(attribute(
+                "rid",
+                format!("{}{}", self.identifier_prefix, nc_name(fragment)),
+            ));
             attributes.extend(known_attributes(attr, &["ref-type", "specific-use"]));
             if label.is_empty() {
                 self.doc.empty("xref", &attributes);
@@ -749,7 +758,7 @@ impl Jats {
 
     fn graphic(&mut self, tag: &str, attr: &Attr, alternate: &[Inline], target: &Target) {
         let (media, subtype) = media_type(&target.url);
-        let mut attributes = id_attribute(attr);
+        let mut attributes = id_attribute(self.identifier_prefix, attr);
         attributes.extend([
             attribute("mimetype", key_value(attr, "mimetype").unwrap_or(media)),
             attribute(
@@ -797,18 +806,15 @@ impl Jats {
             return;
         }
         let number = self.notes.len() + 1;
+        let note = format!("{}fn{number}", self.identifier_prefix);
         self.doc.element_text(
             "xref",
-            &[
-                attribute("ref-type", "fn"),
-                attribute("rid", format!("fn{number}")),
-            ],
+            &[attribute("ref-type", "fn"), attribute("rid", note.as_str())],
             &number.to_string(),
         );
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
-        self.doc
-            .open_block("fn", &[attribute("id", format!("fn{number}"))]);
+        self.doc.open_block("fn", &[attribute("id", note.as_str())]);
         self.doc.element_text("label", &[], &number.to_string());
         let _ = self.unbroken_blocks(&demoted(blocks), |block| {
             !matches!(block, Block::Plain(_) | Block::Para(_))
@@ -911,7 +917,7 @@ impl Jats {
     }
 
     fn span(&mut self, attr: &Attr, children: &[Inline]) {
-        let mut attributes = id_attribute(attr);
+        let mut attributes = id_attribute(self.identifier_prefix, attr);
         attributes.extend(key_value(attr, "lang").map(|language| attribute("xml:lang", language)));
         attributes.extend(known_attributes(attr, &["alt", "specific-use"]));
         let content_type =
@@ -940,11 +946,14 @@ impl Jats {
     }
 }
 
-fn id_attribute(attr: &Attr) -> Attributes {
+fn id_attribute(prefix: &str, attr: &Attr) -> Attributes {
     if attr.identifier.is_empty() {
         Vec::new()
     } else {
-        vec![attribute("id", nc_name(&attr.identifier))]
+        vec![attribute(
+            "id",
+            format!("{prefix}{}", nc_name(&attr.identifier)),
+        )]
     }
 }
 
@@ -959,8 +968,8 @@ fn known_attributes(attr: &Attr, names: &[&str]) -> Attributes {
         .collect()
 }
 
-fn code_attributes(attr: &Attr) -> Attributes {
-    let mut attributes = id_attribute(attr);
+fn code_attributes(prefix: &str, attr: &Attr) -> Attributes {
+    let mut attributes = id_attribute(prefix, attr);
     attributes.extend(code_language(attr).map(|language| attribute("language", language)));
     attributes.extend(known_attributes(
         attr,
@@ -978,8 +987,8 @@ fn code_attributes(attr: &Attr) -> Attributes {
     attributes
 }
 
-fn table_part_attributes(attr: &Attr) -> Attributes {
-    let mut attributes = id_attribute(attr);
+fn table_part_attributes(prefix: &str, attr: &Attr) -> Attributes {
+    let mut attributes = id_attribute(prefix, attr);
     attributes.extend(known_attributes(
         attr,
         &[

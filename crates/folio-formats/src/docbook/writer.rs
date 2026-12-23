@@ -45,6 +45,7 @@ impl Writer for DocBookWriter {
                 .unwrap_or(TopLevelDivision::Default),
             shallowest: shallowest_heading(document),
             standalone: options.standalone,
+            identifier_prefix: &options.identifier_prefix,
         };
         if options.standalone {
             writer.front_matter(document);
@@ -74,15 +75,16 @@ fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("docbook", message)
 }
 
-struct DocBook {
+struct DocBook<'a> {
     doc: XmlDoc,
     version: DocBookVersion,
     division: TopLevelDivision,
     shallowest: i64,
     standalone: bool,
+    identifier_prefix: &'a str,
 }
 
-impl DocBook {
+impl DocBook<'_> {
     fn front_matter(&mut self, document: &Document) {
         self.doc
             .raw("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n");
@@ -122,8 +124,23 @@ impl DocBook {
         if identifier.is_empty() {
             Vec::new()
         } else {
-            vec![attribute(self.id_name(), xml_id(identifier))]
+            vec![attribute(self.id_name(), self.prefixed_id(identifier))]
         }
+    }
+
+    fn prefixed_id(&self, identifier: &str) -> String {
+        format!("{}{}", self.identifier_prefix, xml_id(identifier))
+    }
+
+    fn id_and_role(&self, attr: &Attr) -> Attributes {
+        let mut attributes = Vec::new();
+        if !attr.identifier.is_empty() {
+            attributes.push(attribute("id", self.prefixed_id(&attr.identifier)));
+        }
+        if !attr.classes.is_empty() {
+            attributes.push(attribute("role", attr.classes.join(" ")));
+        }
+        attributes
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<(), FormatError> {
@@ -529,7 +546,7 @@ impl DocBook {
             self.doc.fresh_line();
         }
         let mut attributes = vec![attribute("fileref", url)];
-        attributes.extend(id_and_role(attr));
+        attributes.extend(self.id_and_role(attr));
         for (name, output) in [("width", "width"), ("height", "depth")] {
             attributes.extend(dimension(attr, name).map(|value| attribute(output, value)));
         }
@@ -637,25 +654,14 @@ impl DocBook {
             return;
         }
         let (tag, address) = match (target.url.strip_prefix('#'), self.version) {
-            (Some(fragment), _) => ("link", attribute("linkend", xml_id(fragment))),
+            (Some(fragment), _) => ("link", attribute("linkend", self.prefixed_id(fragment))),
             (None, DocBookVersion::V4) => ("ulink", attribute("url", target.url.as_str())),
             (None, DocBookVersion::V5) => ("link", attribute("xlink:href", target.url.as_str())),
         };
         let mut attributes = vec![address];
-        attributes.extend(id_and_role(attr));
+        attributes.extend(self.id_and_role(attr));
         self.element(tag, &attributes, label);
     }
-}
-
-fn id_and_role(attr: &Attr) -> Attributes {
-    let mut attributes = Vec::new();
-    if !attr.identifier.is_empty() {
-        attributes.push(attribute("id", xml_id(&attr.identifier)));
-    }
-    if !attr.classes.is_empty() {
-        attributes.push(attribute("role", attr.classes.join(" ")));
-    }
-    attributes
 }
 
 /// Heading attributes that DocBook sections have too.

@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub(super) const HELP: &[&str] = &[
-    "  -c, --css FILE          Use a stylesheet for EPUB or chunked HTML output (repeatable)",
+    "  -c, --css FILE          Use a stylesheet for HTML or EPUB output (repeatable)",
     "      --split-level N     Deepest heading level that starts a new EPUB or chunked HTML page (1-6)",
     "      --epub-chapter-level N  Deprecated alias for --split-level",
     "      --chunk-template TEMPLATE  File name pattern for chunked HTML pages",
@@ -19,7 +19,7 @@ pub(super) const HELP: &[&str] = &[
 
 #[derive(Default)]
 pub(super) struct BookArguments {
-    /// The first option given, for error messages.
+    /// The first option for divided documents, for error messages.
     first: Option<&'static str>,
     /// The first option that only EPUB has.
     first_for_epub: Option<&'static str>,
@@ -65,7 +65,9 @@ impl BookArguments {
         let Some((name, value)) = args[*index].to_str().and_then(option_name) else {
             return Ok(false);
         };
-        self.first.get_or_insert(name);
+        if name != "--css" {
+            self.first.get_or_insert(name);
+        }
         if name.starts_with("--epub-") && name != "--epub-chapter-level" {
             self.first_for_epub.get_or_insert(name);
         }
@@ -145,6 +147,7 @@ impl BookArguments {
             stylesheets: self
                 .stylesheets
                 .iter()
+                .filter(|_| is_epub)
                 .map(|path| read_local_file(path, "stylesheet"))
                 .collect::<Result<_, _>>()?,
             stylesheet_names: self

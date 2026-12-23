@@ -43,11 +43,14 @@ impl Renderer<'_> {
 
     /// The address of an identifier that may be in another file of the book.
     pub(super) fn fragment_url(&self, fragment: &str) -> String {
-        let file = self
-            .book
-            .and_then(|book| book.files.get(fragment))
-            .map_or("", String::as_str);
-        format!("{file}#{}", output_identifier(fragment, self.html5))
+        if let Some(file) = self.book.and_then(|book| book.files.get(fragment)) {
+            return format!("{file}#{}", output_identifier(fragment, self.html5));
+        }
+        // The reference forgets the identifier prefix in reveal.js.
+        match self.fragment_prefix() {
+            "" => format!("#{}", self.naming().identifier(fragment)),
+            prefix => format!("#{prefix}{}", output_identifier(fragment, self.html5)),
+        }
     }
 
     pub(super) fn needs_alternative_text(&self) -> bool {
@@ -63,6 +66,7 @@ impl Renderer<'_> {
         out: &mut Markup,
     ) -> Option<Markup> {
         let notes = self.epub_notes()?;
+        let reference = self.generated_identifier(format_args!("fnref{number}"));
         let mut content = Markup::default();
         if notes == BookNotes::Epub2 {
             let is_plain = matches!(blocks.first(), Some(Block::Plain(_)));
@@ -72,7 +76,7 @@ impl Renderer<'_> {
             content.open(
                 "a",
                 &[
-                    ("href".into(), format!("#fnref{number}")),
+                    ("href".into(), format!("#{reference}")),
                     ("class".into(), "footnote-back".into()),
                 ],
             );
@@ -100,9 +104,12 @@ impl Renderer<'_> {
             self.blocks(blocks, &mut content);
         }
         let mut attributes: Attributes = vec![
-            ("href".into(), format!("#fn{number}")),
+            (
+                "href".into(),
+                format!("#{}", self.generated_identifier(format_args!("fn{number}"))),
+            ),
             ("class".into(), "footnote-ref".into()),
-            ("id".into(), format!("fnref{number}")),
+            ("id".into(), reference),
         ];
         if notes == BookNotes::Epub3 {
             attributes.push(("epub:type".into(), "noteref".into()));
@@ -130,7 +137,7 @@ impl Renderer<'_> {
             out.open(
                 section,
                 &[
-                    ("id".into(), "footnotes".into()),
+                    ("id".into(), self.generated_identifier("footnotes")),
                     class,
                     ("epub:type".into(), "footnotes".into()),
                 ],
@@ -146,7 +153,10 @@ impl Renderer<'_> {
                 attributes.push(("epub:type".into(), "footnote".into()));
                 attributes.push(("role".into(), "doc-footnote".into()));
             }
-            attributes.push(("id".into(), format!("fn{}", index + 1)));
+            attributes.push((
+                "id".into(),
+                self.generated_identifier(format_args!("fn{}", index + 1)),
+            ));
             out.newline();
             out.open(note, &attributes);
             out.newline();

@@ -40,6 +40,24 @@ const HTML5_ATTRIBUTES: &[&str] = &[
     "vocab", "width", "wrap",
 ];
 
+/// How a page writes identifiers and attribute names.
+#[derive(Clone, Copy)]
+pub(super) struct Naming<'a> {
+    pub html5: bool,
+    /// Put before every identifier, so that pages can be combined.
+    pub prefix: &'a str,
+}
+
+impl Naming<'_> {
+    pub fn identifier(self, identifier: &str) -> String {
+        format!(
+            "{}{}",
+            self.prefix,
+            output_identifier(identifier, self.html5)
+        )
+    }
+}
+
 /// Whether a name can be written without breaking out of the tag.
 fn is_writable_name(name: &str) -> bool {
     !name.is_empty()
@@ -86,9 +104,9 @@ pub(super) fn borrow_pairs(attr: &Attr) -> impl Iterator<Item = (&str, &str)> {
         .map(|(name, value)| (name.as_str(), value.as_str()))
 }
 
-pub(super) fn identifier_and_classes(attr: &Attr, html5: bool) -> Attributes {
+pub(super) fn identifier_and_classes(attr: &Attr, naming: Naming<'_>) -> Attributes {
     let mut output = Attributes::new();
-    push_identifier(&mut output, html5, &attr.identifier);
+    push_identifier(&mut output, naming, &attr.identifier);
     push_classes(&mut output, attr.classes.iter().map(String::as_str));
     output
 }
@@ -107,9 +125,9 @@ pub(crate) fn output_identifier(identifier: &str, html5: bool) -> String {
     }
 }
 
-pub(super) fn push_identifier(output: &mut Attributes, html5: bool, identifier: &str) {
+pub(super) fn push_identifier(output: &mut Attributes, naming: Naming<'_>, identifier: &str) {
     if !identifier.is_empty() {
-        output.push(("id".into(), output_identifier(identifier, html5)));
+        output.push(("id".into(), naming.identifier(identifier)));
     }
 }
 
@@ -129,9 +147,9 @@ pub(super) fn push_classes<'a>(
     }
 }
 
-pub(super) fn attributes(attr: &Attr, html5: bool) -> Attributes {
-    let mut output = identifier_and_classes(attr, html5);
-    output.extend(key_values(borrow_pairs(attr), html5));
+pub(super) fn attributes(attr: &Attr, naming: Naming<'_>) -> Attributes {
+    let mut output = identifier_and_classes(attr, naming);
+    output.extend(key_values(borrow_pairs(attr), naming.html5));
     output
 }
 

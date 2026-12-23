@@ -1,8 +1,6 @@
 //! Code blocks and inline code, with or without highlighting.
 
-use super::attributes::{
-    attributes, borrow_pairs, key_values, output_identifier, push_classes, push_identifier,
-};
+use super::attributes::{attributes, borrow_pairs, key_values, push_classes, push_identifier};
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
 use crate::highlight::{Token, TokenKind, reference_language, start_line};
@@ -20,7 +18,7 @@ impl Renderer<'_> {
             .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
         let highlighted = self.highlight(attr, source);
         if !self.highlighting() || (highlighted.is_none() && !number_lines) {
-            out.open("pre", &attributes(attr, self.html5));
+            out.open("pre", &attributes(attr, self.naming()));
             out.raw("<code>");
             out.verbatim(&escape_attribute(source));
             out.raw("</code></pre>");
@@ -40,9 +38,9 @@ impl Renderer<'_> {
         };
         self.has_highlight |= language.is_some();
         let id = if attr.identifier.is_empty() {
-            format!("cb{}", self.code_blocks)
+            self.generated_identifier(format_args!("cb{}", self.code_blocks))
         } else {
-            output_identifier(&attr.identifier, self.html5)
+            self.naming().identifier(&attr.identifier)
         };
         let mut wrapper: Attributes = vec![
             ("class".into(), "sourceCode".into()),
@@ -101,7 +99,7 @@ impl Renderer<'_> {
             self.has_highlight = true;
             let tag = code_tag(attr);
             let mut inline = Attributes::new();
-            push_identifier(&mut inline, self.html5, &attr.identifier);
+            push_identifier(&mut inline, self.naming(), &attr.identifier);
             push_classes(
                 &mut inline,
                 ["sourceCode", &language].into_iter().chain(
@@ -138,7 +136,7 @@ impl Renderer<'_> {
             }
             None => "code",
         };
-        out.open(tag, &attributes(&attr, self.html5));
+        out.open(tag, &attributes(&attr, self.naming()));
         out.raw(&escape_text(source));
         out.close(tag);
     }

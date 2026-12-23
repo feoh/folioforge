@@ -85,6 +85,11 @@ impl Markup {
         self.raw(source);
     }
 
+    /// Append markup of several lines that counts as one long word.
+    pub fn unbroken(&mut self, source: &str) {
+        self.pieces.push(Piece::Text(source.to_owned()));
+    }
+
     /// Append escaped text. Single spaces may break; longer runs may not.
     pub fn text(&mut self, source: &str) {
         let mut rest = source;
@@ -140,7 +145,7 @@ impl Markup {
             match piece {
                 Piece::Text(text) => {
                     output.push_str(text);
-                    column += UnicodeWidthStr::width(text.as_str());
+                    column += width(text);
                 }
                 Piece::SoftBreak if wrap == WrapMode::Preserve => {
                     output.push('\n');
@@ -158,7 +163,7 @@ impl Markup {
                     if column == 0 {
                         continue;
                     }
-                    if column + 1 + UnicodeWidthStr::width(next.as_str()) > columns {
+                    if column + 1 + width(next) > columns {
                         output.push('\n');
                         column = 0;
                     } else {
@@ -175,6 +180,14 @@ impl Markup {
         output.truncate(output.trim_end_matches('\n').len());
         output
     }
+}
+
+/// Cells taken by the longest line.
+fn width(text: &str) -> usize {
+    text.split('\n')
+        .map(UnicodeWidthStr::width)
+        .max()
+        .unwrap_or(0)
 }
 
 pub(crate) fn escape_text(source: &str) -> String {

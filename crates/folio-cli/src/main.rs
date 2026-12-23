@@ -1,5 +1,6 @@
 mod book;
 mod defaults;
+mod page;
 
 use base64::Engine;
 use folio_core::model::{Attr, Block, DiagnosticCode, Inline, MetaValue};
@@ -103,6 +104,7 @@ struct Cli {
     self_contained: bool,
     list: Option<Direction>,
     book: book::BookArguments,
+    page: page::PageArguments,
 }
 
 /// One entry per option line of `--help`, in display order. A new option adds a line here.
@@ -354,7 +356,7 @@ fn usage() -> String {
     format!(
         "folioforge {}\n\nUsage: folioforge [-f FORMAT] [-t FORMAT] [-o FILE] [OPTIONS] [FILE]\n\nOptions:\n{}",
         env!("CARGO_PKG_VERSION"),
-        [OPTION_HELP, book::HELP].concat().join("\n")
+        [OPTION_HELP, page::HELP, book::HELP].concat().join("\n")
     )
 }
 
@@ -420,6 +422,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         self_contained: false,
         list: None,
         book: book::BookArguments::default(),
+        page: page::PageArguments::default(),
     };
     let mut index = 0;
     let mut positional_only = false;
@@ -742,7 +745,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             if cli.track_changes.replace(value).is_some() {
                 return Err("--track-changes may be specified only once".into());
             }
-        } else if !positional_only && cli.book.parse(&args, &mut index)? {
+        } else if !positional_only
+            && (cli.book.parse(&args, &mut index)? || cli.page.parse(&args, &mut index)?)
+        {
         } else if !positional_only && raw == "--reference-doc" {
             if cli
                 .reference_doc
@@ -2104,6 +2109,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     writer_adapter_options.template = pass_options.template;
     writer_adapter_options.reference_doc = reference_doc;
     writer_adapter_options.book = cli.book.load(&to.0)?;
+    cli.page.apply(&mut writer_adapter_options);
 
     if cli.embed_resources && cli.extract_media.is_some() {
         return Err(

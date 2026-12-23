@@ -26,6 +26,7 @@ impl Writer for TeiWriter {
                 .top_level_division
                 .unwrap_or(TopLevelDivision::Default),
             shallowest: shallowest_heading(document),
+            identifier_prefix: &options.identifier_prefix,
         };
         if options.standalone {
             tei.header(document);
@@ -44,13 +45,14 @@ fn error(message: impl Into<String>) -> FormatError {
     FormatError::new("tei", message)
 }
 
-struct Tei {
+struct Tei<'a> {
     doc: XmlDoc,
     division: TopLevelDivision,
     shallowest: i64,
+    identifier_prefix: &'a str,
 }
 
-impl Tei {
+impl Tei<'_> {
     fn header(&mut self, document: &Document) {
         let mut root = vec![attribute("xmlns", "http://www.tei-c.org/ns/1.0")];
         match document.metadata.get("lang") {
@@ -115,7 +117,7 @@ impl Tei {
     }
 
     fn paragraph(&mut self, identifier: &str, inlines: &[Inline]) {
-        self.element("p", &id_attribute(identifier), inlines);
+        self.element("p", &self.id_attribute(identifier), inlines);
     }
 
     fn block(&mut self, block: &Block) -> Result<(), FormatError> {
@@ -207,7 +209,7 @@ impl Tei {
             _ => "section".to_owned(),
         };
         let mut attributes = vec![attribute("type", kind)];
-        attributes.extend(id_attribute(&section.identifier));
+        attributes.extend(self.id_attribute(&section.identifier));
         self.doc.open_block("div", &attributes);
         self.element("head", &[], title);
         if content.is_empty() {
@@ -361,11 +363,11 @@ impl Tei {
             return;
         }
         let url = match target.url.strip_prefix('#') {
-            Some(fragment) => format!("#{}", xml_id(fragment)),
+            Some(fragment) => format!("#{}{}", self.identifier_prefix, xml_id(fragment)),
             None => target.url.clone(),
         };
         let mut attributes = vec![attribute("target", url)];
-        attributes.extend(id_attribute(&attr.identifier));
+        attributes.extend(self.id_attribute(&attr.identifier));
         self.element("ref", &attributes, label);
     }
 
@@ -376,7 +378,7 @@ impl Tei {
             self.doc.fresh_line();
         }
         let mut attributes = vec![attribute("url", target.url.as_str())];
-        attributes.extend(id_attribute(&attr.identifier));
+        attributes.extend(self.id_attribute(&attr.identifier));
         for name in ["width", "height"] {
             attributes.extend(dimension(attr, name).map(|value| attribute(name, value)));
         }
@@ -389,12 +391,13 @@ impl Tei {
         }
         self.doc.close_block("figure");
     }
-}
 
-fn id_attribute(identifier: &str) -> Attributes {
-    if identifier.is_empty() {
-        Vec::new()
-    } else {
-        vec![attribute("xml:id", xml_id(identifier))]
+    fn id_attribute(&self, identifier: &str) -> Attributes {
+        if identifier.is_empty() {
+            Vec::new()
+        } else {
+            let identifier = format!("{}{}", self.identifier_prefix, xml_id(identifier));
+            vec![attribute("xml:id", identifier)]
+        }
     }
 }

@@ -70,7 +70,7 @@ fn percent(width: f64) -> u64 {
 
 impl Renderer<'_> {
     pub(super) fn table(&mut self, table: &Table, out: &mut Markup) {
-        let mut table_attributes = identifier_and_classes(&table.attr, self.html5);
+        let mut table_attributes = identifier_and_classes(&table.attr, self.naming());
         let widths = table
             .columns
             .iter()
@@ -100,7 +100,7 @@ impl Renderer<'_> {
             self.column_group(&table.columns, out);
         }
         if table.head.rows.iter().any(has_content) {
-            out.open("thead", &attributes(&table.head.attr, self.html5));
+            out.open("thead", &attributes(&table.head.attr, self.naming()));
             out.newline();
             self.rows(&table.head.rows, &table.columns, HeadCells::All, out);
             out.close("thead");
@@ -113,7 +113,7 @@ impl Renderer<'_> {
             self.table_body(body, &table.columns, out);
         }
         if table.foot.rows.iter().any(|row| !row.cells.is_empty()) {
-            out.open("tfoot", &attributes(&table.foot.attr, self.html5));
+            out.open("tfoot", &attributes(&table.foot.attr, self.naming()));
             out.newline();
             self.rows(&table.foot.rows, &table.columns, HeadCells::Leading(0), out);
             out.close("tfoot");
@@ -143,7 +143,7 @@ impl Renderer<'_> {
     }
 
     fn table_body(&mut self, body: &TableBody, columns: &[ColumnSpec], out: &mut Markup) {
-        out.open("tbody", &attributes(&body.attr, self.html5));
+        out.open("tbody", &attributes(&body.attr, self.naming()));
         out.newline();
         if !body.intermediate_head.is_empty() {
             self.rows(&body.intermediate_head, columns, HeadCells::All, out);
@@ -168,7 +168,7 @@ impl Renderer<'_> {
             .iter()
             .zip(place_rows(rows, columns.len(), head_columns))
         {
-            out.open("tr", &attributes(&row.attr, self.html5));
+            out.open("tr", &attributes(&row.attr, self.naming()));
             out.newline();
             for cell in cells {
                 let is_head = match head {
