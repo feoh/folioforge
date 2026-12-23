@@ -11,6 +11,7 @@ mod standalone;
 mod styles;
 mod xml;
 
+pub(crate) use highlight_styles::token_colors as highlight_token_colors;
 pub(crate) use metadata::utc_timestamp;
 pub use reader::OpenDocumentReader;
 

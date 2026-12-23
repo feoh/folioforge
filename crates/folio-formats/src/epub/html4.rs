@@ -33,47 +33,56 @@ fn restrict(attr: &mut Attr) {
     });
 }
 
-impl Rewrite for Html4Attributes {
-    fn block(&mut self, block: &mut Block) {
-        match block {
-            Block::Header(_, attr, _)
-            | Block::Div(attr, _)
-            | Block::CodeBlock(attr, _)
-            | Block::Figure(attr, ..) => restrict(attr),
-            Block::Table(table) => {
-                restrict(&mut table.attr);
-                restrict(&mut table.head.attr);
-                restrict(&mut table.foot.attr);
-                let mut rows = table
-                    .head
-                    .rows
-                    .iter_mut()
-                    .chain(&mut table.foot.rows)
-                    .collect::<Vec<_>>();
-                for body in &mut table.bodies {
-                    restrict(&mut body.attr);
-                    rows.extend(&mut body.intermediate_head);
-                    rows.extend(&mut body.body_rows);
-                }
-                for row in rows {
-                    restrict(&mut row.attr);
-                    for cell in &mut row.cells {
-                        restrict(&mut cell.attr);
-                    }
+/// Visit the attributes of a block and of the parts of a table.
+pub(super) fn visit_block_attributes(block: &mut Block, visit: &mut dyn FnMut(&mut Attr)) {
+    match block {
+        Block::Header(_, attr, _)
+        | Block::Div(attr, _)
+        | Block::CodeBlock(attr, _)
+        | Block::Figure(attr, ..) => visit(attr),
+        Block::Table(table) => {
+            visit(&mut table.attr);
+            visit(&mut table.head.attr);
+            visit(&mut table.foot.attr);
+            let mut rows = table
+                .head
+                .rows
+                .iter_mut()
+                .chain(&mut table.foot.rows)
+                .collect::<Vec<_>>();
+            for body in &mut table.bodies {
+                visit(&mut body.attr);
+                rows.extend(&mut body.intermediate_head);
+                rows.extend(&mut body.body_rows);
+            }
+            for row in rows {
+                visit(&mut row.attr);
+                for cell in &mut row.cells {
+                    visit(&mut cell.attr);
                 }
             }
-            _ => {}
         }
+        _ => {}
+    }
+}
+
+pub(super) fn visit_inline_attributes(inline: &mut Inline, visit: &mut dyn FnMut(&mut Attr)) {
+    if let Inline::Code(attr, _)
+    | Inline::Link(attr, _, _)
+    | Inline::Image(attr, _, _)
+    | Inline::Span(attr, _) = inline
+    {
+        visit(attr);
+    }
+}
+
+impl Rewrite for Html4Attributes {
+    fn block(&mut self, block: &mut Block) {
+        visit_block_attributes(block, &mut restrict);
     }
 
     fn inline(&mut self, inline: &mut Inline) {
-        if let Inline::Code(attr, _)
-        | Inline::Link(attr, _, _)
-        | Inline::Image(attr, _, _)
-        | Inline::Span(attr, _) = inline
-        {
-            restrict(attr);
-        }
+        visit_inline_attributes(inline, &mut restrict);
     }
 }
 

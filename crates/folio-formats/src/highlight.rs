@@ -8,6 +8,7 @@ use two_face::re_exports::syntect::parsing::{
     ParseState, Scope, ScopeRepository, ScopeStack, SyntaxSet,
 };
 
+pub(crate) mod css;
 mod lexers;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -797,34 +798,6 @@ pub fn start_line(attr: &Attr) -> Result<usize, String> {
         .ok()
         .filter(|line| (1..=1_000_000).contains(line))
         .ok_or_else(|| "code block startFrom must be between 1 and 1000000".into())
-}
-
-pub fn html_stylesheet(style: &str) -> &'static str {
-    match style {
-        "pygments" => {
-            ".sourceCode{overflow:auto;background:#f8f8f8;color:#000}.sourceCode .kw,.sourceCode .cf{color:#008000;font-weight:bold}.sourceCode .op{color:#666}.sourceCode .dv{color:#40a070}.sourceCode .st{color:#ba2121}.sourceCode .co{color:#408080;font-style:italic}.sourceCode .pp{color:#bc7a00}.sourceCode .fu{color:#00f}.sourceCode .dt{color:#b00040}"
-        }
-        "monochrome" => ".sourceCode{overflow:auto}.sourceCode span{color:inherit}",
-        "espresso" => {
-            ".sourceCode{overflow:auto;background:#2b2b2b;color:#e6e1dc}.sourceCode .kw,.sourceCode .cf{color:#cc7833;font-weight:bold}.sourceCode .op{color:#a9b7c6}.sourceCode .dv{color:#6897bb}.sourceCode .st{color:#6a8759}.sourceCode .co{color:#808080;font-style:italic}.sourceCode .pp{color:#9876aa}.sourceCode .fu{color:#ffc66d}.sourceCode .dt{color:#a9b7c6}"
-        }
-        "zenburn" => {
-            ".sourceCode{overflow:auto;background:#3f3f3f;color:#dcdccc}.sourceCode .kw,.sourceCode .cf{color:#f0dfaf;font-weight:bold}.sourceCode .op{color:#dcdccc}.sourceCode .dv{color:#8cd0d3}.sourceCode .st{color:#cc9393}.sourceCode .co{color:#7f9f7f;font-style:italic}.sourceCode .pp{color:#dfaf8f}.sourceCode .fu{color:#efef8f}.sourceCode .dt{color:#dfdfbf}"
-        }
-        "breezedark" => {
-            ".sourceCode{overflow:auto;background:#232629;color:#eff0f1}.sourceCode .kw,.sourceCode .cf{color:#c678dd;font-weight:bold}.sourceCode .op{color:#eff0f1}.sourceCode .dv{color:#f67400}.sourceCode .st{color:#f44f4f}.sourceCode .co{color:#7a7c7d;font-style:italic}.sourceCode .pp{color:#f67400}.sourceCode .fu{color:#1d99f3}.sourceCode .dt{color:#fdbc4b}"
-        }
-        "tango" => {
-            ".sourceCode{overflow:auto;background:#f8f8f8;color:#000}.sourceCode .kw,.sourceCode .cf{color:#204a87;font-weight:bold}.sourceCode .op{color:#555753}.sourceCode .dv{color:#ad7fa8}.sourceCode .st{color:#4e9a06}.sourceCode .co{color:#8f5902;font-style:italic}.sourceCode .pp{color:#ce5c00}.sourceCode .fu{color:#0000ff}.sourceCode .dt{color:#c4a000}"
-        }
-        "kate" => {
-            ".sourceCode{overflow:auto;background:#fff;color:#1f1c1b}.sourceCode .kw,.sourceCode .cf{color:#1f1c1b;font-weight:bold}.sourceCode .op{color:#1f1c1b}.sourceCode .dv{color:#b08000}.sourceCode .st{color:#bf0303}.sourceCode .co{color:#898887;font-style:italic}.sourceCode .pp{color:#006e28}.sourceCode .fu{color:#644a9b}.sourceCode .dt{color:#0057ae}"
-        }
-        "haddock" => {
-            ".sourceCode{overflow:auto;background:#fff;color:#000}.sourceCode .kw,.sourceCode .cf{color:#000080;font-weight:bold}.sourceCode .op{color:#000}.sourceCode .dv{color:#008000}.sourceCode .st{color:#800000}.sourceCode .co{color:#008000;font-style:italic}.sourceCode .pp{color:#800080}.sourceCode .fu{color:#0000ff}.sourceCode .dt{color:#800080}"
-        }
-        _ => ".sourceCode{overflow:auto;background:#f8f8f8;color:#000}",
-    }
 }
 
 pub fn latex_preamble(style: &str) -> String {

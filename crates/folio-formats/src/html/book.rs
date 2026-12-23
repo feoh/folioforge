@@ -30,6 +30,15 @@ impl Renderer<'_> {
             .filter(|notes| *notes != BookNotes::Web)
     }
 
+    pub(super) fn is_epub3(&self) -> bool {
+        self.epub_notes() == Some(BookNotes::Epub3)
+    }
+
+    /// Whether attributes that only direct the writer are left out.
+    pub(super) fn omits_directives(&self) -> bool {
+        self.epub_notes() == Some(BookNotes::Epub2)
+    }
+
     /// The address of an identifier that may be in another file of the book.
     pub(super) fn fragment_url(&self, fragment: &str) -> String {
         let file = self
@@ -54,7 +63,10 @@ impl Renderer<'_> {
         let notes = self.epub_notes()?;
         let mut content = Markup::default();
         if notes == BookNotes::Epub2 {
-            content.open("p", &[]);
+            let is_plain = matches!(blocks.first(), Some(Block::Plain(_)));
+            if !is_plain {
+                content.open("p", &[]);
+            }
             content.open(
                 "a",
                 &[
@@ -75,7 +87,9 @@ impl Renderer<'_> {
                 content.space();
                 self.inlines(first, &mut content);
             }
-            content.close("p");
+            if !is_plain {
+                content.close("p");
+            }
             if !rest.is_empty() {
                 content.newline();
                 self.blocks(rest, &mut content);

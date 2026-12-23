@@ -94,7 +94,7 @@ pub(super) fn identifier_and_classes(attr: &Attr, html5: bool) -> Attributes {
 }
 
 /// HTML 4 identifiers have to start with a letter.
-pub(super) fn output_identifier(identifier: &str, html5: bool) -> String {
+pub(crate) fn output_identifier(identifier: &str, html5: bool) -> String {
     let needs_prefix = !html5
         && identifier
             .chars()

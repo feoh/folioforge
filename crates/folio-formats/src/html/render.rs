@@ -299,6 +299,11 @@ impl<'a> Renderer<'a> {
                 number_pair(heading).chain(borrow_pairs(heading.attr)),
                 true,
             ));
+        } else {
+            attributes.extend(key_values(
+                borrow_pairs(heading.attr).filter(|(name, _)| is_html4_heading_attribute(name)),
+                false,
+            ));
         }
         attributes
     }
@@ -332,7 +337,12 @@ impl<'a> Renderer<'a> {
         {
             push_identifier(&mut attributes, self.html5, heading_id);
         }
-        attributes.extend(self.heading_attributes(&section.heading));
+        // The role belongs to the section.
+        attributes.extend(
+            self.heading_attributes(&section.heading)
+                .into_iter()
+                .filter(|(name, _)| !is_role(name)),
+        );
         self.heading(&section.heading, tag, attributes, out);
     }
 
@@ -368,10 +378,20 @@ impl<'a> Renderer<'a> {
             borrow_pairs(div)
                 .filter(|(name, _)| attribute(heading, name).is_none())
                 .chain(number_pair(&section.heading))
-                .chain(borrow_pairs(heading)),
+                .chain(self.heading_pairs(heading)),
             self.html5,
         ));
         attributes
+    }
+
+    /// Attributes a section takes over from its heading. In EPUB 3 its role in
+    /// the book comes first.
+    fn heading_pairs<'h>(&self, heading: &'h Attr) -> Vec<(&'h str, &'h str)> {
+        let mut pairs = borrow_pairs(heading).collect::<Vec<_>>();
+        if self.is_epub3() {
+            pairs.sort_by_key(|(name, _)| !is_role(name));
+        }
+        pairs
     }
 
     pub(crate) fn section_tag(&self) -> &'static str {
@@ -785,6 +805,9 @@ impl<'a> Renderer<'a> {
         }
         let mut escaped = String::with_capacity(url.len());
         for character in url.chars() {
+            if character.is_ascii_control() {
+                continue;
+            }
             if character.is_ascii_graphic()
                 && !matches!(
                     character,
@@ -1074,6 +1097,31 @@ impl<'a> Renderer<'a> {
         ));
         attributes
     }
+}
+
+fn is_html4_heading_attribute(name: &str) -> bool {
+    matches!(
+        name,
+        "lang"
+            | "dir"
+            | "title"
+            | "style"
+            | "align"
+            | "onclick"
+            | "ondblclick"
+            | "onmousedown"
+            | "onmouseup"
+            | "onmouseover"
+            | "onmousemove"
+            | "onmouseout"
+            | "onkeypress"
+            | "onkeydown"
+            | "onkeyup"
+    )
+}
+
+fn is_role(name: &str) -> bool {
+    matches!(name, "role" | "epub:type")
 }
 
 fn is_wrapper(attr: &Attr, children: usize) -> bool {

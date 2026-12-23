@@ -119,7 +119,7 @@ impl Writer for EpubWriter {
         crate::html::warn_about_math(document, options, context);
 
         let mut blocks = document.blocks.clone();
-        chapters::identify_headings(&mut blocks);
+        chapters::identify_sections(&mut blocks);
         let title = match document.metadata.get("title") {
             Some(MetaValue::Inlines(title)) => title.clone(),
             Some(value) => first_title(value),
@@ -228,7 +228,7 @@ impl Writer for EpubWriter {
                 body_type: "bodymatter",
                 root: "../",
                 highlighting: renderer.has_highlight,
-                body: &out.render(WrapMode::None, 0),
+                body: &out.render(WrapMode::Auto, usize::MAX),
                 ..Page::default()
             });
             pages.push((name.clone(), page));

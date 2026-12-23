@@ -1,8 +1,14 @@
 //! Division of a document into chapters.
 
-use super::raw_html;
+use super::{
+    raw_html,
+    walk::{self, Rewrite},
+};
 use crate::{
-    html::flow::{Flow, Heading, Section},
+    html::{
+        flow::{Flow, Heading, Section},
+        output_identifier,
+    },
     tiki::identifiers::{IdentifierOptions, IdentifierRegistry, inline_list_to_identifier},
     xml_doc::walk_blocks,
 };
@@ -18,27 +24,85 @@ pub(super) struct Entry {
     pub children: Vec<Entry>,
 }
 
-/// Give every heading an identifier.
-pub(super) fn identify_headings(blocks: &mut [Block]) {
-    fn identify(blocks: &mut [Block], used: &mut IdentifierRegistry) {
-        for block in blocks {
-            match block {
-                Block::Header(_, attr, title) if attr.identifier.is_empty() => {
-                    attr.identifier = used.register(
-                        IdentifierOptions {
-                            auto: true,
-                            ..IdentifierOptions::default()
-                        },
-                        title,
-                    );
-                }
-                Block::Header(_, attr, _) => used.reserve(&attr.identifier),
-                Block::Div(_, children) => identify(children, used),
-                _ => {}
+/// Give every section an identifier, and all identifiers the form that XML
+/// requires. A heading leaves it to the Div that only holds its section.
+pub(super) fn identify_sections(blocks: &mut [Block]) {
+    walk::blocks(blocks, &mut XmlIdentifiers);
+    identify(blocks, &mut IdentifierRegistry::default(), false);
+}
+
+fn identify(blocks: &mut [Block], used: &mut IdentifierRegistry, first_is_identified: bool) {
+    for (index, block) in blocks.iter_mut().enumerate() {
+        match block {
+            Block::Header(_, attr, _) if !attr.identifier.is_empty() => {
+                used.reserve(&attr.identifier);
             }
+            Block::Header(_, attr, title) if index > 0 || !first_is_identified => {
+                attr.identifier = xml_identifier(&used.register(
+                    IdentifierOptions {
+                        auto: true,
+                        ..IdentifierOptions::default()
+                    },
+                    title,
+                ));
+            }
+            Block::Div(attr, children) => {
+                let becomes_section = !attr.identifier.is_empty() && is_single_section(children);
+                if becomes_section {
+                    used.reserve(&attr.identifier);
+                }
+                identify(children, used, becomes_section);
+            }
+            _ => {}
         }
     }
-    identify(blocks, &mut IdentifierRegistry::default());
+}
+
+fn is_single_section(blocks: &[Block]) -> bool {
+    let Some((Block::Header(level, _, _), rest)) = blocks.split_first() else {
+        return false;
+    };
+    rest.iter()
+        .all(|block| leading_level(block).is_none_or(|other| other > *level))
+}
+
+fn leading_level(mut block: &Block) -> Option<i64> {
+    loop {
+        match block {
+            Block::Header(level, _, _) => return Some(*level),
+            Block::Div(_, children) => block = children.first()?,
+            _ => return None,
+        }
+    }
+}
+
+/// XML identifiers start with a letter.
+fn xml_identifier(identifier: &str) -> String {
+    output_identifier(identifier, false)
+}
+
+struct XmlIdentifiers;
+
+fn fix_identifier(attr: &mut Attr) {
+    if !attr.identifier.is_empty() {
+        attr.identifier = xml_identifier(&attr.identifier);
+    }
+}
+
+impl Rewrite for XmlIdentifiers {
+    fn block(&mut self, block: &mut Block) {
+        super::html4::visit_block_attributes(block, &mut fix_identifier);
+    }
+
+    fn inline(&mut self, inline: &mut Inline) {
+        super::html4::visit_inline_attributes(inline, &mut fix_identifier);
+        if let Inline::Link(_, _, target) = inline
+            && let Some(fragment) = target.url.strip_prefix('#')
+            && !fragment.is_empty()
+        {
+            target.url = format!("#{}", xml_identifier(fragment));
+        }
+    }
 }
 
 /// Put the text before the first section into a chapter named like the book.
@@ -127,7 +191,11 @@ pub(super) fn outline(flows: &[Flow<'_>]) -> Vec<Entry> {
         entries.push(Entry {
             identifier: section_identifier(section).to_owned(),
             title: section.heading.title.to_vec(),
-            number: section.heading.number.clone(),
+            number: section.heading.number.clone().or_else(|| {
+                let numbers = &section.heading.attr.key_values;
+                let given = numbers.iter().find(|(name, _)| name == "number");
+                given.map(|(_, number)| number.clone())
+            }),
             level: section.heading.level,
             children: outline(&section.children),
         });

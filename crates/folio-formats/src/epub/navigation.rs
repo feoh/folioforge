@@ -4,7 +4,7 @@ use super::{
     chapters::{Entry, FileIndex},
     metadata::Version,
     page::PageStyle,
-    xml::{Node, element, text_element},
+    xml::{Node, element, parse, text_element},
 };
 use crate::html::markup::escape_text;
 use crate::xml_doc::text_of;
@@ -46,12 +46,11 @@ impl Contents<'_> {
                     escape_text(number)
                 );
             }
-            let label = if label.is_empty() {
-                Vec::new()
-            } else {
-                vec![Node::Markup(label)]
-            };
-            let mut children = vec![element("a", &[("href", &self.target(entry))], label)];
+            let mut children = vec![element(
+                "a",
+                &[("href", &self.target(entry))],
+                parse(&label),
+            )];
             children.extend(self.list(style, &entry.children, next));
             items.push(element("li", &[("id", &id)], children));
         }
@@ -62,7 +61,8 @@ impl Contents<'_> {
     pub(super) fn navigation(&self, style: &PageStyle<'_>, title: &str, landmarks: &str) -> String {
         let heading = text_element("h1", &[("id", "toc-title")], title);
         let mut children = vec![heading];
-        children.extend(self.list(style, self.entries, &mut 0));
+        let list = self.list(style, self.entries, &mut 0);
+        children.push(list.unwrap_or_else(|| element("ol", &[("class", "toc")], Vec::new())));
         if style.version == Version::Epub3 {
             let attributes = [("epub:type", "toc"), ("role", "doc-toc"), ("id", "toc")];
             format!(

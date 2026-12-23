@@ -15,6 +15,7 @@ use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, MathMethod, SyntaxHighlighting, Writer,
 };
 use crate::slides::SlideFormat;
+pub(crate) use attributes::output_identifier;
 use flow::{FlowBuilder, Source};
 use folio_core::model::{Attr, DiagnosticCode, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
@@ -301,7 +302,7 @@ impl HtmlWriter {
                 _ => "pygments",
             };
             out.push_str("<style>");
-            out.push_str(crate::highlight::html_stylesheet(style));
+            out.push_str(&crate::highlight::css::stylesheet(style));
             out.push_str("</style>");
         }
         append_math_bootstrap(&mut out, options.math_method.as_ref());

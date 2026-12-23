@@ -110,3 +110,12 @@ ol.toc {
   list-style: none;
   padding-left: 1em;
 }
+
+.csl-entry {
+  margin: 0.5em 0;
+}
+
+.hanging-indent .csl-entry {
+  padding-left: 2em;
+  text-indent: -2em;
+}

@@ -48,7 +48,11 @@ impl Renderer<'_> {
             ("class".into(), "sourceCode".into()),
             ("id".into(), id.clone()),
         ];
-        wrapper.extend(key_values(borrow_pairs(attr), self.html5));
+        let omits_directives = self.omits_directives();
+        wrapper.extend(key_values(
+            borrow_pairs(attr).filter(|(name, _)| !(omits_directives && *name == "startFrom")),
+            self.html5,
+        ));
         out.open("div", &wrapper);
         let mut classes = Attributes::new();
         push_classes(

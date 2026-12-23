@@ -2,10 +2,10 @@
 
 use crate::registry::{FormatOptions, SyntaxHighlighting};
 
-pub(super) fn stylesheet(options: &FormatOptions) -> &'static str {
+pub(super) fn stylesheet(options: &FormatOptions) -> String {
     let style = match &options.syntax_highlighting {
         SyntaxHighlighting::Style(style) => style.as_str(),
         _ => "pygments",
     };
-    crate::highlight::html_stylesheet(style)
+    crate::highlight::css::stylesheet(style)
 }

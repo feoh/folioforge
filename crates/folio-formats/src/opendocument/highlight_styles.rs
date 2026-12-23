@@ -301,6 +301,13 @@ const STYLES: &[(&str, [&str; 31])] = &[
     ),
 ];
 
+/// Color, background and emphasis of a token, as in [`STYLES`].
+pub(crate) fn token_colors(style: &str, token: &str) -> Option<&'static str> {
+    let (_, entries) = STYLES.iter().find(|(name, _)| *name == style)?;
+    let index = TOKENS.iter().position(|name| *name == token)?;
+    Some(entries[index])
+}
+
 /// `style:style` elements for every token of a built-in highlighting style.
 pub(super) fn token_styles(name: &str) -> String {
     let Some((_, entries)) = STYLES.iter().find(|(style, _)| *style == name) else {

@@ -111,7 +111,7 @@ impl PageStyle<'_> {
             MetaValue::String(text) => escape_text(text),
             MetaValue::Bool(true) | MetaValue::Map(_) => "true".into(),
             MetaValue::Bool(false) => String::new(),
-            MetaValue::Inlines(inlines) => self.inlines(inlines),
+            MetaValue::Inlines(inlines) => self.blocks(&[Block::Plain(inlines.clone())]),
             MetaValue::Blocks(blocks) => self.blocks(blocks),
             MetaValue::List(values) => values.iter().map(|value| self.value(value)).collect(),
         }
@@ -120,7 +120,7 @@ impl PageStyle<'_> {
     fn blocks(&self, blocks: &[Block]) -> String {
         let mut out = Markup::default();
         self.renderer().blocks(blocks, &mut out);
-        out.render(WrapMode::None, 0)
+        out.render(WrapMode::Auto, usize::MAX)
     }
 
     pub(super) fn title_page_body(&self, document: &Document, abstract_title: &str) -> String {
