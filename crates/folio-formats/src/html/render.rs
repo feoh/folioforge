@@ -912,8 +912,15 @@ impl<'a> Renderer<'a> {
     pub(super) fn naming(&self) -> Naming<'_> {
         Naming {
             html5: self.html5,
+            keeps_identifiers: self.keeps_identifiers(),
             prefix: &self.identifier_prefix,
         }
+    }
+
+    /// EPUB 2 pages get identifiers that the book has already made valid, and
+    /// the ones made from titles stay as they are.
+    pub(super) fn keeps_identifiers(&self) -> bool {
+        self.html5 || self.omits_directives()
     }
 
     /// The identifier of generated content such as a note.

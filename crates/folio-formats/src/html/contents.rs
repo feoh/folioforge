@@ -137,7 +137,7 @@ fn toc_list(
                         "id".into(),
                         renderer.generated_identifier(format_args!(
                             "toc-{}",
-                            output_identifier(&entry.identifier, renderer.html5)
+                            output_identifier(&entry.identifier, renderer.keeps_identifiers())
                         )),
                     ),
                 ],

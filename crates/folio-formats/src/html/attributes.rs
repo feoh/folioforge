@@ -44,6 +44,8 @@ const HTML5_ATTRIBUTES: &[&str] = &[
 #[derive(Clone, Copy)]
 pub(super) struct Naming<'a> {
     pub html5: bool,
+    /// Whether identifiers are written as they are.
+    pub keeps_identifiers: bool,
     /// Put before every identifier, so that pages can be combined.
     pub prefix: &'a str,
 }
@@ -53,7 +55,7 @@ impl Naming<'_> {
         format!(
             "{}{}",
             self.prefix,
-            output_identifier(identifier, self.html5)
+            output_identifier(identifier, self.keeps_identifiers)
         )
     }
 }
@@ -112,8 +114,8 @@ pub(super) fn identifier_and_classes(attr: &Attr, naming: Naming<'_>) -> Attribu
 }
 
 /// HTML 4 identifiers have to start with a letter.
-pub(crate) fn output_identifier(identifier: &str, html5: bool) -> String {
-    let needs_prefix = !html5
+pub(crate) fn output_identifier(identifier: &str, keep: bool) -> String {
+    let needs_prefix = !keep
         && identifier
             .chars()
             .next()

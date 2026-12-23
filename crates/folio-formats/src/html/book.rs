@@ -44,12 +44,16 @@ impl Renderer<'_> {
     /// The address of an identifier that may be in another file of the book.
     pub(super) fn fragment_url(&self, fragment: &str) -> String {
         if let Some(file) = self.book.and_then(|book| book.files.get(fragment)) {
-            return format!("{file}#{}", output_identifier(fragment, self.html5));
+            let identifier = output_identifier(fragment, self.keeps_identifiers());
+            return format!("{file}#{identifier}");
         }
         // The reference forgets the identifier prefix in reveal.js.
         match self.fragment_prefix() {
             "" => format!("#{}", self.naming().identifier(fragment)),
-            prefix => format!("#{prefix}{}", output_identifier(fragment, self.html5)),
+            prefix => format!(
+                "#{prefix}{}",
+                output_identifier(fragment, self.keeps_identifiers())
+            ),
         }
     }
 

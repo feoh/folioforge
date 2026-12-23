@@ -10,6 +10,7 @@ use crate::{
         flow::{Flow, Heading, Section},
         output_identifier,
     },
+    registry::FormatOptions,
     tiki::identifiers::{IdentifierOptions, IdentifierRegistry, inline_list_to_identifier},
     xml_doc::walk_blocks,
 };
@@ -17,12 +18,18 @@ use folio_core::model::{Attr, Block, Inline};
 use std::collections::HashMap;
 
 /// Give every section an identifier, and all identifiers the form that XML
-/// requires. A heading leaves it to the Div that only holds its section.
-pub(super) fn identify_sections(blocks: &mut [Block]) {
+/// requires. A heading leaves it to the Div that only holds its section. The
+/// writer's extensions tell how an identifier is made from a title.
+pub(super) fn identify_sections(blocks: &mut [Block], options: &FormatOptions) {
     walk::blocks(blocks, &mut XmlIdentifiers);
     let mut used = IdentifierRegistry::default();
     reserve_given(blocks, &mut used);
-    identify(blocks, &mut used, false);
+    let options = IdentifierOptions {
+        auto: true,
+        gfm: options.has_extension("gfm_auto_identifiers", false),
+        ascii: options.has_extension("ascii_identifiers", false),
+    };
+    identify(blocks, &mut used, options, false);
 }
 
 fn reserve_given(blocks: &[Block], used: &mut IdentifierRegistry) {
@@ -40,23 +47,24 @@ fn reserve_given(blocks: &[Block], used: &mut IdentifierRegistry) {
     }
 }
 
-fn identify(blocks: &mut [Block], used: &mut IdentifierRegistry, first_is_identified: bool) {
+fn identify(
+    blocks: &mut [Block],
+    used: &mut IdentifierRegistry,
+    options: IdentifierOptions,
+    first_is_identified: bool,
+) {
     for (index, block) in blocks.iter_mut().enumerate() {
         match block {
             Block::Header(_, attr, title)
                 if attr.identifier.is_empty() && (index > 0 || !first_is_identified) =>
             {
-                attr.identifier = xml_identifier(&used.register(
-                    IdentifierOptions {
-                        auto: true,
-                        ..IdentifierOptions::default()
-                    },
-                    title,
-                ));
+                // Pandoc leaves a made identifier as it is, even when
+                // GitHub's style starts it with a digit or a hyphen.
+                attr.identifier = used.register(options, title);
             }
             Block::Div(attr, children) => {
                 let becomes_section = !attr.identifier.is_empty() && is_single_section(children);
-                identify(children, used, becomes_section);
+                identify(children, used, options, becomes_section);
             }
             _ => {}
         }

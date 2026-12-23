@@ -144,7 +144,7 @@ impl Writer for EpubWriter {
         let plain_title = Some(crate::xml_doc::text_of(&title)).filter(|title| !title.is_empty());
         let title_inlines = without_notes(&title);
         chapters::add_first_heading(&mut blocks, title);
-        chapters::identify_sections(&mut blocks);
+        chapters::identify_sections(&mut blocks, options);
         if self.version == Version::Epub2 {
             walk::blocks(&mut blocks, &mut Html4Attributes);
         }
