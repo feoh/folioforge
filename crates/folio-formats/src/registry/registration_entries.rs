@@ -734,7 +734,7 @@ mod opendocument {
             .register(
                 "opendocument",
                 &[],
-                &["fodt"],
+                &["empty_paragraphs", "native_numbering"],
                 // Pandoc 3.14 has no `opendocument` reader; only `odt` and `fodt` read.
                 None,
                 Some(Box::new(crate::opendocument::OpenDocumentWriter)),
@@ -751,7 +751,7 @@ mod fodt {
             .register(
                 "fodt",
                 &[],
-                &[],
+                &["empty_paragraphs", "native_numbering"],
                 Some(Box::new(crate::opendocument::OpenDocumentReader)),
                 Some(Box::new(crate::opendocument::FodtWriter)),
             )
@@ -767,7 +767,7 @@ mod odt {
             .register(
                 "odt",
                 &[],
-                &["odt"],
+                &["empty_paragraphs", "native_numbering"],
                 Some(Box::new(crate::opendocument::OpenDocumentReader)),
                 Some(Box::new(crate::odt::OdtWriter)),
             )

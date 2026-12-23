@@ -1,0 +1,1238 @@
+//! Writes model blocks as OpenDocument text content, collecting the automatic
+//! styles the content refers to.
+use crate::{
+    highlight::{self, TokenKind},
+    layout::{Doc, blocks::extension, cat, cr, flush, nest, space, text, vcat},
+    registry::{FormatError, FormatOptions, SyntaxHighlighting},
+    texmath,
+    writer::WrapMode,
+};
+use folio_core::model::*;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+
+/// Character formatting in effect; each distinct set becomes one text style.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Mark {
+    Italic,
+    Bold,
+    Strikeout,
+    Subscript,
+    Superscript,
+    SmallCaps,
+    Underline,
+    Language(String, Option<String>),
+}
+
+/// What becomes of an image in the target document.
+pub(crate) enum Picture {
+    /// Attributes and content of the `draw:frame`.
+    Frame { attributes: String, content: String },
+    /// The image is unavailable, so its description stands in for it.
+    Description,
+}
+
+/// Target-specific handling of images and formulas.
+pub(crate) trait Objects {
+    fn picture(&mut self, attr: &Attr, target: &Target) -> Result<Picture, FormatError>;
+
+    /// A formula object, or `None` to write the math as text.
+    fn formula(&mut self, _kind: MathType, _tex: &str) -> Result<Option<String>, FormatError> {
+        Ok(None)
+    }
+
+    /// Whether display formulas get a paragraph of their own.
+    fn separates_display_math(&self) -> bool {
+        false
+    }
+
+    /// The address to write for a link target.
+    fn link_target(&self, url: &str) -> String {
+        url.to_owned()
+    }
+
+    fn warn(&mut self, code: DiagnosticCode, message: String);
+}
+
+/// Images as links and math as text, for output that carries no other parts.
+#[derive(Default)]
+pub(super) struct LinkedObjects {
+    pub warnings: Vec<(DiagnosticCode, String)>,
+}
+
+pub(crate) fn linked_image(url: &str) -> String {
+    format!(
+        "<draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" />",
+        escape(url)
+    )
+}
+
+impl Objects for LinkedObjects {
+    fn picture(&mut self, attr: &Attr, target: &Target) -> Result<Picture, FormatError> {
+        let mut attributes = String::new();
+        for name in ["width", "height"] {
+            if let Some((_, value)) = attr.key_values.iter().find(|(key, _)| key == name) {
+                let _ = write!(attributes, " svg:{name}=\"{}\"", escape(value));
+            }
+        }
+        Ok(Picture::Frame {
+            attributes,
+            content: linked_image(&target.url),
+        })
+    }
+
+    fn warn(&mut self, code: DiagnosticCode, message: String) {
+        self.warnings.push((code, message));
+    }
+}
+
+pub(crate) fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            // Control characters have no representation in XML 1.0.
+            '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
+            character => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+/// Escape text, spelling out the spaces and tabs XML readers would collapse.
+fn escape_spaces(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let plain = rest.find([' ', '\t']).unwrap_or(rest.len());
+        escaped.push_str(&escape(&rest[..plain]));
+        rest = &rest[plain..];
+        if let Some(after) = rest.strip_prefix('\t') {
+            escaped.push_str("<text:tab />");
+            rest = after;
+            continue;
+        }
+        let spaces = rest.len() - rest.trim_start_matches(' ').len();
+        let mut hidden = spaces;
+        // The first space of a run inside a line survives on its own.
+        if spaces > 0 && !escaped.is_empty() {
+            escaped.push(' ');
+            hidden -= 1;
+        }
+        if hidden > 0 {
+            let _ = write!(escaped, "<text:s text:c=\"{hidden}\" />");
+        }
+        rest = &rest[spaces..];
+    }
+    escaped
+}
+
+/// A user-chosen style name in the form OpenDocument allows.
+fn encode_style_name(name: &str) -> String {
+    let mut encoded = String::new();
+    for (index, character) in name.chars().enumerate() {
+        let allowed = character.is_alphabetic()
+            || character == '_'
+            || index > 0 && (character.is_numeric() || matches!(character, '-' | '.'));
+        if allowed {
+            encoded.push(character);
+        } else {
+            let _ = write!(encoded, "_{:x}_", character as u32);
+        }
+    }
+    encoded
+}
+
+/// Language and country of a BCP 47 tag.
+pub(super) fn split_language(tag: &str) -> Option<(String, Option<String>)> {
+    let mut parts = tag.split('-');
+    let language = parts.next()?;
+    if !(2..=8).contains(&language.len()) || !language.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let country = parts
+        .find(|part| {
+            part.len() == 2 && part.chars().all(|c| c.is_ascii_alphabetic())
+                || part.len() == 3 && part.chars().all(|c| c.is_ascii_digit())
+        })
+        .map(str::to_ascii_uppercase);
+    Some((language.to_ascii_lowercase(), country))
+}
+
+fn attribute<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
+    attr.key_values
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
+}
+
+fn paragraph(style: &str, content: Doc) -> Doc {
+    cat![
+        format!("<text:p text:style-name=\"{style}\">"),
+        content,
+        "</text:p>"
+    ]
+}
+
+fn element(tag: &str, attributes: &str, content: Doc) -> Doc {
+    cat![
+        format!("<{tag}{attributes}>"),
+        cr(),
+        nest(2, content),
+        cr(),
+        format!("</{tag}>")
+    ]
+}
+
+enum ParagraphStyle {
+    /// A nested quotation, by its left margin in half inches.
+    Quotation(usize),
+    Aligned {
+        parent: String,
+        alignment: &'static str,
+    },
+}
+
+struct TableStyle {
+    columns: Vec<Option<f64>>,
+}
+
+/// Paragraph styles of a table's columns.
+struct ColumnStyles {
+    heading: Vec<String>,
+    contents: Vec<String>,
+}
+
+pub(crate) struct ContentWriter<'a> {
+    options: &'a FormatOptions,
+    objects: &'a mut dyn Objects,
+    marks: BTreeSet<Mark>,
+    text_styles: Vec<BTreeSet<Mark>>,
+    paragraph_styles: Vec<ParagraphStyle>,
+    list_styles: BTreeMap<(u8, u8), (usize, ListAttributes)>,
+    tables: Vec<TableStyle>,
+    quote_level: usize,
+    /// The next body paragraph opens a section or follows other material.
+    first_paragraph: bool,
+    notes: usize,
+    pictures: usize,
+    captioned_figures: usize,
+    captioned_tables: usize,
+    empty_paragraphs: bool,
+    native_numbering: bool,
+}
+
+impl<'a> ContentWriter<'a> {
+    pub(crate) fn new(options: &'a FormatOptions, objects: &'a mut dyn Objects) -> Self {
+        Self {
+            options,
+            objects,
+            marks: BTreeSet::new(),
+            text_styles: Vec::new(),
+            paragraph_styles: Vec::new(),
+            list_styles: BTreeMap::new(),
+            tables: Vec::new(),
+            quote_level: 0,
+            first_paragraph: false,
+            notes: 0,
+            pictures: 0,
+            captioned_figures: 0,
+            captioned_tables: 0,
+            empty_paragraphs: extension(options, "empty_paragraphs", false),
+            native_numbering: extension(options, "native_numbering", false),
+        }
+    }
+
+    pub(crate) fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let mut parts = Vec::with_capacity(blocks.len());
+        for block in blocks {
+            parts.push(self.block(block)?);
+        }
+        Ok(vcat(parts))
+    }
+
+    /// Blocks whose own paragraphs take `style`, set without line breaks
+    /// between them.
+    pub(crate) fn styled_blocks(
+        &mut self,
+        style: &str,
+        blocks: &[Block],
+    ) -> Result<Doc, FormatError> {
+        let mut out = Doc::default();
+        for block in blocks {
+            out.push(self.styled_block(style, block)?);
+        }
+        Ok(out)
+    }
+
+    fn styled_block(&mut self, style: &str, block: &Block) -> Result<Doc, FormatError> {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                let mut parts = Vec::new();
+                for part in self.separate_display_math(inlines) {
+                    let content = self.inlines(&part)?;
+                    parts.push(paragraph(style, content));
+                }
+                Ok(vcat(parts))
+            }
+            other => self.block(other),
+        }
+    }
+
+    fn block(&mut self, block: &Block) -> Result<Doc, FormatError> {
+        match block {
+            Block::Plain(inlines) | Block::Para(inlines) => {
+                if inlines.is_empty()
+                    && !(self.empty_paragraphs && matches!(block, Block::Para(_)))
+                {
+                    return Ok(Doc::default());
+                }
+                self.body_paragraphs(inlines)
+            }
+            Block::LineBlock(lines) => {
+                let mut joined = Vec::new();
+                for (index, line) in lines.iter().enumerate() {
+                    if index > 0 {
+                        joined.push(Inline::LineBreak);
+                    }
+                    joined.extend(line.iter().cloned());
+                }
+                self.block(&Block::Para(joined))
+            }
+            Block::CodeBlock(attr, code) => {
+                self.first_paragraph = true;
+                self.code_block(attr, code)
+            }
+            Block::RawBlock(format, source) => Ok(if format == "opendocument" {
+                text(source)
+            } else {
+                Doc::default()
+            }),
+            Block::BlockQuote(blocks) => {
+                self.first_paragraph = true;
+                let outer = self.quote_level;
+                self.quote_level = outer.max(1);
+                let quote = self.quotation(blocks);
+                self.quote_level = outer;
+                quote
+            }
+            Block::OrderedList(attributes, items) => {
+                self.first_paragraph = true;
+                self.ordered_list(attributes, items)
+            }
+            Block::BulletList(items) => {
+                self.first_paragraph = true;
+                let style = if starts_tight(items) {
+                    "List_20_Bullet_20_Tight"
+                } else {
+                    "List_20_Bullet"
+                };
+                let mut parts = Vec::with_capacity(items.len());
+                for item in items {
+                    let content = self.styled_blocks(style, item)?;
+                    parts.push(element("text:list-item", "", content));
+                }
+                Ok(element(
+                    "text:list",
+                    " text:style-name=\"List_20_1\"",
+                    vcat(parts),
+                ))
+            }
+            Block::DefinitionList(items) => {
+                self.first_paragraph = true;
+                self.definition_list(items)
+            }
+            Block::Header(level, attr, inlines) => {
+                self.first_paragraph = true;
+                let content = self.inlines(inlines)?;
+                Ok(cat![
+                    format!(
+                        "<text:h text:style-name=\"Heading_20_{level}\" text:outline-level=\"{level}\">"
+                    ),
+                    bookmarked(&attr.identifier, content, false),
+                    "</text:h>"
+                ])
+            }
+            Block::HorizontalRule => {
+                self.first_paragraph = true;
+                Ok(text("<text:p text:style-name=\"Horizontal_20_Line\" />"))
+            }
+            Block::Table(table) => {
+                self.first_paragraph = true;
+                self.table(table)
+            }
+            Block::Figure(attr, caption, blocks) => self.figure(attr, caption, blocks),
+            Block::Div(attr, blocks) => self.div(attr, blocks),
+        }
+    }
+
+    fn body_paragraphs(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let mut parts = Vec::new();
+        for part in self.separate_display_math(inlines) {
+            let style = if std::mem::take(&mut self.first_paragraph) {
+                "First_20_paragraph"
+            } else {
+                "Text_20_body"
+            };
+            let content = self.inlines(&part)?;
+            if self.objects.separates_display_math()
+                && matches!(part.as_slice(), [Inline::Math(MathType::DisplayMath, _)])
+            {
+                self.first_paragraph = true;
+            }
+            parts.push(paragraph(style, content));
+        }
+        Ok(vcat(parts))
+    }
+
+    fn separate_display_math(&self, inlines: &[Inline]) -> Vec<Vec<Inline>> {
+        let is_display = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        if !self.objects.separates_display_math()
+            || inlines.len() == 1
+            || !inlines.iter().any(is_display)
+        {
+            return vec![inlines.to_vec()];
+        }
+        let mut parts = Vec::new();
+        for chunk in inlines.chunk_by(|left, right| !is_display(left) && !is_display(right)) {
+            let trimmed = crate::layout::blocks::trim_inlines(chunk);
+            if !trimmed.is_empty() {
+                parts.push(trimmed.to_vec());
+            }
+        }
+        parts
+    }
+
+    fn quotation(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let style = self.quotation_style();
+        let mut parts = Vec::with_capacity(blocks.len());
+        for block in blocks {
+            parts.push(match block {
+                Block::BlockQuote(inner) => {
+                    self.quote_level += 1;
+                    let quote = self.quotation(inner);
+                    self.quote_level -= 1;
+                    quote?
+                }
+                other => self.styled_block(&style, other)?,
+            });
+        }
+        Ok(vcat(parts))
+    }
+
+    fn quotation_style(&mut self) -> String {
+        let level = self.quote_level;
+        if level <= 1 {
+            return "Quotations".into();
+        }
+        let position = self
+            .paragraph_styles
+            .iter()
+            .position(|style| matches!(style, ParagraphStyle::Quotation(own) if *own == level - 1));
+        let index = position.unwrap_or_else(|| {
+            self.paragraph_styles
+                .push(ParagraphStyle::Quotation(level - 1));
+            self.paragraph_styles.len() - 1
+        });
+        format!("P{}", index + 1)
+    }
+
+    fn ordered_list(
+        &mut self,
+        attributes: &ListAttributes,
+        items: &[Vec<Block>],
+    ) -> Result<Doc, FormatError> {
+        let name = self.list_style(attributes);
+        let start = if attributes.start == 1 {
+            String::new()
+        } else {
+            format!(" text:start-value=\"{}\"", attributes.start)
+        };
+        let style = if starts_tight(items) {
+            "List_20_Number_20_Tight"
+        } else {
+            "List_20_Number"
+        };
+        let mut parts = Vec::with_capacity(items.len());
+        for item in items {
+            let mut blocks = Vec::with_capacity(item.len());
+            for block in item {
+                blocks.push(self.styled_block(style, block)?);
+            }
+            parts.push(element("text:list-item", "", vcat(blocks)));
+        }
+        Ok(element(
+            "text:list",
+            &format!(" text:style-name=\"{name}\"{start}"),
+            vcat(parts),
+        ))
+    }
+
+    fn list_style(&mut self, attributes: &ListAttributes) -> String {
+        use ListNumberDelimiter::{DefaultDelim, OneParen, Period, TwoParens};
+        use ListNumberStyle::{
+            Decimal, DefaultStyle, Example, LowerAlpha, LowerRoman, UpperAlpha, UpperRoman,
+        };
+        if matches!(attributes.style, Decimal | DefaultStyle)
+            && matches!(attributes.delimiter, Period | DefaultDelim)
+        {
+            return "Numbering_20_1".into();
+        }
+        let style = match attributes.style {
+            DefaultStyle => 0,
+            Example => 1,
+            Decimal => 2,
+            LowerRoman => 3,
+            UpperRoman => 4,
+            LowerAlpha => 5,
+            UpperAlpha => 6,
+        };
+        let delimiter = match attributes.delimiter {
+            DefaultDelim => 0,
+            Period => 1,
+            OneParen => 2,
+            TwoParens => 3,
+        };
+        let next = self.list_styles.len() + 1;
+        let (number, _) = self
+            .list_styles
+            .entry((style, delimiter))
+            .or_insert((next, *attributes));
+        format!("Pandoc_5f_Numbering_5f_{number}")
+    }
+
+    fn definition_list(
+        &mut self,
+        items: &[(Vec<Inline>, Vec<Vec<Block>>)],
+    ) -> Result<Doc, FormatError> {
+        let mut parts = Vec::new();
+        for (term, definitions) in items {
+            let tight = if starts_tight(definitions) {
+                "_20_Tight"
+            } else {
+                ""
+            };
+            let content = self.inlines(term)?;
+            parts.push(paragraph(&format!("Definition_20_Term{tight}"), content));
+            for definition in definitions {
+                parts.push(
+                    self.styled_blocks(
+                        &format!("Definition_20_Definition{tight}"),
+                        definition,
+                    )?,
+                );
+            }
+        }
+        Ok(vcat(parts))
+    }
+
+    fn caption(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let mut out = Doc::default();
+        for (index, block) in blocks.iter().enumerate() {
+            if index > 0 {
+                out.push("<text:line-break />");
+            }
+            out.push(match block {
+                Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
+                Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak))?,
+                Block::Header(_, _, inlines) => self.inlines(inlines)?,
+                _ => Doc::default(),
+            });
+        }
+        Ok(out)
+    }
+
+    fn numbered(
+        label: &str,
+        sequence: &str,
+        identifier: &str,
+        index: usize,
+        caption: Doc,
+    ) -> Doc {
+        let reference = if identifier.is_empty() {
+            format!("ref{sequence}{index}")
+        } else {
+            escape(identifier)
+        };
+        cat![
+            format!("{label} "),
+            format!(
+                "<text:sequence text:ref-name=\"{reference}\" text:name=\"{sequence}\" text:formula=\"ooow:{sequence}+1\" style:num-format=\"1\">{}</text:sequence>: ",
+                index + 1
+            ),
+            caption
+        ]
+    }
+
+    fn figure(
+        &mut self,
+        attr: &Attr,
+        caption: &Caption,
+        blocks: &[Block],
+    ) -> Result<Doc, FormatError> {
+        if caption.long.is_empty() {
+            return self.styled_blocks("Figure", blocks);
+        }
+        let content = self.styled_blocks("FigureWithCaption", blocks)?;
+        let mut description = self.caption(&caption.long)?;
+        if self.native_numbering {
+            description = Self::numbered(
+                "Figure",
+                "Illustration",
+                &attr.identifier,
+                self.captioned_figures,
+                description,
+            );
+            self.captioned_figures += 1;
+        }
+        Ok(cat![
+            content,
+            cr(),
+            paragraph("FigureCaption", description)
+        ])
+    }
+
+    fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let outer = self.marks.clone();
+        self.set_language(attr);
+        let content = match attribute(attr, "custom-style") {
+            Some(name) => self.styled_blocks(&encode_style_name(name), blocks),
+            None => self.blocks(blocks),
+        };
+        self.marks = outer;
+        let content = content?;
+        Ok(if attr.identifier.is_empty() {
+            content
+        } else {
+            cat![
+                format!(
+                    "<text:section text:name=\"{}\">",
+                    escape(&attr.identifier)
+                ),
+                content,
+                "</text:section>"
+            ]
+        })
+    }
+
+    fn set_language(&mut self, attr: &Attr) {
+        let Some(tag) = attribute(attr, "lang") else {
+            return;
+        };
+        if let Some((language, country)) = split_language(tag) {
+            self.marks.insert(Mark::Language(language, country));
+        }
+    }
+
+    fn aligned_style(&mut self, parent: &str, alignment: Alignment) -> Option<String> {
+        let alignment = match alignment {
+            Alignment::Center => "center",
+            Alignment::Right => "end",
+            Alignment::Left | Alignment::Default => return None,
+        };
+        self.paragraph_styles.push(ParagraphStyle::Aligned {
+            parent: parent.to_owned(),
+            alignment,
+        });
+        Some(format!("P{}", self.paragraph_styles.len()))
+    }
+
+    fn table(&mut self, table: &Table) -> Result<Doc, FormatError> {
+        self.tables.push(TableStyle {
+            columns: table.columns.iter().map(|column| column.width).collect(),
+        });
+        let name = format!("Table{}", self.tables.len());
+        let caption = if table.caption.long.is_empty() {
+            Doc::default()
+        } else {
+            let mut content = self.caption(&table.caption.long)?;
+            if self.native_numbering {
+                content = Self::numbered(
+                    "Table",
+                    "Table",
+                    &table.attr.identifier,
+                    self.captioned_tables,
+                    content,
+                );
+                self.captioned_tables += 1;
+            }
+            paragraph("TableCaption", content)
+        };
+        let mut column_styles = |base: &str| -> Vec<String> {
+            table
+                .columns
+                .iter()
+                .map(|column| {
+                    self.aligned_style(base, column.alignment)
+                        .unwrap_or_else(|| base.to_owned())
+                })
+                .collect()
+        };
+        let styles = ColumnStyles {
+            heading: column_styles("Table_20_Heading"),
+            contents: column_styles("Table_20_Contents"),
+        };
+        let mut parts: Vec<Doc> = (0..table.columns.len())
+            .map(|index| {
+                text(&format!(
+                    "<table:table-column table:style-name=\"{name}.{}\" />",
+                    column_letters(index)
+                ))
+            })
+            .collect();
+        let width = table.columns.len();
+        if !table.head.rows.is_empty() {
+            let rows = self.rows(&table.head.rows, &styles, width, width, "TableHeaderRowCell")?;
+            parts.push(element("table:table-header-rows", "", rows));
+        }
+        for body in &table.bodies {
+            parts.push(self.rows(
+                &body.intermediate_head,
+                &styles,
+                width,
+                width,
+                "TableRowCell",
+            )?);
+            let heads = usize::try_from(body.row_head_columns).unwrap_or(0);
+            parts.push(self.rows(&body.body_rows, &styles, heads, width, "TableRowCell")?);
+        }
+        parts.push(self.rows(&table.foot.rows, &styles, 0, width, "TableRowCell")?);
+        Ok(vcat([
+            caption,
+            element(
+                "table:table",
+                &format!(" table:name=\"{name}\" table:style-name=\"{name}\""),
+                vcat(parts),
+            ),
+        ]))
+    }
+
+    /// Rows in which cells starting before column `heads` are headings.
+    fn rows(
+        &mut self,
+        rows: &[Row],
+        styles: &ColumnStyles,
+        heads: usize,
+        width: usize,
+        cell_style: &str,
+    ) -> Result<Doc, FormatError> {
+        let mut covered = vec![0i64; width];
+        let mut parts = Vec::with_capacity(rows.len());
+        for row in rows {
+            let mut cells = Vec::with_capacity(row.cells.len());
+            let mut column = 0;
+            for (index, cell) in row.cells.iter().enumerate() {
+                while column < width && covered[column] > 0 {
+                    covered[column] -= 1;
+                    column += 1;
+                }
+                let columns = if column < heads {
+                    &styles.heading
+                } else {
+                    &styles.contents
+                };
+                let base = columns
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| "Table_20_Contents".into());
+                let style = self.aligned_style(&base, cell.alignment).unwrap_or(base);
+                let mut spans = String::new();
+                if cell.column_span > 1 {
+                    let _ = write!(
+                        spans,
+                        " table:number-columns-spanned=\"{}\"",
+                        cell.column_span
+                    );
+                }
+                if cell.row_span > 1 {
+                    let _ = write!(spans, " table:number-rows-spanned=\"{}\"", cell.row_span);
+                }
+                let content = self.styled_blocks(&style, &cell.blocks)?;
+                cells.push(element(
+                    "table:table-cell",
+                    &format!(
+                        " table:style-name=\"{cell_style}\" office:value-type=\"string\"{spans}"
+                    ),
+                    content,
+                ));
+                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let end = column.saturating_add(span).min(width);
+                for rows_left in &mut covered[column.min(end)..end] {
+                    *rows_left = cell.row_span.max(1) - 1;
+                }
+                column = end;
+            }
+            for rows_left in covered.iter_mut().skip(column) {
+                *rows_left = (*rows_left - 1).max(0);
+            }
+            parts.push(element("table:table-row", "", vcat(cells)));
+        }
+        Ok(vcat(parts))
+    }
+
+    fn highlighted(&mut self, attr: &Attr, code: &str) -> Option<Vec<Vec<(TokenKind, String)>>> {
+        if self.options.syntax_highlighting == SyntaxHighlighting::None {
+            return None;
+        }
+        let custom = attr.classes.iter().find_map(|class| {
+            highlight::tokenize_custom_definitions(&self.options.syntax_definition, class, code)
+                .ok()
+                .flatten()
+        });
+        let tokens = custom.or_else(|| {
+            let language = attr
+                .classes
+                .iter()
+                .find_map(|class| highlight::reference_language(class))?;
+            highlight::tokenize(language, code).ok().flatten()
+        })?;
+        let mut lines = vec![Vec::new()];
+        for token in tokens {
+            for (index, part) in token.text.split('\n').enumerate() {
+                if index > 0 {
+                    lines.push(Vec::new());
+                }
+                if let Some(line) = lines.last_mut()
+                    && !part.is_empty()
+                {
+                    line.push((token.kind, part.to_owned()));
+                }
+            }
+        }
+        Some(lines)
+    }
+
+    fn token_spans(tokens: &[(TokenKind, String)]) -> String {
+        tokens
+            .iter()
+            .map(|(kind, source)| {
+                format!(
+                    "<text:span text:style-name=\"{}\">{}</text:span>",
+                    kind.latex_macro(),
+                    escape_spaces(source)
+                )
+            })
+            .collect()
+    }
+
+    fn code_block(&mut self, attr: &Attr, code: &str) -> Result<Doc, FormatError> {
+        let code = code.strip_suffix('\n').unwrap_or(code);
+        if code.is_empty() {
+            return Ok(Doc::default());
+        }
+        const STYLE: &str = "Preformatted_20_Text";
+        let lines: Vec<Doc> = match self.highlighted(attr, code) {
+            Some(lines) => lines
+                .iter()
+                .map(|line| {
+                    paragraph(STYLE, cat![cr(), text(&Self::token_spans(line)), cr()])
+                })
+                .collect(),
+            None => code
+                .split('\n')
+                .map(|line| paragraph(STYLE, text(&escape_spaces(line))))
+                .collect(),
+        };
+        Ok(flush(vcat(lines)))
+    }
+
+    pub(crate) fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let mut out = Doc::default();
+        let is_text =
+            |inline: &Inline| matches!(inline, Inline::Str(_) | Inline::Space | Inline::SoftBreak);
+        for run in inlines.chunk_by(|left, right| is_text(left) && is_text(right)) {
+            if is_text(&run[0]) {
+                let mut content = Doc::default();
+                for inline in run {
+                    match inline {
+                        Inline::Str(source) => content.push(text(&escape_spaces(source))),
+                        Inline::SoftBreak if self.options.wrap == WrapMode::Preserve => {
+                            content.push(cr());
+                        }
+                        _ => content.push(space()),
+                    }
+                }
+                out.push(self.marked(content));
+            } else {
+                out.push(self.inline(&run[0])?);
+            }
+        }
+        Ok(out)
+    }
+
+    fn marked(&mut self, content: Doc) -> Doc {
+        if self.marks.is_empty() {
+            return content;
+        }
+        let style = self.text_style();
+        cat![
+            format!("<text:span text:style-name=\"{style}\">"),
+            content,
+            "</text:span>"
+        ]
+    }
+
+    fn text_style(&mut self) -> String {
+        if self.marks.len() == 1 {
+            let named = match self.marks.first() {
+                Some(Mark::Italic) => Some("Emphasis"),
+                Some(Mark::Bold) => Some("Strong_20_Emphasis"),
+                Some(Mark::Strikeout) => Some("Strikeout"),
+                Some(Mark::Subscript) => Some("Subscript"),
+                Some(Mark::Superscript) => Some("Superscript"),
+                _ => None,
+            };
+            if let Some(name) = named {
+                return name.into();
+            }
+        }
+        let index = self
+            .text_styles
+            .iter()
+            .position(|style| *style == self.marks)
+            .unwrap_or_else(|| {
+                self.text_styles.push(self.marks.clone());
+                self.text_styles.len() - 1
+            });
+        format!("T{}", index + 1)
+    }
+
+    fn with_mark(&mut self, mark: Mark, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let added = self.marks.insert(mark.clone());
+        let content = self.inlines(inlines);
+        if added {
+            self.marks.remove(&mark);
+        }
+        content
+    }
+
+    fn inline(&mut self, inline: &Inline) -> Result<Doc, FormatError> {
+        match inline {
+            Inline::Str(_) | Inline::Space | Inline::SoftBreak => {
+                self.inlines(std::slice::from_ref(inline))
+            }
+            Inline::LineBreak => Ok(text("<text:line-break />")),
+            Inline::Emph(children) => self.with_mark(Mark::Italic, children),
+            Inline::Strong(children) => self.with_mark(Mark::Bold, children),
+            Inline::Strikeout(children) => self.with_mark(Mark::Strikeout, children),
+            Inline::Subscript(children) => self.with_mark(Mark::Subscript, children),
+            Inline::Superscript(children) => self.with_mark(Mark::Superscript, children),
+            Inline::SmallCaps(children) => self.with_mark(Mark::SmallCaps, children),
+            Inline::Underline(children) => self.with_mark(Mark::Underline, children),
+            Inline::Quoted(kind, children) => {
+                let (open, close) = match kind {
+                    QuoteType::SingleQuote => ("‘", "’"),
+                    QuoteType::DoubleQuote => ("“", "”"),
+                };
+                Ok(cat![open, self.inlines(children)?, close])
+            }
+            Inline::Cite(_, children) => self.inlines(children),
+            Inline::Code(attr, source) => {
+                let content = match self.highlighted(attr, source) {
+                    Some(lines) => lines
+                        .iter()
+                        .map(|line| Self::token_spans(line))
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    None => escape_spaces(source),
+                };
+                Ok(cat![
+                    "<text:span text:style-name=\"Source_20_Text\">",
+                    text(&content),
+                    "</text:span>"
+                ])
+            }
+            Inline::Math(kind, source) => self.math(*kind, source),
+            Inline::RawInline(format, source) => Ok(if format == "opendocument" {
+                text(source)
+            } else {
+                Doc::default()
+            }),
+            Inline::Link(_, children, target) => Ok(cat![
+                format!(
+                    "<text:a xlink:type=\"simple\" xlink:href=\"{}\" office:name=\"{}\"><text:span text:style-name=\"Definition\">",
+                    escape(&self.objects.link_target(&target.url)),
+                    escape(&target.title)
+                ),
+                self.inlines(children)?,
+                "</text:span></text:a>"
+            ]),
+            Inline::Image(attr, description, target) => {
+                match self.objects.picture(attr, target)? {
+                    Picture::Frame {
+                        attributes,
+                        content,
+                    } => {
+                        self.pictures += 1;
+                        Ok(text(&format!(
+                            "<draw:frame draw:name=\"img{}\" text:anchor-type=\"as-char\"{attributes}>{content}</draw:frame>",
+                            self.pictures
+                        )))
+                    }
+                    Picture::Description => self.with_mark(Mark::Italic, description),
+                }
+            }
+            Inline::Note(blocks) => self.note(blocks),
+            Inline::Span(attr, children) => self.span(attr, children),
+        }
+    }
+
+    fn math(&mut self, kind: MathType, source: &str) -> Result<Doc, FormatError> {
+        if let Some(formula) = self.objects.formula(kind, source)? {
+            return Ok(text(&formula));
+        }
+        match texmath::tex_to_inlines(source) {
+            Ok(inlines) => self.inlines(&inlines),
+            Err(_) => {
+                self.objects.warn(
+                    DiagnosticCode::MathConversionFallback,
+                    format!("could not convert TeX math {source}, rendering as TeX"),
+                );
+                let mark = match kind {
+                    MathType::InlineMath => "$",
+                    MathType::DisplayMath => "$$",
+                };
+                self.inlines(&[Inline::Str(format!("{mark}{source}{mark}"))])
+            }
+        }
+    }
+
+    fn note(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let number = self.notes;
+        self.notes += 1;
+        let outer = std::mem::take(&mut self.marks);
+        let first_paragraph = self.first_paragraph;
+        let content = self.styled_blocks("Footnote", blocks);
+        self.first_paragraph = first_paragraph;
+        self.marks = outer;
+        Ok(cat![
+            format!(
+                "<text:note text:id=\"ftn{number}\" text:note-class=\"footnote\"><text:note-citation>{}</text:note-citation><text:note-body>",
+                number + 1
+            ),
+            content?,
+            "</text:note-body></text:note>"
+        ])
+    }
+
+    fn span(&mut self, attr: &Attr, children: &[Inline]) -> Result<Doc, FormatError> {
+        let outer = self.marks.clone();
+        self.set_language(attr);
+        let content = self.inlines(children);
+        self.marks = outer;
+        let mut content = content?;
+        let mut wrap = |style: &str| {
+            content = cat![
+                format!("<text:span text:style-name=\"{style}\">"),
+                std::mem::take(&mut content),
+                "</text:span>"
+            ];
+        };
+        if let Some(name) = attribute(attr, "custom-style") {
+            wrap(&encode_style_name(name));
+        }
+        if attr.classes.iter().any(|class| class == "mark") {
+            wrap("Highlighted");
+        }
+        Ok(bookmarked(&attr.identifier, content, children.is_empty()))
+    }
+
+    /// The `style:style` and `text:list-style` elements for everything written
+    /// so far, each on lines of its own.
+    pub(crate) fn automatic_styles(&self) -> String {
+        let mut out = String::new();
+        for (index, marks) in self.text_styles.iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "    <style:style style:name=\"T{}\" style:family=\"text\"><style:text-properties{} /></style:style>",
+                index + 1,
+                text_properties(marks)
+            );
+        }
+        for (name, extra) in [
+            (
+                "fr2",
+                " style:horizontal-pos=\"center\" style:horizontal-rel=\"paragraph-content\" style:wrap=\"none\"",
+            ),
+            ("fr1", ""),
+        ] {
+            let _ = writeln!(
+                out,
+                "    <style:style style:name=\"{name}\" style:family=\"graphic\" style:parent-style-name=\"Formula\"><style:graphic-properties style:vertical-pos=\"middle\" style:vertical-rel=\"text\"{extra} /></style:style>"
+            );
+        }
+        for (index, style) in self.paragraph_styles.iter().enumerate() {
+            let (parent, properties) = match style {
+                ParagraphStyle::Quotation(level) => (
+                    "Quotations",
+                    format!(
+                        "fo:margin-left=\"{:?}in\" fo:margin-right=\"0in\" fo:text-indent=\"0in\" style:auto-text-indent=\"false\"",
+                        *level as f64 / 2.0
+                    ),
+                ),
+                ParagraphStyle::Aligned { parent, alignment } => (
+                    parent.as_str(),
+                    format!(
+                        "fo:text-align=\"{alignment}\" style:justify-single-word=\"false\""
+                    ),
+                ),
+            };
+            let _ = writeln!(
+                out,
+                "    <style:style style:name=\"P{}\" style:family=\"paragraph\" style:parent-style-name=\"{parent}\">\n      <style:paragraph-properties {properties} />\n    </style:style>",
+                index + 1
+            );
+        }
+        if !self.tables.is_empty() {
+            for name in ["TableHeaderRowCell", "TableRowCell"] {
+                let _ = writeln!(
+                    out,
+                    "    <style:style style:name=\"{name}\" style:family=\"table-cell\">\n      <style:table-cell-properties fo:border=\"none\" />\n    </style:style>"
+                );
+            }
+        }
+        for (index, table) in self.tables.iter().enumerate() {
+            table.write(index + 1, &mut out);
+        }
+        for (number, attributes) in self.list_styles.values() {
+            write_list_style(*number, attributes, &mut out);
+        }
+        out
+    }
+}
+
+impl TableStyle {
+    fn write(&self, number: usize, out: &mut String) {
+        let total: f64 = self.columns.iter().flatten().sum();
+        let width = if self.columns.iter().any(Option::is_some) {
+            format!(" style:rel-width=\"{}%\"", (total * 100.0).round())
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            "    <style:style style:name=\"Table{number}\" style:family=\"table\">\n      <style:table-properties table:align=\"center\"{width} />\n    </style:style>"
+        );
+        for (index, column) in self.columns.iter().enumerate() {
+            let name = format!("Table{number}.{}", column_letters(index));
+            let _ = match column {
+                None => writeln!(
+                    out,
+                    "    <style:style style:name=\"{name}\" style:family=\"table-column\" />"
+                ),
+                Some(width) => writeln!(
+                    out,
+                    "    <style:style style:name=\"{name}\" style:family=\"table-column\">\n      <style:table-column-properties style:rel-column-width=\"{}*\" />\n    </style:style>",
+                    (width * 65535.0).floor()
+                ),
+            };
+        }
+    }
+}
+
+fn write_list_style(number: usize, attributes: &ListAttributes, out: &mut String) {
+    let format = match attributes.style {
+        ListNumberStyle::DefaultStyle | ListNumberStyle::Decimal | ListNumberStyle::Example => "1",
+        ListNumberStyle::LowerRoman => "i",
+        ListNumberStyle::UpperRoman => "I",
+        ListNumberStyle::LowerAlpha => "a",
+        ListNumberStyle::UpperAlpha => "A",
+    };
+    let affixes = match attributes.delimiter {
+        ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period => {
+            " style:num-suffix=\".\""
+        }
+        ListNumberDelimiter::OneParen => " style:num-suffix=\")\"",
+        ListNumberDelimiter::TwoParens => " style:num-prefix=\"(\" style:num-suffix=\")\"",
+    };
+    let _ = writeln!(
+        out,
+        "    <text:list-style style:name=\"Pandoc_5f_Numbering_5f_{number}\">"
+    );
+    for level in 1..=10 {
+        let _ = writeln!(
+            out,
+            "      <text:list-level-style-number text:level=\"{level}\" text:style-name=\"Numbering_20_Symbols\" style:num-format=\"{format}\"{affixes}>\n        <style:list-level-properties text:space-before=\"{:.4}in\" text:min-label-width=\"0.1965in\" text:min-label-distance=\"0.1in\" />\n      </text:list-level-style-number>",
+            f64::from(level - 1) * 0.1972
+        );
+    }
+    out.push_str("    </text:list-style>\n");
+}
+
+fn text_properties(marks: &BTreeSet<Mark>) -> String {
+    let mut properties = BTreeMap::new();
+    for mark in marks {
+        let entries: &[(&str, &str)] = match mark {
+            Mark::Italic => &[
+                ("fo:font-style", "italic"),
+                ("style:font-style-asian", "italic"),
+                ("style:font-style-complex", "italic"),
+            ],
+            Mark::Bold => &[
+                ("fo:font-weight", "bold"),
+                ("style:font-weight-asian", "bold"),
+                ("style:font-weight-complex", "bold"),
+            ],
+            Mark::Strikeout => &[("style:text-line-through-style", "solid")],
+            Mark::Subscript => &[("style:text-position", "sub 58%")],
+            Mark::Superscript => &[("style:text-position", "super 58%")],
+            Mark::SmallCaps => &[("fo:font-variant", "small-caps")],
+            Mark::Underline => &[
+                ("style:text-underline-color", "font-color"),
+                ("style:text-underline-style", "solid"),
+                ("style:text-underline-width", "auto"),
+            ],
+            Mark::Language(language, country) => {
+                properties.insert("fo:language", language.clone());
+                if let Some(country) = country {
+                    properties.insert("fo:country", country.clone());
+                }
+                &[]
+            }
+        };
+        for (name, value) in entries {
+            properties.insert(name, (*value).to_owned());
+        }
+    }
+    properties
+        .iter()
+        .map(|(name, value)| format!(" {name}=\"{}\"", escape(value)))
+        .collect()
+}
+
+fn bookmarked(identifier: &str, content: Doc, is_point: bool) -> Doc {
+    if identifier.is_empty() {
+        return content;
+    }
+    let name = escape(identifier);
+    if is_point {
+        return text(&format!("<text:bookmark text:name=\"{name}\" />"));
+    }
+    cat![
+        format!("<text:bookmark-start text:name=\"{name}\" />"),
+        content,
+        format!("<text:bookmark-end text:name=\"{name}\" />")
+    ]
+}
+
+fn starts_tight(items: &[Vec<Block>]) -> bool {
+    matches!(
+        items.first().and_then(|item| item.first()),
+        Some(Block::Plain(_))
+    )
+}
+
+/// Spreadsheet-style column names: A to Z, then AA and so on.
+fn column_letters(index: usize) -> String {
+    let mut letters = Vec::new();
+    let mut remaining = index + 1;
+    while remaining > 0 {
+        remaining -= 1;
+        letters.push(char::from(b'A' + (remaining % 26) as u8));
+        remaining /= 26;
+    }
+    letters.iter().rev().collect()
+}

@@ -1923,7 +1923,17 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
         && cli.include_before_body.is_empty()
         && cli.include_after_body.is_empty()
         && cli.language.is_none();
+    // These accept text to include but build the surrounding document
+    // themselves instead of from a template.
+    let assembled_package = matches!(
+        to.0.as_str(),
+        "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3"
+    ) && cli.template.is_none()
+        && cli.data_dir.is_none()
+        && cli.variables.is_empty()
+        && cli.language.is_none();
     if template_requested
+        && !assembled_package
         && !matches!(
             to.0.as_str(),
             "plain"
