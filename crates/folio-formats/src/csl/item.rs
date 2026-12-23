@@ -32,12 +32,14 @@ const NAMES: [&str; 13] = [
     "translator",
 ];
 
+#[derive(Clone, Debug)]
 pub(crate) struct Item {
     pub(crate) id: String,
     pub(crate) kind: String,
     pub(crate) variables: BTreeMap<String, Variable>,
 }
 
+#[derive(Clone, Debug)]
 pub(crate) enum Variable {
     /// Text without markup.
     Text(String),
@@ -46,7 +48,7 @@ pub(crate) enum Variable {
     Date(Date),
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Name {
     pub(crate) family: Option<String>,
     pub(crate) given: Option<String>,
@@ -58,11 +60,11 @@ pub(crate) struct Name {
     static_ordering: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Date {
     pub(crate) parts: Vec<Vec<i64>>,
     pub(crate) circa: bool,
-    season: Option<i64>,
+    pub(crate) season: Option<i64>,
     pub(crate) literal: Option<String>,
 }
 
@@ -107,6 +109,17 @@ impl Item {
             Some(Variable::Names(names)) => Some(names),
             _ => None,
         }
+    }
+
+    pub(super) fn most_names(&self) -> usize {
+        self.variables
+            .values()
+            .map(|variable| match variable {
+                Variable::Names(names) => names.len(),
+                _ => 0,
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     pub(crate) fn date(&self, name: &str) -> Option<&Date> {

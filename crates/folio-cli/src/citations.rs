@@ -1,0 +1,205 @@
+//! Styles, bibliographies and abbreviations for the `--citeproc` pass.
+
+use crate::read_local_file;
+use folio_core::model::{Document, MetaValue};
+use folio_core::resource::ConversionContext;
+use folio_formats::csl::{Abbreviations, citeproc};
+use folio_formats::registry::{FormatOptions, FormatRegistry};
+use std::path::{Path, PathBuf};
+
+#[derive(Default)]
+pub struct CitationOptions {
+    pub citeproc: bool,
+    pub csl: Option<PathBuf>,
+    pub bibliographies: Vec<PathBuf>,
+    pub abbreviations: Option<PathBuf>,
+}
+
+/// A file named on the command line may be anywhere. One that the document
+/// names has to be in a directory the conversion may read.
+struct Source {
+    path: PathBuf,
+    trusted: bool,
+}
+
+impl CitationOptions {
+    /// Record the options as metadata, as Pandoc does, and process the
+    /// citations when that is asked for.
+    pub fn apply(
+        &self,
+        document: &mut Document,
+        registry: &FormatRegistry,
+        data_dir: Option<&Path>,
+        context: &mut ConversionContext,
+    ) -> Result<(), String> {
+        let text = |path: &Path| MetaValue::String(path.to_string_lossy().into_owned());
+        for (name, path) in [
+            ("csl", &self.csl),
+            ("citation-abbreviations", &self.abbreviations),
+        ] {
+            if let Some(path) = path {
+                document.metadata.insert(name.into(), text(path));
+            }
+        }
+        if !self.bibliographies.is_empty() {
+            let paths = self.bibliographies.iter().map(|path| text(path)).collect();
+            document
+                .metadata
+                .insert("bibliography".into(), MetaValue::List(paths));
+        }
+        if !self.citeproc {
+            return Ok(());
+        }
+        let trusted = |set: bool| move |path| Source { path, trusted: set };
+        let one = |names: &[&str], set: bool| {
+            names
+                .iter()
+                .find_map(|name| paths(document.metadata.get(*name)?).into_iter().next())
+                .map(trusted(set))
+        };
+        let style = one(&["csl", "citation-style"], self.csl.is_some());
+        let abbreviations = one(&["citation-abbreviations"], self.abbreviations.is_some());
+        let bibliographies = document
+            .metadata
+            .get("bibliography")
+            .map(paths)
+            .unwrap_or_default()
+            .into_iter()
+            .map(trusted(!self.bibliographies.is_empty()))
+            .collect::<Vec<_>>();
+
+        let style = match style {
+            Some(mut style) => {
+                if style.path.extension().is_none() {
+                    style.path.set_extension("csl");
+                }
+                let bytes = read(&style, data_dir, context, "CSL style")?;
+                let text = String::from_utf8(bytes).map_err(|_| {
+                    format!("CSL style {} is not valid UTF-8", style.path.display())
+                })?;
+                Some(text)
+            }
+            None => None,
+        };
+        let abbreviations = match abbreviations {
+            Some(source) => {
+                let bytes = read(&source, None, context, "abbreviations file")?;
+                Abbreviations::parse(&bytes).map_err(|error| {
+                    format!("abbreviations file {}: {error}", source.path.display())
+                })?
+            }
+            None => Abbreviations::default(),
+        };
+        let own = document.metadata.get("references").cloned();
+        load_bibliographies(&bibliographies, registry, document, context)?;
+        let result = citeproc::process(document, style.as_deref(), abbreviations);
+        match own {
+            Some(own) => document.metadata.insert("references".into(), own),
+            None => document.metadata.remove("references"),
+        };
+        let report = result.map_err(|error| format!("citeproc: {error}"))?;
+        for warning in report.warnings {
+            eprintln!("folioforge: warning: Citeproc: {warning}");
+        }
+        Ok(())
+    }
+}
+
+/// The file names in a metadata value.
+fn paths(value: &MetaValue) -> Vec<PathBuf> {
+    match value {
+        MetaValue::String(text) => vec![PathBuf::from(text)],
+        MetaValue::Inlines(inlines) => {
+            vec![PathBuf::from(folio_formats::layout::blocks::stringify(
+                inlines,
+            ))]
+        }
+        MetaValue::List(values) => values.iter().flat_map(paths).collect(),
+        MetaValue::Map(_) | MetaValue::Bool(_) | MetaValue::Blocks(_) => Vec::new(),
+    }
+}
+
+fn read(
+    source: &Source,
+    data_dir: Option<&Path>,
+    context: &mut ConversionContext,
+    kind: &str,
+) -> Result<Vec<u8>, String> {
+    if source.trusted && source.path.is_file() {
+        return read_local_file(&source.path, kind);
+    }
+    let base = context.input_base().to_path_buf();
+    let error = match context.read_source_file(&base, &source.path) {
+        Ok((_, bytes)) => return Ok(bytes),
+        Err(error) => error,
+    };
+    let name = source.path.file_name();
+    let installed = data_dir
+        .zip(name)
+        .map(|(directory, name)| directory.join("csl").join(name))
+        .filter(|path| path.is_file());
+    match installed {
+        Some(path) => read_local_file(&path, kind),
+        None => Err(format!("{kind} {}: {error}", source.path.display())),
+    }
+}
+
+fn bibliography_format(path: &Path) -> Result<&'static str, String> {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("bib" | "biblatex") => Ok("biblatex"),
+        Some("bibtex") => Ok("bibtex"),
+        Some("json" | "yaml" | "yml") => Ok("csljson"),
+        Some("ris") => Ok("ris"),
+        _ => Err(format!(
+            "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
+            path.display()
+        )),
+    }
+}
+
+fn load_bibliographies(
+    sources: &[Source],
+    registry: &FormatRegistry,
+    document: &mut Document,
+    context: &mut ConversionContext,
+) -> Result<(), String> {
+    let mut external_references = Vec::new();
+    // Pandoc gives a duplicate key from a later bibliography file precedence.
+    // citeproc retains the first item for each id, so visit files in reverse.
+    for source in sources.iter().rev() {
+        let path = &source.path;
+        let format = bibliography_format(path)?;
+        let bytes = read(source, None, context, "bibliography")?;
+        let normalized_bytes = if matches!(
+            path.extension().and_then(|extension| extension.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            let value: serde_json::Value = serde_yaml::from_slice(&bytes).map_err(|error| {
+                format!("bibliography {}: invalid YAML: {error}", path.display())
+            })?;
+            serde_json::to_vec(&value).map_err(|error| {
+                format!("bibliography {}: invalid CSL YAML: {error}", path.display())
+            })?
+        } else {
+            bytes
+        };
+        let reader = registry.reader(format).map_err(|error| error.to_string())?;
+        let parsed = reader
+            .read(&normalized_bytes, &FormatOptions::default(), context)
+            .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
+        if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
+            external_references.extend(references.iter().cloned());
+        }
+    }
+    if !external_references.is_empty() {
+        let mut references = match document.metadata.get("references") {
+            Some(MetaValue::List(references)) => references.clone(),
+            _ => Vec::new(),
+        };
+        references.extend(external_references);
+        document
+            .metadata
+            .insert("references".into(), MetaValue::List(references));
+    }
+    Ok(())
+}

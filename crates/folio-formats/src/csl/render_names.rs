@@ -1,0 +1,523 @@
+//! The `cs:names` element.
+
+use super::evaluate::{Evaluator, Mode};
+use super::item::Name;
+use super::output::{Node, Tag};
+use super::style::{
+    And, DemoteParticle, Element, Format, Kind, NameForm, NameOptions, Names, Position, Precedes,
+    SortOrder, TermForm,
+};
+
+/// How much of a given name disambiguation adds to a short name.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum GivenLevel {
+    Initials,
+    Full,
+}
+
+/// Someone a citation names, with the initials the name would show.
+#[derive(Clone, Debug)]
+pub(super) struct Person {
+    pub(super) name: Name,
+    pub(super) initials: Option<String>,
+}
+
+/// Text that tells two people apart.
+pub(super) fn name_key(name: &Name) -> String {
+    let part = |part: &Option<String>| part.clone().unwrap_or_default();
+    [
+        part(&name.family),
+        part(&name.given),
+        part(&name.non_dropping_particle),
+        part(&name.dropping_particle),
+        part(&name.suffix),
+        part(&name.literal),
+    ]
+    .join("\u{1}")
+}
+
+/// The part of a name that its short form shows.
+pub(super) fn short_key(name: &Name) -> String {
+    match &name.literal {
+        Some(literal) => literal.clone(),
+        None => join(&[text(&name.non_dropping_particle), text(&name.family)]),
+    }
+}
+
+fn text(part: &Option<String>) -> &str {
+    part.as_deref().unwrap_or_default()
+}
+
+/// Name parts separated by spaces, except after an elided particle.
+fn join(parts: &[&str]) -> String {
+    let mut joined = String::new();
+    for part in parts.iter().filter(|part| !part.is_empty()) {
+        if !joined.is_empty() && !joined.ends_with(['’', '\'', '-', '–']) {
+            joined.push(' ');
+        }
+        joined.push_str(part);
+    }
+    joined
+}
+
+fn is_cjk(character: char) -> bool {
+    matches!(
+        u32::from(character),
+        0x1100..=0x11ff | 0x2e80..=0x9fff | 0xa960..=0xa97f | 0xac00..=0xd7ff
+            | 0xf900..=0xfaff | 0xff00..=0xffef | 0x20000..=0x3ffff
+    )
+}
+
+fn is_cjk_name(name: &Name) -> bool {
+    text(&name.family).contains(is_cjk)
+}
+
+/// Initials of given names. Lowercase words such as particles stay.
+pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) -> String {
+    let mut output = String::new();
+    let mut after_word = false;
+    for word in given.split_whitespace() {
+        let hyphenated = word.split('-').filter(|part| !part.is_empty());
+        for (index, part) in hyphenated.enumerate() {
+            if index > 0 {
+                if !part.starts_with(char::is_uppercase) {
+                    continue;
+                }
+                let trimmed = output.trim_end().len();
+                output.truncate(trimmed);
+                if hyphen {
+                    output.push('-');
+                }
+                after_word = false;
+            }
+            let pieces = part
+                .split('.')
+                .filter(|piece| !piece.is_empty())
+                .collect::<Vec<_>>();
+            let has_period = part.contains('.');
+            for piece in pieces {
+                let is_word = !piece.starts_with(char::is_uppercase)
+                    || (!abbreviate && !has_period && piece.chars().any(char::is_lowercase));
+                if is_word {
+                    if !output.is_empty() && !output.ends_with(char::is_whitespace) {
+                        output.push(' ');
+                    }
+                    output.push_str(piece);
+                    if has_period && !piece.starts_with(char::is_uppercase) {
+                        output.push('.');
+                    }
+                    after_word = true;
+                    continue;
+                }
+                if after_word {
+                    output.push(' ');
+                    after_word = false;
+                }
+                let all_capitals = piece.chars().all(char::is_uppercase);
+                if all_capitals && abbreviate {
+                    for letter in piece.chars() {
+                        output.push(letter);
+                        output.push_str(mark);
+                    }
+                } else if has_period || all_capitals {
+                    output.push_str(piece);
+                    output.push_str(mark);
+                } else {
+                    output.extend(piece.chars().next());
+                    output.push_str(mark);
+                }
+            }
+        }
+    }
+    output.trim_end().to_owned()
+}
+
+fn merged(own: &Format, outer: &Format) -> Format {
+    Format {
+        italic: own.italic.or(outer.italic),
+        bold: own.bold.or(outer.bold),
+        small_caps: own.small_caps.or(outer.small_caps),
+        underline: own.underline.or(outer.underline),
+        vertical: own.vertical.or(outer.vertical),
+        ..own.clone()
+    }
+}
+
+impl Evaluator<'_> {
+    pub(super) fn names(&mut self, names: &Names, format: &Format) -> Node {
+        let mut options = self.sort_names.or(&names.options).or(&self.names);
+        if self.mode == Mode::Sort {
+            options.sort_order = Some(SortOrder::All);
+        }
+        let entry = self.entry;
+        let mut lists: Vec<(String, &[Name])> = Vec::new();
+        for variable in &names.variables {
+            let list = entry.item.names(variable).unwrap_or_default();
+            let done = self.substituted.contains(variable);
+            let filled = !list.is_empty() && !done;
+            self.count(filled);
+            if filled {
+                lists.push((variable.clone(), list));
+            }
+        }
+        if self.substituting {
+            self.substituted
+                .extend(lists.iter().map(|(variable, _)| variable.clone()));
+        }
+        if lists.is_empty() {
+            return self.substitute(names, format);
+        }
+        self.merge_editor_and_translator(&mut lists);
+        let name_format = merged(&names.name_format, format);
+        if options.form == Some(NameForm::Count) {
+            let count: usize = lists
+                .iter()
+                .map(|(_, list)| self.visible(list.len(), &options).0)
+                .sum();
+            return self
+                .styled(Node::text(&count.to_string()), format)
+                .tagged(Tag::Names);
+        }
+        let mut nodes = Vec::new();
+        for (variable, list) in lists {
+            let mut parts = vec![self.name_list(names, &options, &name_format, list)];
+            if let Some(label) = &names.label {
+                let label = self.term_label(label, &variable, list.len() > 1);
+                let at = if names.label_first { 0 } else { 1 };
+                parts.insert(at, label);
+            }
+            let mut node = Node::Join(String::new(), parts);
+            let lowercase = list.iter().any(|name| {
+                let shown = name.literal.as_ref().or(name.family.as_ref());
+                shown.is_some_and(|shown| shown.chars().next().is_some_and(|c| !c.is_uppercase()))
+            });
+            if lowercase && self.mode != Mode::Sort {
+                node = Node::NoCase(Box::new(node));
+            }
+            nodes.push(node);
+        }
+        let outer = Format {
+            prefix: format.prefix.clone(),
+            suffix: format.suffix.clone(),
+            display: format.display,
+            text_case: format.text_case,
+            ..Format::default()
+        };
+        let delimiter = options.names_delimiter.unwrap_or_default();
+        self.styled(Node::Join(delimiter, nodes).tagged(Tag::Names), &outer)
+    }
+
+    /// The same people as editors and translators are named once.
+    fn merge_editor_and_translator(&self, lists: &mut Vec<(String, &[Name])>) {
+        let find = |wanted: &str| lists.iter().position(|(variable, _)| variable == wanted);
+        let (Some(editor), Some(translator)) = (find("editor"), find("translator")) else {
+            return;
+        };
+        let keys = |index: usize| lists[index].1.iter().map(name_key).collect::<Vec<_>>();
+        if keys(editor) != keys(translator) {
+            return;
+        }
+        let Some(term) = ["editortranslator", "editor-translator"]
+            .into_iter()
+            .find(|term| self.locales.term(term, TermForm::Long).is_some())
+        else {
+            return;
+        };
+        let people = lists[editor].1;
+        lists.retain(|(variable, _)| variable != "editor" && variable != "translator");
+        lists.insert(0, (term.to_owned(), people));
+    }
+
+    fn substitute(&mut self, names: &Names, format: &Format) -> Node {
+        for element in &names.substitute {
+            let was = std::mem::replace(&mut self.substituting, true);
+            let node = match &element.kind {
+                Kind::Names(own) if !own.has_name && own.label.is_none() && own.et_al.is_none() => {
+                    let inherited = Element {
+                        kind: Kind::Names(Box::new(Names {
+                            variables: own.variables.clone(),
+                            substitute: Vec::new(),
+                            ..names.clone()
+                        })),
+                        format: element.format.clone(),
+                    };
+                    self.element(&inherited)
+                }
+                _ => self.element(element),
+            };
+            self.substituting = was;
+            if !node.is_empty() {
+                let outer = Format {
+                    delimiter: String::new(),
+                    ..format.clone()
+                };
+                return match node {
+                    tagged @ Node::Tagged(Tag::Names, _) => tagged,
+                    node => self.styled(node, &outer).tagged(Tag::Names),
+                };
+            }
+        }
+        Node::Empty
+    }
+
+    /// How many of the names to show, and whether that leaves some out.
+    pub(super) fn visible(&self, count: usize, options: &NameOptions) -> (usize, bool) {
+        let subsequent = self.mode == Mode::Citation && self.cite.position != Position::First;
+        let pick = |later: Option<usize>, first: Option<usize>| {
+            if subsequent { later.or(first) } else { first }
+        };
+        let minimum = pick(options.et_al_subsequent_min, options.et_al_min).unwrap_or(0);
+        let first = pick(options.et_al_subsequent_use_first, options.et_al_use_first).unwrap_or(1);
+        if minimum == 0 || count < minimum {
+            return (count, false);
+        }
+        let first = first.max(self.entry.disambiguation.shown_names.unwrap_or(0));
+        if first >= count {
+            (count, false)
+        } else {
+            (first, true)
+        }
+    }
+
+    fn name_list(
+        &mut self,
+        names: &Names,
+        options: &NameOptions,
+        format: &Format,
+        list: &[Name],
+    ) -> Node {
+        let (shown, truncated) = self.visible(list.len(), options);
+        for name in &list[..shown] {
+            let given = name.given.as_deref().unwrap_or_default();
+            let hyphen = self.style.initialize_with_hyphen;
+            self.people.push(Person {
+                name: name.clone(),
+                initials: options
+                    .initialize_with
+                    .as_deref()
+                    .map(|mark| initials(given, mark, hyphen, true)),
+            });
+        }
+        let inverted = |index: usize| match options.sort_order {
+            Some(SortOrder::All) => true,
+            Some(SortOrder::First) => index == 0,
+            None => false,
+        };
+        let rendered = list[..shown]
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                (
+                    self.name(names, options, name, inverted(index))
+                        .formatted(format)
+                        .tagged(Tag::Name),
+                    index,
+                )
+            })
+            .filter(|(name, _)| !name.is_empty())
+            .collect::<Vec<_>>();
+        let delimiter = options.delimiter.as_deref().unwrap_or(", ");
+        let precedes = |rule: Option<Precedes>, contextual: bool, before: usize| match rule {
+            Some(Precedes::Always) => true,
+            Some(Precedes::Never) => false,
+            Some(Precedes::AfterInvertedName) => inverted(before),
+            Some(Precedes::Contextual) | None => contextual,
+        };
+        let count = rendered.len();
+        let mut parts = Vec::new();
+        for (position, (name, index)) in rendered.into_iter().enumerate() {
+            if position > 0 {
+                let last = position + 1 == count && !truncated;
+                let and = options.and.filter(|_| last).map(|and| match and {
+                    And::Text => self.term("and", TermForm::Long).to_owned(),
+                    And::Symbol => "&".to_owned(),
+                });
+                let separator = match and {
+                    Some(and) => {
+                        let before = if precedes(options.precedes_last, count > 2, index - 1) {
+                            delimiter
+                        } else {
+                            ""
+                        };
+                        let space = if before.ends_with(' ') { "" } else { " " };
+                        format!("{before}{space}{and} ")
+                    }
+                    None => delimiter.to_owned(),
+                };
+                parts.push(Node::text(&separator));
+            }
+            parts.push(name);
+        }
+        if truncated {
+            let before = if precedes(options.precedes_et_al, count > 1, shown - 1) {
+                delimiter
+            } else {
+                " "
+            };
+            let space = if before.ends_with(' ') { "" } else { " " };
+            let separator = Node::text(&format!("{before}{space}"));
+            if options.et_al_use_last == Some(true) {
+                parts.push(separator);
+                parts.push(Node::text("…"));
+                if list.len() > shown + 1 {
+                    parts.push(Node::text(" "));
+                    let last = list.len() - 1;
+                    parts.push(
+                        self.name(names, options, &list[last], inverted(last))
+                            .formatted(format)
+                            .tagged(Tag::Name),
+                    );
+                }
+            } else {
+                let (term, format) = match &names.et_al {
+                    Some(et_al) => (et_al.term.as_str(), et_al.format.clone()),
+                    None => ("et-al", Format::default()),
+                };
+                let text = self
+                    .locales
+                    .text(term, TermForm::Long, false)
+                    .unwrap_or_default();
+                if !text.is_empty() {
+                    parts.push(separator);
+                }
+                parts.push(self.styled(Node::text(text), &format));
+            }
+        }
+        Node::Join(String::new(), parts)
+    }
+
+    fn name(&self, names: &Names, options: &NameOptions, name: &Name, inverted: bool) -> Node {
+        let family_format = names.family.clone().unwrap_or_default();
+        let given_format = names.given.clone().unwrap_or_default();
+        let bare = |format: &Format| Format {
+            prefix: String::new(),
+            suffix: String::new(),
+            ..format.clone()
+        };
+        let family_node = |value: &str| {
+            self.styled(
+                Node::Text(super::text_inlines(value)),
+                &bare(&family_format),
+            )
+        };
+        let given_node =
+            |value: &str| self.styled(Node::Text(super::text_inlines(value)), &bare(&given_format));
+        let affixed = |node: Node, format: &Format| {
+            node.formatted(&Format {
+                prefix: format.prefix.clone(),
+                suffix: format.suffix.clone(),
+                ..Format::default()
+            })
+        };
+        if let Some(literal) = name
+            .literal
+            .as_deref()
+            .filter(|literal| !literal.is_empty())
+        {
+            return affixed(family_node(literal), &family_format);
+        }
+        let level = self
+            .entry
+            .disambiguation
+            .given
+            .get(&name_key(name))
+            .copied();
+        let short = options.form == Some(NameForm::Short) && level.is_none();
+        let family = text(&name.family);
+        let non_dropping = text(&name.non_dropping_particle);
+        if short {
+            let parts = vec![family_node(non_dropping), family_node(family)];
+            return affixed(spaced(parts, non_dropping), &family_format);
+        }
+        let mut given = text(&name.given).to_owned();
+        if let Some(mark) = options.initialize_with.as_deref()
+            && !family.is_empty()
+            && level != Some(GivenLevel::Full)
+        {
+            given = initials(
+                &given,
+                mark,
+                self.style.initialize_with_hyphen,
+                options.initialize != Some(false),
+            );
+        }
+        let suffix = text(&name.suffix);
+        let dropping = text(&name.dropping_particle);
+        if is_cjk_name(name) {
+            return Node::Join(String::new(), vec![family_node(family), given_node(&given)]);
+        }
+        if !inverted {
+            let given_parts = vec![given_node(&given), given_node(dropping)];
+            let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
+            let mut family = spaced(
+                vec![family_node(non_dropping), family_node(family)],
+                non_dropping,
+            );
+            if !suffix.is_empty() {
+                let separator = if name.comma_suffix { ", " } else { " " };
+                family = Node::Join(
+                    separator.into(),
+                    vec![family, Node::Text(super::text_inlines(suffix))],
+                );
+            }
+            let family = affixed(family, &family_format);
+            return spaced(vec![given, family], dropping);
+        }
+        let demoted = match self.style.demote {
+            DemoteParticle::Never => false,
+            DemoteParticle::SortOnly => self.mode == Mode::Sort,
+            DemoteParticle::DisplayAndSort => true,
+        };
+        let mut given_parts = vec![given_node(&given), given_node(dropping)];
+        let family = if demoted {
+            given_parts.push(family_node(non_dropping));
+            family_node(family)
+        } else {
+            spaced(
+                vec![family_node(non_dropping), family_node(family)],
+                non_dropping,
+            )
+        };
+        let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
+        let family = affixed(family, &family_format);
+        let separator = options.sort_separator.as_deref().unwrap_or(", ");
+        Node::Join(
+            separator.to_owned(),
+            vec![family, given, Node::Text(super::text_inlines(suffix))],
+        )
+    }
+}
+
+/// Two parts with a space between them unless the first ends in an elision.
+fn spaced(parts: Vec<Node>, particle: &str) -> Node {
+    let separator = if particle.ends_with(['’', '\'', '-', '–']) {
+        ""
+    } else {
+        " "
+    };
+    Node::Join(separator.into(), parts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::initials;
+
+    #[test]
+    fn initials_follow_the_reference() {
+        for (given, mark, expected) in [
+            ("Jean-Paul Q.", ". ", "J.-P. Q."),
+            ("Jean-Paul Q.", ".", "J.-P.Q."),
+            ("jean-paul", ". ", "jean"),
+            ("U.K. Mary", ". ", "U. K. M."),
+            ("ibn Ty", ".", "ibn T."),
+            ("Émile Ph.", ". ", "É. Ph."),
+            ("John D’Arcy", ". ", "J. D."),
+            ("J.-L. M.L. Ph. Ab.Cd. iv X", "", "J-LMLPhAbCd iv X"),
+            ("JM", ".", "J.M."),
+        ] {
+            assert_eq!(initials(given, mark, true, true), expected, "{given}");
+        }
+        assert_eq!(initials("Jean-Paul Q", ".", false, true), "J.P.Q.");
+        assert_eq!(initials("U.K. Mary", ". ", true, false), "U. K. Mary");
+    }
+}

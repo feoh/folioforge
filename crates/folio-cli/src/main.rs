@@ -1,4 +1,5 @@
 mod book;
+mod citations;
 mod defaults;
 
 use base64::Engine;
@@ -61,9 +62,7 @@ struct Cli {
     table_of_contents: bool,
     toc_depth: Option<usize>,
     slide_level: Option<u8>,
-    citeproc: bool,
-    csl: Option<PathBuf>,
-    bibliographies: Vec<PathBuf>,
+    citations: citations::CitationOptions,
     wrap: Option<folio_formats::writer::WrapMode>,
     columns: Option<usize>,
     tab_stop: Option<usize>,
@@ -118,15 +117,16 @@ const OPTION_HELP: &[&str] = &[
     "      --reference-doc FILE Use a local reference document when writing ODT, FODT, DOCX or PPTX",
     "      --track-changes MODE DOCX readers apply accept, reject, or all; ODT readers and writers accept a no-op",
     "      --data-dir DIR      Search this Pandoc data directory",
-    "      --citeproc          Resolve ordinary citations using an explicit CSL style",
-    "      --csl FILE          Local CSL style XML (requires --citeproc)",
+    "  -C, --citeproc          Format citations and add a bibliography",
+    "      --csl FILE          Local CSL style (default: Chicago author-date)",
+    "      --citation-abbreviations FILE  JSON abbreviations for short forms",
     "      --defaults FILE     Load YAML conversion defaults (repeatable)",
     "      --metadata-file FILE Load local YAML metadata (repeatable)",
     "      --resource-path DIR Add an offline resource search path (repeatable)",
     "      --extract-media DIR Extract referenced media and rewrite paths",
     "      --embed-resources    Embed referenced media as data URIs",
     "      --self-contained     Alias for --embed-resources",
-    "      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)",
+    "      --bibliography FILE Local bibliography for the citations (repeatable)",
     "  -M, --metadata KEY[=V] Set a metadata value (repeatable)",
     "  -V, --variable KEY[=V] Set a template variable (repeatable)",
     "  -B, --include-before-body FILE",
@@ -378,9 +378,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         table_of_contents: false,
         toc_depth: None,
         slide_level: None,
-        citeproc: false,
-        csl: None,
-        bibliographies: Vec::new(),
+        citations: citations::CitationOptions::default(),
         wrap: None,
         columns: None,
         tab_stop: None,
@@ -509,18 +507,24 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             if cli.slide_level.replace(parse_slide_level(value)?).is_some() {
                 return Err("--slide-level may be specified only once".into());
             }
-        } else if !positional_only && raw == "--citeproc" {
-            cli.citeproc = true;
+        } else if !positional_only && (raw == "--citeproc" || raw == "-C") {
+            cli.citations.citeproc = true;
         } else if !positional_only && raw == "--csl" {
-            if cli
-                .csl
-                .replace(PathBuf::from(arg_value(&args, &mut index, "--csl")?))
-                .is_some()
-            {
-                return Err("--csl may be specified only once".into());
-            }
+            cli.citations.csl = Some(PathBuf::from(arg_value(&args, &mut index, "--csl")?));
+        } else if !positional_only && raw == "--citation-abbreviations" {
+            cli.citations.abbreviations = Some(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--citation-abbreviations",
+            )?));
+        } else if !positional_only
+            && let Some(value) = raw
+                .to_str()
+                .and_then(|arg| arg.strip_prefix("--citation-abbreviations="))
+        {
+            cli.citations.abbreviations = Some(PathBuf::from(value));
         } else if !positional_only && raw == "--bibliography" {
-            cli.bibliographies.push(PathBuf::from(arg_value(
+            cli.citations.bibliographies.push(PathBuf::from(arg_value(
                 &args,
                 &mut index,
                 "--bibliography",
@@ -530,7 +534,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 .to_str()
                 .and_then(|arg| arg.strip_prefix("--bibliography="))
         {
-            cli.bibliographies.push(PathBuf::from(value));
+            cli.citations.bibliographies.push(PathBuf::from(value));
         } else if !positional_only && raw == "--wrap" {
             cli.wrap = Some(parse_wrap_mode(&arg_value(&args, &mut index, "--wrap")?)?);
         } else if !positional_only && raw == "--columns" {
@@ -919,9 +923,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--csl="))
         {
-            if cli.csl.replace(PathBuf::from(value)).is_some() {
-                return Err("--csl may be specified only once".into());
-            }
+            cli.citations.csl = Some(PathBuf::from(value));
         } else if !positional_only
             && let Some(value) = raw
                 .to_str()
@@ -1026,9 +1028,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.table_of_contents
             || cli.toc_depth.is_some()
             || cli.slide_level.is_some()
-            || cli.citeproc
-            || cli.csl.is_some()
-            || !cli.bibliographies.is_empty()
+            || cli.citations.citeproc
+            || cli.citations.csl.is_some()
+            || !cli.citations.bibliographies.is_empty()
             || cli.wrap.is_some()
             || cli.columns.is_some()
             || cli.math_method.is_some()
@@ -1051,12 +1053,6 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             || cli.self_contained)
     {
         return Err("--list-* cannot be combined with a conversion".into());
-    }
-    if cli.citeproc != cli.csl.is_some() {
-        return Err("--citeproc and --csl FILE must be used together".into());
-    }
-    if !cli.bibliographies.is_empty() && !cli.citeproc {
-        return Err("--bibliography requires --citeproc and --csl FILE".into());
     }
     Ok(cli)
 }
@@ -1329,73 +1325,6 @@ fn read_input(input: Option<&Path>) -> Result<Vec<u8>, String> {
         Some(_) | None if !io::stdin().is_terminal() => read_bounded(io::stdin().lock()),
         Some(_) | None => Err("stdin is a terminal; provide an input file or pipe bytes".into()),
     }
-}
-
-fn bibliography_format(path: &Path) -> Result<&'static str, String> {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("bib" | "bibtex") => Ok("bibtex"),
-        Some("biblatex") => Ok("biblatex"),
-        Some("json" | "yaml" | "yml") => Ok("csljson"),
-        Some("ris") => Ok("ris"),
-        _ => Err(format!(
-            "unsupported bibliography format for {}; expected .bib, .bibtex, .biblatex, .json, .yaml, .yml, or .ris",
-            path.display()
-        )),
-    }
-}
-
-fn load_bibliographies(
-    paths: &[PathBuf],
-    registry: &FormatRegistry,
-    document: &mut folio_core::model::Document,
-    context: &mut ConversionContext,
-) -> Result<(), String> {
-    use folio_formats::MetaValue;
-
-    let base = context.input_base().to_path_buf();
-    let mut external_references = Vec::new();
-    // Pandoc gives a duplicate key from a later bibliography file precedence.
-    // citeproc retains the first item for each id, so visit files in reverse.
-    for path in paths.iter().rev() {
-        let format = bibliography_format(path)?;
-        let (resolved, bytes) = context
-            .read_source_file(&base, path)
-            .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
-        let normalized_bytes = if matches!(
-            path.extension().and_then(|extension| extension.to_str()),
-            Some("yaml" | "yml")
-        ) {
-            let value: serde_json::Value = serde_yaml::from_slice(&bytes).map_err(|error| {
-                format!("bibliography {}: invalid YAML: {error}", resolved.display())
-            })?;
-            serde_json::to_vec(&value).map_err(|error| {
-                format!(
-                    "bibliography {}: invalid CSL YAML: {error}",
-                    resolved.display()
-                )
-            })?
-        } else {
-            bytes
-        };
-        let reader = registry.reader(format).map_err(|error| error.to_string())?;
-        let parsed = reader
-            .read(&normalized_bytes, &FormatOptions::default(), context)
-            .map_err(|error| format!("bibliography {}: {error}", resolved.display()))?;
-        if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
-            external_references.extend(references.iter().cloned());
-        }
-    }
-    if !external_references.is_empty() {
-        let mut references = match document.metadata.get("references") {
-            Some(MetaValue::List(references)) => references.clone(),
-            _ => Vec::new(),
-        };
-        references.extend(external_references);
-        document
-            .metadata
-            .insert("references".into(), MetaValue::List(references));
-    }
-    Ok(())
 }
 
 struct StagedOutputSink {
@@ -2052,6 +1981,7 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     }
     let document_metadata = cli.metadata.clone();
     to.1.template.template = cli.template;
+    let template_data_dir = cli.data_dir.clone();
     to.1.template.data_dir = cli.data_dir;
     to.1.template.metadata = cli.metadata;
     to.1.template.variables = cli.variables;
@@ -2305,17 +2235,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     for (key, value) in document_metadata {
         document.metadata.insert(key, value);
     }
-    if let Some(style_path) = cli.csl.as_deref() {
-        load_bibliographies(&cli.bibliographies, &registry, &mut document, &mut context)?;
-        let style = fs::read_to_string(style_path).map_err(|error| {
-            format!("failed reading CSL style {}: {error}", style_path.display())
-        })?;
-        let report = folio_formats::csl::citeproc::process(&mut document, &style)
-            .map_err(|error| format!("citeproc: {error}"))?;
-        for warning in report.warnings {
-            eprintln!("folioforge: warning: {warning}");
-        }
-    }
+    cli.citations.apply(
+        &mut document,
+        &registry,
+        template_data_dir.as_deref(),
+        &mut context,
+    )?;
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
             &document,
