@@ -25,6 +25,7 @@ const MAX_NODES: usize = 2_000_000;
 const MAX_DEPTH: usize = 512;
 /// Unclosed brackets and markup the parser may see.
 const MAX_PARSER_NESTING: usize = 2048;
+const MAX_CLOSING_ROUNDS: usize = 32;
 /// Parsing and evaluation recurse; debug builds use the most stack.
 const STACK_BYTES: usize = 512 * 1024 * 1024;
 const EXTENSIONS: &[&str] = &[
@@ -188,6 +189,29 @@ fn convert(
 fn parse(mut source: String) -> Result<SyntaxNode, String> {
     let mut remaining = source.len().saturating_mul(64) + 4 * MAX_SOURCE_BYTES;
     let mut root = typst_syntax::parse(&source);
+    // After fixing one mark, the parser can find more of them on the line.
+    for _ in 0..MAX_CLOSING_ROUNDS {
+        let ends = comment_ends(&root);
+        if ends.is_empty() {
+            break;
+        }
+        let mut separated = String::with_capacity(source.len() + 3 * ends.len());
+        let mut end = 0;
+        let mut opens_comment = false;
+        for start in ends {
+            // A comment that begins with the slash of one mark ends with the next.
+            if std::mem::take(&mut opens_comment) {
+                continue;
+            }
+            separated.push_str(&source[end..=start]);
+            separated.push_str("#[]");
+            end = start + 1;
+            opens_comment = source[end..].starts_with("/*");
+        }
+        separated.push_str(&source[end..]);
+        source = separated;
+        root = typst_syntax::parse(&source);
+    }
     loop {
         let comments = attached_comments(&root);
         if comments.is_empty() {
@@ -198,10 +222,20 @@ fn parse(mut source: String) -> Result<SyntaxNode, String> {
             .ok_or("a heading or list item has too many double slashes")?;
         let mut escaped = String::with_capacity(source.len() + 2 * comments.len());
         let mut end = 0;
-        for start in comments {
+        for (start, length) in comments {
             escaped.push_str(&source[end..start]);
-            escaped.push_str(r"\/\/");
-            end = start + 2;
+            end = start + length;
+            match source[start..end].strip_prefix("/*") {
+                Some(comment) => {
+                    escaped.push_str(r"\/*");
+                    escaped.push_str(comment.strip_suffix('/').unwrap_or(comment));
+                    escaped.push_str(r"\/");
+                }
+                None => {
+                    escaped.push_str(r"\/\/");
+                    end = start + 2;
+                }
+            }
         }
         escaped.push_str(&source[end..]);
         source = escaped;
@@ -213,9 +247,29 @@ fn parse(mut source: String) -> Result<SyntaxNode, String> {
     }
 }
 
-/// Offsets of the line comments that directly follow a word in a heading or
-/// a list item, where Pandoc reads the slashes as text.
-fn attached_comments(root: &SyntaxNode) -> Vec<usize> {
+/// Offsets of `*/` outside comments. The parser takes it for the end of one,
+/// but Pandoc lets the star close strong text. Empty content between the two
+/// characters has the same effect.
+fn comment_ends(root: &SyntaxNode) -> Vec<usize> {
+    let mut offsets = Vec::new();
+    let mut open = vec![(root, 0)];
+    while let Some((node, start)) = open.pop() {
+        if node.kind() == SyntaxKind::Error && node.text() == "*/" {
+            offsets.push(start);
+        }
+        let mut offset = start;
+        for child in node.children() {
+            open.push((child, offset));
+            offset += child.len();
+        }
+    }
+    offsets.sort_unstable();
+    offsets
+}
+
+/// Offsets and lengths of the comments that directly follow a word in a
+/// heading or a list item, where Pandoc reads them as text.
+fn attached_comments(root: &SyntaxNode) -> Vec<(usize, usize)> {
     let is_block = |kind| {
         matches!(
             kind,
@@ -245,8 +299,12 @@ fn attached_comments(root: &SyntaxNode) -> Vec<usize> {
                                 | SyntaxKind::BlockComment
                         )
             });
-            if follows_word && child.kind() == SyntaxKind::LineComment {
-                offsets.push(offset);
+            let is_comment = child.kind() == SyntaxKind::LineComment
+                || child.kind() == SyntaxKind::BlockComment
+                    && child.text().ends_with("*/")
+                    && !child.text().contains('\n');
+            if follows_word && is_comment {
+                offsets.push((offset, child.len()));
             }
             previous = Some(child.kind());
             if child.children().len() > 0 {
