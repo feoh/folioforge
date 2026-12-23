@@ -208,7 +208,8 @@ impl Length {
         let number: f64 = number.parse().ok()?;
         let inches = match unit {
             "%" => return Some(Self::Percent(number)),
-            "" | "px" => number / 96.0,
+            // Pandoc counts whole pixels.
+            "" | "px" => number.floor() / 96.0,
             "in" | "inch" => number,
             "cm" => number * 0.3937007874,
             "mm" => number * 0.03937007874,
