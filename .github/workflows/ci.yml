@@ -64,20 +64,35 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pandoc"
           tar -xzf "$archive" --strip-components=1 -C "$RUNNER_TEMP/pandoc"
       - name: Emit partial Pandoc feature-parity ledger
-        run: >-
-          target/debug/xtask compat ledger
-          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
-          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
-          --folioforge target/debug/folioforge
-          > "$RUNNER_TEMP/parity-report.json"
+        run: |
+          reference=(
+            --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+            --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+            --folioforge target/debug/folioforge
+          )
+          # The compatibility matrix workflow gates on mismatches. Here a
+          # mismatch becomes a ledger gap; a missing report fails the ledger.
+          target/debug/xtask compat matrix "${reference[@]}" \
+            --report "$RUNNER_TEMP/matrix-results.json" > /dev/null ||
+            echo "matrix reported mismatches; the ledger records them as gaps"
+          target/debug/xtask compat ledger "${reference[@]}" \
+            --results "$RUNNER_TEMP/matrix-results.json" \
+            > "$RUNNER_TEMP/parity-report.json"
       - name: Accept partial Pandoc feature-parity ledger
         run: |
           report="$RUNNER_TEMP/parity-report.json"
           jq -e '
             .candidate.sha256 as $sha |
+            (.case_evidence | map({key: .case_id, value: .status}) | from_entries) as $cases |
             .schema_version == 1 and
             .complete == false and
-            (any(.case_evidence[]; .status == "untested") or .ast_constructor_evidence.status == "untested") and
+            .results.accepted_count == 1 and
+            .results.rejected_count == 0 and
+            all(.case_evidence[]; .status != "untested") and
+            .ast_constructor_evidence.status == "matched" and
+            ([.directions[], .features[], .conversion_options[], .routes[]]
+              | map(select(.status == "matched" or .status == "reference_loss") | .case_ids[])
+              | all($cases[.] | . == "matched" or . == "reference_loss" or . == "observed_empty")) and
             (.partial_reason | type == "string" and length > 0) and
             ($sha | type == "string" and test("^[0-9a-f]{64}$")) and
             ((.routes | length) == .inventory.directed_pair_count) and
