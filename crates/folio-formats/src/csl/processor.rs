@@ -7,6 +7,7 @@ use super::disambiguate::Disambiguation;
 use super::evaluate::{Cite, Compared, Entry, Evaluator, Mode, identifier_url, is_english};
 use super::item::Item;
 use super::locale::{self, Locales};
+use super::markup::push_inline;
 use super::output::{self, Node, Tag, append, link, span};
 use super::render_names::{Identities, Person};
 use super::sort;
@@ -687,6 +688,19 @@ impl<'a> Processor<'a> {
                 ));
             }
             let parts = nodes.iter().filter(|node| !node.is_empty()).count();
+            let address = if self.link_bibliography {
+                unshown_address(&nodes, &entry.item)
+            } else {
+                None
+            };
+            let title = nodes.iter_mut().find_map(|node| node.find_mut(Tag::Title));
+            let address = match (address, title) {
+                (Some(address), Some(title)) => {
+                    *title = Node::Link(address, Box::new(std::mem::take(title)));
+                    None
+                }
+                (address, _) => address,
+            };
             if let Some(substitute) = &options.subsequent_author_substitute {
                 match nodes.iter_mut().find_map(|node| node.find_mut(Tag::Names)) {
                     Some(target) => {
@@ -696,14 +710,15 @@ impl<'a> Processor<'a> {
                         let text = target.plain(budget);
                         budget.texts(1 + count, substitute);
                         budget.check()?;
-                        let rule = options.substitute_rule;
+                        // An entry that is all link keeps its names.
+                        let rule = address.is_none().then_some(options.substitute_rule);
                         substitute_names(target, text, names, &mut before, substitute, rule);
                     }
                     None => before = Repeated::default(),
                 }
             }
-            if self.link_bibliography {
-                link_title(&mut nodes, &entry.item, options.second_field_align);
+            if let Some(address) = address {
+                link_entry(&mut nodes, address, options.second_field_align, budget);
             }
             let format = &area.format;
             let inlines = if options.second_field_align {
@@ -865,7 +880,7 @@ fn substitute_names(
     names: Vec<usize>,
     before: &mut Repeated,
     substitute: &str,
-    rule: SubstituteRule,
+    rule: Option<SubstituteRule>,
 ) {
     let same = if names.is_empty() {
         before.names.is_empty() && text == before.text
@@ -880,25 +895,25 @@ fn substitute_names(
     let substitute = Node::text(substitute);
     if names.is_empty() {
         // Whatever stood in for the names is repeated.
-        if same {
+        if same && rule.is_some() {
             *target = substitute.tagged(Tag::Names);
         }
     } else {
         match rule {
-            SubstituteRule::CompleteAll if same => {
+            Some(SubstituteRule::CompleteAll) if same => {
                 replace_all_names(target, &mut Some(substitute));
             }
-            SubstituteRule::CompleteEach if same => {
+            Some(SubstituteRule::CompleteEach) if same => {
                 replace_names(target, &substitute, &mut names.iter(), &|_| true);
             }
-            SubstituteRule::PartialEach if shared > 0 => {
+            Some(SubstituteRule::PartialEach) if shared > 0 => {
                 let repeated = &names[..shared];
                 replace_names(target, &substitute, &mut names.iter(), &|name| {
                     repeated.contains(name)
                 });
                 return;
             }
-            SubstituteRule::PartialFirst if shared > 0 => {
+            Some(SubstituteRule::PartialFirst) if shared > 0 => {
                 replace_names(target, &substitute, &mut names[..1].iter(), &|_| true);
             }
             _ => {}
@@ -966,13 +981,13 @@ fn has_link(node: &Node) -> bool {
     }
 }
 
-/// Link the title, or the whole entry without one, when the entry has an
-/// address that the style does not show.
-fn link_title(nodes: &mut Vec<Node>, item: &Item, second_field: bool) {
+/// The address of an item, unless the entry already shows one. It goes to the
+/// title or, without one, to the whole entry.
+fn unshown_address(nodes: &[Node], item: &Item) -> Option<String> {
     if nodes.iter().any(has_link) {
-        return;
+        return None;
     }
-    let url = ["DOI", "PMCID", "PMID", "URL"]
+    ["DOI", "PMCID", "PMID", "URL"]
         .into_iter()
         .find_map(|name| {
             let value = match item.variables.get(name)? {
@@ -981,23 +996,30 @@ fn link_title(nodes: &mut Vec<Node>, item: &Item, second_field: bool) {
                 _ => return None,
             };
             identifier_url(name, &value)
-        });
-    let Some(url) = url else {
-        return;
-    };
+        })
+}
+
+/// Link a whole entry. Punctuation does not meet across a part of it that has
+/// no output.
+fn link_entry(nodes: &mut Vec<Node>, address: String, second_field: bool, budget: &Budget) {
     if nodes.iter().all(Node::is_empty) {
-        nodes.push(Node::Link(url, Box::new(Node::Empty)));
+        nodes.push(Node::Link(address, Box::new(Node::Empty)));
         return;
     }
-    match nodes.iter_mut().find_map(|node| node.find_mut(Tag::Title)) {
-        Some(title) => *title = Node::Link(url, Box::new(std::mem::take(title))),
-        None => {
-            let first = nodes
-                .iter()
-                .position(|node| !node.is_empty())
-                .map_or(0, |index| index + usize::from(second_field));
-            let whole = nodes.split_off(first);
-            nodes.push(Node::Link(url, Box::new(Node::Join(String::new(), whole))));
+    let first = nodes
+        .iter()
+        .position(|node| !node.is_empty())
+        .map_or(0, |index| index + usize::from(second_field));
+    let mut linked = Vec::new();
+    let mut part = Vec::new();
+    for node in nodes.split_off(first).into_iter().chain([Node::Empty]) {
+        if !node.is_empty() {
+            part.push(node);
+            continue;
+        }
+        for inline in Node::Join(String::new(), std::mem::take(&mut part)).render(budget) {
+            push_inline(&mut linked, inline);
         }
     }
+    nodes.push(Node::Link(address, Box::new(Node::Text(linked))));
 }
