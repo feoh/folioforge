@@ -12,4 +12,14 @@ Oracle check performed with the checksum-verified Pandoc 3.14 binary at `/home/f
 
 `truncated.epub` is a zero-byte malformed package used to pin Pandoc 3.14's `not enough bytes` extraction error. The reader returns a format error without panicking and normalizes the package-open diagnostic for archives shorter than the ZIP end-of-central-directory minimum.
 
-Known bounded gaps: EPUB2 NCX navigation is not read, and EPUB3 nav is not converted to a table of contents (the latter matches the verified Pandoc 3.14 output); linked media are imported only when their relative paths resolve to a manifested package item, and fragment rewriting is limited to relative links targeting spine chapters. The reader test explicitly guards that the nav document is not mistaken for chapter content. These are documented limits rather than implicit support claims.
+The following packages are Folioforge-authored probes for the rest of the reader. Their expected JSON was produced by the same Pandoc 3.14 executable with `pandoc --from=epub --to=json`:
+
+- `notes.epub`: `epub:type="noteref"` links, `footnote` and `rearnote` elements inside and outside note sections, repeated, missing and unreferenced notes, and a reference into another chapter.
+- `notes-with-roles.epub`: notes marked with ARIA roles as well, whose links back to the text are dropped.
+- `marked-sections.epub`: chapters, title pages, tables of contents, landmarks and other marked sections.
+- `links-and-identifiers.epub`: identifiers on every kind of element, links within and between chapters, escaped paths and an image.
+- `metadata-fields.epub`: repeated Dublin Core fields, entity references, CDATA and nested markup.
+- `spine-items.epub`: a cover image, images and other media in the spine, a navigation document, non-linear and repeated items.
+- `alternatives.epub`: `epub:switch` with MathML and default content, and attributes that keep or lose their `epub:` names.
+
+Known gaps: the contents of a table that is itself marked as a footnote, and warnings about references to missing notes.
