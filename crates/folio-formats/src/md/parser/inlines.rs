@@ -1157,12 +1157,10 @@ impl Parser<'_> {
         let mut length = first.len_utf8();
         while let Some(ch) = rest[length..].chars().next() {
             let next = length + ch.len_utf8();
-            if is_word(ch) || ch == '_' {
-                length = next;
-            } else if ":.#$%&-+?<>~/".contains(ch)
+            let joins = ":.#$%&-+?<>~/".contains(ch)
                 && (rest[next..].starts_with(|ch: char| is_word(ch) || ch == '_')
-                    || (matches!(ch, ':' | '/') && rest[next..].starts_with('/')))
-            {
+                    || (matches!(ch, ':' | '/') && rest[next..].starts_with('/')));
+            if is_word(ch) || ch == '_' || joins {
                 length = next;
             } else {
                 break;

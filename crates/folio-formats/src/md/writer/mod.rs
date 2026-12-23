@@ -108,7 +108,6 @@ struct Renderer<'a> {
     identifiers: IdentifierRegistry,
     depth: usize,
     in_list: bool,
-    in_header: bool,
 }
 
 impl<'a> Renderer<'a> {
@@ -132,7 +131,6 @@ impl<'a> Renderer<'a> {
             identifiers: IdentifierRegistry::default(),
             depth: 0,
             in_list: false,
-            in_header: false,
         }
     }
 

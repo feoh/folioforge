@@ -679,9 +679,7 @@ impl Renderer<'_> {
                 .collect::<Vec<_>>();
             &flattened
         };
-        let outer = std::mem::replace(&mut self.in_header, true);
         let contents = self.inlines(inlines)?.nowrap();
-        self.in_header = outer;
         let plain = attr.classes.is_empty() && attr.key_values.is_empty();
         let implied = plain && automatic;
         let suffix = if is_empty_attr(attr) || implied || self.variant == Variant::Markua {

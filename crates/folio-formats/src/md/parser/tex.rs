@@ -486,30 +486,26 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
     }
     let mut out = String::with_capacity(text.len());
     let mut pending = text.to_owned();
+    let mut at = 0;
     let mut replacements = 0;
-    loop {
-        let Some(start) = pending.find('\\') else {
-            break;
-        };
-        out.push_str(&pending[..start]);
-        let rest = &pending[start..];
-        let Some((name, length)) = command(rest) else {
-            let length = 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
-            out.push_str(&rest[..length]);
-            pending = rest[length..].to_owned();
-            continue;
-        };
+    while let Some(offset) = pending[at..].find('\\') {
+        out.push_str(&pending[at..at + offset]);
+        at += offset;
+        let rest = &pending[at..];
+        let (name, length) = command(rest).unwrap_or_else(|| {
+            let escaped = rest[1..].chars().next().map_or(0, char::len_utf8);
+            ("", 1 + escaped)
+        });
         let Some(definition) = macros
             .get(name)
             .filter(|_| replacements < MAX_REPLACEMENTS && out.len() < MAX_EXPANDED_BYTES)
         else {
             out.push_str(&rest[..length]);
-            pending = rest[length..].to_owned();
+            at += length;
             continue;
         };
         replacements += 1;
-        let (replacement, consumed) = substitute(definition, &rest[length..]);
-        let mut next = replacement;
+        let (mut next, consumed) = substitute(definition, &rest[length..]);
         let tail = &rest[length + consumed..];
         // Keep a following letter from joining a control word in the body.
         if next.starts_with('\\')
@@ -524,8 +520,9 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
         }
         next.push_str(tail);
         pending = next;
+        at = 0;
     }
-    out.push_str(&pending);
+    out.push_str(&pending[at..]);
     out
 }
 

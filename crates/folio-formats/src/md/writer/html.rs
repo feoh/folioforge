@@ -208,12 +208,14 @@ pub(super) fn breakable(html: &str) -> Doc {
             '"' if in_tag => quoted = !quoted,
             _ => {}
         }
-        if ch == ' ' && !quoted && (!in_tag || !std::mem::take(&mut first)) {
-            if !html[index + 1..].starts_with("/>") {
-                out.push(std::mem::take(&mut word));
-                out.push(space());
-                continue;
-            }
+        if ch == ' '
+            && !quoted
+            && (!in_tag || !std::mem::take(&mut first))
+            && !html[index + 1..].starts_with("/>")
+        {
+            out.push(std::mem::take(&mut word));
+            out.push(space());
+            continue;
         }
         word.push(ch);
     }

@@ -817,17 +817,15 @@ fn rectangle(
         if raster[top][right] != '+' {
             continue;
         }
-        for bottom in top + 1..raster.len() {
-            if !vertical(raster[bottom][left]) || !vertical(raster[bottom][right]) {
+        for (bottom, line) in raster.iter().enumerate().skip(top + 1) {
+            if !vertical(line[left]) || !vertical(line[right]) {
                 break;
             }
-            if raster[bottom][left] == '+'
-                && raster[bottom][right] == '+'
+            if line[left] == '+'
+                && line[right] == '+'
                 && right - left > 1
                 && bottom - top > 1
-                && raster[bottom][left..=right]
-                    .iter()
-                    .all(|ch| horizontal(*ch))
+                && line[left..=right].iter().all(|ch| horizontal(*ch))
             {
                 return Some((bottom, right));
             }
