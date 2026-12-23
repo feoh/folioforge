@@ -69,6 +69,8 @@ pub(super) struct Evaluator<'a> {
     /// Name options of the sort key that is rendered.
     pub(super) sort_names: NameOptions,
     pub(super) links: bool,
+    /// Leave out the term that stands for further names.
+    pub(super) names_only: bool,
     /// Whether the area shows the year suffix with a variable of its own.
     pub(super) explicit_year_suffix: bool,
     pub(super) year_suffix_done: bool,
@@ -141,6 +143,7 @@ impl<'a> Evaluator<'a> {
             names: area.names.clone(),
             sort_names: NameOptions::default(),
             links: false,
+            names_only: false,
             explicit_year_suffix: false,
             year_suffix_done: false,
             substituted: Vec::new(),

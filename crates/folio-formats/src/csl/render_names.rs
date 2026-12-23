@@ -408,7 +408,7 @@ impl Evaluator<'_> {
             }
             parts.push(name);
         }
-        if truncated && self.mode != Mode::Sort {
+        if truncated && self.mode != Mode::Sort && !self.names_only {
             let before = if precedes(options.precedes_et_al, count > 1, shown - 1) {
                 delimiter
             } else {

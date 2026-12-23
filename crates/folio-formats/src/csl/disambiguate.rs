@@ -45,7 +45,10 @@ impl Processor<'_> {
                     group = self.add_given_names(group, &mut renderings)?;
                 }
                 if options.add_names && !group.is_empty() {
-                    self.add_names(group.clone(), by_cite, &mut renderings)?;
+                    self.names_only = true;
+                    let added = self.add_names(group.clone(), by_cite, &mut renderings);
+                    self.names_only = false;
+                    added?;
                     if by_cite {
                         for class in self.ambiguous(&group, &mut renderings)? {
                             self.add_given_names(class, &mut renderings)?;

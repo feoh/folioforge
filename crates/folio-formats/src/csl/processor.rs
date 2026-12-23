@@ -49,6 +49,8 @@ pub(super) struct Processor<'a> {
     pub(super) link_citations: bool,
     pub(super) link_bibliography: bool,
     pub(super) warnings: Vec<String>,
+    /// Compare citations by the names they show, without "et al.".
+    pub(super) names_only: bool,
     /// Sort keys of the entries inside a citation.
     citation_keys: Vec<Vec<Option<sort::Key>>>,
     explicit_suffix_in_citation: bool,
@@ -124,6 +126,7 @@ impl<'a> Processor<'a> {
             link_citations: false,
             link_bibliography: true,
             warnings: Vec::new(),
+            names_only: false,
             citation_keys: Vec::new(),
             explicit_suffix_in_citation: explicit(&style.citation),
             explicit_suffix_in_bibliography: style.bibliography.as_ref().is_some_and(explicit),
@@ -176,6 +179,7 @@ impl<'a> Processor<'a> {
             area,
         );
         evaluator.links = self.link_bibliography;
+        evaluator.names_only = self.names_only;
         evaluator.explicit_year_suffix = self.explicit_suffix_in_citation;
         let nodes = evaluator.sequence(&area.children);
         match evaluator.error {
@@ -203,7 +207,11 @@ impl<'a> Processor<'a> {
         };
         let (node, named) = self.evaluate_citation(entry, &cite)?;
         // Leaving names out counts even where the style does not show it.
-        let mark = if named.truncated { "\u{1}" } else { "" };
+        let mark = if named.truncated && !self.names_only {
+            "\u{1}"
+        } else {
+            ""
+        };
         Ok(plain(&node) + mark)
     }
 
