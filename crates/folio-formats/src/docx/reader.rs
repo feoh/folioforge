@@ -1,7 +1,7 @@
 //! WordprocessingML to the document model.
 mod blocks;
 mod fields;
-pub(super) mod inlines;
+pub(crate) mod inlines;
 mod parts;
 #[cfg(test)]
 mod tests;
@@ -321,7 +321,7 @@ fn read(
     Ok(document)
 }
 
-fn media_type(path: &str) -> Option<&'static str> {
+pub(crate) fn media_type(path: &str) -> Option<&'static str> {
     let extension = path.rsplit_once('.')?.1.to_ascii_lowercase();
     Some(match extension.as_str() {
         "png" => "image/png",

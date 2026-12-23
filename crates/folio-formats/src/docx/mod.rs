@@ -1,9 +1,9 @@
 //! WordprocessingML adapters: the DOCX reader and writer.
-mod math;
+pub(crate) mod math;
 pub mod reader;
 mod symbols;
 pub mod writer;
-mod xml;
+pub(crate) mod xml;
 
 pub use reader::DocxReader;
 
