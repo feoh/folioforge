@@ -484,7 +484,12 @@ impl<'a> Site<'a> {
         define_variables(&mut variables, self.document, renderer, &self.source_name);
         variables.define("body", parts.body.into_doc(self.options.wrap));
         let page = self.template.render(variables).map_err(fail)?;
-        Ok(page.render(wrap_columns(self.options)))
+        let page = page.render(wrap_columns(self.options));
+        Ok(if self.options.markup.ascii {
+            crate::ascii::character_references(&page)
+        } else {
+            page
+        })
     }
 }
 
