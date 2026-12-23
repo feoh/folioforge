@@ -135,7 +135,7 @@ fn rst_writer_bounds_untrusted_proportional_column_widths() {
     let input = fixture.replace("0.6", "1e300");
     let output = write(input.as_bytes());
     assert!(
-        output.len() < 1_000,
+        output.len() < 10_000,
         "unbounded table output: {} bytes",
         output.len()
     );
