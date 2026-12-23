@@ -1,6 +1,7 @@
 //! The `cs:names` element.
 
 use super::evaluate::{Compared, Evaluator, Mode};
+use super::initials::initials;
 use super::item::{Item, Name, Variable};
 use super::output::{Node, Tag};
 use super::style::{
@@ -120,7 +121,7 @@ fn join(parts: &[&str]) -> String {
 
 /// Whether a script separates the parts of a name, unlike Chinese, Japanese
 /// and Korean. The reference counts only some letters.
-fn is_spaced_script(character: char) -> bool {
+pub(super) fn is_spaced_script(character: char) -> bool {
     character.is_ascii_alphanumeric()
         || character.is_lowercase()
         || matches!(
@@ -142,88 +143,6 @@ fn starts_lowercase(part: &Option<String>) -> bool {
         .chars()
         .find(|character| character.is_alphabetic())
         .is_some_and(char::is_lowercase)
-}
-
-/// Words such as particles, and names in scripts without case or spaces, have
-/// no initials.
-fn is_whole_word(piece: &str) -> bool {
-    piece.chars().nth(1).is_some()
-        && (piece.chars().all(char::is_lowercase) || !piece.contains(is_spaced_script))
-}
-
-/// Initials of given names. Lowercase words such as particles stay.
-pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) -> String {
-    let mut output = String::new();
-    let mut after_word = false;
-    for word in given.split_whitespace() {
-        let hyphenated = word.split('-').filter(|part| !part.is_empty());
-        for (index, part) in hyphenated.enumerate() {
-            if index > 0 {
-                if !part.starts_with(char::is_uppercase) {
-                    continue;
-                }
-                let trimmed = output.trim_end().len();
-                output.truncate(trimmed);
-                if hyphen {
-                    output.push('-');
-                }
-                after_word = false;
-            }
-            let pieces = part
-                .split('.')
-                .filter(|piece| !piece.is_empty())
-                .collect::<Vec<_>>();
-            let has_period = part.contains('.');
-            for piece in pieces {
-                let is_word = if abbreviate {
-                    is_whole_word(piece) || (has_period && piece.starts_with(char::is_lowercase))
-                } else {
-                    !piece.starts_with(char::is_uppercase)
-                        || (!has_period && piece.chars().any(char::is_lowercase))
-                };
-                if is_word {
-                    if !output.is_empty() && !output.ends_with(char::is_whitespace) {
-                        output.push(' ');
-                    }
-                    output.push_str(piece);
-                    if has_period && !piece.starts_with(char::is_uppercase) {
-                        output.push('.');
-                    }
-                    after_word = true;
-                    continue;
-                }
-                if after_word {
-                    output.push(' ');
-                    after_word = false;
-                }
-                if abbreviate && !piece.starts_with(char::is_uppercase) {
-                    // A letter without case stands for its word, but digits
-                    // and signs do not.
-                    let caseless = |c: &char| c.is_alphabetic() && !c.is_lowercase();
-                    match piece.chars().next().filter(caseless) {
-                        Some(letter) => output.push(letter),
-                        None => output.push_str(piece),
-                    }
-                    output.push_str(mark);
-                    continue;
-                }
-                let all_capitals = piece.chars().all(char::is_uppercase);
-                if all_capitals && abbreviate {
-                    for letter in piece.chars() {
-                        output.push(letter);
-                        output.push_str(mark);
-                    }
-                } else if has_period || all_capitals {
-                    output.push_str(piece);
-                    output.push_str(mark);
-                } else {
-                    output.extend(piece.chars().next());
-                    output.push_str(mark);
-                }
-            }
-        }
-    }
-    output.trim_end().to_owned()
 }
 
 /// The names of one variable.
@@ -623,14 +542,15 @@ impl Evaluator<'_> {
             && !text(&name.family).is_empty();
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
+        let with_particle = || {
+            let parts = vec![family_node(non_dropping), family_node(family)];
+            spaced(parts, non_dropping, &bare(&family_format))
+        };
         if short {
             let shown = if is_unspaced_name(name) {
                 family_node(family)
             } else {
-                spaced(
-                    vec![family_node(non_dropping), family_node(family)],
-                    non_dropping,
-                )
+                with_particle()
             };
             return affixed(shown, &family_format);
         }
@@ -654,16 +574,13 @@ impl Evaluator<'_> {
         if !inverted {
             let given_parts = vec![given_node(&given), given_node(dropping)];
             let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
-            let mut family = spaced(
-                vec![family_node(non_dropping), family_node(family)],
-                non_dropping,
-            );
+            let mut family = with_particle();
             if !suffix.is_empty() {
                 let separator = if name.comma_suffix { ", " } else { " " };
                 family = Node::Join(separator.into(), vec![family, self.literal(suffix)]);
             }
             let family = affixed(family, &family_format);
-            return spaced(vec![given, family], dropping);
+            return spaced(vec![given, family], dropping, &bare(&given_format));
         }
         let demoted = match self.style.demote {
             DemoteParticle::Never => false,
@@ -675,10 +592,7 @@ impl Evaluator<'_> {
             given_parts.push(family_node(non_dropping));
             family_node(family)
         } else {
-            spaced(
-                vec![family_node(non_dropping), family_node(family)],
-                non_dropping,
-            )
+            with_particle()
         };
         let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
         let family = affixed(family, &family_format);
@@ -691,40 +605,13 @@ impl Evaluator<'_> {
 }
 
 /// Two parts with a space between them unless the first ends in an elision.
-fn spaced(parts: Vec<Node>, particle: &str) -> Node {
-    let separator = if particle.ends_with(['’', '\'', '-', '–']) {
+/// The reference overlooks the elision in a particle with a format.
+fn spaced(parts: Vec<Node>, particle: &str, format: &Format) -> Node {
+    let elided = particle.ends_with(['’', '\'', '-', '–']);
+    let separator = if elided && *format == Format::default() {
         ""
     } else {
         " "
     };
     Node::Join(separator.into(), parts)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::initials;
-
-    #[test]
-    fn initials_follow_the_reference() {
-        for (given, mark, expected) in [
-            ("Jean-Paul Q.", ". ", "J.-P. Q."),
-            ("Jean-Paul Q.", ".", "J.-P.Q."),
-            ("jean-paul", ". ", "jean"),
-            ("U.K. Mary", ". ", "U. K. M."),
-            ("ibn Ty", ".", "ibn T."),
-            ("Émile Ph.", ". ", "É. Ph."),
-            ("John D’Arcy", ". ", "J. D."),
-            ("J.-L. M.L. Ph. Ab.Cd. iv X", "", "J-LMLPhAbCd iv X"),
-            ("JM", ".", "J.M."),
-            ("van d’X", ". ", "van d’X."),
-            ("3 x", ". ", "3. x."),
-            ("王明 A", ". ", "王明 A."),
-            ("小 明", ". ", "小. 明."),
-            ("עמר בן", ". ", "ע. ב."),
-        ] {
-            assert_eq!(initials(given, mark, true, true), expected, "{given}");
-        }
-        assert_eq!(initials("Jean-Paul Q", ".", false, true), "J.P.Q.");
-        assert_eq!(initials("U.K. Mary", ". ", true, false), "U. K. Mary");
-    }
 }

@@ -21,7 +21,7 @@ pub(super) fn text_with_parts(source: &Xml) -> usize {
     attribute_text(source) + parts.map(text_with_parts).sum::<usize>()
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Format {
     pub(super) italic: Option<bool>,
     pub(super) bold: Option<bool>,
