@@ -60,9 +60,9 @@ Most conversions of packages up to 4 MB stay below 2 GiB. These went above it, o
 | XLSX of 1.1 KB, one column with a value in row 1,595,822 | FB2, CommonMark or `markdown_strict` | 2,170 to 2,350 MiB | 1.8 s |
 | XLSX of 1.1 KB, 16,384 columns and 152 rows | FB2, CommonMark or `markdown_strict` | 2,180 to 2,270 MiB | 1.9 s |
 | PPTX with 3,998,370 empty paragraphs | FB2 or OPML | 2,350 MiB | 1.9 s |
-| DOCX or EPUB table of 2,000 columns and 2,495 short rows | ConTeXt, CommonMark, `markdown_strict` or FODT | 2,080 to 2,260 MiB | up to 9 s |
+| DOCX or EPUB table of 2,000 columns and 2,495 short rows | ConTeXt, CommonMark, `markdown_strict` or FODT | 2,080 to 2,260 MiB | up to 13 s |
 | DOCX or ODT table with a row of 1,997,196 cells | ODT or FODT | 2,200 MiB | 4 to 10 s |
-| DOCX with 234,857 headings, a page for each | chunked HTML | 1,600 MiB | 26 s |
+| DOCX with 234,857 headings, a page for each | chunked HTML | 1,600 MiB | 27 s |
 
 Larger inputs may have more nodes, so their peak grows with their size. Among the readers of text, 4 MB of one-letter words in TWiki markup took the most, 2,617 MiB or 650 bytes for each byte. Text of more than about 6 MB that consists only of such words can pass 4 GB.
 
