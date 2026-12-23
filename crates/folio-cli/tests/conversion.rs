@@ -336,9 +336,7 @@ fn syntax_highlighting_options_reject_writers_without_native_renderers() {
         &home,
     );
     assert!(!output.status.success());
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("options are not supported by the")
-    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("options are not supported by the"));
     assert!(output.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
