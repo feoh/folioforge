@@ -60,6 +60,7 @@ pub mod ris;
 pub mod roff;
 pub mod rst;
 pub mod rtf;
+pub mod slides;
 pub mod t2t;
 mod tab_options;
 pub mod tei;

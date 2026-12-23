@@ -370,6 +370,25 @@ mod html_profiles {
     }
 }
 
+mod html_slides {
+    use super::super::FormatRegistry;
+    use crate::slides::{SlideFormat, SlideWriter};
+
+    pub(super) fn register(registry: &mut FormatRegistry) {
+        for format in SlideFormat::ALL {
+            registry
+                .register(
+                    format.name(),
+                    &[],
+                    &[],
+                    None,
+                    Some(Box::new(SlideWriter::new(format))),
+                )
+                .expect("built-in slide writer names are unique");
+        }
+    }
+}
+
 mod tei {
     use super::super::FormatRegistry;
 
@@ -1143,6 +1162,7 @@ const REGISTRATION_FUNCTIONS: &[RegistrationFn] = &[
     bits::register,
     jats_profiles::register,
     html_profiles::register,
+    html_slides::register,
     tei::register,
     pdf::register,
     haddock::register,

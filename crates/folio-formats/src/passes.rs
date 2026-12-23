@@ -54,7 +54,7 @@ pub struct Slide {
 }
 
 /// Determine Pandoc's implicit slide level: the shallowest header level that
-/// is followed by a non-header content block. Defaults to level 1 if no such
+/// is followed by a non-header content block. Defaults to level 6 if no such
 /// header exists. An explicit level, including zero, takes precedence.
 pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
     explicit.unwrap_or_else(|| {
@@ -73,7 +73,7 @@ pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
                 level = Some(level.map_or(*candidate, |current: i64| current.min(*candidate)));
             }
         }
-        level.unwrap_or(1) as u8
+        level.unwrap_or(6) as u8
     })
 }
 
@@ -542,7 +542,7 @@ fn collect_outline(blocks: &[Block], entries: &mut Vec<SectionEntry>) {
 
 const MAX_SECTION_NUMBER_DEPTH: usize = 1024;
 
-fn advance_section_number(level: i64, counters: &mut Vec<i64>) -> Option<Vec<i64>> {
+pub(crate) fn advance_section_number(level: i64, counters: &mut Vec<i64>) -> Option<Vec<i64>> {
     let depth = usize::try_from(level)
         .ok()
         .filter(|depth| (1..=MAX_SECTION_NUMBER_DEPTH).contains(depth))?;
@@ -1027,7 +1027,7 @@ mod tests {
         };
         assert_eq!(effective_slide_level(&document, None), 2);
         assert_eq!(effective_slide_level(&document, Some(0)), 0);
-        assert_eq!(effective_slide_level(&Document::empty(), None), 1);
+        assert_eq!(effective_slide_level(&Document::empty(), None), 6);
     }
 
     #[test]

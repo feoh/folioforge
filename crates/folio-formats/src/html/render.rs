@@ -1,0 +1,1212 @@
+//! Rendering of document blocks and inlines as HTML.
+
+use super::attributes::{
+    Dimension, attributes, borrow_pairs, dimension, identifier_and_classes, key_values,
+    merge_style, output_identifier, push_classes, push_identifier,
+};
+use super::flow::{Flow, Heading, Section};
+use super::markup::{Attributes, Markup};
+use crate::registry::{FormatError, FormatOptions, MathMethod};
+use crate::slides::SlideFormat;
+use folio_core::model::{
+    Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType, Target,
+};
+
+pub(crate) struct Renderer<'a> {
+    pub format: &'static str,
+    pub html5: bool,
+    pub slides: Option<SlideFormat>,
+    /// Deepest heading level that starts a slide.
+    pub slide_level: i64,
+    pub options: &'a FormatOptions,
+    /// Whether lists here are revealed one item at a time.
+    pub incremental: bool,
+    /// Whether the slides being rendered already share a reveal.js stack.
+    pub in_slide_stack: bool,
+    pub has_highlight: bool,
+    pub error: Option<FormatError>,
+    pub(super) code_blocks: usize,
+    notes: Vec<Markup>,
+    in_link: bool,
+    /// Paragraphs of a bibliography entry are not marked up as such.
+    in_bibliography_entry: bool,
+}
+
+/// How the blocks of a container are laid out.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Spacing {
+    Lines,
+    /// Columns sit side by side, so nothing may come between them.
+    None,
+}
+
+impl<'a> Renderer<'a> {
+    pub fn new(
+        format: &'static str,
+        html5: bool,
+        slides: Option<SlideFormat>,
+        options: &'a FormatOptions,
+    ) -> Self {
+        Self {
+            format,
+            html5,
+            slides,
+            slide_level: 0,
+            options,
+            incremental: options.incremental.unwrap_or(false),
+            in_slide_stack: false,
+            has_highlight: false,
+            error: None,
+            code_blocks: 0,
+            notes: Vec::new(),
+            in_link: false,
+            in_bibliography_entry: false,
+        }
+    }
+
+    pub(super) fn fail(&mut self, message: impl Into<String>) {
+        self.error
+            .get_or_insert_with(|| FormatError::new(self.format, message));
+    }
+
+    pub fn flows(&mut self, flows: &[Flow<'_>], out: &mut Markup) {
+        self.join(
+            &flows.iter().collect::<Vec<_>>(),
+            Spacing::Lines,
+            out,
+            |renderer, flow, out| renderer.flow(flow, out),
+        );
+    }
+
+    fn flow(&mut self, flow: &Flow<'_>, out: &mut Markup) {
+        match flow {
+            Flow::Block(block) => self.block(block, out),
+            Flow::Heading(heading) => {
+                let mut attributes = self.heading_attributes(heading);
+                push_identifier(&mut attributes, self.html5, &heading.attr.identifier);
+                self.heading(heading, heading_tag(heading.level), attributes, out);
+            }
+            Flow::Section(section) => {
+                if self.slides.is_some() && self.is_slide(section) {
+                    self.slide(section, out);
+                } else {
+                    self.section(section, out);
+                }
+            }
+            Flow::Div(attr, children) => self.div(attr, out, |renderer, spacing, out| {
+                renderer.join(
+                    &children.iter().collect::<Vec<_>>(),
+                    spacing,
+                    out,
+                    |renderer, flow, out| renderer.flow(flow, out),
+                );
+            }),
+        }
+    }
+
+    pub(super) fn blocks(&mut self, blocks: &[Block], out: &mut Markup) {
+        self.blocks_spaced(blocks, Spacing::Lines, out);
+    }
+
+    fn blocks_spaced(&mut self, blocks: &[Block], spacing: Spacing, out: &mut Markup) {
+        self.join(
+            &blocks.iter().collect::<Vec<_>>(),
+            spacing,
+            out,
+            |renderer, block, out| renderer.block(block, out),
+        );
+    }
+
+    /// Render items one per line. On slides, each part after a pause gets a
+    /// container that is revealed separately.
+    fn join<T: Item>(
+        &mut self,
+        items: &[&T],
+        spacing: Spacing,
+        out: &mut Markup,
+        mut render: impl FnMut(&mut Self, &T, &mut Markup),
+    ) {
+        let mut first = true;
+        let mut separate = |out: &mut Markup| {
+            if !std::mem::take(&mut first) && spacing == Spacing::Lines {
+                out.newline();
+            }
+        };
+        let has_pauses = self.slides.is_some();
+        for (index, part) in items
+            .split(|item| has_pauses && item.block().is_some_and(is_pause))
+            .enumerate()
+        {
+            let shown = part
+                .iter()
+                .filter(|item| {
+                    !item.block().is_some_and(|block| self.is_omitted(block))
+                        && !item.div().is_some_and(|attr| self.drops_notes(attr))
+                })
+                .collect::<Vec<_>>();
+            if shown.is_empty() {
+                continue;
+            }
+            if index == 0 {
+                for item in shown {
+                    separate(out);
+                    render(self, item, out);
+                }
+                continue;
+            }
+            separate(out);
+            let class = self.slides.map_or("", SlideFormat::pause_class);
+            out.open("div", &[("class".into(), class.into())]);
+            for item in shown {
+                out.newline();
+                render(self, item, out);
+            }
+            out.newline();
+            out.close("div");
+        }
+    }
+
+    /// Whether a block leaves no trace, not even an empty line.
+    fn is_omitted(&self, block: &Block) -> bool {
+        match block {
+            Block::Para(inlines) | Block::Plain(inlines) => inlines.iter().all(|inline| {
+                matches!(inline, Inline::RawInline(format, source)
+                    if !self.accepts_raw(format) && !is_math_environment(format, source))
+            }),
+            Block::RawBlock(format, source) => {
+                !self.accepts_raw(format) && !is_math_environment(format, source)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a Div holds speaker notes the slide format has no place for.
+    fn drops_notes(&self, attr: &Attr) -> bool {
+        self.slides
+            .is_some_and(|format| format.speaker_notes() == crate::slides::SpeakerNotes::Dropped)
+            && attr.classes.iter().any(|class| class == "notes")
+    }
+
+    fn accepts_raw(&self, format: &str) -> bool {
+        let format = format.to_ascii_lowercase();
+        match format.as_str() {
+            "html5" => self.html5,
+            "html" | "html4" | "slidy" | "s5" | "slideous" | "dzslides" | "revealjs" => true,
+            _ => false,
+        }
+    }
+
+    fn block(&mut self, block: &Block, out: &mut Markup) {
+        match block {
+            Block::Plain(inlines) => self.inlines(inlines, out),
+            Block::Para(inlines) if self.in_bibliography_entry => self.inlines(inlines, out),
+            Block::Para(inlines) => {
+                out.open("p", &[]);
+                self.inlines(inlines, out);
+                out.close("p");
+            }
+            Block::Header(level, attr, title) => {
+                let heading = Heading {
+                    level: *level,
+                    attr,
+                    title,
+                    number: None,
+                };
+                let mut attributes = Attributes::new();
+                push_identifier(&mut attributes, self.html5, &attr.identifier);
+                attributes.extend(self.heading_attributes(&heading));
+                self.heading(&heading, heading_tag(*level), attributes, out);
+            }
+            Block::LineBlock(lines) => {
+                out.open("div", &[("class".into(), "line-block".into())]);
+                for (index, line) in lines.iter().enumerate() {
+                    if index > 0 {
+                        self.line_break(out);
+                    }
+                    self.inlines(line, out);
+                }
+                out.close("div");
+            }
+            Block::CodeBlock(attr, source) => self.code_block(attr, source, out),
+            Block::RawBlock(format, source) => self.raw(format, source, out),
+            Block::HorizontalRule => out.void("hr", &[]),
+            Block::BlockQuote(blocks) => self.block_quote(blocks, out),
+            Block::Div(attr, blocks) => self.div(attr, out, |renderer, spacing, out| {
+                renderer.blocks_spaced(blocks, spacing, out);
+            }),
+            Block::BulletList(items) => self.bullet_list(items, out),
+            Block::OrderedList(attributes, items) => {
+                let attributes = self.ordered_list_attributes(*attributes);
+                self.list("ol", &attributes, items, out);
+            }
+            Block::DefinitionList(items) => self.definition_list(items, out),
+            Block::Figure(attr, caption, blocks) => self.figure(attr, caption, blocks, out),
+            Block::Table(table) => self.table(table, out),
+        }
+    }
+
+    /// Heading attributes apart from the identifier, whose place depends on
+    /// where the heading stands.
+    fn heading_attributes(&self, heading: &Heading<'_>) -> Attributes {
+        let mut attributes = Attributes::new();
+        let deep = (heading.level > 6).then_some("heading");
+        push_classes(
+            &mut attributes,
+            deep.into_iter()
+                .chain(heading.attr.classes.iter().map(String::as_str)),
+        );
+        if self.html5 {
+            attributes.extend(key_values(
+                number_pair(heading).chain(borrow_pairs(heading.attr)),
+                true,
+            ));
+        }
+        attributes
+    }
+
+    fn heading(
+        &mut self,
+        heading: &Heading<'_>,
+        tag: &str,
+        attributes: Attributes,
+        out: &mut Markup,
+    ) {
+        out.open(tag, &attributes);
+        if let Some(number) = &heading.number {
+            out.open("span", &[("class".into(), "header-section-number".into())]);
+            out.text(number);
+            out.close("span");
+            out.space();
+        }
+        self.inlines(heading.title, out);
+        out.close(tag);
+    }
+
+    /// The heading at the start of a section element, which carries the
+    /// identifier unless a merged Div has its own.
+    pub(crate) fn section_heading(&mut self, section: &Section<'_>, tag: &str, out: &mut Markup) {
+        let mut attributes = Attributes::new();
+        if section.div.is_some_and(|div| !div.identifier.is_empty()) {
+            push_identifier(
+                &mut attributes,
+                self.html5,
+                &section.heading.attr.identifier,
+            );
+        }
+        attributes.extend(self.heading_attributes(&section.heading));
+        self.heading(&section.heading, tag, attributes, out);
+    }
+
+    /// Attributes of a section element, with the classes of its kind first.
+    pub(crate) fn section_attributes(&self, section: &Section<'_>, kinds: &[&str]) -> Attributes {
+        let heading = section.heading.attr;
+        let none = Attr::empty();
+        let div = section.div.unwrap_or(&none);
+        let mut attributes = Attributes::new();
+        push_identifier(
+            &mut attributes,
+            self.html5,
+            if div.identifier.is_empty() {
+                &heading.identifier
+            } else {
+                &div.identifier
+            },
+        );
+        push_classes(
+            &mut attributes,
+            kinds
+                .iter()
+                .copied()
+                .chain(heading.classes.iter().map(String::as_str))
+                .chain(
+                    div.classes
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|class| *class != "section"),
+                ),
+        );
+        attributes.extend(key_values(
+            borrow_pairs(div)
+                .chain(number_pair(&section.heading))
+                .chain(borrow_pairs(heading)),
+            self.html5,
+        ));
+        attributes
+    }
+
+    pub(crate) fn section_tag(&self) -> &'static str {
+        if self.html5 { "section" } else { "div" }
+    }
+
+    fn section(&mut self, section: &Section<'_>, out: &mut Markup) {
+        let level = format!("level{}", section.heading.level);
+        let kinds: &[&str] = match (section.flat, self.html5) {
+            (true, _) => &[],
+            (false, true) => &[&level],
+            (false, false) => &["section", &level],
+        };
+        let attributes = self.section_attributes(section, kinds);
+        let tag = self.section_tag();
+        out.open(tag, &attributes);
+        out.newline();
+        self.section_heading(section, heading_tag(section.heading.level), out);
+        self.lines_after(&section.children, out);
+        out.newline();
+        out.close(tag);
+    }
+
+    /// Render items that follow something already on the current line.
+    pub(crate) fn lines_after(&mut self, flows: &[Flow<'_>], out: &mut Markup) {
+        if !flows.is_empty() {
+            out.newline();
+            self.flows(flows, out);
+        }
+    }
+
+    fn div(
+        &mut self,
+        attr: &Attr,
+        out: &mut Markup,
+        content: impl FnOnce(&mut Self, Spacing, &mut Markup),
+    ) {
+        let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+        let notes = self
+            .slides
+            .filter(|_| has_class("notes"))
+            .map(SlideFormat::speaker_notes);
+        let outer = self.incremental;
+        self.incremental = crate::writer::div_incremental(attr, outer);
+        let outer_entry = self.in_bibliography_entry;
+        self.in_bibliography_entry |= has_class("csl-entry");
+        let is_section = self.html5 && has_class("section") && !has_class("notes");
+        let classes = attr
+            .classes
+            .iter()
+            .map(String::as_str)
+            .filter(|class| !(is_section && *class == "section"))
+            .filter(|class| {
+                self.slides.is_none() || !matches!(*class, "incremental" | "nonincremental")
+            })
+            .collect::<Vec<_>>();
+        let spacing = if has_class("columns") {
+            Spacing::None
+        } else {
+            Spacing::Lines
+        };
+        if classes.is_empty()
+            && !attr.classes.is_empty()
+            && !is_section
+            && attr.identifier.is_empty()
+            && attr.key_values.is_empty()
+        {
+            content(self, spacing, out);
+            self.incremental = outer;
+            self.in_bibliography_entry = outer_entry;
+            return;
+        }
+        let mut attributes = Attributes::new();
+        push_identifier(&mut attributes, self.html5, &attr.identifier);
+        push_classes(&mut attributes, classes);
+        let width = attr
+            .key_values
+            .iter()
+            .find(|(name, _)| has_class("column") && name == "width")
+            .map(|(_, width)| format!("width:{width};"));
+        let computed = [
+            width.as_deref().map(|style| ("style", style)),
+            (self.html5 && (attr.identifier == "refs" || has_class("csl-bib-body")))
+                .then_some(("role", "list")),
+            (self.html5 && has_class("csl-entry")).then_some(("role", "listitem")),
+            (notes == Some(crate::slides::SpeakerNotes::Div)).then_some(("role", "note")),
+        ];
+        attributes.extend(key_values(
+            borrow_pairs(attr)
+                .filter(|(name, _)| width.is_none() || *name != "width")
+                .chain(computed.into_iter().flatten()),
+            self.html5,
+        ));
+        let tag = match notes {
+            Some(crate::slides::SpeakerNotes::Aside) => "aside",
+            _ if is_section => "section",
+            _ => "div",
+        };
+        out.open(tag, &attributes);
+        out.newline();
+        content(self, spacing, out);
+        out.newline();
+        out.close(tag);
+        self.incremental = outer;
+        self.in_bibliography_entry = outer_entry;
+    }
+
+    fn block_quote(&mut self, blocks: &[Block], out: &mut Markup) {
+        // On slides a quotation around one list switches how it is revealed.
+        if self.slides.is_some()
+            && let [
+                list @ (Block::BulletList(_) | Block::OrderedList(..) | Block::DefinitionList(_)),
+            ] = blocks
+        {
+            let outer = self.incremental;
+            self.incremental = !outer;
+            self.block(list, out);
+            self.incremental = outer;
+            return;
+        }
+        out.open("blockquote", &[]);
+        out.newline();
+        self.blocks(blocks, out);
+        out.newline();
+        out.close("blockquote");
+    }
+
+    fn incremental_class(&self) -> Attributes {
+        // reveal.js marks the items, everything else the list.
+        if self.incremental && self.slides != Some(SlideFormat::RevealJs) {
+            vec![("class".into(), "incremental".into())]
+        } else {
+            Attributes::new()
+        }
+    }
+
+    fn incremental_item_class(&self) -> Attributes {
+        if self.incremental && self.slides == Some(SlideFormat::RevealJs) {
+            vec![("class".into(), "fragment".into())]
+        } else {
+            Attributes::new()
+        }
+    }
+
+    fn bullet_list(&mut self, items: &[Vec<Block>], out: &mut Markup) {
+        let mut attributes = self.incremental_class();
+        if items.iter().all(|item| task_item(item).is_some()) {
+            attributes.push(("class".into(), "task-list".into()));
+        }
+        self.list("ul", &attributes, items, out);
+    }
+
+    fn ordered_list_attributes(&self, list: ListAttributes) -> Attributes {
+        let mut attributes = self.incremental_class();
+        if list.start != 1 {
+            attributes.push(("start".into(), list.start.to_string()));
+        }
+        if list.style == ListNumberStyle::Example {
+            attributes.push(("class".into(), "example".into()));
+        }
+        let (html5, css) = match list.style {
+            ListNumberStyle::DefaultStyle => return attributes,
+            ListNumberStyle::Decimal | ListNumberStyle::Example => ("1", "decimal"),
+            ListNumberStyle::LowerAlpha => ("a", "lower-alpha"),
+            ListNumberStyle::UpperAlpha => ("A", "upper-alpha"),
+            ListNumberStyle::LowerRoman => ("i", "lower-roman"),
+            ListNumberStyle::UpperRoman => ("I", "upper-roman"),
+        };
+        attributes.push(if self.html5 {
+            ("type".into(), html5.into())
+        } else {
+            ("style".into(), format!("list-style-type: {css}"))
+        });
+        attributes
+    }
+
+    fn list(
+        &mut self,
+        tag: &str,
+        attributes: &[(String, String)],
+        items: &[Vec<Block>],
+        out: &mut Markup,
+    ) {
+        out.open(tag, attributes);
+        for item in items {
+            out.newline();
+            out.open("li", &self.incremental_item_class());
+            self.list_item(item, out);
+            out.close("li");
+        }
+        out.newline();
+        out.close(tag);
+    }
+
+    fn list_item(&mut self, item: &[Block], out: &mut Markup) {
+        let Some((checked, label)) = task_item(item) else {
+            self.blocks(item, out);
+            return;
+        };
+        let paragraph = matches!(item.first(), Some(Block::Para(_)));
+        if paragraph {
+            out.open("p", &[]);
+        }
+        out.open("label", &[]);
+        let mut attributes = vec![("type".into(), "checkbox".into())];
+        if checked {
+            attributes.push(("checked".into(), String::new()));
+        }
+        out.void("input", &attributes);
+        self.inlines(label, out);
+        out.close("label");
+        if paragraph {
+            out.close("p");
+        }
+        if item.len() > 1 {
+            out.newline();
+            self.blocks(&item[1..], out);
+        }
+    }
+
+    fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)], out: &mut Markup) {
+        out.open("dl", &self.incremental_class());
+        out.newline();
+        for (term, definitions) in items {
+            out.open("dt", &self.incremental_item_class());
+            self.inlines(term, out);
+            out.close("dt");
+            out.newline();
+            for (index, definition) in definitions.iter().enumerate() {
+                if index > 0 {
+                    out.newline();
+                }
+                out.open("dd", &self.incremental_item_class());
+                out.newline();
+                self.blocks(definition, out);
+                out.newline();
+                out.close("dd");
+            }
+            out.newline();
+        }
+        out.close("dl");
+    }
+
+    fn figure(&mut self, attr: &Attr, caption: &Caption, blocks: &[Block], out: &mut Markup) {
+        let (tag, mut attributes_) = if self.html5 {
+            ("figure", Attributes::new())
+        } else {
+            ("div", vec![("class".into(), "float".into())])
+        };
+        attributes_.extend(attributes(attr, self.html5));
+        out.open(tag, &attributes_);
+        out.newline();
+        self.blocks(blocks, out);
+        out.newline();
+        if !caption.long.is_empty() {
+            let mut caption_attributes = Attributes::new();
+            if !self.html5 {
+                caption_attributes.push(("class".into(), "figcaption".into()));
+            } else if image_repeats_caption(blocks, &caption.long) {
+                caption_attributes.push(("aria-hidden".into(), "true".into()));
+            }
+            let caption_tag = if self.html5 { "figcaption" } else { "div" };
+            out.open(caption_tag, &caption_attributes);
+            self.blocks(&caption.long, out);
+            out.close(caption_tag);
+            out.newline();
+        }
+        out.close(tag);
+    }
+
+    fn line_break(&mut self, out: &mut Markup) {
+        out.void("br", &[]);
+        out.newline();
+    }
+
+    fn raw(&mut self, format: &str, source: &str, out: &mut Markup) {
+        if self.accepts_raw(format) {
+            out.raw(source);
+        } else if is_math_environment(format, source) {
+            self.math(source, MathType::DisplayMath, out);
+        }
+    }
+
+    pub(crate) fn inlines(&mut self, inlines: &[Inline], out: &mut Markup) {
+        for inline in inlines {
+            self.inline(inline, out);
+        }
+    }
+
+    fn wrapped(&mut self, tag: &str, inlines: &[Inline], out: &mut Markup) {
+        out.open(tag, &[]);
+        self.inlines(inlines, out);
+        out.close(tag);
+    }
+
+    fn inline(&mut self, inline: &Inline, out: &mut Markup) {
+        match inline {
+            Inline::Str(text) => out.text(text),
+            Inline::Space => out.space(),
+            Inline::SoftBreak => out.soft_break(),
+            Inline::LineBreak => self.line_break(out),
+            Inline::Emph(children) => self.wrapped("em", children, out),
+            Inline::Underline(children) => self.wrapped("u", children, out),
+            Inline::Strong(children) => self.wrapped("strong", children, out),
+            Inline::Strikeout(children) => self.wrapped("del", children, out),
+            Inline::Superscript(children) => self.wrapped("sup", children, out),
+            Inline::Subscript(children) => self.wrapped("sub", children, out),
+            Inline::SmallCaps(children) => {
+                out.open("span", &[("class".into(), "smallcaps".into())]);
+                self.inlines(children, out);
+                out.close("span");
+            }
+            Inline::Quoted(kind, children) => {
+                let (open, close) = match kind {
+                    QuoteType::SingleQuote => ("‘", "’"),
+                    QuoteType::DoubleQuote => ("“", "”"),
+                };
+                out.raw(open);
+                self.inlines(children, out);
+                out.raw(close);
+            }
+            Inline::Code(attr, source) => self.code(attr, source, out),
+            Inline::Math(kind, source) => self.math(source, *kind, out),
+            Inline::RawInline(format, source) => self.raw(format, source, out),
+            Inline::Link(attr, children, target) => self.link(attr, children, target, out),
+            Inline::Image(attr, children, target) => self.image(attr, children, target, out),
+            Inline::Span(attr, children) => self.span(attr, children, out),
+            Inline::Cite(citations, children) => {
+                let mut attributes = vec![("class".into(), "citation".into())];
+                if self.html5 {
+                    let ids = citations
+                        .iter()
+                        .map(|citation| citation.id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    attributes.push(("data-cites".into(), ids));
+                }
+                out.open("span", &attributes);
+                self.inlines(children, out);
+                out.close("span");
+            }
+            Inline::Note(blocks) => self.note(blocks, out),
+        }
+    }
+
+    fn link(&mut self, attr: &Attr, children: &[Inline], target: &Target, out: &mut Markup) {
+        if self.in_link {
+            // HTML forbids nested links.
+            out.open("span", &attributes(attr, self.html5));
+            self.inlines(children, out);
+            out.close("span");
+            return;
+        }
+        let url = match target.url.strip_prefix('#') {
+            Some(fragment) => format!(
+                "#{}{}",
+                self.fragment_prefix(),
+                output_identifier(fragment, self.html5)
+            ),
+            None => target.url.clone(),
+        };
+        let mut link = vec![("href".into(), self.url(&url))];
+        link.extend(attributes(attr, self.html5));
+        if !target.title.is_empty() && !target.url.starts_with("mailto:") {
+            link.push(("title".into(), target.title.clone()));
+        }
+        out.open("a", &link);
+        self.in_link = true;
+        self.inlines(children, out);
+        self.in_link = false;
+        out.close("a");
+    }
+
+    /// reveal.js routes slides through the URL fragment.
+    fn fragment_prefix(&self) -> &'static str {
+        if self.slides == Some(SlideFormat::RevealJs) {
+            "/"
+        } else {
+            ""
+        }
+    }
+
+    fn url(&self, url: &str) -> String {
+        if self.html5 {
+            return url.to_owned();
+        }
+        let mut escaped = String::with_capacity(url.len());
+        for character in url.chars() {
+            if character.is_ascii_graphic()
+                && !matches!(
+                    character,
+                    '<' | '>' | '|' | '"' | '{' | '}' | '[' | ']' | '^' | '`'
+                )
+            {
+                escaped.push(character);
+            } else {
+                let mut buffer = [0; 4];
+                for byte in character.encode_utf8(&mut buffer).bytes() {
+                    escaped.push_str(&format!("%{byte:02X}"));
+                }
+            }
+        }
+        escaped
+    }
+
+    fn image(&mut self, attr: &Attr, children: &[Inline], target: &Target, out: &mut Markup) {
+        let source_name = if self.slides == Some(SlideFormat::RevealJs) {
+            "data-src"
+        } else {
+            "src"
+        };
+        let mut image = vec![(source_name.into(), self.url(&target.url))];
+        if !target.title.is_empty() {
+            image.push(("title".into(), target.title.clone()));
+        }
+        image.extend(identifier_and_classes(attr, self.html5));
+        let mut style = Vec::new();
+        let mut pixels = Attributes::new();
+        for name in ["width", "height"] {
+            match attribute(attr, name).and_then(dimension) {
+                Some(Dimension::Css(length)) => style.push(format!("{name}:{length}")),
+                Some(Dimension::Pixels(length)) => pixels.push((name.into(), length)),
+                None => {}
+            }
+        }
+        if let Some(existing) = attribute(attr, "style") {
+            style.insert(0, existing.trim_end_matches(';').to_owned());
+        }
+        if !style.is_empty() {
+            image.push(("style".into(), style.join(";")));
+        }
+        image.extend(key_values(
+            borrow_pairs(attr).filter(|(name, _)| !matches!(*name, "width" | "height" | "style")),
+            self.html5,
+        ));
+        image.extend(pixels);
+        let text = plain_text(children);
+        let (tag, fallback) = match media_kind(&target.url) {
+            MediaKind::Image => {
+                if !text.is_empty() && attribute(attr, "alt").is_none() {
+                    image.push(("alt".into(), text));
+                }
+                out.void("img", &image);
+                return;
+            }
+            MediaKind::Other => {
+                out.void("embed", &image);
+                return;
+            }
+            MediaKind::Video => ("video", "Video"),
+            MediaKind::Audio => ("audio", "Audio"),
+        };
+        image.push(("controls".into(), String::new()));
+        out.open(tag, &image);
+        out.open("a", &[("href".into(), self.url(&target.url))]);
+        if children.is_empty() {
+            out.text(fallback);
+        } else {
+            self.inlines(children, out);
+        }
+        out.close("a");
+        out.close(tag);
+    }
+
+    fn span(&mut self, attr: &Attr, children: &[Inline], out: &mut Markup) {
+        if attr.identifier.is_empty()
+            && attr.key_values.is_empty()
+            && let [class] = attr.classes.as_slice()
+            && matches!(
+                class.as_str(),
+                "csl-block" | "csl-left-margin" | "csl-right-inline" | "csl-indent"
+            )
+        {
+            out.open("div", &[("class".into(), class.clone())]);
+            self.inlines(children, out);
+            out.close("div");
+            return;
+        }
+        let mut tags = Vec::new();
+        let mut styles = Vec::new();
+        let mut classes = Vec::new();
+        for class in &attr.classes {
+            match class.as_str() {
+                "mark" | "kbd" | "dfn" | "abbr" | "underline" | "smallcaps" => {
+                    tags.push(match class.as_str() {
+                        "underline" => "u",
+                        name => name,
+                    });
+                    // The reference only keeps the classes after these.
+                    classes.clear();
+                }
+                "csl-no-emph" => styles.push("font-style:normal;"),
+                "csl-no-strong" => styles.push("font-weight:normal;"),
+                "csl-no-smallcaps" => styles.push("font-variant:normal;"),
+                class => classes.push(class),
+            }
+        }
+        let mut attributes = Attributes::new();
+        push_identifier(&mut attributes, self.html5, &attr.identifier);
+        push_classes(&mut attributes, classes);
+        let style = styles.concat();
+        attributes.extend(key_values(
+            (!style.is_empty())
+                .then_some(("style", style.as_str()))
+                .into_iter()
+                .chain(borrow_pairs(attr)),
+            self.html5,
+        ));
+        if tags.is_empty() {
+            tags.push("span");
+        }
+        for tag in &tags {
+            let attributes = std::mem::take(&mut attributes);
+            if *tag == "smallcaps" {
+                let mut small_caps = vec![("class".into(), "smallcaps".into())];
+                small_caps.extend(attributes);
+                out.open("span", &small_caps);
+            } else {
+                out.open(tag, &attributes);
+            }
+        }
+        self.inlines(children, out);
+        for tag in tags.iter().rev() {
+            out.close(if *tag == "smallcaps" { "span" } else { tag });
+        }
+    }
+
+    fn note(&mut self, blocks: &[Block], out: &mut Markup) {
+        let index = self.notes.len();
+        let number = index + 1;
+        let prefix = self.fragment_prefix();
+        let mut content = Markup::default();
+        let mut backlink = vec![
+            ("href".into(), format!("#{prefix}fnref{number}")),
+            ("class".into(), "footnote-back".into()),
+        ];
+        if self.html5 {
+            backlink.push(("role".into(), "doc-backlink".into()));
+        }
+        let mut link = Markup::default();
+        link.open("a", &backlink);
+        link.text("↩\u{fe0e}");
+        link.close("a");
+        let outer_link = std::mem::replace(&mut self.in_link, false);
+        match blocks.split_last() {
+            None => {}
+            Some((last @ (Block::Para(inlines) | Block::Plain(inlines)), rest))
+                if !(self.slides.is_some() && rest.iter().any(is_pause)) =>
+            {
+                self.blocks(rest, &mut content);
+                if !content.is_empty() {
+                    content.newline();
+                }
+                let paragraph = matches!(last, Block::Para(_));
+                if paragraph {
+                    content.open("p", &[]);
+                }
+                self.inlines(inlines, &mut content);
+                content.append(link);
+                if paragraph {
+                    content.close("p");
+                }
+            }
+            Some(_) => {
+                self.blocks(blocks, &mut content);
+                content.newline();
+                content.append(link);
+            }
+        }
+        self.in_link = outer_link;
+        // The reference numbers a note inside a note like its container, and
+        // the container's text then replaces it.
+        self.notes.truncate(index);
+        self.notes.push(content);
+
+        let mut attributes = vec![
+            ("href".into(), format!("#{prefix}fn{number}")),
+            ("class".into(), "footnote-ref".into()),
+            ("id".into(), format!("fnref{number}")),
+        ];
+        if self.html5 {
+            attributes.push(("role".into(), "doc-noteref".into()));
+        }
+        out.open("a", &attributes);
+        out.open("sup", &[]);
+        out.text(&number.to_string());
+        out.close("sup");
+        out.close("a");
+    }
+
+    /// The notes collected so far, if any.
+    pub fn footnotes(&mut self, out: &mut Markup) {
+        if self.notes.is_empty() {
+            return;
+        }
+        let class = if self.slides.is_some() && !self.html5 {
+            "footnotes slide"
+        } else {
+            "footnotes footnotes-end-of-document"
+        };
+        let mut attributes = Attributes::new();
+        if self.html5 {
+            attributes.push(("id".into(), "footnotes".into()));
+        }
+        attributes.push(("class".into(), class.into()));
+        if self.html5 {
+            attributes.push(("role".into(), "doc-endnotes".into()));
+        }
+        let tag = self.section_tag();
+        out.open(tag, &attributes);
+        out.newline();
+        out.void("hr", &[]);
+        out.newline();
+        out.open("ol", &[]);
+        for (index, note) in std::mem::take(&mut self.notes).into_iter().enumerate() {
+            out.newline();
+            out.open("li", &[("id".into(), format!("fn{}", index + 1))]);
+            out.append(note);
+            out.close("li");
+        }
+        out.newline();
+        out.close("ol");
+        out.newline();
+        out.close(tag);
+    }
+
+    fn math(&mut self, source: &str, kind: MathType, out: &mut Markup) {
+        super::math_output::render(
+            source,
+            kind,
+            self.options
+                .math_method
+                .as_ref()
+                .unwrap_or(&MathMethod::MathML),
+            out,
+        );
+    }
+
+    pub(super) fn cell_style(&self, attr: &Attr, align: Option<&str>) -> Attributes {
+        let mut attributes = identifier_and_classes(attr, self.html5);
+        let Some(align) = align else {
+            attributes.extend(key_values(borrow_pairs(attr), self.html5));
+            return attributes;
+        };
+        if !self.html5 {
+            attributes.push(("align".into(), align.into()));
+            attributes.extend(key_values(
+                borrow_pairs(attr).filter(|(name, _)| *name != "align"),
+                false,
+            ));
+            return attributes;
+        }
+        let style = merge_style(
+            attribute(attr, "style").unwrap_or_default(),
+            "text-align",
+            align,
+        );
+        let leading = attribute(attr, "style")
+            .is_none()
+            .then_some(("style", style.as_str()));
+        attributes.extend(key_values(
+            leading
+                .into_iter()
+                .chain(borrow_pairs(attr).map(|(name, value)| match name {
+                    "style" => (name, style.as_str()),
+                    _ => (name, value),
+                })),
+            true,
+        ));
+        attributes
+    }
+}
+
+trait Item {
+    fn block(&self) -> Option<&Block>;
+    fn div(&self) -> Option<&Attr>;
+}
+
+impl Item for Block {
+    fn block(&self) -> Option<&Block> {
+        Some(self)
+    }
+
+    fn div(&self) -> Option<&Attr> {
+        match self {
+            Self::Div(attr, _) => Some(attr),
+            _ => None,
+        }
+    }
+}
+
+impl Item for Flow<'_> {
+    fn block(&self) -> Option<&Block> {
+        match self {
+            Flow::Block(block) => Some(block),
+            _ => None,
+        }
+    }
+
+    fn div(&self) -> Option<&Attr> {
+        match self {
+            Flow::Div(attr, _) => Some(attr),
+            _ => None,
+        }
+    }
+}
+
+fn number_pair<'h>(heading: &'h Heading<'_>) -> impl Iterator<Item = (&'h str, &'h str)> {
+    let html5_name = heading.number.as_deref().map(|number| ("number", number));
+    html5_name.into_iter()
+}
+
+pub(crate) fn heading_tag(level: i64) -> &'static str {
+    match level {
+        1 => "h1",
+        2 => "h2",
+        3 => "h3",
+        4 => "h4",
+        5 => "h5",
+        6 => "h6",
+        _ => "p",
+    }
+}
+
+pub(super) fn attribute<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
+    attr.key_values
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
+}
+
+/// The three-dot paragraph that pauses a slide.
+fn is_pause(block: &Block) -> bool {
+    matches!(block, Block::Para(inlines) if matches!(
+        inlines.as_slice(),
+        [Inline::Str(a), Inline::Space, Inline::Str(b), Inline::Space, Inline::Str(c)]
+            if a == "." && b == "." && c == "."
+    ))
+}
+
+/// Split a task list item into its state and label.
+fn task_item(item: &[Block]) -> Option<(bool, &[Inline])> {
+    let (Block::Plain(inlines) | Block::Para(inlines)) = item.first()? else {
+        return None;
+    };
+    let (Inline::Str(marker), rest) = inlines.split_first()? else {
+        return None;
+    };
+    let checked = match marker.as_str() {
+        "☐" => false,
+        "☒" => true,
+        _ => return None,
+    };
+    match rest {
+        [] => Some((checked, rest)),
+        [Inline::Space, label @ ..] => Some((checked, label)),
+        _ => None,
+    }
+}
+
+/// Whether a figure's only image already says what the caption says.
+fn image_repeats_caption(blocks: &[Block], caption: &[Block]) -> bool {
+    let [Block::Plain(inlines)] = blocks else {
+        return false;
+    };
+    let [Inline::Image(attr, children, _)] = inlines.as_slice() else {
+        return false;
+    };
+    let caption = caption
+        .iter()
+        .map(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) => Some(plain_text(inlines)),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>();
+    let text = attribute(attr, "alt").map_or_else(|| plain_text(children), str::to_owned);
+    caption.is_some_and(|caption| caption.join("\n\n") == text)
+}
+
+pub(super) fn plain_text(inlines: &[Inline]) -> String {
+    let mut text = String::new();
+    push_plain_text(inlines, &mut text);
+    text
+}
+
+fn push_plain_text(inlines: &[Inline], text: &mut String) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(value) | Inline::Code(_, value) | Inline::Math(_, value) => {
+                text.push_str(value);
+            }
+            Inline::Space | Inline::SoftBreak | Inline::LineBreak => text.push(' '),
+            Inline::Quoted(kind, children) => {
+                let (open, close) = match kind {
+                    QuoteType::SingleQuote => ('‘', '’'),
+                    QuoteType::DoubleQuote => ('“', '”'),
+                };
+                text.push(open);
+                push_plain_text(children, text);
+                text.push(close);
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Cite(_, children) => push_plain_text(children, text),
+            Inline::Note(_) | Inline::RawInline(..) => {}
+        }
+    }
+}
+
+enum MediaKind {
+    Image,
+    Video,
+    Audio,
+    Other,
+}
+
+/// How a link target is embedded, judged by its MIME type or extension.
+/// Unknown extensions count as images.
+fn media_kind(url: &str) -> MediaKind {
+    if let Some(mime) = url.strip_prefix("data:") {
+        return match mime.split('/').next() {
+            Some("video") => MediaKind::Video,
+            Some("audio") => MediaKind::Audio,
+            Some("image") => MediaKind::Image,
+            _ => MediaKind::Other,
+        };
+    }
+    let path = url.split(['?', '#']).next().unwrap_or_default();
+    let name = match path.split_once("://") {
+        Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
+        None => path,
+    };
+    let name = name.rsplit('/').next().unwrap_or_default();
+    let Some((_, extension)) = name.rsplit_once('.') else {
+        return MediaKind::Image;
+    };
+    match extension.to_ascii_lowercase().as_str() {
+        "3gp" | "avi" | "flv" | "m4v" | "mkv" | "mov" | "mp4" | "mpeg" | "mpg" | "ogv" | "qt"
+        | "webm" | "wmv" => MediaKind::Video,
+        "aac" | "aif" | "aiff" | "flac" | "m4a" | "mid" | "midi" | "mp3" | "mpga" | "oga"
+        | "ogg" | "opus" | "spx" | "wav" | "weba" => MediaKind::Audio,
+        "com" | "css" | "csv" | "doc" | "docx" | "eps" | "epub" | "gz" | "htm" | "html" | "js"
+        | "json" | "ogx" | "org" | "pdf" | "ps" | "swf" | "tex" | "ts" | "txt" | "xhtml"
+        | "xml" | "zip" => MediaKind::Other,
+        _ => MediaKind::Image,
+    }
+}
+
+/// Whether raw TeX is a math environment, which is rendered as display math.
+fn is_math_environment(format: &str, source: &str) -> bool {
+    matches!(format.to_ascii_lowercase().as_str(), "tex" | "latex")
+        && source
+            .strip_prefix("\\begin{")
+            .and_then(|rest| rest.split_once('}'))
+            .is_some_and(|(name, _)| {
+                matches!(
+                    name.strip_suffix('*').unwrap_or(name),
+                    "align"
+                        | "alignat"
+                        | "displaymath"
+                        | "dmath"
+                        | "eqnarray"
+                        | "equation"
+                        | "flalign"
+                        | "gather"
+                        | "math"
+                        | "multline"
+                )
+            })
+}
