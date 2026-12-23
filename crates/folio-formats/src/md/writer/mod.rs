@@ -192,6 +192,7 @@ struct Renderer<'a> {
     shortcut: bool,
     identifiers: IdentifierRegistry,
     depth: usize,
+    image_depth: usize,
     in_list: bool,
 }
 
@@ -218,6 +219,7 @@ impl<'a> Renderer<'a> {
             shortcut: true,
             identifiers: IdentifierRegistry::default(),
             depth: 0,
+            image_depth: 0,
             in_list: false,
         }
     }

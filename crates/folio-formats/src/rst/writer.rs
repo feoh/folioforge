@@ -453,8 +453,8 @@ impl State<'_> {
         if let [Block::Plain(inlines) | Block::Para(inlines)] = content
             && let [Inline::Image(image_attr, alt, target)] = inlines.as_slice()
         {
-            let caption = self.blocks(&caption.long, false);
             let alternative = self.inlines(alt);
+            let caption = self.blocks(&caption.long, false);
             // A long address moves to a line of its own.
             let mut lines = vec![cat![space(), text(&target.url)]];
             if !attr.identifier.is_empty() {

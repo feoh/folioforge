@@ -493,7 +493,8 @@ impl Renderer<'_> {
             ]);
         }
         if self.options.markup.reference_links {
-            return self.reference(attr, label, target);
+            let contents = self.inlines(label)?;
+            return Ok(self.reference(attr, contents, target));
         }
         let Some(suffix) = self
             .link_attributes(attr)
@@ -519,13 +520,7 @@ impl Renderer<'_> {
     }
 
     /// A link whose target is listed later.
-    fn reference(
-        &mut self,
-        attr: &Attr,
-        label: &[Inline],
-        target: &Target,
-    ) -> Result<Doc, FormatError> {
-        let contents = self.inlines(label)?;
+    fn reference(&mut self, attr: &Attr, contents: Doc, target: &Target) -> Doc {
         let shown = contents.render(None);
         let name = self.references.label(&shown, target, attr);
         // Labels are the same in either case.
@@ -536,7 +531,7 @@ impl Renderer<'_> {
         } else {
             "[]".to_owned()
         };
-        Ok(cat!["[", contents, "]", suffix])
+        cat!["[", contents, "]", suffix]
     }
 
     pub(super) fn image(
@@ -546,7 +541,7 @@ impl Renderer<'_> {
         target: &Target,
     ) -> Result<Doc, FormatError> {
         if self.variant == Variant::Markua {
-            let contents = self.inlines(label)?;
+            let contents = self.image_label(label)?;
             self.list_markua_reference(&contents, target, attr);
             let contents = contents.render(None);
             let mut attr = attr.clone();
@@ -569,16 +564,33 @@ impl Renderer<'_> {
             let image = Inline::Image(attr.clone(), label.to_vec(), target.clone());
             return Ok(text(&html::inline(&image, self.options, self.context)?));
         };
+        let contents = self.image_label(label)?;
         if self.options.markup.reference_links {
-            return Ok(cat!["!", self.reference(attr, label, target)?]);
+            return Ok(cat!["!", self.reference(attr, contents, target)]);
         }
-        let contents = self.inlines(label)?;
         Ok(cat![
             "![",
             contents,
             format!("]({})", destination(target)),
             suffix,
         ])
+    }
+
+    /// Pandoc writes the label of an image twice and keeps one, so that notes
+    /// in it are numbered and listed twice.
+    fn image_label(&mut self, label: &[Inline]) -> Result<Doc, FormatError> {
+        const MAX_REPEATED_DEPTH: usize = 4;
+        let before = self.notes.len();
+        self.image_depth += 1;
+        let first = self.inlines(label);
+        let again = (self.notes.len() > before && self.image_depth <= MAX_REPEATED_DEPTH)
+            .then(|| self.inlines(label));
+        self.image_depth -= 1;
+        match again {
+            Some(again) if self.variant == Variant::Markua => again,
+            Some(again) => again.and(first),
+            None => first,
+        }
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
