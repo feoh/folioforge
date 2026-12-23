@@ -55,3 +55,27 @@ fn unclosed_wiki_markup_stops_with_an_error() {
     assert!(read("vimwiki", ordinary.clone()).is_ok());
     assert!(read("jira", ordinary).is_ok());
 }
+
+#[test]
+fn nested_brackets_after_unclosed_delimiters_do_not_double_the_work_per_level() {
+    for (format, open) in [
+        ("markdown_mmd", "^["),
+        ("markdown", "~["),
+        ("markdown", "~~["),
+    ] {
+        let source = format!("{}a{}", open.repeat(60), "]".repeat(60));
+        assert!(read(format, source).is_ok(), "{format} {open}");
+    }
+}
+
+#[test]
+fn deeply_nested_djot_inlines_are_an_error() {
+    for mark in ["*", "_"] {
+        let source = format!("{}a{}", mark.repeat(20_000), mark.repeat(20_000));
+        let error = read("djot", source).unwrap_err();
+        assert!(error.contains("nesting exceeds 512"), "{error}");
+        let shallow = format!("{}a{}", mark.repeat(300), mark.repeat(300));
+        assert!(read("djot", shallow).is_ok());
+    }
+    assert!(read("djot", "*a ".repeat(3000)).is_ok());
+}

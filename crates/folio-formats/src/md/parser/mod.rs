@@ -142,6 +142,13 @@ enum QuoteContext {
     Double,
 }
 
+/// Nesting from which failed constructs are remembered between readings.
+/// Shallower texts are cheap to read twice.
+const REREAD_DEPTH: usize = 3;
+
+/// Constructs known not to close, with their start.
+type FailedConstructs = HashSet<(Construct, usize)>;
+
 /// One text being parsed, with look-ups memoized for that text only.
 struct Source {
     text: Rc<str>,
@@ -150,8 +157,7 @@ struct Source {
     last_word: usize,
     /// Matching `]` for each `[`, computed on first use.
     brackets: Option<Rc<HashMap<usize, usize>>>,
-    /// Constructs known not to close: (construct, start).
-    failed: HashSet<(Construct, usize)>,
+    failed: FailedConstructs,
     /// For a code-span or fence length, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
 }
@@ -208,6 +214,9 @@ struct Parser<'o> {
     markdown_attribute: bool,
     div_level: usize,
     macros: tex::Macros,
+    /// Failed constructs of deeply nested texts, which an enclosing construct
+    /// that does not close makes the parser read again.
+    nested_failures: HashMap<(Rc<str>, bool), FailedConstructs>,
 }
 
 /// Result of parsing a complete document.
@@ -278,6 +287,7 @@ impl<'o> Parser<'o> {
             note_number: 0,
             depth: 0,
             nested: 0,
+            nested_failures: HashMap::new(),
             in_list_item: false,
             in_note: false,
             unresolved: false,
@@ -392,11 +402,20 @@ impl<'o> Parser<'o> {
     /// Parse separate text with `body`, then continue in the current text.
     fn nested<T: Default>(&mut self, text: String, body: impl FnOnce(&mut Self) -> T) -> T {
         self.deeper(|parser| {
-            let outer = std::mem::replace(&mut parser.source, Source::new(text.into()));
+            let text: Rc<str> = text.into();
+            let key = (Rc::clone(&text), parser.links_allowed);
+            let mut source = Source::new(text);
+            if let Some(failed) = parser.nested_failures.get(&key) {
+                source.failed.clone_from(failed);
+            }
+            let outer = std::mem::replace(&mut parser.source, source);
             parser.nested += 1;
             let result = body(parser);
             parser.nested -= 1;
-            parser.source = outer;
+            let inner = std::mem::replace(&mut parser.source, outer);
+            if parser.nested >= REREAD_DEPTH && !inner.failed.is_empty() {
+                parser.nested_failures.insert(key, inner.failed);
+            }
             if parser.error.is_some() {
                 parser.source.pos = parser.source.text.len();
             }
