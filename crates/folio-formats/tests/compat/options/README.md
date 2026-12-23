@@ -21,3 +21,5 @@ Nothing here comes from Pandoc's tests.
 `quotations-breaks-and-captions.json` was written for Folioforge as JSON. It covers what comparing plain text from real documents found: quotations at the start of list items, breaks and invisible spans in headings, exclamation marks before links, empty notes and definitions, and the attributes of a wrapped table caption.
 
 `table-heads-and-feet.json` was written for Folioforge as JSON. It covers tables with several rows in the head, a foot, line breaks in cells and cells that end in a space.
+
+`element-citations.json` was made from Markdown written for Folioforge; its works are invented. It covers references as `element-citation` elements in JATS.

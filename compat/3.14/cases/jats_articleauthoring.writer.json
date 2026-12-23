@@ -107,5 +107,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "jats_articleauthoring-writer-extension-element-citations-on",
+    "reader": "json",
+    "writer": "jats_articleauthoring",
+    "input": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "writer_spec": "jats_articleauthoring+element_citations",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_articleauthoring-writer",
+      "element-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "jats_articleauthoring-writer-extension-element-citations-off",
+    "reader": "json",
+    "writer": "jats_articleauthoring",
+    "input": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/element-citations.json",
+    "writer_spec": "jats_articleauthoring-element_citations",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_articleauthoring-writer",
+      "element-citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

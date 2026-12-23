@@ -1045,7 +1045,9 @@ impl Renderer<'_> {
                 Doc::default()
             } else if starts_with_text {
                 Doc::from(" ")
-            } else if self.variant == Variant::Markua {
+            } else if self.variant == Variant::Markua
+                && matches!(note.first(), Some(Block::CodeBlock(..)))
+            {
                 blankline()
             } else {
                 cr()
