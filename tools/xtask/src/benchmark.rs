@@ -94,8 +94,11 @@ struct Route {
     input_bytes: u64,
     resource: PathBuf,
     extra_args: Vec<String>,
-    /// Deviates from the frozen argv, so no target ever counts it.
-    supplementary: bool,
+    /// Whether the targets use this row. Each manifest case has exactly one
+    /// row that they do.
+    counted: bool,
+    /// How the argv departs from the manifest's, and why.
+    deviation: Option<String>,
 }
 
 impl Route {
@@ -117,15 +120,16 @@ impl Route {
     }
 }
 
-/// The manifest's cases, and for package writers that the conformance matrix
-/// compares with a shared stylesheet, a supplementary variant that passes it to
-/// both tools.
+/// The manifest's cases. Where the conformance matrix gives both tools a shared
+/// stylesheet, because Folioforge's own differs from Pandoc's by design, the
+/// frozen argv can never be valid: a second row passes that stylesheet to both
+/// tools, and the targets count it instead.
 fn routes(manifest: &Value, fixtures: &Path, root: &Path) -> Result<Vec<Route>, String> {
     let cases = manifest["cases"]
         .as_array()
         .ok_or("manifest has no cases")?;
     let mut routes = Vec::new();
-    let mut supplementary = Vec::new();
+    let mut styled = Vec::new();
     for case in cases {
         let text = |key: &str| {
             case[key]
@@ -133,6 +137,7 @@ fn routes(manifest: &Value, fixtures: &Path, root: &Path) -> Result<Vec<Route>, 
                 .map(str::to_owned)
                 .ok_or_else(|| format!("manifest case lacks {key}"))
         };
+        let setup = package_setup(&text("output_format")?).filter(|setup| setup.option == "--css");
         let route = |extra_args: Vec<String>, suffix: &str| -> Result<Route, String> {
             Ok(Route {
                 id: format!("{}{suffix}", text("id")?),
@@ -144,19 +149,22 @@ fn routes(manifest: &Value, fixtures: &Path, root: &Path) -> Result<Vec<Route>, 
                     .as_u64()
                     .ok_or("manifest case lacks input_bytes")?,
                 resource: fixtures.join(text("resource")?),
-                supplementary: !extra_args.is_empty(),
+                counted: setup.is_none() || !extra_args.is_empty(),
+                deviation: (!extra_args.is_empty()).then(|| {
+                    "both tools get the same stylesheet, which the frozen arguments do not name: \
+                     the default stylesheets differ by design, so the outputs could never match"
+                        .to_owned()
+                }),
                 extra_args,
             })
         };
         routes.push(route(Vec::new(), "")?);
-        if let Some(setup) = package_setup(&text("output_format")?)
-            && setup.option == "--css"
-        {
+        if let Some(setup) = &setup {
             let css = format!("{}={}", setup.option, root.join(setup.path).display());
-            supplementary.push(route(vec![css], "+shared-css")?);
+            styled.push(route(vec![css], "+shared-css")?);
         }
     }
-    routes.extend(supplementary);
+    routes.extend(styled);
     Ok(routes)
 }
 
@@ -743,7 +751,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
             status = Status::Failed(error.clone());
         }
         let ratios = ratios(&status, &workload.series);
-        if !route.supplementary {
+        if route.counted {
             target_routes.push(TargetRoute {
                 id: route.id.clone(),
                 large: route.size == LARGE_SIZE,
@@ -752,7 +760,8 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         }
         let mut row = Map::new();
         row.insert("id".into(), json!(route.id));
-        row.insert("supplementary".into(), json!(route.supplementary));
+        row.insert("counted_by_targets".into(), json!(route.counted));
+        row.insert("deviation".into(), json!(route.deviation));
         row.insert("status".into(), json!(status.name()));
         row.insert("reason".into(), json!(status.reason()));
         row.insert("input_bytes".into(), json!(route.input_bytes));
@@ -910,6 +919,12 @@ fn render(report: &Value) -> String {
         if let Some(reason) = row["reason"].as_str() {
             text += &format!("    {reason}\n");
         }
+        if let Some(deviation) = row["deviation"].as_str() {
+            text += &format!("    deviation: {deviation}\n");
+        }
+        if row["counted_by_targets"] == false {
+            text += "    not counted by the targets; see the +shared-css row\n";
+        }
     }
     text += &format!(
         "a peak RSS near the measuring process's {} MiB is only an upper bound\n",
@@ -939,23 +954,39 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     #[test]
-    fn the_frozen_manifest_has_eight_routes_and_two_supplementary_ones() {
+    fn the_targets_count_each_of_the_eight_cases_once() {
         let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
         let routes = routes(&manifest, Path::new("/f"), Path::new("/r")).unwrap();
-        let (supplementary, frozen): (Vec<_>, Vec<_>) =
-            routes.iter().partition(|route| route.supplementary);
-        assert_eq!(frozen.len(), 8);
-        assert!(frozen.iter().all(|route| route.extra_args.is_empty()));
-        let ids: Vec<&str> = supplementary
-            .iter()
-            .map(|route| route.id.as_str())
-            .collect();
+        let ids = |keep: &dyn Fn(&Route) -> bool| -> Vec<&str> {
+            routes
+                .iter()
+                .filter(|route| keep(route))
+                .map(|route| route.id.as_str())
+                .collect()
+        };
+        let styled = ["json-epub-1mib+shared-css", "json-epub-10mib+shared-css"];
+        assert_eq!(ids(&|route| route.deviation.is_some()), styled);
+        assert_eq!(ids(&|route| !route.extra_args.is_empty()), styled);
         assert_eq!(
-            ids,
-            ["json-epub-1mib+shared-css", "json-epub-10mib+shared-css"]
+            ids(&|route| !route.counted),
+            ["json-epub-1mib", "json-epub-10mib"]
         );
+        let mut counted: Vec<&str> = ids(&|route| route.counted)
+            .into_iter()
+            .map(|id| id.trim_end_matches("+shared-css"))
+            .collect();
+        let mut cases: Vec<&str> = manifest["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|case| case["id"].as_str().unwrap())
+            .collect();
+        counted.sort_unstable();
+        cases.sort_unstable();
+        assert_eq!(cases.len(), 8);
+        assert_eq!(counted, cases);
         assert_eq!(
-            frozen[0].arguments(Path::new("/o")),
+            routes[0].arguments(Path::new("/o")),
             [
                 "--from=markdown",
                 "--to=html",
@@ -1012,7 +1043,8 @@ mod tests {
             input_bytes: 1,
             resource: scratch.0.join("media"),
             extra_args: Vec::new(),
-            supplementary: false,
+            counted: true,
+            deviation: None,
         };
         let reference = converter(&scratch.0.join("reference"), "printf same > \"$out\"");
         let validate = |name: &str, body: &str, to: &str| {
