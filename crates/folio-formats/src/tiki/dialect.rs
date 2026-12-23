@@ -624,10 +624,12 @@ impl Parser {
                 .into_iter()
                 .collect();
             parser.char('=')?;
+            parser.optional(|parser| parser.char('"'))?;
             let value: String = parser
-                .many1(|parser| parser.none_of(" )"))?
+                .many1(|parser| parser.none_of(" )\""))?
                 .into_iter()
                 .collect();
+            parser.optional(|parser| parser.char('"'))?;
             Ok((key, value))
         })
     }

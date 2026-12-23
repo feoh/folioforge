@@ -461,6 +461,18 @@ impl<'s> Parser<'s> {
         }
     }
 
+    fn eat_ignoring_case(&mut self, literal: &str) -> bool {
+        let end = self.pos + literal.chars().count();
+        let found = self
+            .src
+            .get(self.pos..end)
+            .is_some_and(|found| found.iter().collect::<String>().eq_ignore_ascii_case(literal));
+        if found {
+            self.pos = end;
+        }
+        found
+    }
+
     fn slice(&self, start: usize, end: usize) -> String {
         self.src[start..end].iter().collect()
     }
@@ -1864,7 +1876,7 @@ impl<'s> Parser<'s> {
         self.pos += 2;
         if !lexicon::IMAGE_NAMESPACES
             .iter()
-            .any(|namespace| self.eat(namespace))
+            .any(|namespace| self.eat_ignoring_case(namespace))
         {
             self.reset(mark);
             return None;
