@@ -1,11 +1,11 @@
 = *Tide*//table
 
 *High*//comment
-water */* and
+water
 
 - *a*/*b*/c
 - x/*y*/ z /* gone */
 
 / *Term*//one: text
 
-*low*/ebb
+*low*/ebb and *k*/*l*/m
