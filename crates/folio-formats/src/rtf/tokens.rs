@@ -19,8 +19,9 @@ pub(super) enum Token<'a> {
     Binary(Rc<[u8]>),
 }
 
-/// Split a document into tokens. Everything after the group that the document
-/// opens with is ignored, as is a closing brace that has no opening one.
+/// Split a document into tokens. Everything after a group that starts with
+/// `\rtf1` is ignored, as is what follows a closing brace that has no opening
+/// one.
 pub(super) fn tokenize<'a>(text: &'a str) -> Result<Vec<Token<'a>>, FormatError> {
     let bytes = text.as_bytes();
     let mut tokens = Vec::new();
@@ -45,7 +46,10 @@ pub(super) fn tokenize<'a>(text: &'a str) -> Result<Vec<Token<'a>>, FormatError>
                 };
                 tokens[start] = Token::Group { end: tokens.len() };
                 index += 1;
-                if open.is_empty() {
+                // What follows a complete document is not part of it.
+                let is_document =
+                    matches!(tokens.get(start + 1), Some(Token::Word("rtf", Some(_))));
+                if open.is_empty() && is_document {
                     break;
                 }
             }
