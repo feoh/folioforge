@@ -148,6 +148,10 @@ struct DocumentWriter<'a> {
     notes: BTreeMap<u64, String>,
     comments: Vec<String>,
     in_note: bool,
+    /// Direction, language and tightness of the paragraph being written.
+    note_context: (Option<bool>, Option<String>, bool),
+    insertions: usize,
+    deletions: usize,
     in_deletion: bool,
     /// Whether the next body paragraph opens a stretch of text.
     first_paragraph: bool,
@@ -242,6 +246,11 @@ impl DocumentWriter<'_> {
         run: &RunFormat,
     ) -> String {
         let properties = self.paragraph_properties(format, style);
+        self.note_context = (
+            format.right_to_left,
+            run.language.clone(),
+            format.in_table || format.list.is_some(),
+        );
         let mut runs = self.inlines(content, run);
         if matches!(content, [Inline::Math(MathType::InlineMath, _)]) {
             // Word would set a formula alone in a paragraph as a display.
@@ -650,6 +659,9 @@ fn encode(
         notes: BTreeMap::new(),
         comments: Vec::new(),
         in_note: false,
+        note_context: (None, None, false),
+        insertions: 0,
+        deletions: 0,
         in_deletion: false,
         first_paragraph: true,
         item_starts: false,

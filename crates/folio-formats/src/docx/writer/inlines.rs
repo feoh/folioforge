@@ -175,12 +175,22 @@ impl DocumentWriter<'_> {
 
     fn note(&mut self, blocks: &[Block], output: &mut String) {
         let id = self.unique_id();
+        // The text around the note only decides its direction and language, and
+        // whether a tight first paragraph stays tight.
+        let format = BlockFormat {
+            right_to_left: self.note_context.0,
+            in_table: self.note_context.2,
+            ..BlockFormat::default()
+        };
+        let run = RunFormat {
+            right_to_left: self.note_context.0,
+            language: self.note_context.1.clone(),
+            ..RunFormat::default()
+        };
         let outer_note = std::mem::replace(&mut self.in_note, true);
         let outer_first = self.first_paragraph;
         let outer_item = std::mem::take(&mut self.item_starts);
-        let content = self
-            .blocks(blocks, &BlockFormat::default(), &RunFormat::default())
-            .concat();
+        let content = self.blocks(blocks, &format, &run).concat();
         self.in_note = outer_note;
         self.first_paragraph = outer_first;
         self.item_starts = outer_item;
@@ -251,11 +261,18 @@ impl DocumentWriter<'_> {
             if !applies {
                 continue;
             }
+            let counter = if tag == "ins" {
+                &mut self.insertions
+            } else {
+                &mut self.deletions
+            };
+            *counter += 1;
+            let revision = *counter;
             let author = attribute(attr, "author").unwrap_or("unknown");
             let date = attribute(attr, "date")
                 .map_or_else(String::new, |date| format!(" w:date=\"{}\"", escape(date)));
             content = format!(
-                "<w:{tag} w:id=\"1\" w:author=\"{}\"{date}>{content}</w:{tag}>",
+                "<w:{tag} w:id=\"{revision}\" w:author=\"{}\"{date}>{content}</w:{tag}>",
                 escape(author)
             );
         }
