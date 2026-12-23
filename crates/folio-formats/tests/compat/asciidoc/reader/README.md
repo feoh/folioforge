@@ -11,5 +11,7 @@ bounded local includes, a local SVG resource, and identifier/East-Asian extensio
 input path; the conformance runner compares both implementations in the same
 working directory and verifies the resolved absolute include path dynamically.
 
-The corpus is intentionally narrow. See `docs/asciidoc-reader.md` for the
-supported subset, resource limits, and explicit exclusions.
+`phrases.adoc`, `structure.adoc` and `tables.adoc` combine the behavior that
+differs most from Asciidoctor: phrase boundaries, block and list nesting,
+fallback to text for malformed blocks, and cell styles and spans. See
+`docs/asciidoc-reader.md` for the grammar notes and resource limits.

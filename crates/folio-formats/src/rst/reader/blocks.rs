@@ -619,17 +619,22 @@ impl<'s> Parser<'s> {
         let mut lines = Vec::new();
         loop {
             let save = self.pos;
-            if !self.eat_str("| ") {
+            if !self.eat('|') {
+                break;
+            }
+            if self.blank_line_at(self.pos) {
+                self.pos = self.line_end(self.pos) + 1;
+                lines.push(String::new());
+                continue;
+            }
+            if !self.eat(' ') {
+                self.pos = save;
                 break;
             }
             let mut white = String::new();
             while self.peek() == Some(' ') {
                 self.pos += 1;
                 white.push('\u{a0}');
-            }
-            if self.peek() == Some('\n') {
-                self.pos = save;
-                break;
             }
             let mut parts = vec![self.any_line().unwrap_or_default()];
             while self.peek() == Some(' ') {
@@ -646,7 +651,6 @@ impl<'s> Parser<'s> {
         }
         let lines = lines
             .into_iter()
-            .filter(|line| !line.is_empty())
             .map(|line| self.parse_inline_text(&line))
             .collect();
         Some(vec![Block::LineBlock(lines)])

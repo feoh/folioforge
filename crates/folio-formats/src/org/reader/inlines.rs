@@ -1,41 +1,99 @@
 //! Org objects: markup, links, notes, entities and citations.
 
 use super::Extensions;
+use crate::dokuwiki::builder::{Inlines, text};
 use crate::layout::blocks::stringify;
 use crate::rst::is_uri;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
-use std::collections::HashMap;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 
 /// Markup nested deeper than this is read as text.
 const MAX_DEPTH: usize = 48;
+/// Macros can use other macros, and themselves, this often.
+/// Reading ahead over this many characters counts as trying an object.
+const SCAN: usize = 16;
+const MAX_MACRO_DEPTH: usize = 16;
 
+/// What the rest of the document says about its objects.
 pub(super) struct Notes<'a> {
     pub(super) definitions: &'a HashMap<String, Vec<Block>>,
+    /// `#+LINK` abbreviations.
+    pub(super) links: &'a HashMap<String, String>,
+    /// `#+MACRO` definitions.
+    pub(super) macros: &'a HashMap<String, String>,
+    /// How many more objects may be tried.
+    pub(super) steps: &'a Cell<usize>,
 }
 
 pub(super) fn parse(source: &str, extensions: Extensions, notes: &Notes<'_>) -> Vec<Inline> {
+    parse_nested(source, extensions, notes, 0).trimmed().0
+}
+
+/// The cells of a table row. A bar inside other markup is part of the cell.
+pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> Vec<Vec<Inline>> {
+    let chars: Vec<char> = source.trim().chars().collect();
+    let mut parser = Parser::new(&chars, extensions, notes, 0);
+    let mut cells = Vec::new();
+    let mut cell = Inlines::default();
+    parser.place.at = usize::from(chars.first() == Some(&'|'));
+    parser.place.after_opening = parser.place.at;
+    while parser.place.at < chars.len() {
+        if chars[parser.place.at] == '|' {
+            parser.place.at += 1;
+            parser.place.after_opening = parser.place.at;
+            cells.push(std::mem::take(&mut cell).trimmed().0);
+            continue;
+        }
+        parser.advance(&mut cell);
+    }
+    let cell = cell.trimmed().0;
+    if !cell.is_empty() || chars.last() != Some(&'|') {
+        cells.push(cell);
+    }
+    cells
+}
+
+fn parse_nested(source: &str, extensions: Extensions, notes: &Notes<'_>, depth: usize) -> Inlines {
     let chars: Vec<char> = source.chars().collect();
-    let mut parser = Parser {
-        chars: &chars,
-        at: 0,
-        extensions,
-        notes,
-        depth: 0,
-        out: Vec::new(),
-        in_link: false,
-    };
-    parser.run();
-    parser.out
+    let mut parser = Parser::new(&chars, extensions, notes, depth);
+    let mut out = Inlines::default();
+    while parser.place.at < chars.len() {
+        parser.advance(&mut out);
+    }
+    out
+}
+
+/// Where the parser is and what came directly before.
+#[derive(Clone, Debug, Default)]
+struct Place {
+    at: usize,
+    /// Markup may open here.
+    after_opening: usize,
+    /// White space came last, so markup cannot close here.
+    after_space: Option<usize>,
+    /// A word ended here, so scripts may follow but markup may not open.
+    after_word: Option<usize>,
+    /// The markup around this point, outermost first.
+    open: Vec<char>,
+    /// Line endings crossed since the outermost markup opened.
+    lines: usize,
 }
 
 struct Parser<'a> {
     chars: &'a [char],
-    at: usize,
+    place: Place,
     extensions: Extensions,
     notes: &'a Notes<'a>,
     depth: usize,
-    out: Vec<Inline>,
-    in_link: bool,
+    /// Markup that was found not to close, with the markup around it.
+    unended: HashSet<(usize, Vec<char>, usize)>,
+    /// Text that does not occur from a place on.
+    absent: HashMap<String, usize>,
+    /// Up to where code opened with this mark is known not to close, by the
+    /// markup around it.
+    unended_code: HashMap<(char, Vec<char>), usize>,
+    note_depth: usize,
 }
 
 fn attr(classes: &[&str]) -> Attr {
@@ -54,427 +112,664 @@ fn is_blank(ch: Option<char>) -> bool {
     ch.is_none_or(is_space)
 }
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
+    fn new(chars: &'a [char], extensions: Extensions, notes: &'a Notes<'a>, depth: usize) -> Self {
+        Self {
+            chars,
+            place: Place::default(),
+            extensions,
+            notes,
+            depth,
+            unended: HashSet::new(),
+            absent: HashMap::new(),
+            unended_code: HashMap::new(),
+            note_depth: 0,
+        }
+    }
+
+    /// Read one object. What is none is text, so this always moves on.
+    fn advance(&mut self, out: &mut Inlines) {
+        let before = self.place.at;
+        match self.object() {
+            Some(object) if self.place.at > before => out.append(object),
+            _ => {
+                self.place.at = before + 1;
+                out.append(Inlines::str(self.chars[before]));
+            }
+        }
+    }
+
     fn peek(&self, offset: usize) -> Option<char> {
-        self.chars.get(self.at + offset).copied()
+        self.chars.get(self.place.at + offset).copied()
     }
     fn before(&self) -> Option<char> {
-        self.at.checked_sub(1).map(|index| self.chars[index])
+        self.place.at.checked_sub(1).map(|index| self.chars[index])
     }
     fn starts(&self, text: &str) -> bool {
         text.chars()
             .enumerate()
             .all(|(offset, ch)| self.peek(offset) == Some(ch))
     }
-    fn find(&self, from: usize, text: &str) -> Option<usize> {
+    fn find(&mut self, from: usize, text: &str) -> Option<usize> {
+        if self.absent.get(text).is_some_and(|absent| from >= *absent) {
+            return None;
+        }
         let pattern: Vec<char> = text.chars().collect();
-        self.chars[from.min(self.chars.len())..]
+        let from = from.min(self.chars.len());
+        let found = self.chars[from..]
             .windows(pattern.len())
-            .position(|window| window == pattern)
-            .map(|offset| from + offset)
+            .position(|window| window == pattern);
+        self.spend(found.unwrap_or(self.chars.len() - from) / SCAN);
+        if found.is_none() {
+            self.absent.insert(text.to_owned(), from);
+        }
+        found.map(|offset| from + offset)
     }
     fn slice(&self, from: usize, to: usize) -> String {
         self.chars[from..to].iter().collect()
     }
-    fn text(&mut self, text: &str) {
-        match self.out.last_mut() {
-            Some(Inline::Str(last)) => last.push_str(text),
-            _ => self.out.push(Inline::Str(text.to_owned())),
-        }
+    fn spend(&self, steps: usize) {
+        self.notes
+            .steps
+            .set(self.notes.steps.get().saturating_sub(steps));
     }
-    fn nested(&self, from: usize, to: usize, in_link: bool) -> Vec<Inline> {
-        let mut parser = Parser {
-            chars: &self.chars[from..to],
-            at: 0,
-            extensions: self.extensions,
-            notes: self.notes,
-            depth: self.depth + 1,
-            out: Vec::new(),
-            in_link: self.in_link || in_link,
-        };
-        parser.run();
-        parser.out
+    fn is_exhausted(&self) -> bool {
+        self.notes.steps.get() == 0
+    }
+    fn nested(&self, source: &str) -> Inlines {
+        if self.depth >= MAX_DEPTH {
+            return Inlines::str(source);
+        }
+        parse_nested(source, self.extensions, self.notes, self.depth + 1)
     }
 
-    fn run(&mut self) {
-        while let Some(ch) = self.peek(0) {
-            if is_space(ch) {
-                self.space();
-            } else if self.depth >= MAX_DEPTH || !self.object(ch) {
-                self.symbol(ch);
+    /// A character that stands for itself can still make room for markup.
+    fn note_character(&mut self, ch: char) {
+        if "-\t ('\"{\u{200b}".contains(ch) {
+            self.place.after_opening = self.place.at;
+        }
+        if is_space(ch) {
+            self.place.after_space = Some(self.place.at);
+        }
+    }
+
+    fn object(&mut self) -> Option<Inlines> {
+        let ch = self.peek(0)?;
+        self.spend(1);
+        let start = self.place.clone();
+        if ch == '\n' {
+            self.place.lines += 1;
+            if !self.place.open.is_empty() && self.place.lines > 1 {
+                self.place = start;
+                return None;
             }
+            self.place.at += 1;
+            self.place.after_opening = self.place.at;
+            self.place.after_space = Some(self.place.at);
+            return Some(Inlines::one(Inline::SoftBreak));
         }
-        while matches!(self.out.last(), Some(Inline::Space | Inline::SoftBreak)) {
-            self.out.pop();
+        if is_space(ch) {
+            while self.peek(0).is_some_and(|ch| is_space(ch) && ch != '\n') {
+                self.place.at += 1;
+            }
+            self.place.after_opening = self.place.at;
+            self.place.after_space = Some(self.place.at);
+            return Some(Inlines::one(Inline::Space));
         }
-    }
-
-    fn space(&mut self) {
-        let start = self.at;
-        while self.peek(0).is_some_and(is_space) {
-            self.at += 1;
+        if !self.is_exhausted()
+            && let Some(object) = self.markup_object(ch)
+        {
+            return Some(object);
         }
-        let line = self.chars[start..self.at].contains(&'\n');
-        if !self.out.is_empty() && self.out.last() != Some(&Inline::LineBreak) {
-            self.out.push(if line {
-                Inline::SoftBreak
-            } else {
-                Inline::Space
-            });
+        self.place = start;
+        if !is_special(ch) {
+            let from = self.place.at;
+            while self
+                .peek(0)
+                .is_some_and(|ch| !is_special(ch) && !is_space(ch))
+            {
+                self.place.at += 1;
+            }
+            self.place.after_word = Some(self.place.at);
+            return Some(Inlines::str(self.slice(from, self.place.at)));
         }
-    }
-
-    fn symbol(&mut self, ch: char) {
         if self.extensions.special_strings() {
             for (source, special) in [("...", "…"), ("---", "—"), ("--", "–")] {
                 if self.starts(source) {
-                    self.at += source.len();
-                    return self.text(special);
+                    self.place.at += source.len();
+                    self.note_character(ch);
+                    return Some(Inlines::str(special));
                 }
             }
         }
-        self.at += 1;
+        self.place.at += 1;
+        self.note_character(ch);
         if ch == '\'' && self.extensions.smart_quotes() {
-            return self.text("’");
+            return Some(Inlines::str("’"));
         }
-        self.text(ch.encode_utf8(&mut [0; 4]));
+        Some(Inlines::str(ch))
     }
 
-    fn object(&mut self, ch: char) -> bool {
+    fn markup_object(&mut self, ch: char) -> Option<Inlines> {
         match ch {
-            '*' | '/' | '_' | '+' | '=' | '~' if self.extensions.emphasis && self.markup(ch) => {
-                true
+            '*' | '/' | '+' if self.extensions.emphasis => self.emphasis(ch),
+            '=' | '~' if self.extensions.emphasis => self.verbatim(ch),
+            '_' => {
+                let start = self.place.clone();
+                if self.extensions.emphasis
+                    && let Some(object) = self.emphasis(ch)
+                {
+                    return Some(object);
+                }
+                self.place = start;
+                self.script(ch)
             }
-            '_' | '^' => self.script(ch),
-            '[' => self.note() || self.citation() || self.link(),
-            '<' => self.target() || self.angle_link(),
+            '^' => self.script(ch),
+            '[' => self
+                .citation()
+                .or_else(|| self.note())
+                .or_else(|| self.link()),
+            '<' => self.angle_link().or_else(|| self.target()),
             '\\' => self.command(),
             '$' => self.dollar_math(),
-            '@' if self.starts("@@") => self.export_snippet(),
+            '@' => self.export_snippet(),
+            '{' => self.macro_call(),
             '"' | '\'' if self.extensions.smart_quotes() => self.quotation(ch),
-            's' if self.starts("src_") => self.source(),
-            _ if ch.is_alphabetic() && !self.before().is_some_and(char::is_alphanumeric) => {
-                self.bare_citation() || self.plain_link()
-            }
-            _ => false,
+            _ if is_special(ch) || self.place.after_word == Some(self.place.at) => None,
+            _ => self
+                .bare_citation()
+                .or_else(|| self.plain_link())
+                .or_else(|| self.source()),
         }
     }
 
-    /// The end of text enclosed in `mark`, which may span two lines.
-    fn markup_end(&self, mark: char) -> Option<usize> {
-        let opens =
-            is_blank(self.before()) || self.before().is_some_and(|ch| "-('\"{*/_+".contains(ch));
-        if !opens || is_blank(self.peek(1)) {
+    /// Whether markup may open here with the next character.
+    fn opens(&self) -> bool {
+        self.place.after_opening == self.place.at
+            && self.place.after_word != Some(self.place.at)
+            && !is_blank(self.peek(1))
+    }
+
+    /// Whether `mark`, the innermost open markup, closes here.
+    fn closes(&self, mark: char) -> bool {
+        self.peek(0) == Some(mark)
+            && self.place.after_space != Some(self.place.at)
+            && self.peek(1).is_none_or(|next| {
+                let around = self.place.open.len().checked_sub(2);
+                AFTER_MARKUP.contains(next)
+                    || around.is_some_and(|index| self.place.open[index] == next)
+            })
+    }
+
+    fn open(&mut self, mark: char) {
+        if self.place.open.is_empty() {
+            self.place.lines = 0;
+        }
+        self.place.open.push(mark);
+        self.place.at += 1;
+        self.place.after_opening = self.place.at;
+    }
+
+    fn close(&mut self) {
+        self.place.at += 1;
+        self.place.after_word = Some(self.place.at);
+        self.place.open.pop();
+    }
+
+    fn emphasis(&mut self, mark: char) -> Option<Inlines> {
+        let key = (self.place.at, self.place.open.clone(), self.place.lines);
+        if !self.opens() || self.place.open.len() >= MAX_DEPTH || self.unended.contains(&key) {
             return None;
         }
-        let mut lines = 0;
-        for index in self.at + 1..self.chars.len() {
-            let ch = self.chars[index];
-            if ch == '\n' {
-                lines += 1;
-                if lines > 1 {
+        // In a run of marks by itself the outer two enclose the others.
+        let run = self.chars[self.place.at..]
+            .iter()
+            .take_while(|ch| **ch == mark)
+            .count();
+        let ends = self
+            .peek(run)
+            .is_none_or(|next| AFTER_MARKUP.contains(next));
+        if run > 2 && ends {
+            self.place.at += run;
+            self.place.after_word = Some(self.place.at);
+            let inner = vec![Inline::Str(mark.to_string().repeat(run - 2))];
+            return Some(marked_up(mark, inner));
+        }
+        self.open(mark);
+        let mut content = Inlines::default();
+        loop {
+            match self.object() {
+                Some(object) => content.append(object),
+                None => {
+                    self.unended.insert(key);
                     return None;
                 }
             }
-            let next = self.chars.get(index + 1).copied();
-            // The same mark opening again leaves this one unmatched.
-            if ch == mark
-                && !matches!(mark, '=' | '~')
-                && index > self.at + 1
-                && self.chars[index - 1].is_whitespace()
-                && !is_blank(next)
-            {
+            if self.closes(mark) {
+                break;
+            }
+        }
+        self.close();
+        Some(marked_up(mark, content.trimmed().0))
+    }
+
+    fn verbatim(&mut self, mark: char) -> Option<Inlines> {
+        let key = (mark, self.place.open.clone());
+        let is_unended = self
+            .unended_code
+            .get(&key)
+            .is_some_and(|end| self.place.at < *end);
+        if !self.opens() || is_unended {
+            return None;
+        }
+        self.open(mark);
+        let mut content = String::new();
+        let mut line_end = None;
+        loop {
+            let ch = self.peek(0);
+            if ch.is_none() || ch == Some('\n') && line_end.is_some() {
+                self.unended_code
+                    .insert(key, line_end.filter(|_| ch.is_some()).unwrap_or(usize::MAX));
                 return None;
             }
-            let closes = ch == mark
-                && index > self.at + 1
-                && !self.chars[index - 1].is_whitespace()
-                && (is_blank(next) || next.is_some_and(|ch| "-.,:!?;'\")}[*/_+=~\\".contains(ch)));
-            if closes && next != Some(mark) {
-                return Some(index);
+            let ch = ch?;
+            self.place.at += 1;
+            if ch == '\n' {
+                line_end = Some(self.place.at);
+                self.place.after_space = Some(self.place.at);
+                content.push(' ');
+            } else {
+                self.note_character(ch);
+                content.push(ch);
             }
+            if self.closes(mark) {
+                break;
+            }
+            self.spend(usize::from(self.place.at % SCAN == 0));
         }
-        None
+        self.close();
+        let classes: &[&str] = if mark == '=' { &["verbatim"] } else { &[] };
+        Some(Inlines::one(Inline::Code(attr(classes), content)))
     }
 
-    fn markup(&mut self, mark: char) -> bool {
-        let Some(end) = self.markup_end(mark) else {
-            return false;
-        };
-        let start = self.at + 1;
-        let inline = if matches!(mark, '=' | '~') {
-            let code = self.slice(start, end).replace('\n', " ");
-            let classes: &[&str] = if mark == '=' { &["verbatim"] } else { &[] };
-            Inline::Code(attr(classes), code)
-        } else {
-            let inner = self.nested(start, end, false);
-            match mark {
-                '*' => Inline::Strong(inner),
-                '/' => Inline::Emph(inner),
-                '_' => Inline::Underline(inner),
-                _ => Inline::Strikeout(inner),
-            }
-        };
-        self.out.push(inline);
-        self.at = end + 1;
-        true
-    }
-
-    fn script(&mut self, mark: char) -> bool {
-        if !self.extensions.scripts || !matches!(self.out.last(), Some(Inline::Str(_))) {
-            return false;
+    fn script(&mut self, mark: char) -> Option<Inlines> {
+        if !self.extensions.scripts || self.place.after_word != Some(self.place.at) {
+            return None;
         }
-        let start = self.at + 1;
-        let (inner, end) = if self.peek(1) == Some('{') {
-            let mut level = 0;
-            let close = self.chars[start..].iter().position(|ch| {
-                match ch {
-                    '{' => level += 1,
-                    '}' => level -= 1,
-                    _ => {}
+        let start = self.place.at + 1;
+        let next = self.chars.get(start).copied()?;
+        let (content, end) =
+            if matches!(next, '{' | '(') && (next == '{' || !self.extensions.braced_scripts_only) {
+                let close = if next == '{' { '}' } else { ')' };
+                let mut level = 0_usize;
+                let mut length = 0;
+                loop {
+                    let ch = self.chars.get(start + length).copied()?;
+                    length += 1;
+                    self.spend(usize::from(length % SCAN == 0));
+                    if ch == '\n' {
+                        return None;
+                    } else if ch == next {
+                        level += 1;
+                    } else if ch == close {
+                        level -= 1;
+                        if level == 0 {
+                            break;
+                        }
+                    }
                 }
-                level == 0
-            });
-            let Some(close) = close else { return false };
-            (
-                self.nested(start + 1, start + close, false),
-                start + close + 1,
-            )
-        } else if self.extensions.braced_scripts_only {
-            return false;
-        } else if self.peek(1) == Some('*') {
-            (vec![Inline::Str("*".into())], start + 1)
+                let content = if next == '{' {
+                    self.slice(start + 1, start + length - 1)
+                } else {
+                    self.slice(start, start + length)
+                };
+                (self.nested(&content).trimmed().0, start + length)
+            } else if self.extensions.braced_scripts_only {
+                return None;
+            } else if next == '*' {
+                (vec![Inline::Str("*".to_owned())], start + 1)
+            } else {
+                let sign = usize::from(matches!(next, '+' | '-'));
+                let letters = self.chars[start + sign..]
+                    .iter()
+                    .take_while(|ch| ch.is_alphanumeric())
+                    .count();
+                if letters == 0 {
+                    return None;
+                }
+                let end = start + sign + letters;
+                (vec![Inline::Str(self.slice(start, end))], end)
+            };
+        self.place.at = end;
+        Some(Inlines::one(if mark == '_' {
+            Inline::Subscript(content)
         } else {
-            let sign = usize::from(matches!(self.peek(1), Some('+' | '-')));
-            let length = self.chars[start + sign..]
-                .iter()
-                .take_while(|ch| ch.is_alphanumeric())
-                .count();
-            if length == 0 {
-                return false;
-            }
-            let end = start + sign + length;
-            (vec![Inline::Str(self.slice(start, end))], end)
-        };
-        self.out.push(if mark == '_' {
-            Inline::Subscript(inner)
-        } else {
-            Inline::Superscript(inner)
-        });
-        self.at = end;
-        true
+            Inline::Superscript(content)
+        }))
     }
 
-    fn note(&mut self) -> bool {
+    fn note(&mut self) -> Option<Inlines> {
         if !self.starts("[fn:") {
-            return false;
+            let digits = self.chars[self.place.at + 1..]
+                .iter()
+                .take_while(|ch| ch.is_ascii_digit())
+                .count();
+            let end = self.place.at + 1 + digits;
+            if digits == 0 || self.chars.get(end) != Some(&']') {
+                return None;
+            }
+            let label = self.slice(self.place.at + 1, end);
+            let contents = self.notes.definitions.get(&label)?.clone();
+            self.place.at = end + 1;
+            return Some(Inlines::one(Inline::Note(contents)));
         }
-        let enabled = self.extensions.notes;
-        let mut level = 0;
-        let close = self.chars[self.at..].iter().position(|ch| {
+        let start = self.place.at + 4;
+        let label = self.chars[start..]
+            .iter()
+            .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'))
+            .count();
+        let after = start + label;
+        let contents = match self.chars.get(after)? {
+            ']' if label > 0 => {
+                let contents = self
+                    .notes
+                    .definitions
+                    .get(&format!("fn:{}", self.slice(start, after)))?
+                    .clone();
+                self.place.at = after + 1;
+                contents
+            }
+            ':' => {
+                if self.note_depth >= MAX_DEPTH {
+                    return None;
+                }
+                self.place.at = after + 1;
+                self.place.after_opening = self.place.at;
+                self.note_depth += 1;
+                let contents = self.note_text();
+                self.note_depth -= 1;
+                let contents = contents?;
+                self.place.at += 1;
+                vec![Block::Para(contents.trimmed().0)]
+            }
+            _ => return None,
+        };
+        Some(if self.extensions.notes {
+            Inlines::one(Inline::Note(contents))
+        } else {
+            Inlines::default()
+        })
+    }
+
+    fn note_text(&mut self) -> Option<Inlines> {
+        let mut contents = Inlines::default();
+        while self.peek(0)? != ']' {
+            contents.append(self.object()?);
+            if self.is_exhausted() {
+                return None;
+            }
+        }
+        Some(contents)
+    }
+
+    /// Citations keep their source text until a citation processor runs.
+    fn citation(&mut self) -> Option<Inlines> {
+        if !self.extensions.citations {
+            return None;
+        }
+        if !self.starts("[cite:") && !self.starts("[cite/") {
+            return None;
+        }
+        let close = self.closing_bracket(self.place.at)?;
+        let source = self.slice(self.place.at, close + 1);
+        let citations = citations(&source, self.extensions, self.notes)?;
+        let cite = Inline::Cite(citations, text(&source).0);
+        self.place.at = close + 1;
+        self.place.after_opening = self.place.at;
+        Some(Inlines::one(cite))
+    }
+
+    /// The bracket that closes the one at `from`.
+    fn closing_bracket(&self, from: usize) -> Option<usize> {
+        let mut level = 0_usize;
+        let length = self.chars[from..].iter().position(|ch| {
             match ch {
                 '[' => level += 1,
-                ']' => level -= 1,
+                ']' => level = level.saturating_sub(1),
                 _ => {}
             }
             level == 0
         });
-        let Some(close) = close.map(|offset| self.at + offset) else {
-            return false;
-        };
-        let start = self.at + 4;
-        let colon = self.chars[start..close].iter().position(|ch| *ch == ':');
-        let contents = match colon {
-            Some(colon) => {
-                let inner = self.nested(start + colon + 1, close, false);
-                let blank = inner
-                    .iter()
-                    .take_while(|inline| **inline == Inline::Space)
-                    .count();
-                vec![Block::Para(inner[blank..].to_vec())]
-            }
-            None => match self.notes.definitions.get(&self.slice(start, close)) {
-                Some(blocks) => blocks.clone(),
-                None => return false,
-            },
-        };
-        if enabled {
-            self.out.push(Inline::Note(contents));
-        }
-        self.at = close + 1;
-        true
+        self.spend(length.unwrap_or(self.chars.len() - from) / SCAN);
+        length.map(|length| from + length)
     }
 
-    /// Citations keep their source text until a citation processor runs.
-    fn citation(&mut self) -> bool {
-        if !self.extensions.citations {
-            return false;
+    fn bare_citation(&mut self) -> Option<Inlines> {
+        if !["cite:", "citep:", "citet:"]
+            .iter()
+            .any(|command| self.starts(command))
+        {
+            return None;
         }
-        if !self.starts("[cite:") && !self.starts("[cite/") {
-            return false;
-        }
-        let Some(close) = self.find(self.at, "]") else {
-            return false;
-        };
-        let source = self.slice(self.at, close + 1);
-        let Some(citations) = citations(&source, self.extensions, self.notes) else {
-            return false;
-        };
-        self.out.push(Inline::Cite(citations, words(&source)));
-        self.at = close + 1;
-        true
-    }
-
-    fn bare_citation(&mut self) -> bool {
-        let end = self.chars[self.at..]
+        let end = self.chars[self.place.at..]
             .iter()
             .position(|ch| is_space(*ch) || "[]()".contains(*ch))
-            .map_or(self.chars.len(), |offset| self.at + offset);
-        let source = self.slice(self.at, end);
-        let Some((command, keys)) = source.split_once(':') else {
-            return false;
-        };
+            .map_or(self.chars.len(), |offset| self.place.at + offset);
+        let source = self.slice(self.place.at, end);
+        let (command, keys) = source.split_once(':')?;
         let mode = match command {
             "cite" | "citep" => folio_core::model::CitationMode::NormalCitation,
             "citet" => folio_core::model::CitationMode::AuthorInText,
-            _ => return false,
+            _ => return None,
         };
         let keys = keys.trim_end_matches(['.', ',', ';', ':']);
         if keys.is_empty() {
-            return false;
+            return None;
         }
         let citations = keys.split(',').map(|key| citation_for(key, mode)).collect();
         let source = format!("{command}:{keys}");
-        self.at += source.chars().count();
-        self.out.push(Inline::Cite(citations, words(&source)));
-        true
+        self.place.at += source.chars().count();
+        let cite = Inline::Cite(citations, text(&source).0);
+        Some(Inlines::one(cite))
     }
 
-    fn link(&mut self) -> bool {
-        if !self.starts("[[") || self.in_link {
-            return false;
-        }
-        let start = self.at + 2;
-        let mut close = start;
-        while let Some(&ch) = self.chars.get(close) {
+    /// The text of a link target or label up to its closing bracket. A label
+    /// may go on in a second line.
+    fn bracketed(&self, from: usize, is_label: bool) -> Option<usize> {
+        let mut line = from;
+        let mut lines = 1;
+        for (index, ch) in self.chars.iter().enumerate().skip(from) {
             match ch {
-                '\\' => close += 2,
-                ']' => break,
-                _ => close += 1,
+                ']' => {
+                    self.spend((index - from) / SCAN);
+                    return (index > line || lines == 1).then_some(index);
+                }
+                '[' if !is_label => return None,
+                '\n' if is_label && lines == 1 => {
+                    lines = 2;
+                    line = index + 1;
+                }
+                '\n' => return None,
+                _ => {}
             }
         }
-        if close >= self.chars.len() || close == start {
-            return false;
-        }
-        let target = self
-            .slice(start, close)
-            .replace("\\[", "[")
-            .replace("\\]", "]")
-            .replace('\n', " ");
-        let (label, end) = if self.chars.get(close + 1) == Some(&'[') {
-            let Some(end) = self.find(close + 2, "]]") else {
-                return false;
-            };
-            let mut end = end;
-            while self.chars.get(end + 2) == Some(&']') {
-                end += 1;
-            }
-            (Some((close + 2, end)), end + 2)
-        } else if self.chars.get(close + 1) == Some(&']') {
-            (None, close + 2)
-        } else {
-            return false;
-        };
-        let inline = match label {
-            None => plain_target(&target),
-            Some((from, to)) => {
-                let source = self.slice(from, to);
-                let image = link_path(&source).filter(|path| is_image(path));
-                let label = match image {
-                    Some(path) if !source.contains(is_space) => vec![image_of(path)],
-                    _ => self.nested(from, to, true),
-                };
-                link_to(&target, label)
-            }
-        };
-        self.out.push(inline);
-        self.at = end;
-        true
+        self.spend((self.chars.len() - from) / SCAN);
+        None
     }
 
-    fn target(&mut self) -> bool {
-        if !self.starts("<<") || self.peek(2) == Some('<') {
-            return false;
+    fn link(&mut self) -> Option<Inlines> {
+        if !self.starts("[[") {
+            return None;
         }
-        let Some(close) = self.find(self.at, ">>") else {
-            return false;
+        let start = self.place.at + 2;
+        let close = self.bracketed(start, false)?;
+        let target = self.slice(start, close);
+        let after = close + 1;
+        let link = match self.chars.get(after)? {
+            ']' if close > start => {
+                self.place.at = after + 1;
+                plain_target(&target)
+            }
+            '[' => {
+                let end = self.bracketed(after + 1, true)?;
+                if end == after + 1 || self.chars.get(end + 1) != Some(&']') {
+                    return None;
+                }
+                let label = self.slice(after + 1, end).replace('\n', " ");
+                let target = self.expanded_target(&target);
+                self.place.at = end + 2;
+                let image = label
+                    .strip_prefix("file:")
+                    .or_else(|| label.contains("://").then_some(label.as_str()))
+                    .filter(|path| is_image(path) && !path.contains(is_space));
+                match image {
+                    Some(path) => Inline::Link(
+                        Attr::empty(),
+                        vec![image_of(path.to_owned())],
+                        Target {
+                            url: target,
+                            title: String::new(),
+                        },
+                    ),
+                    None => link_to(&target, self.nested(&label).0),
+                }
+            }
+            _ => return None,
         };
-        let name = self.slice(self.at + 2, close);
-        if name.is_empty() || name.contains(['<', '>', '\n']) {
-            return false;
+        Some(Inlines::one(link))
+    }
+
+    /// Replace a `#+LINK` abbreviation before the first colon.
+    fn expanded_target(&self, target: &str) -> String {
+        let Some((name, rest)) = target.split_once(':') else {
+            return target.to_owned();
+        };
+        match self.notes.links.get(name) {
+            Some(format) if format.contains("%s") => format.replace("%s", rest),
+            Some(format) if format.contains("%h") => {
+                format.replace("%h", &crate::rst::escape_uri(rest))
+            }
+            Some(format) => format!("{format}{rest}"),
+            None => target.to_owned(),
         }
-        self.out.push(Inline::Span(
+    }
+
+    fn target(&mut self) -> Option<Inlines> {
+        if !self.starts("<<") {
+            return None;
+        }
+        let start = self.place.at + 2;
+        let length = self.chars[start..]
+            .iter()
+            .take_while(|ch| !is_space(**ch) && !"<>\"'".contains(**ch))
+            .count();
+        let end = start + length;
+        if length == 0 || !self.chars[end..].starts_with(&['>', '>']) {
+            return None;
+        }
+        let identifier = anchor_name(&self.slice(start, end));
+        self.place.at = end + 2;
+        while self.peek(0) == Some(' ') {
+            self.place.at += 1;
+        }
+        self.place.after_opening = self.place.at;
+        Some(Inlines::one(Inline::Span(
             Attr {
-                identifier: name,
+                identifier,
                 ..Attr::empty()
             },
             Vec::new(),
-        ));
-        self.at = close + 2;
-        while self.peek(0) == Some(' ') {
-            self.at += 1;
-        }
-        true
+        )))
     }
 
-    fn angle_link(&mut self) -> bool {
-        let Some(close) = self.find(self.at, ">") else {
-            return false;
-        };
-        let source = self.slice(self.at + 1, close);
-        if source.contains(is_space) || !is_uri(&source) {
-            return false;
-        }
-        self.out.push(address(&source));
-        self.at = close + 1;
-        true
-    }
-
-    fn plain_link(&mut self) -> bool {
-        if self.in_link {
-            return false;
-        }
-        let end = self.chars[self.at..]
+    fn angle_link(&mut self) -> Option<Inlines> {
+        let start = self.place.at + 1;
+        let length = self.chars[start..]
             .iter()
-            .position(|ch| is_space(*ch) || "<>[]()".contains(*ch))
-            .map_or(self.chars.len(), |offset| self.at + offset);
-        let source = self.slice(self.at, end);
-        let source = source.trim_end_matches(['.', ',', ';', ':', '!', '?', '\'', '"', '/']);
-        let has_rest = source
-            .split_once(':')
-            .is_some_and(|(_, rest)| !rest.is_empty());
-        if !has_rest || !is_uri(source) {
-            return false;
+            .take_while(|ch| !is_space(**ch) && !"<>".contains(**ch))
+            .count();
+        self.spend(length / SCAN);
+        let source = self.slice(start, start + length);
+        if self.chars.get(start + length) != Some(&'>') || !is_uri(&source) {
+            return None;
         }
-        self.at += source.chars().count();
-        self.out.push(address(source));
-        true
+        self.place.at = start + length + 1;
+        Some(Inlines::one(address(&source)))
     }
 
-    fn command(&mut self) -> bool {
-        if self.starts("\\\\") && matches!(self.peek(2), Some('\n' | ' ')) {
-            let line_end = self.chars[self.at + 2..]
-                .iter()
-                .take_while(|ch| **ch != '\n')
-                .all(|ch| is_space(*ch))
-                && self.chars[self.at..].contains(&'\n');
-            if line_end {
-                self.at += 2;
-                while self.peek(0).is_some_and(is_space) {
-                    self.at += 1;
+    fn plain_link(&mut self) -> Option<Inlines> {
+        let scheme = self.chars[self.place.at..]
+            .iter()
+            .take(32)
+            .position(|ch| *ch == ':')?;
+        if scheme == 0 {
+            return None;
+        }
+        let (text, url, end) = crate::dokuwiki::uri::uri(self.chars, self.place.at)?;
+        self.place.at = end;
+        Some(Inlines::one(Inline::Link(
+            Attr::empty(),
+            vec![Inline::Str(text)],
+            Target {
+                url,
+                title: String::new(),
+            },
+        )))
+    }
+
+    /// `{{{name(argument,argument)}}}`
+    fn macro_call(&mut self) -> Option<Inlines> {
+        if !self.starts("{{{") || self.depth >= MAX_MACRO_DEPTH {
+            return None;
+        }
+        let start = self.place.at + 3;
+        let end = self.find(start, "}}}")?;
+        let call = self.slice(start, end);
+        let (name, arguments) = match call.split_once('(') {
+            Some((name, arguments)) => (name, arguments.strip_suffix(')')?),
+            None => (call.as_str(), ""),
+        };
+        let definition = self.notes.macros.get(&name.to_lowercase())?;
+        let arguments: Vec<&str> = arguments.split(',').map(str::trim).collect();
+        let mut expansion = String::new();
+        let mut rest = definition.as_str();
+        while let Some((before, after)) = rest.split_once('$') {
+            expansion.push_str(before);
+            match after.chars().next().and_then(|ch| ch.to_digit(10)) {
+                Some(number) => {
+                    let argument = (number as usize)
+                        .checked_sub(1)
+                        .and_then(|index| arguments.get(index));
+                    expansion.push_str(argument.copied().unwrap_or_default());
+                    rest = &after[1..];
                 }
-                self.out.push(Inline::LineBreak);
-                return true;
+                None => {
+                    expansion.push('$');
+                    rest = after;
+                }
+            }
+        }
+        expansion.push_str(rest);
+        self.spend(expansion.len());
+        if self.is_exhausted() {
+            return None;
+        }
+        self.place.at = end + 3;
+        Some(self.nested(&expansion))
+    }
+
+    fn command(&mut self) -> Option<Inlines> {
+        if self.starts("\\\\") {
+            let spaces = self.chars[self.place.at + 2..]
+                .iter()
+                .take_while(|ch| is_space(**ch) && **ch != '\n')
+                .count();
+            let end = self.place.at + 2 + spaces;
+            if self.chars.get(end) == Some(&'\n') {
+                self.place.at = end + 1;
+                self.place.after_opening = self.place.at;
+                self.place.after_space = Some(self.place.at);
+                return Some(Inlines::one(Inline::LineBreak));
             }
         }
         for (open, close, kind) in [
@@ -482,122 +777,122 @@ impl Parser<'_> {
             ("\\[", "\\]", MathType::DisplayMath),
         ] {
             if self.starts(open)
-                && let Some(end) = self.find(self.at + 2, close)
+                && let Some(end) = self.find(self.place.at + 2, close)
             {
-                self.out
-                    .push(Inline::Math(kind, self.slice(self.at + 2, end)));
-                self.at = end + 2;
-                return true;
+                let found = Inline::Math(kind, self.slice(self.place.at + 2, end));
+                self.place.at = end + 2;
+                return Some(Inlines::one(found));
             }
         }
         if self.starts("\\-") && self.extensions.special_strings() {
-            self.at += 2;
-            self.text("\u{ad}");
-            return true;
+            self.place.at += 2;
+            let found = Inline::Str("\u{ad}".to_owned());
+            return Some(Inlines::one(found));
         }
         if self.starts("\\begin{")
-            && let Some(name_end) = self.find(self.at, "}")
+            && let Some(name_end) = self.find(self.place.at, "}")
         {
-            let name = self.slice(self.at + 7, name_end);
+            let name = self.slice(self.place.at + 7, name_end);
             let closing = format!("\\end{{{name}}}");
             if let Some(end) = self.find(name_end, &closing) {
                 let end = end + closing.chars().count();
-                self.out
-                    .push(Inline::RawInline("latex".into(), self.slice(self.at, end)));
-                self.at = end;
-                return true;
+                let found = Inline::RawInline("latex".into(), self.slice(self.place.at, end));
+                self.place.at = end;
+                return Some(Inlines::one(found));
             }
         }
         if !self.extensions.entities {
-            return false;
+            return None;
         }
-        let letters = self.chars[self.at + 1..]
+        let letters = self.chars[self.place.at + 1..]
             .iter()
             .take_while(|ch| ch.is_ascii_alphabetic())
             .count();
         if letters == 0 {
-            return false;
+            return None;
         }
-        let mut end = self.at + 1 + letters;
-        let name = self.slice(self.at + 1, end);
+        let mut end = self.place.at + 1 + letters;
+        let name = self.slice(self.place.at + 1, end);
+        let is_starred = self.chars.get(end) == Some(&'*');
         if let Some(text) = entity(&name) {
             if self.chars[end..].starts_with(&['{', '}']) {
                 end += 2;
             }
-            self.at = end;
-            self.text(&text);
-            return true;
+            self.place.at = end;
+            let found = Inline::Str(text);
+            return Some(Inlines::one(found));
         }
-        while let Some(open @ ('[' | '{')) = self.chars.get(end).copied() {
+        end += usize::from(is_starred);
+        loop {
+            let spaces = self.chars[end..]
+                .iter()
+                .take_while(|ch| is_space(**ch))
+                .count();
+            let Some(open @ ('[' | '{')) = self.chars.get(end + spaces).copied() else {
+                break;
+            };
             let close = if open == '[' { "]" } else { "}" };
             let Some(argument) = self.find(end, close) else {
                 break;
             };
             end = argument + 1;
         }
-        self.out
-            .push(Inline::RawInline("latex".into(), self.slice(self.at, end)));
-        self.at = end;
-        true
+        let found = Inline::RawInline("latex".into(), self.slice(self.place.at, end));
+        self.place.at = end;
+        Some(Inlines::one(found))
     }
 
-    fn dollar_math(&mut self) -> bool {
+    fn dollar_math(&mut self) -> Option<Inlines> {
+        let start = self.place.at;
         if self.starts("$$") {
-            let Some(end) = self
-                .find(self.at + 2, "$$")
-                .filter(|end| *end > self.at + 2)
-            else {
-                return false;
-            };
-            self.out.push(Inline::Math(
-                MathType::DisplayMath,
-                self.slice(self.at + 2, end),
-            ));
-            self.at = end + 2;
-            return true;
+            let end = self.find(start + 2, "$$").filter(|end| *end > start + 2)?;
+            self.place.at = end + 2;
+            let source = self.slice(start + 2, end);
+            return Some(Inlines::one(Inline::Math(MathType::DisplayMath, source)));
         }
-        if is_blank(self.peek(1)) || self.peek(1).is_some_and(|ch| ".,;?".contains(ch)) {
-            return false;
+        if is_blank(self.peek(1)) || self.peek(1).is_some_and(|ch| ".,;?$".contains(ch)) {
+            return None;
         }
-        let Some(end) = self.find(self.at + 1, "$") else {
-            return false;
-        };
+        let end = self.find(start + 1, "$")?;
         let last = self.chars[end - 1];
         let after = self.chars.get(end + 1).copied();
-        let source = self.slice(self.at + 1, end);
-        if last.is_whitespace()
+        let source = self.slice(start + 1, end);
+        if is_space(last)
             || ".,".contains(last)
-            || after.is_some_and(char::is_alphanumeric)
+            || after.is_some_and(|ch| ch.is_alphanumeric() || ch == '$')
             || source.matches('\n').count() > 2
         {
-            return false;
+            return None;
         }
-        self.out.push(Inline::Math(MathType::InlineMath, source));
-        self.at = end + 1;
-        true
+        self.place.at = end + 1;
+        Some(Inlines::one(Inline::Math(MathType::InlineMath, source)))
     }
 
-    fn export_snippet(&mut self) -> bool {
-        let Some(end) = self.find(self.at + 2, "@@") else {
-            return false;
-        };
-        let source = self.slice(self.at + 2, end);
-        let Some((format, contents)) = source.split_once(':') else {
-            return false;
-        };
-        self.out
-            .push(Inline::RawInline(format.to_owned(), contents.to_owned()));
-        self.at = end + 2;
-        true
+    fn export_snippet(&mut self) -> Option<Inlines> {
+        if !self.starts("@@") {
+            return None;
+        }
+        let end = self.find(self.place.at + 2, "@@")?;
+        let source = self.slice(self.place.at + 2, end);
+        let (format, contents) = source.split_once(':')?;
+        let is_name = |ch: char| ch.is_alphanumeric() || matches!(ch, '-' | '_');
+        if format.is_empty() || !format.chars().all(is_name) {
+            return None;
+        }
+        self.place.at = end + 2;
+        Some(Inlines::one(Inline::RawInline(
+            format.to_owned(),
+            contents.to_owned(),
+        )))
     }
 
-    fn quotation(&mut self, mark: char) -> bool {
+    fn quotation(&mut self, mark: char) -> Option<Inlines> {
         if !(is_blank(self.before()) || self.before().is_some_and(|ch| "([{\"'-".contains(ch)))
             || is_blank(self.peek(1))
         {
-            return false;
+            return None;
         }
-        let end = (self.at + 2..self.chars.len()).find(|&index| {
+        let end = (self.place.at + 2..self.chars.len()).find(|&index| {
             self.chars[index] == mark
                 && !self.chars[index - 1].is_whitespace()
                 && !self
@@ -605,61 +900,77 @@ impl Parser<'_> {
                     .get(index + 1)
                     .is_some_and(|ch| ch.is_alphanumeric())
         });
-        let Some(end) = end else { return false };
+        let end = end?;
         let kind = if mark == '"' {
             QuoteType::DoubleQuote
         } else {
             QuoteType::SingleQuote
         };
-        self.out
-            .push(Inline::Quoted(kind, self.nested(self.at + 1, end, false)));
-        self.at = end + 1;
-        true
+        let content = self.slice(self.place.at + 1, end);
+        let quoted = Inline::Quoted(kind, self.nested(&content).trimmed().0);
+        self.place.at = end + 1;
+        Some(Inlines::one(quoted))
     }
 
-    fn source(&mut self) -> bool {
-        if self.before().is_some_and(char::is_alphanumeric) {
-            return false;
+    fn source(&mut self) -> Option<Inlines> {
+        if !self.starts("src_") {
+            return None;
         }
-        let start = self.at + 4;
+        let start = self.place.at + 4;
         let length = self.chars[start..]
             .iter()
             .take_while(|ch| ch.is_alphanumeric() || **ch == '-')
             .count();
         let mut open = start + length;
-        let mut exports = true;
+        let mut settings = String::new();
         if self.chars.get(open) == Some(&'[') {
-            let Some(close) = self.find(open, "]") else {
-                return false;
-            };
-            exports = !self.slice(open, close).contains(":exports none");
+            let close = self.find(open, "]")?;
+            settings = self.slice(open + 1, close);
             open = close + 1;
         }
         if length == 0 || self.chars.get(open) != Some(&'{') {
-            return false;
+            return None;
         }
-        let Some(close) = self.find(open, "}") else {
-            return false;
-        };
-        if exports {
-            let language = super::blocks::source_language(&self.slice(start, start + length));
-            let code = self.slice(open + 1, close);
-            self.out.push(Inline::Code(attr(&[&language]), code));
+        let close = self.find(open, "}")?;
+        let code = self.slice(open + 1, close);
+        self.place.at = close + 1;
+        if settings.contains(":exports none") || settings.contains(":exports results") {
+            return Some(Inlines::default());
         }
-        self.at = close + 1;
-        true
+        let language = self.slice(start, start + length);
+        let attr = super::blocks::source_attr(&language, &settings);
+        Some(Inlines::one(Inline::Code(attr, code)))
     }
 }
 
-fn words(source: &str) -> Vec<Inline> {
-    let mut out = Vec::new();
-    for word in source.split(is_space).filter(|word| !word.is_empty()) {
-        if !out.is_empty() {
-            out.push(Inline::Space);
-        }
-        out.push(Inline::Str(word.to_owned()));
-    }
-    out
+fn marked_up(mark: char, content: Vec<Inline>) -> Inlines {
+    Inlines::one(match mark {
+        '*' => Inline::Strong(content),
+        '/' => Inline::Emph(content),
+        '_' => Inline::Underline(content),
+        _ => Inline::Strikeout(content),
+    })
+}
+
+/// Characters that may come after closing markup.
+const AFTER_MARKUP: &str = "-\t\n !\"'),.:;?}[\u{200b}";
+
+/// Characters that end a word. Everything else is plain text.
+fn is_special(ch: char) -> bool {
+    "\"$'()*+-,./:;<=>@[\\]^_{|}~\u{200b}".contains(ch)
+}
+
+/// An anchor's name with everything an identifier cannot hold replaced.
+fn anchor_name(name: &str) -> String {
+    name.chars()
+        .map(|ch| {
+            if ch.is_alphanumeric() || "_.-:".contains(ch) {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect()
 }
 
 fn citation_for(key: &str, mode: folio_core::model::CitationMode) -> folio_core::model::Citation {
@@ -688,9 +999,20 @@ fn citations(
         "/na" | "/noauthor" => CitationMode::SuppressAuthor,
         _ => CitationMode::NormalCitation,
     };
-    let mut result = Vec::new();
+    if style.trim_start_matches('/').contains('/') {
+        return None;
+    }
+    let mut result: Vec<folio_core::model::Citation> = Vec::new();
+    let mut common_prefix = Vec::new();
     for (index, part) in rest.split(';').enumerate() {
-        let (prefix, key) = part.split_once('@')?;
+        let Some((prefix, key)) = part.split_once('@') else {
+            let text = parse(part, extensions, notes);
+            match result.last_mut() {
+                Some(last) => last.suffix.extend(text),
+                None => common_prefix = text,
+            }
+            continue;
+        };
         let end = key
             .find(|ch: char| is_space(ch) || ch == ',')
             .unwrap_or(key.len());
@@ -701,14 +1023,17 @@ fn citations(
             mode
         };
         let mut citation = citation_for(key, mode);
-        citation.prefix = parse(prefix.trim(), extensions, notes);
+        citation.prefix = std::mem::take(&mut common_prefix);
+        citation
+            .prefix
+            .extend(parse(prefix.trim(), extensions, notes));
         citation.suffix = parse(suffix, extensions, notes);
         if suffix.starts_with(is_space) {
             citation.suffix.insert(0, Inline::Space);
         }
         result.push(citation);
     }
-    Some(result)
+    (!result.is_empty()).then_some(result)
 }
 
 /// The Unicode text of an Org entity or a TeX symbol.
@@ -791,7 +1116,7 @@ fn address(source: &str) -> Inline {
 fn plain_target(target: &str) -> Inline {
     match link_path(target) {
         Some(path) if is_image(&path) => image_of(path),
-        _ => link_to(target, words(target)),
+        _ => link_to(target, text(target).0),
     }
 }
 
@@ -799,6 +1124,7 @@ fn plain_target(target: &str) -> Inline {
 fn link_to(target: &str, label: Vec<Inline>) -> Inline {
     let (attr, url) = match link_path(target) {
         Some(url) => (Attr::empty(), url),
+        None if target.is_empty() => (Attr::empty(), String::new()),
         None => (attr(&[super::blocks::NAMED_LINK]), target.to_owned()),
     };
     Inline::Link(

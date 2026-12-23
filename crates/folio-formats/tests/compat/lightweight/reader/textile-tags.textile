@@ -1,0 +1,18 @@
+h2. Tags as blocks
+
+<ul>
+<li>limpet *one*</li>
+<li>
+
+whelk
+
+</li>
+</ul>
+
+before <output>shown</output>
+
+<option>inline</option> and <dt>term</dt>
+
+<textarea>
+kept
+</textarea>

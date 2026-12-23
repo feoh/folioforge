@@ -72,7 +72,9 @@ impl<'a> Parser<'a> {
     /// Pass over the tag of an element that has no meaning in text.
     fn unknown_element(&mut self, open: &'a Open, out: &mut Inlines) -> bool {
         let is_checkbox = open.name == "input" && open.attribute("type") == Some("checkbox");
-        if is_checkbox || self.interrupts(&open.name) || is_text_element(&open.name) {
+        let is_known = is_text_element(&open.name)
+            && (open.name != "span" || self.has_extension("native_spans"));
+        if is_checkbox || self.interrupts(&open.name) || is_known {
             return false;
         }
         if let Some(tag) = self.peek() {
@@ -300,6 +302,9 @@ impl<'a> Parser<'a> {
     }
 
     fn span(&mut self, open: &Open) -> Option<Vec<Inline>> {
+        if !self.has_extension("native_spans") {
+            return None;
+        }
         let children = self.inlines_until_end_of("span")?.into_vec();
         let attr = attributes(open, &[]);
         let small_caps = attr.classes.iter().any(|class| class == "smallcaps")
@@ -309,10 +314,8 @@ impl<'a> Parser<'a> {
                 == Some("small-caps");
         Some(if small_caps {
             vec![Inline::SmallCaps(children)]
-        } else if self.has_extension("native_spans") {
-            vec![Inline::Span(attr, children)]
         } else {
-            children
+            vec![Inline::Span(attr, children)]
         })
     }
 
@@ -345,10 +348,12 @@ impl<'a> Parser<'a> {
             if attr.identifier.is_empty() {
                 attr.identifier = open.attribute("name").unwrap_or_default().to_owned();
             }
-            let children = self.inlines_until_end_of("a")?.into_vec();
-            return Some(vec![Inline::Span(attr, children)]);
+            let children = self.anchor_text()?;
+            return Some(outside_spaces(children, |children| {
+                Inline::Span(attr, children)
+            }));
         };
-        let children = self.inlines_until_end_of("a")?;
+        let children = self.anchor_text()?;
         if open.has_role("doc-backlink") && self.drops_backlinks {
             return Some(Vec::new());
         }
@@ -369,6 +374,17 @@ impl<'a> Parser<'a> {
         Some(outside_spaces(children, |children| {
             Inline::Link(attr, children, target)
         }))
+    }
+
+    /// Unlike other elements, an anchor does not end with the input.
+    fn anchor_text(&mut self) -> Option<Inlines> {
+        let children = self.inlines_until_end_of("a")?;
+        let last = self
+            .index
+            .checked_sub(1)
+            .and_then(|last| self.tags.get(last));
+        let is_closed = matches!(last, Some(Tag::Close(name)) if name == "a");
+        (is_closed || self.peek().is_some()).then_some(children)
     }
 
     fn math(&mut self, open: &Open) -> Vec<Inline> {

@@ -1,0 +1,96 @@
+:watch: first
+
+Before {watch}.
+
+:watch: second
+
+After {watch}.
+
+=== Deep start
+
+==== Child
+
+== Top
+// not shown
+.Kit _list_
+[#kit.gear%compact,weight=light]
+* Rope
+continued
+** Hook
++
+----
+tie <1>
+----
+<1> twice
+* [x] Lamp
++
+====
+NOTE: Test it.
+
+Lit
+====
+
+. One
+.. Inner
+. Two
+
+[loweralpha,start=3]
+. Third
+
+Quadrat:: a frame
+Zones::
+upper::: dry
+lower::: wet
+
+[quote,Bo Tern,Log]
+____
+Calm.
+
+* until noon
+____
+
+[verse]
+low
+  water *mark*
+rest
+
+[TIP]
+.Before dawn
+====
+Go early.
+====
+
+====
+unclosed
+
+====
+
+.Sheltered
+== Titled section
+
+inside
+
+[discrete]
+== Loose heading
+
+  literal
+    lines
+text
+
+[source,ruby,linenums]
+puts 1
+
+++++
+<p>raw <em>html</em></p>
+++++
+
+[stem]
+++++
+x^2
+++++
+
+'''
+
+<<<
+
+toc::[]

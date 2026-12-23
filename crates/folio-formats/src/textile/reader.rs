@@ -151,6 +151,7 @@ fn read_with(source: &str, extensions: TextileExtensions) -> Result<Document, Fo
         identifiers: HashSet::new(),
         identifier_log: Vec::new(),
         note_depth: 0,
+        steps: chars.len().saturating_mul(16).saturating_add(200_000),
     };
     let second_pass = first_pass(&chars, &mut shared);
     let mut parser = Parser::new(second_pass, &mut shared);
@@ -219,6 +220,8 @@ struct Shared {
     /// Identifiers in insertion order so backtracking can undo registrations.
     identifier_log: Vec<String>,
     note_depth: usize,
+    /// How many more inline elements may be tried.
+    steps: usize,
 }
 
 /// An unrecoverable parse failure, mirroring a Parsec error that consumed input.
@@ -524,6 +527,8 @@ struct Parser<'a> {
     /// Failures that hit `MAX_INLINE_DEPTH` depend on the nesting depth, so
     /// they are remembered per depth.
     depth_failures: HashSet<(FailureKey, usize)>,
+    /// Where a closing mark was looked for in vain.
+    unclosed: HashMap<&'static str, std::ops::Range<usize>>,
     /// Count of inline parses refused by `MAX_INLINE_DEPTH`.
     depth_cutoffs: usize,
     shared: &'a mut Shared,
@@ -560,6 +565,7 @@ impl<'a> Parser<'a> {
             failures: HashSet::new(),
             depth_failures: HashSet::new(),
             depth_cutoffs: 0,
+            unclosed: HashMap::new(),
             shared,
         }
     }
@@ -576,6 +582,7 @@ impl<'a> Parser<'a> {
             failures: HashSet::new(),
             depth_failures: HashSet::new(),
             depth_cutoffs: 0,
+            unclosed: HashMap::new(),
             shared: &mut *self.shared,
         };
         parse(&mut sub)
@@ -743,6 +750,27 @@ impl<'a> Parser<'a> {
 
     /// Pandoc's `enclosed`: start, no following whitespace, then one or more
     /// characters until `end`.
+    /// The HTML tag or comment here. A comment that does not end is looked for
+    /// only once.
+    fn scan_tag(&mut self) -> Option<HtmlTag> {
+        let is_comment = starts_with(&self.s, self.pos, "<!--");
+        if is_comment && self.is_unclosed("-->") {
+            return None;
+        }
+        let tag = html::scan(&self.s, self.pos);
+        if is_comment && tag.is_none() {
+            self.unclosed.insert("-->", self.pos..usize::MAX);
+        }
+        tag
+    }
+
+    /// Whether `close` is known to be missing after this place.
+    fn is_unclosed(&self, close: &str) -> bool {
+        self.unclosed
+            .get(close)
+            .is_some_and(|looked_at| looked_at.contains(&self.pos))
+    }
+
     fn enclosed(
         &mut self,
         start: char,
@@ -777,7 +805,11 @@ impl<'a> Parser<'a> {
                 None => {
                     return Err(Fatal {
                         position: self.pos,
-                        context: "block",
+                        context: if self.shared.steps == 0 {
+                            "markup that is too ambiguous"
+                        } else {
+                            "block"
+                        },
                     });
                 }
             }
@@ -883,14 +915,17 @@ impl<'a> Parser<'a> {
 
     fn code_block_html(&mut self) -> Option<Vec<Block>> {
         self.attempt(|p| {
-            let tag = html::scan(&p.s, p.pos)?;
+            let tag = p.scan_tag()?;
             if tag.kind != TagKind::Open || tag.name != "pre" {
+                return None;
+            }
+            if p.is_unclosed("</pre>") {
                 return None;
             }
             p.pos += tag.len;
             let content_start = p.pos;
             loop {
-                if let Some(close) = html::scan(&p.s, p.pos)
+                if let Some(close) = p.scan_tag()
                     && close.kind == TagKind::Close
                     && close.name == "pre"
                 {
@@ -905,6 +940,7 @@ impl<'a> Parser<'a> {
                     return Some(vec![Block::CodeBlock(pre_attr(&tag), content)]);
                 }
                 if p.at_end() {
+                    p.unclosed.insert("</pre>", content_start..usize::MAX);
                     return None;
                 }
                 p.pos += 1;
@@ -1170,7 +1206,7 @@ impl<'a> Parser<'a> {
 
     /// Consume one HTML tag accepted by `accept`, returning its source text.
     fn html_tag(&mut self, accept: fn(&HtmlTag) -> bool) -> Option<String> {
-        let tag = html::scan(&self.s, self.pos)?;
+        let tag = self.scan_tag()?;
         if !accept(&tag) {
             return None;
         }
@@ -1457,6 +1493,7 @@ impl<'a> Parser<'a> {
             self.depth_cutoffs += 1;
             return None;
         }
+        self.shared.steps = self.shared.steps.checked_sub(1)?;
         self.depth += 1;
         let result = self.inline_choice();
         self.depth -= 1;
@@ -1577,7 +1614,7 @@ impl<'a> Parser<'a> {
     /// `<tt>code</tt>`. An opening tag without a closing one before the end
     /// of the paragraph is a hard parse error in Pandoc 3.14.
     fn code_tt(&mut self) -> Option<Vec<Inline>> {
-        let tag = html::scan(&self.s, self.pos)?;
+        let tag = self.scan_tag()?;
         if tag.kind != TagKind::Open || tag.name != "tt" || !tag.attrs.is_empty() {
             return None;
         }
@@ -1585,7 +1622,7 @@ impl<'a> Parser<'a> {
         self.pos += tag.len;
         let mut code = String::new();
         loop {
-            if let Some(close) = html::scan(&self.s, self.pos)
+            if let Some(close) = self.scan_tag()
                 && close.kind == TagKind::Close
                 && close.name == "tt"
             {
@@ -1611,17 +1648,22 @@ impl<'a> Parser<'a> {
         self.escaped_between("<notextile>", "</notextile>")
     }
 
-    fn escaped_between(&mut self, open: &str, close: &str) -> Option<Vec<Inline>> {
+    fn escaped_between(&mut self, open: &str, close: &'static str) -> Option<Vec<Inline>> {
         self.attempt(|p| {
-            if !p.eat_str(open) {
+            if p.is_unclosed(close) || !p.eat_str(open) {
                 return None;
             }
+            let start = p.pos;
             let mut text = String::new();
             loop {
                 if p.eat_str(close) {
                     return Some(vec![Inline::Str(text)]);
                 }
-                text.push(p.any_char_prime()?);
+                let Some(ch) = p.any_char_prime() else {
+                    p.unclosed.insert(close, start..p.pos);
+                    return None;
+                };
+                text.push(ch);
             }
         })
     }

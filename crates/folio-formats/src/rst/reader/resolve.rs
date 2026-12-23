@@ -94,7 +94,7 @@ pub(super) fn notes(blocks: &mut [Block], state: &mut State) {
     });
 }
 
-fn walk_blocks(blocks: &mut [Block], f: &mut dyn FnMut(&mut Inline)) {
+pub(crate) fn walk_blocks(blocks: &mut [Block], f: &mut dyn FnMut(&mut Inline)) {
     for block in blocks {
         match block {
             Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
@@ -140,7 +140,7 @@ fn walk_blocks(blocks: &mut [Block], f: &mut dyn FnMut(&mut Inline)) {
     }
 }
 
-fn walk_inlines(inlines: &mut [Inline], f: &mut dyn FnMut(&mut Inline)) {
+pub(crate) fn walk_inlines(inlines: &mut [Inline], f: &mut dyn FnMut(&mut Inline)) {
     for inline in inlines {
         match inline {
             Inline::Emph(children)
