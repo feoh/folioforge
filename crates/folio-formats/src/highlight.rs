@@ -8,6 +8,8 @@ use two_face::re_exports::syntect::parsing::{
     ParseState, Scope, ScopeRepository, ScopeStack, SyntaxSet,
 };
 
+mod lexers;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenKind {
     Normal,
@@ -24,6 +26,18 @@ pub enum TokenKind {
     Constant,
     Tag,
     Attribute,
+    Alert,
+    BaseN,
+    BuiltIn,
+    Error,
+    Extension,
+    Float,
+    Import,
+    Other,
+    SpecialChar,
+    SpecialString,
+    Variable,
+    VerbatimString,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -443,6 +457,18 @@ impl TokenKind {
             Self::Constant => Some("cn"),
             Self::Tag => Some("ot"),
             Self::Attribute => Some("at"),
+            Self::Alert => Some("al"),
+            Self::BaseN => Some("bn"),
+            Self::BuiltIn => Some("bu"),
+            Self::Error => Some("er"),
+            Self::Extension => Some("ex"),
+            Self::Float => Some("fl"),
+            Self::Import => Some("im"),
+            Self::Other => Some("ot"),
+            Self::SpecialChar => Some("sc"),
+            Self::SpecialString => Some("ss"),
+            Self::Variable => Some("va"),
+            Self::VerbatimString => Some("vs"),
         }
     }
 
@@ -462,6 +488,18 @@ impl TokenKind {
             Self::Constant => "ConstantTok",
             Self::Tag => "OtherTok",
             Self::Attribute => "AttributeTok",
+            Self::Alert => "AlertTok",
+            Self::BaseN => "BaseNTok",
+            Self::BuiltIn => "BuiltInTok",
+            Self::Error => "ErrorTok",
+            Self::Extension => "ExtensionTok",
+            Self::Float => "FloatTok",
+            Self::Import => "ImportTok",
+            Self::Other => "OtherTok",
+            Self::SpecialChar => "SpecialCharTok",
+            Self::SpecialString => "SpecialStringTok",
+            Self::Variable => "VariableTok",
+            Self::VerbatimString => "VerbatimStringTok",
         }
     }
 }
@@ -738,6 +776,17 @@ pub fn latex_preamble(style: &str) -> String {
         ("ConstantTok", data_type, false),
         ("OtherTok", data_type, false),
         ("AttributeTok", function, false),
+        ("AlertTok", "FF0000", true),
+        ("BaseNTok", number, false),
+        ("BuiltInTok", keyword, false),
+        ("ErrorTok", "FF0000", true),
+        ("ExtensionTok", function, false),
+        ("FloatTok", number, false),
+        ("ImportTok", keyword, true),
+        ("SpecialCharTok", string, false),
+        ("SpecialStringTok", string, false),
+        ("VariableTok", function, false),
+        ("VerbatimStringTok", string, false),
     ];
     for (name, color, bold) in definitions {
         output.push_str(&format!(
@@ -886,6 +935,14 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Stri
         ));
     }
 
+    if let Some(tokens) =
+        reference_language(language).and_then(|name| lexers::tokenize(name, source))
+    {
+        if tokens.len() > MAX_CODE_TOKENS {
+            return Err("code block exceeds the syntax-highlighting token limit".into());
+        }
+        return Ok(Some(tokens));
+    }
     let syntaxes = syntax_set();
     let Some(syntax) = syntaxes.find_syntax_by_token(language) else {
         return Ok(None);

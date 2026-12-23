@@ -2340,7 +2340,7 @@ fn syntax_definition_changes_html_and_latex_tokenization() {
         "{custom_html_text}"
     );
     assert!(
-        custom_html_text.contains("<span class=\"st\">\"glow\"</span>"),
+        custom_html_text.contains("<span class=\"st\">&quot;glow&quot;</span>"),
         "{custom_html_text}"
     );
 

@@ -143,3 +143,35 @@ fn html_reader_rejects_invalid_tab_stops_and_bounds_expansion() {
         );
     }
 }
+
+#[test]
+fn hostile_html_is_bounded() {
+    let read_source = |source: &str| {
+        FormatRegistry::builtins().reader("html").unwrap().read(
+            source.as_bytes(),
+            &FormatOptions::default(),
+            &mut context(),
+        )
+    };
+    for rejected in [
+        "<div>".repeat(100_000),
+        format!(
+            "<p>{}</p><section role=doc-endnotes><li id=k>{}</li></section>",
+            "<a role=doc-noteref href='#k'>1</a>".repeat(5_000),
+            "y ".repeat(2_000)
+        ),
+    ] {
+        assert!(read_source(&rejected).is_err());
+    }
+    // Elements without an end must not be tried again for every ancestor.
+    for accepted in [
+        format!("{}x</div>", "<b>".repeat(400)),
+        "<table><tr><td>".repeat(150),
+        "<ul><li>".repeat(200),
+        format!("{}x", "<a>".repeat(50_000)),
+        "<table><tr><td colspan=99999999 rowspan=99999999>x</td></tr></table>".to_owned(),
+        "<".repeat(100_000),
+    ] {
+        assert!(read_source(&accepted).is_ok());
+    }
+}

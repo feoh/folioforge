@@ -1,0 +1,870 @@
+use super::{Lexer, TokenKind, contains};
+
+const FLOW: &[&str] = &[
+    "break", "case", "continue", "do", "done", "elif", "else", "esac", "fi", "for", "if", "return",
+    "select", "then", "until", "while",
+];
+const BUILT_INS: &[&str] = &[
+    ".", ":", "[", "alias", "bg", "bind", "builtin", "caller", "cd", "command", "compgen",
+    "complete", "coproc", "declare", "dirs", "disown", "echo", "enable", "eval", "exec", "exit",
+    "export", "fc", "fg", "getopts", "hash", "help", "history", "jobs", "kill", "let", "local",
+    "logout", "popd", "printf", "pushd", "pwd", "read", "readonly", "set", "shift", "shopt",
+    "source", "suspend", "test", "time", "times", "trap", "type", "typeset", "ulimit", "umask",
+    "unalias", "unset", "wait",
+];
+const COMMANDS: &[&str] = &[
+    "ar",
+    "autoconf",
+    "automake",
+    "awk",
+    "base64",
+    "basename",
+    "bash",
+    "bc",
+    "bison",
+    "bunzip2",
+    "bzcat",
+    "bzip2",
+    "cal",
+    "cat",
+    "cc",
+    "chattr",
+    "chgrp",
+    "chmod",
+    "chown",
+    "chroot",
+    "cksum",
+    "clang",
+    "clear",
+    "cmake",
+    "cmp",
+    "comm",
+    "cp",
+    "cpio",
+    "crontab",
+    "csplit",
+    "cut",
+    "date",
+    "dc",
+    "dd",
+    "df",
+    "diff",
+    "dirname",
+    "dmesg",
+    "du",
+    "ed",
+    "egrep",
+    "env",
+    "expand",
+    "expr",
+    "false",
+    "fgrep",
+    "file",
+    "find",
+    "flex",
+    "fmt",
+    "fold",
+    "free",
+    "ftp",
+    "fuser",
+    "gawk",
+    "gcc",
+    "gdb",
+    "getopt",
+    "gettext",
+    "git",
+    "grep",
+    "groff",
+    "groups",
+    "gs",
+    "gunzip",
+    "gzip",
+    "head",
+    "hexdump",
+    "hostname",
+    "iconv",
+    "id",
+    "install",
+    "join",
+    "kdialog",
+    "killall",
+    "last",
+    "ld",
+    "less",
+    "lex",
+    "ln",
+    "locate",
+    "login",
+    "lp",
+    "lpr",
+    "ls",
+    "lsattr",
+    "lsmod",
+    "m4",
+    "make",
+    "man",
+    "md5sum",
+    "mkdir",
+    "mkfifo",
+    "mknod",
+    "mktemp",
+    "more",
+    "mount",
+    "msgfmt",
+    "mv",
+    "nano",
+    "netstat",
+    "nice",
+    "nl",
+    "nm",
+    "nmap",
+    "nohup",
+    "nroff",
+    "numfmt",
+    "od",
+    "passwd",
+    "paste",
+    "patch",
+    "perl",
+    "pidof",
+    "ping",
+    "pr",
+    "printenv",
+    "ps",
+    "ps2pdf",
+    "readlink",
+    "realpath",
+    "rev",
+    "rm",
+    "rmdir",
+    "rsync",
+    "scp",
+    "sed",
+    "seq",
+    "sh",
+    "sha1sum",
+    "sha256sum",
+    "shred",
+    "shuf",
+    "sleep",
+    "sort",
+    "split",
+    "ssh",
+    "stat",
+    "strings",
+    "strip",
+    "stty",
+    "su",
+    "sudo",
+    "sum",
+    "svn",
+    "sync",
+    "tac",
+    "tail",
+    "tar",
+    "tee",
+    "touch",
+    "tput",
+    "tr",
+    "troff",
+    "true",
+    "truncate",
+    "tty",
+    "umount",
+    "uname",
+    "unexpand",
+    "uniq",
+    "unxz",
+    "unzip",
+    "updatedb",
+    "uptime",
+    "vi",
+    "vmstat",
+    "w",
+    "wall",
+    "wc",
+    "wget",
+    "whereis",
+    "which",
+    "who",
+    "whoami",
+    "write",
+    "xargs",
+    "xdg-open",
+    "xz",
+    "yacc",
+    "yes",
+    "zcat",
+    "zip",
+    "zsh",
+];
+/// Built-in commands whose arguments name variables.
+const DECLARING: &[&str] = &[
+    "declare", "export", "getopts", "local", "read", "readonly", "typeset", "unset",
+];
+const SEPARATORS: &str = ";&|<>() \t\n";
+
+/// Substitutions nested deeper than this are read as plain text.
+const MAX_NESTING: usize = 32;
+
+/// What the current word is.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Expect {
+    Command,
+    Argument,
+    /// An argument that names a variable.
+    Variable,
+    /// A `case` pattern.
+    Pattern,
+    /// Inside `[ ]` or `[[ ]]`.
+    Test,
+    /// The number after `return`.
+    Status,
+}
+
+/// What ends a list of commands.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum End {
+    Source,
+    Parenthesis,
+    Backquote,
+}
+
+struct HereDocument {
+    word: String,
+    is_literal: bool,
+    is_indented: bool,
+}
+
+pub(super) fn run(lexer: &mut Lexer<'_>) {
+    commands(lexer, End::Source, 0);
+}
+
+fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
+    let mut expect = Expect::Command;
+    let mut cases = 0_usize;
+    let mut awaits_in = false;
+    let mut documents: Vec<HereDocument> = Vec::new();
+    while let Some(character) = lexer.peek() {
+        let at_word_start = lexer
+            .previous()
+            .is_none_or(|previous| SEPARATORS.contains(previous) || previous == '`');
+        match character {
+            ')' if end == End::Parenthesis && expect != Expect::Pattern => return,
+            '`' if end == End::Backquote => return,
+            '\\' if lexer.starts_with("\\\n") => {
+                lexer.take(TokenKind::Type, 1);
+                lexer.take(TokenKind::Normal, 1);
+                continue;
+            }
+            '\n' => {
+                lexer.take(TokenKind::Normal, 1);
+                for document in documents.drain(..) {
+                    here_document(lexer, &document, nesting);
+                }
+                if expect != Expect::Pattern {
+                    expect = Expect::Command;
+                }
+                continue;
+            }
+            ' ' | '\t' => {
+                lexer.take_char(TokenKind::Normal);
+                continue;
+            }
+            '#' if at_word_start => {
+                let length = lexer.line_length();
+                lexer.comment(length);
+                continue;
+            }
+            '<' | '>' => {
+                if let Some(document) = redirection(lexer) {
+                    documents.push(document);
+                }
+                continue;
+            }
+            '&' if lexer.starts_with("&>") => {
+                let length = if lexer.starts_with("&>>") { 3 } else { 2 };
+                lexer.take(TokenKind::Operator, length);
+                continue;
+            }
+            ';' if cases > 0 && lexer.starts_with(";;") => {
+                lexer.take(TokenKind::ControlFlow, 2);
+                expect = Expect::Pattern;
+                continue;
+            }
+            ';' | '&' | '|' => {
+                let length = if lexer.starts_with("|&") {
+                    2
+                } else {
+                    lexer.span(|next| next == character).min(2)
+                };
+                lexer.take(TokenKind::Keyword, length);
+                if !matches!(expect, Expect::Pattern) && !(expect == Expect::Test && length == 2) {
+                    expect = Expect::Command;
+                }
+                continue;
+            }
+            '(' if expect == Expect::Pattern => {
+                lexer.take(TokenKind::Keyword, 1);
+                continue;
+            }
+            ')' => {
+                lexer.take(TokenKind::Keyword, 1);
+                expect = if expect == Expect::Pattern {
+                    Expect::Command
+                } else {
+                    Expect::Argument
+                };
+                continue;
+            }
+            '(' if lexer.starts_with("((") => {
+                lexer.take(TokenKind::Keyword, 2);
+                arithmetic(lexer, nesting);
+                if lexer.starts_with("))") {
+                    lexer.take(TokenKind::Keyword, 2);
+                }
+                expect = Expect::Argument;
+                continue;
+            }
+            '(' => {
+                lexer.take(TokenKind::Keyword, 1);
+                expect = Expect::Command;
+                continue;
+            }
+            _ => {}
+        }
+        let length = plain_word_length(lexer.rest());
+        let word = &lexer.rest()[..length];
+        if at_word_start && expect == Expect::Command {
+            if let Some(length) = function_name_length(lexer.rest()) {
+                lexer.take(TokenKind::Function, length);
+                continue;
+            }
+            if let Some(name) = assignment_length(lexer.rest()) {
+                assignment(lexer, name, nesting);
+                continue;
+            }
+            match word {
+                "{" | "}" => {
+                    lexer.take(TokenKind::Keyword, 1);
+                    continue;
+                }
+                "!" => {
+                    let length = if lexer.starts_with("! ") { 2 } else { 1 };
+                    lexer.take(TokenKind::Other, length);
+                    continue;
+                }
+                "[[" => {
+                    lexer.take(TokenKind::Keyword, 2);
+                    expect = Expect::Test;
+                    continue;
+                }
+                "function" => {
+                    lexer.take(TokenKind::Keyword, 8);
+                    let spaces = lexer.span(|next| next == ' ');
+                    let name = lexer.rest()[spaces..]
+                        .find(|next: char| SEPARATORS.contains(next))
+                        .unwrap_or(lexer.rest().len() - spaces);
+                    let parentheses = lexer.rest()[spaces + name..].starts_with("()");
+                    let length = spaces + name + if parentheses { 2 } else { 0 };
+                    lexer.take(TokenKind::Function, length);
+                    continue;
+                }
+                _ => {}
+            }
+            let after = &lexer.rest()[length..];
+            let is_static = !after.starts_with(['$', '"', '\'', '\\', '*'])
+                && (end == End::Backquote || !after.starts_with('`'));
+            if is_static && length > 0 {
+                if contains(FLOW, word) {
+                    lexer.take(TokenKind::ControlFlow, length);
+                    match word {
+                        "case" => {
+                            cases += 1;
+                            awaits_in = true;
+                            expect = Expect::Argument;
+                        }
+                        "for" | "select" => {
+                            awaits_in = true;
+                            expect = Expect::Argument;
+                        }
+                        "esac" => {
+                            cases = cases.saturating_sub(1);
+                            expect = Expect::Argument;
+                        }
+                        "done" | "fi" => expect = Expect::Argument,
+                        "return" => expect = Expect::Status,
+                        _ => {}
+                    }
+                } else if contains(BUILT_INS, word) {
+                    lexer.take(TokenKind::BuiltIn, length);
+                    expect = match word {
+                        "[" => Expect::Test,
+                        "time" | "test" => Expect::Argument,
+                        "let" => {
+                            lexer.take(TokenKind::Normal, lexer.span(|next| next == ' '));
+                            arithmetic(lexer, nesting);
+                            Expect::Argument
+                        }
+                        _ if contains(DECLARING, word) => Expect::Variable,
+                        _ => Expect::Argument,
+                    };
+                } else {
+                    let kind = if contains(COMMANDS, word) {
+                        TokenKind::Function
+                    } else {
+                        TokenKind::Extension
+                    };
+                    lexer.take(kind, length);
+                    expect = Expect::Argument;
+                }
+                continue;
+            }
+            expect = Expect::Argument;
+        }
+        if awaits_in && at_word_start && word == "in" {
+            lexer.take(TokenKind::Keyword, 2);
+            awaits_in = false;
+            if cases > 0 {
+                expect = Expect::Pattern;
+            }
+            continue;
+        }
+        if expect == Expect::Pattern && at_word_start && word == "esac" {
+            lexer.take(TokenKind::ControlFlow, 4);
+            cases = cases.saturating_sub(1);
+            expect = Expect::Argument;
+            continue;
+        }
+        if expect == Expect::Test && at_word_start {
+            match word {
+                "]" => {
+                    lexer.take(TokenKind::BuiltIn, 1);
+                    expect = Expect::Argument;
+                    continue;
+                }
+                "]]" => {
+                    lexer.take(TokenKind::Keyword, 2);
+                    expect = Expect::Argument;
+                    continue;
+                }
+                "!" | "=" | "==" | "!=" | "=~" => {
+                    lexer.take(TokenKind::Other, length);
+                    continue;
+                }
+                _ if is_option(word) => {
+                    lexer.take(TokenKind::Other, length);
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        if expect == Expect::Status && at_word_start && is_number(word) {
+            lexer.take(TokenKind::Number, length);
+            continue;
+        }
+        if at_word_start && is_number(word) && lexer.rest()[length..].starts_with(['<', '>']) {
+            lexer.take(TokenKind::Number, length);
+            continue;
+        }
+        if expect == Expect::Variable && at_word_start {
+            if let Some(name) = assignment_length(lexer.rest()) {
+                assignment(lexer, name, nesting);
+                continue;
+            }
+            if word.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_') {
+                lexer.take(TokenKind::Variable, length);
+                continue;
+            }
+        }
+        if matches!(expect, Expect::Argument | Expect::Variable | Expect::Status)
+            && at_word_start
+            && is_option(word)
+        {
+            let name = word.find('=').unwrap_or(length);
+            lexer.take(TokenKind::Attribute, name);
+            if name < length {
+                lexer.take(TokenKind::Operator, 1);
+            }
+            continue;
+        }
+        let plain = if expect == Expect::Pattern {
+            TokenKind::SpecialString
+        } else {
+            TokenKind::Normal
+        };
+        word_part(lexer, plain, nesting);
+    }
+}
+
+fn is_number(word: &str) -> bool {
+    !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn is_option(word: &str) -> bool {
+    word.len() > 1
+        && word.starts_with('-')
+        && word[1..].starts_with(|next: char| next.is_ascii_alphanumeric() || next == '-')
+}
+
+/// Length of a word up to anything with a meaning of its own.
+fn plain_word_length(source: &str) -> usize {
+    source
+        .find(|character: char| {
+            SEPARATORS.contains(character) || matches!(character, '$' | '"' | '\'' | '`' | '\\')
+        })
+        .unwrap_or(source.len())
+}
+
+/// Length of `name()` where a function is defined.
+fn function_name_length(source: &str) -> Option<usize> {
+    let name = source.find(|character: char| {
+        !(character.is_alphanumeric() || matches!(character, '_' | '-' | '.' | ':'))
+    })?;
+    (name > 0 && source[name..].starts_with("()")).then_some(name + 2)
+}
+
+/// Length of the variable name in an assignment.
+fn assignment_length(source: &str) -> Option<usize> {
+    let name =
+        source.find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))?;
+    let is_name = source.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_');
+    let after = &source[name..];
+    (is_name && (after.starts_with('=') || after.starts_with("+="))).then_some(name)
+}
+
+fn assignment(lexer: &mut Lexer<'_>, name: usize, nesting: usize) {
+    lexer.take(TokenKind::Variable, name);
+    let operator = if lexer.starts_with("+=") { 2 } else { 1 };
+    lexer.take(TokenKind::Operator, operator);
+    if !lexer.starts_with("(") {
+        return;
+    }
+    lexer.take(TokenKind::Variable, 1);
+    while let Some(character) = lexer.peek() {
+        match character {
+            ')' => return lexer.take(TokenKind::Variable, 1),
+            ' ' | '\t' | '\n' => lexer.take_char(TokenKind::Normal),
+            _ => word_part(lexer, TokenKind::Normal, nesting),
+        }
+    }
+}
+
+/// One part of a word: text, a quotation, an expansion or a pattern.
+fn word_part(lexer: &mut Lexer<'_>, plain: TokenKind, nesting: usize) {
+    let Some(character) = lexer.peek() else {
+        return;
+    };
+    match character {
+        '"' => quoted(lexer, nesting),
+        '\'' => {
+            let length = lexer.rest()[1..]
+                .find('\'')
+                .map_or(lexer.rest().len(), |end| end + 2);
+            lexer.take(TokenKind::String, length);
+        }
+        '$' | '`' => {
+            if !expansion(lexer, nesting) {
+                lexer.take(plain, 1);
+            }
+        }
+        '\\' => {
+            let next = lexer.rest()[1..]
+                .chars()
+                .next()
+                .filter(|next| *next != '\n')
+                .map_or(0, char::len_utf8);
+            lexer.take(TokenKind::Type, 1 + next);
+        }
+        '*' | '?' => lexer.take_char(TokenKind::Preprocessor),
+        '[' if plain == TokenKind::Normal => {
+            let close =
+                lexer.rest()[1..].find(|next: char| next == ']' || SEPARATORS.contains(next));
+            match close {
+                Some(close) if close > 0 && lexer.rest()[1 + close..].starts_with(']') => {
+                    lexer.take(TokenKind::Preprocessor, 1);
+                    lexer.take(TokenKind::SpecialString, close);
+                    lexer.take(TokenKind::Preprocessor, 1);
+                }
+                _ => lexer.take(plain, 1),
+            }
+        }
+        '{' => {
+            let close = lexer
+                .rest()
+                .find(|next: char| next == '}' || SEPARATORS.contains(next));
+            let braces = close
+                .filter(|close| lexer.rest()[*close..].starts_with('}'))
+                .map(|close| &lexer.rest()[..=close])
+                .filter(|braces| braces.contains(',') && !braces.contains(['$', '"', '\'']));
+            let Some(braces) = braces else {
+                return lexer.take(plain, 1);
+            };
+            for (index, part) in braces.split(',').enumerate() {
+                if index > 0 {
+                    lexer.take(TokenKind::Operator, 1);
+                }
+                lexer.take(TokenKind::Type, part.len());
+            }
+        }
+        _ => {
+            let first = character.len_utf8();
+            let length = lexer.rest()[first..]
+                .find(|next: char| {
+                    SEPARATORS.contains(next)
+                        || matches!(next, '$' | '"' | '\'' | '`' | '\\' | '*' | '?' | '[' | '{')
+                })
+                .map_or(lexer.rest().len(), |end| end + first);
+            lexer.take(plain, length);
+        }
+    }
+}
+
+fn quoted(lexer: &mut Lexer<'_>, nesting: usize) {
+    lexer.take(TokenKind::String, 1);
+    while let Some(character) = lexer.peek() {
+        match character {
+            '"' => return lexer.take(TokenKind::String, 1),
+            '\\' if lexer.rest()[1..].starts_with(['"', '\\', '$', '`', '\n']) => {
+                lexer.take(TokenKind::Type, 2);
+            }
+            '$' | '`' => {
+                if !expansion(lexer, nesting) {
+                    lexer.take(TokenKind::String, 1);
+                }
+            }
+            _ => lexer.take_char(TokenKind::String),
+        }
+    }
+}
+
+/// Lex a `$` or backquote expansion. Returns whether there is one.
+fn expansion(lexer: &mut Lexer<'_>, nesting: usize) -> bool {
+    let rest = lexer.rest();
+    if nesting >= MAX_NESTING {
+        return false;
+    }
+    if rest.starts_with('`') {
+        lexer.take(TokenKind::Keyword, 1);
+        commands(lexer, End::Backquote, nesting + 1);
+        if lexer.starts_with("`") {
+            lexer.take(TokenKind::Keyword, 1);
+        }
+        return true;
+    }
+    let body = &rest[1..];
+    if body.starts_with("((") {
+        lexer.take(TokenKind::Variable, 3);
+        arithmetic(lexer, nesting + 1);
+        if lexer.starts_with("))") {
+            lexer.take(TokenKind::Variable, 2);
+        }
+    } else if body.starts_with('(') {
+        lexer.take(TokenKind::Variable, 2);
+        commands(lexer, End::Parenthesis, nesting + 1);
+        if lexer.starts_with(")") {
+            lexer.take(TokenKind::Variable, 1);
+        }
+    } else if body.starts_with('{') {
+        parameter(lexer, nesting + 1);
+    } else if body.starts_with('\'') {
+        ansi_quoted(lexer);
+    } else if body.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_') {
+        let length = body
+            .find(|next: char| !(next.is_ascii_alphanumeric() || next == '_'))
+            .unwrap_or(body.len());
+        lexer.take(TokenKind::Variable, 1 + length);
+    } else if body.starts_with(|first: char| {
+        first.is_ascii_digit() || matches!(first, '?' | '$' | '!' | '@' | '*' | '#' | '-')
+    }) {
+        lexer.take(TokenKind::Variable, 2);
+    } else {
+        return false;
+    }
+    true
+}
+
+fn ansi_quoted(lexer: &mut Lexer<'_>) {
+    lexer.take(TokenKind::String, 2);
+    while let Some(character) = lexer.peek() {
+        match character {
+            '\'' => return lexer.take(TokenKind::String, 1),
+            '\\' => {
+                let next = lexer.rest()[1..].chars().next().map_or(0, char::len_utf8);
+                lexer.take(TokenKind::Type, 1 + next);
+            }
+            _ => lexer.take_char(TokenKind::String),
+        }
+    }
+}
+
+/// Lex `${...}`.
+fn parameter(lexer: &mut Lexer<'_>, nesting: usize) {
+    lexer.take(TokenKind::Variable, 2);
+    if lexer.rest()[..].starts_with(['#', '!']) && !lexer.rest()[1..].starts_with('}') {
+        lexer.take(TokenKind::Operator, 1);
+    }
+    let name = lexer.span(|next| next.is_ascii_alphanumeric() || matches!(next, '_' | '@' | '*'));
+    lexer.take(TokenKind::Variable, name);
+    if lexer.starts_with("[@]") || lexer.starts_with("[*]") {
+        lexer.take(TokenKind::Operator, 3);
+    } else if lexer.starts_with("[") {
+        lexer.take(TokenKind::Operator, 1);
+        arithmetic(lexer, nesting);
+        if lexer.starts_with("]") {
+            lexer.take(TokenKind::Operator, 1);
+        }
+    }
+    let rest = lexer.rest();
+    let is_slice = rest.starts_with(':') && !rest[1..].starts_with(['-', '=', '+', '?']);
+    let is_replacement = rest.starts_with('/');
+    if !rest.starts_with('}') {
+        let length = [
+            ":-", ":=", ":+", ":?", "//", "/#", "/%", "##", "%%", "^^", ",,", "#", "%", "/", ":",
+            "-", "=", "+", "?", "^", ",", "@",
+        ]
+        .iter()
+        .find(|operator| rest.starts_with(**operator))
+        .map_or(0, |operator| operator.len());
+        lexer.take(TokenKind::Operator, length);
+    }
+    if is_slice {
+        arithmetic(lexer, nesting);
+        if lexer.starts_with(":") {
+            lexer.take(TokenKind::Operator, 1);
+            arithmetic(lexer, nesting);
+        }
+    }
+    let mut in_pattern = is_replacement;
+    while let Some(character) = lexer.peek() {
+        match character {
+            '}' => return lexer.take(TokenKind::Variable, 1),
+            '/' if in_pattern => {
+                in_pattern = false;
+                lexer.take(TokenKind::Operator, 1);
+            }
+            ' ' | '\t' | '\n' | ';' | '&' | '|' | '<' | '>' | '(' | ')' => {
+                lexer.take_char(TokenKind::Normal);
+            }
+            '"' | '\'' | '$' | '`' | '\\' | '*' | '?' => {
+                word_part(lexer, TokenKind::Normal, nesting);
+            }
+            _ if in_pattern => lexer.take_char(TokenKind::SpecialString),
+            _ => lexer.take_char(TokenKind::Normal),
+        }
+    }
+}
+
+/// Lex an arithmetic expression up to an unmatched `)` or `]`, a slice's `:`
+/// or `}`, or the end of a line.
+fn arithmetic(lexer: &mut Lexer<'_>, nesting: usize) {
+    let mut open = 0_usize;
+    while let Some(character) = lexer.peek() {
+        match character {
+            ')' | ']' if open == 0 => return,
+            '}' | '\n' => return,
+            ':' if open == 0 && nesting > 0 && !lexer.rest()[1..].starts_with(' ') => return,
+            '(' | ')' => {
+                open = if character == '(' { open + 1 } else { open - 1 };
+                lexer.take(TokenKind::Operator, 1);
+            }
+            ';' => {
+                // `let` ends here, a `for` header goes on.
+                let in_header = lexer
+                    .rest()
+                    .find("))")
+                    .is_some_and(|end| !lexer.rest()[..end].contains(['\n', '(', '$', '"']));
+                if !in_header {
+                    return;
+                }
+                lexer.take(TokenKind::Keyword, 1);
+            }
+            '&' if lexer.starts_with("&&") => lexer.take(TokenKind::Keyword, 2),
+            '|' if lexer.starts_with("||") => lexer.take(TokenKind::Keyword, 2),
+            '0'..='9' => {
+                let length = lexer.span(|next| next.is_ascii_alphanumeric());
+                lexer.take(TokenKind::Number, length);
+            }
+            '$' | '`' => {
+                if !expansion(lexer, nesting) {
+                    lexer.take(TokenKind::Operator, 1);
+                }
+            }
+            '"' | '\'' => word_part(lexer, TokenKind::Normal, nesting),
+            _ if character.is_ascii_alphabetic() || character == '_' => {
+                let length = lexer.span(|next| next.is_ascii_alphanumeric() || next == '_');
+                lexer.take(TokenKind::Variable, length);
+            }
+            _ if "+-*/%=<>!&|^~?:,".contains(character) => {
+                lexer.take(TokenKind::Operator, 1);
+            }
+            _ => lexer.take_char(TokenKind::Normal),
+        }
+    }
+}
+
+/// Lex a redirection operator with a file descriptor or here-document word.
+fn redirection(lexer: &mut Lexer<'_>) -> Option<HereDocument> {
+    let rest = lexer.rest();
+    if rest.starts_with("<<<") {
+        lexer.take(TokenKind::Operator, 3);
+        return None;
+    }
+    if let Some(after) = rest.strip_prefix("<<") {
+        let is_indented = after.starts_with('-');
+        let start = 2 + usize::from(is_indented);
+        let word_length = rest[start..]
+            .find(|next: char| SEPARATORS.contains(next))
+            .unwrap_or(rest.len() - start);
+        let written = &rest[start..start + word_length];
+        lexer.take(TokenKind::Operator, start + word_length);
+        if written.is_empty() {
+            return None;
+        }
+        return Some(HereDocument {
+            word: written.replace(['\'', '"', '\\'], ""),
+            is_literal: written.contains(['\'', '"', '\\']),
+            is_indented,
+        });
+    }
+    let length = [">>", ">&", "<&", ">|", "<>", "<(", ">("]
+        .iter()
+        .find(|operator| rest.starts_with(**operator))
+        .map_or(1, |operator| operator.len());
+    let duplicates = rest[1..].starts_with('&');
+    lexer.take(TokenKind::Operator, length);
+    if duplicates {
+        let length = lexer.span(|next| next.is_ascii_digit() || next == '-');
+        lexer.take(TokenKind::Number, length);
+    }
+    None
+}
+
+fn here_document(lexer: &mut Lexer<'_>, document: &HereDocument, nesting: usize) {
+    while !lexer.rest().is_empty() {
+        let length = lexer.line_length();
+        let line = &lexer.rest()[..length];
+        let candidate = if document.is_indented {
+            line.trim_start_matches('\t')
+        } else {
+            line
+        };
+        if candidate == document.word {
+            return lexer.take(TokenKind::Operator, length);
+        }
+        if document.is_literal {
+            lexer.take(TokenKind::String, length);
+        } else {
+            let end = lexer.position + length;
+            while lexer.position < end {
+                match lexer.peek() {
+                    Some('$' | '`') if expansion(lexer, nesting) => {}
+                    _ => lexer.take_char(TokenKind::String),
+                }
+            }
+        }
+        if lexer.starts_with("\n") {
+            lexer.take(TokenKind::String, 1);
+        }
+    }
+}

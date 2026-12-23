@@ -1,0 +1,251 @@
+//! Code blocks and inline code, with or without highlighting.
+
+use super::attributes::{
+    attributes, borrow_pairs, key_values, output_identifier, push_classes, push_identifier,
+};
+use super::markup::{Attributes, Markup, escape_attribute, escape_text};
+use super::render::Renderer;
+use crate::highlight::{Token, TokenKind, reference_language, start_line};
+use crate::registry::SyntaxHighlighting;
+use folio_core::model::Attr;
+
+impl Renderer<'_> {
+    pub(super) fn code_block(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
+        if attr.identifier.is_empty() {
+            self.code_blocks += 1;
+        }
+        let number_lines = attr
+            .classes
+            .iter()
+            .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
+        let highlighted = self.highlight(attr, source);
+        if !self.highlighting() || (highlighted.is_none() && !number_lines) {
+            out.open("pre", &attributes(attr, self.html5));
+            out.raw("<code>");
+            out.verbatim(&escape_attribute(source));
+            out.raw("</code></pre>");
+            return;
+        }
+        let start = if number_lines {
+            start_line(attr).unwrap_or_else(|message| {
+                self.fail(message);
+                1
+            })
+        } else {
+            1
+        };
+        let (language, tokens) = match highlighted {
+            Some((language, tokens)) => (Some(language), tokens),
+            None => (None, plain_token(source)),
+        };
+        self.has_highlight |= language.is_some();
+        let id = if attr.identifier.is_empty() {
+            format!("cb{}", self.code_blocks)
+        } else {
+            output_identifier(&attr.identifier, self.html5)
+        };
+        let mut wrapper: Attributes = vec![
+            ("class".into(), "sourceCode".into()),
+            ("id".into(), id.clone()),
+        ];
+        wrapper.extend(key_values(borrow_pairs(attr), self.html5));
+        out.open("div", &wrapper);
+        let mut classes = Attributes::new();
+        push_classes(
+            &mut classes,
+            ["sourceCode"]
+                .into_iter()
+                .chain(number_lines.then_some("numberSource"))
+                .chain(attr.classes.iter().map(String::as_str)),
+        );
+        out.open("pre", &classes);
+        let counter = if number_lines && start != 1 {
+            format!(
+                " style=\"counter-reset: source-line {};\"",
+                start.saturating_sub(1)
+            )
+        } else {
+            String::new()
+        };
+        out.raw("<code class=");
+        out.verbatim(&format!(
+            "\"{}\"{counter}>",
+            escape_attribute(&code_class(language.as_deref()))
+        ));
+        for (index, line) in token_lines(&tokens, source).iter().enumerate() {
+            if index > 0 {
+                out.newline();
+            }
+            let number = start + index;
+            let line_id = escape_attribute(&format!("{id}-{number}"));
+            let accessibility = match (number_lines, self.html5) {
+                (true, true) => format!(" aria-label=\"{number}\""),
+                (true, false) => String::new(),
+                (false, true) => " aria-hidden=\"true\" tabindex=\"-1\"".to_owned(),
+                (false, false) => " tabindex=\"-1\"".to_owned(),
+            };
+            out.raw(&format!(
+                "<span id=\"{line_id}\"><a href=\"#{line_id}\"{accessibility}></a>"
+            ));
+            push_tokens(line, out);
+            out.raw("</span>");
+        }
+        out.raw("</code></pre></div>");
+    }
+
+    pub(super) fn code(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
+        if let Some((language, tokens)) = self.highlight(attr, source) {
+            self.has_highlight = true;
+            let tag = code_tag(attr);
+            let mut inline = Attributes::new();
+            push_identifier(&mut inline, self.html5, &attr.identifier);
+            push_classes(
+                &mut inline,
+                ["sourceCode", &language].into_iter().chain(
+                    attr.classes
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|class| *class != language),
+                ),
+            );
+            inline.sort_by_key(|(name, _)| name != "class");
+            inline.extend(key_values(borrow_pairs(attr), self.html5));
+            if let Some(tag) = tag {
+                out.open(tag, &[]);
+            }
+            out.open("code", &inline);
+            for (index, line) in token_lines(&tokens, source).iter().enumerate() {
+                if index > 0 {
+                    out.newline();
+                }
+                push_tokens(line, out);
+            }
+            out.raw("</code>");
+            if let Some(tag) = tag {
+                out.close(tag);
+            }
+            return;
+        }
+        let mut attr = attr.clone();
+        let tag = match code_tag(&attr) {
+            Some(tag) => {
+                let class = if tag == "samp" { "sample" } else { "variable" };
+                attr.classes.retain(|name| name != class);
+                tag
+            }
+            None => "code",
+        };
+        out.open(tag, &attributes(&attr, self.html5));
+        out.raw(&escape_text(source));
+        out.close(tag);
+    }
+
+    fn highlighting(&self) -> bool {
+        !matches!(self.options.syntax_highlighting, SyntaxHighlighting::None)
+    }
+
+    /// The code's language and tokens, when one of its classes names a
+    /// language that can be highlighted.
+    fn highlight(&mut self, attr: &Attr, source: &str) -> Option<(String, Vec<Token>)> {
+        if !self.highlighting() {
+            return None;
+        }
+        for class in &attr.classes {
+            let custom = crate::highlight::tokenize_custom_definitions(
+                &self.options.syntax_definition,
+                class,
+                source,
+            );
+            match custom {
+                Ok(Some(tokens)) => return Some((class.clone(), tokens)),
+                Ok(None) => {}
+                Err(message) => self.fail(message),
+            }
+            let Some(language) = reference_language(class) else {
+                continue;
+            };
+            let tokens = crate::highlight::tokenize(class, source).unwrap_or_else(|message| {
+                self.fail(message);
+                None
+            });
+            return Some((
+                short_language_name(language),
+                tokens.unwrap_or_else(|| plain_token(source)),
+            ));
+        }
+        None
+    }
+}
+
+fn plain_token(source: &str) -> Vec<Token> {
+    vec![Token {
+        kind: TokenKind::Normal,
+        text: source.to_owned(),
+    }]
+}
+
+fn code_tag(attr: &Attr) -> Option<&'static str> {
+    let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+    if has_class("sample") {
+        Some("samp")
+    } else if has_class("variable") {
+        Some("var")
+    } else {
+        None
+    }
+}
+
+fn code_class(language: Option<&str>) -> String {
+    language.map_or_else(
+        || "sourceCode".to_owned(),
+        |language| format!("sourceCode {language}"),
+    )
+}
+
+/// The class name for a language's full name.
+fn short_language_name(language: &str) -> String {
+    match language {
+        "c++" => "cpp".to_owned(),
+        "c#" => "cs".to_owned(),
+        "django html template" => "djangotemplate".to_owned(),
+        _ => language
+            .chars()
+            .filter(|character| character.is_alphanumeric())
+            .collect(),
+    }
+}
+
+fn push_tokens(tokens: &[Token], out: &mut Markup) {
+    for token in tokens {
+        let text = escape_attribute(&token.text);
+        match token.kind.html_class() {
+            Some(class) => out.raw(&format!("<span class=\"{class}\">{text}</span>")),
+            None => out.raw(&text),
+        }
+    }
+}
+
+fn token_lines(tokens: &[Token], source: &str) -> Vec<Vec<Token>> {
+    if source.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = Vec::new();
+    let mut current = Vec::new();
+    for token in tokens {
+        for (index, text) in token.text.split('\n').enumerate() {
+            if index > 0 {
+                lines.push(std::mem::take(&mut current));
+            }
+            if !text.is_empty() {
+                current.push(Token {
+                    kind: token.kind,
+                    text: text.to_owned(),
+                });
+            }
+        }
+    }
+    if !current.is_empty() || !source.ends_with('\n') {
+        lines.push(current);
+    }
+    lines
+}
