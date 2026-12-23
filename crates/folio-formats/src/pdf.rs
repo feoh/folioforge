@@ -269,6 +269,21 @@ fn render_intermediate(
     registry
         .writer(name)?
         .write(document, &intermediate_options, context, &mut output)?;
+    if route.intermediate == Intermediate::Ms {
+        // groff drops these characters, so text after one could become the
+        // start of a line, and a request such as `.so` would read a file.
+        // Removing them here would do the same; `\&` prints nothing but keeps
+        // its place.
+        let mut source = Vec::with_capacity(output.main.len());
+        for byte in output.main {
+            if byte < b' ' && !matches!(byte, b'\n' | b'\t') {
+                source.extend_from_slice(b"\\&");
+            } else {
+                source.push(byte);
+            }
+        }
+        output.main = source;
+    }
     if !output.named.is_empty() {
         return Err(FormatError::new(
             "pdf",
