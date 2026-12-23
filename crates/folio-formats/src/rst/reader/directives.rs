@@ -484,9 +484,22 @@ impl Parser<'_> {
                     long.push(Block::Plain(caption.clone()));
                 }
                 long.extend(legend);
+                let alt = match directive.field("alt") {
+                    Some(alt) => {
+                        let mut label = Vec::new();
+                        for word in words(&alt) {
+                            if !label.is_empty() {
+                                label.push(Inline::Space);
+                            }
+                            label.push(Inline::Str(word));
+                        }
+                        label
+                    }
+                    None => caption,
+                };
                 let image = Inline::Image(
                     directive.image_attr("class"),
-                    caption,
+                    alt,
                     Target {
                         url: escape_uri(&top),
                         title: String::new(),
@@ -500,6 +513,35 @@ impl Parser<'_> {
                     Caption { short: None, long },
                     vec![Block::Plain(vec![image])],
                 )]
+            }
+            "table" => {
+                let title = self.nested(|parser| {
+                    let mut inner = Parser::new(&top, parser.st, false);
+                    let mut title = inlines::Builder::default();
+                    while let Some(piece) = inner.inline() {
+                        title.extend(piece);
+                    }
+                    title.trimmed()
+                });
+                let mut contents = self.parse_blocks_text(&body, false);
+                let [Block::Table(table)] = contents.as_mut_slice() else {
+                    return Vec::new();
+                };
+                if !title.is_empty() {
+                    table.caption.long = vec![Block::Plain(title)];
+                }
+                let shares: Vec<f64> = words(&directive.field("widths").unwrap_or_default())
+                    .iter()
+                    .filter_map(|width| width.parse().ok())
+                    .collect();
+                if shares.len() == table.columns.len() {
+                    // Pandoc measures the widths against a 72-column line.
+                    let line = 72.0 - shares.len() as f64;
+                    for (column, share) in table.columns.iter_mut().zip(shares) {
+                        column.width = Some(share / line);
+                    }
+                }
+                contents
             }
             "class" => {
                 let attr = Attr {

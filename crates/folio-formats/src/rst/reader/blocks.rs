@@ -70,8 +70,32 @@ impl<'s> Parser<'s> {
     /// Pandoc's `indentedBlock`: indented lines, possibly separated by blank
     /// lines, with up to the first line's indentation removed.
     pub(super) fn indented_block(&mut self) -> Option<String> {
+        self.gobbled_block(self.count_spaces(self.pos))
+    }
+
+    /// The smallest indentation of the indented lines from here on.
+    fn least_indentation(&self) -> usize {
+        let mut least = self.count_spaces(self.pos);
+        let mut start = self.pos;
+        while start < self.c.len() {
+            let end = self.c[start..]
+                .iter()
+                .position(|ch| *ch == '\n')
+                .map_or(self.c.len(), |length| start + length);
+            if !self.c[start..end].iter().all(|ch| ch.is_whitespace()) {
+                let indent = self.count_spaces(start);
+                if indent == 0 {
+                    break;
+                }
+                least = least.min(indent);
+            }
+            start = end + 1;
+        }
+        least
+    }
+
+    fn gobbled_block(&mut self, indent: usize) -> Option<String> {
         let start = self.pos;
-        let indent = self.count_spaces(self.pos);
         if indent == 0 {
             return None;
         }
@@ -160,7 +184,8 @@ impl<'s> Parser<'s> {
     }
 
     fn block_quote(&mut self) -> Option<Vec<Block>> {
-        let raw = self.indented_block()?;
+        // Text above less indented text is a quotation inside this one.
+        let raw = self.gobbled_block(self.least_indentation())?;
         let contents = self.parse_blocks_text(&(raw + "\n\n"), false);
         Some(vec![Block::BlockQuote(contents)])
     }
