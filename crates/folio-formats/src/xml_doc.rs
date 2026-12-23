@@ -6,8 +6,8 @@
 use crate::registry::{FormatOptions, TopLevelDivision};
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
-    MathType, QuoteType, Row, Table, TableBody,
+    Alignment, Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberDelimiter,
+    ListNumberStyle, MathType, QuoteType, Row, Table, TableBody,
 };
 use std::collections::VecDeque;
 use unicode_width::UnicodeWidthStr;
@@ -870,11 +870,15 @@ fn simple_rows(rows: &[Row], columns: usize) -> Result<Vec<Vec<&[Block]>>, Strin
         .collect())
 }
 
-/// Whether a table head or foot has no content and can be left out.
+/// Whether a table head or foot has only blank cells and can be left out.
 pub(crate) fn rows_are_empty(rows: &[Row]) -> bool {
-    rows.iter()
-        .flat_map(|row| &row.cells)
-        .all(|cell| cell.blocks.is_empty())
+    let is_blank = |cell: &Cell| {
+        cell.blocks.is_empty()
+            && cell.attr == Attr::empty()
+            && cell.alignment == Alignment::Default
+            && (cell.row_span, cell.column_span) == (1, 1)
+    };
+    rows.iter().flat_map(|row| &row.cells).all(is_blank)
 }
 
 /// Whether list items are set without space between them.

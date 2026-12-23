@@ -153,12 +153,9 @@ impl Fb2<'_> {
                 .enumerate()
                 .map(|(index, mut content)| {
                     let number = (index + 1).to_string();
-                    let title =
-                        element("title", vec![element("p", vec![text(number.as_str())])]);
+                    let title = element("title", vec![element("p", vec![text(number.as_str())])]);
                     content.insert(0, title);
-                    Node::Element(
-                        Element::new("section", content).with("id", format!("n{number}")),
-                    )
+                    Node::Element(Element::new("section", content).with("id", format!("n{number}")))
                 })
                 .collect();
             children.push(Node::Element(
@@ -279,17 +276,16 @@ impl Fb2<'_> {
                 }
                 let content = self.inlines(inlines)?;
                 match (block, inlines.as_slice()) {
-                    (Block::Plain(_), _) | (_, [Inline::Math(MathType::DisplayMath, _)]) => {
-                        content
-                    }
+                    (Block::Plain(_), _) | (_, [Inline::Math(MathType::DisplayMath, _)]) => content,
                     _ => vec![element("p", content)],
                 }
             }
             Block::CodeBlock(_, code) => {
                 let mut lines = vec![empty_line()];
-                lines.extend(code.lines().map(|line| {
-                    element("p", vec![element("code", vec![text(line)])])
-                }));
+                lines.extend(
+                    code.lines()
+                        .map(|line| element("p", vec![element("code", vec![text(line)])])),
+                );
                 lines.push(empty_line());
                 lines
             }
@@ -309,8 +305,7 @@ impl Fb2<'_> {
                     children.extend(self.blocks(content)?);
                     let mut element = Element::new("section", children);
                     if !section.identifier.is_empty() {
-                        element =
-                            element.with("id", crate::xml_doc::xml_id(&section.identifier));
+                        element = element.with("id", crate::xml_doc::xml_id(&section.identifier));
                     }
                     vec![Node::Element(element)]
                 }
@@ -340,7 +335,9 @@ impl Fb2<'_> {
                     let mut blocks = Vec::new();
                     for definition in definitions {
                         let mut definition = definition.clone();
-                        definition.iter_mut().for_each(|block| indent(block, DEFINITION_INDENT));
+                        definition
+                            .iter_mut()
+                            .for_each(|block| indent(block, DEFINITION_INDENT));
                         blocks.append(&mut spaced(definition));
                     }
                     output.extend(self.blocks(&blocks)?);
@@ -462,9 +459,7 @@ impl Fb2<'_> {
                 };
                 Node::Element(Element::new("a", self.inlines(children)?).with("l:href", url))
             }
-            Inline::Image(_, alternate, target) => {
-                self.image("inlineImageType", alternate, target)
-            }
+            Inline::Image(_, alternate, target) => self.image("inlineImageType", alternate, target),
             Inline::Note(blocks) => {
                 let index = self.notes.len();
                 let outer = std::mem::replace(&mut self.in_note, true);
@@ -577,9 +572,8 @@ fn split_at<T>(items: &[T], is_separator: impl Fn(&T) -> bool) -> Vec<&[T]> {
 }
 
 fn author_element(name: &str) -> Node {
-    let (addresses, names): (Vec<&str>, Vec<&str>) = name
-        .split_whitespace()
-        .partition(|word| word.contains('@'));
+    let (addresses, names): (Vec<&str>, Vec<&str>) =
+        name.split_whitespace().partition(|word| word.contains('@'));
     let part = |name: &str, value: String| element(name, vec![text(value)]);
     let mut children = match names.as_slice() {
         [] => Vec::new(),
@@ -689,8 +683,7 @@ fn parse_markup(markup: &str) -> Result<Vec<Node>, FormatError> {
     let mut reader = quick_xml::Reader::from_str(markup);
     let mut stack = vec![Element::new("", Vec::new())];
     let start = |event: &quick_xml::events::BytesStart<'_>| {
-        let mut element =
-            Element::new(&String::from_utf8_lossy(event.name().as_ref()), Vec::new());
+        let mut element = Element::new(&String::from_utf8_lossy(event.name().as_ref()), Vec::new());
         for attribute in event.attributes() {
             let attribute = attribute.map_err(|e| invalid(e.to_string()))?;
             let value = attribute
