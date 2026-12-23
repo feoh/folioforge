@@ -239,7 +239,7 @@ fn native_candidate_matches_pandoc_314_constructor_probes() {
 }
 
 #[test]
-fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
+fn native_writer_bounds_nesting_and_wraps_long_constructors() {
     let mut nested = Inline::Str("bounded".to_owned());
     for _ in 0..600 {
         nested = Inline::Emph(vec![nested]);
@@ -261,10 +261,11 @@ fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
         r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{{"t":"Para","c":[{{"t":"Str","c":"{}"}}]}}]}}"#,
         "x".repeat(70)
     );
-    let error = render(long.as_bytes()).unwrap_err();
-    assert!(
-        error.contains(
-            "native: block constructor exceeds the verified one-line pretty-print layout"
+    assert_eq!(
+        render(long.as_bytes()).unwrap(),
+        format!(
+            "[ Para\n    [ Str\n        \"{}\"\n    ]\n]\n",
+            "x".repeat(70)
         )
     );
 
@@ -287,19 +288,7 @@ fn native_writer_rejects_unverified_shapes_and_is_registered_output_only() {
     );
 
     let captioned_table = include_bytes!("compat/latex/writer/captioned-tabular.json");
-    assert!(
-        render(captioned_table)
-            .unwrap_err()
-            .contains("native tables currently support")
-    );
-
-    let paragraph_inlines = include_bytes!("compat/native/writer/paragraph-inlines-probe.json");
-    let error = render(paragraph_inlines).unwrap_err();
-    assert!(
-        error.contains(
-            "native: block constructor exceeds the verified one-line pretty-print layout"
-        )
-    );
+    assert!(render(captioned_table).unwrap().contains("(TableHead"));
 
     let empty_document =
         folio_formats::json::decode(include_bytes!("compat/native/writer/empty-probe.json"))

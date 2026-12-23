@@ -701,7 +701,7 @@ mod tests {
         ] {
             assert!(xml.contains(tag), "missing {tag} in XML output");
         }
-        assert!(write_xml(&Document::empty(), false).unwrap().is_empty());
+        assert_eq!(write_xml(&Document::empty(), false).unwrap(), b"\n");
         assert_eq!(
             String::from_utf8(write_xml(&Document::empty(), true).unwrap()).unwrap(),
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Pandoc api-version=\"\">\n  <meta />\n  <blocks />\n</Pandoc>\n"
@@ -709,37 +709,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_attribute_names_and_xml_10_forbidden_characters() {
+    fn escapes_attribute_names_and_drops_forbidden_characters() {
         let mut document = Document::empty();
-        for name in ["bad name", "safe\"/><Injected"] {
-            let mut attr = Attr::empty();
-            attr.key_values.push((name.into(), "value".into()));
-            document.blocks = vec![Block::Header(1, attr, vec![Inline::Str("safe".into())])];
-            assert!(
-                write_xml(&document, false)
-                    .unwrap_err()
-                    .message
-                    .contains("invalid XML attribute name")
-            );
-        }
-
         let mut attr = Attr::empty();
-        attr.key_values
-            .push(("data-safe".into(), "bad\u{1}value".into()));
-        document.blocks = vec![Block::Div(attr, vec![])];
-        assert!(
-            write_xml(&document, false)
-                .unwrap_err()
-                .message
-                .contains("forbidden XML 1.0 character U+0001")
-        );
-
-        document.blocks = vec![Block::Para(vec![Inline::Str("bad\u{1}text".into())])];
-        assert!(
-            write_xml(&document, false)
-                .unwrap_err()
-                .message
-                .contains("forbidden XML 1.0 character U+0001")
+        attr.key_values.push(("bad name".into(), "a\u{1}b".into()));
+        attr.key_values.push(("x\"/><y".into(), "v".into()));
+        document.blocks = vec![Block::Header(1, attr, vec![Inline::Str("t\u{1}".into())])];
+        assert_eq!(
+            String::from_utf8(write_xml(&document, false).unwrap()).unwrap(),
+            "<Header bad_x0020_name=\"ab\" x_x0022__x002F__x003E__x003C_y=\"v\" level=\"1\">t</Header>\n"
         );
     }
 

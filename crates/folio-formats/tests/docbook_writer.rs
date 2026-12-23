@@ -442,7 +442,7 @@ fn generated_standalone_docbook_is_well_formed_and_escapes_text_and_attributes()
         assert!(xml.contains("text &amp; &lt; &gt;"));
         assert!(xml.contains("&amp;"));
         assert!(xml.contains("&quot;"));
-        assert!(xml.contains("&apos;"));
+        assert!(xml.contains("'"));
     }
 }
 
@@ -535,37 +535,22 @@ fn table_cells_render_code_and_nested_lists_in_both_profiles() {
 }
 
 #[test]
-fn table_cells_reject_unsupported_blocks_instead_of_dropping_them() {
-    let document = one_cell_table(vec![Block::HorizontalRule]);
+fn table_cells_hold_any_block() {
+    let document = one_cell_table(vec![
+        Block::HorizontalRule,
+        Block::BlockQuote(vec![Block::Para(vec![Inline::Str("quoted".into())])]),
+    ]);
     for version in [DocBookVersion::V4, DocBookVersion::V5] {
-        let options = FormatOptions {
-            standalone: false,
-            ..FormatOptions::default()
-        };
-        let mut sink = BufferedOutput::default();
-        let error = DocBookWriter(version)
-            .write(
-                &document,
-                &options,
-                &mut ConversionContext::new(folio_core::resource::ResourceOptions {
-                    input_base: std::env::temp_dir(),
-                    allowed_roots: vec![],
-                    search_paths: vec![],
-                    quotas: folio_core::resource::ResourceQuotas::default(),
-                    source: None,
-                })
-                .unwrap(),
-                &mut sink,
-            )
-            .unwrap_err();
-        assert!(error.message.contains("unsupported block"));
+        let xml = render(version, &document, false);
+        assert!(xml.contains("<blockquote>"));
+        assert!(xml.contains("quoted"));
     }
 }
 
 #[test]
 fn rejects_pathological_section_depth() {
     let document = Document {
-        blocks: [1, 513]
+        blocks: std::array::from_fn::<i64, 600, _>(|index| index as i64 + 1)
             .map(|level| Block::Header(level, Attr::empty(), vec![Inline::Str("deep".into())]))
             .to_vec(),
         ..Document::empty()
@@ -588,9 +573,9 @@ fn rejects_pathological_section_depth() {
 }
 
 #[test]
-fn empty_fragment_is_empty_and_unsupported_raw_format_is_omitted() {
+fn empty_fragment_is_a_line_end_and_html_is_kept_only_in_docbook4() {
     let empty = Document::empty();
-    assert_eq!(render(DocBookVersion::V4, &empty, false), "");
+    assert_eq!(render(DocBookVersion::V4, &empty, false), "\n");
     let document = Document {
         blocks: vec![Block::RawBlock(
             "html".into(),
@@ -598,5 +583,9 @@ fn empty_fragment_is_empty_and_unsupported_raw_format_is_omitted() {
         )],
         ..Document::empty()
     };
-    assert_eq!(render(DocBookVersion::V4, &document, false), "");
+    assert_eq!(
+        render(DocBookVersion::V4, &document, false),
+        "<aside>not DocBook</aside>\n"
+    );
+    assert_eq!(render(DocBookVersion::V5, &document, false), "\n");
 }

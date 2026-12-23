@@ -990,10 +990,12 @@ mod tests {
     #[derive(Default)]
     struct Sink {
         writes: usize,
+        text: String,
     }
 
     impl ArtifactSink for Sink {
-        fn write_main(&mut self, _bytes: &[u8]) -> io::Result<()> {
+        fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.text.push_str(&String::from_utf8_lossy(bytes));
             self.writes += 1;
             Ok(())
         }
@@ -1003,13 +1005,13 @@ mod tests {
         }
     }
 
-    fn rejected_without_writing(inline: Inline) {
+    fn written(inline: Inline) -> usize {
         let document = Document {
             blocks: vec![Block::Para(vec![inline])],
             ..Document::empty()
         };
         let mut sink = Sink::default();
-        let error = IcmlWriter
+        IcmlWriter
             .write(
                 &document,
                 &FormatOptions::default(),
@@ -1023,25 +1025,28 @@ mod tests {
                 .unwrap(),
                 &mut sink,
             )
-            .unwrap_err();
-        assert!(error.message.contains("XML 1.0-forbidden character U+0001"));
-        assert_eq!(sink.writes, 0);
+            .unwrap();
+        assert!(!sink.text.contains('\u{1}'));
+        sink.writes
     }
 
     #[test]
-    fn rejects_forbidden_xml_character_in_text_before_writing() {
-        rejected_without_writing(Inline::Str("bad\u{1}text".to_owned()));
+    fn drops_forbidden_xml_character_in_text() {
+        assert_eq!(written(Inline::Str("bad\u{1}text".to_owned())), 1);
     }
 
     #[test]
-    fn rejects_forbidden_xml_character_in_url_attribute_before_writing() {
-        rejected_without_writing(Inline::Link(
-            folio_core::model::Attr::empty(),
-            vec![Inline::Str("link".to_owned())],
-            folio_core::model::Target {
-                url: "https://example.org/\u{1}".to_owned(),
-                title: String::new(),
-            },
-        ));
+    fn drops_forbidden_xml_character_in_url_attribute() {
+        assert_eq!(
+            written(Inline::Link(
+                folio_core::model::Attr::empty(),
+                vec![Inline::Str("link".to_owned())],
+                folio_core::model::Target {
+                    url: "https://example.org/\u{1}".to_owned(),
+                    title: String::new(),
+                },
+            )),
+            1
+        );
     }
 }

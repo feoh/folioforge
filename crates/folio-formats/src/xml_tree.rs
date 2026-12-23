@@ -9,8 +9,8 @@ use folio_core::model::{
     Alignment, Attr, Cell, Document, Inline, MediaReference, MetaValue, Row, ValidationLimits,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
+use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
-use quick_xml::{Reader, XmlVersion};
 use std::collections::HashMap;
 
 pub(crate) const MAX_XML_BYTES: usize = 32 * 1024 * 1024;
@@ -172,20 +172,6 @@ pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Conten
         Some((root, _)) if parser.stack.is_empty() => Ok(root.children),
         _ => Err("missing end tag".into()),
     }
-}
-
-/// Parse a document and return its root element.
-pub(crate) fn parse_document(source: &str, limits: ValidationLimits) -> Result<Element, String> {
-    let mut root = None;
-    for content in parse(source, limits)? {
-        match content {
-            Content::Element(element) if root.is_none() => root = Some(element),
-            Content::Element(_) => return Err("more than one root element".into()),
-            Content::Text(text) if text.trim().is_empty() => {}
-            Content::Text(_) => return Err("text outside the root element".into()),
-        }
-    }
-    root.ok_or_else(|| "missing root element".into())
 }
 
 struct Parser {

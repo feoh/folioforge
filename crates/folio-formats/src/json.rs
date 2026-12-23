@@ -514,13 +514,16 @@ pub fn encode(doc: &Document) -> Result<Vec<u8>> {
 pub fn encode_to_writer(doc: &Document, writer: &mut impl Write) -> Result<()> {
     validate_api_version(&doc.api_version)?;
     let mut encoder = Encoder {
-        output: BufWriter::new(writer),
+        output: BufWriter::with_capacity(4096, writer),
     };
     encoder
         .document(doc)
         .and_then(|()| encoder.output.flush())
         .map_err(|e| error("", e.to_string()))
 }
+
+/// Version of pandoc-types that output declares, whatever the input said.
+const API_VERSION: [u64; 4] = [1, 23, 1, 2];
 
 struct Encoder<W: Write> {
     output: W,
@@ -587,7 +590,7 @@ impl<W: Write> Encoder<W> {
 
     fn document(&mut self, doc: &Document) -> io::Result<()> {
         self.raw("{\"pandoc-api-version\":")?;
-        self.array(&doc.api_version, |out, part| out.raw(&part.to_string()))?;
+        self.array(&API_VERSION, |out, part| out.raw(&part.to_string()))?;
         self.raw(",\"meta\":")?;
         self.meta_map(&doc.metadata)?;
         self.raw(",\"blocks\":")?;
@@ -885,7 +888,12 @@ impl<W: Write> Encoder<W> {
             out.raw(",")?;
             match column.width {
                 Some(width) => out.tagged("ColWidth", |out| {
-                    out.raw(&crate::xml_doc::haskell_double(width))
+                    // JSON has no spelling for infinities.
+                    if width.is_finite() {
+                        out.raw(&crate::xml_doc::haskell_double(width))
+                    } else {
+                        out.raw("null")
+                    }
                 })?,
                 None => out.constant("ColWidthDefault")?,
             }

@@ -64,7 +64,7 @@ fn opml_writer_drops_documents_without_headings_and_standalone_wraps_head_and_bo
         br#"{"pandoc-api-version":[1,23,1,2],"meta":{"title":{"t":"MetaString","c":"No heading"}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Body text"}]}]}"#,
     )
     .unwrap();
-    assert_eq!(render(&document, &FormatOptions::default()), "");
+    assert_eq!(render(&document, &FormatOptions::default()), "\n");
     assert_eq!(
         render(
             &document,

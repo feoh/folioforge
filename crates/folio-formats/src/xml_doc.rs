@@ -830,12 +830,12 @@ pub(crate) struct GridCell<'a> {
     pub(crate) row_span: usize,
 }
 
+/// A row's attributes and its cells.
+type GridRow<'a> = (&'a Attr, Vec<GridCell<'a>>);
+
 /// Fit the rows of one table section to the table's columns: spans are cut to
 /// the space there is, extra cells are dropped and short rows filled up.
-pub(crate) fn grid_rows(
-    rows: &[Row],
-    columns: usize,
-) -> Result<Vec<(&Attr, Vec<GridCell<'_>>)>, String> {
+pub(crate) fn grid_rows(rows: &[Row], columns: usize) -> Result<Vec<GridRow<'_>>, String> {
     if rows.len().saturating_mul(columns) > MAX_GRID_CELLS {
         return Err(format!("table grid exceeds {MAX_GRID_CELLS} cells"));
     }
