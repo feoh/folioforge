@@ -9,6 +9,8 @@ const FIRST_NUMBER: usize = 1000;
 pub(super) enum Marker {
     None,
     Bullet,
+    /// A box that is ticked or empty.
+    Task(bool),
     Number(ListAttributes),
 }
 
@@ -18,6 +20,8 @@ impl Marker {
         match self {
             Self::None => "990".to_owned(),
             Self::Bullet => "991".to_owned(),
+            Self::Task(false) => "992".to_owned(),
+            Self::Task(true) => "993".to_owned(),
             Self::Number(attributes) => {
                 let style = match attributes.style {
                     ListNumberStyle::DefaultStyle => 2,
@@ -56,6 +60,7 @@ impl Marker {
                 );
                 ("bullet", text.to_owned())
             }
+            Self::Task(is_done) => ("bullet", if is_done { "☒" } else { "☐" }.to_owned()),
             Self::Number(attributes) => {
                 start = format!("<w:start w:val=\"{}\" />", attributes.start);
                 const DEFAULT_FORMATS: [&str; 3] = ["decimal", "lowerLetter", "lowerRoman"];
@@ -105,7 +110,7 @@ impl Marker {
                     )
                 })
                 .collect(),
-            Self::None | Self::Bullet => String::new(),
+            Self::None | Self::Bullet | Self::Task(_) => String::new(),
         };
         format!(
             "<w:num w:numId=\"{number}\"><w:abstractNumId w:val=\"{}\" />{restarts}</w:num>",

@@ -375,6 +375,22 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
     }
 }
 
+/// Keywords for the document properties. Like Pandoc, take them only from a
+/// list, and only those that are formatted text.
+pub(crate) fn keywords(value: &MetaValue) -> String {
+    let MetaValue::List(values) = value else {
+        return String::new();
+    };
+    values
+        .iter()
+        .map(|value| match value {
+            MetaValue::Inlines(content) => super::inlines::stringify(content),
+            _ => String::new(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub(crate) fn metadata_list(value: &MetaValue) -> Vec<&MetaValue> {
     match value {
         MetaValue::List(values) => values.iter().collect(),
@@ -552,12 +568,35 @@ impl DocumentWriter<'_> {
         elements.append(&mut self.contents_lists(&run));
         let blocks = self.document.blocks.clone();
         elements.append(&mut self.blocks(&blocks, &format, &run));
+        self.metadata_links(&run);
         if elements.is_empty() {
             elements.push(String::new());
         }
         lines.extend(elements.into_iter().map(|element| format!("    {element}")));
         lines.push(self.reference.section_properties());
         lines.join("\n")
+    }
+
+    /// Pandoc renders all metadata, which is where it relates to the links in
+    /// fields that the document does not show. Notes in them come to nothing.
+    fn metadata_links(&mut self, run: &super::RunFormat) {
+        let mut values: Vec<_> = self.document.metadata.values().collect();
+        values.reverse();
+        let (notes, comments) = (self.notes.clone(), self.comments.len());
+        while let Some(value) = values.pop() {
+            match value {
+                MetaValue::List(list) => values.extend(list.iter().rev()),
+                MetaValue::Map(map) => values.extend(map.values().rev()),
+                MetaValue::Blocks(blocks) => {
+                    self.blocks(blocks, &super::BlockFormat::default(), run);
+                }
+                value => {
+                    self.inlines(&metadata_inlines(value), run);
+                }
+            }
+        }
+        self.notes = notes;
+        self.comments.truncate(comments);
     }
 
     /// Fields that Word fills in: contents, figures and tables.
@@ -727,7 +766,7 @@ impl DocumentWriter<'_> {
         let timestamp = utc_timestamp();
         output.push_str(&format!(
             "<cp:keywords>{}</cp:keywords><dcterms:created xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:created><dcterms:modified xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:modified></cp:coreProperties>",
-            escape(&joined("keywords", ", "))
+            escape(&self.metadata("keywords").map(keywords).unwrap_or_default())
         ));
         output
     }

@@ -15,7 +15,7 @@ use crate::{
     docx::{
         writer::{
             inlines::stringify,
-            package::{metadata_inlines, metadata_list, metadata_text, utc_timestamp},
+            package::{keywords, metadata_inlines, metadata_list, metadata_text, utc_timestamp},
             pictures::{file_extension, load_picture, media_type},
         },
         xml::escape,
@@ -589,18 +589,7 @@ impl Output<'_> {
             ),
             escape(&joined("author", "; ")),
         );
-        let keywords = match self.metadata("keywords") {
-            // Pandoc takes only formatted text from the list.
-            Some(MetaValue::List(keywords)) => keywords
-                .iter()
-                .map(|keyword| match keyword {
-                    MetaValue::Inlines(content) => stringify(content),
-                    _ => String::new(),
-                })
-                .collect::<Vec<_>>()
-                .join(", "),
-            _ => String::new(),
-        };
+        let keywords = self.metadata("keywords").map(keywords).unwrap_or_default();
         output.push_str(&format!("<cp:keywords>{}</cp:keywords>", escape(&keywords)));
         for (key, tag) in [
             ("subject", "dc:subject"),

@@ -10,6 +10,7 @@ mod tests;
 use super::xml::escape;
 use crate::{
     highlight::{Token, TokenKind},
+    layout::blocks::task_item,
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
 };
 use folio_core::{
@@ -157,6 +158,9 @@ struct DocumentWriter<'a> {
     first_paragraph: bool,
     /// The next list paragraph starts an item and carries its marker.
     item_starts: bool,
+    /// Whether a table has ended since the last one began. Pandoc then takes
+    /// even the rest of an outer table for ordinary text.
+    left_table: bool,
     section_numbers: Vec<i64>,
     custom_paragraph_styles: BTreeSet<String>,
     custom_character_styles: BTreeSet<String>,
@@ -303,12 +307,16 @@ impl DocumentWriter<'_> {
         output: &mut Vec<String>,
     ) {
         match block {
-            Block::Plain(content) if format.list.is_some() || format.in_table => {
+            Block::Plain(content)
+                if (format.list.is_some() || (format.in_table && !self.left_table))
+                    && (!content.is_empty() || self.empty_paragraphs) =>
+            {
                 let compact = BlockFormat {
                     style: Some("Compact".to_owned()),
                     ..format.clone()
                 };
                 self.text_paragraphs(content, &compact, run, output);
+                self.first_paragraph = content.last().is_some_and(is_display);
             }
             Block::Plain(content) | Block::Para(content) => {
                 if !content.is_empty() || self.empty_paragraphs {
@@ -317,11 +325,19 @@ impl DocumentWriter<'_> {
             }
             Block::LineBlock(lines) => {
                 let content = lines.join(&Inline::LineBreak);
-                let style = match &format.style {
-                    Some(style) => style.clone(),
-                    None => self.body_style().to_owned(),
-                };
-                output.push(self.paragraph(&content, Some(&style), format, run));
+                let is_formula =
+                    matches!(content.as_slice(), [Inline::Math(MathType::DisplayMath, _)]);
+                if is_formula || content.is_empty() {
+                    self.block(&Block::Para(content), format, run, output);
+                } else {
+                    // Formulas stay in their lines.
+                    let style = match &format.style {
+                        Some(style) => style.clone(),
+                        None => self.body_style().to_owned(),
+                    };
+                    output.push(self.paragraph(&content, Some(&style), format, run));
+                    self.first_paragraph |= content.iter().any(is_display);
+                }
             }
             Block::Header(level, attr, content) => {
                 self.first_paragraph = true;
@@ -367,7 +383,9 @@ impl DocumentWriter<'_> {
             }
             Block::DefinitionList(entries) => {
                 for (term, definitions) in entries {
-                    output.push(self.paragraph(term, Some("DefinitionTerm"), format, run));
+                    if !term.is_empty() || self.empty_paragraphs {
+                        output.push(self.paragraph(term, Some("DefinitionTerm"), format, run));
+                    }
                     let inner = BlockFormat {
                         style: Some("Definition".to_owned()),
                         ..format.clone()
@@ -380,6 +398,7 @@ impl DocumentWriter<'_> {
             }
             Block::Div(attr, children) => self.div(attr, children, format, run, output),
             Block::Table(table) => {
+                self.item_starts = false;
                 self.with_bookmark(&table.attr.identifier, output, |writer, output| {
                     writer.table(table, format, run, output);
                 });
@@ -402,7 +421,6 @@ impl DocumentWriter<'_> {
         run: &RunFormat,
         output: &mut Vec<String>,
     ) {
-        let is_display = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
         let mut parts = Vec::new();
         for part in content.chunk_by(|left, right| is_display(left) == is_display(right)) {
             let is_space = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
@@ -510,6 +528,28 @@ impl DocumentWriter<'_> {
         run: &RunFormat,
         output: &mut Vec<String>,
     ) {
+        let tasks: Option<Vec<_>> = match marker {
+            Marker::Bullet if !items.is_empty() => items.iter().map(|item| task(item)).collect(),
+            _ => None,
+        };
+        if let Some(tasks) = tasks {
+            // Every box is a list of its own with that box as its bullet.
+            for (is_done, item) in tasks {
+                self.items(Marker::Task(is_done), &[item], format, run, output);
+            }
+        } else {
+            self.items(marker, items, format, run, output);
+        }
+    }
+
+    fn items(
+        &mut self,
+        marker: Marker,
+        items: &[Vec<Block>],
+        format: &BlockFormat,
+        run: &RunFormat,
+        output: &mut Vec<String>,
+    ) {
         let number = self.lists.start(marker);
         let inner = BlockFormat {
             list: Some(ListPlace {
@@ -598,10 +638,15 @@ impl DocumentWriter<'_> {
 
     /// Code as highlighted runs, one line break between lines.
     fn code_runs(&mut self, attr: &Attr, code: &str, run: &RunFormat) -> String {
+        // Token styles stand alone, without the formatting around them.
         let verbatim = |text: &str, style: &str| {
+            let surrounding = match style {
+                "VerbatimChar" => run.clone(),
+                _ => RunFormat::default(),
+            };
             let format = RunFormat {
                 style: Some(style.to_owned()),
-                ..run.clone()
+                ..surrounding
             };
             format.run(&format!(
                 "<w:t xml:space=\"preserve\">{}</w:t>",
@@ -628,6 +673,37 @@ impl DocumentWriter<'_> {
         }
         runs
     }
+}
+
+/// Whether an inline is a displayed formula, alone in a span or not.
+fn is_display(inline: &Inline) -> bool {
+    match inline {
+        Inline::Math(MathType::DisplayMath, _) => true,
+        Inline::Span(_, content) => {
+            matches!(content.as_slice(), [Inline::Math(MathType::DisplayMath, _)])
+        }
+        _ => false,
+    }
+}
+
+/// Whether the task of a list item is done, and the item without its box.
+fn task(item: &[Block]) -> Option<(bool, Vec<Block>)> {
+    let (first, rest) = item.split_first()?;
+    let (is_done, first) = match first {
+        Block::Plain(content) => {
+            let (is_done, content) = task_item(content)?;
+            (is_done, Block::Plain(content.to_vec()))
+        }
+        Block::Para(content) => {
+            let (is_done, content) = task_item(content)?;
+            (is_done, Block::Para(content.to_vec()))
+        }
+        _ => return None,
+    };
+    Some((
+        is_done,
+        std::iter::once(first).chain(rest.iter().cloned()).collect(),
+    ))
 }
 
 /// Code split into the names of its token styles and their text, or `None` if
@@ -694,6 +770,7 @@ fn encode(
         in_deletion: false,
         first_paragraph: true,
         item_starts: false,
+        left_table: false,
         section_numbers: options.number_offset.clone(),
         custom_paragraph_styles: BTreeSet::new(),
         custom_character_styles: BTreeSet::new(),

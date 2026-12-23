@@ -3,3 +3,5 @@
 `reference.docx` packs the reference parts that Folioforge ships in `crates/folio-formats/src/docx/reference/`; `build_reference.py` writes it and `build_reference.py --check` compares it with those parts. Every part was written for Folioforge. Pandoc and Folioforge both read this file in package comparisons, including the matrix.
 
 The JSON documents were written for these cases, not taken from Pandoc: `ordinary-subset.json` (paragraphs, headings, simple lists), `internal-link.json` (a heading identifier and a link to it), `structure.json` (metadata, nested and restarted lists, table spans, notes, formulas, revisions, custom styles) and `figures.json` (single and side-by-side images and their sizes). `limpet.png` is the matrix image.
+
+`task-lists.json` is an original document stored as Pandoc JSON; it covers task lists, links in metadata and highlighted code.
