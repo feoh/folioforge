@@ -143,6 +143,8 @@ fn placeholders(source: &str, root: &str) -> Result<Vec<Placeholder>, String> {
 pub(super) struct SlideLayout {
     /// File name inside `ppt/slideLayouts`.
     pub(super) file: String,
+    /// Properties of the group that holds all shapes, which slides repeat.
+    pub(super) tree: String,
     placeholders: Vec<Placeholder>,
     master: Vec<Placeholder>,
 }
@@ -191,8 +193,18 @@ pub(super) struct Reference {
     pub(super) presentation_root: String,
     pub(super) presentation: Vec<Fragment>,
     pub(super) presentation_relationships: Vec<Relationship>,
+    /// Width and height of a slide in EMU.
+    pub(super) slide_size: (f64, f64),
     /// Identifier of the slide number field on notes pages.
     pub(super) number_field: String,
+    /// The style that the reference document gives to new tables.
+    pub(super) table_style: Option<String>,
+    /// Highest number of an image that comes along.
+    pub(super) last_image: usize,
+    /// Slide layouts in the order of the archive.
+    pub(super) layout_parts: Vec<String>,
+    /// Layouts taken from the default document.
+    pub(super) missing_layouts: Vec<&'static str>,
 }
 
 fn is_kept(name: &str) -> bool {
@@ -210,6 +222,7 @@ fn is_kept(name: &str) -> bool {
             | "ppt/notesMasters/notesMaster1.xml"
             | "ppt/notesMasters/_rels/notesMaster1.xml.rels"
     ) || name.starts_with("ppt/theme/")
+        || name.starts_with("ppt/fonts/")
         || [
             "ppt/slideLayouts/slideLayout",
             "ppt/slideLayouts/_rels/slideLayout",
@@ -240,11 +253,11 @@ fn read_parts(
     };
     let describe = |error: PackageError| format!("reference document: {error}");
     let mut package = Package::open(Cursor::new(source), limits).map_err(describe)?;
-    if !package.contains("ppt/presentation.xml") {
+    if !package.names().any(|name| name.starts_with("ppt/")) {
         return Err("reference document is not a PPTX package".into());
     }
     let names: Vec<_> = package
-        .names()
+        .archive_order()
         .filter(|name| is_kept(name))
         .map(str::to_owned)
         .collect();
@@ -280,32 +293,35 @@ impl Reference {
             .iter()
             .map(|(name, content)| ((*name).to_owned(), content.as_bytes().to_vec()))
             .collect();
-        let mut parts = match source {
-            Some(source) => {
-                let mut parts: BTreeMap<_, _> = read_parts(source, context)?.into_iter().collect();
-                // A presentation without notes has no master for them.
-                if !parts.contains_key("ppt/notesMasters/notesMaster1.xml") {
-                    for (name, content) in &defaults {
-                        if name.starts_with("ppt/notesMasters/") || name == "ppt/theme/theme2.xml" {
-                            parts.insert(name.clone(), content.clone());
-                        }
-                    }
-                }
-                for name in [
-                    "ppt/presProps.xml",
-                    "ppt/viewProps.xml",
-                    "ppt/tableStyles.xml",
-                    "docProps/app.xml",
-                ] {
-                    parts
-                        .entry(name.to_owned())
-                        .or_insert_with(|| defaults[name].clone());
-                }
-                parts
-            }
-            None => defaults.clone(),
+        // Whatever the reference document lacks comes from the default one.
+        let own = match source {
+            Some(source) => read_parts(source, context)?,
+            None => Vec::new(),
         };
-        let layouts = read_layouts(&mut parts, &defaults)?;
+        let mut layout_parts: Vec<String> = Vec::new();
+        for name in own.iter().map(|(name, _)| name).chain(defaults.keys()) {
+            if layout_file(name).is_some() && !layout_parts.contains(name) {
+                layout_parts.push(name.clone());
+            }
+        }
+        let (parts, missing_layouts) = match source {
+            Some(_) => supply_layouts(own.into_iter().collect(), &defaults)?,
+            None => (defaults, Vec::new()),
+        };
+        let last_image = parts
+            .keys()
+            .filter_map(|name| {
+                let file = name.strip_prefix("ppt/media/image")?;
+                let digits = file.find(|c: char| !c.is_ascii_digit())?;
+                file[..digits].parse().ok()
+            })
+            .max()
+            .unwrap_or(0);
+        let layouts = read_layouts(&parts)?;
+        let table_styles = text(&parts, "ppt/tableStyles.xml")?;
+        let table_style = xml::parse(table_styles.as_bytes(), context.max_xml_depth())?
+            .attr("def")
+            .map(str::to_owned);
         let master = xml::parse(text(&parts, MASTER)?.as_bytes(), context.max_xml_depth())?;
         let style = master.path(&["p:txStyles", "p:otherStyle"]);
         let margins = (1..=9)
@@ -321,6 +337,14 @@ impl Reference {
             .collect();
         let (presentation_root, presentation) =
             fragments(text(&parts, "ppt/presentation.xml")?, &["presentation"])?;
+        let size = presentation.iter().find(|child| child.name == "sldSz");
+        let measure = |name: &str| {
+            let value = size?.attr(name)?.parse::<f64>().ok()?;
+            (value > 0.0).then_some(value)
+        };
+        let slide_size = measure("cx")
+            .zip(measure("cy"))
+            .ok_or("reference document does not say how large its slides are")?;
         let presentation_relationships =
             relationships(text(&parts, "ppt/_rels/presentation.xml.rels")?)?;
         let notes_master = xml::parse(
@@ -336,7 +360,12 @@ impl Reference {
             presentation_root,
             presentation,
             presentation_relationships,
+            slide_size,
             number_field,
+            table_style,
+            last_image,
+            layout_parts,
+            missing_layouts,
             parts,
         })
     }
@@ -379,56 +408,78 @@ fn layout_name(source: &str) -> Result<Option<String>, String> {
         .map(str::to_lowercase))
 }
 
-/// The layouts that slides use, by lower-case name. Those that the reference
-/// document lacks are added to it from the default one.
-fn read_layouts(
-    parts: &mut BTreeMap<String, Vec<u8>>,
-    defaults: &BTreeMap<String, Vec<u8>>,
-) -> Result<BTreeMap<String, SlideLayout>, String> {
-    const DIRECTORY: &str = "ppt/slideLayouts/";
-    let files = |parts: &BTreeMap<String, Vec<u8>>| -> Result<BTreeMap<String, String>, String> {
-        let mut found = BTreeMap::new();
-        for name in parts.keys() {
-            if let Some(file) = name.strip_prefix(DIRECTORY)
-                && !file.contains('/')
-                && let Some(layout) = layout_name(text(parts, name)?)?
-            {
-                found.entry(layout).or_insert_with(|| file.to_owned());
-            }
+const LAYOUTS: &str = "ppt/slideLayouts/";
+
+/// File name of a slide layout part, without the directory.
+fn layout_file(name: &str) -> Option<&str> {
+    name.strip_prefix(LAYOUTS)
+        .filter(|file| !file.contains('/'))
+}
+
+/// Files of the layouts by lower-case name.
+fn layout_files(parts: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, String>, String> {
+    let mut found = BTreeMap::new();
+    for name in parts.keys() {
+        if let Some(file) = layout_file(name)
+            && let Some(layout) = layout_name(text(parts, name)?)?
+        {
+            found.entry(layout).or_insert_with(|| file.to_owned());
         }
-        Ok(found)
-    };
-    let mut found = files(parts)?;
-    let supplied = files(defaults)?;
+    }
+    Ok(found)
+}
+
+/// The parts of the reference document over those of the default one. Layouts
+/// that slides need and the reference document does not name replace the file
+/// that has their number.
+fn supply_layouts(
+    own: BTreeMap<String, Vec<u8>>,
+    defaults: &BTreeMap<String, Vec<u8>>,
+) -> Result<(BTreeMap<String, Vec<u8>>, Vec<&'static str>), String> {
+    let named = layout_files(&own)?;
+    let supplied = layout_files(defaults)?;
+    let mut parts = defaults.clone();
+    parts.extend(own);
+    let mut missing = Vec::new();
     for name in LAYOUT_NAMES {
-        let name = name.to_lowercase();
-        if found.contains_key(&name) {
+        let key = name.to_lowercase();
+        if named.contains_key(&key) {
             continue;
         }
-        let source = &supplied[&name];
-        let number = (1..)
-            .find(|number| !parts.contains_key(&format!("{DIRECTORY}slideLayout{number}.xml")))
-            .unwrap_or(1);
-        let file = format!("slideLayout{number}.xml");
-        parts.insert(
-            format!("{DIRECTORY}{file}"),
-            defaults[&format!("{DIRECTORY}{source}")].clone(),
-        );
-        parts.insert(
-            format!("{DIRECTORY}_rels/{file}.rels"),
-            defaults[&format!("{DIRECTORY}_rels/{source}.rels")].clone(),
-        );
-        add_to_master(parts, &file)?;
-        found.insert(name, file);
+        let file = &supplied[&key];
+        for part in [
+            format!("{LAYOUTS}{file}"),
+            format!("{LAYOUTS}_rels/{file}.rels"),
+        ] {
+            let content = defaults[&part].clone();
+            parts.insert(part, content);
+        }
+        add_to_master(&mut parts, file)?;
+        missing.push(name);
     }
+    Ok((parts, missing))
+}
+
+/// The layouts that slides use, by lower-case name.
+fn read_layouts(
+    parts: &BTreeMap<String, Vec<u8>>,
+) -> Result<BTreeMap<String, SlideLayout>, String> {
+    let found = layout_files(parts)?;
     let master = placeholders(text(parts, MASTER)?, "sldMaster")?;
     LAYOUT_NAMES
         .iter()
         .map(|name| {
             let name = name.to_lowercase();
             let file = found[&name].clone();
-            let source = text(parts, &format!("{DIRECTORY}{file}"))?;
+            let source = text(parts, &format!("{LAYOUTS}{file}"))?;
+            let tree = fragments(source, &["sldLayout", "cSld", "spTree"])?
+                .1
+                .into_iter()
+                .filter(|child| matches!(child.name.as_str(), "nvGrpSpPr" | "grpSpPr"))
+                .map(|child| child.source)
+                .collect();
             let layout = SlideLayout {
+                tree,
                 placeholders: placeholders(source, "sldLayout")?,
                 file,
                 master: master.clone(),
@@ -438,10 +489,18 @@ fn read_layouts(
         .collect()
 }
 
+/// Relate the slide master to a layout, unless it is already.
 fn add_to_master(parts: &mut BTreeMap<String, Vec<u8>>, file: &str) -> Result<(), String> {
     const RELATIONSHIPS: &str = "ppt/slideMasters/_rels/slideMaster1.xml.rels";
     let source = text(parts, RELATIONSHIPS)?;
-    let number = relationships(source)?
+    let known = relationships(source)?;
+    if known
+        .iter()
+        .any(|relationship| relationship.target.rsplit('/').next() == Some(file))
+    {
+        return Ok(());
+    }
+    let number = known
         .iter()
         .filter_map(|relationship| relationship.id.strip_prefix("rId")?.parse::<u64>().ok())
         .max()

@@ -98,7 +98,7 @@ fn a_missing_image_is_an_error() {
 }
 
 #[test]
-fn layouts_that_a_reference_document_lacks_are_added() {
+fn a_layout_without_a_known_name_gives_way_to_the_default_one() {
     let file = include_bytes!("../../../../../tests/compat/pptx/writer/reference.pptx");
     let mut package = Package::open(Cursor::new(file), PackageLimits::default()).unwrap();
     let names: Vec<String> = package.names().map(str::to_owned).collect();
@@ -118,9 +118,15 @@ fn layouts_that_a_reference_document_lacks_are_added() {
     let changed = write_deterministic(&parts).unwrap();
     let reference = Reference::open(Some(&changed), &context()).unwrap();
     let layout = reference.layout("Comparison").unwrap();
-    assert_eq!(layout.file, "slideLayout12.xml");
+    // Pandoc puts its own file where the default document has it.
+    assert_eq!(layout.file, "slideLayout5.xml");
+    assert!(
+        !reference
+            .parts
+            .contains_key("ppt/slideLayouts/slideLayout12.xml")
+    );
     let master = &reference.parts["ppt/slideMasters/slideMaster1.xml"];
-    assert!(String::from_utf8_lossy(master).contains("r:id=\"rId13\""));
+    assert!(!String::from_utf8_lossy(master).contains("r:id=\"rId13\""));
 }
 
 #[test]
@@ -128,4 +134,40 @@ fn a_reference_file_of_another_kind_is_rejected() {
     let docx = include_bytes!("../../../../../tests/compat/docx/writer/reference.docx");
     assert!(Reference::open(Some(docx), &context()).is_err());
     assert!(Reference::open(Some(b"nothing"), &context()).is_err());
+}
+
+#[test]
+fn layouts_that_a_reference_document_lacks_come_from_the_default_one() {
+    let file = include_bytes!("../../../../../tests/compat/pptx/writer/reference.pptx");
+    let mut package = Package::open(Cursor::new(&file[..]), PackageLimits::default()).unwrap();
+    let names: Vec<_> = package.names().map(str::to_owned).collect();
+    let mut parts: BTreeMap<_, _> = names
+        .into_iter()
+        .map(|name| {
+            let content = package.read(&name).unwrap();
+            (name, content)
+        })
+        .collect();
+    let content = "ppt/slideLayouts/slideLayout2.xml";
+    let renamed = String::from_utf8(parts[content].clone())
+        .unwrap()
+        .replace("Title and Content", "Titel und Inhalt");
+    parts.insert(content.to_owned(), renamed.into_bytes());
+    let relationships = "ppt/slideMasters/_rels/slideMaster1.xml.rels";
+    let without_blank = String::from_utf8(parts[relationships].clone())
+        .unwrap()
+        .replace("slideLayout7.xml", "slideLayout2.xml");
+    parts.insert(relationships.to_owned(), without_blank.into_bytes());
+    parts.remove("ppt/slideLayouts/slideLayout7.xml");
+
+    let file = write_deterministic(&parts).unwrap();
+    let reference = Reference::open(Some(&file), &context()).unwrap();
+    assert_eq!(reference.missing_layouts, ["Title and Content", "Blank"]);
+    assert_eq!(
+        reference.layout("Title and Content").unwrap().file,
+        "slideLayout2.xml"
+    );
+    // The master now relates to the layout it did not know.
+    let master = String::from_utf8(reference.parts[relationships].clone()).unwrap();
+    assert_eq!(master.matches("slideLayout7.xml").count(), 1);
 }

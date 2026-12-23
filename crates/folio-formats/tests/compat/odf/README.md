@@ -14,3 +14,5 @@ the conversion times in `meta.xml` are masked.
 `.expected.json` files record what pinned Pandoc 3.14 reads from them.
 
 `reader/tracked-changes.fodt` was written for Folioforge. Pandoc ignores `--track-changes` here: insertions stay, deletions and annotations go.
+
+`writer/template.ott` is `styles.odt` as a template with another page, a header, a picture and members that need manifest entries. `writer/image-sizes.json` was written for Folioforge.

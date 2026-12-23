@@ -122,6 +122,8 @@ def layouts():
         .add("Content Placeholder", 'sz="quarter" idx="4"', (column, 1631156, 4041775, 2963466), OUTLINE)
         .footers()
     )
+    yield "Title Only", "titleOnly", Shapes().add("Title", 'type="title"', None, TITLE).footers()
+    yield "Blank", "blank", Shapes().footers()
     yield "Content with Caption", "objTx", (
         Shapes()
         .add("Title", 'type="title"', (MARGIN, 204788, 3008313, 871538), TITLE, '<a:lvl1pPr algn="l"><a:defRPr sz="2000" b="1"/></a:lvl1pPr>', '<a:bodyPr anchor="b"/>')
@@ -129,8 +131,6 @@ def layouts():
         .add("Text Placeholder", 'type="body" sz="half" idx="2"', (MARGIN, 1076326, 3008313, 3518297), text("Click to edit the text"), PLAIN(1400))
         .footers()
     )
-    yield "Blank", "blank", Shapes().footers()
-    yield "Title Only", "titleOnly", Shapes().add("Title", 'type="title"', None, TITLE).footers()
     yield "Picture with Caption", "picTx", (
         Shapes()
         .add("Title", 'type="title"', (1792288, 3600450, 5486400, 425054), TITLE, '<a:lvl1pPr algn="l"><a:defRPr sz="2000" b="1"/></a:lvl1pPr>', '<a:bodyPr anchor="b"/>')

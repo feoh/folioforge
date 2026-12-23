@@ -6,3 +6,5 @@
 
 `property-values.json` was written for Folioforge. Its metadata mixes strings,
 formatted text, truth values and lists, which reach the properties differently.
+
+`build_variant.py` derives `house-style.pptx` from `reference.pptx`: a second slide master, relationship numbers with gaps, media, a font, a table style and moved placeholders. `reference-probe.json` is an original deck that uses every layout.

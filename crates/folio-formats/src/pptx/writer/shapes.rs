@@ -506,6 +506,10 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
     }
 
     fn table(&mut self, grid: &Grid, area: Frame) {
+        let style = self.output.reference.table_style.as_deref();
+        let style = style.map_or_else(String::new, |style| {
+            format!("<a:tableStyleId>{}</a:tableStyleId>", escape(style))
+        });
         let has_caption = !grid.caption.is_empty();
         let frame = Frame {
             height: area.height - if has_caption { CAPTION_HEIGHT } else { 0 },
@@ -560,7 +564,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             rows.push_str("</a:tr>");
         }
         let shape = format!(
-            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\"><a:tableStyleId>{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}</a:tableStyleId></a:tblPr><a:tblGrid>{columns}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
+            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\">{style}</a:tblPr><a:tblGrid>{columns}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
             transform("p:xfrm", frame),
             u8::from(head)
         );

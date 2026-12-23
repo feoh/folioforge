@@ -442,5 +442,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "odt-writer-reference-template", "reader": "json", "writer": "odt", "input": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "json_document": "crates/folio-formats/tests/compat/odf/writer/image-sizes.json", "writer_options": ["--reference-doc=crates/folio-formats/tests/compat/odf/writer/template.ott"], "normalization_exceptions": ["odt-meta-timestamps"], "compare_as": "zip", "feature_ids": ["odt-writer", "reference-doc", "reference-template", "image-sizes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

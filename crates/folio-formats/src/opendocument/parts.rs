@@ -23,6 +23,7 @@ use std::{
 };
 
 pub(crate) const MIMETYPE: &str = "application/vnd.oasis.opendocument.text";
+const TEMPLATE_MIMETYPE: &str = "application/vnd.oasis.opendocument.text-template";
 const DEFAULT_STYLES: &str = include_str!("../../reference/odt-styles.xml");
 const DEFAULT_RDF: &str = include_str!("../../reference/odt-manifest.rdf");
 const MAX_XML_DEPTH: usize = 512;
@@ -230,17 +231,10 @@ impl Objects for PackagedObjects<'_> {
             };
             super::content::linked_image(&format!("{parent}{}", target.url))
         } else if self.embed {
-            let encoded = STANDARD.encode(&asset.bytes);
-            let mut lines = String::with_capacity(encoded.len() + encoded.len() / 76);
-            for (index, character) in encoded.chars().enumerate() {
-                if index > 0 && index % 76 == 0 {
-                    lines.push('\n');
-                }
-                lines.push(character);
-            }
             format!(
-                "<draw:image draw:mime-type=\"{}\"><office:binary-data>{lines}</office:binary-data></draw:image>",
-                escape(&media_type)
+                "<draw:image draw:mime-type=\"{}\">{}</draw:image>",
+                escape(&media_type),
+                binary_data(&asset.bytes)
             )
         } else {
             let path = format!("Pictures/{}{extension}", self.entries.len());
@@ -340,6 +334,81 @@ impl Objects for PackagedObjects<'_> {
     }
 }
 
+/// An image as flat XML holds it, in lines of 76 characters.
+fn binary_data(bytes: &[u8]) -> String {
+    let encoded = STANDARD.encode(bytes);
+    let mut lines = String::with_capacity(encoded.len() + encoded.len() / 76);
+    for (index, character) in encoded.chars().enumerate() {
+        if index > 0 && index % 76 == 0 {
+            lines.push('\n');
+        }
+        lines.push(character);
+    }
+    format!("<office:binary-data>{lines}</office:binary-data>")
+}
+
+/// Put the pictures of a package in place of the links to them, as in headers.
+fn embed_pictures(xml: &str, members: &BTreeMap<String, Vec<u8>>) -> Result<String, FormatError> {
+    let malformed = |error: quick_xml::Error| fail(format!("malformed styles: {error}"));
+    let mut reader = XmlReader::from_str(xml);
+    let mut output = String::with_capacity(xml.len());
+    let mut waiting: Option<String> = None;
+    loop {
+        let before = reader.buffer_position() as usize;
+        let event = reader.read_event().map_err(malformed)?;
+        let source = &xml[before..reader.buffer_position() as usize];
+        match &event {
+            Event::Start(start) | Event::Empty(start) if start.name().as_ref() == b"draw:image" => {
+                let attributes = start
+                    .attributes()
+                    .map(|attribute| {
+                        let attribute = attribute.map_err(|error| fail(error.to_string()))?;
+                        let value = attribute
+                            .decoded_and_normalized_value(XmlVersion::Implicit1_0, reader.decoder())
+                            .map_err(malformed)?;
+                        let name = String::from_utf8_lossy(attribute.key.as_ref()).into_owned();
+                        Ok((name, value.into_owned()))
+                    })
+                    .collect::<Result<Vec<_>, FormatError>>()?;
+                let picture = attributes
+                    .iter()
+                    .find(|(name, _)| name == "xlink:href")
+                    .and_then(|(_, path)| {
+                        members.get_key_value(path.strip_prefix("./").unwrap_or(path))
+                    });
+                let Some((path, bytes)) = picture else {
+                    output.push_str(source);
+                    continue;
+                };
+                output.push_str("<draw:image");
+                let extension = path.rfind('.').map_or("", |dot| &path[dot..]);
+                if let Some(media_type) = media_type_for(extension) {
+                    let _ = write!(output, " draw:mime-type=\"{media_type}\"");
+                }
+                for (name, value) in &attributes {
+                    if !name.starts_with("xlink:") && name != "draw:mime-type" {
+                        let _ = write!(output, " {name}=\"{}\"", escape_attribute(value));
+                    }
+                }
+                output.push('>');
+                let data = binary_data(bytes);
+                if matches!(event, Event::Empty(_)) {
+                    output.push_str(&data);
+                    output.push_str("</draw:image>");
+                } else {
+                    waiting = Some(data);
+                }
+            }
+            Event::End(end) if end.name().as_ref() == b"draw:image" => {
+                output.push_str(&waiting.take().unwrap_or_default());
+                output.push_str(source);
+            }
+            Event::Eof => return Ok(output),
+            _ => output.push_str(source),
+        }
+    }
+}
+
 /// Members of a reference document that carry over into the result.
 struct Reference {
     /// Paths in archive order, including `styles.xml`.
@@ -363,11 +432,17 @@ impl Reference {
         let invalid = |error: String| fail(format!("invalid ODT reference document: {error}"));
         let mut package = Package::open(Cursor::new(bytes), PackageLimits::default())
             .map_err(|error| invalid(error.to_string()))?;
-        let mimetype = package
-            .read("mimetype")
-            .map_err(|error| invalid(error.to_string()))?;
-        if mimetype != MIMETYPE.as_bytes() {
-            return Err(invalid("it is not an ODT package".into()));
+        if package.contains("mimetype") {
+            let mimetype = package
+                .read("mimetype")
+                .map_err(|error| invalid(error.to_string()))?;
+            let mimetype = String::from_utf8_lossy(&mimetype);
+            if ![MIMETYPE, TEMPLATE_MIMETYPE].contains(&mimetype.trim_end()) {
+                return Err(invalid("it is not an ODT package".into()));
+            }
+        }
+        if !package.contains("styles.xml") {
+            return Err(invalid("it has no styles.xml".into()));
         }
         let order: Vec<String> = package
             .archive_order()
@@ -376,7 +451,7 @@ impl Reference {
             .collect();
         let styles = package
             .read("styles.xml")
-            .map_err(|error| invalid(format!("no styles.xml: {error}")))?;
+            .map_err(|error| invalid(format!("styles.xml: {error}")))?;
         let mut members = BTreeMap::new();
         for name in &order {
             if !matches!(name.as_str(), "styles.xml" | "meta.xml") {
@@ -521,11 +596,16 @@ fn metadata_with_formulas(
 }
 
 fn guess_type(path: &str) -> &'static str {
+    if path == "layout-cache" {
+        return "application/binary";
+    }
     let extension = path.rfind('.').map_or("", |dot| &path[dot..]);
     match extension {
         ".xml" => "application/xml",
         ".rdf" => "application/rdf+xml",
         ".txt" => "text/plain",
+        ".ttf" => "font/ttf",
+        ".otf" => "font/otf",
         extension => media_type_for(extension).unwrap_or("application/octet-stream"),
     }
 }
@@ -549,7 +629,11 @@ impl Parts {
             declare(&entry.media_type, &entry.path);
         }
         for path in &self.reference.order {
-            declare(guess_type(path), path);
+            // Editors look for undeclared members, but not in `META-INF`.
+            let is_replaced = self.entries.iter().any(|entry| entry.path == *path);
+            if !is_replaced && !path.starts_with("META-INF/") {
+                declare(guess_type(path), path);
+            }
         }
         for directory in self.formulas.iter().rev() {
             // Pandoc declares a formula directory once for each of its parts.
@@ -574,7 +658,8 @@ impl Parts {
     /// One XML document holding all parts.
     pub(crate) fn flatten(self) -> Result<String, FormatError> {
         let content = StyleSheet::parse(self.content.as_bytes(), None)?;
-        let styles = StyleSheet::parse(self.styles.as_bytes(), None)?;
+        let styles = embed_pictures(&self.styles, &self.reference.members)?;
+        let styles = StyleSheet::parse(styles.as_bytes(), None)?;
         let meta = StyleSheet::parse(self.meta.as_bytes(), None)?;
         let settings = match self.reference.members.get("settings.xml") {
             Some(bytes) => Some(StyleSheet::parse(bytes, None)?),
@@ -737,12 +822,12 @@ impl StyleSheet {
                     let tag = String::from_utf8_lossy(start.name().as_ref()).into_owned();
                     let opens = matches!(event, Event::Start(_));
                     if depth == 0 {
-                        if !opens || !sheet.tag.is_empty() {
+                        if !sheet.tag.is_empty() {
                             return Err(malformed("unexpected root element".into()));
                         }
                         sheet.tag = tag;
                         sheet.attributes = attributes;
-                        depth = 1;
+                        depth = usize::from(opens);
                         continue;
                     }
                     if let Some((code, country)) = &language {

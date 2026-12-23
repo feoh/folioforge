@@ -87,6 +87,15 @@ fn encode(
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, String> {
     let reference = Reference::open(options.reference_doc.as_deref(), context)?;
+    for name in &reference.missing_layouts {
+        context.warn(
+            folio_core::model::DiagnosticCode::ResourceNotFound,
+            format!(
+                "Couldn't find layout named \"{name}\" in provided reference doc. Falling back to the default included with folioforge."
+            ),
+            None,
+        );
+    }
     let slides = build(document, options)?;
     let mut output = Output {
         document,
@@ -183,7 +192,7 @@ impl Output<'_> {
             source: source.to_owned(),
             file: format!(
                 "image{}{}",
-                self.media.len() + 1,
+                self.reference.last_image + self.media.len() + 1,
                 file_extension(&media_type)
             ),
             media_type,
@@ -243,7 +252,8 @@ impl Output<'_> {
         self.add(
             format!("ppt/slides/slide{number}.xml"),
             format!(
-                "{DECLARATION}<p:sld {NAMESPACES}><p:cSld>{background}<p:spTree>{EMPTY_TREE}{content}</p:spTree></p:cSld>{timing}</p:sld>"
+                "{DECLARATION}<p:sld {NAMESPACES}><p:cSld>{background}<p:spTree>{}{content}</p:spTree></p:cSld>{timing}</p:sld>",
+                layout.tree
             ),
         );
         self.parts.insert(
@@ -260,7 +270,7 @@ impl Output<'_> {
     /// a percent, so that it covers the slide without being distorted.
     fn background_inset(&self, index: usize) -> String {
         let (width, height) = shapes::natural_size(&self.media[index].bytes);
-        let (slide_width, slide_height) = self.slide_size();
+        let (slide_width, slide_height) = self.reference.slide_size;
         let image = width / height;
         let slide = slide_width / slide_height;
         if image > slide {
@@ -270,23 +280,6 @@ impl Output<'_> {
             let inset = ((slide / image - 1.0) * 50.0).trunc() as i64;
             format!(" t=\"{0}\" b=\"{0}\"", -inset * 1000)
         }
-    }
-
-    fn slide_size(&self) -> (f64, f64) {
-        let measure = |name: &str| {
-            self.reference
-                .presentation
-                .iter()
-                .find(|child| child.name == "sldSz")?
-                .attr(name)?
-                .parse::<f64>()
-                .ok()
-                .filter(|size| *size > 0.0)
-        };
-        (
-            measure("cx").unwrap_or(9_144_000.0),
-            measure("cy").unwrap_or(6_858_000.0),
-        )
     }
 
     fn notes_page(
@@ -349,7 +342,7 @@ impl Output<'_> {
                     | "ppt/viewProps.xml"
             );
             let content = match std::str::from_utf8(content) {
-                Ok(text) if is_rewritten => redeclared(text).into_bytes(),
+                Ok(text) if is_rewritten => without_last_view(&redeclared(text)).into_bytes(),
                 _ => content.clone(),
             };
             self.parts.insert(name.clone(), content);
@@ -407,25 +400,35 @@ impl Output<'_> {
             })
             .filter_map(|relationship| Some((number(&relationship.id)?, relationship)))
             .collect();
+        let last_master = self
+            .reference
+            .presentation
+            .iter()
+            .filter(|child| child.name == "sldMasterIdLst")
+            .flat_map(|child| related_ids(&child.source))
+            .filter_map(number)
+            .max()
+            .unwrap_or(1);
         let first = kept
             .iter()
             .map(|(number, _)| *number)
-            .filter(|number| *number != 1)
+            .filter(|number| *number > last_master)
             .min()
-            .unwrap_or(2);
-        let notes_id = slides + 2;
+            .unwrap_or(last_master);
+        let first_slide = last_master + 1;
+        let notes_id = first_slide + slides;
         let moved = |number: usize| {
-            if number == 1 {
-                1
+            if number <= last_master {
+                number
             } else {
-                number - first + 2 + slides + usize::from(has_notes)
+                number.saturating_sub(first) + notes_id + usize::from(has_notes)
             }
         };
         let mut entries: String = (1..=slides)
             .map(|slide| {
                 format!(
                     "<Relationship Id=\"rId{}\" Type=\"{OFFICE}/slide\" Target=\"slides/slide{slide}.xml\" />",
-                    slide + 1
+                    last_master + slide
                 )
             })
             .collect();
@@ -452,14 +455,17 @@ impl Output<'_> {
                 format!(
                     "<p:sldId id=\"{}\" r:id=\"rId{}\" />",
                     FIRST_SLIDE_ID + slide,
-                    slide + 2
+                    first_slide + slide
                 )
             })
             .collect();
         let slide_list = format!("<p:sldIdLst>{slide_list}</p:sldIdLst>");
         let mut content = format!("{DECLARATION}{}", self.reference.presentation_root);
         for child in &self.reference.presentation {
-            if matches!(child.name.as_str(), "notesMasterIdLst" | "sldIdLst") {
+            if matches!(
+                child.name.as_str(),
+                "notesMasterIdLst" | "handoutMasterIdLst" | "sldIdLst"
+            ) {
                 continue;
             }
             content.push_str(&renumbered(&child.source, |id| {
@@ -502,6 +508,14 @@ impl Output<'_> {
                 defaults.push((extension, media_type));
             }
         }
+        if self
+            .reference
+            .parts
+            .keys()
+            .any(|name| name.ends_with(".fntdata"))
+        {
+            defaults.push(("fntdata", "application/x-fontdata"));
+        }
         let numbered = |prefix: &str| {
             (1..)
                 .map(|number| format!("{prefix}{number}.xml"))
@@ -522,7 +536,10 @@ impl Output<'_> {
         let single = |name: &str, kind: String| (vec![name.to_owned()], kind);
         let groups = [
             single("docProps/app.xml", format!("{MAIN}extended-properties+xml")),
-            (within("ppt/slideLayouts/"), presentation("slideLayout")),
+            (
+                self.reference.layout_parts.clone(),
+                presentation("slideLayout"),
+            ),
             (within("ppt/slideMasters/"), presentation("slideMaster")),
             (within("ppt/theme/"), format!("{MAIN}theme+xml")),
             single("ppt/presProps.xml", presentation("presProps")),
@@ -655,6 +672,26 @@ fn redeclared(source: &str) -> String {
     format!("{DECLARATION}{}", content.trim_start())
 }
 
+/// View properties open in the normal view, whatever was open last.
+fn without_last_view(source: &str) -> String {
+    let root_end = source.find("<p:viewPr").and_then(|start| {
+        let end = source[start..].find('>')?;
+        Some(start + end)
+    });
+    let attribute = root_end.and_then(|end| {
+        let start = source[..end].find(" lastView=")?;
+        let value = start + " lastView=".len();
+        let quote = source[value..].chars().next()?;
+        let length = source[value + 1..end].find(quote)?;
+        Some(start..value + length + 2)
+    });
+    let mut output = source.to_owned();
+    if let Some(attribute) = attribute {
+        output.replace_range(attribute, "");
+    }
+    output
+}
+
 /// Paragraphs of a description, separated the way Office stores line ends.
 fn description(blocks: &[Block]) -> String {
     let lines: Vec<_> = blocks
@@ -662,6 +699,14 @@ fn description(blocks: &[Block]) -> String {
         .map(|block| stringify(&metadata_inlines(&MetaValue::Blocks(vec![block.clone()]))))
         .collect();
     lines.join("_x000d_\n")
+}
+
+/// The relationships that `r:id` attributes name.
+fn related_ids(source: &str) -> impl Iterator<Item = &str> {
+    source
+        .split("r:id=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
 }
 
 /// Replace the relationship that each `r:id` attribute names.
