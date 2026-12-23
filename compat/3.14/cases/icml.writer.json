@@ -237,5 +237,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-line-ends-in-attributes",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml-family/line-ends-in-attributes.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/line-ends-in-attributes.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "line-ends-in-attributes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

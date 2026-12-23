@@ -382,6 +382,7 @@ fn inlines(text: &str) -> Result<Vec<Inline>, FormatError> {
         chars: &chars,
         at: 0,
         depth: 0,
+        is_scan: false,
     };
     let parsed = parser.sequence(None)?;
     Ok(finish(parsed))
@@ -416,6 +417,8 @@ struct InlineParser<'a> {
     chars: &'a [char],
     at: usize,
     depth: usize,
+    /// Only look for the end of a link; its parts are read afterwards.
+    is_scan: bool,
 }
 
 impl InlineParser<'_> {
@@ -492,7 +495,7 @@ impl InlineParser<'_> {
         let start = self.at;
         self.depth += 1;
         let inner = match code {
-            'L' => Vec::new(),
+            'L' if !self.is_scan => Vec::new(),
             _ => trim_edges(self.sequence(Some(count))?, count),
         };
         self.depth -= 1;
@@ -508,6 +511,7 @@ impl InlineParser<'_> {
                 let text = entity(&name).unwrap_or_else(|| format!("E<{name}>"));
                 out.push(Inline::Str(text));
             }
+            'L' if self.is_scan => {}
             'L' => {
                 let link = self.link(count)?;
                 out.push(link);
@@ -525,8 +529,20 @@ impl InlineParser<'_> {
     fn link(&mut self, count: usize) -> Result<Inline, FormatError> {
         let start = self.at;
         self.depth += 1;
+        let outer = std::mem::replace(&mut self.is_scan, true);
         self.sequence(Some(count))?;
+        self.is_scan = outer;
         self.depth -= 1;
+        let depth = self.depth;
+        let read = |chars: &[char]| {
+            let mut parser = InlineParser {
+                chars,
+                at: 0,
+                depth,
+                is_scan: false,
+            };
+            parser.sequence(None).map(finish)
+        };
         let source = &self.chars[start..self.at - count];
         let mut level = 0_usize;
         let bar = source.iter().position(|ch| {
@@ -543,17 +559,8 @@ impl InlineParser<'_> {
         };
         let target: String = target.iter().collect();
         let target = target.trim();
-        let label = match label {
-            Some(label) => {
-                let mut parser = InlineParser {
-                    chars: label,
-                    at: 0,
-                    depth: self.depth,
-                };
-                Some(finish(parser.sequence(None)?))
-            }
-            None => None,
-        };
+        let label = label.map(read).transpose()?;
+        let read = |text: &str| read(&text.chars().collect::<Vec<_>>());
         let is_address = target.split_once(':').is_some_and(|(scheme, rest)| {
             !scheme.is_empty()
                 && scheme
@@ -562,26 +569,33 @@ impl InlineParser<'_> {
                 && !rest.starts_with(':')
         });
         if is_address {
-            let label = label.unwrap_or_else(|| vec![Inline::Str(target.to_owned())]);
-            return Ok(link_to(Attr::empty(), label, target.to_owned()));
+            let url = plain(&read(target)?);
+            let label = label.unwrap_or_else(|| vec![Inline::Str(url.clone())]);
+            return Ok(link_to(Attr::empty(), label, url));
         }
         let (manual, section) = match target.split_once('/') {
-            Some((manual, section)) => (manual, section.trim_matches('"')),
+            Some((manual, section)) => {
+                let quoted = section
+                    .strip_prefix('"')
+                    .and_then(|rest| rest.strip_suffix('"'))
+                    .filter(|inner| !inner.is_empty());
+                (manual, quoted.unwrap_or(section))
+            }
             None => (target, ""),
         };
         if manual.is_empty() && section.is_empty() {
             return Err(FormatError::new("pod", "link without a target"));
         }
-        let quoted = || Inline::Quoted(folio_core::model::QuoteType::DoubleQuote, words(section));
+        let (manual, section) = (read(manual)?, read(section)?);
+        let quoted = || Inline::Quoted(folio_core::model::QuoteType::DoubleQuote, section.clone());
         if manual.is_empty() {
-            let title = words(section);
             let label = label.unwrap_or_else(|| vec![quoted()]);
-            let anchor = inline_list_to_identifier(Default::default(), &title);
+            let anchor = inline_list_to_identifier(Default::default(), &section);
             return Ok(link_to(Attr::empty(), label, format!("#{anchor}")));
         }
-        let mut key_values = vec![("manual".to_owned(), manual.to_owned())];
+        let mut key_values = vec![("manual".to_owned(), plain(&manual))];
         if !section.is_empty() {
-            key_values.push(("section".to_owned(), section.to_owned()));
+            key_values.push(("section".to_owned(), plain(&section)));
         }
         let label = label.unwrap_or_else(|| {
             let mut label = Vec::new();
@@ -593,7 +607,7 @@ impl InlineParser<'_> {
                     Inline::Space,
                 ]);
             }
-            label.extend(words(manual));
+            label.extend(manual);
             label
         });
         let attr = Attr {
@@ -621,17 +635,6 @@ fn link_to(attr: Attr, label: Vec<Inline>, url: String) -> Inline {
             title: String::new(),
         },
     )
-}
-
-fn words(text: &str) -> Vec<Inline> {
-    let mut out = Vec::new();
-    for word in text.split_whitespace() {
-        if !out.is_empty() {
-            out.push(Inline::Space);
-        }
-        out.push(Inline::Str(word.to_owned()));
-    }
-    out
 }
 
 fn plain(inlines: &[Inline]) -> String {
@@ -678,6 +681,12 @@ mod tests {
         })
         .unwrap();
         PodReader.read(text, &FormatOptions::default(), &mut context)
+    }
+
+    #[test]
+    fn nested_links_are_read_in_linear_time() {
+        let source = format!("=pod\n\n{}a{}\n", "L<".repeat(100), "|b>".repeat(100));
+        assert_eq!(read(source.as_bytes()).unwrap().blocks.len(), 1);
     }
 
     #[test]

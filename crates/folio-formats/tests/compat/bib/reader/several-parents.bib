@@ -1,0 +1,15 @@
+@book{a, title={TA}, note={NA}}
+@book{b, title={TB}, publisher={PB}}
+@book{m1, title={M1}, crossref={a,b}}
+@book{m2, title={M2}, crossref={b,a}}
+@book{x1, title={X1}, crossref={m1}}
+@book{x2, title={X2}, note={NX}, crossref={m1}}
+@book{x3, title={X3}, publisher={PX}, crossref={m1}}
+@book{x4, title={X4}, note={NX}, crossref={m2}}
+@book{x5, title={X5}, crossref={m3}}
+@book{m3, title={M3}, crossref={a,nokey}}
+@book{x6, title={X6}, crossref={a,nokey}}
+@book{x7, title={X7}, crossref={nokey,b}}
+@book{m4, title={M4}, crossref={b}, edition={4}}
+@book{x8, title={X8}, publisher={PX}, crossref={m4}}
+@book{x9, title={X9}, crossref={m2}, xdata={m4}}

@@ -651,11 +651,19 @@ impl State<'_> {
         if let [Inline::Str(label)] = inner
             && escape_uri(label) == address
         {
-            return text(address);
+            return match address.contains("--") {
+                true => text(&format!("link:++{address}++[]")),
+                false => text(address),
+            };
         }
         let mut label = self.inlines(inner);
         label.replace_in_text(",", "&#44;");
-        let prefix = if is_uri(&target.url) { "" } else { "link:" };
+        // Asciidoctor would turn the hyphens into a dash.
+        if target.url.contains("--") {
+            return cat!["link:++", target.url.as_str(), "++[", label, "]"];
+        }
+        let is_bare = is_uri(&target.url) && target.url.matches('#').count() < 2;
+        let prefix = if is_bare { "" } else { "link:" };
         cat![prefix, target.url.as_str(), "[", label, "]"]
     }
 

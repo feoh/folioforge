@@ -1,0 +1,226 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "page"
+       }
+      ],
+      [
+       "guide--draft.html",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "site"
+       }
+      ],
+      [
+       "https://example.org/a--b?c=1",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "one"
+       }
+      ],
+      [
+       "https://example.org/a-b",
+       ""
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "https://example.org/a--b"
+       }
+      ],
+      [
+       "https://example.org/a--b",
+       ""
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "first--last@example.org"
+       }
+      ],
+      [
+       "mailto:first--last@example.org",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "mail, please"
+       }
+      ],
+      [
+       "mailto:first--last@example.org",
+       ""
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "part"
+       }
+      ],
+      [
+       "#a--b",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Link",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "hash"
+       }
+      ],
+      [
+       "https://example.org/a#b#c",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Image",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "alt"
+       }
+      ],
+      [
+       "in--line.png",
+       ""
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}
