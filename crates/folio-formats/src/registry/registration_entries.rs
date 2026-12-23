@@ -78,9 +78,9 @@ mod pptx {
                 &[],
                 &["pptx"],
                 Some(Box::new(crate::pptx::PptxReader)),
-                None,
+                Some(Box::new(crate::pptx::PptxWriter)),
             )
-            .expect("built-in PPTX reader name is unique");
+            .expect("built-in PPTX name is unique");
     }
 }
 

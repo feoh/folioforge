@@ -1,0 +1,526 @@
+//! Shapes on one slide.
+use super::{
+    Output, SlideRelationships,
+    presentation::{
+        Grid, Layout, Marker, Paragraph, ParagraphFormat, Picture, Piece, RunFormat, Shape,
+    },
+    reference::{EMU, Frame, SlideLayout},
+    timing::AnimatedShape,
+};
+use crate::docx::{writer::pictures, xml::escape};
+use folio_core::model::{
+    Alignment, DiagnosticCode, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+};
+
+/// Height of a caption box in points.
+const CAPTION_HEIGHT: i64 = 40;
+/// Space between shapes that share the content area, in points.
+const GAP: f64 = 10.0;
+const TITLE: &[&str] = &["title"];
+const CENTERED_TITLE: &[&str] = &["ctrTitle"];
+const CONTENT: &[&str] = &["obj"];
+const TEXT: &[&str] = &["body"];
+
+/// Width and height of an image in units that only matter as a ratio.
+pub(super) fn natural_size(bytes: &[u8]) -> (f64, f64) {
+    pictures::natural_size(bytes)
+        .filter(|(width, height)| *width > 0.0 && *height > 0.0)
+        .unwrap_or(pictures::UNKNOWN_SIZE)
+}
+
+fn emu(points: i64) -> i64 {
+    points * EMU
+}
+
+fn transform(tag: &str, frame: Frame) -> String {
+    format!(
+        "<{tag}><a:off x=\"{}\" y=\"{}\" /><a:ext cx=\"{}\" cy=\"{}\" /></{tag}>",
+        emu(frame.x),
+        emu(frame.y),
+        emu(frame.width),
+        emu(frame.height)
+    )
+}
+
+fn text_body(paragraphs: &str) -> String {
+    format!("<p:txBody><a:bodyPr /><a:lstStyle />{paragraphs}</p:txBody>")
+}
+
+/// Formulas need a namespace that PowerPoint 2007 does not know.
+fn with_alternative(shape: String) -> String {
+    if !shape.contains("<a14:m>") {
+        return shape;
+    }
+    format!(
+        "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\" Requires=\"a14\">{shape}</mc:Choice></mc:AlternateContent>"
+    )
+}
+
+fn number_marker(attributes: &ListAttributes) -> String {
+    let number = match attributes.style {
+        ListNumberStyle::LowerAlpha => "alphaLc",
+        ListNumberStyle::UpperAlpha => "alphaUc",
+        ListNumberStyle::LowerRoman => "romanLc",
+        ListNumberStyle::UpperRoman => "romanUc",
+        _ => "arabic",
+    };
+    let delimiter = match attributes.delimiter {
+        ListNumberDelimiter::OneParen => "ParenR",
+        ListNumberDelimiter::TwoParens => "ParenBoth",
+        _ => "Period",
+    };
+    let start = if attributes.start == 1 {
+        String::new()
+    } else {
+        format!(" startAt=\"{}\"", attributes.start)
+    };
+    format!("<a:buAutoNum type=\"{number}{delimiter}\"{start} />")
+}
+
+/// Where a list of shapes goes: which placeholder, and the area it takes.
+struct Slot {
+    kinds: &'static [&'static str],
+    index: usize,
+}
+
+pub(super) struct SlideShapes<'a, 'b> {
+    output: &'a mut Output<'b>,
+    layout: &'a SlideLayout,
+    relationships: &'a mut SlideRelationships,
+    content: String,
+    animated: Vec<AnimatedShape>,
+}
+
+impl<'a, 'b> SlideShapes<'a, 'b> {
+    pub(super) fn new(
+        output: &'a mut Output<'b>,
+        layout: &'a SlideLayout,
+        relationships: &'a mut SlideRelationships,
+    ) -> Self {
+        Self {
+            output,
+            layout,
+            relationships,
+            content: String::new(),
+            animated: Vec::new(),
+        }
+    }
+
+    pub(super) fn finish(self) -> (String, Vec<AnimatedShape>) {
+        (self.content, self.animated)
+    }
+
+    pub(super) fn layout(&mut self, layout: &Layout) -> Result<(), String> {
+        match layout {
+            Layout::Metadata {
+                title,
+                subtitle,
+                authors,
+                date,
+            } => {
+                self.heading(CENTERED_TITLE, title);
+                let mut lines = Vec::new();
+                for author in authors {
+                    if !lines.is_empty() {
+                        lines.push(Piece::Break);
+                    }
+                    lines.extend_from_slice(author);
+                }
+                let mut text = subtitle.clone();
+                if !subtitle.is_empty() && !lines.is_empty() {
+                    text.extend([Piece::Break, Piece::Break]);
+                }
+                text.append(&mut lines);
+                self.heading(&["subTitle"], &text);
+                self.heading(&["dt"], date);
+            }
+            Layout::Section(heading) => self.heading(TITLE, heading),
+            Layout::Content(heading, shapes) => {
+                self.heading(TITLE, heading);
+                self.shapes(
+                    shapes,
+                    &Slot {
+                        kinds: CONTENT,
+                        index: 0,
+                    },
+                )?;
+            }
+            Layout::TwoColumn(heading, columns) => {
+                self.heading(TITLE, heading);
+                for (index, shapes) in columns.iter().enumerate() {
+                    self.shapes(
+                        shapes,
+                        &Slot {
+                            kinds: CONTENT,
+                            index,
+                        },
+                    )?;
+                }
+            }
+            Layout::Comparison(heading, columns) => {
+                self.heading(TITLE, heading);
+                for (index, [text, content]) in columns.iter().enumerate() {
+                    self.shapes(text, &Slot { kinds: TEXT, index })?;
+                    self.shapes(
+                        content,
+                        &Slot {
+                            kinds: CONTENT,
+                            index,
+                        },
+                    )?;
+                }
+            }
+            Layout::Captioned(heading, [text, content]) => {
+                self.heading(TITLE, heading);
+                self.shapes(
+                    text,
+                    &Slot {
+                        kinds: TEXT,
+                        index: 0,
+                    },
+                )?;
+                self.shapes(
+                    content,
+                    &Slot {
+                        kinds: CONTENT,
+                        index: 0,
+                    },
+                )?;
+            }
+            Layout::Blank => {}
+        }
+        Ok(())
+    }
+
+    fn heading(&mut self, kinds: &[&str], pieces: &[Piece]) {
+        if pieces.is_empty() {
+            return;
+        }
+        let paragraph = self.paragraph(&Paragraph {
+            format: ParagraphFormat::default(),
+            pieces: pieces.to_vec(),
+        });
+        if let Some(placeholder) = self.layout.placeholder(kinds, 0) {
+            let shape = placeholder.filled(&text_body(&paragraph), None);
+            self.content.push_str(&with_alternative(shape));
+        }
+    }
+
+    fn shapes(&mut self, shapes: &[Shape], slot: &Slot) -> Result<(), String> {
+        let area = self.layout.frame(slot.kinds, slot.index);
+        let has_table = shapes.iter().any(|shape| matches!(shape, Shape::Table(_)));
+        if !has_table || shapes.len() == 1 {
+            for shape in shapes {
+                self.shape(shape, slot, area, false)?;
+            }
+            return Ok(());
+        }
+        // Shapes around a table share the area by how much they hold.
+        let weights: Vec<f64> = shapes
+            .iter()
+            .map(|shape| match shape {
+                Shape::Text(paragraphs) => paragraphs.len() as f64,
+                Shape::Table(grid) => {
+                    (grid.rows.len() + usize::from(grid.head.is_some())) as f64 / 2.0
+                }
+                Shape::Picture(_) => 2.0,
+                Shape::Raw(_) => 1.0,
+            })
+            .collect();
+        let total: f64 = weights.iter().sum();
+        let mut y = area.y;
+        for (shape, weight) in shapes.iter().zip(weights) {
+            let height = (area.height as f64 * weight / total - GAP).round_ties_even() as i64;
+            let frame = Frame { y, height, ..area };
+            if !matches!(shape, Shape::Picture(_)) {
+                self.shape(shape, slot, frame, true)?;
+            }
+            y += height + GAP as i64;
+        }
+        Ok(())
+    }
+
+    fn shape(
+        &mut self,
+        shape: &Shape,
+        slot: &Slot,
+        frame: Frame,
+        placed: bool,
+    ) -> Result<(), String> {
+        match shape {
+            Shape::Text(paragraphs) => {
+                self.text(paragraphs, slot, placed.then_some(frame));
+                Ok(())
+            }
+            Shape::Picture(picture) => self.picture(picture, frame),
+            Shape::Table(grid) => {
+                self.table(grid, frame);
+                Ok(())
+            }
+            Shape::Raw(markup) => {
+                self.content.push_str(markup);
+                Ok(())
+            }
+        }
+    }
+
+    fn text(&mut self, paragraphs: &[Paragraph], slot: &Slot, frame: Option<Frame>) {
+        let body: String = paragraphs
+            .iter()
+            .map(|paragraph| self.paragraph(paragraph))
+            .collect();
+        let properties = match frame {
+            Some(frame) => format!("<p:spPr>{}</p:spPr>", transform("a:xfrm", frame)),
+            None => "<p:spPr />".to_owned(),
+        };
+        let Some(placeholder) = self.layout.placeholder(slot.kinds, slot.index) else {
+            return;
+        };
+        let shape = placeholder.filled(&text_body(&body), Some(&properties));
+        self.content.push_str(&with_alternative(shape));
+        let animated: Vec<_> = paragraphs
+            .iter()
+            .enumerate()
+            .filter(|(_, paragraph)| paragraph.format.incremental)
+            .map(|(index, _)| index)
+            .collect();
+        if !animated.is_empty() {
+            self.animated.push(AnimatedShape {
+                shape_id: placeholder.shape_id.clone(),
+                paragraphs: animated,
+            });
+        }
+    }
+
+    pub(super) fn paragraph(&mut self, paragraph: &Paragraph) -> String {
+        let format = &paragraph.format;
+        let mut attributes = format!(" lvl=\"{}\"", format.level);
+        let margin = |level: usize| self.output.reference.margin(level);
+        // Lists take their margins from the levels of the slide master.
+        let levels = margin(format.level).zip(margin(format.level + 1));
+        let (indent, left) = match (&format.marker, format.indent, format.margin) {
+            (Some(Marker::Number(_)), None, None) => levels
+                .map(|(own, next)| (Some(own - next), Some(next)))
+                .unwrap_or_default(),
+            (None, None, None) => levels
+                .map(|(own, _)| (Some(0), Some(own)))
+                .unwrap_or_default(),
+            (_, indent, left) => (indent.map(emu), left.map(emu)),
+        };
+        if let Some(indent) = indent {
+            attributes.push_str(&format!(" indent=\"{indent}\""));
+        }
+        if let Some(left) = left {
+            attributes.push_str(&format!(" marL=\"{left}\""));
+        }
+        match format.alignment {
+            Some(Alignment::Left) => attributes.push_str(" algn=\"l\""),
+            Some(Alignment::Right) => attributes.push_str(" algn=\"r\""),
+            Some(Alignment::Center) => attributes.push_str(" algn=\"ctr\""),
+            Some(Alignment::Default) | None => {}
+        }
+        let mut properties = String::new();
+        if let Some(space) = format.space_before {
+            properties.push_str(&format!(
+                "<a:spcBef><a:spcPts val=\"{}\" /></a:spcBef>",
+                space * 100
+            ));
+        }
+        match &format.marker {
+            Some(Marker::Bullet) => {}
+            Some(Marker::Number(attributes)) => properties.push_str(&number_marker(attributes)),
+            None => properties.push_str("<a:buNone />"),
+        }
+        let content: String = paragraph
+            .pieces
+            .iter()
+            .map(|piece| self.piece(piece))
+            .collect();
+        format!("<a:p><a:pPr{attributes}>{properties}</a:pPr>{content}</a:p>")
+    }
+
+    fn piece(&mut self, piece: &Piece) -> String {
+        match piece {
+            Piece::Run(format, text) => self.run(format, text),
+            Piece::Break => "<a:br />".to_owned(),
+            Piece::Raw(markup) => markup.clone(),
+            Piece::Math(kind, source) => match crate::texmath::tex_to_omml(source, *kind) {
+                Ok(math) => {
+                    let namespace = "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
+                    let (tag, rest) = math.split_at(math.find('>').unwrap_or(0));
+                    format!("<a14:m>{tag} {namespace}{rest}</a14:m>")
+                }
+                Err(_) => {
+                    self.output.context.warn(
+                        DiagnosticCode::MathConversionFallback,
+                        format!("could not convert TeX math {source}, rendering as TeX"),
+                        None,
+                    );
+                    self.run(&RunFormat::default(), source)
+                }
+            },
+        }
+    }
+
+    fn run(&mut self, format: &RunFormat, text: &str) -> String {
+        let mut attributes = String::new();
+        if let Some(size) = format.size {
+            attributes.push_str(&format!(" sz=\"{}\"", size * 100));
+        }
+        for (set, attribute) in [
+            (format.bold, " b=\"1\""),
+            (format.italic, " i=\"1\""),
+            (format.underline, " u=\"sng\""),
+            (format.strike, " strike=\"sngStrike\""),
+            (format.small_caps, " cap=\"small\""),
+        ] {
+            if set {
+                attributes.push_str(attribute);
+            }
+        }
+        if let Some(baseline) = format.baseline {
+            attributes.push_str(&format!(" baseline=\"{baseline}\""));
+        }
+        let mut properties = String::new();
+        if let Some(link) = &format.link
+            && let Some(markup) = self.output.link(link, self.relationships)
+        {
+            properties.push_str(&markup);
+        }
+        if let Some(color) = format.color {
+            properties.push_str(&format!(
+                "<a:solidFill><a:srgbClr val=\"{}\" /></a:solidFill>",
+                color.to_ascii_uppercase()
+            ));
+        }
+        if format.code {
+            properties.push_str("<a:latin typeface=\"Courier\" />");
+        }
+        format!(
+            "<a:r><a:rPr{attributes}>{properties}</a:rPr><a:t>{}</a:t></a:r>",
+            escape(text)
+        )
+    }
+
+    fn picture(&mut self, picture: &Picture, area: Frame) -> Result<(), String> {
+        let index = self.output.image(&picture.source)?;
+        let media = &self.output.media[index];
+        let (width, height) = natural_size(&media.bytes);
+        let target = format!("../media/{}", media.file);
+        let id = self.relationships.add("image", &target, false);
+        let has_caption = !picture.description.is_empty();
+        let available = Frame {
+            height: area.height - if has_caption { CAPTION_HEIGHT } else { 0 },
+            ..area
+        };
+        let (box_width, box_height) = (available.width as f64, available.height as f64);
+        let ratio = width / height;
+        let (width, height) = if ratio > box_width / box_height {
+            (box_width, box_width / ratio)
+        } else {
+            (box_height * ratio, box_height)
+        };
+        let round = |points: f64| points.round_ties_even() as i64;
+        let frame = Frame {
+            x: round(area.x as f64 + (box_width - width) / 2.0),
+            y: round(area.y as f64 + (box_height - height) / 2.0),
+            width: round(width),
+            height: round(height),
+        };
+        let link = match &picture.link {
+            Some(link) => self
+                .output
+                .link(link, self.relationships)
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        let description = if picture.title.is_empty() {
+            picture.source.clone()
+        } else {
+            format!("{}\n\n{}", picture.title, picture.source)
+        };
+        self.content.push_str(&format!(
+            "<p:pic><p:nvPicPr><p:cNvPr descr=\"{}\" id=\"0\" name=\"Picture 1\">{link}</p:cNvPr><p:cNvPicPr><a:picLocks noGrp=\"1\" noChangeAspect=\"1\" /></p:cNvPicPr><p:nvPr /></p:nvPicPr><p:blipFill><a:blip r:embed=\"rId{id}\" /><a:stretch><a:fillRect /></a:stretch></p:blipFill><p:spPr bwMode=\"auto\">{}<a:prstGeom prst=\"rect\"><a:avLst /></a:prstGeom><a:noFill /><a:ln w=\"9525\"><a:noFill /><a:headEnd /><a:tailEnd /></a:ln></p:spPr></p:pic>",
+            escape(&description),
+            transform("a:xfrm", frame)
+        ));
+        if has_caption {
+            self.caption(&picture.description, area);
+        }
+        Ok(())
+    }
+
+    /// A box at the foot of an area.
+    fn caption(&mut self, pieces: &[Piece], area: Frame) {
+        let paragraph = self.paragraph(&Paragraph {
+            format: ParagraphFormat {
+                alignment: Some(Alignment::Center),
+                ..ParagraphFormat::default()
+            },
+            pieces: pieces.to_vec(),
+        });
+        let frame = Frame {
+            y: area.y + area.height - CAPTION_HEIGHT,
+            height: CAPTION_HEIGHT,
+            ..area
+        };
+        let shape = format!(
+            "<p:sp><p:nvSpPr><p:cNvPr id=\"1\" name=\"TextBox 3\" /><p:cNvSpPr txBox=\"1\" /><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvSpPr><p:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst /></a:prstGeom><a:noFill /></p:spPr>{}</p:sp>",
+            transform("a:xfrm", frame),
+            text_body(&paragraph)
+        );
+        self.content.push_str(&with_alternative(shape));
+    }
+
+    fn table(&mut self, grid: &Grid, area: Frame) {
+        let has_caption = !grid.caption.is_empty();
+        let frame = Frame {
+            height: area.height - if has_caption { CAPTION_HEIGHT } else { 0 },
+            ..area
+        };
+        let widths: Vec<i64> = if grid.widths.is_empty() {
+            let columns = i64::try_from(grid.columns).unwrap_or(1).max(1);
+            vec![area.width / columns; grid.columns]
+        } else {
+            let total: f64 = grid.widths.iter().sum();
+            grid.widths
+                .iter()
+                .map(|width| (width / total * area.width as f64).round_ties_even() as i64)
+                .collect()
+        };
+        let columns: String = widths
+            .iter()
+            .map(|width| format!("<a:gridCol w=\"{}\" />", emu(*width)))
+            .collect();
+        let head = grid.head.is_some();
+        let mut rows = String::new();
+        for (index, row) in grid.head.iter().chain(&grid.rows).enumerate() {
+            rows.push_str("<a:tr h=\"0\">");
+            for cell in row {
+                let content: String = cell
+                    .iter()
+                    .map(|paragraph| self.paragraph(paragraph))
+                    .collect();
+                let content = if content.is_empty() {
+                    "<a:p><a:endParaRPr /></a:p>".to_owned()
+                } else {
+                    content
+                };
+                let border = if head && index == 0 { "<a:tcPr />" } else { "" };
+                rows.push_str(&format!(
+                    "<a:tc><a:txBody><a:bodyPr /><a:lstStyle />{content}</a:txBody>{border}</a:tc>"
+                ));
+            }
+            rows.push_str("</a:tr>");
+        }
+        let shape = format!(
+            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Content Placeholder 5\" /><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\" /></p:cNvGraphicFramePr><p:nvPr><p:ph idx=\"1\" /></p:nvPr></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"{}\" bandRow=\"1\"><a:tableStyleId>{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}</a:tableStyleId></a:tblPr><a:tblGrid>{columns}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>",
+            transform("p:xfrm", frame),
+            u8::from(head)
+        );
+        self.content.push_str(&with_alternative(shape));
+        if has_caption {
+            self.caption(&grid.caption, area);
+        }
+    }
+}

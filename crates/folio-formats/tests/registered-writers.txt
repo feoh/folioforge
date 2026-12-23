@@ -71,3 +71,4 @@ revealjs
 s5
 slideous
 slidy
+pptx

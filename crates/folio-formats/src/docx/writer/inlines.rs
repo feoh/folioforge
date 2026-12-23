@@ -319,7 +319,7 @@ impl DocumentWriter<'_> {
 }
 
 /// Text without markup, with quotation marks and without notes.
-pub(super) fn stringify(content: &[Inline]) -> String {
+pub(crate) fn stringify(content: &[Inline]) -> String {
     let mut output = String::new();
     for inline in content {
         match inline {

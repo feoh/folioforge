@@ -1,0 +1,613 @@
+//! The document model to a PresentationML package.
+mod presentation;
+mod reference;
+mod shapes;
+#[cfg(test)]
+mod tests;
+mod timing;
+
+use self::{
+    presentation::{Layout, Link, Slide, SlideId, build},
+    reference::Reference,
+    shapes::SlideShapes,
+};
+use crate::{
+    docx::{
+        writer::{
+            inlines::stringify,
+            package::{metadata_inlines, metadata_list, metadata_text, utc_timestamp},
+            pictures::{file_extension, load_picture, media_type},
+        },
+        xml::escape,
+    },
+    package::write_deterministic,
+    registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
+};
+use folio_core::{
+    model::{Block, Document, MetaValue},
+    resource::ConversionContext,
+};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
+
+const FORMAT: &str = "pptx";
+const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+const NAMESPACES: &str = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"";
+const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+const EMPTY_TREE: &str = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\" /><p:cNvGrpSpPr /><p:nvPr /></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\" /><a:ext cx=\"0\" cy=\"0\" /><a:chOff x=\"0\" y=\"0\" /><a:chExt cx=\"0\" cy=\"0\" /></a:xfrm></p:grpSpPr>";
+/// Slides are numbered from here in the presentation's slide list.
+const FIRST_SLIDE_ID: usize = 256;
+
+pub struct PptxWriter;
+
+impl Writer for PptxWriter {
+    fn write(
+        &self,
+        document: &Document,
+        options: &FormatOptions,
+        context: &mut ConversionContext,
+        sink: &mut dyn ArtifactSink,
+    ) -> Result<(), FormatError> {
+        let bytes =
+            encode(document, options, context).map_err(|error| FormatError::new(FORMAT, error))?;
+        sink.write_main(&bytes)
+            .map_err(|error| FormatError::new(FORMAT, format!("failed writing output: {error}")))
+    }
+
+    fn output_kind(&self) -> OutputKind {
+        OutputKind::Binary
+    }
+}
+
+struct Media {
+    source: String,
+    file: String,
+    media_type: String,
+    bytes: Arc<[u8]>,
+}
+
+struct Output<'a> {
+    document: &'a Document,
+    context: &'a mut ConversionContext,
+    reference: Reference,
+    media: Vec<Media>,
+    /// Numbers of the slides in the output.
+    numbers: HashMap<SlideId, usize>,
+    parts: BTreeMap<String, Vec<u8>>,
+}
+
+fn encode(
+    document: &Document,
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> Result<Vec<u8>, String> {
+    let reference = Reference::open(options.reference_doc.as_deref(), context)?;
+    let slides = build(document, options);
+    let mut output = Output {
+        document,
+        context,
+        numbers: slides
+            .iter()
+            .enumerate()
+            .map(|(index, slide)| (slide.id, index + 1))
+            .collect(),
+        reference,
+        media: Vec::new(),
+        parts: BTreeMap::new(),
+    };
+    let mut notes = 0;
+    for (index, slide) in slides.iter().enumerate() {
+        output.slide(slide, index + 1, &mut notes)?;
+    }
+    output.package(slides.len(), notes)?;
+    write_deterministic(&output.parts).map_err(|error| error.to_string())
+}
+
+/// Relationships that the shapes of one slide ask for.
+struct SlideRelationships {
+    last: usize,
+    entries: String,
+}
+
+impl SlideRelationships {
+    fn add(&mut self, kind: &str, target: &str, external: bool) -> usize {
+        self.last += 1;
+        let mode = if external {
+            " TargetMode=\"External\""
+        } else {
+            ""
+        };
+        self.entries.push_str(&format!(
+            "<Relationship Id=\"rId{}\" Type=\"{OFFICE}/{kind}\" Target=\"{}\"{mode} />",
+            self.last,
+            escape(target)
+        ));
+        self.last
+    }
+}
+
+fn relationships_part(entries: &str) -> Vec<u8> {
+    format!("{DECLARATION}<Relationships xmlns=\"{RELATIONSHIPS}\">{entries}</Relationships>")
+        .into_bytes()
+}
+
+impl Output<'_> {
+    fn add(&mut self, name: impl Into<String>, content: String) {
+        self.parts.insert(name.into(), content.into_bytes());
+    }
+
+    /// Number of an image in the package.
+    fn image(&mut self, source: &str) -> Result<usize, String> {
+        if let Some(index) = self.media.iter().position(|media| media.source == source) {
+            return Ok(index);
+        }
+        let asset = load_picture(self.document, self.context, source)
+            .ok_or_else(|| format!("file '{source}' not found in resource path"))?;
+        let media_type = media_type(&asset, source);
+        self.media.push(Media {
+            source: source.to_owned(),
+            file: format!(
+                "image{}{}",
+                self.media.len() + 1,
+                file_extension(&media_type)
+            ),
+            media_type,
+            bytes: asset.bytes,
+        });
+        Ok(self.media.len() - 1)
+    }
+
+    fn link(&self, link: &Link, relationships: &mut SlideRelationships) -> Option<String> {
+        Some(match link {
+            Link::External(url, _) => {
+                let id = relationships.add("hyperlink", url, true);
+                format!("<a:hlinkClick r:id=\"rId{id}\" />")
+            }
+            Link::Slide(slide) => {
+                let number = self.numbers.get(slide)?;
+                let id = relationships.add("slide", &format!("slide{number}.xml"), false);
+                format!("<a:hlinkClick r:id=\"rId{id}\" action=\"ppaction://hlinksldjump\" />")
+            }
+        })
+    }
+
+    fn slide(&mut self, slide: &Slide, number: usize, notes: &mut usize) -> Result<(), String> {
+        let name = match &slide.layout {
+            Layout::Metadata { .. } => "Title Slide",
+            Layout::Section(_) => "Section Header",
+            Layout::Content(..) => "Title and Content",
+            Layout::TwoColumn(..) => "Two Content",
+            Layout::Comparison(..) => "Comparison",
+            Layout::Captioned(..) => "Content with Caption",
+            Layout::Blank => "Blank",
+        };
+        let layout = self.reference.layout(name)?.clone();
+        let has_notes = !slide.notes.is_empty();
+        let mut relationships = SlideRelationships {
+            last: 0,
+            entries: String::new(),
+        };
+        relationships.add(
+            "slideLayout",
+            &format!("../slideLayouts/{}", layout.file),
+            false,
+        );
+        if has_notes {
+            *notes += 1;
+            let target = format!("../notesSlides/notesSlide{notes}.xml");
+            relationships.add("notesSlide", &target, false);
+        }
+        let background = match &slide.background {
+            Some(source) => {
+                let index = self.image(source)?;
+                let target = format!("../media/{}", self.media[index].file);
+                let id = relationships.add("image", &target, false);
+                format!(
+                    "<p:bg><p:bgPr><a:blipFill dpi=\"0\" rotWithShape=\"1\"><a:blip r:embed=\"rId{id}\"><a:lum /></a:blip><a:srcRect /><a:stretch><a:fillRect{} /></a:stretch></a:blipFill><a:effectsLst /></p:bgPr></p:bg>",
+                    self.background_inset(index)
+                )
+            }
+            None => String::new(),
+        };
+        let mut shapes = SlideShapes::new(self, &layout, &mut relationships);
+        shapes.layout(&slide.layout)?;
+        let (content, animated) = shapes.finish();
+        let timing = timing::timing(&animated);
+        self.add(
+            format!("ppt/slides/slide{number}.xml"),
+            format!(
+                "{DECLARATION}<p:sld {NAMESPACES}><p:cSld>{background}<p:spTree>{EMPTY_TREE}{content}</p:spTree></p:cSld>{timing}</p:sld>"
+            ),
+        );
+        self.parts.insert(
+            format!("ppt/slides/_rels/slide{number}.xml.rels"),
+            relationships_part(&relationships.entries),
+        );
+        if has_notes {
+            self.notes_page(slide, number, *notes, &layout);
+        }
+        Ok(())
+    }
+
+    /// How far a background image reaches beyond the slide, in thousandths of
+    /// a percent, so that it covers the slide without being distorted.
+    fn background_inset(&self, index: usize) -> String {
+        let (width, height) = shapes::natural_size(&self.media[index].bytes);
+        let (slide_width, slide_height) = self.slide_size();
+        let image = width / height;
+        let slide = slide_width / slide_height;
+        if image > slide {
+            let inset = ((image / slide - 1.0) * 50.0).trunc() as i64;
+            format!(" l=\"{0}\" r=\"{0}\"", -inset * 1000)
+        } else {
+            let inset = ((slide / image - 1.0) * 50.0).trunc() as i64;
+            format!(" t=\"{0}\" b=\"{0}\"", -inset * 1000)
+        }
+    }
+
+    fn slide_size(&self) -> (f64, f64) {
+        let measure = |name: &str| {
+            self.reference
+                .presentation
+                .iter()
+                .find(|child| child.name == "sldSz")?
+                .attr(name)?
+                .parse::<f64>()
+                .ok()
+                .filter(|size| *size > 0.0)
+        };
+        (
+            measure("cx").unwrap_or(9_144_000.0),
+            measure("cy").unwrap_or(6_858_000.0),
+        )
+    }
+
+    fn notes_page(
+        &mut self,
+        slide: &Slide,
+        number: usize,
+        page: usize,
+        layout: &reference::SlideLayout,
+    ) {
+        // Speaker notes have no links, so nothing is added to these.
+        let mut unused = SlideRelationships {
+            last: 0,
+            entries: String::new(),
+        };
+        let mut shapes = SlideShapes::new(self, layout, &mut unused);
+        let text: String = slide
+            .notes
+            .iter()
+            .map(|paragraph| shapes.paragraph(paragraph))
+            .collect();
+        let field = escape(&self.reference.number_field);
+        self.add(
+            format!("ppt/notesSlides/notesSlide{page}.xml"),
+            format!(
+                concat!(
+                    "{declaration}<p:notes {namespaces}><p:cSld><p:spTree>{tree}",
+                    "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Slide Image Placeholder 1\" /><p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\" /></p:cNvSpPr><p:nvPr><p:ph type=\"sldImg\" /></p:nvPr></p:nvSpPr><p:spPr /></p:sp>",
+                    "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes Placeholder 2\" /><p:cNvSpPr><a:spLocks noGrp=\"1\" /></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\" /></p:nvPr></p:nvSpPr><p:spPr /><p:txBody><a:bodyPr /><a:lstStyle />{text}</p:txBody></p:sp>",
+                    "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Slide Number Placeholder 3\" /><p:cNvSpPr><a:spLocks noGrp=\"1\" /></p:cNvSpPr><p:nvPr><p:ph type=\"sldNum\" sz=\"quarter\" idx=\"10\" /></p:nvPr></p:nvSpPr><p:spPr /><p:txBody><a:bodyPr /><a:lstStyle /><a:p><a:fld id=\"{field}\" type=\"slidenum\"><a:rPr lang=\"en-US\" /><a:t>{number}</a:t></a:fld><a:endParaRPr lang=\"en-US\" /></a:p></p:txBody></p:sp>",
+                    "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping /></p:clrMapOvr></p:notes>",
+                ),
+                declaration = DECLARATION,
+                namespaces = NAMESPACES,
+                tree = EMPTY_TREE,
+                text = text,
+                field = field,
+                number = number,
+            ),
+        );
+        let entries = format!(
+            "<Relationship Id=\"rId2\" Type=\"{OFFICE}/slide\" Target=\"../slides/slide{number}.xml\" /><Relationship Id=\"rId1\" Type=\"{OFFICE}/notesMaster\" Target=\"../notesMasters/notesMaster1.xml\" />"
+        );
+        self.parts.insert(
+            format!("ppt/notesSlides/_rels/notesSlide{page}.xml.rels"),
+            relationships_part(&entries),
+        );
+    }
+
+    fn package(&mut self, slides: usize, notes: usize) -> Result<(), String> {
+        for (name, content) in &self.reference.parts {
+            let is_notes = name.starts_with("ppt/notesMasters/");
+            if name.contains("presentation.xml") || (is_notes && notes == 0) {
+                continue;
+            }
+            self.parts.insert(name.clone(), content.clone());
+        }
+        for media in &self.media {
+            self.parts
+                .insert(format!("ppt/media/{}", media.file), media.bytes.to_vec());
+        }
+        self.presentation(slides, notes > 0);
+        self.add("docProps/core.xml", self.core_properties());
+        self.add("docProps/custom.xml", self.custom_properties());
+        let package = [
+            ("officeDocument", OFFICE, "ppt/presentation.xml"),
+            (
+                "metadata/core-properties",
+                RELATIONSHIPS,
+                "docProps/core.xml",
+            ),
+            (
+                "metadata/extended-properties",
+                RELATIONSHIPS,
+                "docProps/app.xml",
+            ),
+            ("custom-properties", OFFICE, "docProps/custom.xml"),
+        ];
+        let entries: String = package
+            .iter()
+            .enumerate()
+            .map(|(index, (kind, base, target))| {
+                format!(
+                    "<Relationship Id=\"rId{}\" Type=\"{base}/{kind}\" Target=\"{target}\" />",
+                    index + 1
+                )
+            })
+            .collect();
+        self.parts
+            .insert("_rels/.rels".into(), relationships_part(&entries));
+        let types = self.content_types();
+        self.add("[Content_Types].xml", types);
+        Ok(())
+    }
+
+    /// The presentation part. Slides and the notes master go between the slide
+    /// master and what else the reference document relates to.
+    fn presentation(&mut self, slides: usize, has_notes: bool) {
+        let number = |id: &str| id.strip_prefix("rId")?.parse::<usize>().ok();
+        let kept: Vec<_> = self
+            .reference
+            .presentation_relationships
+            .iter()
+            .filter(|relationship| {
+                !["/slide", "/notesMaster"]
+                    .iter()
+                    .any(|kind| relationship.kind.ends_with(kind))
+            })
+            .filter_map(|relationship| Some((number(&relationship.id)?, relationship)))
+            .collect();
+        let first = kept
+            .iter()
+            .map(|(number, _)| *number)
+            .filter(|number| *number != 1)
+            .min()
+            .unwrap_or(2);
+        let notes_id = slides + 2;
+        let moved = |number: usize| {
+            if number == 1 {
+                1
+            } else {
+                number - first + 2 + slides + usize::from(has_notes)
+            }
+        };
+        let mut entries: String = (1..=slides)
+            .map(|slide| {
+                format!(
+                    "<Relationship Id=\"rId{}\" Type=\"{OFFICE}/slide\" Target=\"slides/slide{slide}.xml\" />",
+                    slide + 1
+                )
+            })
+            .collect();
+        if has_notes {
+            entries.push_str(&format!(
+                "<Relationship Id=\"rId{notes_id}\" Type=\"{OFFICE}/notesMaster\" Target=\"notesMasters/notesMaster1.xml\" />"
+            ));
+        }
+        for (number, relationship) in &kept {
+            entries.push_str(&format!(
+                "<Relationship Id=\"rId{}\" Type=\"{}\" Target=\"{}\" />",
+                moved(*number),
+                relationship.kind,
+                relationship.target
+            ));
+        }
+        self.parts.insert(
+            "ppt/_rels/presentation.xml.rels".into(),
+            relationships_part(&entries),
+        );
+
+        let slide_list: String = (0..slides)
+            .map(|slide| {
+                format!(
+                    "<p:sldId id=\"{}\" r:id=\"rId{}\" />",
+                    FIRST_SLIDE_ID + slide,
+                    slide + 2
+                )
+            })
+            .collect();
+        let slide_list = format!("<p:sldIdLst>{slide_list}</p:sldIdLst>");
+        let mut content = format!("{DECLARATION}{}", self.reference.presentation_root);
+        for child in &self.reference.presentation {
+            if matches!(child.name.as_str(), "notesMasterIdLst" | "sldIdLst") {
+                continue;
+            }
+            content.push_str(&renumbered(&child.source, |id| {
+                number(id).map(|number| format!("rId{}", moved(number)))
+            }));
+            if child.name == "sldMasterIdLst" {
+                if has_notes {
+                    content.push_str(&format!(
+                        "<p:notesMasterIdLst><p:notesMasterId r:id=\"rId{notes_id}\" /></p:notesMasterIdLst>"
+                    ));
+                }
+                content.push_str(&slide_list);
+            }
+        }
+        content.push_str("</p:presentation>");
+        self.add("ppt/presentation.xml", content);
+    }
+
+    fn content_types(&self) -> String {
+        const MAIN: &str = "application/vnd.openxmlformats-officedocument.";
+        let mut defaults = BTreeMap::from([
+            ("xml", "application/xml"),
+            (
+                "rels",
+                "application/vnd.openxmlformats-package.relationships+xml",
+            ),
+        ]);
+        let mut overrides = String::new();
+        for name in self.parts.keys() {
+            let (directory, file) = name.rsplit_once('/').unwrap_or(("", name));
+            let kind = match (directory, file) {
+                (_, file) if file.ends_with(".rels") => continue,
+                ("docProps", "app.xml") => format!("{MAIN}extended-properties+xml"),
+                ("docProps", "custom.xml") => format!("{MAIN}custom-properties+xml"),
+                ("docProps", "core.xml") => {
+                    "application/vnd.openxmlformats-package.core-properties+xml".to_owned()
+                }
+                ("ppt", "presentation.xml") => {
+                    format!("{MAIN}presentationml.presentation.main+xml")
+                }
+                ("ppt/theme", _) if file.ends_with(".xml") => format!("{MAIN}theme+xml"),
+                ("ppt", _) => format!("{MAIN}presentationml.{}+xml", file.trim_end_matches(".xml")),
+                _ if file.ends_with(".xml") => format!(
+                    "{MAIN}presentationml.{}+xml",
+                    file.trim_end_matches(".xml")
+                        .trim_end_matches(|character: char| character.is_ascii_digit())
+                ),
+                _ => {
+                    if let Some((_, extension)) = file.rsplit_once('.')
+                        && let Some(media_type) = self
+                            .media
+                            .iter()
+                            .find(|media| media.file == file)
+                            .map(|media| media.media_type.as_str())
+                            .or_else(|| crate::docx::reader::media_type(file))
+                    {
+                        defaults.insert(extension, media_type);
+                    }
+                    continue;
+                }
+            };
+            overrides.push_str(&format!(
+                "<Override PartName=\"/{}\" ContentType=\"{kind}\" />",
+                escape(name)
+            ));
+        }
+        let defaults: String = defaults
+            .iter()
+            .map(|(extension, kind)| {
+                format!(
+                    "<Default Extension=\"{}\" ContentType=\"{}\" />",
+                    escape(extension),
+                    escape(kind)
+                )
+            })
+            .collect();
+        format!(
+            "{DECLARATION}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">{defaults}{overrides}</Types>"
+        )
+    }
+
+    fn metadata(&self, key: &str) -> Option<&MetaValue> {
+        self.document.metadata.get(key)
+    }
+
+    fn core_properties(&self) -> String {
+        let joined = |key: &str, separator: &str| {
+            self.metadata(key)
+                .map(metadata_list)
+                .unwrap_or_default()
+                .into_iter()
+                .map(metadata_text)
+                .collect::<Vec<_>>()
+                .join(separator)
+        };
+        let mut output = format!(
+            "{DECLARATION}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>",
+            escape(
+                &self
+                    .metadata("title")
+                    .map(metadata_text)
+                    .unwrap_or_default()
+            ),
+            escape(&joined("author", "; ")),
+        );
+        let keywords = match self.metadata("keywords") {
+            Some(MetaValue::List(_)) => joined("keywords", ", "),
+            _ => String::new(),
+        };
+        output.push_str(&format!("<cp:keywords>{}</cp:keywords>", escape(&keywords)));
+        for (key, tag) in [
+            ("subject", "dc:subject"),
+            ("description", "dc:description"),
+            ("category", "cp:category"),
+            ("lang", "dc:language"),
+        ] {
+            let text = match self.metadata(key) {
+                Some(MetaValue::Blocks(blocks)) if key == "description" => description(blocks),
+                Some(value) => metadata_text(value),
+                None => continue,
+            };
+            output.push_str(&format!("<{tag}>{}</{tag}>", escape(&text)));
+        }
+        let timestamp = utc_timestamp();
+        output.push_str(&format!(
+            "<dcterms:created xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:created><dcterms:modified xsi:type=\"dcterms:W3CDTF\">{timestamp}</dcterms:modified></cp:coreProperties>"
+        ));
+        output
+    }
+
+    fn custom_properties(&self) -> String {
+        const CORE: [&str; 7] = [
+            "title",
+            "author",
+            "keywords",
+            "description",
+            "subject",
+            "lang",
+            "category",
+        ];
+        let properties: String = self
+            .document
+            .metadata
+            .iter()
+            .filter(|(key, _)| !CORE.contains(&key.as_str()))
+            .enumerate()
+            .map(|(index, (key, value))| {
+                format!(
+                    "<property fmtid=\"{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}\" pid=\"{}\" name=\"{}\"><vt:lpwstr>{}</vt:lpwstr></property>",
+                    index + 2,
+                    escape(key),
+                    escape(&stringify(&metadata_inlines(value)))
+                )
+            })
+            .collect();
+        format!(
+            "{DECLARATION}<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">{properties}</Properties>"
+        )
+    }
+}
+
+/// Paragraphs of a description, separated the way Office stores line ends.
+fn description(blocks: &[Block]) -> String {
+    let lines: Vec<_> = blocks
+        .iter()
+        .map(|block| stringify(&metadata_inlines(&MetaValue::Blocks(vec![block.clone()]))))
+        .collect();
+    lines.join("_x000d_\n")
+}
+
+/// Replace the relationship that each `r:id` attribute names.
+fn renumbered(source: &str, replace: impl Fn(&str) -> Option<String>) -> String {
+    const ATTRIBUTE: &str = "r:id=\"";
+    let mut output = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(start) = rest.find(ATTRIBUTE) {
+        let (head, tail) = rest.split_at(start + ATTRIBUTE.len());
+        output.push_str(head);
+        let end = tail.find('"').unwrap_or(tail.len());
+        let id = &tail[..end];
+        output.push_str(&replace(id).unwrap_or_else(|| id.to_owned()));
+        rest = &tail[end..];
+    }
+    output.push_str(rest);
+    output
+}

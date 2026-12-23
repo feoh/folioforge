@@ -1076,6 +1076,7 @@ fn supports_highlighting_options(writer: &str) -> bool {
             | "slideous"
             | "slidy"
             | "docx"
+            | "pptx"
             | "opendocument"
             | "odt"
             | "fodt"
@@ -1784,12 +1785,12 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
                     .and_then(|path| path.extension().and_then(|extension| extension.to_str()))
             });
         if requested.is_some_and(|format| {
-            !["odt", "fodt", "docx"]
+            !["odt", "fodt", "docx", "pptx"]
                 .iter()
                 .any(|supported| format.eq_ignore_ascii_case(supported))
         }) {
             return Err(format!(
-                "--reference-doc is only supported when writing odt, fodt or docx (requested output {:?} is unavailable or unsupported)",
+                "--reference-doc is only supported when writing odt, fodt, docx or pptx (requested output {:?} is unavailable or unsupported)",
                 requested.unwrap()
             ));
         }
@@ -2000,9 +2001,9 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
 
     // Project the CLI's shared format syntax onto direction-specific adapter
     // settings, while keeping template context in its own pass-owned type.
-    if cli.reference_doc.is_some() && !matches!(to.0.as_str(), "odt" | "fodt" | "docx") {
+    if cli.reference_doc.is_some() && !matches!(to.0.as_str(), "odt" | "fodt" | "docx" | "pptx") {
         return Err(format!(
-            "--reference-doc is only supported when writing odt, fodt or docx (requested output {:?} is unavailable or unsupported)",
+            "--reference-doc is only supported when writing odt, fodt, docx or pptx (requested output {:?} is unavailable or unsupported)",
             to.0
         ));
     }

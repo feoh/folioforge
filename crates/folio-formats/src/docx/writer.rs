@@ -1,8 +1,8 @@
 //! The document model to a WordprocessingML package.
-mod inlines;
+pub(crate) mod inlines;
 mod numbering;
-mod package;
-mod pictures;
+pub(crate) mod package;
+pub(crate) mod pictures;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -613,8 +613,7 @@ impl DocumentWriter<'_> {
             .unwrap_or(code)
             .replace("\r\n", "\n");
         let code = code.as_str();
-        let tokens = self
-            .tokens(attr, code)
+        let tokens = code_tokens(self.options, attr, code)
             .unwrap_or_else(|| vec![("VerbatimChar", code.to_owned())]);
         let mut runs = String::new();
         for (style, text) in tokens {
@@ -629,36 +628,39 @@ impl DocumentWriter<'_> {
         }
         runs
     }
+}
 
-    fn tokens(&self, attr: &Attr, code: &str) -> Option<Vec<(&'static str, String)>> {
-        if matches!(self.options.syntax_highlighting, SyntaxHighlighting::None) {
-            return None;
-        }
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some())?;
-        let tokens = crate::highlight::tokenize_custom_definitions(
-            &self.options.syntax_definition,
-            language,
-            code,
-        )
-        .ok()
-        .flatten()
-        .or_else(|| crate::highlight::tokenize(language, code).ok().flatten())
-        .unwrap_or_else(|| {
-            vec![Token {
-                kind: TokenKind::Normal,
-                text: code.to_owned(),
-            }]
-        });
-        Some(
-            tokens
-                .into_iter()
-                .map(|token| (token.kind.latex_macro(), token.text))
-                .collect(),
-        )
+/// Code split into the names of its token styles and their text, or `None` if
+/// it is not to be highlighted.
+pub(crate) fn code_tokens(
+    options: &FormatOptions,
+    attr: &Attr,
+    code: &str,
+) -> Option<Vec<(&'static str, String)>> {
+    if matches!(options.syntax_highlighting, SyntaxHighlighting::None) {
+        return None;
     }
+    let language = attr
+        .classes
+        .iter()
+        .find(|class| crate::highlight::reference_language(class).is_some())?;
+    let tokens =
+        crate::highlight::tokenize_custom_definitions(&options.syntax_definition, language, code)
+            .ok()
+            .flatten()
+            .or_else(|| crate::highlight::tokenize(language, code).ok().flatten())
+            .unwrap_or_else(|| {
+                vec![Token {
+                    kind: TokenKind::Normal,
+                    text: code.to_owned(),
+                }]
+            });
+    Some(
+        tokens
+            .into_iter()
+            .map(|token| (token.kind.latex_macro(), token.text))
+            .collect(),
+    )
 }
 
 fn attribute<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
