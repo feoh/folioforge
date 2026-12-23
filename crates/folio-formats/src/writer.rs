@@ -297,6 +297,18 @@ fn walk_caption<E>(
     walk_blocks(&caption.long, visitor)
 }
 
+/// Whether lists inside a `Div` are incremental: the `incremental` and
+/// `nonincremental` classes override the enclosing setting.
+pub(crate) fn div_incremental(attr: &folio_core::model::Attr, outer: bool) -> bool {
+    if attr.classes.iter().any(|class| class == "incremental") {
+        true
+    } else if attr.classes.iter().any(|class| class == "nonincremental") {
+        false
+    } else {
+        outer
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WrapMode {
     Auto,

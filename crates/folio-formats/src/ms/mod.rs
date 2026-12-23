@@ -22,6 +22,7 @@ impl Writer for MsWriter {
         let mut state = State {
             output: String::new(),
             notes: Vec::new(),
+            number_sections: options.number_sections,
             pdf_links: options.pdf_engine.is_some(),
             heading_number: 0,
             has_paragraph: false,
@@ -47,6 +48,7 @@ struct State {
     output: String,
     notes: Vec<Vec<Block>>,
     pdf_links: bool,
+    number_sections: bool,
     heading_number: usize,
     has_paragraph: bool,
     paragraph_prefaced: bool,
@@ -105,7 +107,14 @@ impl State {
                 self.has_paragraph = true;
             }
             Block::Header(level, attr, inlines) => {
-                self.output.push_str(&format!(".SH {}\n", level.max(&1)));
+                let unnumbered = attr.classes.iter().any(|class| class == "unnumbered");
+                let request = if self.number_sections && !unnumbered {
+                    ".NH"
+                } else {
+                    ".SH"
+                };
+                self.output
+                    .push_str(&format!("{request} {}\n", level.max(&1)));
                 self.write_inlines(inlines);
                 self.output.push('\n');
                 if self.pdf_links {

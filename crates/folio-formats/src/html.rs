@@ -5,8 +5,8 @@ use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, MathMethod, SyntaxHighlighting, Writer,
 };
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, DiagnosticCode, Document, Inline, MathType, MetaValue,
-    QuoteType, Table,
+    Alignment, Attr, Block, Caption, DiagnosticCode, Document, Inline, ListAttributes,
+    ListNumberStyle, MathType, MetaValue, QuoteType, Table,
 };
 use folio_core::resource::ConversionContext;
 pub use reader::HtmlReader;
@@ -508,6 +508,8 @@ fn inline_plain(v: &[Inline]) -> String {
     s
 }
 struct HtmlCodeState<'a> {
+    /// Whether lists here are revealed one item at a time.
+    incremental: bool,
     options: &'a FormatOptions,
     next_id: usize,
     has_highlight: bool,
@@ -726,6 +728,41 @@ fn token_lines(
     lines
 }
 
+fn ordered_list_attributes(attributes: ListAttributes, incremental: bool) -> Vec<(String, String)> {
+    let mut classes = Vec::new();
+    if incremental {
+        classes.push("incremental");
+    }
+    if attributes.style == ListNumberStyle::Example {
+        classes.push("example");
+    }
+    let mut result = Vec::new();
+    if !classes.is_empty() {
+        result.push(("class".into(), classes.join(" ")));
+    }
+    if attributes.start != 1 {
+        result.push(("start".into(), attributes.start.to_string()));
+    }
+    let marker = match attributes.style {
+        ListNumberStyle::DefaultStyle => return result,
+        ListNumberStyle::Decimal | ListNumberStyle::Example => "1",
+        ListNumberStyle::LowerAlpha => "a",
+        ListNumberStyle::UpperAlpha => "A",
+        ListNumberStyle::LowerRoman => "i",
+        ListNumberStyle::UpperRoman => "I",
+    };
+    result.push(("type".into(), marker.into()));
+    result
+}
+
+fn incremental_class(code_state: &HtmlCodeState<'_>) -> Vec<(String, String)> {
+    if code_state.incremental {
+        vec![("class".into(), "incremental".into())]
+    } else {
+        Vec::new()
+    }
+}
+
 fn blocks(
     bs: &[Block],
     notes: &mut Vec<Vec<Block>>,
@@ -734,7 +771,8 @@ fn blocks(
 ) -> Vec<Node> {
     bs.iter()
         .flat_map(|b| match b {
-            Block::Plain(x) | Block::Para(x) => wrap(
+            Block::Plain(x) => inline(x, notes, html5, code_state.options.math_method.as_ref()),
+            Block::Para(x) => wrap(
                 "p",
                 inline(x, notes, html5, code_state.options.math_method.as_ref()),
             ),
@@ -747,9 +785,23 @@ fn blocks(
                     5 => "h5",
                     _ => "h6",
                 };
+                let mut attributes = attrs(a);
+                // HTML stops at h6; deeper headings are marked paragraphs.
+                let name = if *level > 6 {
+                    match attributes.iter_mut().find(|(key, _)| key == "class") {
+                        Some((_, classes)) => classes.insert_str(0, "heading "),
+                        None => {
+                            let after_id = usize::from(!a.identifier.is_empty());
+                            attributes.insert(after_id, ("class".into(), "heading".into()));
+                        }
+                    }
+                    "p"
+                } else {
+                    name
+                };
                 vec![Node::element(
                     name,
-                    attrs(a),
+                    attributes,
                     inline(x, notes, html5, code_state.options.math_method.as_ref()),
                 )]
             }
@@ -772,14 +824,16 @@ fn blocks(
                     blocks(x, notes, html5, code_state),
                 )]
             }
-            Block::Div(a, x) => vec![Node::element(
-                "div",
-                attrs(a),
-                blocks(x, notes, html5, code_state),
-            )],
+            Block::Div(a, x) => {
+                let outer = code_state.incremental;
+                code_state.incremental = crate::writer::div_incremental(a, outer);
+                let children = blocks(x, notes, html5, code_state);
+                code_state.incremental = outer;
+                vec![Node::element("div", attrs(a), children)]
+            }
             Block::BulletList(items) => vec![Node::element(
                 "ul",
-                vec![],
+                incremental_class(code_state),
                 items
                     .iter()
                     .map(|item| {
@@ -791,9 +845,9 @@ fn blocks(
                     })
                     .collect(),
             )],
-            Block::OrderedList(_, items) => vec![Node::element(
+            Block::OrderedList(attributes, items) => vec![Node::element(
                 "ol",
-                vec![],
+                ordered_list_attributes(*attributes, code_state.incremental),
                 items
                     .iter()
                     .map(|item| {
@@ -820,7 +874,7 @@ fn blocks(
             )],
             Block::DefinitionList(items) => vec![Node::element(
                 "dl",
-                vec![],
+                incremental_class(code_state),
                 items
                     .iter()
                     .flat_map(|(term, defs)| {
@@ -830,7 +884,11 @@ fn blocks(
                             inline(term, notes, html5, code_state.options.math_method.as_ref()),
                         )];
                         v.extend(defs.iter().map(|d| {
-                            Node::element("dd", vec![], blocks(d, notes, html5, code_state))
+                            Node::element(
+                                "dd",
+                                vec![],
+                                definition_blocks(d, notes, html5, code_state),
+                            )
                         }));
                         v
                     })
@@ -865,6 +923,26 @@ fn blocks(
         })
         .collect()
 }
+fn definition_blocks(
+    definition: &[Block],
+    notes: &mut Vec<Vec<Block>>,
+    html5: bool,
+    code_state: &mut HtmlCodeState<'_>,
+) -> Vec<Node> {
+    let mut nodes = Vec::new();
+    for block in definition {
+        let children = blocks(std::slice::from_ref(block), notes, html5, code_state);
+        if matches!(block, Block::Plain(_)) {
+            nodes.push(Node::text("\n"));
+            nodes.extend(children);
+            nodes.push(Node::text("\n"));
+        } else {
+            nodes.extend(children);
+        }
+    }
+    nodes
+}
+
 fn list_item_blocks(
     bs: &[Block],
     notes: &mut Vec<Vec<Block>>,
@@ -1042,10 +1120,7 @@ impl Writer for HtmlWriter {
         let html5 = self.format != "html4";
         let numbered_document;
         let rendered_document = if options.number_sections {
-            numbered_document = crate::passes::number_sections_with_offset(
-                doc,
-                options.number_offset.first().copied().unwrap_or_default(),
-            );
+            numbered_document = crate::passes::number_sections(doc, &options.number_offset);
             &numbered_document
         } else {
             doc
@@ -1053,6 +1128,7 @@ impl Writer for HtmlWriter {
         let mut notes = Vec::new();
         let mut code_state = HtmlCodeState {
             options,
+            incremental: options.incremental.unwrap_or(false),
             next_id: 0,
             has_highlight: false,
             error: None,
@@ -1096,7 +1172,7 @@ impl Writer for HtmlWriter {
             let entries = crate::passes::build_section_outline_with_offset(
                 doc,
                 options.number_sections,
-                options.number_offset.first().copied().unwrap_or_default(),
+                &options.number_offset,
             )
             .into_iter()
             .filter(|entry| {

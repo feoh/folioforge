@@ -41,8 +41,16 @@ impl Writer for JatsWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let numbered;
+        let document = if options.number_sections {
+            numbered = crate::passes::annotate_section_numbers(document, &[]);
+            &numbered
+        } else {
+            document
+        };
         let mut out = String::new();
         let mut writer = Xml {
+            number_sections: options.number_sections,
             out: &mut out,
             indent: 0,
         };
@@ -60,6 +68,7 @@ impl Writer for JatsWriter {
 }
 
 struct Xml<'a> {
+    number_sections: bool,
     out: &'a mut String,
     indent: usize,
 }
@@ -217,6 +226,14 @@ impl Xml<'_> {
                     }
                     self.out.push_str(">\n");
                     self.indent += 2;
+                    if self.number_sections
+                        && let Some(number) = crate::passes::section_number(attr)
+                    {
+                        self.line_indent();
+                        self.out.push_str("<label>");
+                        self.text(number);
+                        self.out.push_str("</label>\n");
+                    }
                     self.line_indent();
                     self.out.push_str("<title>");
                     self.inlines(xs);

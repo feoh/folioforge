@@ -67,12 +67,20 @@ impl Writer for PlainWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let numbered;
+        let document = if self.ansi && options.number_sections {
+            numbered = crate::passes::annotate_section_numbers(document, &[]);
+            &numbered
+        } else {
+            document
+        };
         let mut renderer = Renderer::new(
             options.columns,
             options.wrap,
             self.ansi,
             self.ansi && matches!(options.syntax_highlighting, SyntaxHighlighting::Default),
         );
+        renderer.number_sections = options.number_sections;
         renderer.notes = writer::collect_notes(document)
             .iter()
             .map(|blocks| blocks.to_vec())
@@ -100,6 +108,7 @@ struct Renderer {
     styles: Vec<&'static str>,
     notes: Vec<Vec<Block>>,
     note_cursor: usize,
+    number_sections: bool,
     note_depth: usize,
     link_targets: Vec<String>,
     quote_types: Vec<QuoteType>,
@@ -118,6 +127,7 @@ impl Renderer {
             styles: Vec::new(),
             notes: Vec::new(),
             note_cursor: 0,
+            number_sections: false,
             note_depth: 0,
             link_targets: Vec::new(),
             quote_types: Vec::new(),
@@ -137,12 +147,24 @@ impl Renderer {
             first = false;
             match block {
                 Block::Plain(inlines) | Block::Para(inlines) => self.inlines(inlines)?,
-                Block::Header(_, _, inlines) => {
+                Block::Header(level, attr, inlines) => {
                     if self.ansi {
-                        let title = inline_text(inlines).to_uppercase();
-                        self.style_start(BOLD);
+                        let style = if *level <= 2 { BOLD } else { ITALIC };
+                        if self.number_sections
+                            && let Some(number) = crate::passes::section_number(attr)
+                        {
+                            self.style_start(style);
+                            self.output.text(number);
+                            self.style_end(style);
+                            self.output.space();
+                        }
+                        let mut title = inline_text(inlines);
+                        if *level <= 1 {
+                            title = title.to_uppercase();
+                        }
+                        self.style_start(style);
                         self.output.text(&title);
-                        self.style_end(BOLD);
+                        self.style_end(style);
                     } else {
                         self.inlines(inlines)?;
                     }

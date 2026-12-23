@@ -20,7 +20,7 @@ impl Writer for RstWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
@@ -31,7 +31,21 @@ impl Writer for RstWriter {
         validate_table_shapes(&document.blocks)?;
         let mut state = State::default();
         let mut output = String::new();
-        render_blocks(&document.blocks, &mut output, 0, &mut state);
+        let mut blocks = Vec::new();
+        let blocks = if options.standalone {
+            blocks.extend_from_slice(&document.blocks);
+            close_level_gaps(&mut blocks);
+            &blocks
+        } else {
+            &document.blocks
+        };
+        render_blocks(blocks, &mut output, 0, &mut state);
+        if options.standalone && options.number_sections {
+            output = format!(
+                ".. section-numbering::\n\n{}",
+                output.trim_start_matches('\n')
+            );
+        }
         if let Some(title) = document.metadata.get("title") {
             let title = meta_text(title);
             if !title.is_empty() {
@@ -65,6 +79,21 @@ impl Writer for RstWriter {
         output.push('\n');
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
+    }
+}
+
+/// A complete reStructuredText document may not skip heading levels, so each
+/// heading becomes one level deeper than the section that contains it.
+fn close_level_gaps(blocks: &mut [Block]) {
+    let mut open: Vec<i64> = Vec::new();
+    for block in blocks {
+        if let Block::Header(level, _, _) = block {
+            while open.last().is_some_and(|outer| outer >= level) {
+                open.pop();
+            }
+            open.push(*level);
+            *level = i64::try_from(open.len()).unwrap_or(i64::MAX);
+        }
     }
 }
 
@@ -409,7 +438,10 @@ fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut 
             }
             Block::Header(level, attr, inlines) => {
                 let title = inline_text(inlines);
-                if !attr.identifier.is_empty() {
+                // Docutils derives this target from the title by itself.
+                if !attr.identifier.is_empty()
+                    && attr.identifier != crate::passes::heading_identifier(inlines)
+                {
                     out.push_str(&format!(".. _{}:\n\n", attr.identifier));
                 }
                 out.push_str(&pad);
@@ -420,8 +452,8 @@ fn render_blocks(blocks: &[Block], out: &mut String, indent: usize, state: &mut 
                     2 => '-',
                     3 => '~',
                     4 => '^',
-                    5 => '"',
-                    _ => '#',
+                    5 => '\'',
+                    _ => ' ',
                 };
                 out.push_str(&pad);
                 out.push_str(&marker.to_string().repeat(title.width().max(1)));

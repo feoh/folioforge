@@ -1,6 +1,8 @@
 //! Native LaTeX adapters for the modeled document tree.
 pub mod reader;
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::registry::{
+    ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
+};
 use folio_core::model::{
     Attr, Block, Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
     QuoteType, Table,
@@ -26,7 +28,16 @@ impl Writer for LatexWriter {
         validate_list_nesting(&document.blocks, 0)?;
         let mut out = String::new();
         if options.standalone {
-            out.push_str("\\documentclass{article}\n\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\usepackage[normalem]{ulem}\n\\providecommand{\\tightlist}{\\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n");
+            let book = matches!(
+                options.top_level_division,
+                Some(TopLevelDivision::Part | TopLevelDivision::Chapter)
+            );
+            out.push_str(if book {
+                "\\documentclass{book}\n"
+            } else {
+                "\\documentclass{article}\n"
+            });
+            out.push_str("\\usepackage{longtable,booktabs,hyperref,graphicx}\n\\usepackage[normalem]{ulem}\n\\providecommand{\\tightlist}{\\setlength{\\itemsep}{0pt}\\setlength{\\parskip}{0pt}}\n");
             if !matches!(options.syntax_highlighting, SyntaxHighlighting::None)
                 && has_code_blocks(&document.blocks)
             {
@@ -42,7 +53,24 @@ impl Writer for LatexWriter {
                     SyntaxHighlighting::None => {}
                 }
             }
+            out.push_str(if options.number_sections {
+                "\\setcounter{secnumdepth}{5}\n"
+            } else {
+                "\\setcounter{secnumdepth}{-\\maxdimen} % remove section numbering\n"
+            });
             out.push_str("\\begin{document}\n");
+            if book {
+                out.push_str("\\frontmatter\n");
+            }
+            if options.list_of_figures {
+                out.push_str("\\listoffigures\n");
+            }
+            if options.list_of_tables {
+                out.push_str("\\listoftables\n");
+            }
+            if book {
+                out.push_str("\\mainmatter\n");
+            }
         }
         let mut notes = Vec::new();
         let mut highlight_error = None;
@@ -51,7 +79,7 @@ impl Writer for LatexWriter {
             &mut out,
             &mut notes,
             options,
-            0,
+            ListDepth::default(),
             &mut highlight_error,
         );
         if let Some(error) = highlight_error {
@@ -60,6 +88,12 @@ impl Writer for LatexWriter {
         if options.standalone {
             if !out.ends_with('\n') {
                 out.push('\n');
+            }
+            if matches!(
+                options.top_level_division,
+                Some(TopLevelDivision::Part | TopLevelDivision::Chapter)
+            ) {
+                out.push_str("\\backmatter\n");
             }
             out.push_str("\\end{document}\n");
         }
@@ -439,7 +473,7 @@ fn blocks(
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
-    list_depth: usize,
+    list_depth: ListDepth,
     highlight_error: &mut Option<FormatError>,
 ) {
     let mut previous = false;
@@ -450,26 +484,7 @@ fn blocks(
         let before = out.len();
         match block {
             Block::Plain(xs) | Block::Para(xs) => inlines(xs, out, notes, options),
-            Block::Header(level, attr, xs) => {
-                let command = match level.clamp(&1, &6) {
-                    1 => "section",
-                    2 => "subsection",
-                    3 => "subsubsection",
-                    4 => "paragraph",
-                    5 => "subparagraph",
-                    _ => "subparagraph",
-                };
-                out.push('\\');
-                out.push_str(command);
-                out.push('{');
-                inlines(xs, out, notes, options);
-                out.push('}');
-                if !attr.identifier.is_empty() {
-                    out.push_str("\\label{");
-                    out.push_str(&attr.identifier);
-                    out.push('}');
-                }
-            }
+            Block::Header(level, attr, xs) => heading(*level, attr, xs, out, notes, options),
             Block::CodeBlock(attr, text) => {
                 if let Err(error) = code_block_with_options(attr, text, out, options) {
                     *highlight_error = Some(error);
@@ -480,13 +495,45 @@ fn blocks(
                     out.push_str(text);
                 }
             }
+            // On slides, quoting a lone list reverses its incremental setting.
+            Block::BlockQuote(children)
+                if options.incremental.is_some()
+                    && matches!(
+                        children.as_slice(),
+                        [Block::BulletList(_)
+                            | Block::OrderedList(_, _)
+                            | Block::DefinitionList(_)]
+                    ) =>
+            {
+                let inner = with_incremental(options, options.incremental != Some(true));
+                blocks(children, out, notes, &inner, list_depth, highlight_error);
+            }
             Block::BlockQuote(children) => {
                 out.push_str("\\begin{quote}\n");
+                if matches!(children.first(), Some(Block::Header(..))) {
+                    out.push_str("\\mbox{}%\n");
+                }
                 blocks(children, out, notes, options, list_depth, highlight_error);
                 out.push_str("\n\\end{quote}");
             }
-            Block::Div(_, children) => {
-                blocks(children, out, notes, options, list_depth, highlight_error)
+            Block::Div(attr, children) => {
+                let inner;
+                let mut div_options = options;
+                if let Some(outer) = options.incremental {
+                    let incremental = crate::writer::div_incremental(attr, outer);
+                    if incremental != outer {
+                        inner = with_incremental(options, incremental);
+                        div_options = &inner;
+                    }
+                }
+                blocks(
+                    children,
+                    out,
+                    notes,
+                    div_options,
+                    list_depth,
+                    highlight_error,
+                )
             }
             Block::BulletList(items) => list(
                 items,
@@ -515,17 +562,32 @@ fn blocks(
                 }
             }
             Block::DefinitionList(items) => {
+                out.push_str("\\begin{description}");
+                if options.incremental == Some(true) {
+                    out.push_str("[<+->]");
+                }
+                out.push('\n');
+                if items.iter().all(|(_, definitions)| {
+                    definitions
+                        .iter()
+                        .flatten()
+                        .all(|block| matches!(block, Block::Plain(_)))
+                }) {
+                    out.push_str("\\tightlist\n");
+                }
                 for (term, definitions) in items {
-                    out.push_str("\\noindent\\textbf{");
+                    out.push_str("\\item[");
                     inlines(term, out, notes, options);
-                    out.push_str("}\\quad ");
+                    out.push_str("]\n");
                     for (i, d) in definitions.iter().enumerate() {
                         if i > 0 {
-                            out.push_str("\\par ");
+                            out.push_str("\n\n");
                         }
                         blocks(d, out, notes, options, list_depth, highlight_error);
                     }
+                    out.push('\n');
                 }
+                out.push_str("\\end{description}");
             }
             Block::HorizontalRule => {
                 out.push_str("\\begin{center}\\rule{0.5\\linewidth}{0.5pt}\\end{center}")
@@ -567,10 +629,77 @@ fn blocks(
     }
 }
 
+/// Enclosing lists: all of them for indentation, ordered ones for counters.
+#[derive(Clone, Copy, Default)]
+struct ListDepth {
+    lists: usize,
+    ordered: usize,
+}
+
+fn with_incremental(options: &FormatOptions, incremental: bool) -> FormatOptions {
+    FormatOptions {
+        incremental: Some(incremental),
+        ..options.clone()
+    }
+}
+
+fn heading(
+    level: i64,
+    attr: &Attr,
+    title: &[Inline],
+    out: &mut String,
+    notes: &mut Vec<Vec<Block>>,
+    options: &FormatOptions,
+) {
+    let depth = options
+        .top_level_division
+        .unwrap_or(TopLevelDivision::Default)
+        .depth(level);
+    let command = match depth {
+        ..=-1 => "part",
+        0 => "chapter",
+        1 => "section",
+        2 => "subsection",
+        3 => "subsubsection",
+        4 => "paragraph",
+        5 => "subparagraph",
+        // LaTeX has no deeper division, so the title becomes a paragraph.
+        _ => {
+            inlines(title, out, notes, options);
+            return;
+        }
+    };
+    let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
+    let unnumbered = has_class("unnumbered");
+    let mut rendered = String::new();
+    inlines(title, &mut rendered, notes, options);
+    let mut bookmark = String::new();
+    escape(&crate::passes::plain_text(title), &mut bookmark);
+    out.push('\\');
+    out.push_str(command);
+    if unnumbered {
+        out.push('*');
+    }
+    // PDF bookmarks cannot hold markup, so give them the plain title.
+    if rendered.replace('\n', " ") == bookmark {
+        out.push_str(&format!("{{{rendered}}}"));
+    } else {
+        out.push_str(&format!("{{\\texorpdfstring{{{rendered}}}{{{bookmark}}}}}"));
+    }
+    if !attr.identifier.is_empty() {
+        out.push_str(&format!("\\label{{{}}}", attr.identifier));
+    }
+    if unnumbered && !has_class("unlisted") {
+        out.push_str(&format!(
+            "\n\\addcontentsline{{toc}}{{{command}}}{{{rendered}}}"
+        ));
+    }
+}
+
 fn list(
     items: &[Vec<Block>],
     numbering: Option<ListAttributes>,
-    list_depth: usize,
+    list_depth: ListDepth,
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
@@ -581,21 +710,31 @@ fn list(
     let list_start = out.len();
     out.push_str("\\begin{");
     out.push_str(env);
-    out.push_str("}\n");
+    out.push('}');
+    if options.incremental == Some(true) {
+        out.push_str("[<+->]");
+    }
+    out.push('\n');
     if let Some(attributes) = numbering {
-        let counter = ["enumi", "enumii", "enumiii", "enumiv"][list_depth];
+        let counter = ["enumi", "enumii", "enumiii", "enumiv"][list_depth.ordered];
         let (command, prefix, suffix) = numbering_format(attributes);
-        out.push_str("\\def\\label");
-        out.push_str(counter);
-        out.push('{');
-        out.push_str(prefix);
-        out.push('\\');
-        out.push_str(command);
-        out.push('{');
-        out.push_str(counter);
-        out.push('}');
-        out.push_str(suffix);
-        out.push_str("}\n");
+        if options.incremental.is_some() {
+            // Beamer takes a sample label instead of a label definition.
+            let sample = match command {
+                "alph" => "a",
+                "Alph" => "A",
+                "roman" => "i",
+                "Roman" => "I",
+                _ => "1",
+            };
+            if (prefix, sample, suffix) != ("", "1", ".") {
+                out.push_str(&format!("[{prefix}{sample}{suffix}]\n"));
+            }
+        } else {
+            out.push_str(&format!(
+                "\\def\\label{counter}{{{prefix}\\{command}{{{counter}}}{suffix}}}\n"
+            ));
+        }
         if attributes.start != 1 {
             out.push_str(&format!(
                 "\\setcounter{{{counter}}}{{{}}}\n",
@@ -603,23 +742,31 @@ fn list(
             ));
         }
     }
-    if items
-        .iter()
-        .all(|item| item.iter().all(|block| !matches!(block, Block::Para(_))))
-    {
+    if items.iter().all(|item| {
+        item.iter()
+            .all(|block| !matches!(block, Block::Para(_) | Block::Header(..)))
+    }) {
         out.push_str("\\tightlist\n");
     }
+    let inner_depth = ListDepth {
+        lists: list_depth.lists + 1,
+        ordered: list_depth.ordered + usize::from(ordered),
+    };
     for item in items {
-        out.push_str("\\item\n  ");
-        blocks(item, out, notes, options, list_depth + 1, highlight_error);
+        out.push_str(if matches!(item.first(), Some(Block::Header(..))) {
+            "\\item ~\n  "
+        } else {
+            "\\item\n  "
+        });
+        blocks(item, out, notes, options, inner_depth, highlight_error);
         out.push('\n');
     }
     out.push_str("\\end{");
     out.push_str(env);
     out.push('}');
-    if list_depth > 0 {
+    if list_depth.lists > 0 {
         let rendered = out.split_off(list_start);
-        let indent = "  ".repeat(list_depth);
+        let indent = "  ".repeat(list_depth.lists);
         for (index, line) in rendered.split('\n').enumerate() {
             if index > 0 {
                 out.push('\n');
@@ -655,7 +802,7 @@ fn table_out(
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
-    list_depth: usize,
+    list_depth: ListDepth,
     highlight_error: &mut Option<FormatError>,
 ) {
     let cols = table
@@ -763,7 +910,7 @@ fn rows_out(
     out: &mut String,
     notes: &mut Vec<Vec<Block>>,
     options: &FormatOptions,
-    list_depth: usize,
+    list_depth: ListDepth,
     highlight_error: &mut Option<FormatError>,
 ) {
     for row in rows {

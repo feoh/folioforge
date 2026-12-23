@@ -1,0 +1,157 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "trail-day",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Trail"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "day"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Meet"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "at"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "the"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "gate."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "morning",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Morning"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "BulletList",
+   "c": [
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Str",
+        "c": "boots"
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    3,
+    [
+     "route",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Route"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "North"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "path."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "evening",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Evening"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Supper."
+    }
+   ]
+  }
+ ]
+}

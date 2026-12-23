@@ -1,0 +1,374 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "before-the-survey",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Before"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "the"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "survey"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Notes"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "start"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "below"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "the"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "top"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "level."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "survey",
+     [
+      "unnumbered"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Orchard"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "survey"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Rows"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "were"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "walked"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "twice."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "trees",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Trees"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    3,
+    [
+     "apple-rows",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Apple"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "rows"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Forty"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "trees."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    4,
+    [
+     "grafts",
+     [
+      "unnumbered"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Grafts"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Two"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "failed."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    5,
+    [
+     "rootstock",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Rootstock"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "One"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "was"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "replaced."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "water-log",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Water"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "log"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    3,
+    [
+     "pump-hours",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Pump"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "hours"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Eleven"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Str",
+     "c": "hours."
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "closing-remarks",
+     [
+      "unnumbered",
+      "unlisted"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Closing"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "remarks"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Done."
+    }
+   ]
+  }
+ ]
+}

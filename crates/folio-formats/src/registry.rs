@@ -113,6 +113,20 @@ pub enum TopLevelDivision {
     Section,
 }
 
+impl TopLevelDivision {
+    /// Position of a heading in the hierarchy part (-1), chapter (0),
+    /// section (1), subsection (2) and so on, when level-one headings use
+    /// this division.
+    pub fn depth(self, level: i64) -> i64 {
+        let level = level.max(1);
+        match self {
+            Self::Part => level.saturating_sub(2),
+            Self::Chapter => level.saturating_sub(1),
+            Self::Section | Self::Default => level,
+        }
+    }
+}
+
 /// Target-specific math rendering requested for HTML and Markdown writers.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MathMethod {
@@ -166,8 +180,15 @@ pub struct FormatOptions {
     pub top_level_division: Option<TopLevelDivision>,
     /// Request Pandoc-style section numbering from supporting writers.
     pub number_sections: bool,
-    /// Signed number offset components; the first component offsets the document counter.
+    /// Initial section counters, one per heading level.
     pub number_offset: Vec<i64>,
+    /// Reveal list items one at a time. `None` means the target has no such
+    /// notion; writers that do may also toggle it from document classes.
+    pub incremental: Option<bool>,
+    /// Include a list of figures in standalone output.
+    pub list_of_figures: bool,
+    /// Include a list of tables in standalone output.
+    pub list_of_tables: bool,
     /// Jupyter notebook output MIME selection.
     pub ipynb_output: IpynbOutput,
     /// Target format used by the notebook reader's `best` MIME selection.
@@ -200,6 +221,82 @@ pub struct FormatOptions {
     pub template: crate::template::TemplateOptions,
 }
 impl FormatOptions {
+    /// Drop section and slide options that have no effect on `writer`, as
+    /// Pandoc does, and name the first one that Pandoc honors for this writer
+    /// but Folioforge does not implement yet.
+    pub fn project_section_options(&mut self, writer: &str) -> Result<(), &'static str> {
+        let standalone = self.standalone;
+        let html = matches!(writer, "html" | "html4" | "html5" | "json");
+        let epub = matches!(writer, "epub" | "epub2" | "epub3");
+        let slides = matches!(
+            writer,
+            "dzslides" | "revealjs" | "s5" | "slideous" | "slidy"
+        );
+        let docx = writer == "docx";
+        let jats = writer.starts_with("jats");
+        let beamer = writer == "beamer";
+        let latex = writer == "latex";
+        let docbook = matches!(writer, "docbook" | "docbook4" | "docbook5");
+
+        if writer == "pdf"
+            && (self.number_sections
+                || self.top_level_division.is_some()
+                || self.incremental.is_some()
+                || self.list_of_figures
+                || self.list_of_tables)
+        {
+            return Err("section and list-of-figures/tables options");
+        }
+        if self.number_sections {
+            if docx || slides || (standalone && matches!(writer, "beamer" | "context" | "typst")) {
+                return Err("--number-sections/--number-offset");
+            }
+            self.number_sections = html
+                || epub
+                || jats
+                || matches!(writer, "ansi" | "ms")
+                || (standalone && matches!(writer, "latex" | "rst"));
+        }
+        if !self.number_sections {
+            self.number_offset.clear();
+        }
+        if self.section_divs {
+            if epub || slides {
+                return Err("--section-divs");
+            }
+            self.section_divs = html;
+        }
+        if self.top_level_division.is_some() {
+            if docx || epub {
+                return Err("--top-level-division");
+            }
+            if !(docbook || latex || matches!(writer, "context" | "tei")) {
+                self.top_level_division = None;
+            }
+        }
+        if self.incremental.is_some() {
+            if slides {
+                return Err("--incremental");
+            }
+            if !(html || epub || beamer) {
+                self.incremental = None;
+            }
+        }
+        if self.list_of_figures || self.list_of_tables {
+            if docx || epub || (standalone && writer == "context") {
+                return Err("--list-of-figures/--list-of-tables");
+            }
+            if !(standalone && (latex || beamer)) {
+                self.list_of_figures = false;
+                self.list_of_tables = false;
+            }
+        }
+        if self.slide_level.is_some() && !(beamer || slides || writer == "pptx") {
+            self.slide_level = None;
+        }
+        Ok(())
+    }
+
     /// Project the shared adapter settings to the reader-owned option surface.
     pub fn reader_options(&self) -> ReaderOptions {
         ReaderOptions {
@@ -284,6 +381,9 @@ impl Default for FormatOptions {
             top_level_division: None,
             number_sections: false,
             number_offset: Vec::new(),
+            incremental: None,
+            list_of_figures: false,
+            list_of_tables: false,
             ipynb_output: IpynbOutput::default(),
             ipynb_target_format: None,
             wrap: crate::writer::WrapMode::Auto,

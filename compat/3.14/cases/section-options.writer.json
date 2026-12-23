@@ -1,0 +1,804 @@
+[
+  {
+    "id": "section-options-ansi-sections-default",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-ansi-sections-number-sections",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-ansi-sections-number-offset-2-3",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-offset=2,3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-jats-sections-default",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-jats-sections-number-sections",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-jats-sections-number-offset-2-3",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-offset=2,3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-ms-sections-default",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-ms-sections-number-sections",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-ms-sections-number-offset-2-3",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-offset=2,3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-html-sections-number-sections",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-sections"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-html-sections-number-offset-2-3",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-offset=2,3"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-rst-sections-standalone-number-sections",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--standalone",
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "section-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-rst-sections-number-sections",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "section-numbering",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-sections-top-level-division-default",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-sections-top-level-division-section",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=section"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-sections-top-level-division-chapter",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-sections-top-level-division-part",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=part"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-context-sections-top-level-division-default-wrap-none",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=default",
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-context-sections-top-level-division-section-wrap-none",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=section",
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-context-sections-top-level-division-chapter-wrap-none",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=chapter",
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-context-sections-top-level-division-part-wrap-none",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=part",
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook4-sections-top-level-division-default",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook4-sections-top-level-division-section",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=section"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook4-sections-top-level-division-chapter",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook4-sections-top-level-division-part",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=part"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook5-sections-top-level-division-default",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook5-sections-top-level-division-section",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=section"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook5-sections-top-level-division-chapter",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-docbook5-sections-top-level-division-part",
+    "reader": "json",
+    "writer": "docbook5",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=part"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook5-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-tei-sections-top-level-division-default",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=default"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-tei-sections-top-level-division-section",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=section"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-tei-sections-top-level-division-chapter",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=chapter"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-tei-sections-top-level-division-part",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--top-level-division=part"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer",
+      "top-level-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-html-lists-incremental",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "writer_options": [
+      "--incremental"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "incremental-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-html-lists-default",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "writer_options": [],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "incremental-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-beamer-lists-incremental",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "writer_options": [
+      "--incremental"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "incremental-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-beamer-lists-default",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "incremental-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-beamer-slides-slide-level-1",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/sections/writer/slides.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/slides.json",
+    "writer_options": [
+      "--slide-level=1"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-level"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-beamer-slides-slide-level-3",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/sections/writer/slides.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/slides.json",
+    "writer_options": [
+      "--slide-level=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer",
+      "slide-level"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-sections-number-sections",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-sections"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "section-numbering",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-lists-incremental",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/lists.json",
+    "writer_options": [
+      "--incremental"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "incremental-lists",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-latex-sections-lof-lot",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--lof",
+      "--lot"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "list-of-figures",
+      "list-of-tables",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-man-sections-number-sections-section-divs-top-level-division-chapter-incremental-lof-lot-slide-level-2",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--number-sections",
+      "--section-divs",
+      "--top-level-division=chapter",
+      "--incremental",
+      "--lof",
+      "--lot",
+      "--slide-level=2"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "section-options-html-sections-lof-lot",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "json_document": "crates/folio-formats/tests/compat/sections/writer/sections.json",
+    "writer_options": [
+      "--lof",
+      "--lot"
+    ],
+    "compare_as": "html",
+    "feature_ids": [
+      "html-writer",
+      "list-of-figures",
+      "list-of-tables",
+      "option-without-effect"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

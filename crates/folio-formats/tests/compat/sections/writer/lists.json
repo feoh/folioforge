@@ -1,0 +1,249 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "packing-list",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Packing"
+     },
+     {
+      "t": "Space"
+     },
+     {
+      "t": "Str",
+      "c": "list"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "BulletList",
+   "c": [
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Str",
+        "c": "rope"
+       }
+      ]
+     },
+     {
+      "t": "OrderedList",
+      "c": [
+       [
+        1,
+        {
+         "t": "Decimal"
+        },
+        {
+         "t": "Period"
+        }
+       ],
+       [
+        [
+         {
+          "t": "Plain",
+          "c": [
+           {
+            "t": "Str",
+            "c": "short"
+           }
+          ]
+         }
+        ],
+        [
+         {
+          "t": "Plain",
+          "c": [
+           {
+            "t": "Str",
+            "c": "long"
+           }
+          ]
+         }
+        ]
+       ]
+      ]
+     }
+    ],
+    [
+     {
+      "t": "Plain",
+      "c": [
+       {
+        "t": "Str",
+        "c": "lamp"
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Div",
+   "c": [
+    [
+     "",
+     [
+      "nonincremental"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "BulletList",
+      "c": [
+       [
+        {
+         "t": "Plain",
+         "c": [
+          {
+           "t": "Str",
+           "c": "spare"
+          },
+          {
+           "t": "Space"
+          },
+          {
+           "t": "Str",
+           "c": "fuse"
+          }
+         ]
+        }
+       ]
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Div",
+   "c": [
+    [
+     "",
+     [
+      "incremental"
+     ],
+     []
+    ],
+    [
+     {
+      "t": "BulletList",
+      "c": [
+       [
+        {
+         "t": "Plain",
+         "c": [
+          {
+           "t": "Str",
+           "c": "tea"
+          }
+         ]
+        }
+       ],
+       [
+        {
+         "t": "Plain",
+         "c": [
+          {
+           "t": "Str",
+           "c": "bread"
+          }
+         ]
+        }
+       ]
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "t": "DefinitionList",
+   "c": [
+    [
+     [
+      {
+       "t": "Str",
+       "c": "Knot"
+      }
+     ],
+     [
+      [
+       {
+        "t": "Plain",
+        "c": [
+         {
+          "t": "Str",
+          "c": "a"
+         },
+         {
+          "t": "Space"
+         },
+         {
+          "t": "Str",
+          "c": "loop"
+         }
+        ]
+       }
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "t": "OrderedList",
+   "c": [
+    [
+     3,
+     {
+      "t": "Decimal"
+     },
+     {
+      "t": "OneParen"
+     }
+    ],
+    [
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "third"
+        }
+       ]
+      }
+     ],
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "fourth"
+        }
+       ]
+      }
+     ]
+    ]
+   ]
+  }
+ ]
+}

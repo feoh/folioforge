@@ -2578,13 +2578,57 @@ fn slide_level_is_a_noop_for_non_slide_writers() {
 }
 
 #[test]
+fn section_switches_accept_values_and_name_unimplemented_writers() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let run = |arguments: &[&str]| {
+        let mut all = vec!["-f", "markdown", "-t"];
+        all.extend_from_slice(arguments);
+        run_with_stdin(&all, b"# Title\n\n- item\n", &home)
+    };
+    let plain = run(&["html"]);
+    let numbered = run(&["html", "-N", "-i"]);
+    assert!(plain.status.success() && numbered.status.success());
+    let text = String::from_utf8_lossy(&numbered.stdout).into_owned();
+    assert!(text.contains("header-section-number"), "{text}");
+    assert!(text.contains("<ul class=\"incremental\">"), "{text}");
+    // The last value wins.
+    let disabled = run(&[
+        "html",
+        "-N",
+        "--number-sections=false",
+        "--incremental=false",
+    ]);
+    assert_eq!(disabled.stdout, plain.stdout);
+
+    for (arguments, message) in [
+        (
+            ["html", "--lof=maybe"],
+            "Argument of --lof must be either true or false",
+        ),
+        (
+            ["docx", "--number-sections"],
+            "--number-sections/--number-offset is not implemented for docx output yet",
+        ),
+        (
+            ["epub", "--lot"],
+            "--list-of-figures/--list-of-tables is not implemented for epub output yet",
+        ),
+    ] {
+        let output = run(&arguments);
+        assert!(!output.status.success(), "{arguments:?}");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(message), "{arguments:?}: {error}");
+        assert!(output.stdout.is_empty(), "{arguments:?}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
     for option in [
-        "--incremental",
-        "--lof",
-        "--lot",
         "--citation-abbreviations=abbrev.yaml",
         "--natbib",
         "--biblatex",

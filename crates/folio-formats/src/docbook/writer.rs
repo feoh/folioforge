@@ -1,7 +1,7 @@
 //! DocBook 4 and 5 output from the shared document model.
-use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
 use folio_core::model::{
-    Block, Document, Inline, ListAttributes, ListNumberStyle, MetaValue, Table,
+    Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MetaValue, Table,
 };
 use folio_core::resource::ConversionContext;
 
@@ -46,10 +46,27 @@ impl Writer for DocBookWriter {
         }
         let base = usize::from(options.standalone);
         let mut levels = Vec::new();
-        for block in &document.blocks {
+        let division = options
+            .top_level_division
+            .unwrap_or(TopLevelDivision::Default);
+        let blocks = crate::passes::section_blocks(document, division);
+        for block in &blocks {
+            if let Block::Header(depth, attr, title) = block {
+                section_start(
+                    *depth,
+                    (attr, title),
+                    self.0,
+                    &mut out,
+                    &mut levels,
+                    base,
+                    !options.standalone && *depth == division.depth(1),
+                )?;
+                continue;
+            }
             block_out(block, self.0, &mut out, &mut levels, base)?;
         }
         while let Some(level) = levels.pop() {
+            close_empty_section(&mut out, base + levels.len() + 1);
             indent(&mut out, base + levels.len());
             section_end(level, self.0, &mut out);
             out.push('\n');
@@ -87,52 +104,7 @@ fn block_out(
             }
         }
         Block::Header(level, attr, title) => {
-            let level = (*level).max(1);
-            if level > 512 {
-                return Err(FormatError::new(
-                    "docbook",
-                    "section nesting exceeds 512 levels",
-                ));
-            }
-            let level = if levels.is_empty() && level == 2 {
-                1
-            } else {
-                level
-            };
-            while levels.last().is_some_and(|n| *n >= level) {
-                let closed = levels.pop().unwrap();
-                indent(out, base + levels.len());
-                section_end(closed, version, out);
-                out.push('\n');
-            }
-            while levels.len() < (level as usize).saturating_sub(1) {
-                let placeholder_level = levels.len() as i64 + 1;
-                indent(out, base + levels.len());
-                if version == DocBookVersion::V4 {
-                    out.push_str("<sect");
-                    out.push_str(&placeholder_level.to_string());
-                    out.push_str(">\n");
-                } else {
-                    out.push_str("<section>\n");
-                }
-                indent(out, base + levels.len() + 1);
-                out.push_str("<title></title>\n");
-                levels.push(placeholder_level);
-            }
-            indent(out, base + levels.len());
-            if version == DocBookVersion::V4 {
-                out.push_str("<sect");
-                out.push_str(&level.to_string());
-            } else {
-                out.push_str("<section");
-            }
-            id_attr(&attr.identifier, version, out);
-            out.push_str(">\n");
-            indent(out, base + levels.len() + 1);
-            out.push_str("<title>");
-            inlines(title, version, out);
-            out.push_str("</title>\n");
-            levels.push(level);
+            section_start(*level, (attr, title), version, out, levels, base, false)?;
         }
         Block::CodeBlock(_, code) => {
             let depth = base + levels.len();
@@ -536,14 +508,88 @@ fn table_cell_block_supported(block: &Block) -> bool {
         _ => false,
     }
 }
-fn section_end(level: i64, version: DocBookVersion, out: &mut String) {
-    if version == DocBookVersion::V4 {
-        out.push_str("</sect");
-        out.push_str(&level.to_string());
-        out.push('>');
-    } else {
-        out.push_str("</section>");
+/// Element name for a section at `depth` in the part/chapter/section hierarchy.
+fn section_element(depth: i64, version: DocBookVersion) -> String {
+    match (depth, version) {
+        (..=-1, _) => "part".into(),
+        (0, _) => "chapter".into(),
+        (1..=5, DocBookVersion::V4) => format!("sect{depth}"),
+        (1..=5, DocBookVersion::V5) => "section".into(),
+        _ => "simplesect".into(),
     }
+}
+
+/// Close sections that end here, then open one for this heading.
+fn section_start(
+    depth: i64,
+    (attr, title): (&Attr, &[Inline]),
+    version: DocBookVersion,
+    out: &mut String,
+    levels: &mut Vec<i64>,
+    base: usize,
+    declare_namespaces: bool,
+) -> Result<(), FormatError> {
+    if depth > 512 {
+        return Err(FormatError::new(
+            "docbook",
+            "section nesting exceeds 512 levels",
+        ));
+    }
+    while levels.last().is_some_and(|open| *open >= depth) {
+        let closed = levels.pop().unwrap();
+        close_empty_section(out, base + levels.len() + 1);
+        indent(out, base + levels.len());
+        section_end(closed, version, out);
+        out.push('\n');
+    }
+    indent(out, base + levels.len());
+    out.push('<');
+    out.push_str(&section_element(depth, version));
+    if declare_namespaces && version == DocBookVersion::V5 {
+        out.push_str(
+            " xmlns=\"http://docbook.org/ns/docbook\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"",
+        );
+    }
+    id_attr(&attr.identifier, version, out);
+    let role = attr
+        .key_values
+        .iter()
+        .find(|(name, _)| name == "role")
+        .map(|(_, role)| role.as_str())
+        .or_else(|| {
+            attr.classes
+                .iter()
+                .any(|class| class == "unnumbered")
+                .then_some("unnumbered")
+        });
+    if let Some(role) = role {
+        out.push_str(" role=\"");
+        text(role, out);
+        out.push('"');
+    }
+    out.push_str(">\n");
+    indent(out, base + levels.len() + 1);
+    out.push_str("<title>");
+    inlines(title, version, out);
+    out.push_str("</title>\n");
+    levels.push(depth);
+    Ok(())
+}
+
+/// DocBook sections need content, so an empty one gets an empty paragraph.
+fn close_empty_section(out: &mut String, depth: usize) {
+    if out.ends_with("</title>\n") {
+        indent(out, depth);
+        out.push_str("<para>\n");
+        indent(out, depth);
+        out.push_str("</para>\n");
+    }
+}
+
+fn section_end(depth: i64, version: DocBookVersion, out: &mut String) {
+    out.push_str("</");
+    out.push_str(&section_element(depth, version));
+    out.push('>');
 }
 fn id_attr(id: &str, v: DocBookVersion, out: &mut String) {
     if !id.is_empty() {

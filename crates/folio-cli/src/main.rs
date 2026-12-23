@@ -68,6 +68,9 @@ struct Cli {
     number_sections: bool,
     number_offset: Option<Vec<i64>>,
     section_divs: bool,
+    incremental: bool,
+    list_of_figures: bool,
+    list_of_tables: bool,
     top_level_division: Option<TopLevelDivision>,
     base_header_level: Option<i64>,
     deprecated_base_header_level: bool,
@@ -129,9 +132,12 @@ const OPTION_HELP: &[&str] = &[
     "      --ipynb-output MODE Select notebook output: best, all, or none",
     "      --math-method MODE[:URL] Select a target-specific math rendering method",
     "      --mathml, --webtex, --katex, --mathjax, --gladtex  Deprecated math method aliases",
-    "      --number-sections   Number sections in supported writers",
+    "  -N, --number-sections   Number sections in supported writers",
     "      --section-divs      Wrap HTML sections in section elements",
-    "      --top-level-division NAME  Select HTML division style (currently neutral)",
+    "      --top-level-division NAME  Treat level-one headings as section, chapter or part",
+    "  -i, --incremental       Reveal list items one at a time in slide output",
+    "      --lof, --list-of-figures  Include a list of figures in standalone LaTeX and Beamer",
+    "      --lot, --list-of-tables  Include a list of tables in standalone LaTeX and Beamer",
     "      --number-offset N[,N...] Set signed section number offset (enables numbering)",
     "      --base-header-level N Deprecated alias for a heading-level shift",
     "      --pdf-engine NAME   Select a PDF engine for -t pdf (or groff/pdfroff for -t ms)",
@@ -157,6 +163,43 @@ fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, String> {
             "unsupported --pdf-engine-opt {value:?}; allowed options are -file-line-error, -synctex=0, and -synctex=1"
         )),
     }
+}
+
+#[derive(Clone, Copy)]
+enum SectionSwitch {
+    NumberSections,
+    SectionDivs,
+    Incremental,
+    ListOfFigures,
+    ListOfTables,
+}
+
+/// Match a section or slide switch and its optional `true`/`false` value.
+fn section_switch(argument: &str) -> Option<(SectionSwitch, Result<bool, String>)> {
+    let (name, value) = match argument.get(..2) {
+        Some(short @ ("-N" | "-i")) => {
+            let value = &argument[2..];
+            (short, (!value.is_empty()).then_some(value))
+        }
+        _ => match argument.split_once('=') {
+            Some((name, value)) => (name, Some(value)),
+            None => (argument, None),
+        },
+    };
+    let switch = match name {
+        "-N" | "--number-sections" => SectionSwitch::NumberSections,
+        "--section-divs" => SectionSwitch::SectionDivs,
+        "-i" | "--incremental" => SectionSwitch::Incremental,
+        "--lof" | "--list-of-figures" => SectionSwitch::ListOfFigures,
+        "--lot" | "--list-of-tables" => SectionSwitch::ListOfTables,
+        _ => return None,
+    };
+    let enabled = match value {
+        None | Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        Some(_) => Err(format!("Argument of {name} must be either true or false")),
+    };
+    Some((switch, enabled))
 }
 
 fn parse_top_level_division(value: &str) -> Result<TopLevelDivision, String> {
@@ -341,6 +384,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         number_sections: false,
         number_offset: None,
         section_divs: false,
+        incremental: false,
+        list_of_figures: false,
+        list_of_tables: false,
         top_level_division: None,
         base_header_level: None,
         deprecated_base_header_level: false,
@@ -513,10 +559,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
             {
                 return Err("--ipynb-output may be specified only once".into());
             }
-        } else if !positional_only && raw == "--number-sections" {
-            cli.number_sections = true;
-        } else if !positional_only && raw == "--section-divs" {
-            cli.section_divs = true;
+        } else if !positional_only
+            && let Some((option, enabled)) = raw.to_str().and_then(section_switch)
+        {
+            let enabled = enabled?;
+            match option {
+                SectionSwitch::NumberSections => cli.number_sections = enabled,
+                SectionSwitch::SectionDivs => cli.section_divs = enabled,
+                SectionSwitch::Incremental => cli.incremental = enabled,
+                SectionSwitch::ListOfFigures => cli.list_of_figures = enabled,
+                SectionSwitch::ListOfTables => cli.list_of_tables = enabled,
+            }
         } else if !positional_only && raw == "--top-level-division" {
             let division =
                 parse_top_level_division(&arg_value(&args, &mut index, "--top-level-division")?)?;
@@ -1721,17 +1774,6 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
     to.1.slide_level = cli.slide_level;
-    if (cli.number_sections
-        || cli.number_offset.is_some()
-        || cli.section_divs
-        || cli.top_level_division.is_some())
-        && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "json")
-    {
-        return Err(format!(
-            "--number-sections/--number-offset/--section-divs/--top-level-division are currently supported only for HTML and JSON writers, not {}",
-            to.0
-        ));
-    }
     if !cli.syntax_definition.is_empty()
         && !matches!(to.0.as_str(), "html" | "html4" | "html5" | "latex")
     {
@@ -1943,6 +1985,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     writer_adapter_options.number_offset = cli.number_offset.clone().unwrap_or_default();
     writer_adapter_options.section_divs = cli.section_divs;
     writer_adapter_options.top_level_division = cli.top_level_division;
+    writer_adapter_options.incremental = cli.incremental.then_some(true);
+    writer_adapter_options.list_of_figures = cli.list_of_figures;
+    writer_adapter_options.list_of_tables = cli.list_of_tables;
+    writer_adapter_options
+        .project_section_options(&to.0)
+        .map_err(|option| format!("{option} is not implemented for {} output yet", to.0))?;
     writer_adapter_options.template = pass_options.template;
     writer_adapter_options.reference_doc = reference_doc;
 

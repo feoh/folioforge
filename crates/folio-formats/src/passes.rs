@@ -19,6 +19,8 @@ pub struct SectionEntry {
     pub level: i64,
     pub identifier: String,
     pub title: Vec<Inline>,
+    /// Whether the heading carries the `unnumbered` class.
+    pub unnumbered: bool,
     /// Number components are present only when requested and within the
     /// bounded section-depth budget.
     pub number: Option<Vec<i64>>,
@@ -175,93 +177,101 @@ fn flush_slide(current: &mut Option<Slide>, slides: &mut Vec<Slide>) {
 
 /// Build an ordered section outline without changing the document.
 ///
-/// Numbering follows encountered header levels: skipped levels contribute zero
-/// components (for example `1.0.1`), while a document beginning at level 2
-/// starts with `1` rather than `0.1`. To bound untrusted levels, paths deeper
-/// than 1024 components are unnumbered and numbering restarts at the next header.
+/// Only headings that open document sections take part: those at the top level
+/// or inside a `Div`. Each heading level has its own counter, so a skipped
+/// level contributes a zero component (`1.0.1`, or `0.1` for a document that
+/// starts at level 2). Unnumbered headings leave the counters alone. To bound
+/// untrusted levels, headings deeper than 1024 levels are unnumbered.
 pub fn build_section_outline(document: &Document, numbered: bool) -> Vec<SectionEntry> {
-    build_section_outline_with_offset(document, numbered, 0)
+    build_section_outline_with_offset(document, numbered, &[])
 }
 
-/// Build a section outline and apply a signed offset to its first counter.
+/// Build a section outline whose counters start from `number_offset`.
 pub fn build_section_outline_with_offset(
     document: &Document,
     numbered: bool,
-    number_offset: i64,
+    number_offset: &[i64],
 ) -> Vec<SectionEntry> {
     let mut entries = Vec::new();
-    let mut counters = Vec::new();
-    let mut previous_level = None;
-    collect_outline(
-        &document.blocks,
-        numbered,
-        &mut previous_level,
-        &mut counters,
-        &mut entries,
-    );
-    if numbered && number_offset != 0 {
+    collect_outline(&document.blocks, &mut entries);
+    if numbered {
+        // Levels below 1 shift every heading so that the shallowest is level 1.
+        let shallowest = entries.iter().map(|entry| entry.level).min().unwrap_or(1);
+        let shift = 1_i64.saturating_sub(shallowest).max(0);
+        let mut counters = number_offset.to_vec();
         for entry in &mut entries {
-            if let Some(first) = entry.number.as_mut().and_then(|number| number.first_mut()) {
-                *first = first.saturating_add(number_offset);
+            if !entry.unnumbered {
+                entry.number =
+                    advance_section_number(entry.level.saturating_add(shift), &mut counters);
             }
         }
     }
     entries
 }
 
-/// Add Pandoc-style section-number spans to numbered headings without mutating
-/// the input document. The same bounded outline traversal drives the TOC.
-pub fn number_sections(document: &Document) -> Document {
-    number_sections_with_offset(document, 0)
+/// Attribute that carries a heading's section number to a writer.
+const SECTION_NUMBER_ATTRIBUTE: &str = "data-number";
+
+/// The number that [`annotate_section_numbers`] gave a heading.
+pub fn section_number(attr: &folio_core::model::Attr) -> Option<&str> {
+    attr.key_values
+        .iter()
+        .rev()
+        .find(|(name, _)| name == SECTION_NUMBER_ATTRIBUTE)
+        .map(|(_, number)| number.as_str())
 }
 
-/// Add numbered heading spans using Pandoc's signed document-number offset.
-pub fn number_sections_with_offset(document: &Document, number_offset: i64) -> Document {
+/// Record each section number as a `data-number` attribute on its heading.
+pub fn annotate_section_numbers(document: &Document, number_offset: &[i64]) -> Document {
     let entries = build_section_outline_with_offset(document, true, number_offset);
     let mut output = document.clone();
-    let mut index = 0;
-    number_blocks(&mut output.blocks, &entries, &mut index);
+    annotate_blocks(&mut output.blocks, &mut entries.iter());
     output
 }
 
-fn number_blocks(blocks: &mut [Block], entries: &[SectionEntry], index: &mut usize) {
+fn annotate_blocks(blocks: &mut [Block], entries: &mut std::slice::Iter<'_, SectionEntry>) {
     for block in blocks {
         match block {
-            Block::Header(_, header_attr, title) => {
-                if let Some(entry) = entries.get(*index)
-                    && let Some(number) = &entry.number
-                    && !number.is_empty()
-                {
-                    let number_text = number
-                        .iter()
-                        .map(i64::to_string)
-                        .collect::<Vec<_>>()
-                        .join(".");
-                    header_attr
-                        .key_values
-                        .push(("data-number".into(), number_text.clone()));
-                    let mut span_attr = folio_core::model::Attr::empty();
-                    span_attr.classes.push("header-section-number".into());
-                    title.insert(0, Inline::Space);
-                    title.insert(0, Inline::Span(span_attr, vec![Inline::Str(number_text)]));
-                }
-                *index = index.saturating_add(1);
-            }
-            Block::BlockQuote(children) | Block::Div(_, children) => {
-                number_blocks(children, entries, index);
-            }
-            Block::OrderedList(_, items) | Block::BulletList(items) => {
-                for item in items {
-                    number_blocks(item, entries, index);
+            Block::Header(_, attr, _) => {
+                if let Some(number) = entries.next().and_then(|entry| entry.number.as_ref()) {
+                    attr.key_values
+                        .push((SECTION_NUMBER_ATTRIBUTE.into(), number_text(number)));
                 }
             }
-            Block::DefinitionList(items) => {
-                for (_, definitions) in items {
-                    for definition in definitions {
-                        number_blocks(definition, entries, index);
-                    }
+            Block::Div(_, children) => annotate_blocks(children, entries),
+            _ => {}
+        }
+    }
+}
+
+fn number_text(number: &[i64]) -> String {
+    number
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// Annotate headings and put each number in a leading `header-section-number`
+/// span, the form HTML output uses.
+pub fn number_sections(document: &Document, number_offset: &[i64]) -> Document {
+    let mut output = annotate_section_numbers(document, number_offset);
+    insert_number_spans(&mut output.blocks);
+    output
+}
+
+fn insert_number_spans(blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, title) => {
+                if let Some(number) = section_number(attr) {
+                    let mut span = folio_core::model::Attr::empty();
+                    span.classes.push("header-section-number".into());
+                    let number = Inline::Span(span, vec![Inline::Str(number.to_owned())]);
+                    title.splice(0..0, [number, Inline::Space]);
                 }
             }
+            Block::Div(_, children) => insert_number_spans(children),
             _ => {}
         }
     }
@@ -514,97 +524,32 @@ fn toc_items(entries: &[SectionEntry]) -> Vec<Vec<Block>> {
     items
 }
 
-fn collect_outline(
-    blocks: &[Block],
-    numbered: bool,
-    previous_level: &mut Option<i64>,
-    counters: &mut Vec<i64>,
-    entries: &mut Vec<SectionEntry>,
-) {
+fn collect_outline(blocks: &[Block], entries: &mut Vec<SectionEntry>) {
     for block in blocks {
         match block {
-            Block::Header(level, attr, title) => {
-                let number = if numbered {
-                    if advance_section_number(*level, previous_level, counters) {
-                        if attr.classes.iter().any(|class| class == "unnumbered") {
-                            if let Some(last) = counters.last_mut() {
-                                *last = 0;
-                            }
-                            None
-                        } else {
-                            Some(counters.clone())
-                        }
-                    } else {
-                        counters.clear();
-                        *previous_level = None;
-                        None
-                    }
-                } else {
-                    None
-                };
-                entries.push(SectionEntry {
-                    level: *level,
-                    identifier: attr.identifier.clone(),
-                    title: title.clone(),
-                    number,
-                });
-            }
-            Block::BlockQuote(children) | Block::Div(_, children) => {
-                collect_outline(children, numbered, previous_level, counters, entries);
-            }
-            Block::OrderedList(_, items) | Block::BulletList(items) => {
-                for item in items {
-                    collect_outline(item, numbered, previous_level, counters, entries);
-                }
-            }
-            Block::DefinitionList(items) => {
-                for (_, definitions) in items {
-                    for definition in definitions {
-                        collect_outline(definition, numbered, previous_level, counters, entries);
-                    }
-                }
-            }
-            Block::Plain(_)
-            | Block::Para(_)
-            | Block::LineBlock(_)
-            | Block::CodeBlock(_, _)
-            | Block::RawBlock(_, _)
-            | Block::HorizontalRule
-            | Block::Table(_)
-            | Block::Figure(_, _, _) => {}
+            Block::Header(level, attr, title) => entries.push(SectionEntry {
+                level: *level,
+                identifier: attr.identifier.clone(),
+                title: title.clone(),
+                unnumbered: attr.classes.iter().any(|class| class == "unnumbered"),
+                number: None,
+            }),
+            Block::Div(_, children) => collect_outline(children, entries),
+            _ => {}
         }
     }
 }
 
 const MAX_SECTION_NUMBER_DEPTH: usize = 1024;
 
-fn advance_section_number(
-    level: i64,
-    previous_level: &mut Option<i64>,
-    counters: &mut Vec<i64>,
-) -> bool {
-    let level = level.max(1);
-    if counters.is_empty() {
-        counters.push(1);
-    } else if let Some(previous) = *previous_level {
-        if level > previous {
-            let gap = level.saturating_sub(previous).saturating_sub(1) as usize;
-            if gap.saturating_add(counters.len()).saturating_add(1) > MAX_SECTION_NUMBER_DEPTH {
-                return false;
-            }
-            counters.extend(std::iter::repeat_n(0, gap));
-            counters.push(1);
-        } else {
-            let levels_up = previous.saturating_sub(level) as usize;
-            let retained = counters.len().saturating_sub(levels_up).max(1);
-            counters.truncate(retained);
-            if let Some(last) = counters.last_mut() {
-                *last = last.saturating_add(1);
-            }
-        }
-    }
-    *previous_level = Some(level);
-    true
+fn advance_section_number(level: i64, counters: &mut Vec<i64>) -> Option<Vec<i64>> {
+    let depth = usize::try_from(level)
+        .ok()
+        .filter(|depth| (1..=MAX_SECTION_NUMBER_DEPTH).contains(depth))?;
+    counters.resize(depth, 0);
+    let last = counters.last_mut()?;
+    *last = last.saturating_add(1);
+    Some(counters.clone())
 }
 
 /// Assign generated IDs to headers while preserving explicit IDs.
@@ -868,6 +813,67 @@ fn inline_text(inlines: &[Inline], output: &mut String) {
     }
 }
 
+/// Blocks for writers whose sections are containers. Heading levels become
+/// depths below the top-level division. Headings that cannot open a section,
+/// because they sit in a list, quotation, figure or table, are dropped, as
+/// Pandoc's XML writers do.
+pub(crate) fn section_blocks(
+    document: &Document,
+    division: crate::registry::TopLevelDivision,
+) -> Vec<Block> {
+    fn drop_headings(blocks: &mut Vec<Block>) {
+        blocks.retain(|block| !matches!(block, Block::Header(..)));
+        for block in blocks {
+            nested(block);
+        }
+    }
+    fn nested(block: &mut Block) {
+        match block {
+            Block::Div(_, children) | Block::BlockQuote(children) => drop_headings(children),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                items.iter_mut().for_each(drop_headings);
+            }
+            Block::DefinitionList(items) => items
+                .iter_mut()
+                .flat_map(|(_, definitions)| definitions)
+                .for_each(drop_headings),
+            Block::Figure(_, _, content) => drop_headings(content),
+            Block::Table(table) => {
+                table
+                    .head
+                    .rows
+                    .iter_mut()
+                    .chain(table.bodies.iter_mut().flat_map(|body| {
+                        body.intermediate_head.iter_mut().chain(&mut body.body_rows)
+                    }))
+                    .chain(&mut table.foot.rows)
+                    .flat_map(|row| &mut row.cells)
+                    .for_each(|cell| drop_headings(&mut cell.blocks))
+            }
+            _ => {}
+        }
+    }
+    fn sections(blocks: &mut [Block], division: crate::registry::TopLevelDivision) {
+        for block in blocks {
+            match block {
+                Block::Header(level, _, _) => *level = division.depth(*level),
+                Block::Div(_, children) => sections(children, division),
+                other => nested(other),
+            }
+        }
+    }
+    let mut blocks = document.blocks.clone();
+    sections(&mut blocks, division);
+    blocks
+}
+
+/// Text of a title without markup, on one line.
+pub(crate) fn plain_text(inlines: &[Inline]) -> String {
+    let mut output = String::new();
+    inline_text(inlines, &mut output);
+    output.replace('\n', " ")
+}
+
 fn unique_identifier(base: &str, used: &mut HashSet<String>) -> String {
     if used.insert(base.to_owned()) {
         return base.to_owned();
@@ -881,6 +887,15 @@ fn unique_identifier(base: &str, used: &mut HashSet<String>) -> String {
         }
         suffix += 1;
     }
+}
+
+/// The identifier Pandoc derives from a title, before it is made unique.
+pub(crate) fn heading_identifier(title: &[Inline]) -> String {
+    let slug = slug(&plain_text(title), false);
+    let start = slug
+        .find(char::is_alphabetic)
+        .map_or("", |index| &slug[index..]);
+    if start.is_empty() { "section" } else { start }.to_owned()
 }
 
 fn slug(label: &str, ascii_only: bool) -> String {
@@ -907,8 +922,8 @@ fn slug(label: &str, ascii_only: bool) -> String {
 mod tests {
     use super::{
         IdentifierOptions, SlideKind, assign_header_ids, build_section_outline,
-        effective_slide_level, outline_to_toc, resolve_internal_links, shift_header_levels,
-        split_into_slides,
+        build_section_outline_with_offset, effective_slide_level, outline_to_toc,
+        resolve_internal_links, shift_header_levels, split_into_slides,
     };
     use folio_core::model::{Attr, Block, Document, Inline};
 
@@ -1275,11 +1290,11 @@ mod tests {
 
         let outline = build_section_outline(&document, true);
         assert_eq!(outline.len(), 4);
-        assert_eq!(outline[0].number, Some(vec![1]));
-        assert_eq!(outline[1].number, Some(vec![1, 0, 1]));
+        assert_eq!(outline[0].number, Some(vec![0, 1]));
+        assert_eq!(outline[1].number, Some(vec![0, 1, 0, 1]));
         assert_eq!(outline[1].identifier, "deep");
-        assert_eq!(outline[2].number, Some(vec![2]));
-        assert_eq!(outline[3].number, Some(vec![2, 1]));
+        assert_eq!(outline[2].number, Some(vec![0, 2]));
+        assert_eq!(outline[3].number, Some(vec![0, 2, 1]));
         assert_eq!(build_section_outline(&document, false)[0].number, None);
         assert!(
             matches!(&document.blocks[1], Block::Div(_, children) if matches!(&children[0], Block::Header(4, _, _)))
@@ -1292,14 +1307,76 @@ mod tests {
                 if roots.len() == 2
                     && matches!(&roots[0][1], Block::BulletList(children) if children.len() == 1)
                     && matches!(&roots[0][0], Block::Plain(inlines)
-                        if matches!(&inlines[0], Inline::Str(number) if number == "1")
+                        if matches!(&inlines[0], Inline::Str(number) if number == "0.1")
                             && matches!(&inlines[2], Inline::Str(title) if title == "Start"))
                     && matches!(&roots[0][1], Block::BulletList(children)
                         if matches!(&children[0][0], Block::Plain(inlines)
-                            if matches!(&inlines[0], Inline::Str(number) if number == "1.0.1")
+                            if matches!(&inlines[0], Inline::Str(number) if number == "0.1.0.1")
                                 && matches!(&inlines[2], Inline::Link(_, _, target) if target.url == "#deep")))
         ));
         assert!(outline_to_toc(&[]).is_none());
+    }
+
+    /// Values observed with Pandoc 3.14 `-t html --number-offset`.
+    #[test]
+    fn section_numbers_follow_offsets_unnumbered_headings_and_nesting() {
+        let header = |level: i64, class: &str| {
+            let mut attr = Attr::empty();
+            if !class.is_empty() {
+                attr.classes.push(class.into());
+            }
+            Block::Header(level, attr, vec![Inline::Str("x".into())])
+        };
+        let numbers = |blocks: Vec<Block>, offset: &[i64]| {
+            let document = Document {
+                blocks,
+                ..Document::empty()
+            };
+            build_section_outline_with_offset(&document, true, offset)
+                .iter()
+                .map(|entry| entry.number.as_deref().map(super::number_text))
+                .collect::<Vec<_>>()
+        };
+        let some = |text: &str| Some(text.to_owned());
+        let blocks = vec![
+            header(2, ""),
+            header(1, "unnumbered"),
+            header(2, ""),
+            header(3, ""),
+            header(4, "unnumbered"),
+            header(5, ""),
+        ];
+        assert_eq!(
+            numbers(blocks.clone(), &[]),
+            [
+                some("0.1"),
+                None,
+                some("0.2"),
+                some("0.2.1"),
+                None,
+                some("0.2.1.0.1")
+            ]
+        );
+        assert_eq!(
+            numbers(blocks, &[2, 3])[..3],
+            [some("2.4"), None, some("2.5")]
+        );
+        assert_eq!(
+            numbers(vec![header(0, ""), header(2, "")], &[]),
+            [some("1"), some("1.0.1")]
+        );
+        // Headings in lists and quotations do not open sections.
+        assert_eq!(
+            numbers(
+                vec![
+                    Block::BulletList(vec![vec![header(1, "")]]),
+                    Block::BlockQuote(vec![header(1, "")]),
+                    header(1, ""),
+                ],
+                &[]
+            ),
+            [some("1")]
+        );
     }
 
     #[test]
@@ -1320,7 +1397,7 @@ mod tests {
         let outline = build_section_outline(&document, true);
         assert_eq!(outline[0].number, Some(vec![1]));
         assert_eq!(outline[1].number, None);
-        assert_eq!(outline[2].number, Some(vec![1]));
+        assert_eq!(outline[2].number, Some(vec![2]));
     }
 
     #[test]

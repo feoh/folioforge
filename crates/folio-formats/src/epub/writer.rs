@@ -53,6 +53,14 @@ impl Writer for Epub3Writer {
         context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        let numbered;
+        let document = if options.number_sections {
+            // Number before splitting so counters run across chapters.
+            numbered = crate::passes::number_sections(document, &options.number_offset);
+            &numbered
+        } else {
+            document
+        };
         let chapters = split_chapters(document);
         let chapter_files = chapters
             .iter()
@@ -71,6 +79,7 @@ impl Writer for Epub3Writer {
         for (index, (filename, chapter)) in chapter_files.iter().enumerate() {
             let mut chapter_options = options.clone();
             chapter_options.standalone = false;
+            chapter_options.number_sections = false;
             let mut output = crate::registry::BufferedOutput::default();
             HtmlWriter::new("html").write(chapter, &chapter_options, context, &mut output)?;
             let mut body = String::from_utf8(output.main).map_err(|error| {
