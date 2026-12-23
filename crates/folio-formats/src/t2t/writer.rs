@@ -4,10 +4,12 @@
 //! inside a list item or table cell has to fit the lines of that item.
 
 use crate::layout::blocks::{Dimension, all_rows, children, escape_uri, full_rows};
+use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Alignment, Attr, Block, Document, Inline, MathType, MetaValue, QuoteType, Row, Table, Target,
+    Alignment, Attr, Block, Document, Inline, MathType, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -21,24 +23,17 @@ impl Writer for T2tWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let writer = Context {
+        let mut writer = Context {
             preserve_breaks: options.wrap == WrapMode::Preserve,
             depth: 0,
             compact: false,
             in_cell: false,
         };
-        let mut output = String::new();
-        if options.standalone {
-            for key in ["title", "author", "date"] {
-                if let Some(value) = document.metadata.get(key) {
-                    output.push_str(&writer.meta(value));
-                }
-                output.push('\n');
-            }
-            output.push('\n');
-        }
-        output.push_str(&writer.blocks(&document.blocks));
-        if !output.ends_with('\n') {
+        let variables = template::begin(document, options, &mut writer)?;
+        let mut output = writer.blocks(&document.blocks);
+        if let Some(variables) = variables {
+            output = template::fill("t2t", options, variables, text(&output))?;
+        } else if !output.ends_with('\n') {
             output.push('\n');
         }
         sink.write_main(output.as_bytes())
@@ -57,22 +52,16 @@ struct Context {
     in_cell: bool,
 }
 
-impl Context {
-    fn meta(self, value: &MetaValue) -> String {
-        match value {
-            MetaValue::String(value) => escape(value),
-            MetaValue::Inlines(inlines) => self.inlines(inlines),
-            MetaValue::Blocks(blocks) => self.blocks(blocks).trim_end().to_owned(),
-            MetaValue::List(values) => values
-                .iter()
-                .map(|value| self.meta(value))
-                .collect::<Vec<_>>()
-                .join("; "),
-            MetaValue::Bool(value) => value.to_string(),
-            MetaValue::Map(_) => String::new(),
-        }
+impl template::FragmentWriter for Context {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(text(&Context::inlines(*self, inlines)))
     }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        Ok(text(&Context::blocks(*self, blocks)))
+    }
+}
 
+impl Context {
     fn blocks(self, blocks: &[Block]) -> String {
         merge_raw(blocks)
             .iter()

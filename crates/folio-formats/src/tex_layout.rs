@@ -311,6 +311,38 @@ impl Doc {
     }
 }
 
+impl From<Doc> for crate::layout::Doc {
+    fn from(doc: Doc) -> Self {
+        use crate::layout::{Node, flush, prefixed};
+        let mut open: Vec<(Option<String>, Self)> = Vec::new();
+        let mut current = Self::default();
+        for token in doc.tokens {
+            match token {
+                Token::Text(text, _) | Token::Control(text) => current.push(Node::Text(text)),
+                Token::Space => current.push(Node::Space),
+                Token::CarriageReturn => current.push(Node::Cr),
+                Token::NewLine => current.push(Node::NewLine),
+                Token::BlankLines(count) => current.push(Node::Blank(count)),
+                Token::AfterBreak(text) => current.push(Node::AfterBreak(text)),
+                Token::PushPrefix(prefix) => {
+                    open.push((Some(prefix), std::mem::take(&mut current)));
+                }
+                Token::PushFlush => open.push((None, std::mem::take(&mut current))),
+                Token::Pop => {
+                    if let Some((prefix, mut outer)) = open.pop() {
+                        outer.push(match prefix {
+                            Some(prefix) => prefixed(&prefix, current),
+                            None => flush(current),
+                        });
+                        current = outer;
+                    }
+                }
+            }
+        }
+        current
+    }
+}
+
 pub fn concat(docs: impl IntoIterator<Item = Doc>) -> Doc {
     let mut result = Doc::empty();
     for doc in docs {

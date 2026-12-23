@@ -18,6 +18,8 @@ pub(crate) struct Slides {
     pub incremental: bool,
 }
 
+crate::template::fragment_writer!(Engine<'_>);
+
 pub(crate) struct Engine<'a> {
     pub options: &'a FormatOptions,
     pub slides: Option<Slides>,

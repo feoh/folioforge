@@ -2,13 +2,14 @@
 
 use crate::layout::blocks::{
     Dimension, all_rows, breaks_lines, escape_uri, extension, list_markers, soft_break,
-    trim_inlines, wrap_columns,
+    trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
     Doc, blankline, blanklines, cat, cr, hang, nest, space, text, vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::tiki::identifiers::{
     IdentifierOptions, IdentifierRegistry, haskell_is_space, is_alpha_num,
 };
@@ -41,13 +42,12 @@ impl Writer for MuseWriter {
             inside_link: false,
             tags: false,
         };
+        let variables = template::begin(document, options, &mut state)?;
         let body = state.blocks(&document.blocks);
         state.top_level = false;
         state.outside_lists = false;
         let notes = state.note_definitions();
-        let mut output = vsep([body, notes]).render(wrap_columns(options));
-        output.truncate(output.trim_end_matches('\n').len());
-        output.push('\n');
+        let output = template::finish("muse", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("muse", format!("failed writing output: {error}")))
     }
@@ -55,6 +55,8 @@ impl Writer for MuseWriter {
 
 /// Keeps a marker or a space at the start of a line from being read as such.
 const GUARD: &str = "<verbatim></verbatim>";
+
+template::fragment_writer!(State<'_>);
 
 struct State<'a> {
     options: &'a FormatOptions,

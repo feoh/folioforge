@@ -2,9 +2,11 @@
 
 use crate::highlight::{Token, TokenKind};
 use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
+use crate::layout::blocks::wrap_columns;
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
 };
+use crate::template;
 use crate::tex_layout::{Doc, concat};
 use crate::writer::WrapMode;
 use folio_core::model::{
@@ -29,18 +31,14 @@ impl Writer for ContextWriter {
             enumerations: 0,
             error: None,
         };
+        let variables = template::begin(document, options, &mut renderer)?;
         let body = renderer.sections(&document.blocks);
         if let Some(error) = renderer.error {
             return Err(error);
         }
-        let width = (options.wrap == WrapMode::Auto).then_some(options.columns);
-        let mut body = body.render(width);
-        body.truncate(body.trim_end_matches('\n').len());
-        let output = options
-            .template
-            .render(document, &body, "context", options.standalone, escape)
-            .map_err(|error| FormatError::new("context", error.to_string()))?;
-        sink.write_main(format!("{}\n", output.trim_end_matches('\n')).as_bytes())
+        let body = body.render(wrap_columns(options));
+        let output = template::finish_text("context", options, variables, &body)?;
+        sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))
     }
 }
@@ -52,6 +50,7 @@ struct Renderer<'a> {
     enumerations: usize,
     error: Option<FormatError>,
 }
+template::fragment_writer!(Renderer<'_>);
 
 impl Renderer<'_> {
     /// Blocks at document level, where headings open sections that last until

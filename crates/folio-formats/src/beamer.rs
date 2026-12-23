@@ -1,8 +1,10 @@
 //! Native Beamer slide writer built on the LaTeX engine.
 use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
 use crate::latex::escape::label;
+use crate::layout::blocks::wrap_columns;
 use crate::passes::effective_slide_level;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::template;
 use crate::tex_layout::Doc;
 use folio_core::model::{Attr, Block, Document, Inline};
 use folio_core::resource::ConversionContext;
@@ -26,28 +28,12 @@ impl Writer for BeamerWriter {
                 incremental: options.incremental.unwrap_or(false),
             }),
         );
+        let variables = template::begin(document, options, &mut engine)?;
         let body = engine
             .slide_show(&document.blocks)
-            .render(crate::latex::render_width(options));
+            .render(wrap_columns(options));
         engine.finish()?;
-        let body = crate::latex::finish_body(document, options, "beamer", body)?;
-        let mut output = String::new();
-        let bundled = options.standalone && !crate::latex::uses_template(options);
-        if bundled {
-            output.push_str("\\documentclass{beamer}\n\\usepackage{longtable,booktabs,array,calc,multirow,graphicx,soul}\n");
-            output.push_str(crate::latex::SUPPORT_COMMANDS);
-            output.push_str("\\begin{document}\n");
-            if options.list_of_figures {
-                output.push_str("\\listoffigures\n");
-            }
-            if options.list_of_tables {
-                output.push_str("\\listoftables\n");
-            }
-        }
-        output.push_str(&body);
-        if bundled {
-            output.push_str("\\end{document}\n");
-        }
+        let output = template::finish_text("beamer", options, variables, &body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("beamer", format!("failed writing output: {error}")))
     }

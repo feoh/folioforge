@@ -9,12 +9,14 @@ mod tables;
 
 pub(crate) use inlines::reads_as_marker;
 
-use crate::layout::{Doc, cat};
+use crate::layout::blocks::edit_inline_lists;
+use crate::layout::{Doc, blankline, cat};
 use crate::markdown::MarkdownOptions;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template::{self, FragmentWriter};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use crate::writer::WrapMode;
-use folio_core::model::{Block, Document, Inline, MetaValue};
+use folio_core::model::{Block, Document, Inline};
 use folio_core::resource::ConversionContext;
 use std::borrow::Cow;
 
@@ -69,24 +71,41 @@ impl Writer for MarkdownWriter {
         let extensions = MarkdownOptions::for_writer_format(self.format)
             .and_then(|extensions| extensions.apply_overrides(&options.extensions))
             .map_err(|failure| error(failure.to_string()))?;
-        if options.standalone
-            && (options.template.template.is_some()
-                || options.template.data_dir.is_some()
-                || !options.template.variables.is_empty()
-                || !options.template.before_body.is_empty()
-                || !options.template.after_body.is_empty()
-                || options.template.language.is_some())
-        {
-            return Err(error(
-                "custom Markdown templates, variables, includes, and language are not implemented"
-                    .into(),
-            ));
-        }
         let options = &effective_options(options, &extensions);
         let mut renderer = Renderer::new(self, options, extensions, context);
         // Notes in metadata are numbered first, even when it is not printed.
-        for value in document.metadata.values() {
-            renderer.metadata_notes(value)?;
+        let metadata = template::metadata_context(document, options, &mut renderer)?;
+        let mut variables = None;
+        if template::is_wanted(options) {
+            let title_block = if renderer.on("yaml_metadata_block") {
+                metadata::yaml_block(&metadata)
+            } else if renderer.on("pandoc_title_block") {
+                metadata::percent_block(&metadata)
+            } else if renderer.on("mmd_title_block") {
+                metadata::multimarkdown_block(&metadata)
+            } else {
+                Doc::default()
+            };
+            let mut context = template::with_user_variables(metadata, options)?;
+            context.define("titleblock", title_block);
+            if options.table_of_contents {
+                let mut contents = vec![template::table_of_contents(document, options)];
+                if renderer.variant != Variant::Markdown && !renderer.on("attributes")
+                    || !(renderer.on("attributes") || renderer.on("link_attributes"))
+                {
+                    edit_inline_lists(&mut contents, &mut |inlines| {
+                        for inline in inlines {
+                            if let Inline::Link(attr, _, _) = inline {
+                                attr.identifier.clear();
+                            }
+                        }
+                    });
+                }
+                let contents = cat![renderer.blocks(&contents)?, blankline()];
+                context.define("toc", true);
+                context.define("table-of-contents", contents);
+            }
+            variables = Some(context);
         }
         // The bibliography at the end comes back from the citations.
         let blocks = match document.blocks.split_last() {
@@ -98,12 +117,7 @@ impl Writer for MarkdownWriter {
             _ => &document.blocks,
         };
         let body = renderer.body(blocks)?;
-        let mut output = String::new();
-        if options.standalone {
-            output = metadata::standalone(&renderer, document, &options.template.metadata)?;
-        }
-        output.push_str(body.trim_end_matches('\n'));
-        output.push('\n');
+        let output = template::finish_text(self.format, options, variables, &body)?;
         sink.write_main(output.as_bytes())
             .map_err(|failure| error(format!("failed writing output: {failure}")))
     }
@@ -136,6 +150,15 @@ fn effective_options<'a>(
     let mut options = options.clone();
     options.wrap = WrapMode::None;
     Cow::Owned(options)
+}
+
+impl FragmentWriter for Renderer<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Renderer::inlines(self, inlines)
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        Ok(cat![Renderer::blocks(self, blocks)?, blankline()])
+    }
 }
 
 struct Renderer<'a> {
@@ -183,16 +206,6 @@ impl<'a> Renderer<'a> {
         Ok(cat![body.chomp(), notes]
             .nestle()
             .render(crate::layout::blocks::wrap_columns(self.options)))
-    }
-
-    fn metadata_notes(&mut self, value: &MetaValue) -> Result<(), FormatError> {
-        match value {
-            MetaValue::Map(values) => values.values().try_for_each(|v| self.metadata_notes(v)),
-            MetaValue::List(values) => values.iter().try_for_each(|v| self.metadata_notes(v)),
-            MetaValue::Inlines(inlines) => self.inlines(inlines).map(drop),
-            MetaValue::Blocks(blocks) => self.blocks(blocks).map(drop),
-            MetaValue::Bool(_) | MetaValue::String(_) => Ok(()),
-        }
     }
 
     fn on(&self, extension: &str) -> bool {

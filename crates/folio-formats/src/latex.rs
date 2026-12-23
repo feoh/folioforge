@@ -4,11 +4,11 @@ pub(crate) mod escape;
 pub mod reader;
 mod table;
 
-use crate::registry::{
-    ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
-};
+use crate::layout::blocks::wrap_columns;
+use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
+use crate::template;
 use engine::Engine;
-use folio_core::model::{Block, Document};
+use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 
 pub struct LatexWriter;
@@ -26,118 +26,16 @@ impl Writer for LatexWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         validate_options(options)?;
-        validate_standalone(document, options)?;
         let mut engine = Engine::new(options, None);
+        let variables = template::begin(document, options, &mut engine)?;
         let body = engine
             .blocks(&document.blocks)
-            .render(render_width(options));
+            .render(wrap_columns(options));
         engine.finish()?;
-        let body = finish_body(document, options, "latex", body)?;
-        let mut out = String::new();
-        if options.standalone && !uses_template(options) {
-            out.push_str(&preamble(document, options));
-        }
-        out.push_str(&body);
-        if options.standalone && !uses_template(options) {
-            if is_book(options) {
-                out.push_str("\\backmatter\n");
-            }
-            out.push_str("\\end{document}\n");
-        }
-        sink.write_main(out.as_bytes())
+        let output = template::finish_text("latex", options, variables, &body)?;
+        sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("latex", format!("failed writing output: {error}")))
     }
-}
-
-pub(crate) fn render_width(options: &FormatOptions) -> Option<usize> {
-    (options.wrap == crate::writer::WrapMode::Auto).then_some(options.columns)
-}
-
-pub(crate) fn uses_template(options: &FormatOptions) -> bool {
-    options.template != crate::template::TemplateOptions::default()
-}
-
-/// Apply a requested template and end the body with one line end.
-pub(crate) fn finish_body(
-    document: &Document,
-    options: &FormatOptions,
-    format: &str,
-    mut body: String,
-) -> Result<String, FormatError> {
-    body.truncate(body.trim_end_matches('\n').len());
-    if uses_template(options) {
-        body = options
-            .template
-            .render(document, &body, format, options.standalone, |text| {
-                escape::escape(text, escape::Context::Text)
-            })
-            .map_err(|error| FormatError::new(format, error.to_string()))?;
-        body.truncate(body.trim_end_matches('\n').len());
-    }
-    body.push('\n');
-    Ok(body)
-}
-
-fn is_book(options: &FormatOptions) -> bool {
-    matches!(
-        options.top_level_division,
-        Some(TopLevelDivision::Part | TopLevelDivision::Chapter)
-    )
-}
-
-/// Definitions for the commands the writer emits beyond LaTeX and the loaded
-/// packages.
-pub(crate) const SUPPORT_COMMANDS: &str = r"\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-\newsavebox\pandocimagebox
-\providecommand*\pandocbounded[1]{\sbox\pandocimagebox{#1}\ifdim\wd\pandocimagebox>\linewidth\resizebox{\linewidth}{!}{\usebox\pandocimagebox}\else\usebox\pandocimagebox\fi}
-\providecommand{\pandocfootnotemark}[1]{\footnotemark}
-\providecommand{\pandocfootnotetext}[2]{\footnotetext{#2}}
-\providecommand{\passthrough}[1]{#1}
-";
-
-fn preamble(document: &Document, options: &FormatOptions) -> String {
-    let mut out = String::from(if is_book(options) {
-        "\\documentclass{book}\n"
-    } else {
-        "\\documentclass{article}\n"
-    });
-    out.push_str("\\usepackage{longtable,booktabs,array,calc,multirow,hyperref,graphicx}\n\\usepackage{amsmath,amssymb,soul,subcaption}\n");
-    out.push_str(SUPPORT_COMMANDS);
-    if !matches!(options.syntax_highlighting, SyntaxHighlighting::None)
-        && has_code_blocks(&document.blocks)
-    {
-        match &options.syntax_highlighting {
-            SyntaxHighlighting::Idiomatic => out.push_str("\\usepackage{listings}\n"),
-            SyntaxHighlighting::Default | SyntaxHighlighting::Style(_) => {
-                let style = match &options.syntax_highlighting {
-                    SyntaxHighlighting::Style(style) => style.as_str(),
-                    _ => "pygments",
-                };
-                out.push_str(&crate::highlight::latex_preamble(style));
-                out.push_str("\\newcommand{\\VerbBar}{|}\n\\newcommand{\\VERB}{\\Verb[commandchars=\\\\\\{\\}]}\n");
-            }
-            SyntaxHighlighting::None => {}
-        }
-    }
-    out.push_str(if options.number_sections {
-        "\\setcounter{secnumdepth}{5}\n"
-    } else {
-        "\\setcounter{secnumdepth}{-\\maxdimen} % remove section numbering\n"
-    });
-    out.push_str("\\begin{document}\n");
-    if is_book(options) {
-        out.push_str("\\frontmatter\n");
-    }
-    if options.list_of_figures {
-        out.push_str("\\listoffigures\n");
-    }
-    if options.list_of_tables {
-        out.push_str("\\listoftables\n");
-    }
-    if is_book(options) {
-        out.push_str("\\mainmatter\n");
-    }
-    out
 }
 
 fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
@@ -168,60 +66,11 @@ fn validate_options(options: &FormatOptions) -> Result<(), FormatError> {
     Ok(())
 }
 
-fn validate_standalone(document: &Document, options: &FormatOptions) -> Result<(), FormatError> {
-    if options.standalone && !document.metadata.is_empty() && !uses_template(options) {
-        return Err(FormatError::new(
-            "latex",
-            "standalone output with metadata is unsupported without a template",
-        ));
-    }
-    Ok(())
-}
-
-fn has_code_blocks(blocks: &[Block]) -> bool {
-    blocks.iter().any(|block| match block {
-        Block::CodeBlock(_, _) => true,
-        Block::BlockQuote(children) | Block::Div(_, children) => has_code_blocks(children),
-        Block::BulletList(items) | Block::OrderedList(_, items) => {
-            items.iter().any(|item| has_code_blocks(item))
-        }
-        Block::DefinitionList(items) => items
-            .iter()
-            .flat_map(|(_, definitions)| definitions)
-            .any(|definition| has_code_blocks(definition)),
-        Block::Table(table) => {
-            has_code_blocks(&table.caption.long)
-                || table
-                    .head
-                    .rows
-                    .iter()
-                    .chain(
-                        table
-                            .bodies
-                            .iter()
-                            .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
-                    )
-                    .chain(table.foot.rows.iter())
-                    .flat_map(|row| row.cells.iter())
-                    .any(|cell| has_code_blocks(&cell.blocks))
-        }
-        Block::Figure(_, caption, content) => {
-            has_code_blocks(&caption.long) || has_code_blocks(content)
-        }
-        Block::Plain(_)
-        | Block::Para(_)
-        | Block::Header(_, _, _)
-        | Block::LineBlock(_)
-        | Block::RawBlock(_, _)
-        | Block::HorizontalRule => false,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::registry::BufferedOutput;
-    use folio_core::model::{Attr, Inline, MetaValue};
+    use folio_core::model::{Attr, Block, Inline};
     use folio_core::resource::ResourceOptions;
 
     fn write(document: &Document, options: &FormatOptions) -> Result<String, FormatError> {
@@ -242,20 +91,6 @@ mod tests {
         let mut document = Document::empty();
         document.blocks = blocks;
         write(&document, &FormatOptions::default()).unwrap()
-    }
-
-    #[test]
-    fn standalone_metadata_needs_a_template() {
-        let mut document = Document::empty();
-        document.metadata.insert(
-            "title".into(),
-            MetaValue::String("An unrendered title".into()),
-        );
-        let options = FormatOptions {
-            standalone: true,
-            ..FormatOptions::default()
-        };
-        assert!(write(&document, &options).is_err());
     }
 
     #[test]
@@ -285,7 +120,7 @@ mod tests {
             ..FormatOptions::default()
         };
         let output = write(&Document::empty(), &options).unwrap();
-        assert!(output.starts_with("\\documentclass{article}"));
+        assert!(output.contains("\n\\begin{document}\n"));
         assert!(output.ends_with("\\end{document}\n"));
     }
 

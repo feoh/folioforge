@@ -2,13 +2,13 @@
 
 use crate::layout::blocks::{
     ends_in_line, escape_uri, extension, is_tight_list, list_markers, soft_break, task_item,
-    wrap_columns,
 };
 use crate::layout::{
     Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text,
     vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::tiki::identifiers::haskell_is_space;
 use folio_core::model::{
     Attr, Block, Caption, Citation, CitationMode, Document, Inline, ListAttributes,
@@ -35,15 +35,16 @@ impl Writer for OrgWriter {
             citations: extension(options, "citations", true),
             notes: Vec::new(),
         };
+        let variables = template::begin(document, options, &mut state)?;
         let body = state.blocks(&document.blocks);
         let notes = state.note_definitions();
-        let mut output = vsep([body, notes]).render(wrap_columns(options));
-        output.truncate(output.trim_end_matches('\n').len());
-        output.push('\n');
+        let output = template::finish("org", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("org", format!("failed writing output: {error}")))
     }
 }
+
+template::fragment_writer!(State<'_>);
 
 struct State<'a> {
     options: &'a FormatOptions,

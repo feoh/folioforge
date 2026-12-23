@@ -1,421 +1,215 @@
-use folio_core::model::{Document, Inline, MetaValue};
-use folio_formats::template::{
-    TemplateContext, TemplateEngine, TemplateOptions, TemplateResolver, TemplateValue,
-};
-use std::collections::BTreeMap;
+use folio_core::model::{Document, MetaValue};
+use folio_core::resource::{ConversionContext, ResourceOptions};
+use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::template::{Template, TemplateContext, TemplateOptions};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-fn temp_dir() -> PathBuf {
-    let id = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "folioforge-template-test-{}-{id}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&path).unwrap();
-    path
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        let id = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "folioforge-template-test-{}-{id}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn file(&self, name: &str, content: &str) -> PathBuf {
+        let path = self.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, content).unwrap();
+        path
+    }
 }
 
-#[test]
-fn missing_variables_literal_dollars_and_metadata_escaping_are_distinct() {
-    let mut context = TemplateContext::new();
-    context.insert_variable("plain", "<value>");
-    context.insert_metadata("escaped", TemplateValue::String("<value>".into()));
-    let output = TemplateEngine::new()
-        .render("$$ $plain$ $missing$ $escaped$", &context, |value| {
-            value.replace('<', "&lt;").replace('>', "&gt;")
-        })
-        .unwrap();
-    assert_eq!(output, "$ <value>  &lt;value&gt;");
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
-#[test]
-fn nested_conditionals_loops_separators_and_parent_scope_render() {
-    let mut context = TemplateContext::new();
-    context.insert_variable("title", "Document");
-    context.insert(
-        "authors",
-        TemplateValue::List(vec![
-            TemplateValue::Map(BTreeMap::from([(
-                "name".into(),
-                TemplateValue::String("Ada".into()),
-            )])),
-            TemplateValue::Map(BTreeMap::from([(
-                "name".into(),
-                TemplateValue::String("Lin".into()),
-            )])),
-        ]),
-    );
-    let output = TemplateEngine::new()
-        .render(
-            "$if(absent)$bad$elseif(authors)$\n$for(authors)$$if(it.name)$$title$:$it.name$$else$unknown$endif$$sep$, $endfor$\n$else$empty$endif$",
-            &context,
-            str::to_owned,
-        )
-        .unwrap();
-    assert_eq!(output, "\nDocument:Ada, Document:Lin\n");
-}
-
-#[test]
-fn indentation_directive_indents_multiline_variable_expansion() {
-    let mut context = TemplateContext::new();
-    context.insert_variable("paragraph", "first line\nsecond line\n");
-    let output = TemplateEngine::new()
-        .render("  $^$$paragraph$", &context, str::to_owned)
-        .unwrap();
-    assert_eq!(output, "  first line\n  second line\n");
-}
-
-#[test]
-fn partials_support_nested_includes_and_list_application() {
-    let mut context = TemplateContext::new();
-    context.insert(
-        "items",
-        TemplateValue::List(vec![
-            TemplateValue::String("first".into()),
-            TemplateValue::String("second".into()),
-        ]),
-    );
-    context.insert_variable("it", "nested");
-    let mut engine = TemplateEngine::new();
-    engine.add_partial("entry", "[$it$]");
-    engine.add_partial("wrapper", "<${entry()}>");
-    let output = engine
-        .render("${items:entry()}:${wrapper()}", &context, str::to_owned)
-        .unwrap();
-    assert_eq!(output, "[first][second]:<[nested]>");
-}
-
-#[test]
-fn partial_recursion_is_bounded() {
-    let mut engine = TemplateEngine::new().with_max_render_depth(3);
-    engine.add_partial("loop", "${loop()}");
-    let error = engine
-        .render("${loop()}", &TemplateContext::new(), str::to_owned)
-        .unwrap_err();
-    assert!(error.message.contains("recursion limit"));
-}
-
-#[test]
-fn context_precedence_and_document_metadata_conversion_are_explicit() {
-    let mut document = Document::empty();
-    document
-        .metadata
-        .insert("title".into(), MetaValue::String("document title".into()));
-    document.metadata.insert(
-        "author".into(),
-        MetaValue::Inlines(vec![
-            Inline::Str("Ada".into()),
-            Inline::Space,
-            Inline::Str("Lovelace".into()),
-        ]),
-    );
-    document
-        .metadata
-        .insert("lang".into(), MetaValue::String("fr".into()));
-
-    let context = TemplateContext::from_document(
-        &document,
-        "<p>generated</p>",
-        "before",
-        "after",
-        &[(
-            "title".into(),
-            MetaValue::String("metadata override".into()),
-        )],
-        &[("title".into(), "variable override".into())],
-        None,
-    );
-    assert_eq!(
-        context.value("title"),
-        Some(&TemplateValue::String("variable override".into()))
-    );
-    assert_eq!(
-        context.value("author"),
-        Some(&TemplateValue::String("Ada Lovelace".into()))
-    );
-    assert_eq!(
-        context.value("body"),
-        Some(&TemplateValue::String("<p>generated</p>".into()))
-    );
-    assert_eq!(
-        context.value("before-body"),
-        Some(&TemplateValue::String("before".into()))
-    );
-    assert_eq!(
-        context.value("include-before"),
-        Some(&TemplateValue::String("before".into()))
-    );
-    assert_eq!(
-        context.value("after-body"),
-        Some(&TemplateValue::String("after".into()))
-    );
-    assert_eq!(
-        context.value("include-after"),
-        Some(&TemplateValue::String("after".into()))
-    );
-    assert_eq!(
-        context.value("lang"),
-        Some(&TemplateValue::String("fr".into()))
-    );
-
-    let escaped = TemplateEngine::new()
-        .render("$title$", &context, str::to_owned)
-        .unwrap();
-    assert_eq!(escaped, "variable override");
-    let metadata_only = TemplateContext::from_document(
-        &document,
-        "body",
-        "",
-        "",
-        &[("title".into(), MetaValue::String("<metadata>".into()))],
-        &[],
-        Some("en-GB"),
-    );
-    assert_eq!(
-        metadata_only.value("lang"),
-        Some(&TemplateValue::String("en-GB".into()))
-    );
-    let escaped = TemplateEngine::new()
-        .render("$title$", &metadata_only, |value| {
-            value.replace('<', "&lt;").replace('>', "&gt;")
-        })
-        .unwrap();
-    assert_eq!(escaped, "&lt;metadata&gt;");
-}
-
-#[test]
-fn plain_template_context_precedence_and_list_interpolation_match_pandoc_314() {
-    let document =
-        folio_formats::json::decode(include_bytes!("compat/templates/metadata.json")).unwrap();
-    let directory = temp_dir();
-    let template_path = directory.join("variables.plain.template");
-    fs::write(
-        &template_path,
-        include_str!("compat/templates/templates/variables.plain.template"),
-    )
+fn write(format: &str, document: &Document, template: TemplateOptions) -> Result<String, String> {
+    let options = FormatOptions {
+        standalone: true,
+        template,
+        ..FormatOptions::default()
+    };
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: ".".into(),
+        allowed_roots: vec![],
+        search_paths: vec![],
+        quotas: Default::default(),
+        source: None,
+    })
     .unwrap();
-    let before_path = directory.join("before.txt");
-    let after_path = directory.join("after.txt");
-    fs::write(&before_path, "PRE").unwrap();
-    fs::write(&after_path, "POST").unwrap();
+    let mut output = BufferedOutput::default();
+    FormatRegistry::builtins()
+        .writer(format)
+        .unwrap()
+        .write(document, &options, &mut context, &mut output)
+        .map_err(|error| error.to_string())?;
+    Ok(String::from_utf8(output.main).unwrap())
+}
+
+fn metadata_document() -> Document {
+    folio_formats::json::decode(include_bytes!("compat/templates/metadata.json")).unwrap()
+}
+
+fn render(source: &str) -> Result<String, String> {
+    Template::parse(source, &|_| Ok("a${ loop() }".to_owned()))
+        .and_then(|template| template.render(TemplateContext::new()))
+        .map(|doc| doc.render(None))
+        .map_err(|error| error.to_string())
+}
+
+/// Every construct of the language, checked against the output of Pandoc 3.14.
+#[test]
+fn language_probes_match_the_reference() {
+    let probes: serde_json::Value =
+        serde_json::from_str(include_str!("compat/templates/language/probes.json")).unwrap();
+    let directory = TempDir::new();
+    for (name, source) in probes["partials"].as_object().unwrap() {
+        directory.file(name, source.as_str().unwrap());
+    }
+    for (index, probe) in probes["probes"].as_array().unwrap().iter().enumerate() {
+        let document = &probes["documents"][probe["document"].as_str().unwrap()];
+        let document = folio_formats::json::decode(document.to_string().as_bytes()).unwrap();
+        let source = probe["template"].as_str().unwrap();
+        let options = TemplateOptions {
+            template: Some(directory.file(&format!("probe-{index}.t"), source)),
+            ..TemplateOptions::default()
+        };
+        let result = write("plain", &document, options);
+        match probe["expected"].as_str() {
+            Some(expected) => assert_eq!(result.unwrap(), expected, "template:\n{source}"),
+            None => assert!(result.is_err(), "template:\n{source}"),
+        }
+    }
+}
+
+#[test]
+fn metadata_and_variables_reach_custom_templates() {
+    let directory = TempDir::new();
+    let mut variables = TemplateContext::new();
+    variables.append("title", "Variable");
     let options = TemplateOptions {
-        template: Some(template_path),
-        before_body: vec![before_path],
-        after_body: vec![after_path],
+        template: Some(directory.file(
+            "variables.plain.template",
+            include_str!("compat/templates/templates/variables.plain.template"),
+        )),
+        before_body: vec![directory.file("before.txt", "PRE")],
+        after_body: vec![directory.file("after.txt", "POST")],
         metadata: vec![
             ("title".into(), MetaValue::String("Metadata".into())),
             ("lang".into(), MetaValue::String("fr".into())),
         ],
-        variables: vec![("title".into(), "Variable".into())],
-        ..Default::default()
+        variables,
+        ..TemplateOptions::default()
     };
-    let output = options
-        .render(&document, "body\n", "plain", false, str::to_owned)
-        .unwrap();
+    let output = write("plain", &metadata_document(), options).unwrap();
     assert_eq!(output, include_str!("compat/templates/variables.plain.out"));
-    fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
-fn html_and_latex_template_expansions_match_pandoc_314_probes() {
-    let fixture = include_bytes!("compat/templates/metadata.json");
-    let document = folio_formats::json::decode(fixture).unwrap();
-    let context = TemplateContext::from_document(&document, "<p>body</p>", "", "", &[], &[], None);
-    let engine = TemplateEngine::new();
-    let html = engine
-        .render(
-            include_str!("compat/templates/metadata.html"),
-            &context,
-            str::to_owned,
-        )
-        .unwrap();
-    let latex = engine
-        .render(
-            include_str!("compat/templates/metadata.tex"),
-            &TemplateContext::from_document(&document, "body", "", "", &[], &[], None),
-            str::to_owned,
-        )
-        .unwrap();
-    assert_eq!(html, include_str!("compat/templates/metadata.html.out"));
-    assert_eq!(latex, include_str!("compat/templates/metadata.tex.out"));
-}
-
-#[test]
-fn template_options_render_bundled_defaults_and_explicit_context_inputs() {
-    let fixture = include_bytes!("compat/templates/metadata.json");
-    let document = folio_formats::json::decode(fixture).unwrap();
-    let bundled = TemplateOptions::default()
-        .render(&document, "Body\n", "plain", true, str::to_owned)
-        .unwrap();
-    assert_eq!(bundled, "Reference\nAda; Lin\n\n\nBody\n");
-
-    let directory = temp_dir();
-    let template_path = directory.join("custom.template");
-    let before_path = directory.join("before.txt");
-    let after_path = directory.join("after.txt");
-    fs::write(
-        &template_path,
-        "$lang$|$before-body$|$title$|$body$|$after-body$",
-    )
-    .unwrap();
-    fs::write(&before_path, "before").unwrap();
-    fs::write(&after_path, "after").unwrap();
+fn metadata_is_written_in_the_markup_of_the_format() {
+    let directory = TempDir::new();
+    let mut document = metadata_document();
+    document
+        .metadata
+        .insert("title".into(), MetaValue::String("50% & more".into()));
+    let mut variables = TemplateContext::new();
+    variables.append("raw", "a & b");
     let options = TemplateOptions {
-        template: Some(template_path),
-        metadata: vec![("title".into(), MetaValue::String("<override>".into()))],
-        before_body: vec![before_path],
-        after_body: vec![after_path],
-        language: Some("fr".into()),
-        ..Default::default()
+        template: Some(directory.file("t.latex", "$title$|$raw$")),
+        variables,
+        ..TemplateOptions::default()
     };
-    let rendered = options
-        .render(&document, "body", "plain", false, |value| {
-            value.replace('<', "&lt;").replace('>', "&gt;")
-        })
-        .unwrap();
-    assert_eq!(rendered, "fr|before|&lt;override&gt;|body|after");
-    fs::remove_dir_all(directory).unwrap();
+    let output = write("latex", &document, options).unwrap();
+    assert_eq!(output, "50\\% \\& more|a & b");
 }
 
 #[test]
-fn ansi_template_context_sanitizes_user_values_but_preserves_writer_body_controls() {
-    let directory = temp_dir();
-    let template_path = directory.join("ansi.template");
-    fs::write(&template_path, "$title$|$body$").unwrap();
+fn repeated_variables_and_includes_form_lists() {
+    let directory = TempDir::new();
+    let mut variables = TemplateContext::new();
+    variables.append("w", "1");
+    variables.append("w", "2");
+    variables.append("header-includes", "first");
     let options = TemplateOptions {
-        template: Some(template_path),
-        variables: vec![("title".into(), "unsafe\u{001b}[31m".into())],
-        ..Default::default()
+        template: Some(directory.file("t", "$w[,]$ $header-includes[;]$")),
+        in_header: vec![directory.file("h.txt", "second\n")],
+        variables,
+        ..TemplateOptions::default()
     };
-    let rendered = options
-        .render(
-            &Document::empty(),
-            "\u{001b}[1mbody\u{001b}[0m",
-            "ansi",
-            false,
-            str::to_owned,
-        )
-        .unwrap();
-    assert_eq!(rendered, "unsafe␛[31m|\u{001b}[1mbody\u{001b}[0m");
-    fs::remove_dir_all(directory).unwrap();
+    let output = write("plain", &Document::empty(), options);
+    assert_eq!(output.unwrap(), "1,2 first;second");
 }
 
 #[test]
-fn ansi_standalone_requires_an_explicit_template_until_a_default_exists() {
-    assert!(
-        TemplateOptions::default()
-            .render(&Document::empty(), "", "ansi", true, str::to_owned)
-            .is_err()
+fn templates_come_from_their_path_then_data_directories_then_the_defaults() {
+    let directory = TempDir::new();
+    let data = TempDir::new();
+    data.file("templates/default.plain", "data $body$");
+    data.file("templates/named.plain", "named ${ part() }");
+    data.file("templates/part.plain", "part\n");
+    let local = directory.file("named.plain", "local ${ part() }");
+    let options = |template: Option<&Path>, data: Option<&TempDir>| TemplateOptions {
+        template: template.map(Path::to_owned),
+        data_dir: data.map(|data| data.0.clone()),
+        ..TemplateOptions::default()
+    };
+    let write = |options| write("plain", &Document::empty(), options);
+    assert_eq!(write(options(None, Some(&data))).unwrap(), "data ");
+    assert_eq!(write(options(None, None)).unwrap(), "");
+    let named = Path::new("named");
+    assert_eq!(
+        write(options(Some(named), Some(&data))).unwrap(),
+        "named part"
     );
+    assert_eq!(
+        write(options(Some(&local), Some(&data))).unwrap(),
+        "local part"
+    );
+    assert!(write(options(Some(&local), None)).is_err());
+    assert!(write(options(Some(named), None)).is_err());
 }
 
 #[test]
-fn resolver_obeys_explicit_user_data_and_bundled_precedence() {
-    let first = temp_dir();
-    let second = temp_dir();
-    fs::create_dir_all(first.join("templates")).unwrap();
-    fs::create_dir_all(second.join("templates")).unwrap();
-    fs::write(first.join("templates/default.html"), "first").unwrap();
-    fs::write(second.join("templates/default.html"), "second").unwrap();
-    fs::write(second.join("templates/custom.html"), "custom").unwrap();
-
-    let mut resolver = TemplateResolver::new().user_data_dir(&first);
-    resolver.add_data_dir(&second);
-    resolver.add_bundled("default.html", "bundled");
-    assert_eq!(
-        resolver.resolve(None, "default.html", "html").unwrap(),
-        "first"
-    );
-    assert_eq!(
-        resolver
-            .resolve(Some(std::path::Path::new("custom")), "default.html", "html")
-            .unwrap(),
-        "custom"
-    );
-
-    let explicit = first.join("direct.template");
-    fs::write(&explicit, "explicit").unwrap();
-    assert_eq!(
-        resolver
-            .resolve(Some(&explicit), "default.html", "html")
-            .unwrap(),
-        "explicit"
-    );
-
-    fs::remove_dir_all(first).unwrap();
-    fs::remove_dir_all(second).unwrap();
-    assert_eq!(
-        resolver.resolve(None, "default.html", "html").unwrap(),
-        "bundled"
-    );
+fn malformed_templates_are_rejected_with_a_position() {
+    for (source, message) in [
+        (
+            "$if(title)$missing",
+            "unexpected end of input (line 1, column 19)",
+        ),
+        ("a\n$5$", "unexpected '5' (line 2, column 2)"),
+        ("$endif$", "unexpected '$' (line 1, column 1)"),
+        ("$a/unknown$", "unknown pipe unknown"),
+        (
+            "$for(a)$x$sep$",
+            "unexpected end of input (line 1, column 15)",
+        ),
+    ] {
+        assert_eq!(render(source), Err(message.to_owned()), "{source}");
+    }
 }
 
 #[test]
-fn resolver_loads_nested_partials_from_the_data_directory() {
-    let directory = temp_dir();
-    fs::create_dir_all(directory.join("templates")).unwrap();
-    fs::write(directory.join("templates/outer.html"), "<${inner()}>").unwrap();
-    fs::write(directory.join("templates/inner.html"), "$title$").unwrap();
-    let resolver = TemplateResolver::new().user_data_dir(&directory);
-    let engine = resolver.engine_for("${outer()}", "html").unwrap();
-    let mut context = TemplateContext::new();
-    context.insert_variable("title", "nested partial");
+fn hostile_templates_are_bounded() {
+    let nested = "$if(a)$".repeat(10_000);
+    assert!(render(&nested).is_err());
+    let nested = format!("$if(a)$x{}$endif$", "$elseif(a)$y".repeat(10_000));
+    assert!(render(&nested).is_err());
     assert_eq!(
-        engine
-            .render("${outer()}", &context, str::to_owned)
-            .unwrap(),
-        "<nested partial>"
+        render("${ loop() }").unwrap(),
+        format!("{}(loop)", "a".repeat(50))
     );
-    fs::remove_dir_all(directory).unwrap();
-}
-
-#[test]
-fn resolver_retries_extensionless_template_names_and_errors_when_missing() {
-    let directory = temp_dir();
-    fs::create_dir_all(directory.join("templates")).unwrap();
-    fs::write(directory.join("templates/special.tex"), "tex template").unwrap();
-    let resolver = TemplateResolver::new().user_data_dir(&directory);
-    assert_eq!(
-        resolver
-            .resolve(Some(std::path::Path::new("special")), "default.tex", "tex")
-            .unwrap(),
-        "tex template"
-    );
-    assert!(
-        resolver
-            .resolve(Some(std::path::Path::new("missing")), "default.tex", "tex")
-            .is_err()
-    );
-    fs::remove_dir_all(directory).unwrap();
-}
-
-#[test]
-fn comments_may_contain_template_delimiters_without_evaluating_them() {
-    let output = TemplateEngine::new()
-        .render(
-            "before$-- ignore $missing$ and $$ --$after",
-            &TemplateContext::new(),
-            str::to_owned,
-        )
-        .unwrap();
-    assert_eq!(output, "beforeafter");
-}
-
-#[test]
-fn malformed_template_directives_fail_with_bounded_errors() {
-    let error = TemplateEngine::new()
-        .render("$if(title)$missing", &TemplateContext::new(), str::to_owned)
-        .unwrap_err();
-    assert!(error.message.contains("endif"));
-
-    let deeply_nested = "$if(a)$".repeat(130) + &"$endif$".repeat(130);
-    assert!(
-        TemplateEngine::new()
-            .render(&deeply_nested, &TemplateContext::new(), str::to_owned)
-            .is_err()
-    );
+    let doubling = Template::parse("${ x() }", &|_| Ok("${ x() }${ x() }".to_owned()));
+    assert!(doubling.is_err());
 }

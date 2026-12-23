@@ -180,9 +180,9 @@ impl Writer for EpubWriter {
             head: options
                 .template
                 .variables
+                .texts("header-includes")
                 .iter()
-                .filter(|(name, _)| name == "header-includes")
-                .map(|(_, value)| value.as_str())
+                .map(|value| value.render(None))
                 .collect::<Vec<_>>()
                 .join("\n  "),
             before: self.included(&options.template.before_body)?,

@@ -10,6 +10,7 @@ use crate::layout::blocks::{
 };
 use crate::layout::{Doc, blankline, cat, cr, flush, nest, space, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry, haskell_is_space};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
@@ -80,25 +81,22 @@ fn write_document(
         table_level: 0,
         inside_word: false,
     };
-    let mut body = state.blocks(&document.blocks).render(wrap_columns(options));
-    body.truncate(body.trim_end_matches('\n').len());
-    if !body.is_empty() || !options.standalone {
-        body.push('\n');
+    let mut variables = template::begin(document, options, &mut state)?;
+    let body = state.blocks(&document.blocks);
+    if let Some(variables) = &mut variables {
+        if !template::line_field(document, "title").is_empty()
+            || !template::line_field(document, "date").is_empty()
+            || !template::authors(document).is_empty()
+        {
+            variables.define("titleblock", true);
+        }
     }
-    let output =
-        if options.standalone || options.template != crate::template::TemplateOptions::default() {
-            options
-                .template
-                .render(document, &body, format, options.standalone, |text| {
-                    escape(text, false).replace(['\n', '\r'], " ")
-                })
-                .map_err(|error| FormatError::new(format, error.to_string()))?
-        } else {
-            body
-        };
+    let output = template::finish(format, options, variables, body)?;
     sink.write_main(output.as_bytes())
         .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
 }
+
+template::fragment_writer!(State<'_>);
 
 struct State<'a> {
     options: &'a FormatOptions,

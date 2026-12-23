@@ -13,6 +13,10 @@ Pandoc 3.14 may be downloaded by test tooling from its official release for orac
 
 - `hayagriva` crate, `archive` feature (enabled for `folio-formats`): embeds CSL styles and locales into the binary via `include_bytes!`. Hayagriva's `NOTICE` places these bundled styles and locales under the Creative Commons BY-SA 3.0 license (https://creativecommons.org/licenses/by-sa/3.0/). Folio enables this feature only for the opt-in offline citeproc pass's locale fallback and downloads nothing at runtime. This record supplies the attribution the CC BY-SA 3.0 condition requires when the data is redistributed as part of the compiled artifact. No CSL style or locale file from the archive is copied into this repository; the CSL styles used by the citeproc fixtures are locally authored by Folioforge contributors.
 
+## Embedded templates
+
+- `crates/folio-formats/templates/`: the files named `*.<format>` listed in its `README.md` are unmodified from `data/templates` in Pandoc 3.14, offered under the BSD 3-clause license as an alternative to the GPL. Copyright (c) 2014--2024, John MacFarlane. Standalone output contains their text. They are covered by the license text below.
+
 ## Embedded stylesheet rules
 
 - `crates/folio-formats/src/html/citations.rs`: the bibliography rules (the constants `OPENING` and `CLOSING`) are from `data/templates/styles.citations.html` in Pandoc 3.14, offered under the BSD 3-clause license as an alternative to the GPL. EPUB output contains them when it has a bibliography. They are covered by the license text below.

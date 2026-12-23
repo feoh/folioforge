@@ -3,13 +3,14 @@
 //! Headings become nodes, and every node lists its children in a menu.
 
 use crate::latex::engine::{attribute, has_class, short_decimal};
+use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::roff::writer::expand_spans;
+use crate::template;
 use crate::tex_layout::{Doc, stack};
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MetaValue, QuoteType,
-    Row, Table,
+    Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, QuoteType, Row, Table,
 };
 use folio_core::resource::ConversionContext;
 use std::collections::BTreeMap;
@@ -25,55 +26,26 @@ impl Writer for TexinfoWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut writer = Renderer::new(&document.blocks, options.wrap);
-        let metadata = |writer: &mut Renderer, name: &str| {
-            document
-                .metadata
-                .get(name)
-                .map(|value| writer.metadata(value))
-                .unwrap_or_default()
-        };
-        let title = metadata(&mut writer, "title").join(", ");
-        let mut output = String::new();
-        if options.standalone {
-            output.push_str("\\input texinfo  @c -*-texinfo-*-\n");
-            if !title.is_empty() {
-                output.push_str(&format!("@settitle {title}\n\n"));
-            }
-            output.push_str("@documentencoding UTF-8\n");
-            if !title.is_empty() {
-                output.push_str(&format!(
-                    "\n@ifnottex\n@paragraphindent 0\n@end ifnottex\n@titlepage\n@title {title}\n"
-                ));
-                for author in metadata(&mut writer, "author") {
-                    output.push_str(&format!("@author {author}\n"));
-                }
-                for date in metadata(&mut writer, "date") {
-                    output.push_str(&format!("{date}\n"));
-                }
-                output.push_str("@end titlepage\n");
-            }
-            output.push('\n');
-        }
+        let mut variables = template::begin(document, options, &mut writer)?;
+        let title = writer
+            .inlines(&template::line_field(document, "title"))
+            .render(None);
         let top = if title.is_empty() { "Top" } else { &title };
         let body = Doc::from(format!("@node Top\n@top {top}"))
             .above_blank(writer.section(&document.blocks, Some(1)));
-        let width = (options.wrap == WrapMode::Auto).then_some(options.columns);
-        output.push_str(&body.render(width));
-        output.truncate(output.trim_end_matches('\n').len());
-        if document.blocks.is_empty() && !options.standalone {
-            output.push('\n');
+        let mut body = body.render(wrap_columns(options));
+        body.truncate(body.trim_end_matches('\n').len());
+        if let Some(variables) = &mut variables {
+            if !title.is_empty() {
+                variables.define("titlepage", true);
+            }
+        } else if document.blocks.is_empty() {
+            body.push('\n');
         }
-        if options.standalone {
-            output.push_str("\n\n@bye");
-        }
-        let mut output = options
-            .template
-            .render(document, &output, "texinfo", options.standalone, |text| {
-                escape(text)
-            })
-            .map_err(|error| FormatError::new("texinfo", error.to_string()))?;
-        output.truncate(output.trim_end_matches('\n').len());
-        output.push('\n');
+        let output = match variables {
+            Some(variables) => template::finish_text("texinfo", options, Some(variables), &body)?,
+            None => format!("{body}\n"),
+        };
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("texinfo", format!("failed writing output: {error}")))
     }
@@ -83,6 +55,8 @@ struct Node {
     title: String,
     name: String,
 }
+
+template::fragment_writer!(Renderer);
 
 struct Renderer {
     wrap: WrapMode,
@@ -131,18 +105,6 @@ impl Renderer {
             renderer.nodes.push(Node { title, name });
         }
         renderer
-    }
-
-    fn metadata(&mut self, value: &MetaValue) -> Vec<String> {
-        match value {
-            MetaValue::String(text) => vec![escape(text)],
-            MetaValue::Inlines(inlines) => vec![self.inlines(inlines).render(None)],
-            MetaValue::List(values) => values
-                .iter()
-                .flat_map(|value| self.metadata(value))
-                .collect(),
-            MetaValue::Bool(_) | MetaValue::Blocks(_) | MetaValue::Map(_) => Vec::new(),
-        }
     }
 
     /// Links to the headings of `level` that come before one above it.

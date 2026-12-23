@@ -4,7 +4,9 @@
 //! written as HTML, inside which paragraphs need tags too.
 
 use crate::layout::blocks::{Dimension, all_rows, body_rows, escape_uri, full_rows};
+use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, QuoteType,
     Row, Table, Target,
@@ -18,11 +20,12 @@ impl Writer for TextileWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let mut state = State::default();
+        let variables = template::begin(document, options, &mut state)?;
         let mut output = state.blocks(&document.blocks);
         if !state.notes.is_empty() {
             output.push_str("\n\n");
@@ -30,13 +33,17 @@ impl Writer for TextileWriter {
             output.push_str(&notes.join("\n"));
             output.push('\n');
         }
-        if !output.ends_with('\n') {
+        if let Some(variables) = variables {
+            output = template::fill("textile", options, variables, text(&output))?;
+        } else if !output.ends_with('\n') {
             output.push('\n');
         }
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("textile", format!("failed writing output: {error}")))
     }
 }
+
+template::fragment_writer!(State, text);
 
 #[derive(Default)]
 struct State {

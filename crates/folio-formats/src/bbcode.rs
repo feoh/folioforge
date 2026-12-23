@@ -2,7 +2,9 @@
 //!
 //! The shared renderer asks [`Dialect`] wherever the forums disagree.
 
+use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::wiki::grid::{unspanned_body, unspanned_head};
 use crate::wiki::layout::Layout;
 use crate::wiki::{Size, blocks_to_inlines, image_size, is_autolink, stringify};
@@ -208,7 +210,7 @@ impl Writer for BbcodeWriter {
     fn write(
         &self,
         document: &Document,
-        _options: &FormatOptions,
+        options: &FormatOptions,
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
@@ -218,12 +220,27 @@ impl Writer for BbcodeWriter {
             notes: Vec::new(),
             in_list: false,
         };
+        let variables = template::begin(document, options, &mut renderer)?;
         renderer.blocks(&document.blocks);
         renderer.write_notes();
-        let output = renderer.out.finish() + "\n";
+        let body = renderer.out.finish();
+        let output = template::finish_text(self.0.name(), options, variables, &body)?;
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new(self.0.name(), format!("failed writing output: {error}"))
         })
+    }
+}
+
+impl template::FragmentWriter for Renderer {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        let outer = std::mem::take(&mut self.out);
+        Renderer::inlines(self, inlines);
+        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        let outer = std::mem::take(&mut self.out);
+        Renderer::blocks(self, blocks);
+        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
     }
 }
 

@@ -1,6 +1,8 @@
 //! Writer for XWiki 2.0 syntax.
 
+use crate::layout::text;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::wiki::grid::{has_head, unspanned_body, unspanned_head};
 use crate::wiki::languages::highlighted_language;
 use crate::wiki::{curly_quotes, is_autolink, is_uri};
@@ -17,23 +19,20 @@ impl Writer for XwikiWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
-        let mut output = options
-            .template
-            .render(
-                document,
-                &Renderer::default().blocks(&document.blocks),
-                "xwiki",
-                options.standalone && options.template.template.is_some(),
-                escape,
-            )
-            .map_err(|error| FormatError::new("xwiki", error.to_string()))?;
-        if !output.ends_with('\n') {
+        let mut renderer = Renderer::default();
+        let variables = template::begin(document, options, &mut renderer)?;
+        let mut output = renderer.blocks(&document.blocks);
+        if let Some(variables) = variables {
+            output = template::fill("xwiki", options, variables, text(&output))?;
+        } else if !output.ends_with('\n') {
             output.push('\n');
         }
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("xwiki", format!("failed writing output: {error}")))
     }
 }
+
+template::fragment_writer!(Renderer, text);
 
 #[derive(Default)]
 struct Renderer {

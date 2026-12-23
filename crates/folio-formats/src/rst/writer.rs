@@ -7,19 +7,19 @@
 use super::reader::{escape_uri, is_uri};
 use crate::layout::blocks::{
     Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, extension,
-    is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines, wrap_columns,
+    is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
     Doc, Justify, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text, vcat, vsep,
-    width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template::{self, FragmentWriter};
 use crate::tiki::identifiers::{haskell_is_space, inline_list_to_identifier, is_alpha_num};
 use crate::writer::WrapMode;
 use folio_core::model::{
-    Attr, Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType, MetaValue,
-    QuoteType, Table, Target,
+    Attr, Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType, QuoteType,
+    Table, Target,
 };
 use folio_core::resource::ConversionContext;
 
@@ -43,40 +43,52 @@ impl Writer for RstWriter {
             raw_tex: false,
             columns: options.columns,
         };
+        let mut variables = template::begin(document, options, &mut state)?;
         let mut blocks = document.blocks.clone();
-        if options.standalone {
+        if variables.is_some() {
             close_level_gaps(&mut blocks);
         }
-        let title = document
-            .metadata
-            .get("title")
-            .filter(|_| options.standalone)
-            .map(|title| state.meta(title))
-            .filter(|title| !title.is_empty());
-        let body = state.blocks(&blocks, true);
-        let mut parts = vec![body];
+        let mut parts = vec![state.blocks(&blocks, true)];
         parts.push(state.note_definitions());
         parts.push(state.image_definitions());
-        let mut output = vsep(parts).render(wrap_columns(options));
-        output.truncate(output.trim_end_matches('\n').len());
-        if options.standalone {
-            let mut header = String::new();
-            if let Some(title) = title {
-                let title = title.nowrap().render(None);
-                let border = "=".repeat(title.lines().map(width).max().unwrap_or(0));
-                header.push_str(&format!("{border}\n{title}\n{border}\n\n"));
-            }
+        if let Some(variables) = &mut variables {
+            variables.define("titleblock", title_block(document, &mut state));
             if state.raw_tex {
-                header.push_str(".. role:: raw-latex(raw)\n   :format: latex\n..\n\n");
+                variables.define("rawtex", true);
             }
-            if options.number_sections {
-                header.push_str(".. section-numbering::\n\n");
-            }
-            output.insert_str(0, &header);
+            variables.define("toc-depth", options.toc_depth.to_string());
+            variables.define("number-sections", options.number_sections);
         }
-        output.push('\n');
+        let output = template::finish("rst", options, variables, vsep(parts))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("rst", format!("failed writing output: {error}")))
+    }
+}
+
+/// The title and subtitle, each between lines as long as itself.
+fn title_block(document: &Document, state: &mut State) -> Doc {
+    let mut ruled = |name: &str, mark: &str| {
+        let title = template::line_field(document, name);
+        if title.is_empty() {
+            return Doc::default();
+        }
+        let title = state.inlines(&title).nowrap();
+        let border = mark.repeat(title.offset());
+        cat![&border, cr(), title, cr(), &border]
+    };
+    let title = ruled("title", "=");
+    if title.is_empty() {
+        return title;
+    }
+    vcat([title, ruled("subtitle", "-")])
+}
+
+impl FragmentWriter for State<'_> {
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
+        Ok(State::inlines(self, inlines))
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
+        Ok(State::blocks(self, blocks, false))
     }
 }
 
@@ -146,15 +158,6 @@ const PRESENTATION_CLASSES: &[&str] = &[
 ];
 
 impl State<'_> {
-    fn meta(&mut self, value: &MetaValue) -> Doc {
-        match value {
-            MetaValue::String(value) => text(value),
-            MetaValue::Inlines(inlines) => self.inlines(inlines),
-            MetaValue::Blocks(blocks) => self.blocks(blocks, false),
-            _ => Doc::default(),
-        }
-    }
-
     fn note_definitions(&mut self) -> Doc {
         let mut definitions = Vec::new();
         let mut index = 0;

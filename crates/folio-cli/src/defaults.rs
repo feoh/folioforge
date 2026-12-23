@@ -1,6 +1,7 @@
 use folio_core::model::{Block, Inline};
 use folio_formats::ConversionContext;
 use folio_formats::MetaValue;
+use folio_formats::template::{TemplateContext, TemplateValue};
 use serde_yaml::{Mapping, Value};
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -27,7 +28,8 @@ pub struct Defaults {
     pub data_dir: Option<PathBuf>,
     pub metadata: BTreeMap<String, MetaValue>,
     pub metadata_files: Vec<PathBuf>,
-    pub variables: BTreeMap<String, String>,
+    pub variables: TemplateContext,
+    pub in_header: Vec<PathBuf>,
     pub before_body: Vec<PathBuf>,
     pub after_body: Vec<PathBuf>,
     pub resource_paths: Vec<PathBuf>,
@@ -110,6 +112,7 @@ fn apply_mapping(
         "metadata",
         "metadata-files",
         "variables",
+        "include-in-header",
         "include-before-body",
         "include-after-body",
         "resource-path",
@@ -208,6 +211,7 @@ fn apply_mapping(
         );
     }
     for (key, target) in [
+        ("include-in-header", &mut merged.in_header),
         ("include-before-body", &mut merged.before_body),
         ("include-after-body", &mut merged.after_body),
     ] {
@@ -246,12 +250,41 @@ fn apply_mapping(
             let key = key
                 .as_str()
                 .ok_or_else(|| invalid(source, "variables", "string keys"))?;
-            let value = scalar_string(value)
-                .ok_or_else(|| invalid(source, "variables", "scalar values"))?;
-            merged.variables.insert(key.to_owned(), value);
+            merged
+                .variables
+                .insert(key, variable_value(value, source, 0)?);
         }
     }
     Ok(())
+}
+
+fn variable_value(value: &Value, source: &Path, depth: usize) -> Result<TemplateValue, String> {
+    if depth > MAX_DEPTH {
+        return Err(invalid(source, "variables", "less deeply nested values"));
+    }
+    Ok(match value {
+        Value::Null => TemplateValue::Null,
+        Value::Bool(value) => TemplateValue::Bool(*value),
+        Value::Sequence(values) => TemplateValue::List(
+            values
+                .iter()
+                .map(|value| variable_value(value, source, depth + 1))
+                .collect::<Result<_, _>>()?,
+        ),
+        Value::Mapping(fields) => TemplateValue::Map(
+            fields
+                .iter()
+                .map(|(name, value)| {
+                    let name = scalar_string(name)
+                        .ok_or_else(|| invalid(source, "variables", "string keys"))?;
+                    Ok((name, variable_value(value, source, depth + 1)?))
+                })
+                .collect::<Result<_, String>>()?,
+        ),
+        value => scalar_string(value)
+            .ok_or_else(|| invalid(source, "variables", "plain values"))?
+            .into(),
+    })
 }
 
 pub fn load_metadata_file(

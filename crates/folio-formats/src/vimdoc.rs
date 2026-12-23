@@ -4,7 +4,9 @@
 //! help-file example markers. Text formatting has no counterpart and is
 //! dropped.
 
+use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template;
 use crate::tex_layout::{Doc, concat, join, stack};
 use crate::writer::{OrderedListCounter, WrapMode};
 use folio_core::model::{
@@ -27,16 +29,11 @@ impl Writer for VimdocWriter {
             wrap: options.wrap,
             notes: Vec::new(),
         };
+        let variables = template::begin(document, options, &mut renderer)?;
         let mut body = renderer.blocks(&document.blocks);
         body = body.above_blank(renderer.note_section());
-        let width = (options.wrap == WrapMode::Auto).then_some(options.columns);
-        let mut output = body.render(width);
-        output.truncate(output.trim_end_matches('\n').len());
-        let mut output = options
-            .template
-            .render(document, &output, "vimdoc", options.standalone, escape)
-            .map_err(|error| FormatError::new("vimdoc", error.to_string()))?;
-        output.push('\n');
+        let body = body.render(wrap_columns(options));
+        let output = template::finish_text("vimdoc", options, variables, &body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("vimdoc", format!("failed writing output: {error}")))
     }
@@ -46,6 +43,8 @@ impl Writer for VimdocWriter {
 const RULE_WIDTH: usize = 72;
 /// Column at which tags end.
 const TAG_COLUMN: usize = 74;
+
+template::fragment_writer!(Renderer);
 
 struct Renderer {
     wrap: WrapMode,

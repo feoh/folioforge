@@ -18,7 +18,7 @@ use crate::{
     package::write_deterministic,
     passes::SectionEntry,
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
-    template::{TemplateContext, TemplateResolver, TemplateValue},
+    template::{Template, TemplateContext, TemplateValue},
     writer::WrapMode,
     xml_doc::text_of,
 };
@@ -365,8 +365,7 @@ struct PageParts<'a> {
 /// What all pages have in common.
 struct Site<'a> {
     options: &'a FormatOptions,
-    template: String,
-    engine: crate::template::TemplateEngine,
+    template: Template,
     /// Template variables other than those of a single page.
     context: TemplateContext,
     page_title: String,
@@ -380,15 +379,11 @@ impl<'a> Site<'a> {
         context: &ConversionContext,
     ) -> Result<Self, FormatError> {
         let settings = &options.template;
-        let mut resolver = TemplateResolver::new();
-        if let Some(directory) = &settings.data_dir {
-            resolver = resolver.user_data_dir(directory);
+        let template = match &settings.template {
+            Some(_) => settings.load(FORMAT),
+            None => Template::parse(DEFAULT_TEMPLATE, &|name| settings.partial(name)),
         }
-        resolver.add_bundled("default.chunkedhtml", DEFAULT_TEMPLATE);
-        let template = resolver
-            .resolve(settings.template.as_deref(), "default", FORMAT)
-            .map_err(fail)?;
-        let engine = resolver.engine_for(&template, FORMAT).map_err(fail)?;
+        .map_err(fail)?;
         let page_title = match text_of(title) {
             title if !title.is_empty() => title,
             _ => super::writer::source_name(context),
@@ -396,7 +391,6 @@ impl<'a> Site<'a> {
         let mut site = Self {
             options,
             template,
-            engine,
             context: TemplateContext::new(),
             page_title,
         };
@@ -405,16 +399,14 @@ impl<'a> Site<'a> {
             site.context.insert(name.clone(), value);
         }
         site.add_document_variables(document)?;
-        for (name, value) in &settings.variables {
-            site.context.insert_variable(name.clone(), value.clone());
-        }
+        site.context.replace(settings.variables.clone());
         Ok(site)
     }
 
     fn add_document_variables(&mut self, document: &Document) -> Result<(), FormatError> {
         let options = self.options;
         let field = |name: &str| document.metadata.get(name);
-        let text = |value: &MetaValue| TemplateValue::String(escape(&plain_text(value)));
+        let text = |value: &MetaValue| TemplateValue::from(escape(&plain_text(value)));
         let list = |values: Vec<TemplateValue>| TemplateValue::List(values);
         let authors = values(field("author"))
             .into_iter()
@@ -426,14 +418,13 @@ impl<'a> Site<'a> {
             // A date in the head of a page is complete.
             let missing = 10_usize.saturating_sub(date.len()) / 3;
             let date = format!("{date}{}", "-01".repeat(missing));
-            self.context
-                .insert("date-meta", TemplateValue::String(date));
+            self.context.insert("date-meta", TemplateValue::from(date));
         }
         if let Some(description) = field("description") {
             self.context.insert("description-meta", text(description));
         }
         if let Some(language) = &options.template.language {
-            self.context.insert_variable("lang", language.clone());
+            self.context.insert("lang", language.as_str());
         }
         let mut stylesheets = values(field("css"))
             .into_iter()
@@ -444,7 +435,7 @@ impl<'a> Site<'a> {
                 .book
                 .stylesheet_names
                 .iter()
-                .map(|name| TemplateValue::String(escape(name))),
+                .map(|name| TemplateValue::from(escape(name))),
         );
         self.context.insert("css", list(stylesheets));
         let mut has_math = false;
@@ -454,7 +445,7 @@ impl<'a> Site<'a> {
         if has_math {
             let mut math = String::new();
             crate::html::append_math_bootstrap(&mut math, options.math_method.as_ref());
-            self.context.insert("math", TemplateValue::String(math));
+            self.context.insert("math", TemplateValue::from(math));
         }
         self.context.insert("html5", TemplateValue::Bool(true));
         for (name, paths) in [
@@ -468,7 +459,7 @@ impl<'a> Site<'a> {
             for path in paths {
                 let source = std::fs::read_to_string(path)
                     .map_err(|error| fail(format!("cannot read {}: {error}", path.display())))?;
-                included.push(TemplateValue::String(
+                included.push(TemplateValue::from(
                     source.trim_end_matches('\n').to_owned(),
                 ));
             }
@@ -508,9 +499,9 @@ impl<'a> Site<'a> {
     fn value(&self, value: &MetaValue) -> TemplateValue {
         match value {
             MetaValue::Bool(value) => TemplateValue::Bool(*value),
-            MetaValue::String(text) => TemplateValue::String(escape(text)),
-            MetaValue::Inlines(inlines) => TemplateValue::String(self.inlines(inlines)),
-            MetaValue::Blocks(blocks) => TemplateValue::String(self.blocks(blocks)),
+            MetaValue::String(text) => TemplateValue::from(escape(text)),
+            MetaValue::Inlines(inlines) => TemplateValue::from(self.inlines(inlines)),
+            MetaValue::Blocks(blocks) => TemplateValue::from(self.blocks(blocks)),
             MetaValue::List(values) => {
                 TemplateValue::List(values.iter().map(|value| self.value(value)).collect())
             }
@@ -537,6 +528,7 @@ impl<'a> Site<'a> {
                     identifier: entry.identifier.clone(),
                     title: entry.title.clone(),
                     unnumbered: entry.number.is_none(),
+                    unlisted: false,
                     number: entry.number.as_deref().filter(|_| numbered).map(|number| {
                         number
                             .split('.')
@@ -579,9 +571,9 @@ impl<'a> Site<'a> {
             .unwrap_or_else(|| self.page_title.clone());
         context.insert(
             "pagetitle",
-            TemplateValue::String(escape_text(&single_spaces(&title))),
+            TemplateValue::from(escape_text(&single_spaces(&title))),
         );
-        context.insert("body", TemplateValue::String(parts.body.to_owned()));
+        context.insert("body", TemplateValue::from(parts.body.to_owned()));
         for (name, link) in [
             ("up", parts.up),
             ("top", parts.top),
@@ -597,7 +589,7 @@ impl<'a> Site<'a> {
                 TemplateValue::Map(
                     fields
                         .into_iter()
-                        .map(|(name, value)| (name.to_owned(), TemplateValue::String(value)))
+                        .map(|(name, value)| (name.to_owned(), TemplateValue::from(value)))
                         .collect(),
                 ),
             );
@@ -606,7 +598,7 @@ impl<'a> Site<'a> {
             context.insert("toc", TemplateValue::Bool(true));
             context.insert(
                 "table-of-contents",
-                TemplateValue::String(contents.to_owned()),
+                TemplateValue::from(contents.to_owned()),
             );
         }
         if let Some(spacing) = parts.citations {
@@ -614,19 +606,16 @@ impl<'a> Site<'a> {
             if let Some(spacing) = spacing {
                 context.insert(
                     "csl-entry-spacing",
-                    TemplateValue::String(format!("{spacing}em")),
+                    TemplateValue::from(format!("{spacing}em")),
                 );
             }
         }
         if parts.highlighting {
             let css = crate::highlight::css::rules(super::highlighting::style(self.options));
             let css = css.trim_end().to_owned();
-            context.insert("highlighting-css", TemplateValue::String(css));
+            context.insert("highlighting-css", TemplateValue::from(css));
         }
-        let mut page = self
-            .engine
-            .render(&self.template, &context, escape)
-            .map_err(fail)?;
+        let mut page = self.template.render(context).map_err(fail)?.render(None);
         page.truncate(page.trim_end_matches('\n').len());
         page.push('\n');
         Ok(page)

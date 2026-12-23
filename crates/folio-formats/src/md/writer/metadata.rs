@@ -1,117 +1,150 @@
-//! Standalone metadata blocks.
-use super::Renderer;
-use crate::registry::FormatError;
-use folio_core::model::{Document, Inline, MetaValue};
+//! The metadata that precedes a complete document.
+use crate::layout::{Doc, Node, cat, cr, hang, nest, text, vcat};
+use crate::template::{TemplateContext, TemplateValue};
+use std::collections::BTreeMap;
 
-/// The metadata block that precedes a standalone document.
-pub(super) fn standalone(
-    renderer: &Renderer<'_>,
-    document: &Document,
-    overrides: &[(String, MetaValue)],
-) -> Result<String, FormatError> {
-    let profile = renderer.format;
-    let yaml = renderer.on("yaml_metadata_block");
-    if !yaml && profile != "markdown_mmd" {
-        return Ok(String::new());
-    }
-    let mut metadata = document.metadata.clone();
-    for (key, value) in overrides {
-        metadata.insert(key.clone(), value.clone());
-    }
+pub(super) fn yaml_block(metadata: &TemplateContext) -> Doc {
     if metadata.is_empty() {
-        return Ok(String::new());
+        return Doc::default();
     }
-    let mut lines = Vec::new();
-    for (key, value) in metadata {
-        if key.is_empty()
-            || !key
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-        {
-            return Err(FormatError::new(
-                profile,
-                format!("unsafe Markdown metadata key {key:?}"),
-            ));
-        }
-        match value {
-            MetaValue::String(value) => {
-                lines.push(format!("{key}: {}", yaml_scalar(&value, profile)?))
-            }
-            MetaValue::Inlines(value) => {
-                let text = metadata_inline_text(&value, profile)?;
-                lines.push(format!("{key}: {}", yaml_scalar(&text, profile)?));
-            }
-            MetaValue::Bool(value) => lines.push(format!("{key}: {value}")),
-            MetaValue::List(values) => {
-                lines.push(format!("{key}:"));
-                for value in values {
-                    let value = match value {
-                        MetaValue::String(value) => value,
-                        MetaValue::Inlines(value) => metadata_inline_text(&value, profile)?,
-                        MetaValue::Bool(value) => value.to_string(),
-                        _ => {
-                            return Err(FormatError::new(
-                                profile,
-                                "complex metadata lists are unsupported",
-                            ));
-                        }
-                    };
-                    lines.push(format!("- {}", yaml_scalar(&value, profile)?));
-                }
-            }
-            _ => {
-                return Err(FormatError::new(
-                    profile,
-                    format!("unsupported metadata value for {key:?}"),
-                ));
-            }
-        }
-    }
-    let body = lines.join("\n");
-    Ok(if yaml {
-        format!("---\n{body}\n---\n\n")
-    } else {
-        format!("{body}\n\n")
-    })
+    vcat(["---".into(), yaml_fields(metadata.fields()), "---".into()])
 }
 
-fn metadata_inline_text(inlines: &[Inline], profile: &'static str) -> Result<String, FormatError> {
-    let mut text = String::new();
-    for inline in inlines {
-        match inline {
-            Inline::Str(value) => text.push_str(value),
-            Inline::Space | Inline::SoftBreak => text.push(' '),
-            _ => {
-                return Err(FormatError::new(
-                    profile,
-                    "metadata inlines must be plain text",
-                ));
+fn yaml_fields(fields: &BTreeMap<String, TemplateValue>) -> Doc {
+    vcat(fields.iter().filter_map(|(name, value)| {
+        let marker = format!("{}:", yaml_scalar(text(name)).render(None));
+        Some(match value {
+            TemplateValue::Null => return None,
+            TemplateValue::List(values) if values.is_empty() => return None,
+            TemplateValue::List(_) => cat![marker, cr(), yaml_value(value)],
+            TemplateValue::Map(fields) if !fields.is_empty() => {
+                cat![marker, cr(), nest(2, yaml_value(value))]
             }
-        }
-    }
-    Ok(text)
-}
-
-fn yaml_scalar(value: &str, profile: &'static str) -> Result<String, FormatError> {
-    if value.chars().any(char::is_control) {
-        return Err(FormatError::new(
-            profile,
-            "control characters in metadata strings are unsupported",
-        ));
-    }
-    let plain = !value.is_empty()
-        && value.trim() == value
-        && value.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'-' | b'_' | b'.' | b'/' | b':')
+            TemplateValue::Text(doc) if doc.is_empty() => return None,
+            _ => hang(2, cat![marker, " "], yaml_value(value)),
         })
-        && !matches!(
-            value.to_ascii_lowercase().as_str(),
-            "null" | "true" | "false" | "yes" | "no"
-        )
-        && !value.chars().all(|ch| ch.is_ascii_digit());
-    if plain {
-        Ok(value.to_owned())
-    } else {
-        Ok(format!("'{}'", value.replace('\'', "''")))
+    }))
+}
+
+fn yaml_value(value: &TemplateValue) -> Doc {
+    match value {
+        TemplateValue::Null => Doc::default(),
+        TemplateValue::Bool(value) => value.to_string().into(),
+        TemplateValue::Text(doc) => yaml_scalar(doc.clone()),
+        TemplateValue::List(values) => {
+            vcat(values.iter().map(|value| hang(2, "- ", yaml_value(value))))
+        }
+        TemplateValue::Map(fields) if fields.is_empty() => "{}".into(),
+        TemplateValue::Map(fields) => yaml_fields(fields),
     }
+}
+
+fn yaml_scalar(doc: Doc) -> Doc {
+    let source = doc.render(None);
+    if doc.nodes().iter().any(is_break) {
+        return cat!["|", cr(), doc];
+    }
+    if !needs_quotes(&source) {
+        return doc;
+    }
+    let mut quoted = doc;
+    quoted.replace_in_text("\\", "\\\\");
+    quoted.replace_in_text("\"", "\\\"");
+    cat!["\"", quoted, "\""]
+}
+
+fn is_break(node: &Node) -> bool {
+    match node {
+        Node::Cr | Node::NewLine | Node::Blank(_) => true,
+        Node::Prefixed(_, inner) | Node::Flush(inner) => inner.nodes().iter().any(is_break),
+        _ => false,
+    }
+}
+
+/// Whether a YAML reader would take the plain text for something else.
+fn needs_quotes(source: &str) -> bool {
+    const WORDS: [&str; 26] = [
+        "true", "True", "TRUE", "false", "False", "FALSE", "yes", "Yes", "YES", "no", "No", "NO",
+        "on", "On", "ON", "off", "Off", "OFF", "y", "Y", "n", "N", "null", "Null", "NULL", "~",
+    ];
+    source.contains([':', '#'])
+        || source.starts_with([
+            '{', '}', '[', ']', ',', '&', '*', '!', '%', '@', '`', '|', '>', '?', '"', '\'', '-',
+        ])
+        || WORDS.contains(&source)
+        || is_number_with_leading_zero(source)
+}
+
+fn is_number_with_leading_zero(source: &str) -> bool {
+    let Some(rest) = source.strip_prefix('0') else {
+        return false;
+    };
+    let all = |digits: &str, radix: u32| {
+        !digits.is_empty() && digits.chars().all(|digit| digit.is_digit(radix))
+    };
+    if let Some(digits) = rest.strip_prefix(['x', 'X']) {
+        return all(digits, 16);
+    }
+    if let Some(digits) = rest.strip_prefix(['o', 'O']) {
+        return all(digits, 8);
+    }
+    let (mantissa, exponent) = match rest.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(exponent)),
+        None => (rest, None),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (mantissa, None),
+    };
+    (whole.is_empty() || all(whole, 10))
+        && fraction.is_none_or(|digits| all(digits, 10))
+        && exponent.is_none_or(|digits| all(digits.trim_start_matches(['+', '-']), 10))
+}
+
+/// Pandoc's title block: percent signs before the title, authors and date.
+pub(super) fn percent_block(metadata: &TemplateContext) -> Doc {
+    if metadata.is_empty() {
+        return Doc::default();
+    }
+    vcat([
+        hang(2, "% ", metadata.text("title").unwrap_or_default()),
+        hang(2, "% ", vcat(metadata.texts("author"))),
+        hang(2, "% ", metadata.text("date").unwrap_or_default()),
+    ])
+}
+
+/// The key-value pairs of MultiMarkdown, where a dot stands for a blank line.
+pub(super) fn multimarkdown_block(metadata: &TemplateContext) -> Doc {
+    vcat(metadata.fields().iter().filter_map(|(name, value)| {
+        let marker = format!("{name}: ");
+        match value {
+            TemplateValue::Text(doc) if !doc.is_empty() => {
+                Some(hang(2, marker, with_dotted_blank_lines(doc.clone())))
+            }
+            TemplateValue::List(_) => {
+                let mut authors = Doc::from(marker);
+                for (index, author) in metadata.texts(name).into_iter().enumerate() {
+                    if index > 0 {
+                        authors.push("; ");
+                    }
+                    authors.push(author);
+                }
+                Some(authors)
+            }
+            _ => None,
+        }
+    }))
+}
+
+fn with_dotted_blank_lines(doc: Doc) -> Doc {
+    let doc = doc.chomp();
+    if !doc
+        .nodes()
+        .iter()
+        .any(|node| matches!(node, Node::Blank(_)))
+    {
+        return doc;
+    }
+    let source = doc.render(None);
+    text(&source.replace("\n\n", "\n.\n"))
 }

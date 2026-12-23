@@ -5,6 +5,7 @@ use crate::layout::{
 };
 use crate::md::writer::reads_as_marker;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
+use crate::template::{self, TemplateContext};
 use crate::writer::sanitize_terminal_text;
 use folio_core::model::{
     Alignment, Attr, Block, Document, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType,
@@ -30,28 +31,36 @@ impl Writer for PlainWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         let format = if self.ansi { "ansi" } else { "plain" };
-        let body = if self.ansi {
+        let output = if self.ansi {
             crate::ansi::render(document, options)?
         } else {
-            render(document, options)
+            render(document, options)?
         };
-        let output = options
-            .template
-            .render(document, &body, format, options.standalone, str::to_owned)
-            .map_err(|error| FormatError::new(format, error.to_string()))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new(format, format!("failed writing output: {error}")))
     }
 }
 
 /// The document body as plain text, without a template.
-pub(crate) fn render(document: &Document, options: &FormatOptions) -> String {
+pub(crate) fn render(document: &Document, options: &FormatOptions) -> Result<String, FormatError> {
     let mut renderer = Renderer {
         options,
         in_list: false,
         capitals: false,
         notes: Vec::new(),
     };
+    let mut variables = template::begin(document, options, &mut renderer)?;
+    if let Some(variables) = &mut variables {
+        if !document.metadata.is_empty() {
+            variables.define("titleblock", title_block(variables));
+        }
+        if options.table_of_contents {
+            variables.define("toc", true);
+            let contents = template::table_of_contents(document, options);
+            let contents = cat![renderer.blocks(&[contents]), blankline()];
+            variables.define("table-of-contents", contents);
+        }
+    }
     let mut body = renderer.blocks(&document.blocks);
     let mut index = 0;
     while index < renderer.notes.len() {
@@ -70,11 +79,28 @@ pub(crate) fn render(document: &Document, options: &FormatOptions) -> String {
             blankline()
         ]);
     }
-    let mut output = body.render(shared::wrap_columns(options));
-    output.truncate(output.trim_end_matches('\n').len());
-    output.push('\n');
-    output
+    template::finish("plain", options, variables, body.nestle())
 }
+
+/// The title, the authors and the date on lines of their own.
+fn title_block(variables: &TemplateContext) -> Doc {
+    let mut authors = Doc::default();
+    for (index, author) in variables.texts("author").into_iter().enumerate() {
+        if index > 0 {
+            authors.push("; ");
+        }
+        authors.push(author);
+    }
+    cat![
+        variables.text("title").unwrap_or_default(),
+        cr(),
+        authors,
+        cr(),
+        variables.text("date").unwrap_or_default(),
+    ]
+}
+
+template::fragment_writer!(Renderer<'_>);
 
 struct Renderer<'a> {
     options: &'a FormatOptions,

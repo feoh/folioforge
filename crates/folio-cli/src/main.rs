@@ -9,6 +9,7 @@ use folio_formats::registry::{
     ArtifactSink, Direction, FormatOptions, FormatRegistry, IpynbOutput, MathMethod, OutputKind,
     PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
 };
+use folio_formats::template::TemplateContext;
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::collections::BTreeMap;
 use std::env;
@@ -90,7 +91,9 @@ struct Cli {
     data_dir: Option<PathBuf>,
     metadata: Vec<(String, folio_formats::MetaValue)>,
     metadata_files: Vec<PathBuf>,
-    variables: Vec<(String, String)>,
+    variables: TemplateContext,
+    include_in_header: Vec<PathBuf>,
+    title_prefix: Option<String>,
     include_before_body: Vec<PathBuf>,
     include_after_body: Vec<PathBuf>,
     language: Option<String>,
@@ -131,8 +134,10 @@ const OPTION_HELP: &[&str] = &[
     "      --bibliography FILE Load a local bibliography (repeatable; requires --citeproc)",
     "  -M, --metadata KEY[=V] Set a metadata value (repeatable)",
     "  -V, --variable KEY[=V] Set a template variable (repeatable)",
+    "  -H, --include-in-header FILE",
     "  -B, --include-before-body FILE",
     "  -A, --include-after-body FILE",
+    "  -T, --title-prefix TEXT Set the template variable title-prefix",
     "      --lang LANG         Set the template language",
     "      --wrap MODE         Text wrapping: auto, none, or preserve",
     "      --columns N         Text output width (default: 72)",
@@ -408,7 +413,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         data_dir: None,
         metadata: Vec::new(),
         metadata_files: Vec::new(),
-        variables: Vec::new(),
+        variables: TemplateContext::new(),
+        include_in_header: Vec::new(),
+        title_prefix: None,
         include_before_body: Vec::new(),
         include_after_body: Vec::new(),
         language: None,
@@ -777,11 +784,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 return Err("--data-dir may be specified only once".into());
             }
         } else if !positional_only && (raw == "-V" || raw == "--variable") {
-            cli.variables.push(parse_variable(&arg_value(
-                &args,
-                &mut index,
-                "--variable",
-            )?)?);
+            let (name, value) = parse_variable(&arg_value(&args, &mut index, "--variable")?)?;
+            cli.variables.append(&name, value);
         } else if !positional_only && (raw == "-M" || raw == "--metadata") {
             cli.metadata.push(parse_metadata(&arg_value(
                 &args,
@@ -794,6 +798,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
                 &mut index,
                 "--metadata-file",
             )?));
+        } else if !positional_only && (raw == "-H" || raw == "--include-in-header") {
+            cli.include_in_header.push(PathBuf::from(arg_value(
+                &args,
+                &mut index,
+                "--include-in-header",
+            )?));
+        } else if !positional_only && (raw == "-T" || raw == "--title-prefix") {
+            cli.title_prefix = Some(arg_value(&args, &mut index, "--title-prefix")?);
         } else if !positional_only && (raw == "-B" || raw == "--include-before-body") {
             cli.include_before_body.push(PathBuf::from(arg_value(
                 &args,
@@ -998,7 +1010,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, String> {
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--variable="))
         {
-            cli.variables.push(parse_variable(value)?);
+            let (name, value) = parse_variable(value)?;
+            cli.variables.append(&name, value);
         } else if !positional_only
             && let Some(value) = raw.to_str().and_then(|arg| arg.strip_prefix("--metadata="))
         {
@@ -1767,19 +1780,41 @@ fn apply_defaults(cli: &mut Cli) -> Result<(), String> {
     }
     cli.metadata = metadata.into_iter().collect();
     let mut variables = defaults.variables;
-    for (key, value) in std::mem::take(&mut cli.variables) {
-        variables
-            .entry(key)
-            .and_modify(|existing| existing.push_str(&value))
-            .or_insert(value);
-    }
-    cli.variables = variables.into_iter().collect();
+    variables.merge(std::mem::take(&mut cli.variables));
+    cli.variables = variables;
     cli.resource_paths = defaults.resource_paths;
     cli.resource_paths.extend(cli_resource_paths);
+    cli.include_in_header.splice(0..0, defaults.in_header);
     cli.include_before_body.splice(0..0, defaults.before_body);
     cli.include_after_body.splice(0..0, defaults.after_body);
     Ok(())
 }
+
+/// The version whose templates and output Folioforge follows.
+const PANDOC_VERSION: &str = "3.14";
+
+/// Writers that build a complete document without a template so far.
+const WITHOUT_TEMPLATES: &[&str] = &[
+    "docbook",
+    "docbook4",
+    "docbook5",
+    "dzslides",
+    "fb2",
+    "html",
+    "html4",
+    "html5",
+    "icml",
+    "jats",
+    "jats_archiving",
+    "jats_articleauthoring",
+    "jats_publishing",
+    "opml",
+    "revealjs",
+    "s5",
+    "slideous",
+    "slidy",
+    "tei",
+];
 
 /// Exit status for command-line and other failures without a more specific one.
 const USAGE_FAILURE: i32 = 2;
@@ -1871,6 +1906,10 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
             (inferred, FormatOptions::default())
         }
     };
+    cli.standalone |= cli.template.is_some()
+        || !cli.include_in_header.is_empty()
+        || !cli.include_before_body.is_empty()
+        || !cli.include_after_body.is_empty();
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     // Packages are complete documents, so readers treat the input as one too.
     from.1.standalone = cli.standalone
@@ -1961,105 +2000,38 @@ fn run(args: impl IntoIterator<Item = OsString>, failure_status: &mut i32) -> Re
     if let Some(columns) = cli.columns {
         to.1.columns = columns;
     }
-    let template_requested = cli.standalone
-        || cli.template.is_some()
-        || cli.data_dir.is_some()
-        || !cli.variables.is_empty()
+    if (cli.template.is_some()
+        || !cli.include_in_header.is_empty()
         || !cli.include_before_body.is_empty()
-        || !cli.include_after_body.is_empty()
-        || cli.language.is_some();
-    let no_custom_template_inputs = cli.template.is_none()
-        && cli.data_dir.is_none()
-        && cli.variables.is_empty()
-        && cli.include_before_body.is_empty()
-        && cli.include_after_body.is_empty()
-        && cli.language.is_none();
-    let xwiki_standalone = to.0 == "xwiki" && cli.standalone && no_custom_template_inputs;
-    let opml_standalone = to.0 == "opml" && cli.standalone && no_custom_template_inputs;
-    let docbook_standalone = matches!(to.0.as_str(), "docbook" | "docbook4" | "docbook5")
-        && cli.standalone
-        && no_custom_template_inputs;
-    let html_standalone = matches!(to.0.as_str(), "html" | "html4" | "html5")
-        && cli.standalone
-        && no_custom_template_inputs;
-    let ms_standalone = to.0 == "ms" && cli.standalone && no_custom_template_inputs;
-    let csljson_standalone = to.0 == "csljson" && cli.standalone && no_custom_template_inputs;
-    let bibliography_standalone = matches!(to.0.as_str(), "bibtex" | "biblatex")
-        && cli.standalone
-        && no_custom_template_inputs;
-    let rtf_standalone = to.0 == "rtf" && cli.standalone && no_custom_template_inputs;
-    let muse_standalone = to.0 == "muse" && cli.standalone && no_custom_template_inputs;
-    let t2t_standalone = to.0 == "t2t" && cli.standalone && no_custom_template_inputs;
-    let json_standalone = to.0 == "json" && cli.standalone && no_custom_template_inputs;
-    let native_standalone = to.0 == "native" && cli.standalone && no_custom_template_inputs;
-    let xml_standalone = to.0 == "xml" && cli.standalone && no_custom_template_inputs;
-    let icml_standalone = to.0 == "icml" && cli.standalone && no_custom_template_inputs;
-    let latex_standalone = to.0 == "latex" && cli.standalone && no_custom_template_inputs;
-    let jats_standalone = matches!(
-        to.0.as_str(),
-        "jats" | "jats_archiving" | "jats_articleauthoring" | "jats_publishing"
-    ) && cli.standalone
-        && no_custom_template_inputs;
-    let markdown_standalone = matches!(to.0.as_str(), "markdown" | "markdown_mmd")
-        && cli.standalone
-        && cli.template.is_none()
-        && cli.data_dir.is_none()
-        && cli.variables.is_empty()
-        && cli.include_before_body.is_empty()
-        && cli.include_after_body.is_empty()
-        && cli.language.is_none();
-    // These accept text to include but build the surrounding document
-    // themselves instead of from a template.
-    let assembled_package = matches!(
-        to.0.as_str(),
-        "opendocument" | "odt" | "fodt" | "epub" | "epub2" | "epub3"
-    ) && cli.template.is_none()
-        && cli.data_dir.is_none()
-        && (cli.variables.is_empty() || to.0.starts_with("epub"))
-        && cli.language.is_none();
-    if template_requested
-        && !assembled_package
-        && !matches!(
-            to.0.as_str(),
-            "plain"
-                | "ansi"
-                | "man"
-                | "texinfo"
-                | "rst"
-                | "haddock"
-                | "asciidoc"
-                | "asciidoc_legacy"
-                | "asciidoctor"
-                | "chunkedhtml"
-        )
-        && !xwiki_standalone
-        && !opml_standalone
-        && !docbook_standalone
-        && !html_standalone
-        && !ms_standalone
-        && !csljson_standalone
-        && !bibliography_standalone
-        && !rtf_standalone
-        && !muse_standalone
-        && !t2t_standalone
-        && !json_standalone
-        && !native_standalone
-        && !xml_standalone
-        && !icml_standalone
-        && !latex_standalone
-        && !jats_standalone
-        && !markdown_standalone
+        || !cli.include_after_body.is_empty())
+        && WITHOUT_TEMPLATES.contains(&to.0.as_str())
     {
         return Err(format!(
             "template options are not supported by output format {:?}",
             to.0
         ));
     }
+    let source = cli.input.as_deref().unwrap_or(Path::new("-"));
+    let target = cli.output.as_deref().unwrap_or(Path::new("-"));
+    let directory = env::current_dir().map_err(|error| error.to_string())?;
+    let source = vec![source.to_string_lossy().into_owned()];
+    cli.variables.extend("sourcefile", source);
+    for (name, value) in [
+        ("outputfile", target.to_string_lossy()),
+        ("curdir", directory.to_string_lossy()),
+        ("pandoc-version", PANDOC_VERSION.into()),
+    ] {
+        cli.variables.define(name, value.as_ref());
+    }
+    if let Some(prefix) = cli.title_prefix {
+        cli.variables.define("title-prefix", prefix);
+    }
     let document_metadata = cli.metadata.clone();
     to.1.template.template = cli.template;
     to.1.template.data_dir = cli.data_dir;
     to.1.template.metadata = cli.metadata;
     to.1.template.variables = cli.variables;
+    to.1.template.in_header = cli.include_in_header;
     to.1.template.before_body = cli.include_before_body;
     to.1.template.after_body = cli.include_after_body;
     to.1.template.language = cli.language;
@@ -3284,7 +3256,7 @@ mod tests {
         assert!(cli.standalone);
         assert_eq!(cli.wrap, Some(folio_formats::writer::WrapMode::Preserve));
         assert_eq!(cli.columns, Some(48));
-        assert_eq!(cli.variables, [("title".into(), "Local".into())]);
+        assert_eq!(cli.variables.value("title"), Some(&"Local".into()));
         assert!(matches!(
             cli.metadata.as_slice(),
             [(key, folio_formats::MetaValue::Bool(true))] if key == "draft"
