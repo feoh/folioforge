@@ -1,0 +1,333 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "OrderedList",
+      "c": [
+        [
+          1,
+          {
+            "t": "Example"
+          },
+          {
+            "t": "TwoParens"
+          }
+        ],
+        [
+          [
+            {
+              "t": "Para",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "First"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "example."
+                }
+              ]
+            },
+            {
+              "t": "Para",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "(@)"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "stays"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "text"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "in"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "an"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "item."
+                }
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "t": "BulletList",
+      "c": [
+        [
+          {
+            "t": "Plain",
+            "c": [
+              {
+                "t": "Str",
+                "c": "("
+              },
+              {
+                "t": "Cite",
+                "c": [
+                  [
+                    {
+                      "citationId": "mill",
+                      "citationPrefix": [],
+                      "citationSuffix": [],
+                      "citationMode": {
+                        "t": "AuthorInText"
+                      },
+                      "citationNoteNum": 1,
+                      "citationHash": 0
+                    }
+                  ],
+                  [
+                    {
+                      "t": "Str",
+                      "c": "@mill"
+                    }
+                  ]
+                ]
+              },
+              {
+                "t": "Str",
+                "c": ")"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "also"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "text"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "OrderedList",
+      "c": [
+        [
+          2,
+          {
+            "t": "Example"
+          },
+          {
+            "t": "TwoParens"
+          }
+        ],
+        [
+          [
+            {
+              "t": "Plain",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "Second,"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "see"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "(2)."
+                }
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "t": "OrderedList",
+      "c": [
+        [
+          4,
+          {
+            "t": "LowerRoman"
+          },
+          {
+            "t": "OneParen"
+          }
+        ],
+        [
+          [
+            {
+              "t": "Plain",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "roman"
+                }
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "t": "OrderedList",
+      "c": [
+        [
+          1,
+          {
+            "t": "DefaultStyle"
+          },
+          {
+            "t": "DefaultDelim"
+          }
+        ],
+        [
+          [
+            {
+              "t": "Plain",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "automatic"
+                }
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "t": "OrderedList",
+      "c": [
+        [
+          1,
+          {
+            "t": "Decimal"
+          },
+          {
+            "t": "OneParen"
+          }
+        ],
+        [
+          [
+            {
+              "t": "Plain",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "digits"
+                }
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "t": "OrderedList",
+      "c": [
+        [
+          1,
+          {
+            "t": "DefaultStyle"
+          },
+          {
+            "t": "DefaultDelim"
+          }
+        ],
+        [
+          [
+            {
+              "t": "Plain",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "separate"
+                }
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "t": "OrderedList",
+      "c": [
+        [
+          1,
+          {
+            "t": "DefaultStyle"
+          },
+          {
+            "t": "OneParen"
+          }
+        ],
+        [
+          [
+            {
+              "t": "Plain",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "joined"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "t": "Plain",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "again"
+                }
+              ]
+            }
+          ]
+        ]
+      ]
+    }
+  ]
+}

@@ -441,5 +441,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "context-writer-code-line-breaks",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/options/code-line-breaks.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-line-breaks.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer",
+      "code-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

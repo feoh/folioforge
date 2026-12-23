@@ -537,5 +537,175 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-empty-paragraphs-on",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument+empty_paragraphs",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-empty-paragraphs-off",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument-empty_paragraphs",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-native-numbering-on",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument+native_numbering",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "native-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-native-numbering-off",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument-native_numbering",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "native-numbering"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-xrefs-name-on",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument+xrefs_name",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "xrefs-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-xrefs-name-off",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument-xrefs_name",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "xrefs-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-xrefs-number-on",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument+xrefs_number",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "xrefs-number"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-extension-xrefs-number-off",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "json_document": "crates/folio-formats/tests/compat/options/extension-effects.json",
+    "writer_spec": "opendocument-xrefs_number",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "xrefs-number"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opendocument-writer-definition-quotations",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/options/definition-quotations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/definition-quotations.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer",
+      "definition-quotations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

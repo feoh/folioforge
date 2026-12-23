@@ -23,3 +23,5 @@ The following packages are Folioforge-authored probes for the rest of the reader
 - `alternatives.epub`: `epub:switch` with MathML and default content, and attributes that keep or lose their `epub:` names.
 
 Known gaps: the contents of a table that is itself marked as a footnote, and warnings about references to missing notes.
+
+`extensions.epub` was written for Folioforge. It has one passage for each extension of the reader; the `extensions-*.expected.json` files are the output of the pinned Pandoc 3.14 with that extension on or off.

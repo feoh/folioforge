@@ -1,0 +1,1 @@
+{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Para", "c": [{"t": "Math", "c": [{"t": "InlineMath"}, "\\sum_{i=1}^n i"]}, {"t": "Space"}, {"t": "Math", "c": [{"t": "DisplayMath"}, "\\sum_{i=1}^n \\frac{\\max_x a}{2} \\bigcup_a \\bigcap b"]}, {"t": "Space"}, {"t": "Math", "c": [{"t": "DisplayMath"}, "\\int_0^1 c"]}]}]}

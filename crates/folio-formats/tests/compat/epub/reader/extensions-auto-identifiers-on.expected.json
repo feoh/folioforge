@@ -1,0 +1,638 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1,
+    2
+  ],
+  "meta": {
+    "identifier": {
+      "t": "MetaInlines",
+      "c": [
+        {
+          "t": "Str",
+          "c": "urn:x-folioforge:extensions"
+        }
+      ]
+    },
+    "language": {
+      "t": "MetaInlines",
+      "c": [
+        {
+          "t": "Str",
+          "c": "en"
+        }
+      ]
+    },
+    "title": {
+      "t": "MetaInlines",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Lock keeper"
+        }
+      ]
+    }
+  },
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Span",
+          "c": [
+            [
+              "one.xhtml",
+              [],
+              []
+            ],
+            []
+          ]
+        }
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "one.xhtml_lécluse-gates",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "L’écluse"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "&"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "gates"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        2,
+        [
+          "one.xhtml_water-level",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Water"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "level"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        2,
+        [
+          "one.xhtml_water-level-1",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Water"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "level"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Header",
+      "c": [
+        2,
+        [
+          "one.xhtml_kept",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "Kept"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Str",
+            "c": "name"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Div",
+      "c": [
+        [
+          "",
+          [
+            "duty"
+          ],
+          [
+            [
+              "title",
+              "keeper's"
+            ]
+          ]
+        ],
+        [
+          {
+            "t": "Para",
+            "c": [
+              {
+                "t": "Str",
+                "c": "A"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "\"quoted\""
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "gate"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "--"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "it's"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "closed..."
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Span",
+                "c": [
+                  [
+                    "",
+                    [
+                      "depth"
+                    ],
+                    [
+                      [
+                        "title",
+                        "it's"
+                      ]
+                    ]
+                  ],
+                  [
+                    {
+                      "t": "Str",
+                      "c": "two"
+                    }
+                  ]
+                ]
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "fathoms."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Div",
+      "c": [
+        [
+          "",
+          [
+            "line-block"
+          ],
+          []
+        ],
+        [
+          {
+            "t": "Plain",
+            "c": [
+              {
+                "t": "Str",
+                "c": "Upper"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "gate"
+              },
+              {
+                "t": "LineBreak"
+              },
+              {
+                "t": "Str",
+                "c": "  Lower"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "gate"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Rise"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "is"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "$r"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "="
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "2$"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "or"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "\\(s\\)"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "or"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "\\\\(t\\\\),"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "then"
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "$$u$$"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "and"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "\\[v\\]"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "and"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "\\\\[w\\\\]"
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "A"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "RawInline",
+          "c": [
+            "html",
+            "<gauge unit=\"m\">"
+          ]
+        },
+        {
+          "t": "Str",
+          "c": "reading"
+        },
+        {
+          "t": "RawInline",
+          "c": [
+            "html",
+            "</gauge>"
+          ]
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "of"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "\\emph{three}"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "\\gate{4}."
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "\\begin{gates}open\\end{gates}"
+        }
+      ]
+    },
+    {
+      "t": "BulletList",
+      "c": [
+        [
+          {
+            "t": "Plain",
+            "c": [
+              {
+                "t": "Str",
+                "c": "☒"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "oil"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "hinges"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "t": "Plain",
+            "c": [
+              {
+                "t": "RawInline",
+                "c": [
+                  "html",
+                  "<label>"
+                ]
+              },
+              {
+                "t": "Str",
+                "c": "☐"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "paint"
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "rail"
+              },
+              {
+                "t": "RawInline",
+                "c": [
+                  "html",
+                  "</label>"
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "水位"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "t": "Str",
+          "c": "計"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "is"
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "read"
+        },
+        {
+          "t": "SoftBreak"
+        },
+        {
+          "t": "Str",
+          "c": "daily"
+        }
+      ]
+    },
+    {
+      "t": "CodeBlock",
+      "c": [
+        [
+          "",
+          [
+            "literate",
+            "haskell"
+          ],
+          []
+        ],
+        "> gate = 1"
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "Noted"
+        },
+        {
+          "t": "Note",
+          "c": [
+            {
+              "t": "Para",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "By"
+                },
+                {
+                  "t": "Space"
+                },
+                {
+                  "t": "Str",
+                  "c": "hand."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "t": "Space"
+        },
+        {
+          "t": "Str",
+          "c": "twice."
+        }
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Math",
+          "c": [
+            {
+              "t": "InlineMath"
+            },
+            "x"
+          ]
+        }
+      ]
+    }
+  ]
+}

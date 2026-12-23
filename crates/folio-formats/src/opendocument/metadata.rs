@@ -1,6 +1,7 @@
 //! Document properties (`meta.xml`).
 use super::content::{escape, split_language};
 use crate::docx::writer::package::keywords;
+use crate::docx::writer::package::name_text;
 use folio_core::model::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -95,7 +96,7 @@ fn nested_text(value: &MetaValue) -> String {
 
 fn plain_list(value: Option<&MetaValue>) -> Vec<String> {
     match value {
-        Some(MetaValue::List(values)) => values.iter().map(plain).collect(),
+        Some(MetaValue::List(values)) => values.iter().map(name_text).collect(),
         Some(value @ (MetaValue::Inlines(_) | MetaValue::String(_) | MetaValue::Blocks(_))) => {
             vec![plain(value)]
         }
@@ -117,8 +118,7 @@ pub(super) fn office_meta(document: &Document) -> String {
     let field = |name: &str| document.metadata.get(name).map(plain).unwrap_or_default();
     let without_bool = |name: &str| match document.metadata.get(name) {
         Some(MetaValue::Bool(_)) => String::new(),
-        // Only a title on one line counts.
-        Some(MetaValue::Blocks(_)) if name == "title" => String::new(),
+        Some(title @ MetaValue::Blocks(_)) if name == "title" => name_text(title),
         _ => field(name),
     };
     let timestamp = utc_timestamp(

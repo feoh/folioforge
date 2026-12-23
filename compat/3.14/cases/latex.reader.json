@@ -573,5 +573,50 @@
     "expected_warnings": [
       "is not UTF-8 encoded: falling back to latin1."
     ]
+  },
+  {
+    "id": "latex-reader-empty-description",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/empty-description.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/empty-description.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader",
+      "description-lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-grouped-definitions-latex-macros",
+    "reader": "latex-latex_macros",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/grouped-definitions.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/grouped-definitions-latex-macros.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader",
+      "latex-macros"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-grouped-definitions-with-latex-macros",
+    "reader": "latex+latex_macros",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/latex/reader/grouped-definitions.tex",
+    "json_document": "crates/folio-formats/tests/compat/latex/reader/grouped-definitions-with-latex-macros.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader",
+      "latex-macros"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

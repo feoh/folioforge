@@ -543,5 +543,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-limits-in-displays",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/limits-in-displays.json",
+    "json_document": "crates/folio-formats/tests/compat/options/limits-in-displays.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer",
+      "limits-in-displays"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -592,5 +592,249 @@
   {"id": "docx-reader-comment-text-all", "reader": "docx", "writer": "json", "input": "tests/compat/docx/reader/comment-text.docx", "json_document": "tests/compat/docx/reader/comment-text-all.expected.json", "compare_as": "json", "feature_ids": ["docx-reader", "track-changes-all", "comments"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Docx comment 1 will not retain formatting"], "reader_options": ["--track-changes=all"]},
   {"id": "docx-reader-revision-fields-accept", "reader": "docx", "writer": "json", "input": "tests/compat/docx/reader/revision-fields.docx", "json_document": "tests/compat/docx/reader/revision-fields-accept.expected.json", "compare_as": "json", "feature_ids": ["docx-reader", "track-changes-accept", "fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "reader_options": ["--track-changes=accept"]},
   {"id": "docx-reader-revision-fields-reject", "reader": "docx", "writer": "json", "input": "tests/compat/docx/reader/revision-fields.docx", "json_document": "tests/compat/docx/reader/revision-fields-reject.expected.json", "compare_as": "json", "feature_ids": ["docx-reader", "track-changes-reject", "fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "reader_options": ["--track-changes=reject"]},
-  {"id": "docx-reader-revision-fields-all", "reader": "docx", "writer": "json", "input": "tests/compat/docx/reader/revision-fields.docx", "json_document": "tests/compat/docx/reader/revision-fields-all.expected.json", "compare_as": "json", "feature_ids": ["docx-reader", "track-changes-all", "fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "reader_options": ["--track-changes=all"]}
+  {"id": "docx-reader-revision-fields-all", "reader": "docx", "writer": "json", "input": "tests/compat/docx/reader/revision-fields.docx", "json_document": "tests/compat/docx/reader/revision-fields-all.expected.json", "compare_as": "json", "feature_ids": ["docx-reader", "track-changes-all", "fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "reader_options": ["--track-changes=all"]},
+  {
+    "id": "docx-reader-list-quotations",
+    "reader": "docx",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/list-quotations.docx",
+    "json_document": "tests/compat/docx/reader/list-quotations.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "lists",
+      "block-quotes",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-list-quotations-with-empty-paragraphs",
+    "reader": "docx+empty_paragraphs",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/list-quotations.docx",
+    "json_document": "tests/compat/docx/reader/list-quotations-with-empty-paragraphs.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "lists",
+      "block-quotes",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-citation-fields-with-citations",
+    "reader": "docx+citations",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/citation-fields.docx",
+    "json_document": "tests/compat/docx/reader/citation-fields-with-citations.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-citation-fields-citations",
+    "reader": "docx-citations",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/citation-fields.docx",
+    "json_document": "tests/compat/docx/reader/citation-fields-citations.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-ascii-identifiers-on",
+    "reader": "docx+ascii_identifiers",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-ascii-identifiers-off",
+    "reader": "docx-ascii_identifiers",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "ascii-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-gfm-auto-identifiers-on",
+    "reader": "docx+gfm_auto_identifiers",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-gfm-auto-identifiers-off",
+    "reader": "docx-gfm_auto_identifiers",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "gfm-auto-identifiers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-citations-on",
+    "reader": "docx+citations",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-citations-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-citations-off",
+    "reader": "docx-citations",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-east-asian-line-breaks-on",
+    "reader": "docx+east_asian_line_breaks",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-east-asian-line-breaks-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-east-asian-line-breaks-off",
+    "reader": "docx-east_asian_line_breaks",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "east-asian-line-breaks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-empty-paragraphs-on",
+    "reader": "docx+empty_paragraphs",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-empty-paragraphs-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-empty-paragraphs-off",
+    "reader": "docx-empty_paragraphs",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "empty-paragraphs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-styles-on",
+    "reader": "docx+styles",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-styles-on.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-reader-extension-styles-off",
+    "reader": "docx-styles",
+    "writer": "json",
+    "input": "tests/compat/docx/reader/extensions.docx",
+    "json_document": "tests/compat/docx/reader/extensions-ascii-identifiers-off.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "docx-reader",
+      "styles"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

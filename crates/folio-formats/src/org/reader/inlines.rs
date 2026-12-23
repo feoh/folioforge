@@ -795,18 +795,11 @@ impl<'a> Parser<'a> {
         {
             let name = self.slice(self.place.at + 7, name_end);
             let closing = format!("\\end{{{name}}}");
-            let is_math = crate::texmath::is_math_environment(&name);
-            if let Some(end) = self
-                .find(name_end, &closing)
-                .filter(|end| is_math || !self.chars[self.place.at..*end].contains(&'\n'))
+            if crate::texmath::is_math_environment(&name)
+                && let Some(end) = self.find(name_end, &closing)
             {
                 let end = end + closing.chars().count();
-                let source = self.slice(self.place.at, end);
-                let found = if is_math {
-                    Inline::RawInline("latex".into(), source)
-                } else {
-                    Inline::Str(source)
-                };
+                let found = Inline::RawInline("latex".into(), self.slice(self.place.at, end));
                 self.place.at = end;
                 return Some(Inlines::one(found));
             }
@@ -840,6 +833,11 @@ impl<'a> Parser<'a> {
             let found = Inline::RawInline("latex".into(), format!("\\{name}"));
             return Some(Inlines::one(found));
         }
+        // The ends of an environment are no commands.
+        if matches!(name.as_str(), "begin" | "end") {
+            self.place.at = end;
+            return Some(Inlines::one(Inline::Str(format!("\\{name}"))));
+        }
         end += usize::from(is_starred);
         loop {
             let spaces = self.chars[end..]
@@ -857,10 +855,6 @@ impl<'a> Parser<'a> {
         }
         let source = self.slice(self.place.at, end);
         self.place.at = end;
-        // The ends of an environment are no commands.
-        if matches!(name.as_str(), "begin" | "end") {
-            return Some(Inlines::one(Inline::Str(source)));
-        }
         // Pandoc tries the command as math first.
         let mut found = Inlines::default();
         match crate::texmath::tex_to_inlines(&source) {

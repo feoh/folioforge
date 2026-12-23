@@ -27,3 +27,5 @@ reader's element rules, including missing and misplaced end tags. Their expected
 JSON was generated with pinned Pandoc 3.14.
 
 `smart-text.html` was written for Folioforge; nothing in it comes from Pandoc's tests or another project. The expected JSON was produced by the checksum-pinned Pandoc 3.14 with `-f html+smart+tex_math_dollars+raw_html -t json`.
+
+`apostrophes-in-raw-tags.html` was written for Folioforge; its expected JSON is the output of the pinned Pandoc 3.14. It covers apostrophes in the attributes of raw tags.

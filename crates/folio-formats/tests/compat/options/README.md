@@ -13,3 +13,7 @@ Nothing here comes from Pandoc's tests.
 `computed-variables.json`, `control-characters.json` and `computed.template` were written for Folioforge. They cover variables that writers set and control characters in metadata.
 
 `repeated-citeproc.json`, `table-caption-notes.json` and `space-before-dropped-markup.json` were made the same way.
+
+`extension-effects.json` and `gate.png` were written for Folioforge. The document has one passage for each extension that changes the output of a word processor, e-book or slide writer.
+
+`east-asian-runs.json`, `definition-quotations.json`, `code-line-breaks.json`, `invisible-inlines.json`, `invisible-in-headings.json`, `citation-locators.json`, `limits-in-displays.json`, `colons-after-brackets.json`, `notes-with-other-blocks.json` and `block-metadata.json` are documents written for Folioforge in Markdown and stored as the pinned Pandoc JSON. Each covers one difference that extension probes found.

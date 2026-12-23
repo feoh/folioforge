@@ -86,5 +86,20 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "opml-reader-html-titles-markdown-notes", "reader": "opml", "writer": "json", "input": "crates/folio-formats/tests/compat/opml/reader/html-titles-markdown-notes.opml", "json_document": "crates/folio-formats/tests/compat/opml/reader/html-titles-markdown-notes.expected.json", "compare_as": "json", "feature_ids": ["opml-reader", "html-titles", "markdown-notes", "links", "deep-outlines"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "opml-reader-html-titles-markdown-notes", "reader": "opml", "writer": "json", "input": "crates/folio-formats/tests/compat/opml/reader/html-titles-markdown-notes.opml", "json_document": "crates/folio-formats/tests/compat/opml/reader/html-titles-markdown-notes.expected.json", "compare_as": "json", "feature_ids": ["opml-reader", "html-titles", "markdown-notes", "links", "deep-outlines"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "opml-reader-note-abbreviations",
+    "reader": "opml",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/opml/reader/note-abbreviations.opml",
+    "json_document": "crates/folio-formats/tests/compat/opml/reader/note-abbreviations.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "opml-reader",
+      "abbreviations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]
