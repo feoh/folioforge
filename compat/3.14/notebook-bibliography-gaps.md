@@ -8,7 +8,7 @@ Known differences in the `ipynb`, `bibtex`, `biblatex`, `csljson`, `ris`, `endno
 
 | Input and options | Pandoc | Folioforge | Classification |
 | --- | --- | --- | --- |
-| `---\nlang: de\nreferences: [{id: a, type: report, title: T, genre: G, number: 4, issued: 2001}]\n---\n[@a]` | `G Nr. 4.` | `G No. 4.` | data: the `hayagriva` 0.9.0 archive has older locale files than Pandoc for languages other than English, and gaps are filled from English. 0.10.1 needs `icu_collator`, which was not available offline |
+| `---\nlang: af\nreferences: [{id: a, type: book, title: T, author: [{family: D}], issued: 2001}]\n---\n[@a, p. 3-4]` | `(D 2001, pp. 3–4)` | `(D 2001, p. 3-4)` | English locator words in an Afrikaans document: Pandoc still reads `p.` and `pp.` as page labels there, Folioforge only the words of the locale (`bl.`, `bladsy`), which match. German, French and Slovenian documents match for the same inputs |
 | `HEAD@a [see [@b]]` with `-t native` | `citationNoteNum = 1` for the outer citation | `2` | note number of a citation in the locator of an author-in-text one; only the document tree shows it |
 | a style whose `date-part` for the year has `suffix=")"` and that adds year suffixes | `(2002)a` | `(2002a)` | place of the year suffix |
 | `[@k]` with `--bibliography y.bib` and `@book{k, title={T}, year={1999/2000}}` | `T 1999/2000` | `T 1999–2000` | a year that is not a number is read as a date range |
