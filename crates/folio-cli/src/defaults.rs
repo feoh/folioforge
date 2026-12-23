@@ -1,292 +1,579 @@
+//! Defaults files and metadata files.
+
+use crate::failure::{self, Failure};
+use crate::options::{CiteMethod, Cli, Verbosity};
+use crate::read_local_file;
 use folio_core::model::{Block, Inline};
-use folio_formats::ConversionContext;
 use folio_formats::MetaValue;
-use serde_yaml::{Mapping, Value};
+use folio_formats::registry::MathMethod;
+use serde_yaml::Value;
 use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const MAX_METADATA_BYTES: u64 = 1024 * 1024;
-const MAX_BYTES: u64 = MAX_METADATA_BYTES;
-const MAX_DEPTH: usize = 8;
+/// Files a defaults file can lead to, counting repetitions.
+const MAX_FILES: usize = 64;
+const MAX_DEPTH: usize = 64;
 
-#[derive(Default)]
-pub struct Defaults {
-    pub from: Option<String>,
-    pub to: Option<String>,
-    pub output: Option<PathBuf>,
-    pub input: Option<PathBuf>,
-    pub standalone: Option<bool>,
-    pub wrap: Option<String>,
-    pub columns: Option<usize>,
-    pub tab_stop: Option<usize>,
-    pub preserve_tabs: Option<bool>,
-    pub pdf_engine: Option<String>,
-    pub template: Option<PathBuf>,
-    pub data_dir: Option<PathBuf>,
-    pub metadata: BTreeMap<String, MetaValue>,
-    pub metadata_files: Vec<PathBuf>,
-    pub variables: BTreeMap<String, String>,
-    pub before_body: Vec<PathBuf>,
-    pub after_body: Vec<PathBuf>,
-    pub resource_paths: Vec<PathBuf>,
-}
-
-impl Defaults {
-    pub fn load(files: &[PathBuf]) -> Result<Self, String> {
-        let mut merged = Self::default();
-        let mut stack = Vec::new();
-        for path in files {
-            load_one(path, &mut merged, &mut stack, 0)?;
-        }
-        Ok(merged)
-    }
-}
-
-fn load_one(
-    path: &Path,
-    merged: &mut Defaults,
-    stack: &mut Vec<PathBuf>,
-    depth: usize,
-) -> Result<(), String> {
-    if depth >= MAX_DEPTH {
-        return Err(format!("defaults nesting exceeds {MAX_DEPTH} files"));
-    }
-    let absolute = std::fs::canonicalize(path)
-        .map_err(|error| format!("cannot resolve defaults file {}: {error}", path.display()))?;
-    if stack.contains(&absolute) {
-        return Err(format!("cyclic defaults file: {}", path.display()));
-    }
-    let mut bytes = Vec::new();
-    File::open(&absolute)
-        .map_err(|error| format!("cannot open defaults file {}: {error}", path.display()))?
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("cannot read defaults file {}: {error}", path.display()))?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(format!("defaults file exceeds the {MAX_BYTES} byte limit"));
-    }
-    let value: Value = serde_yaml::from_slice(&bytes)
-        .map_err(|error| format!("invalid defaults file {}: {error}", path.display()))?;
-    let mapping = value.as_mapping().ok_or_else(|| {
-        format!(
-            "defaults file {} must contain a YAML mapping",
+fn read_bounded(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
+    let bytes = read_local_file(path, kind)?;
+    if bytes.len() as u64 > MAX_METADATA_BYTES {
+        return Err(format!(
+            "{kind} {} exceeds the {MAX_METADATA_BYTES} byte limit",
             path.display()
-        )
-    })?;
-    stack.push(absolute.clone());
-    let parent = absolute.parent().unwrap_or(Path::new("."));
-    if let Some(nested) = mapping.get(Value::String("defaults".into())) {
-        for nested_path in string_list(nested, "defaults")? {
-            load_one(&resolve_path(parent, nested_path), merged, stack, depth + 1)?;
-        }
+        ));
     }
-    apply_mapping(mapping, parent, merged, path)?;
-    stack.pop();
-    Ok(())
+    Ok(bytes)
 }
 
-fn apply_mapping(
-    mapping: &Mapping,
-    parent: &Path,
-    merged: &mut Defaults,
-    source: &Path,
-) -> Result<(), String> {
-    let supported = [
-        "defaults",
-        "from",
-        "to",
-        "output-file",
-        "input-files",
-        "standalone",
-        "wrap",
-        "columns",
-        "tab-stop",
-        "preserve-tabs",
-        "pdf-engine",
-        "template",
-        "data-dir",
-        "metadata",
-        "metadata-files",
-        "variables",
-        "include-before-body",
-        "include-after-body",
-        "resource-path",
-    ];
-    for key in mapping.keys() {
+/// Apply a defaults file: the settings it makes replace earlier ones, and
+/// lists it gives are added to.
+pub(crate) fn apply(cli: &mut Cli, name: &str) -> Result<(), Failure> {
+    apply_file(cli, name, &mut Vec::new(), &mut 0)
+}
+
+/// The file named, else the same name in the `defaults` data directory; both
+/// also with the extension `.yaml` when the name has none.
+fn find(cli: &Cli, name: &str) -> PathBuf {
+    let mut named = PathBuf::from(name);
+    if named.extension().is_none() {
+        named.set_extension("yaml");
+    }
+    let original = PathBuf::from(name);
+    let in_data_directory = cli
+        .data_directory()
+        .map(|directory| directory.join("defaults").join(&named));
+    [Some(named), in_data_directory]
+        .into_iter()
+        .flatten()
+        .find(|path| path.is_file())
+        .unwrap_or(original)
+}
+
+fn apply_file(
+    cli: &mut Cli,
+    name: &str,
+    parents: &mut Vec<PathBuf>,
+    files: &mut usize,
+) -> Result<(), Failure> {
+    let path = find(cli, name);
+    let bytes = read_bounded(&path, "defaults file")?;
+    let identity = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    if parents.contains(&identity) {
+        return Err(Failure::new(
+            63,
+            format!("Error: Circular defaults file reference in '{name}'"),
+        ));
+    }
+    *files += 1;
+    if *files > MAX_FILES {
+        return Err(Failure::new(63, "too many defaults files"));
+    }
+    let invalid =
+        |message: String| Failure::new(64, format!("Error parsing {}:\n{message}", path.display()));
+    let value: Value =
+        serde_yaml::from_slice(&bytes).map_err(|error| invalid(error.to_string()))?;
+    let Value::Mapping(mapping) = value else {
+        return Err(invalid("Expected a mapping".into()));
+    };
+    parents.push(identity);
+    let directory = path
+        .parent()
+        .map(|parent| parent.to_string_lossy().into_owned())
+        .filter(|parent| !parent.is_empty())
+        .unwrap_or_else(|| ".".to_owned());
+    // Files named by this one come first, so that its own settings win.
+    for (key, value) in &mapping {
+        if key.as_str() == Some("defaults") {
+            for name in strings(value).ok_or_else(|| invalid(expected("defaults", "a string")))? {
+                let name = expand(cli, &directory, &name);
+                apply_file(cli, &name, parents, files)?;
+            }
+        }
+    }
+    for (key, value) in &mapping {
         let Some(key) = key.as_str() else {
-            return Err(format!(
-                "defaults file {} has a non-string key",
-                source.display()
-            ));
+            return Err(invalid("Expected a string key".into()));
         };
-        if !supported.contains(&key) {
-            return Err(format!(
-                "unsupported defaults key {key:?} in {}",
-                source.display()
-            ));
-        }
+        set(cli, key, value, &directory).map_err(|failure| {
+            if failure.status == 6 {
+                invalid(failure.message)
+            } else {
+                failure
+            }
+        })?;
     }
-    assign_string(mapping, "from", &mut merged.from, source)?;
-    assign_string(mapping, "to", &mut merged.to, source)?;
-    assign_string(mapping, "pdf-engine", &mut merged.pdf_engine, source)?;
-    if let Some(value) = mapping.get(Value::String("standalone".into())) {
-        merged.standalone = Some(
-            value
+    parents.pop();
+    Ok(())
+}
+
+fn expected(key: &str, kind: &str) -> String {
+    format!("{key}: expected {kind}")
+}
+
+fn mismatch(key: &str, kind: &str) -> Failure {
+    failure::option(expected(key, kind))
+}
+
+/// A string or a list of strings.
+fn strings(value: &Value) -> Option<Vec<String>> {
+    match value {
+        Value::Sequence(values) => values
+            .iter()
+            .map(|value| value.as_str().map(str::to_owned))
+            .collect(),
+        Value::String(value) => Some(vec![value.clone()]),
+        _ => None,
+    }
+}
+
+/// Replace `${.}`, `${USERDATA}` and environment variables in a file name.
+fn expand(cli: &Cli, directory: &str, name: &str) -> String {
+    let mut expanded = String::new();
+    let mut rest = name;
+    while let Some(start) = rest.find("${") {
+        let Some(length) = rest[start..].find('}') else {
+            break;
+        };
+        expanded.push_str(&rest[..start]);
+        match &rest[start + 2..start + length] {
+            "." => expanded.push_str(directory),
+            "USERDATA" => {
+                if let Some(path) = cli.data_directory() {
+                    expanded.push_str(&path.to_string_lossy());
+                }
+            }
+            variable => match std::env::var(variable) {
+                Ok(value) => expanded.push_str(&value),
+                Err(_) => expanded.push_str(&rest[start..=start + length]),
+            },
+        }
+        rest = &rest[start + length + 1..];
+    }
+    expanded + rest
+}
+
+const SWITCHES: &[&str] = &[
+    "ascii",
+    "dump-args",
+    "embed-resources",
+    "epub-title-page",
+    "fail-if-warnings",
+    "file-scope",
+    "html-q-tags",
+    "ignore-args",
+    "incremental",
+    "link-images",
+    "list-tables",
+    "listings",
+    "no-check-certificate",
+    "number-sections",
+    "preserve-tabs",
+    "reference-links",
+    "sandbox",
+    "section-divs",
+    "self-contained",
+    "standalone",
+    "strip-comments",
+    "trace",
+];
+
+const NUMBERS: &[&str] = &[
+    "columns",
+    "dpi",
+    "epub-chapter-level",
+    "shift-heading-level-by",
+    "slide-level",
+    "split-level",
+    "tab-stop",
+    "toc-depth",
+];
+
+/// Keys that take the same single string as the option of the same name.
+const STRINGS: &[&str] = &[
+    "chunk-template",
+    "default-image-extension",
+    "email-obfuscation",
+    "eol",
+    "epub-subdirectory",
+    "figure-caption-position",
+    "from",
+    "highlight-style",
+    "ipynb-output",
+    "markdown-headings",
+    "pdf-engine",
+    "reference-location",
+    "syntax-highlighting",
+    "table-caption-position",
+    "to",
+    "top-level-division",
+    "track-changes",
+    "wrap",
+];
+
+/// Keys that take a single file name.
+const FILES: &[&str] = &[
+    "abbreviations",
+    "citation-abbreviations",
+    "csl",
+    "data-dir",
+    "epub-cover-image",
+    "epub-metadata",
+    "extract-media",
+    "log",
+    "output",
+    "reference-doc",
+    "template",
+];
+
+/// Keys that take one or more file names, and add to the ones given before.
+const FILE_LISTS: &[&str] = &[
+    "bibliography",
+    "css",
+    "include-after-body",
+    "include-before-body",
+    "include-in-header",
+    "metadata-file",
+    "syntax-definition",
+];
+
+/// Keys that can be null to restore the setting without them.
+const NULLABLE: &[&str] = &[
+    "abbreviations",
+    "citation-abbreviations",
+    "csl",
+    "epub-cover-image",
+    "epub-metadata",
+    "extract-media",
+    "from",
+    "input-files",
+    "log",
+    "metadata",
+    "output",
+    "pdf-engine",
+    "reference-doc",
+    "slide-level",
+    "template",
+    "title-prefix",
+    "to",
+];
+
+/// The option that a key stands for when their names differ.
+fn option_for(key: &str) -> &str {
+    match key {
+        "reader" => "from",
+        "writer" => "to",
+        "output-file" => "output",
+        "log-file" => "log",
+        "input-file" => "input-files",
+        "table-of-contents" => "toc",
+        "list-of-figures" => "lof",
+        "list-of-tables" => "lot",
+        "metadata-files" => "metadata-file",
+        "syntax-definitions" => "syntax-definition",
+        "html-math-method" => "math-method",
+        "pdf-engine-opts" => "pdf-engine-opt",
+        key => key,
+    }
+}
+
+fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(), Failure> {
+    let key = option_for(given);
+    if value.is_null() && NULLABLE.contains(&key) {
+        clear(cli, key);
+        return Ok(());
+    }
+    // Plural names take nothing but a list.
+    if matches!(
+        given,
+        "metadata-files" | "syntax-definitions" | "pdf-engine-opts"
+    ) && !value.is_sequence()
+    {
+        return Err(mismatch(given, "a list"));
+    }
+    let text = || value.as_str().ok_or_else(|| mismatch(given, "a string"));
+    let list = || strings(value).ok_or_else(|| mismatch(given, "strings"));
+    if SWITCHES.contains(&key) || matches!(key, "toc" | "lof" | "lot") {
+        let on = value
+            .as_bool()
+            .ok_or_else(|| mismatch(given, "true or false"))?;
+        return cli.set_switch(key, on);
+    }
+    if NUMBERS.contains(&key) {
+        let number = value.as_i64().ok_or_else(|| mismatch(given, "a number"))?;
+        return cli.set_value(key, &number.to_string());
+    }
+    if STRINGS.contains(&key) {
+        return cli.set_value(key, text()?);
+    }
+    if FILES.contains(&key) {
+        let name = expand(cli, directory, text()?);
+        return cli.set_value(key, &name);
+    }
+    if FILE_LISTS.contains(&key) {
+        for name in list()? {
+            let name = expand(cli, directory, &name);
+            cli.set_value(key, &name)?;
+        }
+        return Ok(());
+    }
+    match key {
+        "defaults" => {}
+        "input-files" => {
+            cli.inputs = list()?
+                .iter()
+                .map(|name| expand(cli, directory, name).into())
+                .collect();
+        }
+        "title-prefix" => cli.set_value(key, text()?)?,
+        "resource-path"
+        | "epub-fonts"
+        | "indented-code-classes"
+        | "request-headers"
+        | "number-offset"
+        | "pdf-engine-opt" => {
+            if !value.is_sequence() && key != "pdf-engine-opt" {
+                return Err(mismatch(given, "a list"));
+            }
+            if key == "number-offset" {
+                let offsets = value
+                    .as_sequence()
+                    .into_iter()
+                    .flatten()
+                    .map(Value::as_i64)
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| mismatch(given, "numbers"))?;
+                cli.number_offset = Some(offsets);
+                return Ok(());
+            }
+            let values = list()?;
+            let expand_all = || {
+                values
+                    .iter()
+                    .map(|name| expand(cli, directory, name).into())
+            };
+            match key {
+                "resource-path" => {
+                    let mut paths = expand_all().collect::<Vec<PathBuf>>();
+                    paths.extend(cli.resource_paths.take().unwrap_or_default());
+                    cli.resource_paths = Some(paths);
+                }
+                "epub-fonts" => {
+                    let fonts = expand_all().collect::<Vec<PathBuf>>();
+                    cli.book.fonts.extend(fonts);
+                }
+                "indented-code-classes" => cli.indented_code_classes = values,
+                "pdf-engine-opt" => {
+                    for option in values {
+                        cli.set_value(key, &option)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        "filters" => {
+            let filters = value
+                .as_sequence()
+                .ok_or_else(|| mismatch(given, "a list"))?;
+            for filter in filters {
+                let name = filter
+                    .as_str()
+                    .or_else(|| filter.get("path").and_then(Value::as_str))
+                    .or_else(|| filter.get("type").and_then(Value::as_str))
+                    .ok_or_else(|| mismatch(given, "filter names"))?;
+                if name != "citeproc" {
+                    return Err(failure::filter(name));
+                }
+                cli.citeproc = true;
+            }
+        }
+        "citeproc" => {
+            cli.citeproc |= value
                 .as_bool()
-                .ok_or_else(|| invalid(source, "standalone", "a boolean"))?,
-        );
-    }
-    if let Some(value) = mapping.get(Value::String("wrap".into())) {
-        merged.wrap = Some(
-            value
-                .as_str()
-                .ok_or_else(|| invalid(source, "wrap", "a string"))?
-                .to_owned(),
-        );
-    }
-    if let Some(value) = mapping.get(Value::String("columns".into())) {
-        merged.columns = Some(
-            value
-                .as_u64()
-                .and_then(|n| usize::try_from(n).ok())
-                .filter(|n| *n > 0)
-                .ok_or_else(|| invalid(source, "columns", "a positive integer"))?,
-        );
-    }
-    if let Some(value) = mapping.get(Value::String("tab-stop".into())) {
-        merged.tab_stop = Some(
-            value
-                .as_u64()
-                .and_then(|n| usize::try_from(n).ok())
-                .filter(|n| *n > 0)
-                .ok_or_else(|| invalid(source, "tab-stop", "a positive integer"))?,
-        );
-    }
-    if let Some(value) = mapping.get(Value::String("preserve-tabs".into())) {
-        merged.preserve_tabs = Some(
-            value
-                .as_bool()
-                .ok_or_else(|| invalid(source, "preserve-tabs", "a boolean"))?,
-        );
-    }
-    for (key, field) in [
-        ("template", &mut merged.template),
-        ("data-dir", &mut merged.data_dir),
-    ] {
-        if let Some(value) = mapping.get(Value::String(key.into())) {
-            let name = value
-                .as_str()
-                .ok_or_else(|| invalid(source, key, "a path string"))?;
-            *field = Some(PathBuf::from(name));
+                .ok_or_else(|| mismatch(given, "true or false"))?;
         }
-    }
-    if let Some(value) = mapping.get(Value::String("output-file".into())) {
-        let name = value
-            .as_str()
-            .ok_or_else(|| invalid(source, "output-file", "a path string"))?;
-        merged.output = Some(resolve_path(parent, name));
-    }
-    if let Some(value) = mapping.get(Value::String("input-files".into())) {
-        let files = string_list(value, "input-files")?;
-        if files.len() > 1 {
-            return Err(format!(
-                "multiple input-files are not supported in {}",
-                source.display()
-            ));
+        "cite-method" => {
+            cli.cite_method = match text()? {
+                "citeproc" => CiteMethod::Citeproc,
+                "natbib" => CiteMethod::Natbib,
+                "biblatex" => CiteMethod::Biblatex,
+                other => {
+                    return Err(failure::option(format!(
+                        "{given}: Unknown citation method: {other}"
+                    )));
+                }
+            };
         }
-        if let Some(file) = files.first() {
-            merged.input = Some(resolve_path(parent, file));
+        "verbosity" => {
+            cli.verbosity = match text()? {
+                "INFO" => Verbosity::Info,
+                "WARNING" => Verbosity::Warning,
+                "ERROR" => Verbosity::Error,
+                _ => return Err(mismatch(given, "INFO, WARNING or ERROR")),
+            };
         }
-    }
-    if let Some(value) = mapping.get(Value::String("resource-path".into())) {
-        merged.resource_paths.extend(
-            string_list(value, "resource-path")?
-                .into_iter()
-                .map(|name| resolve_path(parent, name)),
-        );
-    }
-    for (key, target) in [
-        ("include-before-body", &mut merged.before_body),
-        ("include-after-body", &mut merged.after_body),
-    ] {
-        if let Some(value) = mapping.get(Value::String(key.into())) {
-            target.extend(string_list(value, key)?.into_iter().map(PathBuf::from));
+        "math-method" => set_math_method(cli, value)?,
+        "metadata" => {
+            let values = value
+                .as_mapping()
+                .ok_or_else(|| mismatch(given, "a mapping"))?;
+            for (key, value) in values {
+                let key = key.as_str().ok_or_else(|| mismatch(given, "string keys"))?;
+                cli.metadata.insert(key.to_owned(), metadata_value(value)?);
+            }
         }
-    }
-    if let Some(value) = mapping.get(Value::String("metadata".into())) {
-        let values = value
-            .as_mapping()
-            .ok_or_else(|| invalid(source, "metadata", "a mapping"))?;
-        for (key, value) in values {
-            let key = key
-                .as_str()
-                .ok_or_else(|| invalid(source, "metadata", "string keys"))?;
-            merged
-                .metadata
-                .insert(key.to_owned(), metadata_value(value, source)?);
+        "variables" => {
+            let values = value
+                .as_mapping()
+                .ok_or_else(|| mismatch(given, "a mapping"))?;
+            for (key, value) in values {
+                let key = key.as_str().ok_or_else(|| mismatch(given, "string keys"))?;
+                let value = serde_json::to_value(value)
+                    .map_err(|error| failure::option(format!("{given}: {error}")))?;
+                cli.variables.insert(key.to_owned(), value);
+            }
         }
-    }
-    if let Some(value) = mapping.get(Value::String("metadata-files".into())) {
-        if !value.is_sequence() {
-            return Err(invalid(source, "metadata-files", "a list of path strings"));
-        }
-        merged.metadata_files.extend(
-            string_list(value, "metadata-files")?
-                .into_iter()
-                .map(|name| resolve_path(parent, name)),
-        );
-    }
-    if let Some(value) = mapping.get(Value::String("variables".into())) {
-        let values = value
-            .as_mapping()
-            .ok_or_else(|| invalid(source, "variables", "a mapping"))?;
-        for (key, value) in values {
-            let key = key
-                .as_str()
-                .ok_or_else(|| invalid(source, "variables", "string keys"))?;
-            let value = scalar_string(value)
-                .ok_or_else(|| invalid(source, "variables", "scalar values"))?;
-            merged.variables.insert(key.to_owned(), value);
+        _ => {
+            return Err(failure::option(format!(
+                "{given}: Unknown option \"{given}\""
+            )));
         }
     }
     Ok(())
 }
 
-pub fn load_metadata_file(
+fn clear(cli: &mut Cli, key: &str) {
+    match key {
+        "abbreviations" => cli.abbreviations = None,
+        "citation-abbreviations" => cli.citation_abbreviations = None,
+        "csl" => cli.csl = None,
+        "epub-cover-image" => cli.book.cover_image = None,
+        "epub-metadata" => cli.book.metadata = None,
+        "extract-media" => cli.extract_media = None,
+        "from" => cli.from = None,
+        "input-files" => cli.inputs.clear(),
+        "log" => cli.log = None,
+        "output" => cli.output = None,
+        "pdf-engine" => cli.pdf_engine = None,
+        "reference-doc" => cli.reference_doc = None,
+        "slide-level" => cli.slide_level = None,
+        "template" => cli.template = None,
+        "title-prefix" => {
+            cli.title_prefix = None;
+            cli.standalone = true;
+        }
+        "to" => cli.to = None,
+        _ => {}
+    }
+}
+
+fn set_math_method(cli: &mut Cli, value: &Value) -> Result<(), Failure> {
+    let field = |name: &str| value.get(name).and_then(Value::as_str);
+    let method = value
+        .as_str()
+        .or_else(|| field("method"))
+        .ok_or_else(|| mismatch("math-method", "a method"))?;
+    let url = field("url").unwrap_or_default();
+    if method == "plain" {
+        cli.math_method = Some(MathMethod::Plain);
+        return Ok(());
+    }
+    cli.set_value("math-method", &format!("{method}:{url}"))
+}
+
+/// Metadata of a defaults file, whose strings are not Markdown.
+fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
+    Ok(match value {
+        Value::Bool(value) => MetaValue::Bool(*value),
+        Value::Null => MetaValue::String(String::new()),
+        Value::String(value) => MetaValue::String(value.clone()),
+        Value::Number(value) => MetaValue::String(value.to_string()),
+        Value::Sequence(values) => MetaValue::List(
+            values
+                .iter()
+                .map(metadata_value)
+                .collect::<Result<_, _>>()?,
+        ),
+        Value::Mapping(values) => MetaValue::Map(
+            values
+                .iter()
+                .map(|(key, value)| {
+                    let key = key
+                        .as_str()
+                        .ok_or_else(|| mismatch("metadata", "string keys"))?;
+                    Ok((key.to_owned(), metadata_value(value)?))
+                })
+                .collect::<Result<_, Failure>>()?,
+        ),
+        Value::Tagged(tagged) => metadata_value(&tagged.value)?,
+    })
+}
+
+/// Read a metadata file: its own path, else in the `metadata` data directory.
+pub(crate) fn load_metadata_file(
+    cli: &Cli,
     path: &Path,
-    context: &mut ConversionContext,
-) -> Result<BTreeMap<String, MetaValue>, String> {
-    let base = path
+) -> Result<BTreeMap<String, MetaValue>, Failure> {
+    let found = std::iter::once(path.to_owned())
+        .chain(
+            cli.data_directory()
+                .map(|directory| directory.join("metadata").join(path)),
+        )
+        .find(|path| path.is_file())
+        .ok_or_else(|| {
+            Failure::new(
+                98,
+                format!("Could not find metadata file '{}'", path.display()),
+            )
+        })?;
+    let directory = found
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let name = path
-        .file_name()
-        .ok_or_else(|| format!("metadata file path has no filename: {}", path.display()))?;
-    let (_, bytes) = context
-        .read_source_file(base, Path::new(name))
+    let stays_inside = std::fs::canonicalize(&found)
+        .and_then(|target| Ok(target.starts_with(std::fs::canonicalize(directory)?)))
         .map_err(|error| format!("metadata file {}: {error}", path.display()))?;
-    if bytes.len() as u64 > MAX_METADATA_BYTES {
+    if !stays_inside {
         return Err(format!(
-            "metadata file exceeds the {MAX_METADATA_BYTES} byte limit"
-        ));
+            "metadata file {} resolves outside explicitly allowed roots",
+            path.display()
+        )
+        .into());
     }
-    let value: Value = serde_yaml::from_slice(&bytes)
-        .map_err(|error| format!("invalid metadata file {}: {error}", path.display()))?;
+    let bytes = read_bounded(&found, "metadata file")?;
+    let value: Value = serde_yaml::from_slice(&bytes).map_err(|error| {
+        Failure::new(
+            64,
+            format!(
+                "Error parsing YAML metadata at \"{}\":\n{error}",
+                path.display()
+            ),
+        )
+    })?;
     let Some(mapping) = value.as_mapping() else {
         if value.is_null() {
             return Ok(BTreeMap::new());
         }
-        return Err(format!("pandoc-yaml-root:{}", path.display()));
+        return Err(Failure::new(
+            64,
+            format!(
+                "Error at \"{}\" (line 1, column 1):\nexpected YAML object",
+                path.display()
+            ),
+        ));
     };
-    let mut metadata = BTreeMap::new();
-    for (key, value) in mapping {
-        let key = metadata_map_key(key, path)?;
-        metadata.insert(key, metadata_file_value(value, path, 0)?);
-    }
-    Ok(metadata)
+    let convert = || -> Result<_, String> {
+        mapping
+            .iter()
+            .map(|(key, value)| {
+                Ok((
+                    metadata_map_key(key, path)?,
+                    metadata_file_value(value, path, 0)?,
+                ))
+            })
+            .collect()
+    };
+    convert().map_err(|message| Failure::new(64, message))
 }
 
 fn metadata_file_value(value: &Value, source: &Path, depth: usize) -> Result<MetaValue, String> {
@@ -333,13 +620,20 @@ fn metadata_map_key(value: &Value, source: &Path) -> Result<String, String> {
         Value::Bool(value) => Ok(value.to_string()),
         Value::Null => Ok("null".into()),
         Value::Number(value) => Ok(value.to_string()),
-        Value::Sequence(_) => Err(format!("pandoc-yaml-key:{}:list", source.display())),
-        Value::Mapping(_) => Err(format!("pandoc-yaml-key:{}:mapping", source.display())),
+        Value::Sequence(_) => Err(complex_key(source, "a list")),
+        Value::Mapping(_) => Err(complex_key(source, "a mapping")),
         _ => Err(format!(
             "metadata file {} has an unsupported mapping key",
             source.display()
         )),
     }
+}
+
+fn complex_key(source: &Path, kind: &str) -> String {
+    let path = source.display();
+    format!(
+        "Error parsing YAML metadata at \"{path}\" (line 1, column 1):\n{path}:1:1: expected a scalar key, but got {kind}"
+    )
 }
 
 fn metadata_blocks(value: &str, source: &Path) -> Result<Vec<Block>, String> {
@@ -377,90 +671,4 @@ fn metadata_inlines(value: &str, source: &Path) -> Result<Vec<Inline>, String> {
         inlines.remove(0);
     }
     Ok(inlines)
-}
-
-fn assign_string(
-    mapping: &Mapping,
-    key: &str,
-    target: &mut Option<String>,
-    source: &Path,
-) -> Result<(), String> {
-    if let Some(value) = mapping.get(Value::String(key.into())) {
-        *target = Some(
-            value
-                .as_str()
-                .ok_or_else(|| invalid(source, key, "a string"))?
-                .to_owned(),
-        );
-    }
-    Ok(())
-}
-
-fn string_list(value: &Value, key: &str) -> Result<Vec<String>, String> {
-    let values = value
-        .as_sequence()
-        .map_or_else(|| vec![value], |seq| seq.iter().collect());
-    values
-        .into_iter()
-        .map(|value| {
-            value
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| format!("defaults key {key:?} must contain string paths"))
-        })
-        .collect()
-}
-
-fn resolve_path(parent: &Path, path: impl AsRef<Path>) -> PathBuf {
-    let path = path.as_ref();
-    if path.is_absolute() {
-        path.to_owned()
-    } else {
-        parent.join(path)
-    }
-}
-
-fn scalar_string(value: &Value) -> Option<String> {
-    match value {
-        Value::String(value) => Some(value.clone()),
-        Value::Bool(value) => Some(value.to_string()),
-        Value::Number(value) => Some(value.to_string()),
-        Value::Null => Some(String::new()),
-        _ => None,
-    }
-}
-
-fn metadata_value(value: &Value, source: &Path) -> Result<MetaValue, String> {
-    match value {
-        Value::Bool(value) => Ok(MetaValue::Bool(*value)),
-        Value::Null => Ok(MetaValue::String(String::new())),
-        Value::String(value) => Ok(MetaValue::String(value.clone())),
-        Value::Number(value) => Ok(MetaValue::String(value.to_string())),
-        Value::Sequence(values) => values
-            .iter()
-            .map(|value| metadata_value(value, source))
-            .collect::<Result<Vec<_>, _>>()
-            .map(MetaValue::List),
-        Value::Mapping(values) => {
-            let mut result = BTreeMap::new();
-            for (key, value) in values {
-                let key = key
-                    .as_str()
-                    .ok_or_else(|| invalid(source, "metadata", "string mapping keys"))?;
-                result.insert(key.to_owned(), metadata_value(value, source)?);
-            }
-            Ok(MetaValue::Map(result))
-        }
-        _ => Err(format!(
-            "unsupported metadata value in defaults file {}",
-            source.display()
-        )),
-    }
-}
-
-fn invalid(source: &Path, key: &str, expected: &str) -> String {
-    format!(
-        "defaults key {key:?} in {} must be {expected}",
-        source.display()
-    )
 }

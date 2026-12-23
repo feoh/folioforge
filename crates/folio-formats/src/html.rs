@@ -9,6 +9,7 @@ pub(crate) mod markup;
 mod math_output;
 mod reader;
 pub(crate) mod render;
+mod self_contained;
 mod table;
 mod tags;
 
@@ -23,6 +24,7 @@ use folio_core::resource::ConversionContext;
 use markup::{Markup, escape_attribute, escape_text};
 pub use reader::HtmlReader;
 use render::Renderer;
+pub use self_contained::embed_resources;
 pub(crate) use tags::decode_text;
 
 pub(crate) fn append_math_bootstrap(out: &mut String, method: Option<&MathMethod>) {

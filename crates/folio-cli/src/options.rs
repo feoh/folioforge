@@ -1,0 +1,1498 @@
+//! Command-line options: one table for their names and values, applied in the
+//! order given. Keys of defaults files go through the same settings.
+
+use crate::book::BookArguments;
+use crate::defaults;
+use crate::failure::{self, Failure};
+use folio_formats::MetaValue;
+use folio_formats::registry::{
+    BlockPosition, CaptionPosition, Direction, IpynbOutput, MathMethod, PdfEngineOption,
+    SyntaxHighlighting, TopLevelDivision, TrackChanges,
+};
+use folio_formats::writer::WrapMode;
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+/// Settings of one conversion.
+#[derive(Default)]
+pub(crate) struct Cli {
+    pub inputs: Vec<PathBuf>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub output: Option<PathBuf>,
+    pub standalone: bool,
+    pub table_of_contents: bool,
+    pub toc_depth: Option<usize>,
+    pub slide_level: Option<u8>,
+    pub citeproc: bool,
+    pub csl: Option<PathBuf>,
+    pub citation_abbreviations: Option<PathBuf>,
+    pub bibliographies: Vec<PathBuf>,
+    pub cite_method: CiteMethod,
+    pub wrap: Option<WrapMode>,
+    pub columns: Option<usize>,
+    pub tab_stop: Option<usize>,
+    pub preserve_tabs: bool,
+    pub ipynb_output: Option<IpynbOutput>,
+    pub math_method: Option<MathMethod>,
+    pub number_sections: bool,
+    pub number_offset: Option<Vec<i64>>,
+    pub section_divs: bool,
+    pub incremental: bool,
+    pub list_of_figures: bool,
+    pub list_of_tables: bool,
+    pub top_level_division: Option<TopLevelDivision>,
+    pub pdf_engine: Option<String>,
+    pub pdf_engine_options: Vec<PdfEngineOption>,
+    pub shift_heading_level_by: Option<i64>,
+    pub template: Option<PathBuf>,
+    pub reference_doc: Option<PathBuf>,
+    pub track_changes: Option<TrackChanges>,
+    pub data_dir: Option<PathBuf>,
+    pub metadata: BTreeMap<String, MetaValue>,
+    pub metadata_files: Vec<PathBuf>,
+    pub variables: BTreeMap<String, serde_json::Value>,
+    pub include_in_header: Vec<PathBuf>,
+    pub include_before_body: Vec<PathBuf>,
+    pub include_after_body: Vec<PathBuf>,
+    pub language: Option<String>,
+    pub syntax_highlighting: Option<SyntaxHighlighting>,
+    pub syntax_definition: Vec<PathBuf>,
+    pub resource_paths: Option<Vec<PathBuf>>,
+    pub extract_media: Option<PathBuf>,
+    pub embed_resources: bool,
+    pub link_images: bool,
+    pub sandbox: bool,
+    pub list: Option<Direction>,
+    pub book: BookArguments,
+    pub ascii: bool,
+    pub reference_links: bool,
+    pub reference_location: BlockPosition,
+    pub figure_caption_position: Option<CaptionPosition>,
+    pub table_caption_position: Option<CaptionPosition>,
+    pub setext_headings: bool,
+    pub list_tables: bool,
+    pub html_q_tags: bool,
+    pub email_obfuscation: Option<String>,
+    pub identifier_prefix: String,
+    pub title_prefix: Option<String>,
+    pub dpi: Option<u32>,
+    pub line_ending: LineEnding,
+    pub strip_comments: bool,
+    pub default_image_extension: String,
+    pub indented_code_classes: Vec<String>,
+    pub abbreviations: Option<PathBuf>,
+    pub file_scope: bool,
+    pub fail_if_warnings: bool,
+    pub verbosity: Verbosity,
+    pub trace: bool,
+    pub log: Option<PathBuf>,
+    pub dump_args: bool,
+    pub ignore_args: bool,
+    /// Warnings about the options themselves.
+    pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum CiteMethod {
+    #[default]
+    Citeproc,
+    Natbib,
+    Biblatex,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum LineEnding {
+    #[default]
+    Lf,
+    CrLf,
+}
+
+impl LineEnding {
+    const NATIVE: Self = if cfg!(windows) { Self::CrLf } else { Self::Lf };
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Verbosity {
+    Error,
+    #[default]
+    Warning,
+    Info,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Value {
+    /// The option takes no value.
+    None,
+    /// `true` or `false`, true when left out.
+    Switch,
+    /// A required value, by the name `--help` gives it.
+    Required(&'static str),
+    /// A value that can be left out, by the name `--help` gives it.
+    Optional(&'static str),
+}
+use Value::{None as Flag, Optional, Required, Switch};
+
+struct OptionSpec {
+    short: &'static str,
+    /// Long names; the first one is the name used in messages and settings.
+    long: &'static [&'static str],
+    value: Value,
+    help: &'static str,
+}
+
+const fn option(
+    short: &'static str,
+    long: &'static [&'static str],
+    value: Value,
+    help: &'static str,
+) -> OptionSpec {
+    OptionSpec {
+        short,
+        long,
+        value,
+        help,
+    }
+}
+
+/// Every option, in the order `--help` lists them.
+const OPTIONS: &[OptionSpec] = &[
+    option(
+        "fr",
+        &["from", "read"],
+        Required("FORMAT"),
+        "Input format (overrides filename suffix)",
+    ),
+    option(
+        "tw",
+        &["to", "write"],
+        Required("FORMAT"),
+        "Output format (overrides output suffix)",
+    ),
+    option(
+        "o",
+        &["output"],
+        Required("FILE"),
+        "Output file; '-' means stdout",
+    ),
+    option(
+        "",
+        &["data-dir"],
+        Required("DIRECTORY"),
+        "Search this data directory for templates and defaults",
+    ),
+    option(
+        "M",
+        &["metadata"],
+        Required("KEY[=VALUE]"),
+        "Set a metadata value; repeat a key to make a list",
+    ),
+    option(
+        "",
+        &["metadata-file"],
+        Required("FILE"),
+        "Load local YAML or JSON metadata (repeatable)",
+    ),
+    option(
+        "d",
+        &["defaults"],
+        Required("FILE"),
+        "Load YAML conversion defaults (repeatable)",
+    ),
+    option(
+        "",
+        &["file-scope"],
+        Switch,
+        "Parse each input file on its own",
+    ),
+    option(
+        "",
+        &["sandbox"],
+        Switch,
+        "Read no files other than those named on the command line",
+    ),
+    option(
+        "s",
+        &["standalone"],
+        Switch,
+        "Produce standalone output where supported",
+    ),
+    option(
+        "",
+        &["template"],
+        Required("FILE"),
+        "Use a custom standalone template",
+    ),
+    option(
+        "V",
+        &["variable"],
+        Required("KEY[=VALUE]"),
+        "Set a template variable; repeat a key to make a list",
+    ),
+    option(
+        "",
+        &["variable-json"],
+        Required("KEY[:JSON]"),
+        "Set a template variable to a JSON value",
+    ),
+    option(
+        "",
+        &["wrap"],
+        Required("auto|none|preserve"),
+        "Text wrapping",
+    ),
+    option(
+        "",
+        &["ascii"],
+        Switch,
+        "Write only ASCII characters where the format can escape others",
+    ),
+    option(
+        "",
+        &["toc", "table-of-contents"],
+        Switch,
+        "Include a table of contents",
+    ),
+    option(
+        "",
+        &["toc-depth"],
+        Required("NUMBER"),
+        "Heading depth for the table of contents (default: 3)",
+    ),
+    option(
+        "",
+        &["lof", "list-of-figures"],
+        Switch,
+        "Include a list of figures",
+    ),
+    option(
+        "",
+        &["lot", "list-of-tables"],
+        Switch,
+        "Include a list of tables",
+    ),
+    option(
+        "N",
+        &["number-sections"],
+        Switch,
+        "Number sections in supported writers",
+    ),
+    option(
+        "",
+        &["number-offset"],
+        Required("NUMBERS"),
+        "Set section number offsets (enables numbering)",
+    ),
+    option(
+        "",
+        &["top-level-division"],
+        Required("section|chapter|part"),
+        "Treat level-one headings as this division",
+    ),
+    option(
+        "",
+        &["extract-media"],
+        Required("PATH"),
+        "Extract media to a directory or .zip and rewrite paths",
+    ),
+    option(
+        "",
+        &["resource-path"],
+        Required("SEARCHPATH"),
+        "Directories to search for images and other resources",
+    ),
+    option(
+        "H",
+        &["include-in-header"],
+        Required("FILE"),
+        "Include a file in the document header (repeatable)",
+    ),
+    option(
+        "B",
+        &["include-before-body"],
+        Required("FILE"),
+        "Include a file before the body (repeatable)",
+    ),
+    option(
+        "A",
+        &["include-after-body"],
+        Required("FILE"),
+        "Include a file after the body (repeatable)",
+    ),
+    option(
+        "",
+        &["no-highlight"],
+        Flag,
+        "Deprecated: --syntax-highlighting=none",
+    ),
+    option(
+        "",
+        &["highlight-style"],
+        Required("STYLE|FILE"),
+        "Deprecated: --syntax-highlighting",
+    ),
+    option(
+        "",
+        &["syntax-definition"],
+        Required("FILE"),
+        "Load a local Skylighting XML syntax definition (repeatable)",
+    ),
+    option(
+        "",
+        &["syntax-highlighting"],
+        Required("none|default|idiomatic|STYLE|FILE"),
+        "How to highlight code",
+    ),
+    option(
+        "",
+        &["dpi"],
+        Required("NUMBER"),
+        "Pixels per inch for image sizes (default: 96)",
+    ),
+    option(
+        "",
+        &["eol"],
+        Required("crlf|lf|native"),
+        "Line endings of text output",
+    ),
+    option(
+        "",
+        &["columns"],
+        Required("NUMBER"),
+        "Text output width (default: 72)",
+    ),
+    option(
+        "p",
+        &["preserve-tabs"],
+        Switch,
+        "Keep tabs in code instead of expanding them",
+    ),
+    option(
+        "",
+        &["tab-stop"],
+        Required("NUMBER"),
+        "Spaces per tab (default: 4)",
+    ),
+    option(
+        "",
+        &["pdf-engine"],
+        Required("PROGRAM"),
+        "Program that makes PDF output",
+    ),
+    option(
+        "",
+        &["pdf-engine-opt"],
+        Required("STRING"),
+        "Allowlisted PDF engine option (repeatable)",
+    ),
+    option(
+        "",
+        &["reference-doc"],
+        Required("FILE"),
+        "Take styles from this document in ODT, FODT, DOCX or PPTX output",
+    ),
+    option(
+        "",
+        &["self-contained"],
+        Switch,
+        "Deprecated: --embed-resources --standalone",
+    ),
+    option(
+        "",
+        &["embed-resources"],
+        Switch,
+        "Embed images, stylesheets and scripts in HTML output",
+    ),
+    option(
+        "",
+        &["link-images"],
+        Switch,
+        "Link to images instead of embedding them in ODT output",
+    ),
+    option(
+        "",
+        &["request-header"],
+        Required("NAME=VALUE"),
+        "Accepted; Folioforge never uses the network",
+    ),
+    option(
+        "",
+        &["no-check-certificate"],
+        Switch,
+        "Accepted; Folioforge never uses the network",
+    ),
+    option(
+        "",
+        &["abbreviations"],
+        Required("FILE"),
+        "Abbreviations after which Markdown keeps a non-breaking space",
+    ),
+    option(
+        "",
+        &["typst-input"],
+        Required("KEY=VALUE"),
+        "Pass a value to Typst PDF output",
+    ),
+    option(
+        "",
+        &["indented-code-classes"],
+        Required("STRING"),
+        "Classes for indented code blocks, separated by commas",
+    ),
+    option(
+        "",
+        &["default-image-extension"],
+        Required("EXTENSION"),
+        "Extension for image paths that have none",
+    ),
+    option(
+        "F",
+        &["filter"],
+        Required("PROGRAM"),
+        "Not supported: Folioforge runs no filters",
+    ),
+    option(
+        "L",
+        &["lua-filter"],
+        Required("SCRIPTPATH"),
+        "Not supported: Folioforge runs no filters",
+    ),
+    option(
+        "",
+        &["shift-heading-level-by"],
+        Required("NUMBER"),
+        "Shift heading levels after reading",
+    ),
+    option(
+        "",
+        &["base-header-level"],
+        Required("NUMBER"),
+        "Deprecated: --shift-heading-level-by",
+    ),
+    option(
+        "",
+        &["track-changes"],
+        Required("accept|reject|all"),
+        "What to do with revisions when reading DOCX",
+    ),
+    option(
+        "",
+        &["strip-comments"],
+        Switch,
+        "Drop HTML comments in Markdown and Textile input",
+    ),
+    option(
+        "",
+        &["reference-links"],
+        Switch,
+        "Write reference links in Markdown and reStructuredText",
+    ),
+    option(
+        "",
+        &["reference-location"],
+        Required("block|section|document"),
+        "Where notes and link references go",
+    ),
+    option(
+        "",
+        &["figure-caption-position"],
+        Required("above|below"),
+        "Where figure captions go",
+    ),
+    option(
+        "",
+        &["table-caption-position"],
+        Required("above|below"),
+        "Where table captions go",
+    ),
+    option(
+        "",
+        &["markdown-headings"],
+        Required("setext|atx"),
+        "Style of level-one and level-two Markdown headings",
+    ),
+    option(
+        "",
+        &["list-tables"],
+        Switch,
+        "Write reStructuredText tables as list tables",
+    ),
+    option(
+        "",
+        &["listings"],
+        Switch,
+        "Deprecated: --syntax-highlighting=idiomatic",
+    ),
+    option(
+        "i",
+        &["incremental"],
+        Switch,
+        "Reveal list items one at a time in slide output",
+    ),
+    option(
+        "",
+        &["slide-level"],
+        Required("NUMBER"),
+        "Heading level that starts a slide (0-6)",
+    ),
+    option(
+        "",
+        &["section-divs"],
+        Switch,
+        "Wrap HTML sections in section elements",
+    ),
+    option(
+        "",
+        &["html-q-tags"],
+        Switch,
+        "Use q elements for quotations in HTML",
+    ),
+    option(
+        "",
+        &["email-obfuscation"],
+        Required("none|javascript|references"),
+        "Obscure mail addresses in HTML",
+    ),
+    option(
+        "",
+        &["id-prefix"],
+        Required("STRING"),
+        "Prefix for identifiers and internal links",
+    ),
+    option(
+        "T",
+        &["title-prefix"],
+        Required("STRING"),
+        "Text before the title in the HTML head",
+    ),
+    option(
+        "c",
+        &["css"],
+        Required("URL"),
+        "Use a stylesheet for HTML or EPUB output (repeatable)",
+    ),
+    option(
+        "",
+        &["epub-subdirectory"],
+        Required("DIRNAME"),
+        "Directory of the content in EPUB output (default: EPUB)",
+    ),
+    option(
+        "",
+        &["epub-cover-image"],
+        Required("FILE"),
+        "Use an image as the EPUB cover",
+    ),
+    option(
+        "",
+        &["epub-title-page"],
+        Switch,
+        "Include a title page in EPUB output",
+    ),
+    option(
+        "",
+        &["epub-metadata"],
+        Required("FILE"),
+        "Add Dublin Core elements to the EPUB metadata",
+    ),
+    option(
+        "",
+        &["epub-embed-font"],
+        Required("FILE"),
+        "Embed a font in EPUB output (repeatable)",
+    ),
+    option(
+        "",
+        &["split-level"],
+        Required("NUMBER"),
+        "Deepest heading level that starts a new EPUB or chunked HTML page",
+    ),
+    option(
+        "",
+        &["chunk-template"],
+        Required("PATHTEMPLATE"),
+        "File name pattern for chunked HTML pages",
+    ),
+    option(
+        "",
+        &["epub-chapter-level"],
+        Required("NUMBER"),
+        "Deprecated: --split-level",
+    ),
+    option(
+        "",
+        &["ipynb-output"],
+        Required("all|none|best"),
+        "Notebook output to keep",
+    ),
+    option(
+        "C",
+        &["citeproc"],
+        Flag,
+        "Resolve citations using a CSL style",
+    ),
+    option(
+        "",
+        &["bibliography"],
+        Required("FILE"),
+        "Load a local bibliography (repeatable)",
+    ),
+    option("", &["csl"], Required("FILE"), "Local CSL style"),
+    option(
+        "",
+        &["citation-abbreviations"],
+        Required("FILE"),
+        "Local JSON journal abbreviations",
+    ),
+    option(
+        "",
+        &["natbib"],
+        Flag,
+        "Use natbib for citations in LaTeX output",
+    ),
+    option(
+        "",
+        &["biblatex"],
+        Flag,
+        "Use biblatex for citations in LaTeX output",
+    ),
+    option(
+        "",
+        &["math-method"],
+        Required("METHOD"),
+        "How to write math: plain, mathml, webtex, mathjax, katex or gladtex, with an optional :URL",
+    ),
+    option("", &["mathml"], Flag, "Deprecated: --math-method=mathml"),
+    option(
+        "",
+        &["webtex"],
+        Optional("URL"),
+        "Deprecated: --math-method=webtex",
+    ),
+    option(
+        "",
+        &["mathjax"],
+        Optional("URL"),
+        "Deprecated: --math-method=mathjax",
+    ),
+    option(
+        "",
+        &["katex"],
+        Optional("URL"),
+        "Deprecated: --math-method=katex",
+    ),
+    option("", &["gladtex"], Flag, "Deprecated: --math-method=gladtex"),
+    option("", &["trace"], Switch, "Accepted; prints nothing"),
+    option(
+        "",
+        &["dump-args"],
+        Switch,
+        "Print the output and input names and exit",
+    ),
+    option("", &["ignore-args"], Switch, "Ignore input file arguments"),
+    option("", &["verbose"], Flag, "Report more"),
+    option("", &["quiet"], Flag, "Print no warnings"),
+    option(
+        "",
+        &["fail-if-warnings"],
+        Switch,
+        "Exit with status 3 if there were warnings",
+    ),
+    option(
+        "",
+        &["log"],
+        Required("FILE"),
+        "Write messages to a JSON file",
+    ),
+    option("", &["lang"], Required("LANG"), "Set the template language"),
+    option("", &["list-input-formats"], Flag, "List input formats"),
+    option("", &["list-output-formats"], Flag, "List output formats"),
+    option("v", &["version"], Flag, "Print version"),
+    option("h", &["help"], Flag, "Print help"),
+];
+
+pub(crate) fn usage() -> String {
+    let mut text = format!(
+        "folioforge {}\n\nUsage: folioforge [OPTIONS] [FILES]\n\nOptions:\n",
+        env!("CARGO_PKG_VERSION"),
+    );
+    for option in OPTIONS {
+        let (short_value, long_value) = match option.value {
+            Value::None => (String::new(), String::new()),
+            Value::Switch => (String::new(), "[=true|false]".to_owned()),
+            Value::Required(name) => (format!(" {name}"), format!("={name}")),
+            Value::Optional(name) => (format!("[{name}]"), format!("[={name}]")),
+        };
+        let names = option
+            .short
+            .chars()
+            .map(|short| format!("-{short}{short_value}"))
+            .chain(
+                option
+                    .long
+                    .iter()
+                    .map(|long| format!("--{long}{long_value}")),
+            )
+            .collect::<Vec<_>>()
+            .join(", ");
+        text.push_str(&format!("  {names}\n          {}\n", option.help));
+    }
+    text
+}
+
+/// The named option, or the only one whose name starts with `name`.
+fn find_long(name: &str) -> Result<(&'static OptionSpec, &'static str), Failure> {
+    let mut matches = OPTIONS.iter().flat_map(|option| {
+        option
+            .long
+            .iter()
+            .filter(|long| long.starts_with(name))
+            .map(move |long| (option, *long))
+    });
+    if let Some(exact) = matches.clone().find(|(_, long)| *long == name) {
+        return Ok(exact);
+    }
+    let first = matches
+        .next()
+        .ok_or_else(|| failure::usage(format!("Unknown option --{name}.")))?;
+    if matches.any(|(option, _)| !std::ptr::eq(option, first.0)) {
+        return Err(failure::usage(format!("option `--{name}' is ambiguous")));
+    }
+    Ok(first)
+}
+
+fn switch(value: Option<&str>, name: &str) -> Result<bool, Failure> {
+    match value.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        Some(_) => Err(failure::option(format!(
+            "Argument of --{name} must be either true or false"
+        ))),
+    }
+}
+
+/// Read the command line. Options take effect in the order they are given, so
+/// a defaults file overrides what precedes it and yields to what follows it.
+pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, Failure> {
+    let mut cli = Cli::default();
+    let mut files = Vec::new();
+    let mut args = args.into_iter();
+    while let Some(raw) = args.next() {
+        if raw == "--" {
+            files.extend(args.by_ref().map(PathBuf::from));
+            break;
+        }
+        let Some(argument) = raw
+            .to_str()
+            .filter(|text| text.starts_with('-') && *text != "-")
+        else {
+            files.push(PathBuf::from(raw));
+            continue;
+        };
+        let mut following = |name: &str, value_name: &str| {
+            args.next()
+                .ok_or_else(|| {
+                    failure::usage(format!("option `{name}' requires an argument {value_name}"))
+                })?
+                .into_string()
+                .map_err(|_| failure::option(format!("the value of {name} must be UTF-8")))
+        };
+        if let Some(long) = argument.strip_prefix("--") {
+            let (name, value) = match long.split_once('=') {
+                Some((name, value)) => (name, Some(value.to_owned())),
+                None => (long, None),
+            };
+            let (option, name) = find_long(name)?;
+            let value = match (option.value, value) {
+                (Value::None, Some(_)) => {
+                    return Err(failure::usage(format!(
+                        "option `--{name}' doesn't allow an argument"
+                    )));
+                }
+                (Value::Required(value_name), None) => {
+                    Some(following(&format!("--{name}"), value_name)?)
+                }
+                (_, value) => value,
+            };
+            cli.apply(option, value.as_deref())?;
+            continue;
+        }
+        let mut rest = &argument[1..];
+        while let Some(short) = rest.chars().next() {
+            rest = &rest[short.len_utf8()..];
+            let option = OPTIONS
+                .iter()
+                .find(|option| option.short.contains(short))
+                .ok_or_else(|| failure::usage(format!("Unknown option -{short}.")))?;
+            match option.value {
+                Value::None => cli.apply(option, None)?,
+                Value::Switch => {
+                    let value = ["true", "false"].into_iter().find(|value| rest == *value);
+                    if value.is_none() && rest.starts_with('=') {
+                        return Err(switch(Some(rest), option.long[0]).unwrap_err());
+                    }
+                    cli.apply(option, value)?;
+                    if value.is_some() {
+                        break;
+                    }
+                }
+                Value::Optional(_) => {
+                    cli.apply(option, (!rest.is_empty()).then_some(rest))?;
+                    break;
+                }
+                Value::Required(value_name) => {
+                    let value = if rest.is_empty() {
+                        following(&format!("-{short}"), value_name)?
+                    } else {
+                        rest.to_owned()
+                    };
+                    cli.apply(option, Some(&value))?;
+                    break;
+                }
+            }
+        }
+    }
+    if !cli.ignore_args {
+        cli.inputs.extend(files);
+    }
+    Ok(cli)
+}
+
+fn choice<T: Copy>(name: &str, value: &str, choices: &[(&str, T)]) -> Result<T, Failure> {
+    choices
+        .iter()
+        .find(|(choice, _)| *choice == value)
+        .map(|(_, meaning)| *meaning)
+        .ok_or_else(|| {
+            let names = choices
+                .iter()
+                .map(|(choice, _)| *choice)
+                .collect::<Vec<_>>();
+            failure::option(format!(
+                "Argument of --{name} must be one of {}",
+                names.join(", ")
+            ))
+        })
+}
+
+fn number<T: std::str::FromStr + PartialOrd>(
+    name: &str,
+    value: &str,
+    range: impl std::ops::RangeBounds<T>,
+    expected: &str,
+) -> Result<T, Failure> {
+    value
+        .parse()
+        .ok()
+        .filter(|number| range.contains(number))
+        .ok_or_else(|| failure::option(format!("Argument of --{name} must be {expected}")))
+}
+
+impl Cli {
+    fn apply(&mut self, option: &OptionSpec, value: Option<&str>) -> Result<(), Failure> {
+        let name = option.long[0];
+        if option.value == Switch {
+            return self.set_switch(name, switch(value, name)?);
+        }
+        match value {
+            Some(value) => self.set_value(name, value),
+            None => self.set_flag(name),
+        }
+    }
+
+    pub(crate) fn set_switch(&mut self, name: &str, on: bool) -> Result<(), Failure> {
+        let setting = match name {
+            "file-scope" => &mut self.file_scope,
+            "sandbox" => &mut self.sandbox,
+            "standalone" => &mut self.standalone,
+            "ascii" => &mut self.ascii,
+            "toc" => &mut self.table_of_contents,
+            "lof" => &mut self.list_of_figures,
+            "lot" => &mut self.list_of_tables,
+            "number-sections" => &mut self.number_sections,
+            "preserve-tabs" => &mut self.preserve_tabs,
+            "embed-resources" => &mut self.embed_resources,
+            "link-images" => &mut self.link_images,
+            "strip-comments" => &mut self.strip_comments,
+            "reference-links" => &mut self.reference_links,
+            "list-tables" => &mut self.list_tables,
+            "incremental" => &mut self.incremental,
+            "section-divs" => &mut self.section_divs,
+            "html-q-tags" => &mut self.html_q_tags,
+            "trace" => &mut self.trace,
+            "dump-args" => &mut self.dump_args,
+            "ignore-args" => &mut self.ignore_args,
+            "fail-if-warnings" => &mut self.fail_if_warnings,
+            "no-check-certificate" => return Ok(()),
+            "epub-title-page" => {
+                self.book.omit_title_page = !on;
+                return Ok(());
+            }
+            "listings" => {
+                self.deprecated(name, "--syntax-highlighting=idiomatic");
+                if on {
+                    self.syntax_highlighting = Some(SyntaxHighlighting::Idiomatic);
+                } else if self.syntax_highlighting == Some(SyntaxHighlighting::Idiomatic) {
+                    self.syntax_highlighting = None;
+                }
+                return Ok(());
+            }
+            "self-contained" => {
+                self.deprecated(name, "--embed-resources --standalone");
+                self.embed_resources = on;
+                self.standalone |= on;
+                return Ok(());
+            }
+            _ => return Err(failure::usage(format!("Unknown option --{name}."))),
+        };
+        *setting = on;
+        Ok(())
+    }
+
+    fn deprecated(&mut self, name: &str, replacement: &str) {
+        self.warnings
+            .push(format!("Deprecated: --{name}. Use {replacement} instead."));
+    }
+
+    fn set_flag(&mut self, name: &str) -> Result<(), Failure> {
+        match name {
+            "no-highlight" => {
+                self.deprecated(name, "--syntax-highlighting=none");
+                self.syntax_highlighting = Some(SyntaxHighlighting::None);
+            }
+            "citeproc" => self.citeproc = true,
+            "natbib" => self.cite_method = CiteMethod::Natbib,
+            "biblatex" => self.cite_method = CiteMethod::Biblatex,
+            "mathml" | "gladtex" => {
+                self.deprecated(name, &format!("--math-method={name}"));
+                self.math_method = Some(parse_math_method(name)?);
+            }
+            "webtex" | "mathjax" | "katex" => {
+                self.deprecated(name, &format!("--math-method={name}[:URL]"));
+                self.math_method = Some(parse_math_method(name)?);
+            }
+            "verbose" => self.verbosity = Verbosity::Info,
+            "quiet" => self.verbosity = Verbosity::Error,
+            "list-input-formats" => self.list = Some(Direction::Input),
+            "list-output-formats" => self.list = Some(Direction::Output),
+            "help" => {
+                print!("{}", usage());
+                std::process::exit(0);
+            }
+            "version" => {
+                println!("folioforge {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
+            _ => return Err(failure::usage(format!("Unknown option --{name}."))),
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_value(&mut self, name: &str, value: &str) -> Result<(), Failure> {
+        const POSITIVE: &str = "a number greater than 0";
+        let path = || PathBuf::from(value);
+        match name {
+            "from" => self.from = Some(value.to_owned()),
+            "to" => self.to = Some(value.to_owned()),
+            "output" => self.output = Some(path()),
+            "data-dir" => self.data_dir = Some(path()),
+            "metadata" => {
+                let (key, value) = parse_metadata(value);
+                self.add_metadata(key, value);
+            }
+            "metadata-file" => self.metadata_files.push(path()),
+            "defaults" => defaults::apply(self, value)?,
+            "template" => self.template = Some(path()),
+            "variable" => {
+                let (key, value) = value.split_once(['=', ':']).unwrap_or((value, "true"));
+                self.add_variable(key, value.into());
+            }
+            "variable-json" => {
+                let (key, value) = value.split_once(':').unwrap_or((value, "true"));
+                let value = serde_json::from_str(value).map_err(|error| {
+                    failure::option(format!("Could not parse '{value}' as JSON:\n{error}"))
+                })?;
+                self.add_variable(key, value);
+            }
+            "wrap" => {
+                self.wrap = Some(choice(
+                    name,
+                    value,
+                    &[
+                        ("auto", WrapMode::Auto),
+                        ("none", WrapMode::None),
+                        ("preserve", WrapMode::Preserve),
+                    ],
+                )?)
+            }
+            "toc-depth" => self.toc_depth = Some(number(name, value, 1..=6, "a number 1-6")?),
+            "number-offset" => {
+                self.number_offset = Some(
+                    value
+                        .split(',')
+                        .map(|part| part.trim().parse())
+                        .collect::<Result<_, _>>()
+                        .map_err(|_| {
+                            failure::option("could not parse argument of --number-offset")
+                        })?,
+                );
+                self.number_sections = true;
+            }
+            "top-level-division" => {
+                self.top_level_division = Some(choice(
+                    name,
+                    value,
+                    &[
+                        ("section", TopLevelDivision::Section),
+                        ("chapter", TopLevelDivision::Chapter),
+                        ("part", TopLevelDivision::Part),
+                        ("default", TopLevelDivision::Default),
+                    ],
+                )?)
+            }
+            "extract-media" => self.extract_media = Some(path()),
+            "resource-path" => {
+                // A later path is searched before an earlier one.
+                let mut paths = std::env::split_paths(value).collect::<Vec<_>>();
+                paths.extend(self.resource_paths.take().unwrap_or_default());
+                self.resource_paths = Some(paths);
+            }
+            "include-in-header" => self.include_in_header.push(path()),
+            "include-before-body" => self.include_before_body.push(path()),
+            "include-after-body" => self.include_after_body.push(path()),
+            "highlight-style" => {
+                self.deprecated(name, "--syntax-highlighting");
+                self.syntax_highlighting = Some(parse_syntax_highlighting(value)?);
+            }
+            "syntax-highlighting" => {
+                self.syntax_highlighting = Some(parse_syntax_highlighting(value)?);
+            }
+            "syntax-definition" => {
+                const LIMIT: usize = folio_formats::highlight::MAX_SYNTAX_DEFINITIONS;
+                if self.syntax_definition.len() >= LIMIT {
+                    return Err(failure::option(format!(
+                        "--syntax-definition supports at most {LIMIT} files"
+                    )));
+                }
+                self.syntax_definition.push(path());
+            }
+            "dpi" => self.dpi = Some(number(name, value, 1.., POSITIVE)?),
+            "eol" => {
+                self.line_ending = choice(
+                    name,
+                    value,
+                    &[
+                        ("crlf", LineEnding::CrLf),
+                        ("lf", LineEnding::Lf),
+                        ("native", LineEnding::NATIVE),
+                    ],
+                )?
+            }
+            "columns" => self.columns = Some(number(name, value, 1.., POSITIVE)?),
+            "tab-stop" => self.tab_stop = Some(number(name, value, 1.., POSITIVE)?),
+            "pdf-engine" => self.pdf_engine = Some(parse_pdf_engine(value)?),
+            "pdf-engine-opt" => self
+                .pdf_engine_options
+                .push(parse_pdf_engine_option(value)?),
+            "reference-doc" => self.reference_doc = Some(path()),
+            "request-header" | "typst-input" => {}
+            "abbreviations" => self.abbreviations = Some(path()),
+            "indented-code-classes" => {
+                self.indented_code_classes = value
+                    .split([',', ' '])
+                    .filter(|class| !class.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+            }
+            "default-image-extension" => self.default_image_extension = value.to_owned(),
+            "filter" | "lua-filter" => {
+                return Err(failure::filter(value));
+            }
+            "shift-heading-level-by" => {
+                self.shift_heading_level_by = Some(number(name, value, .., "an integer")?);
+            }
+            "base-header-level" => {
+                self.deprecated(name, "--shift-heading-level-by");
+                let level: i64 = number(name, value, 1..=5, "1-5")?;
+                self.shift_heading_level_by = Some(level - 1);
+            }
+            "track-changes" => {
+                self.track_changes = Some(choice(
+                    name,
+                    value,
+                    &[
+                        ("accept", TrackChanges::Accept),
+                        ("reject", TrackChanges::Reject),
+                        ("all", TrackChanges::All),
+                    ],
+                )?)
+            }
+            "reference-location" => {
+                self.reference_location = choice(
+                    name,
+                    value,
+                    &[
+                        ("block", BlockPosition::Block),
+                        ("section", BlockPosition::Section),
+                        ("document", BlockPosition::Document),
+                    ],
+                )?
+            }
+            "figure-caption-position" | "table-caption-position" => {
+                let position = choice(
+                    name,
+                    value,
+                    &[
+                        ("above", CaptionPosition::Above),
+                        ("below", CaptionPosition::Below),
+                    ],
+                )?;
+                if name.starts_with("figure") {
+                    self.figure_caption_position = Some(position);
+                } else {
+                    self.table_caption_position = Some(position);
+                }
+            }
+            "markdown-headings" => {
+                self.setext_headings = choice(name, value, &[("setext", true), ("atx", false)])?;
+            }
+            "slide-level" => {
+                self.slide_level = Some(number(name, value, 0..=6, "a number between 0 and 6")?);
+            }
+            "email-obfuscation" => {
+                choice(
+                    name,
+                    value,
+                    &[("references", ()), ("javascript", ()), ("none", ())],
+                )?;
+                self.email_obfuscation = Some(value.to_owned());
+            }
+            "id-prefix" => self.identifier_prefix = value.to_owned(),
+            "title-prefix" => {
+                self.title_prefix = Some(value.to_owned());
+                self.standalone = true;
+            }
+            "css" => self.book.stylesheets.push(path()),
+            "epub-subdirectory" => self.book.directory = Some(value.to_owned()),
+            "epub-cover-image" => self.book.cover_image = Some(path()),
+            "epub-metadata" => self.book.metadata = Some(path()),
+            "epub-embed-font" => self.book.fonts.push(path()),
+            "split-level" | "epub-chapter-level" => {
+                if name == "epub-chapter-level" {
+                    self.deprecated(name, "--split-level");
+                }
+                self.book.split_level =
+                    Some(number(name, value, 1..=6, "a number between 1 and 6")?);
+            }
+            "chunk-template" => self.book.chunk_template = Some(value.to_owned()),
+            "ipynb-output" => {
+                self.ipynb_output = Some(choice(
+                    name,
+                    value,
+                    &[
+                        ("all", IpynbOutput::All),
+                        ("none", IpynbOutput::None),
+                        ("best", IpynbOutput::Best),
+                    ],
+                )?)
+            }
+            "bibliography" => self.bibliographies.push(path()),
+            "csl" => self.csl = Some(path()),
+            "citation-abbreviations" => self.citation_abbreviations = Some(path()),
+            "math-method" => self.math_method = Some(parse_math_method(value)?),
+            "webtex" | "mathjax" | "katex" => {
+                self.deprecated(name, &format!("--math-method={name}[:URL]"));
+                self.math_method = Some(parse_math_method(&format!("{name}:{value}"))?);
+            }
+            "log" => self.log = Some(path()),
+            "lang" => self.language = Some(value.to_owned()),
+            _ => return Err(failure::usage(format!("Unknown option --{name}."))),
+        }
+        Ok(())
+    }
+
+    /// Set a metadata value, or add it to the values the key already has.
+    pub(crate) fn add_metadata(&mut self, key: &str, value: MetaValue) {
+        let value = match self.metadata.remove(key) {
+            None => value,
+            Some(MetaValue::List(mut values)) => {
+                values.push(value);
+                MetaValue::List(values)
+            }
+            Some(first) => MetaValue::List(vec![first, value]),
+        };
+        self.metadata.insert(key.to_owned(), value);
+    }
+
+    /// Set a template variable, or add it to the values the key already has.
+    pub(crate) fn add_variable(&mut self, key: &str, value: serde_json::Value) {
+        use serde_json::Value;
+        let value = match self.variables.remove(key) {
+            None => value,
+            Some(Value::Array(mut values)) => {
+                values.push(value);
+                Value::Array(values)
+            }
+            Some(first) => Value::Array(vec![first, value]),
+        };
+        self.variables.insert(key.to_owned(), value);
+    }
+
+    /// Directories that hold what `--data-dir` can hold.
+    pub(crate) fn data_directory(&self) -> Option<PathBuf> {
+        self.data_dir.clone().or_else(default_data_directory)
+    }
+}
+
+fn default_data_directory() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os(if cfg!(windows) { "APPDATA" } else { "HOME" }).map(|home| {
+                let home = PathBuf::from(home);
+                if cfg!(windows) {
+                    home
+                } else {
+                    home.join(".local/share")
+                }
+            })
+        })?;
+    Some(base.join("pandoc")).filter(|path| path.is_dir())
+}
+
+pub(crate) fn parse_metadata(value: &str) -> (&str, MetaValue) {
+    let Some((key, value)) = value.split_once(['=', ':']) else {
+        return (value, MetaValue::Bool(true));
+    };
+    let value = match value {
+        "true" | "True" | "TRUE" => MetaValue::Bool(true),
+        "false" | "False" | "FALSE" => MetaValue::Bool(false),
+        value => MetaValue::String(value.to_owned()),
+    };
+    (key, value)
+}
+
+fn parse_math_method(value: &str) -> Result<MathMethod, Failure> {
+    let (name, url) = value.split_once(':').unwrap_or((value, ""));
+    let url = url.to_owned();
+    match name {
+        "plain" => Ok(MathMethod::Plain),
+        "mathml" => Ok(MathMethod::MathML),
+        "webtex" if url.is_empty() => Ok(MathMethod::WebTeX {
+            url: "https://latex.codecogs.com/png.latex?".to_owned(),
+        }),
+        "webtex" => Ok(MathMethod::WebTeX { url }),
+        "katex" => Ok(MathMethod::Katex { url }),
+        "mathjax" => Ok(MathMethod::MathJax { url }),
+        "gladtex" => Ok(MathMethod::GladTeX { url }),
+        _ => Err(failure::option(format!(
+            "Unknown math-method '{name}'. Expected one of: plain, mathml, webtex, mathjax, katex, gladtex."
+        ))),
+    }
+}
+
+fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure> {
+    match value {
+        "default" => return Ok(SyntaxHighlighting::Default),
+        "none" => return Ok(SyntaxHighlighting::None),
+        "idiomatic" => return Ok(SyntaxHighlighting::Idiomatic),
+        _ => {}
+    }
+    let style = value.to_ascii_lowercase();
+    if folio_formats::highlight::is_supported_style(&style) {
+        return Ok(SyntaxHighlighting::Style(style));
+    }
+    Err(failure::option(format!("Unknown highlight-style {value}")))
+}
+
+/// Names of the engines that `--pdf-engine` accepts, bare or as a path.
+const PDF_ENGINES: &[&str] = &[
+    "weasyprint",
+    "wkhtmltopdf",
+    "pagedjs-cli",
+    "prince",
+    "pdflatex",
+    "lualatex",
+    "xelatex",
+    "latexmk",
+    "tectonic",
+    "pdfroff",
+    "groff",
+    "typst",
+    "context",
+];
+
+fn parse_pdf_engine(value: &str) -> Result<String, Failure> {
+    let name = Path::new(value)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if PDF_ENGINES.contains(&name.as_str()) {
+        return Ok(value.to_owned());
+    }
+    Err(failure::option(format!(
+        "Argument of --pdf-engine must be one of {}",
+        PDF_ENGINES.join(", ")
+    )))
+}
+
+fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, Failure> {
+    match value {
+        "-file-line-error" => Ok(PdfEngineOption::FileLineError),
+        "-synctex=0" => Ok(PdfEngineOption::Synctex(false)),
+        "-synctex=1" => Ok(PdfEngineOption::Synctex(true)),
+        _ => Err(failure::option(format!(
+            "unsupported --pdf-engine-opt {value:?}; allowed options are -file-line-error, -synctex=0, and -synctex=1"
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cli, LineEnding, Verbosity, parse_args};
+    use crate::failure::Failure;
+    use folio_formats::MetaValue;
+    use folio_formats::registry::{
+        MathMethod, PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
+    };
+    use serde_json::json;
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    fn parse(args: &[&str]) -> Result<Cli, Failure> {
+        parse_args(args.iter().map(OsString::from))
+    }
+
+    fn message(args: &[&str]) -> String {
+        let failure = parse(args).err().expect("the arguments are wrong");
+        assert_eq!(failure.status, 6, "{args:?}");
+        failure.message
+    }
+
+    #[test]
+    fn values_follow_or_are_attached() {
+        let cli = parse(&["-tlatex", "--fro", "rst", "-so", "out", "a", "--", "-b"]).unwrap();
+        assert_eq!(cli.to.as_deref(), Some("latex"));
+        assert_eq!(cli.from.as_deref(), Some("rst"));
+        assert!(cli.standalone);
+        assert_eq!(cli.output, Some(PathBuf::from("out")));
+        assert_eq!(cli.inputs, [PathBuf::from("a"), PathBuf::from("-b")]);
+        assert!(parse(&["-sN"]).unwrap().number_sections);
+        assert!(!parse(&["-sfalse"]).unwrap().standalone);
+        assert!(
+            !parse(&["-N", "--number-sections=FALSE"])
+                .unwrap()
+                .number_sections
+        );
+    }
+
+    #[test]
+    fn wrong_options_are_named() {
+        assert!(message(&["--f=html"]).contains("ambiguous"));
+        assert!(message(&["--nonesuch"]).contains("--nonesuch"));
+        assert!(message(&["-Z"]).contains("-Z"));
+        assert!(message(&["-o"]).contains("requires an argument FILE"));
+        assert!(message(&["--citeproc=true"]).contains("doesn't allow"));
+        assert!(message(&["-s=true"]).contains("--standalone"));
+        for wrong in [
+            "--columns=0",
+            "--wrap=other",
+            "--toc-depth=0",
+            "--toc-depth=7",
+            "--slide-level=7",
+            "--split-level=0",
+            "--base-header-level=0",
+            "--number-offset=1,x",
+            "--number-offset=",
+            "--math-method=nonesuch",
+            "--ipynb-output=nonesuch",
+            "--top-level-division=nonesuch",
+            "--syntax-highlighting=nonesuch",
+            "--pdf-engine=nonesuch",
+            "--pdf-engine-opt=-shell-escape",
+            "--variable-json=a:[1",
+        ] {
+            message(&[wrong]);
+        }
+    }
+
+    #[test]
+    fn filters_and_lua_are_refused() {
+        for args in [["-F", "x"], ["-L", "x.lua"]] {
+            let failure = parse(&args).err().expect("filters are refused");
+            assert_eq!(failure.status, 83);
+            assert!(failure.message.contains("does not support filters"));
+        }
+    }
+
+    #[test]
+    fn repeated_keys_make_lists() {
+        let cli = parse(&["-M", "a=A", "-Ma:B", "-M", "a", "-Mb=True", "-Mc=tRUE"]).unwrap();
+        assert_eq!(
+            cli.metadata["a"],
+            MetaValue::List(vec![
+                MetaValue::String("A".into()),
+                MetaValue::String("B".into()),
+                MetaValue::Bool(true),
+            ])
+        );
+        assert_eq!(cli.metadata["b"], MetaValue::Bool(true));
+        assert_eq!(cli.metadata["c"], MetaValue::String("tRUE".into()));
+        let cli = parse(&["-Vx=1", "-Vx", "--variable-json=x:{\"y\":2}"]).unwrap();
+        assert_eq!(cli.variables["x"], json!(["1", "true", { "y": 2 }]));
+    }
+
+    #[test]
+    fn the_last_of_several_settings_wins() {
+        let cli = parse(&[
+            "-thtml",
+            "-trst",
+            "--mathml",
+            "--katex=u",
+            "--verbose",
+            "--quiet",
+        ])
+        .unwrap();
+        assert_eq!(cli.to.as_deref(), Some("rst"));
+        assert_eq!(cli.math_method, Some(MathMethod::Katex { url: "u".into() }));
+        assert_eq!(cli.warnings.len(), 2);
+        assert_eq!(cli.verbosity, Verbosity::Error);
+    }
+
+    #[test]
+    fn values_have_their_types() {
+        let cli = parse(&[
+            "--number-offset=-2,4",
+            "--top-level-division=chapter",
+            "--base-header-level=2",
+            "--listings",
+            "--eol=crlf",
+            "--pdf-engine-opt=-synctex=1",
+            "--indented-code-classes=a, b c",
+            "--title-prefix=T",
+        ])
+        .unwrap();
+        assert_eq!(cli.number_offset, Some(vec![-2, 4]));
+        assert!(cli.number_sections);
+        assert_eq!(cli.top_level_division, Some(TopLevelDivision::Chapter));
+        assert_eq!(cli.shift_heading_level_by, Some(1));
+        assert_eq!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic));
+        assert_eq!(cli.line_ending, LineEnding::CrLf);
+        assert_eq!(cli.pdf_engine_options, [PdfEngineOption::Synctex(true)]);
+        assert_eq!(cli.indented_code_classes, ["a", "b", "c"]);
+        assert!(cli.standalone);
+    }
+
+    #[test]
+    fn later_resource_paths_are_searched_first() {
+        let separator = if cfg!(windows) { ';' } else { ':' };
+        let first = format!("--resource-path=a{separator}b");
+        let cli = parse(&[&first, "--resource-path=c"]).unwrap();
+        assert_eq!(
+            cli.resource_paths,
+            Some(["c", "a", "b"].map(PathBuf::from).to_vec())
+        );
+    }
+}

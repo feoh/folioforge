@@ -70,8 +70,8 @@ fn book_options_select_styles_levels_and_directories() {
     );
     assert!(member(&output.stdout, "OPS/text/ch002.xhtml").contains("<h2>Two</h2>"));
     assert!(!member(&output.stdout, "OPS/content.opf").contains("title_page"));
-    let refused = run(&["-t", "html", "--css=a.css"], &directory);
-    assert!(!refused.status.success());
+    let unused = run(&["-t", "html", "--css=a.css"], &directory);
+    assert!(unused.status.success());
     fs::remove_dir_all(directory).unwrap();
 }
 
