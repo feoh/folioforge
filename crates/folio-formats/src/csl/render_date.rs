@@ -187,7 +187,7 @@ impl Evaluator<'_> {
                         value,
                         date,
                         part,
-                        trim || index > 0 || from == 0,
+                        trim || index > 0,
                         !trim || index < to - from,
                     )
                 })

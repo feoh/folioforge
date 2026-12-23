@@ -608,6 +608,14 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool) {
             index += 2;
             continue;
         }
+        if let Inline::Cite(_, content) = &inlines[index]
+            && output::last_character(content) == Some('.')
+            && let Some(Inline::Str(text)) = inlines.get_mut(index + 1)
+            && text.starts_with('.')
+        {
+            text.remove(0);
+            drop_empty(inlines, index + 1);
+        }
         if after_punctuation && has_note(&inlines[index]) {
             let stops = |c: char| matches!(c, '.' | ',' | ';' | ':' | '?' | '!');
             if let Some(marks) = leading_marks(inlines.get_mut(index + 1), stops) {

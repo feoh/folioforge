@@ -9,8 +9,8 @@ use super::number;
 use super::output::{Node, Tag};
 use super::render_names::Person;
 use super::style::{
-    Area, Branch, Condition, Element, Format, Kind, Label, Match, NameOptions, NumberForm, Plural,
-    Position, Style, TermForm,
+    Area, Branch, Condition, Element, Format, Kind, Label, Match, NameOptions, Names, NumberForm,
+    Plural, Position, Style, TermForm,
 };
 use super::text_case;
 use folio_core::model::Inline;
@@ -72,7 +72,11 @@ pub(super) struct Evaluator<'a> {
     pub(super) year_suffix_done: bool,
     /// Variables that a substitution already rendered.
     pub(super) substituted: Vec<String>,
+    /// Macros whose output stood in for missing names.
+    pub(super) substituted_macros: Vec<String>,
     pub(super) substituting: bool,
+    /// The names element whose substitutes are evaluated.
+    pub(super) inherited_names: Option<Rc<Names>>,
     /// Everyone named so far.
     pub(super) people: Vec<Person>,
     called: usize,
@@ -103,7 +107,12 @@ pub(super) fn identifier_url(variable: &str, value: &str) -> Option<String> {
     if value.starts_with("http://") || value.starts_with("https://") {
         Some(value.to_owned())
     } else if base.is_empty() {
-        value.contains("://").then(|| value.to_owned())
+        let scheme = if value.contains("://") {
+            ""
+        } else {
+            "https://"
+        };
+        Some(format!("{scheme}{value}"))
     } else {
         Some(format!("{base}{value}"))
     }
@@ -130,7 +139,9 @@ impl<'a> Evaluator<'a> {
             explicit_year_suffix: false,
             year_suffix_done: false,
             substituted: Vec::new(),
+            substituted_macros: Vec::new(),
             substituting: false,
+            inherited_names: None,
             people: Vec::new(),
             called: 0,
             filled: 0,
@@ -186,6 +197,10 @@ impl<'a> Evaluator<'a> {
         let format = &element.format;
         match &element.kind {
             Kind::Variable { name, short } => self.variable(name, *short, format),
+            Kind::Macro(name) if self.substituted_macros.contains(name) => {
+                self.count(false);
+                Node::Empty
+            }
             Kind::Macro(name) => {
                 let Some(children) = self.style.macros.get(name) else {
                     self.error
@@ -429,30 +444,21 @@ impl<'a> Evaluator<'a> {
         if self.substituting && !node.is_empty() {
             self.substituted.push(name.to_owned());
         }
+        let mut node = node;
+        if !node.is_empty() && (format.text_case.is_some() || format.strip_periods) {
+            self.recase(&mut node, format);
+        }
+        if name == "title" {
+            return node.tagged(Tag::Title).formatted(format);
+        }
         let url = self
             .links
             .then(|| identifier_url(&item_name(name), &self.value(name)?))
             .flatten();
-        if name == "title" {
-            let mut node = node;
-            if !node.is_empty() && (format.text_case.is_some() || format.strip_periods) {
-                self.recase(&mut node, format);
-            }
-            return node.tagged(Tag::Title).formatted(format);
+        match url {
+            Some(url) if !node.is_empty() => Node::Link(url, Box::new(node)).formatted(format),
+            _ => node.formatted(format),
         }
-        let Some(url) = url.filter(|_| !node.is_empty()) else {
-            return self.styled(node, format);
-        };
-        // An address written as a prefix belongs to the link.
-        if format.prefix.starts_with("http") {
-            let prefixed = Node::Join(String::new(), vec![Node::text(&format.prefix), node]);
-            let rest = Format {
-                prefix: String::new(),
-                ..format.clone()
-            };
-            return self.styled(Node::Link(url, Box::new(prefixed)), &rest);
-        }
-        self.styled(Node::Link(url, Box::new(node)), format)
     }
 
     fn page_ranges(&self, text: &str, format: Option<super::style::PageRange>) -> String {

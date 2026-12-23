@@ -4,9 +4,10 @@ use super::evaluate::{Evaluator, Mode};
 use super::item::Name;
 use super::output::{Node, Tag};
 use super::style::{
-    And, DemoteParticle, Element, Format, Kind, NameForm, NameOptions, Names, Position, Precedes,
-    SortOrder, TermForm,
+    And, DemoteParticle, Format, Kind, NameForm, NameOptions, Names, Position, Precedes, SortOrder,
+    TermForm,
 };
+use std::rc::Rc;
 
 /// How much of a given name disambiguation adds to a short name.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -145,6 +146,19 @@ fn merged(own: &Format, outer: &Format) -> Format {
 
 impl Evaluator<'_> {
     pub(super) fn names(&mut self, names: &Names, format: &Format) -> Node {
+        // Names without instructions of their own take those of the element
+        // that they substitute.
+        let bare = !names.has_name && names.label.is_none() && names.et_al.is_none();
+        let inherited = self
+            .inherited_names
+            .clone()
+            .filter(|_| bare)
+            .map(|inherited| Names {
+                variables: names.variables.clone(),
+                substitute: names.substitute.clone(),
+                ..(*inherited).clone()
+            });
+        let names = inherited.as_ref().unwrap_or(names);
         let mut options = self.sort_names.or(&names.options).or(&self.names);
         if self.mode == Mode::Sort {
             options.sort_order = Some(SortOrder::All);
@@ -231,22 +245,18 @@ impl Evaluator<'_> {
     fn substitute(&mut self, names: &Names, format: &Format) -> Node {
         for element in &names.substitute {
             let was = std::mem::replace(&mut self.substituting, true);
-            let node = match &element.kind {
-                Kind::Names(own) if !own.has_name && own.label.is_none() && own.et_al.is_none() => {
-                    let inherited = Element {
-                        kind: Kind::Names(Box::new(Names {
-                            variables: own.variables.clone(),
-                            substitute: Vec::new(),
-                            ..names.clone()
-                        })),
-                        format: element.format.clone(),
-                    };
-                    self.element(&inherited)
-                }
-                _ => self.element(element),
-            };
+            let outer_names = self.inherited_names.replace(Rc::new(Names {
+                variables: Vec::new(),
+                substitute: Vec::new(),
+                ..names.clone()
+            }));
+            let node = self.element(element);
+            self.inherited_names = outer_names;
             self.substituting = was;
             if !node.is_empty() {
+                if let Kind::Macro(name) = &element.kind {
+                    self.substituted_macros.push(name.clone());
+                }
                 let outer = Format {
                     delimiter: String::new(),
                     ..format.clone()

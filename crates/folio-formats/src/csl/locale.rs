@@ -53,6 +53,8 @@ pub(super) struct Locales {
     chain: Vec<Locale>,
     /// Where the locales of the style end in the chain.
     archived: usize,
+    /// Where the English terms that fill gaps start in the chain.
+    fallback: usize,
 }
 
 pub(super) fn read(source: &Xml) -> Result<Locale, String> {
@@ -200,7 +202,11 @@ impl Locales {
         files.extend(primary_dialect(base));
         files.push("en-US");
         let mut loaded: Vec<&str> = Vec::new();
+        let mut fallback = None;
         for file in files {
+            if file == "en-US" && !loaded.is_empty() {
+                fallback.get_or_insert(chain.len());
+            }
             if loaded.iter().any(|name| name.eq_ignore_ascii_case(file)) {
                 continue;
             }
@@ -217,8 +223,9 @@ impl Locales {
         }
         Ok(Self {
             language: language.to_owned(),
-            chain,
             archived: own,
+            fallback: fallback.unwrap_or(chain.len()),
+            chain,
         })
     }
 
@@ -228,7 +235,15 @@ impl Locales {
 
     /// A term in the wanted form or the form that CSL falls back to.
     pub(super) fn term(&self, name: &str, form: TermForm) -> Option<&Term> {
-        Self::find_term(&self.chain, name, form)
+        self.term_after(0, name, form)
+    }
+
+    /// Find a term from a place in the chain on. Every form in the wanted
+    /// language comes before the English terms.
+    fn term_after(&self, start: usize, name: &str, form: TermForm) -> Option<&Term> {
+        let fallback = self.fallback.max(start);
+        Self::find_term(&self.chain[start..fallback], name, form)
+            .or_else(|| Self::find_term(&self.chain[fallback..], name, form))
     }
 
     fn find_term<'a>(chain: &'a [Locale], name: &str, form: TermForm) -> Option<&'a Term> {
@@ -345,7 +360,7 @@ impl Locales {
         let mut words = Vec::new();
         for label in super::locator::LABELS {
             for form in [TermForm::Long, TermForm::Short, TermForm::Symbol] {
-                if let Some(term) = Self::find_term(&self.chain[self.archived..], label, form) {
+                if let Some(term) = self.term_after(self.archived, label, form) {
                     for word in [&term.single, &term.multiple] {
                         words.push((word.to_lowercase(), *label));
                     }

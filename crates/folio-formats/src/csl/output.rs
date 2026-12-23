@@ -59,9 +59,46 @@ impl Node {
 
     pub(super) fn formatted(self, format: &Format) -> Self {
         if self.is_empty() {
-            Self::Empty
-        } else {
-            Self::Format(Box::new(format.clone()), Box::new(self))
+            return Self::Empty;
+        }
+        match self.only_link() {
+            // An address that the affixes complete is linked with them.
+            Some(url) if format!("{}{}", format.prefix, self.plain()).eq_ignore_ascii_case(url) => {
+                let url = url.to_owned();
+                let inner = Self::Format(Box::new(format.clone()), Box::new(self.without_links()));
+                Self::Link(url, Box::new(inner))
+            }
+            _ => Self::Format(Box::new(format.clone()), Box::new(self)),
+        }
+    }
+
+    pub(super) fn plain(&self) -> String {
+        crate::layout::blocks::stringify(&self.render())
+    }
+
+    /// The address when the whole output is one link.
+    fn only_link(&self) -> Option<&str> {
+        match self {
+            Self::Link(url, _) => Some(url),
+            Self::Join(_, children) => {
+                let mut filled = children.iter().filter(|child| !child.is_empty());
+                match (filled.next(), filled.next()) {
+                    (Some(only), None) => only.only_link(),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn without_links(self) -> Self {
+        match self {
+            Self::Link(_, child) => *child,
+            Self::Join(delimiter, children) => Self::Join(
+                delimiter,
+                children.into_iter().map(Self::without_links).collect(),
+            ),
+            other => other,
         }
     }
 
@@ -141,7 +178,8 @@ impl Node {
             Self::NoCase(child) => vec![span("nocase", child.render())],
             Self::Link(url, child) => {
                 let children = child.render();
-                if children.is_empty() {
+                // An entry without output still links to its address.
+                if children.is_empty() && !matches!(**child, Self::Empty) {
                     children
                 } else {
                     vec![link(url, children)]
