@@ -1,0 +1,68 @@
+#+TITLE: Tidepool survey handbook
+#+AUTHOR: Mara Quill
+#+DATE: 2024-05-11
+
+* Survey day :field:
+:PROPERTIES:
+:CUSTOM_ID: survey-day
+:END:
+
+Low water exposes /three/ pools, *two* ledges and one +sandbar+ gully; see
+[[https://example.org/tides][the club site]] or [[#results][the results]].
+Write H_{2}O and m^{2} by hand; type ~count --all~ or =count= at the desk.[fn:kit]
+
+[fn:kit] The kit lives in the /blue/ shed.
+
+** Before you leave
+
+- Check the tide table
+  - low water at 06:40
+    - carry a lamp
+- Pack the quadrat
+
+1. Walk to the marker post
+2. Lay the quadrat
+   1. Photograph it
+   2. Count the limpets
+
+- [X] Book the boat
+- [ ] Charge the radios
+
+Two words to know:
+
+- Quadrat :: A square frame, 0.5 m a side.
+- Splash zone :: Rock wetted by spray only.
+
+** TODO Results
+:PROPERTIES:
+:CUSTOM_ID: results
+:END:
+
+#+CAPTION: Counts for May
+| Pool  | Limpets | Notes     |
+|-------+---------+-----------|
+| North |      14 | shaded    |
+| South |       9 | /exposed/ |
+
+#+CAPTION: A limpet on wet rock
+#+NAME: fig:limpet
+[[file:limpet.png]]
+
+#+BEGIN_QUOTE
+Leave every stone as you found it.
+#+END_QUOTE
+
+#+BEGIN_SRC python
+def density(count, area):
+    return count / area
+#+END_SRC
+
+The density is $d = n / a$, so
+
+\begin{equation}
+d = 14 / 0.25
+\end{equation}
+
+-----
+
+Fish and chips afterwards.

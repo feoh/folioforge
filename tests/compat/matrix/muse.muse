@@ -1,0 +1,51 @@
+#title Tidepool survey handbook
+#author Mara Quill
+#date 2024-05-11
+#lang en
+
+* Survey day
+
+Low water exposes *three* pools, **two** ledges and one <del>sandbar</del> gully; see
+[[https://example.org/tides][the club site]] or [[#results][the results]].
+Write H<sub>2</sub>O and m<sup>2</sup> by hand; type =count= at the desk.[1]
+
+** Before you leave
+
+ - Check the tide table
+   - low water at 06:40
+     - carry a lamp
+ - Pack the quadrat
+
+ 1. Walk to the marker post
+ 2. Lay the quadrat
+    1. Photograph it
+    2. Count the limpets
+
+ Quadrat :: A square frame, 0.5 m a side.
+
+#results
+** Results
+
+ Pool || Limpets || Notes
+ North | 14 | shaded
+ South | 9 | *exposed*
+ |+ Counts for May +|
+
+[[limpet.png][A limpet on wet rock]]
+
+<quote>
+Leave every stone as you found it.
+</quote>
+
+<example>
+density = count / area
+</example>
+
+> Gannet Cove
+>    North path
+
+----
+
+Fish and chips afterwards.
+
+[1] The kit lives in the *blue* shed.

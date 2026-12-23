@@ -1,0 +1,40 @@
+---+ Survey day
+
+Low water exposes _three_ pools, *two* ledges and one <del>sandbar</del> gully; see
+[[https://example.org/tides][the club site]] or TidePools.
+Write H<sub>2</sub>O and m<sup>2</sup> by hand; type =count --all= at the desk.
+
+---++ Before you leave
+
+   * Check the tide table
+      * low water at 06:40
+         * carry a lamp
+   * Pack the quadrat
+
+   1. Walk to the marker post
+   1. Lay the quadrat
+      1. Photograph it
+      1. Count the limpets
+
+   $ Quadrat: A square frame, 0.5 m a side.
+   $ Splash zone: Rock wetted by spray only.
+
+---++ Results
+
+|*Pool*|*Limpets*|*Notes*|
+| North |  14 | shaded |
+| South |  9 | _exposed_ |
+
+<img src="limpet.png" alt="A limpet on wet rock" />
+
+<blockquote>
+Leave every stone as you found it.
+</blockquote>
+
+<verbatim>
+density = count / area
+</verbatim>
+
+---
+
+Fish & chips with !NoLink afterwards.

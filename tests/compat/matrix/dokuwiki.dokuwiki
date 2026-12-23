@@ -1,0 +1,37 @@
+====== Survey day ======
+
+Low water exposes //three// pools, **two** ledges, one <del>sandbar</del> and a __gully__; see
+[[https://example.org/tides|the club site]] or [[handbook:results|the results]].
+Write H<sub>2</sub>O and m<sup>2</sup> by hand; type ''count --all'' at the desk.((The kit lives in the //blue// shed.))
+
+===== Before you leave =====
+
+  * Check the tide table
+    * low water at 06:40
+      * carry a lamp
+  * Pack the quadrat
+
+  - Walk to the marker post
+  - Lay the quadrat
+    - Photograph it
+    - Count the limpets
+
+===== Results =====
+
+^ Pool  ^ Limpets ^ Notes      ^
+| North |      14 |  shaded    |
+| South |       9 | //exposed//|
+
+{{limpet.png?120|A limpet on wet rock}}
+
+> Leave every stone as you found it.
+>> Even the small ones.
+
+<code python>
+def density(count, area):
+    return count / area
+</code>
+
+----
+
+"Fish" & chips afterwards.

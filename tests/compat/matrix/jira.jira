@@ -1,0 +1,42 @@
+h1. Survey day
+
+{anchor:survey}Low water exposes _three_ pools, *two* ledges, one -sandbar- and a +gully+; see
+[the club site|https://example.org/tides] or [the results|#results].
+Write H{~}2{~}O and m{^}2{^} by hand; type {{count}} at the desk. {color:red}Mind the swell.{color}
+
+h2. Before you leave
+
+* Check the tide table
+** low water at 06:40
+*** carry a lamp
+* Pack the quadrat
+
+# Walk to the marker post
+# Lay the quadrat
+## Photograph it
+## Count the limpets
+
+h2. Results
+
+||Pool||Limpets||Notes||
+|North|14|shaded|
+|South|9|_exposed_|
+
+!limpet.png|alt=A limpet on wet rock,width=120!
+
+{quote}
+Leave every stone as you found it.
+{quote}
+
+{code:python}
+def density(count, area):
+    return count / area
+{code}
+
+{panel:title=Safety}
+Watch for swell after storms.
+{panel}
+
+----
+
+Ask [~mquill] about fish & chips afterwards.

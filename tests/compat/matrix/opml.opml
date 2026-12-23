@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Tidepool survey handbook</title>
+    <dateModified>Sat, 11 May 2024 09:00:00 GMT</dateModified>
+    <ownerName>Mara Quill</ownerName>
+  </head>
+  <body>
+    <outline text="Survey day" _note="Low water exposes *three* pools and **two** ledges; see [the club site](https://example.org/tides).&#10;&#10;- Check the tide table&#10;    - low water at 06:40&#10;- Pack the quadrat">
+      <outline text="Before &lt;em&gt;you&lt;/em&gt; leave" _note="1. Walk to the marker post&#10;2. Lay the quadrat"/>
+      <outline text="Results" _note="| Pool  | Limpets |&#10;|:------|--------:|&#10;| North |      14 |&#10;&#10;![A limpet](limpet.png)&#10;&#10;Type `count --all`.[^kit]&#10;&#10;[^kit]: The kit lives in the blue shed.">
+        <outline text="May &amp;amp; June"/>
+      </outline>
+    </outline>
+    <outline text="Club site" type="link" url="https://example.org/tides"/>
+  </body>
+</opml>
