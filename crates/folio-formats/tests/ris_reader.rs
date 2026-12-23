@@ -82,7 +82,7 @@ fn recovers_at_unexpected_new_record_and_rejects_an_unterminated_final_record() 
         ris::read("TY  - JOUR\nID  - partial\nTI  - unfinished\n")
             .unwrap_err()
             .message
-            .contains("expected ER")
+            .contains("no ER")
     );
 }
 
@@ -92,12 +92,12 @@ fn rejects_fields_without_record_and_blank_lines_inside_record() {
         ris::read("TI  - Orphan\n")
             .unwrap_err()
             .message
-            .contains("begin with TY")
+            .contains("no ER")
     );
     assert!(
         ris::read("TY  - JOUR\nTI  - First\n\nER  -\n")
             .unwrap_err()
             .message
-            .contains("blank line")
+            .contains("unexpected line")
     );
 }

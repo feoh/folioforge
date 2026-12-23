@@ -1,0 +1,822 @@
+[
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5,
+3
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019
+],
+[
+2020
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5
+],
+[
+2019,
+7
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5,
+1
+],
+[
+2019,
+5,
+9
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5
+],
+[
+2020,
+5
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019
+],
+[
+2020,
+3
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5
+],
+[
+2020
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019
+]
+],
+"circa": true
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5
+],
+[
+2020
+]
+],
+"circa": true
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+13
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+14
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+21
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+16
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019
+]
+],
+"season": 2
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+-50
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+-50,
+3
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+0
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+50
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+12019,
+3
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+-12019
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019
+],
+[]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[],
+[
+2019
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"literal": "spring"
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"raw": "2019-05-03"
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"raw": "May 3 2019"
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"raw": "zork"
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+0,
+3
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+12,
+31
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019
+],
+[
+2019
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5
+],
+[
+2019,
+5
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+5,
+3
+],
+[
+2019
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+999,
+1
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+-1
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+17
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"issued": {
+"date-parts": [
+[
+2019,
+25
+]
+]
+}
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "O'Neil & Co_#",
+"given": "A{b} $x$ \"q\""
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"literal": "A & B, C"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "A and B",
+"given": "C"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "A, B",
+"given": "C"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "Vane",
+"given": "I",
+"suffix": "Jr."
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "Vane",
+"given": "I",
+"suffix": "Jr.",
+"comma-suffix": true
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "Vane",
+"suffix": "Jr."
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "V",
+"given": "I",
+"dropping-particle": "van"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "V",
+"dropping-particle": "van"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "V",
+"non-dropping-particle": "van"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "V",
+"given": "I",
+"non-dropping-particle": "van",
+"dropping-particle": "x",
+"suffix": "III"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": ""
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"literal": ""
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"given": "x",
+"suffix": "y"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"literal": "and"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"literal": "others"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "others"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "É Ö",
+"given": "ß"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "a b",
+"given": "—"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "X",
+"given": "Y",
+"literal": "L"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "d'",
+"given": "Y"
+}
+]
+},
+{
+"id": "q",
+"type": "book",
+"author": [
+{
+"family": "{X}",
+"given": "<i>y</i>"
+}
+]
+},
+{
+"id": "b b",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "a,b",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "é",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "a_b#%{}",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "a&b",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "<i>x</i>",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "a\nb",
+"type": "book",
+"title": "zz"
+},
+{
+"id": "q",
+"type": "report",
+"publisher": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"URL": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"DOI": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"ISBN": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"ISSN": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"page": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"volume": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"edition": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"note": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"abstract": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"genre": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"language": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"annote": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"version": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"publisher-place": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"collection-title": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+},
+{
+"id": "q",
+"type": "report",
+"number": "A_b & 50% #1 {x} $y$ \\z ~ ^ \"q\" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <"
+}
+]

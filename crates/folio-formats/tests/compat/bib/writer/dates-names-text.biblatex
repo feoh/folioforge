@@ -1,0 +1,284 @@
+@book{q,
+  date = {2019}
+}
+@book{q,
+  date = {2019-05}
+}
+@book{q,
+  date = {2019-05-03}
+}
+@book{q,
+  date = {2019/2020}
+}
+@book{q,
+  date = {2019-05/2019-07}
+}
+@book{q,
+  date = {2019-05-01/2019-05-09}
+}
+@book{q,
+  date = {2019-05/2020-05}
+}
+@book{q,
+  date = {2019/2020-03}
+}
+@book{q,
+  date = {2019-05/2020}
+}
+@book{q,
+  date = {2019\textasciitilde{}}
+}
+@book{q,
+  date = {2019-05/2020\textasciitilde{}}
+}
+@book{q,
+  date = {2019-13}
+}
+@book{q,
+  date = {2019-14}
+}
+@book{q,
+  date = {2019-21}
+}
+@book{q,
+  date = {2019-16}
+}
+@book{q,
+  date = {2019}
+}
+@book{q,
+  date = {-50}
+}
+@book{q,
+  date = {-50-03}
+}
+@book{q,
+  date = {00}
+}
+@book{q,
+  date = {50}
+}
+@book{q,
+  date = {12019-03}
+}
+@book{q,
+  date = {-12019}
+}
+@book{q,
+  date = {2019/00}
+}
+@book{q,
+  date = {00/2019}
+}
+@book{q,
+  date = {00}
+}
+@book{q,
+  date = {}
+}
+@book{q,
+  date = {2019-05-03}
+}
+@book{q,
+  date = {2019-05-03}
+}
+@book{q,
+  date = {}
+}
+@book{q,
+  date = {2019-00-03}
+}
+@book{q,
+  date = {2019-12-31}
+}
+@book{q,
+  date = {2019/2019}
+}
+@book{q,
+  date = {2019-05/2019-05}
+}
+@book{q,
+  date = {2019-05-03/2019}
+}
+@book{q,
+  date = {999-01}
+}
+@book{q,
+  date = {}
+}
+@book{q,
+  date = {2019-17}
+}
+@book{q,
+  date = {2019-25}
+}
+@book{q,
+  author = {O’Neil \& Co\_\#, A\{b\} \$x\$ "q"}
+}
+@book{q,
+  author = {{A \& B, C}}
+}
+@book{q,
+  author = {A and B, C}
+}
+@book{q,
+  author = {A, B, C}
+}
+@book{q,
+  author = {Vane Jr., I}
+}
+@book{q,
+  author = {Vane , Jr., I}
+}
+@book{q,
+  author = {Vane Jr.}
+}
+@book{q,
+  author = {V, I van}
+}
+@book{q,
+  author = {Vvan}
+}
+@book{q,
+  author = {van V}
+}
+@book{q,
+  author = {van V III, I x}
+}
+@book{q,
+  author = {}
+}
+@book{q,
+  author = {}
+}
+@book{q,
+  author = {{}}
+}
+@book{q,
+  author = {y, x}
+}
+@book{q,
+  author = {{and}}
+}
+@book{q,
+  author = {{others}}
+}
+@book{q,
+  author = {others}
+}
+@book{q,
+  author = {É Ö, ß}
+}
+@book{q,
+  author = {a~b, —}
+}
+@book{q,
+  author = {{L}}
+}
+@book{q,
+  author = {d’, Y}
+}
+@book{q,
+  author = {\{X\}, \textless i\textgreater y\textless/i\textgreater{}}
+}
+@book{b b,
+  title = {Zz}
+}
+@book{a,b,
+  title = {Zz}
+}
+@book{é,
+  title = {Zz}
+}
+@book{a_b#%{},
+  title = {Zz}
+}
+@book{,
+  title = {Zz}
+}
+@book{a&b,
+  title = {Zz}
+}
+@book{<i>x</i>,
+  title = {Zz}
+}
+@book{a
+b,
+  title = {Zz}
+}
+@report{q,
+  publisher = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  url = {A_b & 50% #1 {x} $y$ \z ~ ^ "q" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <}
+}
+@report{q,
+  doi = {A_b & 50% #1 {x} $y$ \z ~ ^ "q" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <}
+}
+@report{q,
+  isbn = {A_b & 50% #1 {x} $y$ \z ~ ^ "q" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <}
+}
+@report{q,
+  issn = {A_b & 50% #1 {x} $y$ \z ~ ^ "q" 'r' <i>i</i> a--b a---b … “c” – — http://x.y/z_w § é  | > <}
+}
+@report{q,
+  pages = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  volume = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  edition = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  note = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} "q" \textquotesingle r\textquotesingle{}
+    \textless i\textgreater i\textless/i\textgreater{} a-\/-b a-\/-\/-b
+    … “c” – — http://x.y/z\_w § é ~\textbar{} \textgreater{}
+    \textless{}}
+}
+@report{q,
+  abstract = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+}
+@report{q,
+  langid = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  annote = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  version = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  address = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  series = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
+@report{q,
+  number = {A\_b \& 50\% \#1 \{x\} \$y\$ \textbackslash z
+    \textasciitilde{} \^{} “q” “r” \emph{i} a-\/-b a-\/-\/-b … “c” – —
+    http://x.y/z\_w § é ~\textbar{} \textgreater{} \textless{}}
+}
