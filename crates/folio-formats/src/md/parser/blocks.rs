@@ -450,7 +450,10 @@ impl Parser<'_> {
 
     fn alert(&mut self, out: &mut Vec<Block>) -> bool {
         let line = &self.source.text[self.source.pos..self.line_end(self.source.pos)];
-        let mark = line.trim_start_matches(scan::BLANK).trim_start_matches('>').trim_matches(scan::BLANK);
+        let mark = line
+            .trim_start_matches(scan::BLANK)
+            .trim_start_matches('>')
+            .trim_matches(scan::BLANK);
         let (class, title) = match mark.to_ascii_uppercase().as_str() {
             "[!NOTE]" => ("note", "Note"),
             "[!TIP]" => ("tip", "Tip"),
@@ -536,7 +539,7 @@ impl Parser<'_> {
     // Headings
 
     fn heading(&mut self, out: &mut Vec<Block>) -> bool {
-        self.rest().starts_with('#') && self.atx_heading(out) || self.setext_heading(out)
+        self.setext_heading(out) || (self.rest().starts_with('#') && self.atx_heading(out))
     }
 
     fn atx_heading(&mut self, out: &mut Vec<Block>) -> bool {
@@ -553,25 +556,30 @@ impl Parser<'_> {
         {
             return false;
         }
-        self.source.pos = after + scan::spaces(&text[after..]);
-        let content = self.source.pos;
-        let mut inlines = Vec::new();
-        let mut closing = self.heading_end(true);
-        while closing.is_none() && self.inline(&mut inlines) {
-            closing = self.heading_end(true);
-        }
-        let Some((mut attr, end)) = closing else {
-            self.source.pos = start;
+        let line_end = self.line_end(after);
+        let Some((mut attr, inlines, raw)) = self.heading_text(&text[after..line_end], true) else {
             return false;
         };
-        let raw = &text[content..self.source.pos];
-        self.source.pos = end;
-        self.finish_heading(level as i64, &mut attr, inlines, raw, out);
+        self.source.pos = self.skip_blank_lines((line_end + 1).min(text.len()));
+        self.finish_heading(level as i64, &mut attr, inlines, &raw, out);
         true
     }
 
+    /// Attributes, content and raw content of a heading's text line.
+    fn heading_text(&mut self, line: &str, atx: bool) -> Option<(Attr, Vec<Inline>, String)> {
+        self.nested(format!("{}\n", line.trim_start_matches(' ')), |parser| {
+            let mut inlines = Vec::new();
+            let mut closing = parser.heading_end(atx);
+            while closing.is_none() && parser.inline(&mut inlines) {
+                closing = parser.heading_end(atx);
+            }
+            let raw = parser.source.text[..parser.source.pos].to_owned();
+            closing.map(|attr| (attr, inlines, raw))
+        })
+    }
+
     /// Closing marks and attributes that end a heading at the current position.
-    fn heading_end(&self, atx: bool) -> Option<(Attr, usize)> {
+    fn heading_end(&self, atx: bool) -> Option<Attr> {
         let text = &self.source.text;
         let line_end = self.line_end(self.source.pos);
         let mut at = self.source.pos;
@@ -581,7 +589,12 @@ impl Parser<'_> {
             && let Some(length) = text[at..line_end].find(']')
         {
             let after = &text[at + length + 1..line_end];
-            if after.trim_matches(' ').trim_matches('#').trim_matches(scan::BLANK).is_empty() {
+            if after
+                .trim_matches(' ')
+                .trim_matches('#')
+                .trim_matches(scan::BLANK)
+                .is_empty()
+            {
                 attr.identifier = text[at + 1..at + length]
                     .split_whitespace()
                     .collect::<String>()
@@ -604,7 +617,7 @@ impl Parser<'_> {
         text[at..line_end]
             .trim_matches(scan::BLANK)
             .is_empty()
-            .then(|| (attr, self.skip_blank_lines((line_end + 1).min(text.len()))))
+            .then_some(attr)
     }
 
     fn setext_heading(&mut self, out: &mut Vec<Block>) -> bool {
@@ -622,19 +635,14 @@ impl Parser<'_> {
         if !line.chars().all(|ch| Some(ch) == mark) {
             return false;
         }
-        self.source.pos = content;
-        let mut inlines = Vec::new();
-        let mut closing = self.heading_end(false);
-        while closing.is_none() && self.inline(&mut inlines) {
-            closing = self.heading_end(false);
-        }
-        let end = self.source.pos;
-        let Some((mut attr, _)) = closing.filter(|_| end < underline && !inlines.is_empty()) else {
-            self.source.pos = start;
+        let Some((mut attr, inlines, raw)) = self
+            .heading_text(&text[content..self.line_end(start)], false)
+            .filter(|(_, inlines, _)| !inlines.is_empty())
+        else {
             return false;
         };
         self.source.pos = self.next_line(underline);
-        self.finish_heading(level, &mut attr, inlines, &text[content..end], out);
+        self.finish_heading(level, &mut attr, inlines, &raw, out);
         true
     }
 
@@ -656,8 +664,12 @@ impl Parser<'_> {
     /// End of a closing `:::` fence line at `at`.
     pub(super) fn div_fence_end(&self, at: usize) -> Option<usize> {
         let line = &self.source.text[at..self.line_end(at)];
-        (line.starts_with(":::") && line.trim_start_matches(':').trim_matches(scan::BLANK).is_empty())
-            .then(|| self.next_line(at))
+        (line.starts_with(":::")
+            && line
+                .trim_start_matches(':')
+                .trim_matches(scan::BLANK)
+                .is_empty())
+        .then(|| self.next_line(at))
     }
 
     fn fenced_div(&mut self, out: &mut Vec<Block>) -> bool {
@@ -846,7 +858,9 @@ impl Parser<'_> {
         let Some(length) = tex::blocks(&self.source.text[start..]) else {
             return false;
         };
-        let raw = self.source.text[start..start + length].trim_matches(scan::BLANK).to_owned();
+        let raw = self.source.text[start..start + length]
+            .trim_matches(scan::BLANK)
+            .to_owned();
         self.source.pos = start + length + scan::spaces(&self.source.text[start + length..]);
         let raw = if self.ext.latex_macros {
             tex::collect_macros(&raw, &mut self.macros);

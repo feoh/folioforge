@@ -20,7 +20,9 @@ impl Parser<'_> {
         }
         let text = self.text();
         let mut end = self.next_line(self.source.pos);
-        let mut field = text[self.source.pos + 1..end].trim_matches(scan::BLANK).to_owned();
+        let mut field = text[self.source.pos + 1..end]
+            .trim_matches(scan::BLANK)
+            .to_owned();
         while text[end..].starts_with([' ', '\t']) && !self.blank_at(end) {
             let next = self.next_line(end);
             field.push('\n');

@@ -4,12 +4,68 @@ use crate::common::decode_entity;
 
 /// Elements that only occur at block level.
 const BLOCK_TAGS: &[&str] = &[
-    "?xml", "address", "article", "aside", "blockquote", "body", "canvas", "caption", "case",
-    "center", "col", "colgroup", "dd", "default", "details", "dir", "div", "dl", "dt", "epigraph",
-    "fieldset", "figcaption", "figure", "footer", "form", "frameset", "h1", "h2", "h3", "h4", "h5",
-    "h6", "head", "header", "hgroup", "hr", "html", "isindex", "li", "main", "menu", "meta", "nav",
-    "noframes", "ol", "output", "p", "pre", "script", "section", "summary", "switch", "table",
-    "tbody", "td", "textarea", "tfoot", "th", "thead", "title", "tr", "ul",
+    "?xml",
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "body",
+    "canvas",
+    "caption",
+    "case",
+    "center",
+    "col",
+    "colgroup",
+    "dd",
+    "default",
+    "details",
+    "dir",
+    "div",
+    "dl",
+    "dt",
+    "epigraph",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "frameset",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "head",
+    "header",
+    "hgroup",
+    "hr",
+    "html",
+    "isindex",
+    "li",
+    "main",
+    "menu",
+    "meta",
+    "nav",
+    "noframes",
+    "ol",
+    "output",
+    "p",
+    "pre",
+    "script",
+    "section",
+    "summary",
+    "switch",
+    "table",
+    "tbody",
+    "td",
+    "textarea",
+    "tfoot",
+    "th",
+    "thead",
+    "title",
+    "tr",
+    "ul",
 ];
 /// Elements accepted at either level.
 const EITHER_TAGS: &[&str] = &[
@@ -101,7 +157,8 @@ fn tag_name_length(text: &str) -> usize {
     let is_name = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_');
     text.char_indices()
         .find(|(index, ch)| {
-            !(is_name(*ch) || (*ch == ':' && text[index + 1..].starts_with(is_name)))
+            !(is_name(*ch)
+                || (*ch == ':' && text[index + 1..].starts_with(|ch| is_name(ch) || ch == ':')))
         })
         .map_or(text.len(), |(index, _)| index)
 }
@@ -169,7 +226,7 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
             return None;
         }
         let key_length = text[at..]
-            .find(|ch: char| ch.is_whitespace() || matches!(ch, '=' | '>' | '/' | '"' | '\'' | '<'))
+            .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_' | ':' | '.' | '@')))
             .unwrap_or(text.len() - at);
         if key_length == 0
             || !text[at..]

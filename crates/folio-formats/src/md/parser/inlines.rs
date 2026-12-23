@@ -79,7 +79,7 @@ impl Parser<'_> {
             }
             _ => {}
         }
-        if self.ext.autolink_bare_uris && ch.is_ascii_alphabetic() && self.bare_uri(out) {
+        if self.ext.autolink_bare_uris && is_word(ch) && self.bare_uri(out) {
             return true;
         }
         if is_word(ch) || (ch == '.' && !self.rest().starts_with("..")) {
@@ -123,10 +123,7 @@ impl Parser<'_> {
     fn blank(&mut self, out: &mut Vec<Inline>) {
         let length = self.rest().len() - self.rest().trim_start_matches([' ', '\t']).len();
         self.source.pos += length;
-        if length > 1
-            && self.rest().starts_with('\n')
-            && self.line_continues(self.source.pos)
-        {
+        if length > 1 && self.rest().starts_with('\n') && self.line_continues(self.source.pos) {
             self.source.pos += 1;
             self.source.pos += scan::spaces(self.rest());
             sequence::push(out, Inline::LineBreak);
@@ -318,7 +315,7 @@ impl Parser<'_> {
         let run = scan::run(self.rest(), mark);
         self.source.pos += run;
         let literal = |count: usize| mark.to_string().repeat(count);
-        if run > 3 || self.peek().is_none_or(char::is_whitespace) {
+        if run > 3 || matches!(self.peek(), None | Some(' ' | '\t')) {
             sequence::text(out, &literal(run));
             return true;
         }
@@ -723,7 +720,7 @@ impl Parser<'_> {
                     }
                 }
                 b'\n' => {
-                    if self.blank_at(at + 1) {
+                    if !self.line_continues(at) {
                         open.clear();
                     }
                 }
@@ -787,7 +784,7 @@ impl Parser<'_> {
                         .then(|| tex::inline_command(rest))
                         .flatten();
                 }
-                Some(1 + escaped.len_utf8())
+                self.is_escapable(escaped).then(|| 1 + escaped.len_utf8())
             }
             _ => None,
         }
@@ -926,32 +923,33 @@ impl Parser<'_> {
         image: bool,
         out: &mut Vec<Inline>,
     ) -> bool {
-        if end == close + 1 {
-            return false;
-        }
         let text = self.text();
         if image {
             sequence::text(out, "!");
         }
-        sequence::text(out, "[");
-        let label = self.nested_inlines(text[start + 1..close].to_owned());
-        sequence::extend(out, label);
-        sequence::text(out, "]");
-        self.source.pos = close + 1;
-        if self.source.pos < end && self.rest().starts_with([' ', '\n']) {
-            return true;
+        self.literal_label(&text[start + 1..close], out);
+        if end > close + 1 {
+            let open = close + 1 + text[close + 1..].find('[').unwrap_or(0);
+            if text[close + 1..open].starts_with(' ') {
+                sequence::push(out, Inline::Space);
+            }
+            self.literal_label(&text[open + 1..end - 1], out);
         }
-        let reference = self.nested_inlines(text[close + 2..end - 1].to_owned());
-        sequence::text(out, "[");
-        sequence::extend(out, reference);
-        sequence::text(out, "]");
         self.source.pos = end;
+        self.source.last_word = usize::MAX;
         if self.ext.link_attributes
             && let Some((_, length)) = attributes(self.rest())
         {
             self.source.pos += length;
         }
         true
+    }
+
+    fn literal_label(&mut self, label: &str, out: &mut Vec<Inline>) {
+        sequence::text(out, "[");
+        let label = self.nested_inlines(label.to_owned());
+        sequence::extend(out, label);
+        sequence::text(out, "]");
     }
 
     pub(super) fn literal_char(&self, at: usize, ch: char) -> (String, usize) {
@@ -1408,6 +1406,18 @@ impl Parser<'_> {
         }
         let rest = self.rest();
         let line = &rest[..rest.find(char::is_whitespace).unwrap_or(rest.len())];
+        if line.contains('@')
+            && let Some(length) = email_length(line)
+        {
+            let link = uri_link(
+                "email",
+                &line[..length],
+                scan::escape_uri(&format!("mailto:{}", &line[..length])),
+            );
+            self.source.pos += length;
+            sequence::push(out, link);
+            return true;
+        }
         if !line.contains(':') {
             return false;
         }
@@ -1416,7 +1426,9 @@ impl Parser<'_> {
             return false;
         };
         self.source.pos += found.original.len();
-        sequence::push(out, uri_link("uri", &found.original, found.target));
+        let label = scan::decode_references(&found.original);
+        let target = scan::escape_uri(&label);
+        sequence::push(out, uri_link("uri", &label, target));
         true
     }
 
@@ -1630,6 +1642,27 @@ fn autolink(text: &str) -> Option<(Inline, usize)> {
     let label = scan::decode_references(body);
     let target = scan::escape_uri(&label);
     Some((uri_link("uri", &label, target), length))
+}
+
+/// Length of the bare e-mail address at the start of `text`.
+fn email_length(text: &str) -> Option<usize> {
+    let (local, domain) = text.split_once('@')?;
+    let valid = local.split('.').all(|word| {
+        word.starts_with(is_word)
+            && word
+                .chars()
+                .all(|ch| is_word(ch) || "!\"#$%&'*+-/=?^_{|}~;".contains(ch))
+    });
+    let mut length = 0;
+    while let Some(ch) = domain[length..].chars().next() {
+        let next = domain[length + ch.len_utf8()..].chars().next();
+        if !(is_word(ch) || (matches!(ch, '-' | '.') && next.is_none_or(is_word))) {
+            break;
+        }
+        length += ch.len_utf8();
+    }
+    let domain = domain[..length].trim_end_matches('.');
+    (valid && !domain.is_empty()).then(|| local.len() + 1 + domain.len())
 }
 
 fn uri_link(class: &str, label: &str, url: String) -> Inline {

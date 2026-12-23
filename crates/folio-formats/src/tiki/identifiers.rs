@@ -144,6 +144,16 @@ fn stringify(inlines: &[Inline], out: &mut String) {
         match inline {
             Inline::Str(text) | Inline::Code(_, text) | Inline::Math(_, text) => out.push_str(text),
             Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
+            // An emoji is spelled by its alias.
+            Inline::Span(attr, _) if attr.classes == ["emoji"] => {
+                for (_, alias) in attr
+                    .key_values
+                    .iter()
+                    .filter(|(key, _)| key == "data-emoji")
+                {
+                    out.push_str(alias);
+                }
+            }
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)

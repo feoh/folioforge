@@ -925,7 +925,8 @@ fn visit_headers(blocks: &mut [Block], visit: &mut impl FnMut(&mut Attr, &[Inlin
 }
 
 fn gfm_identifier(text: &str) -> String {
-    text.to_lowercase()
+    super::emoji::spell_aliases(text)
+        .to_lowercase()
         .chars()
         .filter_map(|ch| {
             if ch.is_whitespace() {

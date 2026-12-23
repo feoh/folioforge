@@ -45,8 +45,17 @@ const BLOCK_COMMANDS: &[&str] = &[
 
 /// Commands that form a block even when text follows on the same line.
 const LEADING_COMMANDS: &[&str] = &[
-    "address", "clearpage", "closing", "hspace", "input", "newpage", "opening", "pagebreak",
-    "signature", "subfile", "vspace",
+    "address",
+    "clearpage",
+    "closing",
+    "hspace",
+    "input",
+    "newpage",
+    "opening",
+    "pagebreak",
+    "signature",
+    "subfile",
+    "vspace",
 ];
 
 /// Commands that never form a block on their own.
@@ -328,14 +337,22 @@ pub(super) fn inline_command(text: &str) -> Option<usize> {
     let end = invocation(text, name, length)?;
     let digits = text[end..].bytes().take_while(u8::is_ascii_digit).count();
     if digits > 0 && end == length {
-        return Some(end + if text[end..].starts_with('0') { 1 } else { digits });
+        return Some(
+            end + if text[end..].starts_with('0') {
+                1
+            } else {
+                digits
+            },
+        );
     }
     // Without arguments, the blanks after a control word belong to it.
-    Some(if end == length + usize::from(text[length..].starts_with('*')) {
-        skip_spaces(text, end)
-    } else {
-        end
-    })
+    Some(
+        if end == length + usize::from(text[length..].starts_with('*')) {
+            skip_spaces(text, end)
+        } else {
+            end
+        },
+    )
 }
 
 /// One environment or stand-alone command.

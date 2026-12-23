@@ -6,6 +6,7 @@ use folio_core::model::{Block, Inline, ListAttributes, ListNumberDelimiter, List
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum MarkerKind {
     Bullet,
+    Definition,
     Ordered {
         number: i64,
         style: ListNumberStyle,
@@ -89,6 +90,12 @@ impl Parser<'_> {
     pub(super) fn list_start(&self, at: usize) -> Option<Marker> {
         self.bullet_marker(at)
             .or_else(|| self.ordered_marker(at, None))
+            .or_else(|| {
+                self.definition_marker(at).map(|width| Marker {
+                    kind: MarkerKind::Definition,
+                    content: at + width,
+                })
+            })
     }
 
     /// Position after the blanks that separate a marker from its content.
@@ -133,22 +140,6 @@ impl Parser<'_> {
             return None;
         }
         let mut pos = at + indent;
-        if !self.ext.fancy_lists && !text[pos..].starts_with(['(', '@']) {
-            let digits = text[pos..].bytes().take_while(u8::is_ascii_digit).count();
-            let number = text[pos..pos + digits].parse().ok()?;
-            if !text[pos + digits..].starts_with('.') {
-                return None;
-            }
-            return Some(Marker {
-                kind: MarkerKind::Ordered {
-                    number,
-                    style: ListNumberStyle::DefaultStyle,
-                    delimiter: DefaultDelim,
-                    example: None,
-                },
-                content: self.marker_gap(pos + digits + 1)?,
-            });
-        }
         let rest = &text[pos..];
         if rest.starts_with("p. ") && rest[3..].starts_with(|ch: char| ch.is_ascii_digit()) {
             return None;
@@ -183,6 +174,13 @@ impl Parser<'_> {
             _ => return None,
         };
         pos += 1;
+        if !self.ext.fancy_lists
+            && !open
+            && delimiter == OneParen
+            && label.starts_with(|ch: char| ch.is_ascii_digit())
+        {
+            return None;
+        }
         let (number, style) = if example.is_some() {
             (self.next_example, ListNumberStyle::Example)
         } else {
@@ -199,9 +197,6 @@ impl Parser<'_> {
             if !same_delimiter || !same_style {
                 return None;
             }
-        }
-        if !self.ext.fancy_lists && example.is_none() {
-            return None;
         }
         // `B. Smith` is more likely a name than a list item.
         let initial = delimiter == Period
@@ -251,6 +246,16 @@ impl Parser<'_> {
         else {
             return false;
         };
+        let plain = matches!(
+            style,
+            ListNumberStyle::DefaultStyle | ListNumberStyle::Decimal
+        ) && matches!(
+            delimiter,
+            ListNumberDelimiter::DefaultDelim | ListNumberDelimiter::Period
+        );
+        if !(plain || self.ext.fancy_lists || style == ListNumberStyle::Example) {
+            return false;
+        }
         // Inside an item, `1984. ...` is more likely prose than a list.
         if self.in_list_item && number != 1 && style != ListNumberStyle::Example {
             return false;
@@ -278,6 +283,14 @@ impl Parser<'_> {
             number
         } else {
             1
+        };
+        let (style, delimiter) = if self.ext.fancy_lists || style == ListNumberStyle::Example {
+            (style, delimiter)
+        } else {
+            (
+                ListNumberStyle::DefaultStyle,
+                ListNumberDelimiter::DefaultDelim,
+            )
         };
         out.push(Block::OrderedList(
             ListAttributes {

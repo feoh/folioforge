@@ -176,8 +176,13 @@ impl Parser<'_> {
         (self.ext.pipe_tables && pipe_break(following).is_some())
             || (self.ext.grid_tables && is_grid_border(line.trim_matches(scan::BLANK)))
             || ((self.ext.simple_tables || self.ext.multiline_tables)
-                && (dashed_line(line.trim_end_matches(scan::BLANK), self.options.tab_stop).is_some()
-                    || dashed_line(following.trim_end_matches(scan::BLANK), self.options.tab_stop).is_some()))
+                && (dashed_line(line.trim_end_matches(scan::BLANK), self.options.tab_stop)
+                    .is_some()
+                    || dashed_line(
+                        following.trim_end_matches(scan::BLANK),
+                        self.options.tab_stop,
+                    )
+                    .is_some()))
     }
 
     pub(super) fn table(&mut self, out: &mut Vec<Block>) -> bool {
@@ -562,7 +567,10 @@ impl Parser<'_> {
             let cells = cells
                 .into_iter()
                 .map(|lines| {
-                    let lines: Vec<&str> = lines.iter().map(|line| line.trim_matches(scan::BLANK)).collect();
+                    let lines: Vec<&str> = lines
+                        .iter()
+                        .map(|line| line.trim_matches(scan::BLANK))
+                        .collect();
                     self.plain_blocks(&lines.join("\n"))
                 })
                 .collect();
@@ -584,7 +592,9 @@ impl Parser<'_> {
         let text = self.text();
         let indent = scan::spaces(&text[start..]);
         if indent >= self.options.tab_stop
-            || !is_grid_border(text[start + indent..self.line_end(start)].trim_end_matches(scan::BLANK))
+            || !is_grid_border(
+                text[start + indent..self.line_end(start)].trim_end_matches(scan::BLANK),
+            )
         {
             return None;
         }

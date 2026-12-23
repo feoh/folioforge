@@ -4,6 +4,51 @@
 //! restricted to the aliases the pinned Pandoc 3.14 reference recognizes; see
 //! `LICENSES.md`.
 
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+/// Replace every emoji that has an alias by that alias, longest match first.
+/// An emoji with several aliases takes the first in sorted order.
+pub(crate) fn spell_aliases(text: &str) -> Cow<'_, str> {
+    static BY_EMOJI: OnceLock<HashMap<&str, &str>> = OnceLock::new();
+    if text.is_ascii() {
+        return Cow::Borrowed(text);
+    }
+    let by_emoji = BY_EMOJI.get_or_init(|| {
+        let mut aliases = HashMap::new();
+        for (alias, emoji) in EMOJI {
+            aliases.entry(*emoji).or_insert(*alias);
+        }
+        aliases
+    });
+    const LONGEST: usize = 12;
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(first) = text[at..].chars().next() {
+        let found = (first > '\u{7f}' || first.is_ascii_digit() || matches!(first, '#' | '*'))
+            .then(|| {
+                let ends: Vec<usize> = text[at..]
+                    .char_indices()
+                    .take(LONGEST)
+                    .map(|(index, ch)| at + index + ch.len_utf8())
+                    .collect();
+                ends.into_iter()
+                    .rev()
+                    .find_map(|end| by_emoji.get(&text[at..end]).map(|alias| (*alias, end)))
+            })
+            .flatten();
+        if let Some((alias, end)) = found {
+            out.push_str(alias);
+            at = end;
+        } else {
+            out.push(first);
+            at += first.len_utf8();
+        }
+    }
+    Cow::Owned(out)
+}
+
 /// Sorted by alias bytes so lookups can binary-search.
 pub(crate) static EMOJI: &[(&str, &str)] = &[
     ("+1", "\u{1f44d}"),

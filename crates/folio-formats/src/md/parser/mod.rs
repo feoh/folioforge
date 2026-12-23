@@ -323,11 +323,11 @@ impl<'o> Parser<'o> {
         (self.line_end(at) + 1).min(self.source.text.len())
     }
 
-    /// Whether only blanks separate `at` from the end of its line.
+    /// Whether only blanks separate `at` from its line feed.
     fn blank_at(&self, at: usize) -> bool {
-        at < self.source.text.len() && self.source.text[at..self.line_end(at)]
-                .trim_matches(scan::BLANK)
-                .is_empty()
+        self.source.text[at..]
+            .trim_start_matches([' ', '\t', '\r'])
+            .starts_with('\n')
     }
 
     /// First position after any blank lines starting at `at`.
@@ -457,6 +457,12 @@ impl<'o> Parser<'o> {
                 inlines
             });
             let inlines = without_references.as_deref().unwrap_or(inlines);
+            let spelled = self.ext.gfm_auto_identifiers.then(|| {
+                let mut inlines = inlines.to_vec();
+                spell_emoji(&mut inlines);
+                inlines
+            });
+            let inlines = spelled.as_deref().unwrap_or(inlines);
             attr.identifier = self.identifiers.register(
                 IdentifierOptions {
                     auto: self.ext.auto_identifiers || self.ext.gfm_auto_identifiers,
@@ -626,6 +632,33 @@ fn renumber_note(blocks: &mut [Block], number: i64) {
                     }
                 }
             }
+            _ => {}
+        }
+    }
+}
+
+/// Replace emoji characters in text by their aliases, as GitHub identifiers do.
+fn spell_emoji(inlines: &mut [Inline]) {
+    for inline in inlines {
+        match inline {
+            Inline::Str(text) => {
+                if let std::borrow::Cow::Owned(spelled) = crate::common::emoji::spell_aliases(text)
+                {
+                    *text = spelled;
+                }
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Cite(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Image(_, children, _)
+            | Inline::Span(_, children) => spell_emoji(children),
             _ => {}
         }
     }
