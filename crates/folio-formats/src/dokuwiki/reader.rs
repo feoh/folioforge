@@ -4,6 +4,7 @@
 //! The block rules live in `blocks.rs` and the inline rules in `inlines.rs`;
 //! both port the backtracking behaviour of Pandoc 3.14's DokuWiki reader.
 use super::builder::{Inlines, stringify};
+use crate::common::closing::LastMarks;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Block, Document, Inline};
@@ -204,6 +205,8 @@ pub(super) struct Parser {
     pub(super) quote: QuoteContext,
     pub(super) depth: usize,
     memo: HashMap<(Construct, usize, QuoteContext), Option<(Inlines, usize)>>,
+    pub(super) closings: LastMarks,
+    pub(super) quote_closings: LastMarks,
 }
 
 impl Parser {
@@ -215,6 +218,8 @@ impl Parser {
             quote: QuoteContext::None,
             depth: 0,
             memo: HashMap::new(),
+            closings: LastMarks::default(),
+            quote_closings: LastMarks::default(),
         }
     }
 

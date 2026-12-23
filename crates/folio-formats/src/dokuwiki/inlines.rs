@@ -476,6 +476,13 @@ impl Parser {
         if !self.quote_can_open(at, '\'', QuoteContext::Single) {
             return None;
         }
+        let ends_quote = |next: Option<char>| !next.is_some_and(is_alphanumeric);
+        if !self
+            .quote_closings
+            .occurs_where(&self.chars, "'", at + 1, ends_quote)
+        {
+            return Some((Inlines::str("\u{2019}"), at + 1));
+        }
         self.memoized(Construct::SingleQuoted, at, |parser| {
             let outer = std::mem::replace(&mut parser.quote, QuoteContext::Single);
             let mut content = Inlines::default();

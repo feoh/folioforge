@@ -2,51 +2,56 @@
 //! concatenation merges adjacent text, spacing, and like emphasis at the seam.
 use super::lexer::{Font, Part};
 use folio_core::model::{Attr, Inline};
+use std::collections::VecDeque;
 
-/// Concatenate two sequences, merging the elements that meet at the seam.
-fn append(mut left: Vec<Inline>, right: Vec<Inline>) -> Vec<Inline> {
-    let mut right = right.into_iter();
-    let Some(first) = right.next() else {
-        return left;
-    };
+/// Put a sequence before another, merging the elements that meet at the seam.
+fn prepend(mut left: Vec<Inline>, right: &mut VecDeque<Inline>) {
     let Some(last) = left.pop() else {
-        let mut result = vec![first];
-        result.extend(right);
-        return result;
+        return;
     };
-    match (last, first) {
-        (Inline::Space, Inline::Space) => left.push(Inline::Space),
+    let Some(first) = right.pop_front() else {
+        right.push_front(last);
+        left.into_iter()
+            .rev()
+            .for_each(|inline| right.push_front(inline));
+        return;
+    };
+    let merged = match (last, first) {
+        (Inline::Space, Inline::Space) => Inline::Space,
         (Inline::Space | Inline::SoftBreak, Inline::SoftBreak)
-        | (Inline::SoftBreak, Inline::Space) => left.push(Inline::SoftBreak),
+        | (Inline::SoftBreak, Inline::Space) => Inline::SoftBreak,
         (Inline::Space | Inline::SoftBreak, Inline::LineBreak)
-        | (Inline::LineBreak, Inline::Space | Inline::SoftBreak) => left.push(Inline::LineBreak),
+        | (Inline::LineBreak, Inline::Space | Inline::SoftBreak) => Inline::LineBreak,
         (Inline::Str(mut a), Inline::Str(b)) => {
             a.push_str(&b);
-            left.push(Inline::Str(a));
+            Inline::Str(a)
         }
         (Inline::Emph(mut a), Inline::Emph(b)) => {
             a.extend(b);
-            left.push(Inline::Emph(a));
+            Inline::Emph(a)
         }
         (Inline::Strong(mut a), Inline::Strong(b)) => {
             a.extend(b);
-            left.push(Inline::Strong(a));
+            Inline::Strong(a)
         }
         (last, first) => {
-            left.push(last);
-            left.push(first);
+            right.push_front(first);
+            last
         }
-    }
-    left.extend(right);
-    left
+    };
+    right.push_front(merged);
+    left.into_iter()
+        .rev()
+        .for_each(|inline| right.push_front(inline));
 }
 
 /// Right-associated concatenation, like `mconcat` over Pandoc `Inlines`.
 pub(super) fn concat(pieces: Vec<Vec<Inline>>) -> Vec<Inline> {
-    pieces
-        .into_iter()
-        .rev()
-        .fold(Vec::new(), |acc, piece| append(piece, acc))
+    let mut result = VecDeque::new();
+    for piece in pieces.into_iter().rev() {
+        prepend(piece, &mut result);
+    }
+    result.into()
 }
 
 pub(super) fn join(pieces: Vec<Vec<Inline>>, separator: &[Inline]) -> Vec<Inline> {

@@ -195,7 +195,7 @@ fn resolves_allowed_local_and_data_images_without_changing_pandoc_targets() {
 }
 
 #[test]
-fn missing_or_denied_images_warn_but_malformed_and_quota_limited_data_fail() {
+fn unusable_images_stay_but_data_over_the_quota_fails() {
     let fixture_dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/xmlast");
     let xml = b"<Para><Image src=\"missing.png\" /><Image src=\"local.png\" /><Image src=\"https://example.test/image.png\" /></Para>";
@@ -214,7 +214,7 @@ fn missing_or_denied_images_warn_but_malformed_and_quota_limited_data_fail() {
             .any(|warning| warning.code == folio_core::model::DiagnosticCode::ResourceDenied)
     );
 
-    assert!(read(b"<Para><Image src=\"data:image/png;base64,%%%\" /></Para>").is_err());
+    assert!(read(b"<Para><Image src=\"data:image/png;base64,%%%\" /></Para>").is_ok());
     let quota = ResourceQuotas {
         max_resource_bytes: 8,
         ..ResourceQuotas::default()

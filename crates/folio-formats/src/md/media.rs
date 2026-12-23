@@ -144,15 +144,20 @@ fn resolve_inlines(
             }
             Inline::Image(_, children, target) => {
                 resolve_inlines(children, context, media_references, format)?;
-                if target
+                if !target
                     .url
                     .get(..5)
                     .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
-                    && let ResolvedResource::Embedded { asset, .. } =
-                        context
-                            .resolve(&target.url)
-                            .map_err(|error| FormatError::new(format, error.to_string()))?
                 {
+                    continue;
+                }
+                let resolved = match context.resolve(&target.url) {
+                    Err(error) if error.code.is_limit() => {
+                        return Err(FormatError::new(format, error.to_string()));
+                    }
+                    resolved => resolved,
+                };
+                if let Ok(ResolvedResource::Embedded { asset, .. }) = resolved {
                     let logical_path = asset.logical_paths.first().cloned().ok_or_else(|| {
                         FormatError::new(format, "embedded image has no logical media path")
                     })?;

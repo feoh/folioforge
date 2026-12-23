@@ -424,6 +424,16 @@ pub fn assign_header_ids(document: &Document, options: IdentifierOptions) -> Doc
 /// `shift_by` values.
 pub fn shift_header_levels(document: &Document, shift_by: i64) -> Document {
     let mut output = document.clone();
+    // Shifted by one, a top-level heading at the start is the title.
+    if shift_by == -1 && matches!(output.blocks.first(), Some(Block::Header(1, ..))) {
+        let Block::Header(_, _, title) = output.blocks.remove(0) else {
+            unreachable!("the first block is a heading");
+        };
+        output.metadata.insert(
+            "title".to_owned(),
+            folio_core::model::MetaValue::Inlines(title),
+        );
+    }
     shift_blocks(&mut output.blocks, shift_by);
     output
 }
@@ -989,6 +999,7 @@ mod tests {
     fn header_shifts_recurse_and_turn_levels_below_one_into_paragraphs() {
         let document = Document {
             blocks: vec![
+                Block::Header(1, Attr::empty(), vec![Inline::Str("Title".into())]),
                 Block::Header(
                     1,
                     Attr {
@@ -1018,6 +1029,12 @@ mod tests {
         };
 
         let shifted = shift_header_levels(&document, -1);
+        assert_eq!(
+            shifted.metadata.get("title"),
+            Some(&folio_core::model::MetaValue::Inlines(vec![Inline::Str(
+                "Title".into()
+            )]))
+        );
         assert!(matches!(
             &shifted.blocks[0],
             Block::Para(inlines) if inlines == &[Inline::Str("Now a paragraph".into())]
@@ -1031,7 +1048,7 @@ mod tests {
             Block::Para(inlines) if matches!(&inlines[0], Inline::Note(blocks) if matches!(&blocks[0], Block::Header(2, _, _)))
         ));
         assert!(matches!(
-            &document.blocks[0],
+            &document.blocks[1],
             Block::Header(1, attr, _) if attr.identifier == "too-low"
         ));
     }

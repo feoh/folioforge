@@ -20,12 +20,19 @@ fn render(
         syntax_highlighting: options.syntax_highlighting.clone(),
         syntax_definition: options.syntax_definition.clone(),
         math_method: options.math_method.clone(),
+        markup: options.markup.clone(),
         ..FormatOptions::default()
     };
     let mut output = BufferedOutput::default();
     HtmlWriter::new("html").write(&document, &options, context, &mut output)?;
     String::from_utf8(output.main)
-        .map(|html| html.trim().to_owned())
+        .map(|html| {
+            if options.markup.ascii {
+                crate::ascii::character_references(html.trim())
+            } else {
+                html.trim().to_owned()
+            }
+        })
         .map_err(|error| FormatError::new("markdown", error.to_string()))
 }
 

@@ -258,11 +258,11 @@ impl Renderer<'_> {
     }
 
     fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some())?;
-        match crate::highlight::tokenize(language, text) {
+        match crate::highlight::tokenize_classes(
+            &self.options.syntax_definition,
+            &attr.classes,
+            text,
+        ) {
             Ok(tokens) => {
                 self.highlights |= tokens.is_some()
                     && !matches!(
@@ -847,6 +847,8 @@ fn highlighted_line(tokens: &[Token]) -> String {
                 '|' => out.push_str("\\letterbar{}"),
                 '/' => out.push_str("\\letterslash{}"),
                 '~' => out.push_str("\\lettertilde{}"),
+                '_' => out.push_str("\\letterunderscore{}"),
+                '$' => out.push_str("\\letterdollar{}"),
                 // Keep runs of spaces from merging.
                 ' ' if index > 0 && previous == ' ' => out.push_str("{ }"),
                 _ => out.push(ch),

@@ -4,6 +4,7 @@
 //! across line ends. The layout therefore carries markers, which [`apply`]
 //! turns into complete style settings wherever the visible style changes.
 
+use crate::highlight::looks::{line_number_look, look, terminal_settings};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
 use crate::layout::width as text_width;
@@ -654,26 +655,24 @@ impl Renderer<'_> {
             .classes
             .iter()
             .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"));
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some());
         if !matches!(
             self.options.syntax_highlighting,
             SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
         ) && !self.in_cell
-            && (language.is_some() || is_numbered)
         {
-            let tokens = match language.map(|name| crate::highlight::tokenize(name, text)) {
-                Some(Ok(tokens)) => tokens,
-                None => None,
-                Some(Err(message)) => {
-                    self.error
-                        .get_or_insert_with(|| FormatError::new("ansi", message));
-                    None
-                }
-            };
-            return highlighted(attr, tokens, text, is_numbered);
+            let tokens = crate::highlight::tokenize_classes(
+                &self.options.syntax_definition,
+                &attr.classes,
+                text,
+            )
+            .unwrap_or_else(|message| {
+                self.error
+                    .get_or_insert_with(|| FormatError::new("ansi", message));
+                None
+            });
+            if tokens.is_some() || is_numbered {
+                return highlighted(attr, tokens, text, is_numbered, self.options.style_name());
+            }
         }
         let (text, ending) = match text.strip_suffix('\n') {
             Some(text) => (text, Doc::text("\n")),
@@ -925,35 +924,16 @@ fn markers(attributes: ListAttributes, count: usize) -> Vec<String> {
         .collect()
 }
 
-fn token_settings(kind: TokenKind) -> Option<&'static str> {
-    Some(match kind {
-        TokenKind::Normal | TokenKind::Extension => return None,
-        TokenKind::Keyword | TokenKind::ControlFlow | TokenKind::Import => "32;1;23;24",
-        TokenKind::BuiltIn | TokenKind::Tag | TokenKind::Other => "32;22;23;24",
-        TokenKind::Number
-        | TokenKind::BaseN
-        | TokenKind::Float
-        | TokenKind::Character
-        | TokenKind::SpecialChar
-        | TokenKind::String
-        | TokenKind::VerbatimString => "36;22;23;24",
-        TokenKind::Operator | TokenKind::SpecialString => "90;22;23;24",
-        TokenKind::Comment
-        | TokenKind::Annotation
-        | TokenKind::CommentVariable
-        | TokenKind::Documentation
-        | TokenKind::Information
-        | TokenKind::Warning => "90;22;3;24",
-        TokenKind::Preprocessor | TokenKind::Attribute => "33;22;23;24",
-        TokenKind::Type | TokenKind::Constant => "31;22;23;24",
-        TokenKind::Function | TokenKind::Variable => "34;22;23;24",
-        TokenKind::Alert | TokenKind::Error => "91;1;23;24",
-    })
-}
-
 /// Code with colors, each token between its own setting and a reset.
-fn highlighted(attr: &Attr, tokens: Option<Vec<Token>>, text: &str, is_numbered: bool) -> Doc {
-    const PLAIN: &str = "\x1b[0m\x1b[22;23;24m";
+fn highlighted(
+    attr: &Attr,
+    tokens: Option<Vec<Token>>,
+    text: &str,
+    is_numbered: bool,
+    style: &str,
+) -> Doc {
+    let settings = |kind| terminal_settings(look(style, kind));
+    let plain = settings(TokenKind::Normal);
     let raw = |sequence: &str| Doc::zero_width(&format!("{RAW_START}{sequence}{RAW_END}"));
     let start = attr
         .key_values
@@ -962,30 +942,22 @@ fn highlighted(attr: &Attr, tokens: Option<Vec<Token>>, text: &str, is_numbered:
         .and_then(|(_, value)| value.trim().parse::<i64>().ok())
         .unwrap_or(1);
     let lines = crate::latex::engine::token_lines(tokens, text);
-    let widest = start
-        .saturating_add(lines.len() as i64)
-        .saturating_sub(1)
-        .to_string()
-        .len();
-    let mut result = raw(&format!("{RESET}{PLAIN}"));
+    let mut result = raw(&format!("{RESET}{plain}"));
     for (index, line) in lines.iter().enumerate() {
         if index > 0 {
             result.push(Doc::text("\n"));
         }
         if is_numbered {
             let number = start.saturating_add(index as i64);
-            result.push(raw("\x1b[37;22;23;24m"));
-            result.push(format!("{number:>widest$}"));
-            result.push(raw(PLAIN));
+            result.push(raw(&terminal_settings(line_number_look(style))));
+            result.push(format!("{number}"));
+            result.push(raw(&plain));
             result.push("\t");
         }
         for token in line {
-            result.push(raw(&match token_settings(token.kind) {
-                Some(settings) => format!("\x1b[{settings}m"),
-                None => PLAIN.into(),
-            }));
+            result.push(raw(&settings(token.kind)));
             result.push(Doc::text(&sanitize_terminal_text(&token.text)));
-            result.push(raw(PLAIN));
+            result.push(raw(&plain));
         }
     }
     result.then(raw(RESET)).nest(4)

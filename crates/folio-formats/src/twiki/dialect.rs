@@ -11,6 +11,7 @@ use super::autolink;
 use super::builder::{concat, trim};
 use super::entities::{character_reference, from_entities};
 use super::identifiers::Identifiers;
+use crate::common::closing::{AddressFree, LastMarks};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -89,6 +90,9 @@ pub(super) struct Parser {
     /// the reference grammar retry the same inline exponentially often;
     /// `inline` is a pure function of this key.
     inline_memo: HashMap<InlineKey, (usize, Option<Inlines>)>,
+    address_free: AddressFree,
+    /// For each input, where delimiters last close.
+    closings: HashMap<usize, LastMarks>,
 }
 
 type ListKey = (usize, usize, String, bool);
@@ -100,6 +104,11 @@ enum QuoteContext {
     None,
     Single,
     Double,
+}
+
+/// What can follow a mark that closes markup.
+fn ends_markup(ch: char) -> bool {
+    " \t\n.,!?:)|".contains(ch)
 }
 
 impl Parser {
@@ -116,6 +125,8 @@ impl Parser {
             next_input_id: 1,
             list_memo: HashMap::new(),
             inline_memo: HashMap::new(),
+            address_free: AddressFree::default(),
+            closings: HashMap::new(),
         }
     }
 
@@ -838,7 +849,7 @@ impl Parser {
                 p.char_('%')?;
                 Ok(macro_span(name, key_values, vec![Inline::Str(content)]))
             }),
-            self.enclosed(&|p| p.char_('%'), &|p, _| p.macro_name())
+            self.enclosed("%", &|p, _| p.macro_name())
                 .map(|names| macro_span(names.concat(), Vec::new(), Vec::new())),
         )
     }
@@ -899,9 +910,25 @@ impl Parser {
     /// closing `sep` that is followed by white space, punctuation or the end.
     fn enclosed<T>(
         &mut self,
-        sep: Delimiter<'_>,
+        mark: &str,
         content: &dyn Fn(&mut Self, Delimiter<'_>) -> Res<T>,
     ) -> Res<Vec<T>> {
+        let sep = |p: &mut Self| p.string(mark);
+        let opens = self.input[self.pos..]
+            .iter()
+            .copied()
+            .take(mark.len())
+            .eq(mark.chars());
+        let closes = |next: Option<char>| next.is_none_or(ends_markup);
+        if !opens
+            || !self
+                .closings
+                .entry(self.input_id)
+                .or_default()
+                .occurs_where(&self.input, mark, self.pos + mark.len() + 1, closes)
+        {
+            return Err(Fail::Backtrack);
+        }
         let end = |p: &mut Self| {
             p.attempt(|p| {
                 sep(p)?;
@@ -918,7 +945,7 @@ impl Parser {
     fn end_marker(&mut self) -> Res<()> {
         match self.peek() {
             None => Ok(()),
-            Some(ch) if " \t\n.,!?:)|".contains(ch) => Ok(()),
+            Some(ch) if ends_markup(ch) => Ok(()),
             Some(_) => Err(Fail::Backtrack),
         }
     }
@@ -950,17 +977,17 @@ impl Parser {
     }
 
     fn strong(&mut self) -> Res<Inlines> {
-        let parts = self.enclosed(&|p| p.char_('*'), &|p, end| p.nested_inlines(end))?;
+        let parts = self.enclosed("*", &|p, end| p.nested_inlines(end))?;
         Ok(vec![Inline::Strong(concat(parts))])
     }
 
     fn strong_and_emph(&mut self) -> Res<Inlines> {
-        let parts = self.enclosed(&|p| p.string("__"), &|p, end| p.nested_inlines(end))?;
+        let parts = self.enclosed("__", &|p, end| p.nested_inlines(end))?;
         Ok(vec![Inline::Emph(vec![Inline::Strong(concat(parts))])])
     }
 
     fn emph(&mut self) -> Res<Inlines> {
-        let parts = self.enclosed(&|p| p.char_('_'), &|p, end| {
+        let parts = self.enclosed("_", &|p, end| {
             p.not_followed_by(|p| p.char_('|'))?;
             p.nested_inlines(end)
         })?;
@@ -968,7 +995,7 @@ impl Parser {
     }
 
     fn bold_code(&mut self) -> Res<Inlines> {
-        let parts = self.enclosed(&|p| p.string("=="), &|p, end| p.nested_string(end))?;
+        let parts = self.enclosed("==", &|p, end| p.nested_string(end))?;
         Ok(vec![Inline::Strong(vec![Inline::Code(
             Attr::empty(),
             from_entities(&parts.concat()),
@@ -976,7 +1003,7 @@ impl Parser {
     }
 
     fn code(&mut self) -> Res<Inlines> {
-        let parts = self.enclosed(&|p| p.char_('='), &|p, end| p.nested_string(end))?;
+        let parts = self.enclosed("=", &|p, end| p.nested_string(end))?;
         Ok(vec![Inline::Code(
             Attr::empty(),
             from_entities(&parts.concat()),
@@ -1104,7 +1131,8 @@ impl Parser {
             return Err(Fail::Backtrack);
         }
         self.not_followed_by(Self::nop)?;
-        let link = autolink::scan(&self.input, self.pos).ok_or(Fail::Backtrack)?;
+        let link = autolink::scan(&self.input, self.pos, self.input_id, &mut self.address_free)
+            .ok_or(Fail::Backtrack)?;
         if !link
             .url
             .chars()

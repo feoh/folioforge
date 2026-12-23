@@ -4,9 +4,9 @@ use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tab_options::normalize_source;
 use crate::xml_tree::{Content, Element, parse, words};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, DiagnosticCode,
-    Document, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
-    MediaReference, MetaValue, QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target,
+    Alignment, Attr, Block, Caption, Cell, Citation, CitationMode, ColumnSpec, Document, Inline,
+    ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType, MediaReference, MetaValue,
+    QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::BTreeMap;
@@ -70,12 +70,7 @@ fn load_images(document: &mut Document, context: &mut ConversionContext) -> Resu
         let asset = match context.resolve(&url) {
             Ok(ResolvedResource::Embedded { asset, .. }) => asset,
             Ok(ResolvedResource::Remote(_)) => continue,
-            Err(error)
-                if matches!(
-                    error.code,
-                    DiagnosticCode::ResourceNotFound | DiagnosticCode::ResourceDenied
-                ) =>
-            {
+            Err(error) if !error.code.is_limit() => {
                 context.warn(error.code, error.message, error.cause);
                 continue;
             }

@@ -11,7 +11,7 @@ pub(crate) fn named_entity(name: &str) -> Option<&'static str> {
 }
 
 /// Sorted by name so lookups can binary-search.
-pub(super) static NAMED_ENTITIES: &[(&str, &str)] = &[
+pub(crate) static NAMED_ENTITIES: &[(&str, &str)] = &[
     ("AElig", "\u{c6}"),
     ("AMP", "\u{26}"),
     ("Aacute", "\u{c1}"),

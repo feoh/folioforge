@@ -425,6 +425,7 @@ impl Default for ValidationLimits {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiagnosticCode {
+    InvalidEncoding,
     InvalidSourceSpan,
     MissingMediaAsset,
     InvalidTableSpan,
@@ -441,6 +442,16 @@ pub enum DiagnosticCode {
     InvalidMediaPath,
     DataUriInvalid,
     ResourceCycle,
+}
+impl DiagnosticCode {
+    /// Whether a conversion ran into one of its limits, and has to stop. A
+    /// resource that fails in another way can be left out.
+    pub fn is_limit(self) -> bool {
+        matches!(
+            self,
+            Self::ResourceLimitExceeded | Self::MediaLimitExceeded | Self::ResourceTimeout
+        )
+    }
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Diagnostic {

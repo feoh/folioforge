@@ -62,6 +62,7 @@ pub struct MarkdownOptions {
     pub columns: usize,
     /// Tab stop used for indentation and code-block content normalization.
     pub tab_stop: usize,
+    pub reading: crate::registry::ReadingOptions,
 }
 
 fn pinned_format_inventory() -> &'static serde_json::Value {
@@ -125,6 +126,7 @@ impl MarkdownOptions {
             max_depth: DEFAULT_MAX_DEPTH,
             columns: 72,
             tab_stop: 4,
+            reading: crate::registry::ReadingOptions::default(),
         })
     }
 

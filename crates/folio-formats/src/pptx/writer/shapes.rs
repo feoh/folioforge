@@ -23,7 +23,7 @@ const TEXT: &[&str] = &["body"];
 
 /// Width and height of an image in units that only matter as a ratio.
 pub(super) fn natural_size(bytes: &[u8]) -> (f64, f64) {
-    pictures::natural_size(bytes)
+    pictures::natural_size(bytes, 96)
         .filter(|(width, height)| *width > 0.0 && *height > 0.0)
         .unwrap_or(pictures::UNKNOWN_SIZE)
 }

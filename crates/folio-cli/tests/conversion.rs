@@ -310,19 +310,14 @@ fn citeproc_is_opt_in_and_requires_a_local_style() {
     );
     assert!(!missing_style.status.success());
     assert!(
-        String::from_utf8_lossy(&missing_style.stderr)
-            .contains("--citeproc and --csl FILE must be used together")
+        String::from_utf8_lossy(&missing_style.stderr).contains("--citeproc requires --csl FILE")
     );
     let bibliography_without_citeproc = run_with_stdin(
         &["-f", "markdown", "-t", "plain", "--bibliography=refs.json"],
         b"text\n",
         &home,
     );
-    assert!(!bibliography_without_citeproc.status.success());
-    assert!(
-        String::from_utf8_lossy(&bibliography_without_citeproc.stderr)
-            .contains("--bibliography requires --citeproc and --csl FILE")
-    );
+    assert!(bibliography_without_citeproc.status.success());
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -474,7 +469,7 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
         "title: External title\nauthor: [First Author, Second Author]\ncustom:\n  reviewed: true\n  count: 3\nrich: A *very* fine [title](https://example.org)\nleading: \"- item\"\nabstract: |\n  First line\n  Second *line*\nempty: null\nempty-string: \"\"\nquoted-multiline: \"First line\\nSecond line\"\n",
     )
     .unwrap();
-    fs::write(&defaults, "metadata-files: [metadata.yaml]\n").unwrap();
+    fs::write(&defaults, "metadata-files: [\"${.}/metadata.yaml\"]\n").unwrap();
 
     let output = run_with_stdin(
         &[
@@ -640,7 +635,9 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
         &home,
     );
     assert!(!malformed_output.status.success());
-    assert!(String::from_utf8_lossy(&malformed_output.stderr).contains("invalid metadata file"));
+    assert!(
+        String::from_utf8_lossy(&malformed_output.stderr).contains("Error parsing YAML metadata")
+    );
     assert!(malformed_output.stdout.is_empty());
 
     let tagged = config.join("tagged.yaml");
@@ -666,9 +663,9 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
 
     let nested = config.join("nested.yaml");
     let mut nested_source = String::from("root:\n");
-    for depth in 1..=10 {
+    for depth in 1..=70 {
         nested_source.push_str(&"  ".repeat(depth));
-        nested_source.push_str(if depth == 10 {
+        nested_source.push_str(if depth == 70 {
             "leaf: value\n"
         } else {
             "child:\n"
@@ -688,7 +685,7 @@ fn metadata_files_merge_before_cli_metadata_and_support_defaults_paths() {
         &home,
     );
     assert!(!nested_output.status.success());
-    assert!(String::from_utf8_lossy(&nested_output.stderr).contains("nesting exceeds 8 levels"));
+    assert!(String::from_utf8_lossy(&nested_output.stderr).contains("nesting exceeds 64 levels"));
     assert!(nested_output.stdout.is_empty());
 
     let oversized = config.join("oversized.yaml");
@@ -758,7 +755,7 @@ fn tab_defaults_and_cli_overrides_match_pandoc_314() {
     let parent = config.join("parent.yaml");
     fs::write(
         &parent,
-        "defaults: first.yaml\npreserve-tabs: false\ntab-stop: 2\n",
+        "defaults: \"${.}/first.yaml\"\npreserve-tabs: false\ntab-stop: 2\n",
     )
     .unwrap();
     fs::write(
@@ -935,7 +932,7 @@ fn explicit_cli_format_overrides_defaults_file_format() {
 }
 
 #[test]
-fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
+fn defaults_files_name_their_own_directory_in_paths() {
     let home = temp_path("home");
     let config = temp_path("resource-defaults");
     let input_dir = temp_path("resource-input");
@@ -951,7 +948,7 @@ fn defaults_resource_paths_resolve_relative_to_the_defaults_file() {
     png[20..24].copy_from_slice(&3_u32.to_be_bytes());
     fs::write(config.join("resources/tiny.png"), png).unwrap();
     let defaults = config.join("defaults.yaml");
-    fs::write(&defaults, "resource-path: [resources]\n").unwrap();
+    fs::write(&defaults, "resource-path: [\"${.}/resources\"]\n").unwrap();
 
     let result = isolated_command(&home)
         .args([
@@ -992,7 +989,7 @@ fn malformed_and_cyclic_defaults_fail_before_creating_output() {
     let malformed = config.join("malformed.yaml");
     fs::write(&malformed, "to: [broken\n").unwrap();
     let cyclic = config.join("cycle.yaml");
-    fs::write(&cyclic, "defaults: [cycle.yaml]\n").unwrap();
+    fs::write(&cyclic, "defaults: [\"${.}/cycle.yaml\"]\n").unwrap();
     let unsupported = config.join("unsupported.yaml");
     fs::write(&unsupported, "filters: [filter.lua]\n").unwrap();
     let unsupported_lang = config.join("unsupported-lang.yaml");
@@ -1018,13 +1015,13 @@ fn malformed_and_cyclic_defaults_fail_before_creating_output() {
         let stderr = String::from_utf8_lossy(&result.stderr);
         if defaults.as_path() == unsupported.as_path() {
             assert!(
-                stderr.contains("unsupported defaults key \"filters\""),
-                "unsupported defaults key diagnostic was not specific: {stderr}"
+                stderr.contains("does not support filters"),
+                "filter diagnostic was not specific: {stderr}"
             );
         }
         if defaults.as_path() == unsupported_lang.as_path() {
             assert!(
-                stderr.contains("unsupported defaults key \"lang\""),
+                stderr.contains("Unknown option \"lang\""),
                 "unsupported defaults language diagnostic was not specific: {stderr}"
             );
         }
@@ -1133,6 +1130,7 @@ fn extract_media_stages_files_and_rewrites_image_paths_and_self_contained_embeds
     );
 
     let embedded = isolated_command(&home)
+        .current_dir(&input_dir)
         .args(["--self-contained", "-f", "markdown", "-t", "html"])
         .arg(&input)
         .output()
@@ -1223,7 +1221,7 @@ fn missing_media_matches_pandoc_warning_and_fallback_behavior() {
 }
 
 #[test]
-fn existing_extraction_destination_is_preserved_on_failure() {
+fn extraction_adds_to_an_existing_directory() {
     let home = temp_path("home");
     let input_dir = temp_path("input");
     let extracted = temp_path("existing-media");
@@ -1239,6 +1237,7 @@ fn existing_extraction_destination_is_preserved_on_failure() {
     fs::write(&output, b"preserve existing output").unwrap();
 
     let result = isolated_command(&home)
+        .current_dir(&input_dir)
         .args([
             "--extract-media",
             extracted.to_str().unwrap(),
@@ -1252,45 +1251,11 @@ fn existing_extraction_destination_is_preserved_on_failure() {
         .arg(&input)
         .output()
         .unwrap();
-    assert!(!result.status.success());
-    assert_eq!(fs::read(&sentinel).unwrap(), b"keep this directory intact");
-    assert_eq!(fs::read(&output).unwrap(), b"preserve existing output");
-
-    fs::remove_dir_all(home).unwrap();
-    fs::remove_dir_all(input_dir).unwrap();
-    fs::remove_dir_all(extracted).unwrap();
-}
-
-#[test]
-fn stdout_stays_empty_when_extraction_destination_already_exists() {
-    let home = temp_path("home");
-    let input_dir = temp_path("input");
-    let extracted = temp_path("existing-media");
-    fs::create_dir_all(&home).unwrap();
-    fs::create_dir_all(&input_dir).unwrap();
-    fs::create_dir_all(&extracted).unwrap();
-    let input = input_dir.join("source.md");
-    let sentinel = extracted.join("sentinel.txt");
-    fs::write(&input, "![small](tiny.png)\n").unwrap();
-    fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
-    fs::write(&sentinel, b"keep this directory intact").unwrap();
-
-    let result = isolated_command(&home)
-        .args([
-            "--extract-media",
-            extracted.to_str().unwrap(),
-            "-f",
-            "markdown",
-            "-t",
-            "html",
-            "-o",
-            "-",
-        ])
-        .arg(&input)
-        .output()
-        .unwrap();
-    assert!(!result.status.success());
-    assert!(result.stdout.is_empty());
+    assert!(result.status.success());
+    assert_eq!(
+        fs::read(extracted.join("tiny.png")).unwrap(),
+        b"media bytes"
+    );
     assert_eq!(fs::read(&sentinel).unwrap(), b"keep this directory intact");
 
     fs::remove_dir_all(home).unwrap();
@@ -1315,6 +1280,7 @@ fn dangling_extraction_symlink_is_not_treated_as_an_absent_destination() {
     symlink(temp_path("missing-media-target"), &extracted).unwrap();
 
     let result = isolated_command(&home)
+        .current_dir(&input_dir)
         .args([
             "--extract-media",
             extracted.to_str().unwrap(),
@@ -1347,14 +1313,15 @@ fn extraction_rolls_back_media_when_atomic_output_installation_fails() {
     let home = temp_path("home");
     let input_dir = temp_path("input");
     let extracted = temp_path("media");
-    let missing_output_dir = temp_path("missing-output-dir");
     fs::create_dir_all(&home).unwrap();
     fs::create_dir_all(&input_dir).unwrap();
     let input = input_dir.join("source.md");
     fs::write(&input, "![small](tiny.png)\n").unwrap();
     fs::write(input_dir.join("tiny.png"), b"media bytes").unwrap();
 
+    // A file cannot hold the output.
     let result = isolated_command(&home)
+        .current_dir(&input_dir)
         .args([
             "--extract-media",
             extracted.to_str().unwrap(),
@@ -1364,7 +1331,7 @@ fn extraction_rolls_back_media_when_atomic_output_installation_fails() {
             "html",
             "-o",
         ])
-        .arg(missing_output_dir.join("result.html"))
+        .arg(input.join("result.html"))
         .arg(&input)
         .output()
         .unwrap();
@@ -1376,7 +1343,7 @@ fn extraction_rolls_back_media_when_atomic_output_installation_fails() {
 }
 
 #[test]
-fn extraction_rejects_distinct_assets_with_the_same_logical_name() {
+fn extraction_keeps_distinct_assets_with_the_same_file_name_apart() {
     let home = temp_path("home");
     let input_dir = temp_path("input");
     let resources = temp_path("resources");
@@ -1413,9 +1380,16 @@ fn extraction_rejects_distinct_assets_with_the_same_logical_name() {
         .arg(&input)
         .output()
         .unwrap();
-    assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("media extraction name collision"));
-    assert!(!extracted.exists());
+    assert!(result.status.success());
+    let contents = fs::read_dir(&extracted)
+        .unwrap()
+        .map(|entry| fs::read(entry.unwrap().path()).unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        contents,
+        [b"first asset".to_vec(), b"second asset".to_vec()].into()
+    );
+    fs::remove_dir_all(extracted).unwrap();
 
     fs::remove_dir_all(home).unwrap();
     fs::remove_dir_all(input_dir).unwrap();
@@ -1897,15 +1871,10 @@ fn asciidoc_tab_options_match_pandoc_314() {
         let document: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(document["blocks"][0]["c"][1], expected);
     }
-    for invalid in [b"\xff".as_slice(), b"\xff\t".as_slice()] {
-        let output = run_with_stdin(&["-f", "asciidoc", "-t", "json"], invalid, &home);
-        assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("asciidoc"));
-    }
     let too_large = vec![b'\r'; folio_formats::asciidoc::MAX_SOURCE_BYTES + 1];
     let output = run_with_stdin(&["-f", "asciidoc", "-t", "json"], &too_large, &home);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("1 MiB"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("1048576 byte limit"));
     let output = run_with_stdin(
         &["-f", "asciidoc", "-t", "json", "--tab-stop=1048577"],
         b"----\n\tX\n----\n",
@@ -1967,7 +1936,8 @@ fn tabbed_text_ignores_leading_utf8_bom() {
         assert_eq!(document["blocks"][0]["t"], "Para", "{format}");
         assert_eq!(document["blocks"][0]["c"][0]["c"], "\u{feff}#", "{format}");
         let invalid = run_with_stdin(&["-f", format, "-t", "json"], b"\xef\xbb\xbf\xff", &home);
-        assert!(!invalid.status.success(), "{format}");
+        assert!(invalid.status.success(), "{format}");
+        assert!(String::from_utf8_lossy(&invalid.stderr).contains("falling back to latin1"));
     }
     let oversized = run_with_stdin(
         &["-f", "commonmark", "-t", "json", "--tab-stop=134217729"],
@@ -2387,10 +2357,7 @@ fn syntax_definition_changes_html_and_latex_tokenization() {
         &home,
     );
     assert!(!invalid.status.success());
-    assert!(
-        String::from_utf8_lossy(&invalid.stderr)
-            .contains("<context> is not allowed at this Skylighting XML path")
-    );
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("requires a highlighting element"));
     assert!(invalid.stdout.is_empty());
     fs::remove_dir_all(home).unwrap();
 }
@@ -2474,7 +2441,7 @@ fn reference_doc_passes_selected_odt_styles_through_and_rejects_other_targets() 
 }
 
 #[test]
-fn track_changes_modes_are_odt_writer_noops_only() {
+fn track_changes_modes_apply_to_docx_input_only() {
     use std::io::Cursor;
     use zip::ZipArchive;
 
@@ -2522,11 +2489,7 @@ fn track_changes_modes_are_odt_writer_noops_only() {
         &source,
         &home,
     );
-    assert!(!unsupported.status.success());
-    assert!(
-        String::from_utf8_lossy(&unsupported.stderr)
-            .contains("--track-changes is supported when reading docx or odt, or writing odt")
-    );
+    assert!(unsupported.status.success());
     let docx = fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/compat/docx/reader/revision-policy.docx"
@@ -2598,12 +2561,15 @@ fn unreadable_documents_exit_with_pandoc_statuses_and_no_usage_text() {
         let output = run_with_stdin(&["-f", format, "-t", "html"], input, &home);
         let error = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(status), "{format}: {error}");
-        assert!(!error.contains("Usage:"), "{format}: {error}");
+        assert!(
+            !error.contains("Try folioforge --help"),
+            "{format}: {error}"
+        );
         assert!(output.stdout.is_empty(), "{format}");
     }
     let usage = run_with_stdin(&["--no-such-option"], b"", &home);
-    assert_eq!(usage.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&usage.stderr).contains("Usage:"));
+    assert_eq!(usage.status.code(), Some(6));
+    assert!(String::from_utf8_lossy(&usage.stderr).contains("Try folioforge --help"));
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -2654,64 +2620,16 @@ fn section_switches_accept_values_and_name_unimplemented_writers() {
 fn unsupported_conversion_options_fail_explicitly() {
     let home = temp_path("home");
     fs::create_dir_all(&home).unwrap();
-    for option in [
-        "--citation-abbreviations=abbrev.yaml",
-        "--natbib",
-        "--biblatex",
-    ] {
-        let output = run_with_stdin(&["-f", "markdown", "-t", "html", option], b"text\n", &home);
+    for option in ["--natbib", "--biblatex"] {
+        let output = run_with_stdin(&["-f", "markdown", "-t", "latex", option], b"text\n", &home);
         assert!(!output.status.success(), "{option} unexpectedly succeeded");
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("unknown option"),
+            String::from_utf8_lossy(&output.stderr).contains("not implemented"),
             "{option} did not fail explicitly: {}",
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(output.stdout.is_empty(), "{option} wrote partial output");
     }
-    let unsupported_reference = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            "html",
-            "--reference-doc=reference.odt",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(!unsupported_reference.status.success());
-    assert!(
-        String::from_utf8_lossy(&unsupported_reference.stderr)
-            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx")
-    );
-    assert!(unsupported_reference.stdout.is_empty());
-    let target = "epub";
-    let unavailable_office_target = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            target,
-            "--reference-doc=reference.odt",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(
-        !unavailable_office_target.status.success(),
-        "--reference-doc unexpectedly succeeded for {target}"
-    );
-    assert!(
-        String::from_utf8_lossy(&unavailable_office_target.stderr)
-            .contains("--reference-doc is only supported when writing odt, fodt, docx or pptx"),
-        "{target}: {}",
-        String::from_utf8_lossy(&unavailable_office_target.stderr)
-    );
-    assert!(
-        unavailable_office_target.stdout.is_empty(),
-        "{target} wrote partial output"
-    );
-
     let unsafe_engine_option = run_with_stdin(
         &[
             "-f",
@@ -2730,52 +2648,19 @@ fn unsupported_conversion_options_fail_explicitly() {
     );
     assert!(unsafe_engine_option.stdout.is_empty());
 
-    let wrong_engine_option_target = run_with_stdin(
+    // It only matters to PDF output.
+    let unused_engine_option = run_with_stdin(
         &[
             "-f",
             "markdown",
             "-t",
             "html",
-            "--pdf-engine-opt=-file-line-error",
+            "--pdf-engine-opt=-synctex=1",
         ],
         b"text\n",
         &home,
     );
-    assert!(!wrong_engine_option_target.status.success());
-    assert!(
-        String::from_utf8_lossy(&wrong_engine_option_target.stderr).contains("only for PDF output")
-    );
-    assert!(wrong_engine_option_target.stdout.is_empty());
-
-    let unsupported_engine_option = run_with_stdin(
-        &[
-            "-f",
-            "markdown",
-            "-t",
-            "pdf",
-            "--pdf-engine=weasyprint",
-            "--pdf-engine-opt=-file-line-error",
-        ],
-        b"text\n",
-        &home,
-    );
-    assert!(!unsupported_engine_option.status.success());
-    assert!(
-        String::from_utf8_lossy(&unsupported_engine_option.stderr)
-            .contains("supported only for pdflatex, xelatex, and lualatex")
-    );
-    assert!(unsupported_engine_option.stdout.is_empty());
-
-    let offline_webtex = run_with_stdin(
-        &["-f", "markdown", "-t", "html", "--math-method=webtex"],
-        b"$x^2$\n",
-        &home,
-    );
-    assert!(offline_webtex.status.success());
-    let html = String::from_utf8_lossy(&offline_webtex.stdout);
-    assert!(html.contains("https://latex.codecogs.com/png.latex?"));
-    assert!(html.contains("%5Ctextstyle%20x%5E2"));
-    assert!(offline_webtex.stderr.is_empty());
+    assert!(unused_engine_option.status.success());
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -2785,7 +2670,7 @@ fn help_and_version_are_process_level_commands() {
     assert!(help.status.success());
     let help_text = String::from_utf8_lossy(&help.stdout);
     assert!(help_text.contains("Usage: folioforge"));
-    assert!(help_text.contains("--metadata-file FILE"));
+    assert!(help_text.contains("--metadata-file=FILE"));
 
     let version = Command::new(binary()).arg("--version").output().unwrap();
     assert!(version.status.success());
@@ -3337,24 +3222,6 @@ fn list_commands_advertise_only_live_directional_adapters() {
             "../../folio-formats/tests/registered-writers.txt"
         ))
     );
-}
-
-#[test]
-fn list_commands_reject_table_of_contents_conversion_options() {
-    for args in [
-        vec!["--list-output-formats", "--toc"],
-        vec!["--list-output-formats", "--table-of-contents"],
-        vec!["--list-output-formats", "--toc-depth", "2"],
-        vec!["--list-input-formats", "--toc-depth=2"],
-    ] {
-        let result = Command::new(binary()).args(args).output().unwrap();
-        assert!(!result.status.success());
-        assert!(result.stdout.is_empty());
-        assert!(
-            String::from_utf8_lossy(&result.stderr)
-                .contains("--list-* cannot be combined with a conversion")
-        );
-    }
 }
 
 #[cfg(unix)]

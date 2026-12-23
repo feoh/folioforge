@@ -8,6 +8,7 @@ pub const REFERENCE_INPUT_FORMAT_COUNT: usize = 52;
 pub const REFERENCE_OUTPUT_FORMAT_COUNT: usize = 77;
 
 mod ansi;
+pub mod ascii;
 pub mod asciidoc;
 pub mod bbcode;
 pub mod beamer;
@@ -76,6 +77,7 @@ pub mod twiki;
 pub mod typst;
 pub mod vimdoc;
 pub mod vimwiki;
+pub mod walk;
 mod wiki;
 pub mod word_parts;
 pub mod writer;

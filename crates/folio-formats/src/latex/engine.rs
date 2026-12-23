@@ -3,7 +3,9 @@
 use super::escape::{self, Context, babel_language, breakable, label};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::extension;
-use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision};
+use crate::registry::{
+    CaptionPosition, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision,
+};
 use crate::tex_layout::{Doc, join};
 use crate::writer::WrapMode;
 use folio_core::model::{
@@ -447,7 +449,7 @@ impl<'a> Engine<'a> {
         };
         let unnumbered = has_class(attr, "unnumbered");
         let rendered = self.inlines(&protect_title(title));
-        let plain = bookmark_text(title);
+        let plain = bookmark_text(title, self.options.markup.ascii);
         let listed = title_for_contents(title, false);
 
         let mut heading = Doc::from(format!("\\{command}"));
@@ -669,7 +671,12 @@ impl<'a> Engine<'a> {
         if !attr.identifier.is_empty() {
             caption.push(format!("\\label{{{}}}", label(&attr.identifier)));
         }
-        let body = Doc::from("\\centering").above(body).above(caption);
+        let above = self.options.markup.figure_caption_position == Some(CaptionPosition::Above);
+        let body = if above {
+            Doc::from("\\centering").above(caption).above(body)
+        } else {
+            Doc::from("\\centering").above(body).above(caption)
+        };
         if is_subfigure {
             return body;
         }
@@ -741,7 +748,13 @@ impl<'a> Engine<'a> {
         if self.in_note {
             self.features.insert(Feature::VerbatimInNote);
         }
-        let is_tokenized = tokens.is_some();
+        // The built-in lexers count indentation to the token after it.
+        let definitions = &self.options.syntax_definition;
+        let splits_indent = tokens.is_some()
+            && !attr
+                .classes
+                .iter()
+                .any(|class| crate::highlight::find_custom_syntax(definitions, class).is_some());
         let lines = token_lines(tokens, text);
         let mut environment = String::new();
         if has_class(attr, "numberLines") || has_class(attr, "number-lines") {
@@ -757,7 +770,7 @@ impl<'a> Engine<'a> {
         let mut body = format!("\\begin{{Shaded}}\n\\begin{{Highlighting}}[{environment}]\n");
         for line in lines {
             for token in line {
-                push_token(&token, false, is_tokenized, &mut body);
+                push_token(&token, false, splits_indent, &mut body);
             }
             body.push('\n');
         }
@@ -766,31 +779,14 @@ impl<'a> Engine<'a> {
     }
 
     fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
-        for class in &attr.classes {
-            match crate::highlight::tokenize_custom_definitions(
-                &self.options.syntax_definition,
-                class,
-                text,
-            ) {
-                Ok(Some(tokens)) => return Some(tokens),
-                Ok(None) => {}
-                Err(message) => self.fail(message),
-            }
-        }
         if has_class(attr, "nohighlight") || has_class(attr, "no-highlight") {
             return None;
         }
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some())?;
-        match crate::highlight::tokenize(language, text) {
-            Ok(tokens) => tokens,
-            Err(message) => {
+        crate::highlight::tokenize_classes(&self.options.syntax_definition, &attr.classes, text)
+            .unwrap_or_else(|message| {
                 self.fail(message);
                 None
-            }
-        }
+            })
     }
 
     pub fn inlines(&mut self, inlines: &[Inline]) -> Doc {
@@ -835,7 +831,11 @@ impl<'a> Engine<'a> {
                 if text.contains('\u{200c}') {
                     self.features.insert(Feature::ZeroWidthNonJoiner);
                 }
-                Doc::text(&escape::escape(text, self.text))
+                Doc::text(&if self.options.markup.ascii {
+                    escape::escape_to_ascii(text, self.text)
+                } else {
+                    escape::escape(text, self.text)
+                })
             }
             Inline::Space => Doc::space(),
             Inline::SoftBreak => match self.options.wrap {
@@ -896,7 +896,7 @@ impl<'a> Engine<'a> {
             }
             Inline::Image(attr, alt, target) => {
                 self.features.insert(Feature::Graphics);
-                image(attr, alt, &target.url)
+                image(attr, alt, &target.url, self.options.markup.ascii)
             }
             Inline::Note(content) => self.note(content),
             Inline::Span(attr, children) => self.span(attr, children),
@@ -947,11 +947,11 @@ impl<'a> Engine<'a> {
             let delimiter = "!\"'()*,-./:;?@"
                 .chars()
                 .find(|ch| !text.contains(*ch))
-                .unwrap_or('"');
+                .unwrap_or('!');
             let escaped: String = text
                 .chars()
                 .flat_map(|ch| {
-                    let escape = matches!(ch, '\\' | '{' | '}' | '%' | '~' | '_' | '&' | '#');
+                    let escape = matches!(ch, '\\' | '{' | '}' | '%' | '~' | '_' | '&' | '#' | '^');
                     escape.then_some('\\').into_iter().chain([ch])
                 })
                 .collect();
@@ -1295,7 +1295,7 @@ fn protect_title(title: &[Inline]) -> Vec<Inline> {
 }
 
 /// Title text for a PDF bookmark: no markup, but with LaTeX quotation marks.
-fn bookmark_text(inlines: &[Inline]) -> String {
+fn bookmark_text(inlines: &[Inline], ascii: bool) -> String {
     let mut out = String::new();
     for inline in inlines {
         match inline {
@@ -1305,17 +1305,21 @@ fn bookmark_text(inlines: &[Inline]) -> String {
                     QuoteType::SingleQuote => ("`", "'"),
                 };
                 out.push_str(open);
-                out.push_str(&bookmark_text(children));
+                out.push_str(&bookmark_text(children, ascii));
                 out.push_str(close);
             }
-            Inline::Image(_, children, _) => out.push_str(&bookmark_text(children)),
+            Inline::Image(_, children, _) => out.push_str(&bookmark_text(children, ascii)),
             Inline::RawInline(..) => {}
             other => match children_of(other) {
-                Some(children) => out.push_str(&bookmark_text(children)),
-                None => out.push_str(&escape::escape(
-                    &crate::passes::plain_text(std::slice::from_ref(other)),
-                    Context::Text,
-                )),
+                Some(children) => out.push_str(&bookmark_text(children, ascii)),
+                None => {
+                    let text = crate::passes::plain_text(std::slice::from_ref(other));
+                    out.push_str(&if ascii {
+                        escape::escape_to_ascii(&text, Context::Text)
+                    } else {
+                        escape::escape(&text, Context::Text)
+                    });
+                }
             },
         }
     }
@@ -1380,7 +1384,7 @@ fn cancels(math: &str) -> bool {
         .any(|command| math.contains(command))
 }
 
-fn image(attr: &Attr, alt: &[Inline], target: &str) -> Doc {
+fn image(attr: &Attr, alt: &[Inline], target: &str, ascii: bool) -> Doc {
     let width = attribute(attr, "width").and_then(|value| dimension(value, "linewidth"));
     let height = attribute(attr, "height").and_then(|value| dimension(value, "textheight"));
     let bounded = width.is_none() && height.is_none();
@@ -1414,7 +1418,7 @@ fn image(attr: &Attr, alt: &[Inline], target: &str) -> Doc {
     }
     let alt = attribute(attr, "alt").map_or_else(|| crate::passes::plain_text(alt), str::to_owned);
     if !alt.is_empty() && !is_svg {
-        options.push(breakable(&alt).inside("alt={", "}"));
+        options.push(breakable(&alt, ascii).inside("alt={", "}"));
     }
     let name = if is_svg {
         "\\includesvg"

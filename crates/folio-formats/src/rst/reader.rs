@@ -252,6 +252,7 @@ pub(super) struct Parser<'s> {
     /// End position of the last `str`-like token (Pandoc's `stateLastStrPos`);
     /// inline markup cannot start there.
     pub(super) last_str_end: Option<usize>,
+    pub(super) address_free: crate::common::closing::AddressFree,
 }
 
 impl<'s> Parser<'s> {
@@ -262,6 +263,7 @@ impl<'s> Parser<'s> {
             st,
             list_item,
             last_str_end: None,
+            address_free: Default::default(),
         }
     }
 

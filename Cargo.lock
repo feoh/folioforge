@@ -279,6 +279,7 @@ dependencies = [
  "folio-formats",
  "serde_json",
  "serde_yaml",
+ "sha1",
  "zip 2.6.1",
 ]
 
@@ -295,8 +296,10 @@ name = "folio-formats"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "fancy-regex",
  "folio-core",
  "hayagriva",
+ "icu_normalizer",
  "latex2mathml",
  "quick-xml 0.41.0",
  "regex-automata",

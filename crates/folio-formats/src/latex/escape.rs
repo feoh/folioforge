@@ -1,7 +1,8 @@
 //! Character escaping, labels and language names for LaTeX output.
 
 use crate::tex_layout::Doc;
-use folio_core::model::Attr;
+use crate::walk::{self, Part};
+use folio_core::model::{Attr, Document, Inline};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Context {
@@ -14,13 +15,132 @@ pub(crate) enum Context {
 
 /// Escape text. Spaces stay as they are in [`Context::Text`].
 pub(crate) fn escape(text: &str, context: Context) -> String {
+    escape_characters(text.chars().map(|ch| (ch, None)), context, false)
+}
+
+/// Escape text with commands for accents and for letters outside ASCII.
+pub(crate) fn escape_to_ascii(text: &str, context: Context) -> String {
+    if context == Context::Code || text.is_ascii() {
+        return escape(text, context);
+    }
+    let characters = decomposed(text).chars().collect::<Vec<_>>();
+    let mut accents = characters
+        .iter()
+        .map(|ch| accent_command(*ch))
+        .collect::<Vec<_>>();
+    // An accent goes with the character before it, the last ones first.
+    let mut bases = Vec::new();
+    for index in (0..characters.len()).rev() {
+        let accent = accents.get_mut(index + 1).and_then(Option::take);
+        if accent.is_some() {
+            bases.pop();
+            accents[index] = None;
+        }
+        bases.push((characters[index], accent));
+    }
+    escape_characters(bases.into_iter().rev(), context, true)
+}
+
+/// The document with accents in its text as characters of their own.
+pub(crate) fn decompose_text(document: &Document) -> Document {
+    let mut document = document.clone();
+    let decompose = |text: &mut String| {
+        if !text.is_ascii() {
+            *text = decomposed(text).into_owned();
+        }
+    };
+    walk::document(&mut document, &mut |part| match part {
+        Part::BlockAttributes(attr) | Part::FigureAttributes(attr) => {
+            decompose(&mut attr.identifier);
+        }
+        Part::Inline(Inline::Str(text)) => decompose(text),
+        Part::Inline(Inline::Code(attr, text)) => {
+            decompose(&mut attr.identifier);
+            decompose(text);
+        }
+        Part::Inline(Inline::Span(attr, _)) => decompose(&mut attr.identifier),
+        Part::Inline(Inline::Link(attr, _, target) | Inline::Image(attr, _, target)) => {
+            decompose(&mut attr.identifier);
+            decompose(&mut target.url);
+        }
+        Part::Inline(_) | Part::RawBlock(_, _) => {}
+    });
+    document
+}
+
+/// The text with accents as characters of their own.
+pub(crate) fn decomposed(text: &str) -> std::borrow::Cow<'_, str> {
+    icu_normalizer::DecomposingNormalizerBorrowed::new_nfd().normalize(text)
+}
+
+fn accent_command(ch: char) -> Option<&'static str> {
+    Some(match ch {
+        '\u{300}' | '\u{340}' => "\\`",
+        '\u{301}' | '\u{341}' | '\u{344}' => "\\'",
+        '\u{302}' => "\\^",
+        '\u{303}' => "\\~",
+        '\u{304}' => "\\=",
+        '\u{306}' => "\\u",
+        '\u{307}' => "\\.",
+        '\u{308}' => "\\\"",
+        '\u{309}' => "\\h",
+        '\u{30a}' => "\\r",
+        '\u{30b}' => "\\H",
+        '\u{30c}' => "\\v",
+        '\u{30d}' => "\\|",
+        '\u{30e}' => "\\U",
+        '\u{30f}' => "\\G",
+        '\u{311}' => "\\f",
+        '\u{323}' => "\\d",
+        '\u{327}' => "\\c",
+        '\u{328}' => "\\k",
+        '\u{331}' => "\\b",
+        '\u{361}' => "\\t",
+        '\u{20dd}' => "\\textcircled",
+        _ => return None,
+    })
+}
+
+/// Commands for characters that `--ascii` replaces and TeX has a name for.
+fn letter_command(ch: char) -> Option<&'static str> {
+    Some(match ch {
+        '\u{a3}' => "\\pounds",
+        '\u{a9}' => "\\copyright",
+        '\u{c6}' => "\\AE",
+        '\u{d8}' => "\\O",
+        '\u{df}' => "\\ss",
+        '\u{e6}' => "\\ae",
+        '\u{f8}' => "\\o",
+        '\u{131}' => "\\i",
+        '\u{141}' => "\\L",
+        '\u{142}' => "\\l",
+        '\u{152}' => "\\OE",
+        '\u{153}' => "\\oe",
+        '\u{237}' => "\\j",
+        '\u{20ac}' => "\\euro",
+        _ => return None,
+    })
+}
+
+/// Escape characters, each with the accent command it goes in.
+fn escape_characters(
+    characters: impl Iterator<Item = (char, Option<&'static str>)>,
+    context: Context,
+    ascii: bool,
+) -> String {
     let code = context == Context::Code;
     let smart = context == Context::Text;
-    let mut out = String::with_capacity(text.len());
+    let mut out = String::new();
     let mut previous = None;
-    let mut characters = text.chars().peekable();
-    while let Some(ch) = characters.next() {
-        let next = characters.peek().copied();
+    let mut characters = characters.peekable();
+    while let Some((ch, accent)) = characters.next() {
+        let next = characters.peek().map(|(next, _)| *next);
+        if let Some(accent) = accent {
+            let base = escape(ch.encode_utf8(&mut [0; 4]), context);
+            out.push_str(&format!("{accent}{{{base}}}"));
+            previous = Some(ch);
+            continue;
+        }
         // A control word swallows following spaces and runs into letters.
         let word = |command: &str, out: &mut String| {
             out.push_str(command);
@@ -72,7 +192,10 @@ pub(crate) fn escape(text: &str, context: Context) -> String {
                     out.push_str("\\,");
                 }
             }
-            _ => out.push(ch),
+            _ => match letter_command(ch).filter(|_| ascii) {
+                Some(command) => word(command, &mut out),
+                None => out.push(ch),
+            },
         }
         previous = Some(ch);
     }
@@ -84,9 +207,13 @@ fn is_curly_quote(ch: char) -> bool {
 }
 
 /// Escaped text whose spaces may break.
-pub(crate) fn breakable(text: &str) -> Doc {
+pub(crate) fn breakable(text: &str, ascii: bool) -> Doc {
     let mut doc = Doc::empty();
-    let escaped = escape(text, Context::Text);
+    let escaped = if ascii {
+        escape_to_ascii(text, Context::Text)
+    } else {
+        escape(text, Context::Text)
+    };
     for (index, word) in escaped.split([' ', '\n']).enumerate() {
         if index > 0 {
             doc.push(Doc::space());

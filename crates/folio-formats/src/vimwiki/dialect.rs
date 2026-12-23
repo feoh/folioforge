@@ -10,6 +10,7 @@
 
 use super::inlines::{cat, plain, stringify, trim};
 use super::uri;
+use crate::common::closing::{AddressFree, LastMarks};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
     ListNumberStyle, MathType, Row, Table, TableBody, TableFoot, TableHead, Target,
@@ -96,6 +97,8 @@ pub(super) struct Parser {
     /// Rule attempts left. Unclosed markup makes the reference grammar
     /// exponential; it does not finish on such input.
     steps_left: u64,
+    address_free: AddressFree,
+    closings: LastMarks,
 }
 
 impl Parser {
@@ -109,6 +112,8 @@ impl Parser {
             depth: 0,
             too_deep: false,
             steps_left: 2_000_000 + 1_000 * source.len() as u64,
+            address_free: AddressFree::default(),
+            closings: LastMarks::default(),
         }
     }
 
@@ -1163,8 +1168,19 @@ impl Parser {
 
     fn bare_url(&mut self) -> Option<Vec<Inline>> {
         let rest = &self.chars[self.pos..];
-        let (length, original, target) =
-            uri::bare_uri(rest).or_else(|| uri::email_address(rest))?;
+        let found = uri::bare_uri(rest).or_else(|| {
+            if !self.address_free.allows(0, self.pos) {
+                return None;
+            }
+            let address = uri::email_address(rest);
+            if address.is_none()
+                && let Some(length) = uri::email_words(rest)
+            {
+                self.address_free.exclude(0, self.pos, self.pos + length);
+            }
+            address
+        });
+        let (length, original, target) = found?;
         self.pos += length;
         Some(vec![Inline::Link(
             Attr::empty(),
@@ -1346,7 +1362,7 @@ impl Parser {
     }
 
     fn image(&mut self) -> Option<Vec<Inline>> {
-        if !self.eat_str("{{") {
+        if !self.closings.occurs_from(&self.chars, "}}", self.pos) || !self.eat_str("{{") {
             return None;
         }
         let content = self.look(|parser| {

@@ -10,6 +10,7 @@
 use super::inlines::{encode, extend, push, stringify, text, trim};
 use super::lexicon;
 use super::table::{self, ParsedCell, ParsedTable};
+use crate::common::closing::LastMarks;
 use crate::creole::uri::is_registered_scheme;
 use crate::dokuwiki::uri::decode_reference;
 use crate::tiki::{IdentifierOptions, inline_list_to_identifier};
@@ -141,6 +142,7 @@ pub(super) fn parse(
         first_column_one: true,
         state: &mut state,
         failed: HashSet::new(),
+        closings: LastMarks::default(),
     };
     let parsed = parser.many_blocks();
     if let Some(abort) = parser.state.aborted {
@@ -208,6 +210,7 @@ struct Parser<'s> {
     state: &'s mut State,
     /// Rule attempts known to fail: (rule, position, nesting budget).
     failed: HashSet<(u32, usize, usize)>,
+    closings: LastMarks,
 }
 
 fn is_list_start_char(ch: char) -> bool {
@@ -507,6 +510,7 @@ impl<'s> Parser<'s> {
             first_column_one: false,
             state: &mut *self.state,
             failed: HashSet::new(),
+            closings: LastMarks::default(),
         };
         rule(&mut parser)
     }
@@ -1846,7 +1850,7 @@ impl<'s> Parser<'s> {
     }
 
     fn image(&mut self) -> Option<Vec<Inline>> {
-        if !self.looking_at("[[") {
+        if !self.looking_at("[[") || !self.closings.occurs_from(&self.src, "]]", self.pos + 2) {
             return None;
         }
         let mark = self.mark();
@@ -1961,7 +1965,7 @@ impl<'s> Parser<'s> {
     }
 
     fn internal_link(&mut self) -> Option<Vec<Inline>> {
-        if !self.looking_at("[[") {
+        if !self.looking_at("[[") || !self.closings.occurs_from(&self.src, "]]", self.pos + 2) {
             return None;
         }
         let mark = self.mark();
@@ -2333,6 +2337,9 @@ impl<'s> Parser<'s> {
             return None;
         }
         let mut at = self.pos + 3;
+        if !self.closings.occurs_from(&self.src, "}}}", at) {
+            return None;
+        }
         while at < self.src.len() {
             if self.looking_at_from(at, "}}}") {
                 let raw = self.slice(self.pos, at + 3);
@@ -2345,7 +2352,7 @@ impl<'s> Parser<'s> {
     }
 
     fn template(&mut self) -> Option<String> {
-        if !self.looking_at("{{") {
+        if !self.looking_at("{{") || !self.closings.occurs_from(&self.src, "}}", self.pos + 2) {
             return None;
         }
         let key = (TEMPLATE_RULE, self.pos, 0);

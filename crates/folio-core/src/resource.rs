@@ -75,6 +75,9 @@ pub enum ResolvedResource {
 pub struct ConversionContext {
     source: Option<String>,
     input_base: PathBuf,
+    resource_base: PathBuf,
+    /// Whether local files stay closed.
+    sandbox: bool,
     allowed_roots: Vec<PathBuf>,
     search_paths: Vec<PathBuf>,
     quotas: ResourceQuotas,
@@ -103,6 +106,8 @@ impl ConversionContext {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             source: options.source,
+            resource_base: input_base.clone(),
+            sandbox: false,
             input_base,
             allowed_roots,
             search_paths,
@@ -119,6 +124,26 @@ impl ConversionContext {
             assets: HashMap::new(),
             warnings: Vec::new(),
         })
+    }
+
+    /// Resolve images and other resources from `base` instead of the input's
+    /// directory, as a command line does with its working directory.
+    pub fn with_resource_base(mut self, base: &Path) -> Result<Self, Diagnostic> {
+        self.resource_base = canonical_dir(base, self.source.as_deref())?;
+        Ok(self)
+    }
+    /// Treat every local file that the document names as missing.
+    pub fn deny_local_files(&mut self) {
+        self.sandbox = true;
+    }
+    /// Go on with another input, whose directory becomes readable.
+    pub fn set_source(&mut self, input_base: &Path, source: &str) -> Result<(), Diagnostic> {
+        self.input_base = canonical_dir(input_base, Some(source))?;
+        if !self.allowed_roots.contains(&self.input_base) {
+            self.allowed_roots.push(self.input_base.clone());
+        }
+        self.source = Some(source.to_owned());
+        Ok(())
     }
 
     /// Identity of the converted input (commonly its path as given), if any.
@@ -198,6 +223,14 @@ impl ConversionContext {
         requested: &Path,
     ) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
         self.check_time()?;
+        if self.sandbox {
+            return Err(diag(
+                DiagnosticCode::ResourceNotFound,
+                "local files are not available in a sandbox",
+                self.source.as_deref(),
+                None,
+            ));
+        }
         let mut candidates = Vec::new();
         if requested.is_absolute() {
             candidates.push(requested.to_owned());
@@ -435,11 +468,19 @@ impl ConversionContext {
         requested: PathBuf,
         fragment: Option<String>,
     ) -> Result<ResolvedResource, Diagnostic> {
+        if self.sandbox {
+            return Err(diag(
+                DiagnosticCode::ResourceNotFound,
+                "local files are not available in a sandbox",
+                self.source.as_deref(),
+                None,
+            ));
+        }
         let mut candidates = Vec::new();
         if requested.is_absolute() {
             candidates.push(requested.clone());
         } else {
-            candidates.push(self.input_base.join(&requested));
+            candidates.push(self.resource_base.join(&requested));
             candidates.extend(self.search_paths.iter().map(|base| base.join(&requested)));
         }
         let mut last_error = None;
@@ -571,9 +612,14 @@ impl ConversionContext {
         let digest = digest(&bytes);
         if let Some(existing) = self.assets.get_mut(&digest) {
             if !existing.logical_paths.contains(&logical) {
-                existing.logical_paths.push(logical);
+                existing.logical_paths.push(logical.clone());
             }
-            return Ok(existing.clone());
+            // The same bytes can have another name and type here.
+            let mut asset = existing.clone();
+            asset.logical_paths.retain(|path| *path != logical);
+            asset.logical_paths.insert(0, logical);
+            asset.media_type = media_type.or(asset.media_type);
+            return Ok(asset);
         }
         self.check_resource_size(bytes.len() as u64)?;
         if self.assets.len() >= self.quotas.max_resources {
@@ -804,15 +850,36 @@ fn digest_hex(digest: &ContentDigest) -> String {
     digest.0.iter().map(|b| format!("{b:02x}")).collect()
 }
 fn guess_mime(path: &Path) -> Option<String> {
-    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "png" => Some("image/png".into()),
-        "jpg" | "jpeg" => Some("image/jpeg".into()),
-        "gif" => Some("image/gif".into()),
-        "svg" => Some("image/svg+xml".into()),
-        "webp" => Some("image/webp".into()),
-        "pdf" => Some("application/pdf".into()),
-        "css" => Some("text/css".into()),
-        "html" | "htm" => Some("text/html".into()),
-        _ => None,
-    }
+    let mime = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "css" => "text/css",
+        "emf" => "image/x-emf",
+        "eps" => "image/x-eps",
+        "gif" => "image/gif",
+        "html" | "htm" => "text/html",
+        "ico" => "image/vnd.microsoft.icon",
+        "jpg" | "jpeg" | "jpe" => "image/jpeg",
+        "js" | "mjs" => "text/javascript",
+        "json" => "application/json",
+        "md" => "text/markdown",
+        "mp3" => "audio/mpeg",
+        "mp4" => "video/mp4",
+        "otf" => "font/otf",
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "svg" | "svgz" => "image/svg+xml",
+        "tar" | "gz" => "application/x-tar",
+        "tif" | "tiff" => "image/tiff",
+        "ttf" => "font/ttf",
+        "txt" => "text/plain",
+        "webm" => "video/webm",
+        "webp" => "image/webp",
+        "wmf" => "image/x-wmf",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "xml" => "application/xml",
+        _ => return None,
+    };
+    Some(mime.to_owned())
 }

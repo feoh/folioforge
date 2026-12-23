@@ -122,11 +122,17 @@ impl Renderer<'_> {
     }
 
     /// Render the collected notes of an EPUB page. Returns whether it is one.
-    pub(super) fn epub_footnotes(&mut self, notes: &mut Vec<Markup>, out: &mut Markup) -> bool {
+    pub(super) fn epub_footnotes(
+        &mut self,
+        start: usize,
+        notes: &mut Vec<Markup>,
+        out: &mut Markup,
+    ) -> bool {
         let Some(kind) = self.epub_notes() else {
             return false;
         };
-        let class = ("class".into(), "footnotes footnotes-end-of-document".into());
+        let (class, identifier) = self.note_place();
+        let class = ("class".into(), class.into());
         let epub3 = kind == BookNotes::Epub3;
         let (section, note) = if epub3 {
             ("section", "aside")
@@ -137,7 +143,7 @@ impl Renderer<'_> {
             out.open(
                 section,
                 &[
-                    ("id".into(), self.generated_identifier("footnotes")),
+                    ("id".into(), identifier),
                     class,
                     ("epub:type".into(), "footnotes".into()),
                 ],
@@ -145,8 +151,10 @@ impl Renderer<'_> {
         } else {
             out.open(section, &[class]);
         }
-        out.newline();
-        out.void("hr", &[]);
+        if !self.has_notes_after_blocks() {
+            out.newline();
+            out.void("hr", &[]);
+        }
         for (index, content) in std::mem::take(notes).into_iter().enumerate() {
             let mut attributes = Attributes::new();
             if epub3 {
@@ -155,7 +163,7 @@ impl Renderer<'_> {
             }
             attributes.push((
                 "id".into(),
-                self.generated_identifier(format_args!("fn{}", index + 1)),
+                self.generated_identifier(format_args!("fn{}", start + index)),
             ));
             out.newline();
             out.open(note, &attributes);

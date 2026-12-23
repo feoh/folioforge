@@ -7,7 +7,7 @@
 use super::reader::{escape_uri, is_uri};
 use crate::layout::blocks::{
     Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, extension,
-    is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines,
+    full_rows, is_punctuation, is_tight_list, list_markers, soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
@@ -39,6 +39,7 @@ impl Writer for RstWriter {
             literate: extension(options, "literate_haskell", false),
             notes: Vec::new(),
             images: Vec::new(),
+            links: Vec::new(),
             unnamed_images: 0,
             raw_tex: false,
             columns: options.columns,
@@ -61,6 +62,7 @@ impl Writer for RstWriter {
         }
         let mut parts = vec![state.blocks(&blocks, true)];
         parts.push(state.note_definitions());
+        parts.push(state.link_definitions());
         parts.push(state.image_definitions());
         if let Some(variables) = &mut variables {
             variables.define("titleblock", title);
@@ -142,6 +144,8 @@ struct State<'a> {
     literate: bool,
     notes: Vec<Vec<Block>>,
     images: Vec<Image>,
+    /// Text and address of the links whose targets come after the text.
+    links: Vec<(Vec<Inline>, Target)>,
     unnamed_images: usize,
     raw_tex: bool,
     columns: usize,
@@ -180,6 +184,17 @@ impl State<'_> {
             definitions.push(cat![format!(".. [{index}]"), cr(), nest(3, contents)]);
         }
         vsep(definitions)
+    }
+
+    fn link_definitions(&mut self) -> Doc {
+        let mut definitions = Doc::default();
+        for (label, target) in std::mem::take(&mut self.links) {
+            let label = self.written(&label).render(None);
+            let mark = if label.contains(':') { "`" } else { "" };
+            definitions.push(text(&format!(".. _{mark}{label}{mark}: {}", target.url)));
+            definitions.push(cr());
+        }
+        definitions
     }
 
     fn image_definitions(&mut self) -> Doc {
@@ -469,6 +484,9 @@ impl State<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let caption = self.blocks(&table.caption.long, false).chomp();
+        if self.options.markup.list_tables {
+            return self.list_table(table, caption);
+        }
         // Simple tables have no syntax for a cell that spans rows.
         let simple = table.columns.len() > 1
             && table.columns.iter().all(|column| column.width.is_none())
@@ -495,6 +513,57 @@ impl State<'_> {
             caption,
             blankline(),
             nest(3, contents),
+            blankline()
+        ]
+    }
+
+    fn list_table(&mut self, table: &Table, caption: Doc) -> Doc {
+        let mut contents = cat![".. list-table::", space(), caption, cr()];
+        let widths = table
+            .columns
+            .iter()
+            .filter_map(|column| column.width)
+            .map(|width| format!("{}", (width * self.columns as f64).round()))
+            .collect::<Vec<_>>();
+        if !widths.is_empty() {
+            contents.push(format!("   :widths: {}", widths.join(" ")).as_str());
+            contents.push(cr());
+        }
+        let has_head = table
+            .head
+            .rows
+            .iter()
+            .flat_map(|row| &row.cells)
+            .any(|cell| !cell.blocks.is_empty());
+        if has_head {
+            contents.push("   :header-rows: 1");
+            contents.push(cr());
+        }
+        let skipped = if has_head { 0 } else { table.head.rows.len() };
+        let mut rows = Doc::default();
+        for row in full_rows(table.columns.len(), all_rows(table))
+            .into_iter()
+            .skip(skipped)
+        {
+            let mut cells = Doc::default();
+            for cell in row {
+                let blocks = cell.map_or(&[][..], |cell| &cell.blocks);
+                if blocks.is_empty() {
+                    cells.push(cat![text("- "), cr()]);
+                } else {
+                    cells.push(cat![self.item("- ", blocks).chomp(), cr()]);
+                    if !matches!(blocks, [Block::Plain(_)]) {
+                        cells.push(blankline());
+                    }
+                }
+            }
+            rows.push(cat![hang(2, "* ", cells.chomp()), cr()]);
+        }
+        cat![
+            blankline(),
+            contents,
+            blankline(),
+            nest(3, rows.chomp()),
             blankline()
         ]
     }
@@ -659,7 +728,18 @@ impl State<'_> {
         if let [Inline::Image(attr, alt, image)] = inner {
             return self.image(attr, alt, image, Some(&target.url));
         }
-        let label = self.written(trim_inlines(inner));
+        let inner = trim_inlines(inner);
+        let label = self.written(inner);
+        if self.options.markup.reference_links {
+            match self.links.iter().find(|(known, _)| known == inner) {
+                Some((_, known)) if known == target => return cat!["`", label, "`_"],
+                Some(_) => {}
+                None => {
+                    self.links.push((inner.to_vec(), target.clone()));
+                    return cat!["`", label, "`_"];
+                }
+            }
+        }
         cat!["`", label, format!(" <{}>`__", target.url)]
     }
 

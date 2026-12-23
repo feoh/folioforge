@@ -573,8 +573,8 @@ fn is_email_punct(ch: char) -> bool {
     "!\"#$%&'*+-/=?^_{|}~;".contains(ch)
 }
 
-/// Pandoc's bare `emailAddress` parser.
-pub(super) fn email_address(chars: &[char]) -> Option<(usize, String, String)> {
+/// The length of the words, joined by periods, that come before an `@`.
+pub(super) fn email_words(chars: &[char]) -> Option<usize> {
     let email_word = |at: usize| -> Option<usize> {
         if !chars.get(at)?.is_alphanumeric() {
             return None;
@@ -586,6 +586,18 @@ pub(super) fn email_address(chars: &[char]) -> Option<(usize, String, String)> {
                 .count(),
         )
     };
+    let mut at = email_word(0)?;
+    while chars.get(at) == Some(&'.') {
+        match email_word(at + 1) {
+            Some(length) => at += 1 + length,
+            None => break,
+        }
+    }
+    Some(at)
+}
+
+/// Pandoc's bare `emailAddress` parser.
+pub(super) fn email_address(chars: &[char]) -> Option<(usize, String, String)> {
     let subdomain = |at: usize| -> Option<usize> {
         let mut end = at;
         loop {
@@ -597,13 +609,7 @@ pub(super) fn email_address(chars: &[char]) -> Option<(usize, String, String)> {
         }
         (end > at).then_some(end - at)
     };
-    let mut at = email_word(0)?;
-    while chars.get(at) == Some(&'.') {
-        match email_word(at + 1) {
-            Some(length) => at += 1 + length,
-            None => break,
-        }
-    }
+    let mut at = email_words(chars)?;
     if chars.get(at) != Some(&'@') {
         return None;
     }

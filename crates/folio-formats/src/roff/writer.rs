@@ -278,7 +278,20 @@ impl<'a> Roff<'a> {
 
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
         self.first_paragraph = true;
-        let tokens = self.tokens(attr, text);
+        let mut tokens = self.tokens(attr, text);
+        if tokens.is_none()
+            && !self.is_man()
+            && self.options.syntax_highlighting != SyntaxHighlighting::None
+            && attr
+                .classes
+                .iter()
+                .any(|class| matches!(class.as_str(), "numberLines" | "number-lines"))
+        {
+            tokens = Some(vec![crate::highlight::Token {
+                kind: TokenKind::Normal,
+                text: text.to_owned(),
+            }]);
+        }
         let is_highlighted = tokens.is_some();
         let mut lines = Vec::new();
         for line in token_lines(tokens, text) {
@@ -292,7 +305,7 @@ impl<'a> Roff<'a> {
                 if !is_highlighted {
                     out.push_str(&content);
                 } else if self.is_man() {
-                    match man_font(token.kind) {
+                    match man_font(self.options.style_name(), token.kind) {
                         Some(font) => out.push_str(&format!("\\f[{font}]{content}\\f[R]")),
                         None => out.push_str(&content),
                     }
@@ -321,11 +334,11 @@ impl<'a> Roff<'a> {
         ) {
             return None;
         }
-        let language = attr
-            .classes
-            .iter()
-            .find(|class| crate::highlight::reference_language(class).is_some())?;
-        match crate::highlight::tokenize(language, text) {
+        match crate::highlight::tokenize_classes(
+            &self.options.syntax_definition,
+            &attr.classes,
+            text,
+        ) {
             Ok(tokens) => {
                 self.features.highlighting |= tokens.is_some() && !text.is_empty();
                 tokens
@@ -512,7 +525,14 @@ impl<'a> Roff<'a> {
         } else {
             return None;
         };
-        Some(format!("{request} \"{}\"{}", self.escape(target), points(attr)).into())
+        Some(
+            format!(
+                "{request} \"{}\"{}",
+                self.escape_text(target, false),
+                points(attr)
+            )
+            .into(),
+        )
     }
 
     fn table(&mut self, table: &Table) -> Doc {
@@ -786,7 +806,7 @@ impl<'a> Roff<'a> {
                     .then(Doc::text(&format!(
                         "[IMAGE: {}] \\\" \"{}\"{}",
                         self.escape(&crate::passes::plain_text(alt)),
-                        self.escape(&target.url),
+                        self.escape_text(&target.url, false),
                         points(attr)
                     )))
                     .then(Doc::cr()),
@@ -921,6 +941,10 @@ impl<'a> Roff<'a> {
     /// Escape text. A period after a line break inside the text would start a
     /// request, such as `.so`, which includes a file.
     pub(crate) fn escape(&self, text: &str) -> String {
+        self.escape_text(text, self.options.markup.ascii)
+    }
+
+    fn escape_text(&self, text: &str, ascii: bool) -> String {
         let mut out = String::with_capacity(text.len());
         for ch in text.chars() {
             out.push_str(match ch {
@@ -941,6 +965,16 @@ impl<'a> Roff<'a> {
                 '\u{201c}' => "\\(lq",
                 '\u{201d}' => "\\(rq",
                 '\u{2026}' => "\\&...",
+                _ if ascii && !ch.is_ascii() => {
+                    let name = super::glyphs::glyph_name(ch)
+                        .map_or_else(|| format!("u{:04X}", u32::from(ch)), str::to_owned);
+                    out.push_str(&if name.len() == 2 {
+                        format!("\\({name}")
+                    } else {
+                        format!("\\C'{name}'")
+                    });
+                    continue;
+                }
                 _ => {
                     out.push(ch);
                     continue;
@@ -994,7 +1028,7 @@ fn points(attr: &Attr) -> String {
             "mm" => 72.0 / 25.4,
             "pt" => 1.0,
             "pc" => 12.0,
-            "em" => 11.0,
+            "em" => 72.0 * 11.0 / 64.0,
             _ => 0.0,
         };
         // Saturates for absurd sizes.
@@ -1009,11 +1043,14 @@ fn points(attr: &Attr) -> String {
     out
 }
 
-fn man_font(kind: TokenKind) -> Option<&'static str> {
-    match kind {
-        TokenKind::Keyword | TokenKind::ControlFlow => Some("B"),
-        TokenKind::Comment => Some("I"),
-        _ => None,
+/// The font for a token of a style, unless it is the regular one.
+fn man_font(style: &str, kind: TokenKind) -> Option<&'static str> {
+    let look = crate::highlight::looks::look(style, kind);
+    match (look.bold, look.italic || look.underlined) {
+        (true, true) => Some("BI"),
+        (true, false) => Some("B"),
+        (false, true) => Some("I"),
+        (false, false) => None,
     }
 }
 

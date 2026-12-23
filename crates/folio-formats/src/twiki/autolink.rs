@@ -6,6 +6,7 @@
 //! scanners are pure: they return the end position, the visible text and the
 //! escaped target, and never consume input on failure.
 use super::entities::from_entities;
+use crate::common::closing::AddressFree;
 
 /// A recognized bare link: input end position, visible text, escaped URL.
 pub(super) struct BareLink {
@@ -14,8 +15,26 @@ pub(super) struct BareLink {
     pub url: String,
 }
 
-pub(super) fn scan(input: &[char], start: usize) -> Option<BareLink> {
-    scan_uri(input, start).or_else(|| scan_email(input, start))
+/// The link at `start` in the text numbered `text`.
+pub(super) fn scan(
+    input: &[char],
+    start: usize,
+    text: usize,
+    free: &mut AddressFree,
+) -> Option<BareLink> {
+    if let Some(link) = scan_uri(input, start) {
+        return Some(link);
+    }
+    if !free.allows(text, start) {
+        return None;
+    }
+    let link = scan_email(input, start);
+    if link.is_none()
+        && let Some(end) = email_words(input, start)
+    {
+        free.exclude(text, start, end);
+    }
+    link
 }
 
 fn scan_uri(input: &[char], start: usize) -> Option<BareLink> {
@@ -117,7 +136,8 @@ fn enclosed(input: &[char], at: usize, open: char, close: char) -> Option<usize>
     }
 }
 
-fn scan_email(input: &[char], start: usize) -> Option<BareLink> {
+/// The end of the words, joined by periods, that come before an `@`.
+fn email_words(input: &[char], start: usize) -> Option<usize> {
     let mut at = email_word(input, start)?;
     while input.get(at) == Some(&'.') {
         match email_word(input, at + 1) {
@@ -125,6 +145,11 @@ fn scan_email(input: &[char], start: usize) -> Option<BareLink> {
             None => break,
         }
     }
+    Some(at)
+}
+
+fn scan_email(input: &[char], start: usize) -> Option<BareLink> {
+    let at = email_words(input, start)?;
     if input.get(at) != Some(&'@') {
         return None;
     }
@@ -464,7 +489,7 @@ mod tests {
 
     fn link(text: &str) -> Option<(String, String, usize)> {
         let chars: Vec<char> = text.chars().collect();
-        scan(&chars, 0).map(|link| (link.text, link.url, link.end))
+        scan(&chars, 0, 0, &mut AddressFree::default()).map(|link| (link.text, link.url, link.end))
     }
 
     #[test]

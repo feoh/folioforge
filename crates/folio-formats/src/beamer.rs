@@ -1,6 +1,6 @@
 //! Native Beamer slide writer built on the LaTeX engine.
 use crate::latex::engine::{Engine, Section, Slides, attribute, has_class};
-use crate::latex::escape::label;
+use crate::latex::escape::{decompose_text, label};
 use crate::layout::blocks::wrap_columns;
 use crate::passes::effective_slide_level;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
@@ -21,6 +21,8 @@ impl Writer for BeamerWriter {
     ) -> Result<(), FormatError> {
         validate_options(options)?;
         let options = &crate::latex::variables::effective_options(document, options);
+        let decomposed = options.markup.ascii.then(|| decompose_text(document));
+        let document = decomposed.as_ref().unwrap_or(document);
         let level = i64::from(effective_slide_level(document, options.slide_level));
         let mut engine = Engine::new(
             options,

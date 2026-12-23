@@ -11,6 +11,7 @@ mod math_output;
 pub(crate) mod page;
 mod reader;
 pub(crate) mod render;
+mod self_contained;
 mod table;
 mod tags;
 mod terms;
@@ -28,6 +29,7 @@ use folio_core::resource::ConversionContext;
 use markup::Markup;
 pub use reader::HtmlReader;
 use render::Renderer;
+pub use self_contained::embed_resources;
 pub(crate) use tags::decode_text;
 
 pub(crate) fn warn_about_math(

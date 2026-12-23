@@ -21,6 +21,20 @@ impl ImageSize {
         (size.width > 0.0 && size.height > 0.0).then_some(size)
     }
 
+    /// The size when vector images have `dpi` pixels to an inch.
+    pub(crate) fn read_at(bytes: &[u8], dpi: u32) -> Option<Self> {
+        let mut size = Self::read(bytes)?;
+        if png(bytes)
+            .or_else(|| gif(bytes))
+            .or_else(|| jpeg(bytes))
+            .is_none()
+        {
+            size.horizontal_dpi = f64::from(dpi);
+            size.vertical_dpi = f64::from(dpi);
+        }
+        Some(size)
+    }
+
     pub(crate) fn points(self) -> (f64, f64) {
         (
             self.width * 72.0 / self.horizontal_dpi,

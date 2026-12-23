@@ -1,5 +1,6 @@
 //! InDesign ICML writer.
 use crate::common::media::stored;
+use crate::docx::writer::pictures::natural_size;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext};
@@ -28,6 +29,7 @@ impl Writer for IcmlWriter {
         let mut icml = Icml {
             doc: XmlDoc::new(options),
             context,
+            dpi: options.markup.dpi,
             links: 0,
             hyperlinks: Vec::new(),
             paragraph_styles: BTreeSet::new(),
@@ -86,6 +88,7 @@ struct Hyperlink {
 struct Icml<'a> {
     doc: XmlDoc,
     context: &'a mut ConversionContext,
+    dpi: u32,
     links: usize,
     hyperlinks: Vec<Hyperlink>,
     paragraph_styles: BTreeSet<String>,
@@ -616,9 +619,11 @@ impl Icml<'_> {
             return *size;
         }
         let size = match stored(self.document, url) {
-            Some(asset) => natural_size(&asset.bytes),
+            Some(asset) => natural_size(&asset.bytes, self.dpi),
             None => match self.context.resolve(url) {
-                Ok(ResolvedResource::Embedded { asset, .. }) => natural_size(&asset.bytes),
+                Ok(ResolvedResource::Embedded { asset, .. }) => {
+                    natural_size(&asset.bytes, self.dpi)
+                }
                 _ => None,
             },
         }
@@ -901,75 +906,6 @@ fn points(value: &str) -> Option<f64> {
         _ => return None,
     };
     Some(number * per_unit)
-}
-
-/// Size of a PNG, GIF or JPEG image in points.
-fn natural_size(bytes: &[u8]) -> Option<(f64, f64)> {
-    let big_endian = |start: usize, length: usize| -> Option<f64> {
-        let digits = bytes.get(start..start.checked_add(length)?)?;
-        Some(
-            digits
-                .iter()
-                .fold(0.0, |value, digit| value * 256.0 + f64::from(*digit)),
-        )
-    };
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        let (width, height) = (big_endian(16, 4)?, big_endian(20, 4)?);
-        let mut resolution = (72.0, 72.0);
-        let mut chunk = 8usize;
-        while let Some(length) = big_endian(chunk, 4) {
-            let kind = bytes.get(chunk + 4..chunk + 8)?;
-            if kind == b"pHYs" && bytes.get(chunk + 16) == Some(&1) {
-                let per_inch = |start| Some((big_endian(start, 4)? * 0.0254).trunc());
-                resolution = (per_inch(chunk + 8)?, per_inch(chunk + 12)?);
-            }
-            if kind == b"IDAT" {
-                break;
-            }
-            chunk = chunk.checked_add(length as usize)?.checked_add(12)?;
-        }
-        return Some((
-            width * 72.0 / resolution.0.max(1.0),
-            height * 72.0 / resolution.1.max(1.0),
-        ));
-    }
-    if bytes.starts_with(b"GIF8") {
-        let side = |start: usize| {
-            Some(f64::from(u16::from_le_bytes([
-                *bytes.get(start)?,
-                *bytes.get(start + 1)?,
-            ])))
-        };
-        return Some((side(6)?, side(8)?));
-    }
-    if bytes.starts_with(&[0xff, 0xd8]) {
-        let mut segment = 2usize;
-        let mut resolution = (72.0, 72.0);
-        while bytes.get(segment) == Some(&0xff) {
-            let marker = *bytes.get(segment + 1)?;
-            if marker == 0xe0 && bytes.get(segment + 4..segment + 8) == Some(b"JFIF") {
-                let per_inch = match bytes.get(segment + 11) {
-                    Some(1) => 1.0,
-                    Some(2) => 2.54,
-                    _ => 0.0,
-                };
-                if per_inch > 0.0 {
-                    resolution = (
-                        (big_endian(segment + 12, 2)? * per_inch).trunc().max(1.0),
-                        (big_endian(segment + 14, 2)? * per_inch).trunc().max(1.0),
-                    );
-                }
-            }
-            if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
-                return Some((
-                    big_endian(segment + 7, 2)? * 72.0 / resolution.0,
-                    big_endian(segment + 5, 2)? * 72.0 / resolution.1,
-                ));
-            }
-            segment = segment.checked_add(2 + big_endian(segment + 2, 2)? as usize)?;
-        }
-    }
-    None
 }
 
 #[cfg(test)]

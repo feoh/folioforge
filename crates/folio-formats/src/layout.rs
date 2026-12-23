@@ -6,6 +6,7 @@
 
 pub mod blocks;
 pub mod grid;
+pub(crate) mod references;
 
 use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;

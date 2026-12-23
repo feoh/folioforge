@@ -9,6 +9,7 @@ use crate::layout::blocks::wrap_columns;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, Writer};
 use crate::template;
 use engine::Engine;
+use escape::decompose_text;
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 
@@ -28,6 +29,8 @@ impl Writer for LatexWriter {
     ) -> Result<(), FormatError> {
         validate_options(options)?;
         let options = &variables::effective_options(document, options);
+        let decomposed = options.markup.ascii.then(|| decompose_text(document));
+        let document = decomposed.as_ref().unwrap_or(document);
         let mut engine = Engine::new(options, None);
         let mut variables = template::begin(document, options, &mut engine)?;
         let body = engine

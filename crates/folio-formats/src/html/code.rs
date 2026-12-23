@@ -3,7 +3,10 @@
 use super::attributes::{attributes, borrow_pairs, key_values, push_classes, push_identifier};
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
-use crate::highlight::{Token, TokenKind, reference_language, start_line};
+use crate::highlight::{
+    Token, TokenKind, find_custom_syntax, reference_language, start_line,
+    tokenize_custom_definitions,
+};
 use crate::registry::SyntaxHighlighting;
 use crate::slides::SlideFormat;
 use crate::writer::WrapMode;
@@ -175,15 +178,14 @@ impl Renderer<'_> {
             return None;
         }
         for class in &attr.classes {
-            let custom = crate::highlight::tokenize_custom_definitions(
-                &self.options.syntax_definition,
-                class,
-                source,
-            );
-            match custom {
-                Ok(Some(tokens)) => return Some((class.clone(), tokens)),
-                Ok(None) => {}
-                Err(message) => self.fail(message),
+            let definitions = &self.options.syntax_definition;
+            if let Some(definition) = find_custom_syntax(definitions, class) {
+                let tokens = tokenize_custom_definitions(definitions, class, source)
+                    .unwrap_or_else(|message| {
+                        self.fail(message);
+                        None
+                    });
+                return Some((definition.short_name().to_owned(), tokens?));
             }
             let Some(language) = reference_language(class) else {
                 continue;

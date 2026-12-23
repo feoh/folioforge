@@ -317,6 +317,8 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         identifier_prefix: String::new(),
         email_obfuscation: folio_formats::registry::EmailObfuscation::None,
         html_q_tags: false,
+        reading: Default::default(),
+        markup: Default::default(),
         template: folio_formats::template::TemplateOptions {
             language: Some("en-GB".into()),
             before_body: vec!["before".into()],

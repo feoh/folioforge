@@ -162,9 +162,14 @@ impl Reader for MarkdownReader {
         if let Some(tab_stop) = options.tab_stop {
             markdown_options.tab_stop = tab_stop;
         }
+        markdown_options.reading = options.reading.clone();
         let parsed = parse(&source, &markdown_options)
             .map_err(|error| FormatError::new(self.format, error.to_string()))?;
         let mut document = parsed.document;
+        crate::walk::add_image_extension(
+            &mut document.blocks,
+            &options.reading.default_image_extension,
+        );
         super::media::resolve_embedded_images(&mut document, context, self.format)?;
         if markdown_options.extension_enabled("east_asian_line_breaks") {
             crate::common::east_asian::remove_soft_breaks(&mut document);

@@ -12,6 +12,7 @@
 //! are passed as `&dyn Fn` values returning a dynamically shaped [`Rest`].
 use super::builder::{self, Inlines, note_ref};
 use super::identifiers::HeaderIdentifiers;
+use crate::common::closing::LastMarks;
 use crate::tiki::identifiers::{IdentifierOptions, haskell_is_space, is_alpha_num, is_letter};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
@@ -78,6 +79,7 @@ struct Source {
     positions: Vec<(u32, u32)>,
     /// Text parsed with `parseFromString` (grid-table cells).
     chunk: bool,
+    closings: LastMarks,
 }
 
 impl Source {
@@ -99,6 +101,7 @@ impl Source {
             chars,
             positions,
             chunk,
+            closings: LastMarks::default(),
         })
     }
 }
@@ -1173,7 +1176,17 @@ impl Parser {
         })
     }
 
+    /// Whether a mark that ends something occurs in the rest of the text.
+    fn closes_later(&self, mark: &str) -> bool {
+        self.source
+            .closings
+            .occurs_from(&self.source.chars, mark, self.pos)
+    }
+
     fn html_content(&mut self, env: Env, tag: &'static str) -> PResult<(Attr, Vec<Block>)> {
+        if !self.closes_later(&format!("</{tag}>")) {
+            return Err(Fail::Empty);
+        }
         self.attempt(|p| {
             let indent = p.get_indent();
             let attributes = p.open_tag(tag)?;
@@ -2188,6 +2201,9 @@ impl Parser {
     }
 
     fn inline_tag(&mut self, env: Env, tag: &str) -> PResult<Inlines> {
+        if !self.closes_later(&format!("</{tag}>")) {
+            return Err(Fail::Empty);
+        }
         self.attempt(|p| {
             p.open_tag(tag)?;
             let pieces = p.many_till(|p| p.inline(env), |p| p.close_tag(tag))?;

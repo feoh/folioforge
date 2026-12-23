@@ -76,6 +76,8 @@ fn book_options_select_styles_levels_and_directories() {
             .unwrap()
             .contains("\n  <link rel=\"stylesheet\" href=\"a.css\" />\n")
     );
+    let unused = run(&["-t", "html", "--css=a.css"], &directory);
+    assert!(unused.status.success());
     fs::remove_dir_all(directory).unwrap();
 }
 

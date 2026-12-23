@@ -149,7 +149,7 @@ impl Parser<'_> {
         sequence::text(out, word);
         if self.ext.smart
             && word.ends_with('.')
-            && ABBREVIATIONS.binary_search(&word).is_ok()
+            && self.is_abbreviation(word)
             && self.rest().starts_with(' ')
         {
             let spaces = scan::spaces(self.rest());
@@ -160,6 +160,13 @@ impl Parser<'_> {
                 self.source.pos += spaces;
                 sequence::text(out, "\u{a0}");
             }
+        }
+    }
+
+    fn is_abbreviation(&self, word: &str) -> bool {
+        match &self.options.reading.abbreviations {
+            Some(given) => given.iter().any(|abbreviation| abbreviation == word),
+            None => ABBREVIATIONS.binary_search(&word).is_ok(),
         }
     }
 
@@ -263,6 +270,7 @@ impl Parser<'_> {
                 .source
                 .failed
                 .contains(&(Construct::SingleQuote, start))
+            || !self.source.closes_quotation(start)
         {
             return false;
         }
@@ -993,7 +1001,7 @@ impl Parser<'_> {
     /// `(url "title")` at `at`.
     fn inline_target(&self, at: usize) -> Option<(Target, usize)> {
         let text = &self.source.text;
-        if !text[at..].starts_with('(') {
+        if !text[at..].starts_with('(') || !self.source.closes_parenthesis(at) {
             return None;
         }
         let start = at + 1 + scan::spaces(&text[at + 1..]);
@@ -1392,8 +1400,11 @@ impl Parser<'_> {
         {
             return false;
         }
-        let raw = self.source.text[start..start + tag.length].to_owned();
         self.source.pos += tag.length;
+        if tag.kind == TagKind::Comment && self.options.reading.strip_comments {
+            return true;
+        }
+        let raw = self.source.text[start..start + tag.length].to_owned();
         sequence::push(out, Inline::RawInline("html".into(), raw));
         true
     }
