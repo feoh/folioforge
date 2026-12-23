@@ -995,6 +995,13 @@ fn kind_for(
     {
         return TokenKind::Preprocessor;
     }
+    let is_python = matches!(
+        language.to_ascii_lowercase().as_str(),
+        "python" | "py" | "python3"
+    );
+    if is_python && text.chars().all(|ch| "()[]{},".contains(ch)) {
+        return TokenKind::Normal;
+    }
 
     if contains("comment") {
         TokenKind::Comment

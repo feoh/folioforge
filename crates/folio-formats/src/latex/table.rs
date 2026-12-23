@@ -1,0 +1,359 @@
+//! `longtable` output.
+
+use super::engine::{Engine, braces};
+use super::escape::label;
+use crate::tex_layout::{Doc, join, stack};
+use folio_core::model::{Alignment, Block, Cell, Inline, Row, Table};
+use std::collections::BTreeMap;
+
+struct Column {
+    alignment: Alignment,
+    width: f64,
+}
+
+struct Columns {
+    specs: Vec<Column>,
+    /// Columns are sized by their content rather than to a given width.
+    natural: bool,
+    /// Whether cells are set as paragraphs of a fixed width.
+    paragraphs: bool,
+}
+
+impl Engine<'_> {
+    pub(super) fn table(&mut self, table: &Table) -> Doc {
+        let columns = columns_of(table);
+        let (short, caption) = self.caption(&table.caption);
+        let has_caption = !caption.is_empty() || !table.attr.identifier.is_empty();
+        let head = self.rows(&table.head.rows, &columns, true);
+        let rule = |name: &str| Doc::from(format!("\\{name}\\noalign{{}}"));
+
+        let mut result = Doc::from("\\begin{longtable}[]").then(column_spec(&columns));
+        if has_caption {
+            let mut line = caption.inside(Doc::from("\\caption").then(short).then("{"), "}");
+            if !table.attr.identifier.is_empty() {
+                line.push(format!("\\label{{{}}}", label(&table.attr.identifier)));
+            }
+            line.push("\\tabularnewline");
+            result = result.above(line);
+        }
+        result = result.above(rule("toprule"));
+        if head.is_empty() {
+            if has_caption {
+                result = result.above("\\endfirsthead");
+            }
+        } else {
+            result = result.above(head.clone()).above(rule("midrule"));
+            if has_caption {
+                // The repeated head must not repeat its notes.
+                let repeated = without_notes(&table.head.rows);
+                let repeated = self.rows(&repeated, &columns, true);
+                result = result
+                    .above("\\endfirsthead")
+                    .above(rule("toprule"))
+                    .above(repeated)
+                    .above(rule("midrule"));
+            }
+        }
+        result = result.above("\\endhead");
+
+        let mut body = Doc::empty();
+        for section in &table.bodies {
+            for rows in [&section.intermediate_head, &section.body_rows] {
+                let rows = self.rows(rows, &columns, false);
+                body = body.above(rows);
+            }
+        }
+        let foot = self.rows(&table.foot.rows, &columns, false);
+        let foot = if foot.is_empty() {
+            foot
+        } else {
+            rule("midrule").above(foot)
+        };
+        result = if self.slides.is_some() {
+            // Tables on a slide never continue on another one.
+            stack([result, body, foot, rule("bottomrule")])
+        } else {
+            stack([
+                result,
+                foot,
+                rule("bottomrule"),
+                "\\endlastfoot".into(),
+                body,
+            ])
+        };
+        result = result.above("\\end{longtable}");
+        if has_caption {
+            return result;
+        }
+        Doc::from("{\\def\\LTcaptype{none} % do not increment counter")
+            .above(result)
+            .above("}")
+    }
+
+    fn rows(&mut self, rows: &[Row], columns: &Columns, is_head: bool) -> Doc {
+        let mut result = Doc::empty();
+        // Columns still covered by a cell from an earlier row.
+        let mut covered: BTreeMap<usize, i64> = BTreeMap::new();
+        for row in rows {
+            let mut cells = Vec::new();
+            let mut position = 0;
+            for cell in &row.cells {
+                while covered.contains_key(&position) {
+                    cells.push(Doc::empty());
+                    position += 1;
+                }
+                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                cells.push(self.cell(cell, position, span, columns, is_head));
+                for column in position..(position + span).min(columns.specs.len()) {
+                    if cell.row_span > 1 {
+                        covered.insert(column, cell.row_span);
+                    }
+                }
+                position += span;
+            }
+            covered.retain(|_, rows| {
+                *rows -= 1;
+                *rows > 0
+            });
+            let mut line = Doc::empty();
+            for (index, cell) in cells.into_iter().enumerate() {
+                if index > 0 {
+                    if !line.is_empty() {
+                        line.push(Doc::space());
+                    }
+                    line.push("&");
+                }
+                if !cell.is_empty() {
+                    if !line.is_empty() {
+                        line.push(Doc::space());
+                    }
+                    line.push(cell);
+                }
+            }
+            line.push(" \\\\");
+            result = result.above(line);
+        }
+        result
+    }
+
+    fn cell(
+        &mut self,
+        cell: &Cell,
+        position: usize,
+        span: usize,
+        columns: &Columns,
+        is_head: bool,
+    ) -> Doc {
+        let column = columns.specs.get(position);
+        let own_alignment = match cell.alignment {
+            Alignment::Default => column.map_or(Alignment::Default, |column| column.alignment),
+            alignment => alignment,
+        };
+        let has_breaks = cell.blocks.iter().any(has_line_break);
+        let needs_minipage = !columns.natural
+            && !cell.blocks.is_empty()
+            && (is_head
+                || has_breaks
+                || cell
+                    .blocks
+                    .iter()
+                    .any(|block| !matches!(block, Block::Plain(_) | Block::Para(_))));
+        let mut content = if columns.natural && has_breaks {
+            self.boxed_lines(&cell.blocks)
+        } else {
+            self.minipage(|engine| engine.blocks(&cell.blocks))
+        };
+        if needs_minipage {
+            let mut body = content.chomp();
+            if has_breaks {
+                body.push("\\strut");
+            }
+            let place = if is_head { "b" } else { "t" };
+            content = Doc::from(format!(
+                "\\begin{{minipage}}[{place}]{{\\linewidth}}\\{}",
+                alignment_command(own_alignment)
+            ))
+            .above(body)
+            .above("\\end{minipage}");
+        }
+        if cell.row_span > 1 {
+            let width = if columns.paragraphs { "=" } else { "*" };
+            let align = match column.map(|column| column.alignment) {
+                Some(Alignment::Right) => "\\raggedright\\arraybackslash ",
+                Some(Alignment::Center) => "\\centering\\arraybackslash ",
+                _ => "",
+            };
+            content = Doc::from(format!("\\multirow{{{}}}{{{width}}}", cell.row_span))
+                .then(content.inside(format!("{{{align}"), "}"));
+        }
+        if span > 1 {
+            let last = position + span;
+            let spec = if columns.paragraphs {
+                let width: f64 = columns
+                    .specs
+                    .iter()
+                    .skip(position)
+                    .take(span)
+                    .map(|column| column.width)
+                    .sum();
+                format!(
+                    ">{{\\{}\\arraybackslash}}p{{(\\linewidth - {}\\tabcolsep) * \\real{{{width:.4}}} + {}\\tabcolsep}}",
+                    alignment_command(own_alignment),
+                    2 * columns.specs.len().saturating_sub(1),
+                    2 * (span - 1),
+                )
+            } else {
+                alignment_letter(own_alignment).to_owned()
+            };
+            let left = if position == 0 { "@{}" } else { "" };
+            let right = if last >= columns.specs.len() {
+                "@{}"
+            } else {
+                ""
+            };
+            content = Doc::from(format!("\\multicolumn{{{span}}}{{{left}{spec}{right}}}{{%"))
+                .then(Doc::cr())
+                .then(content)
+                .then("}");
+        }
+        content
+    }
+
+    /// Lines of a cell that has no width to break them in.
+    fn boxed_lines(&mut self, blocks: &[Block]) -> Doc {
+        let mut result = Doc::empty();
+        for block in blocks {
+            let rendered = match block {
+                Block::Plain(inlines) | Block::Para(inlines) => {
+                    let mut lines = Vec::new();
+                    for line in inlines.split(|inline| *inline == Inline::LineBreak) {
+                        lines.push(self.inlines(line).inside("\\hbox{\\strut ", "}"));
+                    }
+                    join(lines, &Doc::empty()).inside("\\vtop{", "}")
+                }
+                other => self.block(other),
+            };
+            result = result.above_blank(rendered);
+        }
+        result
+    }
+}
+
+fn columns_of(table: &Table) -> Columns {
+    let natural = table.columns.iter().all(|column| column.width.is_none());
+    let rows = table
+        .head
+        .rows
+        .iter()
+        .chain(
+            table
+                .bodies
+                .iter()
+                .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+        )
+        .chain(&table.foot.rows);
+    let simple = natural
+        && rows.flat_map(|row| &row.cells).all(|cell| {
+            matches!(
+                cell.blocks.as_slice(),
+                [] | [Block::Plain(_) | Block::Para(_)]
+            ) && !cell.blocks.iter().any(has_line_break)
+        });
+    let even = 1.0 / table.columns.len().max(1) as f64;
+    Columns {
+        specs: table
+            .columns
+            .iter()
+            .map(|column| Column {
+                alignment: column.alignment,
+                width: if natural {
+                    even
+                } else {
+                    column
+                        .width
+                        .filter(|width| width.is_finite())
+                        .unwrap_or(0.0)
+                },
+            })
+            .collect(),
+        natural,
+        paragraphs: !simple,
+    }
+}
+
+fn column_spec(columns: &Columns) -> Doc {
+    if !columns.paragraphs {
+        let letters: String = columns
+            .specs
+            .iter()
+            .map(|column| alignment_letter(column.alignment))
+            .collect();
+        return braces(format!("@{{}}{letters}@{{}}").into());
+    }
+    let gaps = 2 * columns.specs.len().saturating_sub(1);
+    let specs = columns.specs.iter().map(|column| {
+        Doc::from(format!(
+            ">{{\\{}\\arraybackslash}}p{{(\\linewidth - {gaps}\\tabcolsep) * \\real{{{:.4}}}}}",
+            alignment_command(column.alignment),
+            column.width
+        ))
+    });
+    Doc::from("{@{}").above(stack(specs).nest(2)).then("@{}}")
+}
+
+fn alignment_letter(alignment: Alignment) -> &'static str {
+    match alignment {
+        Alignment::Right => "r",
+        Alignment::Center => "c",
+        Alignment::Left | Alignment::Default => "l",
+    }
+}
+
+fn alignment_command(alignment: Alignment) -> &'static str {
+    match alignment {
+        Alignment::Right => "raggedleft",
+        Alignment::Center => "centering",
+        Alignment::Left | Alignment::Default => "raggedright",
+    }
+}
+
+fn has_line_break(block: &Block) -> bool {
+    match block {
+        Block::Plain(inlines) | Block::Para(inlines) => inlines.contains(&Inline::LineBreak),
+        _ => false,
+    }
+}
+
+fn without_notes(rows: &[Row]) -> Vec<Row> {
+    let mut rows = rows.to_vec();
+    for cell in rows.iter_mut().flat_map(|row| &mut row.cells) {
+        for block in &mut cell.blocks {
+            if let Block::Plain(inlines) | Block::Para(inlines) = block {
+                blank_notes(inlines);
+            }
+        }
+    }
+    rows
+}
+
+fn blank_notes(inlines: &mut [Inline]) {
+    for inline in inlines {
+        match inline {
+            Inline::Note(_) => {
+                *inline = Inline::Span(folio_core::model::Attr::empty(), Vec::new());
+            }
+            Inline::Emph(children)
+            | Inline::Underline(children)
+            | Inline::Strong(children)
+            | Inline::Strikeout(children)
+            | Inline::Superscript(children)
+            | Inline::Subscript(children)
+            | Inline::SmallCaps(children)
+            | Inline::Quoted(_, children)
+            | Inline::Span(_, children)
+            | Inline::Link(_, children, _)
+            | Inline::Cite(_, children) => blank_notes(children),
+            _ => {}
+        }
+    }
+}
