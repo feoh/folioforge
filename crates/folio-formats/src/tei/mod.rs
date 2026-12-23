@@ -280,8 +280,7 @@ impl Tei<'_> {
     fn inline(&mut self, inline: &Inline) {
         match inline {
             Inline::Str(text) => self.doc.text(text),
-            Inline::Space => self.doc.space(),
-            Inline::SoftBreak => self.doc.soft_break(),
+            Inline::Space | Inline::SoftBreak => self.doc.space(),
             Inline::LineBreak => self.doc.empty("lb", &[]),
             Inline::Emph(children) => self.highlight("italic", children),
             Inline::Underline(children) => self.highlight("underline", children),

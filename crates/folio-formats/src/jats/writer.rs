@@ -826,7 +826,12 @@ impl Jats<'_> {
         } else {
             self.doc.open_block(tag, &attributes);
             self.doc.open("alt-text", &[]);
-            self.doc.text(&text_of(alternate));
+            for (index, word) in text_of(alternate).split(' ').enumerate() {
+                if index > 0 {
+                    self.doc.space();
+                }
+                self.doc.text(word);
+            }
             self.doc.close("alt-text");
             self.doc.close_block(tag);
         }

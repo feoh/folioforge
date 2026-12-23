@@ -19,6 +19,8 @@ pub(crate) struct Renderer<'a> {
     /// Deepest heading level that starts a slide.
     pub slide_level: i64,
     pub options: &'a FormatOptions,
+    /// Put before every identifier.
+    pub identifier_prefix: String,
     /// Whether lists here are revealed one item at a time.
     pub incremental: bool,
     /// Whether the slides being rendered already share a reveal.js stack.
@@ -60,6 +62,7 @@ impl<'a> Renderer<'a> {
             slides,
             slide_level: 0,
             options,
+            identifier_prefix: options.identifier_prefix.clone(),
             incremental: options.incremental.unwrap_or(false),
             in_slide_stack: false,
             has_highlight: false,
@@ -813,16 +816,16 @@ impl<'a> Renderer<'a> {
         out.close("a");
     }
 
-    pub(super) fn naming(&self) -> Naming<'a> {
+    pub(super) fn naming(&self) -> Naming<'_> {
         Naming {
             html5: self.html5,
-            prefix: &self.options.identifier_prefix,
+            prefix: &self.identifier_prefix,
         }
     }
 
     /// The identifier of generated content such as a note.
     pub(super) fn generated_identifier(&self, name: impl std::fmt::Display) -> String {
-        format!("{}{name}", self.options.identifier_prefix)
+        format!("{}{name}", self.identifier_prefix)
     }
 
     /// reveal.js routes slides through the URL fragment.
@@ -834,7 +837,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn url(&self, url: &str) -> String {
+    pub(super) fn url(&self, url: &str) -> String {
         if self.html5 {
             return url.to_owned();
         }

@@ -671,10 +671,11 @@ impl DocBook<'_> {
             MathType::InlineMath => ("inlineequation", "$"),
             MathType::DisplayMath => ("informalequation", "$$"),
         };
-        if !self.mathml
-            && let Ok(inlines) = crate::texmath::tex_to_inlines(source)
-        {
-            self.inlines(&inlines);
+        if !self.mathml {
+            match crate::texmath::tex_to_inlines(source) {
+                Ok(inlines) => self.inlines(&inlines),
+                Err(_) => self.doc.text(&format!("{delimiter}{source}{delimiter}")),
+            }
         } else if let Some(mathml) = crate::xml_doc::prefixed_mathml(source, kind, true) {
             self.doc.open(tag, &[]);
             self.doc.raw(&format!("<mml:math>{mathml}</mml:math>"));

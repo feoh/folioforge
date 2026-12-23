@@ -208,24 +208,36 @@ impl XmlDoc {
         while tokens.last() == Some(&Token::FreshLine) {
             tokens.pop();
         }
-        for token in tokens
+        let mut tokens = tokens
             .into_iter()
             .skip_while(|token| *token == Token::FreshLine)
-        {
+            .peekable();
+        while let Some(token) = tokens.next() {
             match token {
                 Token::Text(text) => current.push(Node::Text(text)),
                 Token::Space => current.push(Node::Space),
                 Token::FreshLine => current.push(Node::Cr),
                 Token::Newline => current.push(Node::NewLine),
-                Token::Indent => closed.push((
-                    |doc| Node::Prefixed("  ".into(), doc),
-                    std::mem::take(&mut current),
-                )),
+                Token::Indent => {
+                    // A break beside nested content belongs to the text around
+                    // it, which ends there when lines are filled.
+                    if tokens.peek() == Some(&Token::FreshLine) {
+                        current.push(Node::Cr);
+                    }
+                    closed.push((
+                        |doc| Node::Prefixed("  ".into(), doc),
+                        std::mem::take(&mut current),
+                    ));
+                }
                 Token::FlushStart => closed.push((Node::Flush, std::mem::take(&mut current))),
                 Token::Dedent | Token::FlushEnd => {
                     if let Some((close, outer)) = closed.pop() {
                         let inner = std::mem::replace(&mut current, outer);
+                        let ends_line = inner.nodes().last() == Some(&Node::Cr);
                         current.push(close(inner));
+                        if ends_line {
+                            current.push(Node::Cr);
+                        }
                     }
                 }
             }

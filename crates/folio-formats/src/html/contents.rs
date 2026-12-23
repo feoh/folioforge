@@ -69,7 +69,15 @@ pub(crate) fn render(renderer: &mut Renderer<'_>, outline: &[Entry]) -> Option<M
         return None;
     }
     let mut out = Markup::default();
+    // All identifiers in here get the prefix of links to slides.
+    let prefix = format!(
+        "{}{}",
+        renderer.fragment_prefix(),
+        renderer.identifier_prefix
+    );
+    let outer = std::mem::replace(&mut renderer.identifier_prefix, prefix);
     toc_list(renderer, &sections, &mut out);
+    renderer.identifier_prefix = outer;
     Some(out)
 }
 
@@ -115,18 +123,17 @@ fn toc_list(
             .map_or(entries.len(), |length| index + 1 + length);
         out.open("li", &[]);
         if !entry.identifier.is_empty() {
+            let url = renderer.fragment_url(&entry.identifier);
             out.open(
                 "a",
                 &[
-                    ("href".into(), renderer.fragment_url(&entry.identifier)),
+                    ("href".into(), renderer.url(&url)),
                     (
                         "id".into(),
-                        format!(
-                            "{}{}toc-{}",
-                            renderer.fragment_prefix(),
-                            renderer.options.identifier_prefix,
+                        renderer.generated_identifier(format_args!(
+                            "toc-{}",
                             output_identifier(&entry.identifier, renderer.html5)
-                        ),
+                        )),
                     ),
                 ],
             );

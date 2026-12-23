@@ -3,6 +3,7 @@ use crate::common::media::stored;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext};
+use crate::writer::WrapMode;
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, blocks_to_inlines, haskell_double, key_value, parse_dimension,
     quotation_marks, short_decimal, simple_table, xml_id,
@@ -33,6 +34,11 @@ impl Writer for IcmlWriter {
             character_styles: BTreeSet::new(),
             document,
             image_sizes: HashMap::new(),
+            soft_break: if options.wrap == WrapMode::Preserve {
+                "\n"
+            } else {
+                " "
+            },
         };
         let variables = template::begin(document, options, &mut icml)?;
         // What the metadata needs is not declared, as in the reference.
@@ -86,6 +92,8 @@ struct Icml<'a> {
     character_styles: BTreeSet<String>,
     document: &'a Document,
     image_sizes: HashMap<String, (f64, f64)>,
+    /// What a line break in the source text becomes.
+    soft_break: &'static str,
 }
 
 impl Icml<'_> {
@@ -329,7 +337,7 @@ impl Icml<'_> {
 
     /// Runs of characters, each on its own lines.
     fn inlines(&mut self, styles: &Styles, identifier: &str, inlines: &[Inline]) {
-        for inline in merged(inlines) {
+        for inline in merged(inlines, self.soft_break) {
             self.doc.fresh_line();
             self.inline(styles, identifier, &inline);
             self.doc.fresh_line();
@@ -844,12 +852,13 @@ fn is_blank(block: &Block) -> bool {
 }
 
 /// Join neighbouring words and spaces into single strings.
-fn merged(inlines: &[Inline]) -> Vec<Inline> {
+fn merged(inlines: &[Inline], soft_break: &str) -> Vec<Inline> {
     let mut output: Vec<Inline> = Vec::new();
     for inline in inlines {
         let text = match inline {
             Inline::Str(text) => text.as_str(),
-            Inline::Space | Inline::SoftBreak => " ",
+            Inline::Space => " ",
+            Inline::SoftBreak => soft_break,
             other => {
                 output.push(other.clone());
                 continue;

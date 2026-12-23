@@ -134,16 +134,12 @@ impl Markup {
 
     /// The same markup as a layout document, to be placed in others.
     pub fn into_doc(self, wrap: WrapMode) -> Doc {
-        let space = match wrap {
-            WrapMode::Auto => Node::Space,
-            _ => Node::Text(" ".into()),
-        };
         let mut doc = Doc::default();
         doc.nodes_mut()
             .extend(self.pieces.into_iter().map(|piece| match piece {
                 Piece::Text(text) => Node::Text(text),
                 Piece::SoftBreak if wrap == WrapMode::Preserve => Node::NewLine,
-                Piece::Space | Piece::SoftBreak => space.clone(),
+                Piece::Space | Piece::SoftBreak => Node::Space,
                 Piece::Newline => Node::NewLine,
                 Piece::Flush(source) => Node::Flush(layout::text(&source)),
             }));
