@@ -482,7 +482,7 @@ impl Renderer<'_> {
                 } else {
                     raw.to_owned()
                 };
-                return cat![literal(&raw), after];
+                return cat![self.html_block(raw.trim_end_matches('\n')), cr(), after];
             }
         } else if matches!(format, "latex" | "tex") && self.on("raw_tex") {
             return cat![literal(raw), after];
@@ -742,13 +742,13 @@ impl Renderer<'_> {
             if caption.long.is_empty() && self.on("raw_html") {
                 let inline = Inline::Image(image.clone(), inlines_alt(inlines), target.clone());
                 let html = html::inline(&inline, self.options, self.context)?;
-                return Ok(cat![text(&html), blankline()]);
+                return Ok(cat![self.html_block(&html), blankline()]);
             }
         }
         if self.on("raw_html") && self.variant != Variant::Markua {
             let figure = Block::Figure(attr.clone(), caption.clone(), content.to_vec());
             let html = html::block(&figure, self.options, self.context)?;
-            return Ok(cat![text(&html), blankline()]);
+            return Ok(cat![self.html_block(&html), blankline()]);
         }
         let mut blocks = content.to_vec();
         for block in &mut blocks {

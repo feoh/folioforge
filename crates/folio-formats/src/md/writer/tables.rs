@@ -100,7 +100,7 @@ impl Renderer<'_> {
             self.notes.truncate(notes);
             let block = Block::Table(Box::new(table.clone()));
             let html = html::block(&block, self.options, self.context)?;
-            return Ok(cat![text(&html), blankline()]);
+            return Ok(cat![self.html_block(&html), blankline()]);
         }
         Ok(cat!["[TABLE]", caption, blankline()])
     }

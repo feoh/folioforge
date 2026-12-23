@@ -523,11 +523,15 @@ impl Renderer<'_> {
     }
 
     fn span(&mut self, attr: &Attr, inner: &[Inline]) -> Result<Doc, FormatError> {
-        if self.on("emoji")
-            && attr.classes == ["emoji"]
+        if attr.classes == ["emoji"]
             && let Some((_, alias)) = attr.key_values.iter().find(|(key, _)| key == "data-emoji")
+            && self.variant != Variant::Markua
         {
-            return Ok(text(&format!(":{alias}:")));
+            return if self.on("emoji") {
+                Ok(text(&format!(":{alias}:")))
+            } else {
+                self.inlines(inner)
+            };
         }
         if self.variant == Variant::Markua {
             let contents = self.inlines(inner)?;
@@ -546,11 +550,7 @@ impl Renderer<'_> {
             return Ok(cat!["==", contents, "=="]);
         }
         if self.on("bracketed_spans") {
-            return Ok(cat![
-                "[",
-                contents,
-                format!("]{}", escape::attributes(attr))
-            ]);
+            return Ok(cat!["[", contents, "]", escape::breakable_attributes(attr)]);
         }
         if self.on("raw_html") || self.on("native_spans") {
             return Ok(cat![html::open_tag_doc("span", attr), contents, "</span>"]);

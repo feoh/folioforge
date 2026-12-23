@@ -7,7 +7,9 @@ use folio_core::model::Attr;
 /// Length of an ordered-list marker that starts the text.
 pub(super) fn ordered_marker_length(source: &str) -> Option<usize> {
     let marker = source.split(' ').next()?;
-    let label = marker.strip_prefix("(@");
+    let label = marker
+        .strip_prefix("(@")
+        .or_else(|| marker.strip_prefix("(\\@"));
     if label.is_some_and(|label| {
         label.ends_with(')')
             && label[..label.len() - 1]
@@ -29,7 +31,7 @@ pub(super) fn ordered_marker_length(source: &str) -> Option<usize> {
 
 pub(super) fn escape_marker(marker: &str) -> String {
     let mut out = String::new();
-    for ch in marker.chars() {
+    for ch in marker.chars().filter(|ch| *ch != '\\') {
         if matches!(ch, '(' | ')' | '.') {
             out.push('\\');
         }

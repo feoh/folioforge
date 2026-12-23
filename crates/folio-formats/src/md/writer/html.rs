@@ -17,7 +17,8 @@ fn render(
     let options = FormatOptions {
         wrap,
         columns: options.columns,
-        syntax_highlighting: crate::registry::SyntaxHighlighting::None,
+        syntax_highlighting: options.syntax_highlighting.clone(),
+        syntax_definition: options.syntax_definition.clone(),
         math_method: options.math_method.clone(),
         ..FormatOptions::default()
     };

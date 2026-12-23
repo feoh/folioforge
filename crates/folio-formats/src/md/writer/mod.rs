@@ -154,6 +154,16 @@ impl<'a> Renderer<'a> {
         self.options.tab_stop.unwrap_or(4).clamp(1, 64)
     }
 
+    /// A blank line would end an HTML block in CommonMark; write it as a
+    /// character reference instead.
+    fn html_block(&self, html: &str) -> Doc {
+        crate::layout::text(&if self.variant == Variant::CommonMark {
+            html.replace("\n\n", "\n&#10;")
+        } else {
+            html.to_owned()
+        })
+    }
+
     fn error(&self, message: String) -> FormatError {
         FormatError::new(self.format, message)
     }
