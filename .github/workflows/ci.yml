@@ -150,6 +150,113 @@ jobs:
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --pdf-engine "$RUNNER_TEMP/typst/typst" --pdf-tools-dir /usr/bin
 
+  benchmark:
+    name: Benchmarks (speed targets reported, not enforced)
+    # Runs on the release line, by hand, and for pull requests that touch
+    # benchmarks. It fails on invalid output or a harness error. Shared runners
+    # are too noisy to fail it on speed or memory.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request's merge commit and its base, to see what it touches.
+          fetch-depth: 2
+      - name: Decide whether this run measures
+        id: scope
+        run: |
+          measure=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- benchmarks bin/benchmark \
+              tools/xtask/src/benchmark.rs tools/xtask/src/benchmark
+          then
+            measure=false
+            echo "This pull request does not touch benchmarks: nothing measured." |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "measure=$measure" >> "$GITHUB_OUTPUT"
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        if: steps.scope.outputs.measure == 'true'
+        run: rustup toolchain install
+      - name: Fetch Rust dependencies
+        if: steps.scope.outputs.measure == 'true'
+        run: cargo fetch --locked
+      - name: Download and verify pinned Pandoc 3.14
+        if: steps.scope.outputs.measure == 'true'
+        run: |
+          archive="$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" \
+            https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-amd64.tar.gz
+          checksum=c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8
+          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/pandoc"
+          tar -xzf "$archive" --strip-components=1 -C "$RUNNER_TEMP/pandoc"
+      - name: Download and verify pinned uv for the fixture generator
+        if: steps.scope.outputs.measure == 'true'
+        run: |
+          archive="$RUNNER_TEMP/uv.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" \
+            https://github.com/astral-sh/uv/releases/download/0.9.18/uv-x86_64-unknown-linux-gnu.tar.gz
+          checksum=c2def3db178ade63933fa15ffc96e882c196ce53e06173dcee05b36c5f6f68f5
+          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/uv"
+          tar -xzf "$archive" --strip-components=1 -C "$RUNNER_TEMP/uv"
+          echo "$RUNNER_TEMP/uv" >> "$GITHUB_PATH"
+      - name: Validate and measure the frozen manifest
+        if: steps.scope.outputs.measure == 'true'
+        shell: bash
+        env:
+          # The fixture hashes depend on the zlib that compresses them: use
+          # Ubuntu's Python, never one that uv would download.
+          UV_PYTHON: /usr/bin/python3
+          UV_PYTHON_DOWNLOADS: never
+        run: |
+          mkdir -p "$RUNNER_TEMP/benchmark"
+          cargo run --locked -p xtask -- benchmark \
+            --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc" \
+            --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz" \
+            --results "$RUNNER_TEMP/benchmark" |
+            tee "$RUNNER_TEMP/benchmark/report.txt"
+      - name: Require valid output and report the targets
+        if: steps.scope.outputs.measure == 'true'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP"/benchmark/{final,provisional}.json)
+          test "${#reports[@]}" -eq 1
+          {
+            echo "## Benchmark report"
+            echo
+            echo "Speed and memory targets are reported here and do **not** fail this job:"
+            echo "shared runners are too noisy. Invalid output or a harness error does."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/benchmark/report.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.targets | to_entries[] | select(.value.verdict != "pass") |
+            "::warning title=Benchmark target not met (not enforced)::\(.key): \(.value)"' \
+            "${reports[0]}"
+          # The rows that the targets count must all be valid. The two rows with
+          # default stylesheets differ by design (benchmarks/README.md), but
+          # must still convert.
+          jq -e '
+            ([.routes[] | select(.counted_by_targets)] |
+              length == 8 and all(.status == "valid")) and
+            all(.routes[]; .status == "valid" or .status == "invalid") and
+            ([.routes[] | select(.status == "invalid") | .id] -
+              ["json-epub-1mib", "json-epub-10mib"] | length == 0)
+          ' "${reports[0]}"
+      - name: Upload the benchmark report
+        if: always() && steps.scope.outputs.measure == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report
+          path: |
+            ${{ runner.temp }}/benchmark/*.json
+            ${{ runner.temp }}/benchmark/report.txt
+          if-no-files-found: warn
+
   adapter-safety:
     name: Adapter safety corpus (Linux quotas)
     runs-on: ubuntu-24.04
