@@ -37,3 +37,4 @@ Feed the input on standard input to both tools.
 | an `author` of one `MetaBlocks` paragraph, `-f json -t docx` or `-t pptx` | no author line | an author line |
 | `### ` and a heading whose link tag is wider than the line, `-t vimdoc --toc -s` | keeps the indentation: `  ... \|tag\|` | ` \|tag\|` |
 | `{"t":"Space"}` first in a heading, `-f json -t vimdoc` | no space before the heading | writes the space |
+| a `SoftBreak` then a `LineBreak` in a heading, `-f json -t vimdoc --toc -s --wrap=none` | two spaces in the list of contents | one space |
