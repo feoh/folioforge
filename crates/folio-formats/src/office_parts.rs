@@ -1,5 +1,6 @@
 //! Reading of Office packages as element trees, shared by the PPTX and XLSX readers.
 use crate::{
+    docx::xml,
     package::{Package, PackageLimits},
     xml_tree::{self, Content, Element},
 };
@@ -10,8 +11,10 @@ pub(crate) struct Relationship {
     pub(crate) id: String,
     /// Last segment of the relationship type, such as `slideLayout`.
     pub(crate) kind: String,
-    /// Package path, or the address as written if the target is external.
+    /// Package path, or the address if the target is external.
     pub(crate) target: String,
+    /// The address as written.
+    pub(crate) address: String,
     pub(crate) external: bool,
 }
 
@@ -82,6 +85,17 @@ impl<'a> OfficeParts<'a> {
             .ok_or_else(|| format!("{name}: no root element"))
     }
 
+    /// Root element of a part with conventional namespace prefixes.
+    pub(crate) fn normalized_part(&mut self, name: &str) -> Result<Option<xml::Element>, String> {
+        if !self.contains(name) {
+            return Ok(None);
+        }
+        let bytes = self.bytes(name)?;
+        xml::parse(&bytes, self.limits.max_depth)
+            .map(Some)
+            .map_err(|error| format!("{name}: {error}"))
+    }
+
     pub(crate) fn relationships(&mut self, part: &str) -> Result<Relationships, String> {
         let (directory, file) = part.rsplit_once('/').unwrap_or(("", part));
         let name = if directory.is_empty() {
@@ -105,6 +119,7 @@ impl<'a> OfficeParts<'a> {
                         } else {
                             resolve_target(directory, target)?
                         },
+                        address: target.to_owned(),
                         external,
                     })
                 })
