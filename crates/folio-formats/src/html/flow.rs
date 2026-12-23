@@ -9,6 +9,8 @@ const MAX_SECTION_DEPTH: usize = 512;
 pub(crate) struct Heading<'a> {
     pub level: i64,
     pub attr: &'a Attr,
+    /// The heading's own identifier, or that of a Div it was merged with.
+    pub identifier: &'a str,
     pub title: &'a [Inline],
     pub number: Option<String>,
 }
@@ -32,13 +34,15 @@ pub(crate) enum Flow<'a> {
     Heading(Heading<'a>),
     Section(Section<'a>),
     Div(&'a Attr, Vec<Flow<'a>>),
+    /// Leaves an empty line and nothing else.
+    Empty,
 }
 
 impl Flow<'_> {
     /// Level at which this item ends the sections before it.
-    fn leading_level(&self) -> Option<i64> {
+    pub fn leading_level(&self) -> Option<i64> {
         match self {
-            Self::Block(_) => None,
+            Self::Block(_) | Self::Empty => None,
             Self::Heading(heading) => Some(heading.level),
             Self::Section(section) => Some(section.heading.level),
             Self::Div(_, children) => children.first().and_then(Self::leading_level),
@@ -146,6 +150,7 @@ impl FlowBuilder {
         Heading {
             level,
             attr,
+            identifier: &attr.identifier,
             title,
             number,
         }
@@ -174,6 +179,14 @@ fn close_from<'a>(level: i64, open: &mut Vec<Section<'a>>, root: &mut Vec<Flow<'
 /// A Div around exactly one section becomes that section, or disappears when
 /// it has no attributes.
 fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>> {
+    // Notebook cells and columns stay containers.
+    if attr
+        .classes
+        .iter()
+        .any(|class| matches!(class.as_str(), "cell" | "column" | "columns"))
+    {
+        return vec![Flow::Div(attr, children)];
+    }
     let level = match children.first() {
         Some(Flow::Heading(heading)) => heading.level,
         Some(Flow::Section(section)) if section.div.is_none() => section.heading.level,
@@ -193,6 +206,21 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
             div: Some(attr),
             ..section
         })],
+        Flow::Heading(heading) if adds_only_an_identifier(attr, &heading) => {
+            let identifier = if attr.identifier.is_empty() {
+                heading.identifier
+            } else {
+                &attr.identifier
+            };
+            children.insert(
+                0,
+                Flow::Heading(Heading {
+                    identifier,
+                    ..heading
+                }),
+            );
+            children
+        }
         Flow::Heading(heading) => vec![Flow::Section(Section {
             heading,
             div: Some(attr),
@@ -202,4 +230,15 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
         })],
         other => vec![other],
     }
+}
+
+/// Whether a Div says nothing that its heading does not say already, except
+/// for an identifier the heading can take over.
+fn adds_only_an_identifier(div: &Attr, heading: &Heading<'_>) -> bool {
+    (div.identifier.is_empty()
+        || heading.identifier.is_empty()
+        || div.identifier == heading.identifier)
+        && div.classes.iter().all(|class| class == "section")
+        && (div.key_values.is_empty()
+            || (heading.number.is_none() && div.key_values == heading.attr.key_values))
 }

@@ -70,20 +70,48 @@ impl<'a> Renderer<'a> {
     }
 
     pub fn flows(&mut self, flows: &[Flow<'_>], out: &mut Markup) {
-        self.join(
-            &flows.iter().collect::<Vec<_>>(),
-            Spacing::Lines,
-            out,
-            |renderer, flow, out| renderer.flow(flow, out),
-        );
+        self.flows_spaced(flows, Spacing::Lines, out);
+    }
+
+    fn flows_spaced(&mut self, flows: &[Flow<'_>], spacing: Spacing, out: &mut Markup) {
+        let mut items = Vec::with_capacity(flows.len());
+        for (index, flow) in flows.iter().enumerate() {
+            items.push(flow);
+            if let Flow::Heading(heading) = flow
+                && self.is_section_blank(heading.level, &flows[index + 1..])
+            {
+                items.push(&Flow::Empty);
+            }
+        }
+        self.join(&items, spacing, out, |renderer, flow, out| {
+            renderer.flow(flow, out);
+        });
+    }
+
+    /// Whether the section a heading starts has blocks, but none that shows.
+    fn is_section_blank(&self, level: i64, following: &[Flow<'_>]) -> bool {
+        let hidden = following
+            .iter()
+            .take_while(|flow| self.is_hidden(*flow))
+            .count();
+        hidden > 0
+            && following
+                .get(hidden)
+                .is_none_or(|flow| flow.leading_level().is_some_and(|next| next <= level))
+    }
+
+    fn is_hidden(&self, item: &impl Item) -> bool {
+        item.block().is_some_and(|block| self.is_omitted(block))
+            || item.div().is_some_and(|attr| self.drops_notes(attr))
     }
 
     fn flow(&mut self, flow: &Flow<'_>, out: &mut Markup) {
         match flow {
+            Flow::Empty => {}
             Flow::Block(block) => self.block(block, out),
             Flow::Heading(heading) => {
                 let mut attributes = self.heading_attributes(heading);
-                push_identifier(&mut attributes, self.html5, &heading.attr.identifier);
+                push_identifier(&mut attributes, self.html5, heading.identifier);
                 self.heading(heading, heading_tag(heading.level), attributes, out);
             }
             Flow::Section(section) => {
@@ -93,13 +121,13 @@ impl<'a> Renderer<'a> {
                     self.section(section, out);
                 }
             }
+            Flow::Div(attr, children) if is_wrapper(attr, children.len()) => {
+                self.wrapped_child(attr, &children[0], out, |renderer, flow, out| {
+                    renderer.flow(flow, out);
+                });
+            }
             Flow::Div(attr, children) => self.div(attr, out, |renderer, spacing, out| {
-                renderer.join(
-                    &children.iter().collect::<Vec<_>>(),
-                    spacing,
-                    out,
-                    |renderer, flow, out| renderer.flow(flow, out),
-                );
+                renderer.flows_spaced(children, spacing, out);
             }),
         }
     }
@@ -139,12 +167,9 @@ impl<'a> Renderer<'a> {
         {
             let shown = part
                 .iter()
-                .filter(|item| {
-                    !item.block().is_some_and(|block| self.is_omitted(block))
-                        && !item.div().is_some_and(|attr| self.drops_notes(attr))
-                })
+                .filter(|item| !self.is_hidden(**item))
                 .collect::<Vec<_>>();
-            if shown.is_empty() {
+            if part.is_empty() {
                 continue;
             }
             if index == 0 {
@@ -209,6 +234,7 @@ impl<'a> Renderer<'a> {
                 let heading = Heading {
                     level: *level,
                     attr,
+                    identifier: &attr.identifier,
                     title,
                     number: None,
                 };
@@ -231,6 +257,11 @@ impl<'a> Renderer<'a> {
             Block::RawBlock(format, source) => self.raw(format, source, out),
             Block::HorizontalRule => out.void("hr", &[]),
             Block::BlockQuote(blocks) => self.block_quote(blocks, out),
+            Block::Div(attr, blocks) if is_wrapper(attr, blocks.len()) => {
+                self.wrapped_child(attr, &blocks[0], out, |renderer, block, out| {
+                    renderer.block(block, out);
+                });
+            }
             Block::Div(attr, blocks) => self.div(attr, out, |renderer, spacing, out| {
                 renderer.blocks_spaced(blocks, spacing, out);
             }),
@@ -285,13 +316,13 @@ impl<'a> Renderer<'a> {
     /// The heading at the start of a section element, which carries the
     /// identifier unless a merged Div has its own.
     pub(crate) fn section_heading(&mut self, section: &Section<'_>, tag: &str, out: &mut Markup) {
+        let heading_id = section.heading.identifier;
         let mut attributes = Attributes::new();
-        if section.div.is_some_and(|div| !div.identifier.is_empty()) {
-            push_identifier(
-                &mut attributes,
-                self.html5,
-                &section.heading.attr.identifier,
-            );
+        if section
+            .div
+            .is_some_and(|div| !div.identifier.is_empty() && div.identifier != heading_id)
+        {
+            push_identifier(&mut attributes, self.html5, heading_id);
         }
         attributes.extend(self.heading_attributes(&section.heading));
         self.heading(&section.heading, tag, attributes, out);
@@ -361,6 +392,30 @@ impl<'a> Renderer<'a> {
             out.newline();
             self.flows(flows, out);
         }
+    }
+
+    /// Render the only child of a Div that readers add to carry attributes for
+    /// a block that has none in the document model.
+    fn wrapped_child<T: Item>(
+        &mut self,
+        attr: &Attr,
+        child: &T,
+        out: &mut Markup,
+        render: impl FnOnce(&mut Self, &T, &mut Markup),
+    ) {
+        let mut own = identifier_and_classes(attr, self.html5);
+        own.extend(key_values(
+            borrow_pairs(attr).filter(|(name, _)| *name != "wrapper"),
+            self.html5,
+        ));
+        let is_element = !matches!(child.block(), Some(Block::Plain(_) | Block::RawBlock(..)));
+        let mut element = if is_element {
+            Markup::with_first_element(own)
+        } else {
+            Markup::default()
+        };
+        render(self, child, &mut element);
+        out.append(element);
     }
 
     fn div(
@@ -1005,6 +1060,10 @@ impl<'a> Renderer<'a> {
     }
 }
 
+fn is_wrapper(attr: &Attr, children: usize) -> bool {
+    children == 1 && attribute(attr, "wrapper") == Some("1")
+}
+
 trait Item {
     fn block(&self) -> Option<&Block>;
     fn div(&self) -> Option<&Attr>;
@@ -1040,8 +1099,11 @@ impl Item for Flow<'_> {
 }
 
 fn number_pair<'h>(heading: &'h Heading<'_>) -> impl Iterator<Item = (&'h str, &'h str)> {
-    let html5_name = heading.number.as_deref().map(|number| ("number", number));
-    html5_name.into_iter()
+    heading
+        .number
+        .as_deref()
+        .map(|number| ("number", number))
+        .into_iter()
 }
 
 pub(crate) fn heading_tag(level: i64) -> &'static str {

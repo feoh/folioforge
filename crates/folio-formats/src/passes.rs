@@ -54,27 +54,32 @@ pub struct Slide {
 }
 
 /// Determine Pandoc's implicit slide level: the shallowest header level that
-/// is followed by a non-header content block. Defaults to level 6 if no such
+/// is followed by a non-header content block, also inside Divs. Defaults to level 6 if no such
 /// header exists. An explicit level, including zero, takes precedence.
 pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
-    explicit.unwrap_or_else(|| {
-        let mut level = None;
-        for (index, block) in document.blocks.iter().enumerate() {
-            let Block::Header(candidate, _, _) = block else {
-                continue;
-            };
-            if !(1..=6).contains(candidate) {
-                continue;
-            }
-            let followed_by_content = document.blocks.get(index + 1).is_some_and(|next| {
-                !matches!(next, Block::Header(_, _, _) | Block::HorizontalRule)
-            });
-            if followed_by_content {
-                level = Some(level.map_or(*candidate, |current: i64| current.min(*candidate)));
-            }
-        }
-        level.unwrap_or(6) as u8
-    })
+    fn shallowest_with_content(blocks: &[Block]) -> i64 {
+        blocks
+            .iter()
+            .enumerate()
+            .map(|(index, block)| match block {
+                Block::Header(level, _, _) => {
+                    let followed_by_content = blocks.get(index + 1).is_some_and(|next| {
+                        !matches!(next, Block::Header(_, _, _) | Block::HorizontalRule)
+                    });
+                    if followed_by_content && *level >= 1 {
+                        *level
+                    } else {
+                        6
+                    }
+                }
+                Block::Div(_, children) => shallowest_with_content(children),
+                _ => 6,
+            })
+            .min()
+            .unwrap_or(6)
+            .min(6)
+    }
+    explicit.unwrap_or_else(|| shallowest_with_content(&document.blocks) as u8)
 }
 
 /// Split top-level AST blocks into writer-facing slides without mutating the

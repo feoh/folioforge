@@ -18,11 +18,21 @@ enum Piece {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Markup {
     pieces: Vec<Piece>,
+    /// Attributes still to be added to the first element.
+    first_element: Attributes,
 }
 
 pub(crate) type Attributes = Vec<(String, String)>;
 
 impl Markup {
+    /// Start markup whose first element gets additional attributes.
+    pub fn with_first_element(attributes: Attributes) -> Self {
+        Self {
+            pieces: Vec::new(),
+            first_element: attributes,
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.pieces.is_empty()
     }
@@ -112,7 +122,8 @@ impl Markup {
     fn tag(&mut self, name: &str, attributes: &[(String, String)], end: &str) {
         self.raw("<");
         self.raw(name);
-        for (key, value) in attributes {
+        let additional = std::mem::take(&mut self.first_element);
+        for (key, value) in attributes.iter().chain(&additional) {
             self.space();
             self.raw(&format!("{key}=\"{}\"", escape_attribute(value)));
         }

@@ -22,7 +22,7 @@ impl Renderer<'_> {
         if !self.highlighting() || (highlighted.is_none() && !number_lines) {
             out.open("pre", &attributes(attr, self.html5));
             out.raw("<code>");
-            out.verbatim(&escape_text(source));
+            out.verbatim(&escape_attribute(source));
             out.raw("</code></pre>");
             return;
         }
@@ -98,18 +98,13 @@ impl Renderer<'_> {
             let tag = code_tag(attr);
             let mut inline = Attributes::new();
             push_identifier(&mut inline, self.html5, &attr.identifier);
-            let named = attr
-                .classes
-                .iter()
-                .position(|class| reference_language(class).is_some());
             push_classes(
                 &mut inline,
                 ["sourceCode", &language].into_iter().chain(
                     attr.classes
                         .iter()
-                        .enumerate()
-                        .filter(|(index, _)| Some(*index) != named)
-                        .map(|(_, class)| class.as_str()),
+                        .map(String::as_str)
+                        .filter(|class| *class != language),
                 ),
             );
             inline.sort_by_key(|(name, _)| name != "class");
