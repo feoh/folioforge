@@ -1,7 +1,7 @@
 //! Native reader and writer for DokuWiki syntax.
 mod blocks;
 mod builder;
-mod entities;
+pub(crate) mod entities;
 mod inlines;
 mod links;
 mod reader;

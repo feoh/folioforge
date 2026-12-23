@@ -4,7 +4,7 @@
 //! Generated from the WHATWG HTML named character reference set by probing
 //! the pinned reference reader with `&NAME;` for every candidate name; see
 //! `docs/dokuwiki-reader.md`. Sorted by byte order for binary search.
-pub(super) static NAMED_CHARACTER_REFERENCES: &[(&str, &str)] = &[
+static NAMED_CHARACTER_REFERENCES: &[(&str, &str)] = &[
     ("AElig", "\u{c6}"),
     ("AMP", "&"),
     ("Aacute", "\u{c1}"),
@@ -2131,3 +2131,23 @@ pub(super) static NAMED_CHARACTER_REFERENCES: &[(&str, &str)] = &[
     ("zwj", "\u{200d}"),
     ("zwnj", "\u{200c}"),
 ];
+
+/// The text of a named character reference, without its `&` and `;`.
+pub(crate) fn named_character_reference(name: &str) -> Option<&'static str> {
+    NAMED_CHARACTER_REFERENCES
+        .binary_search_by(|(candidate, _)| candidate.as_bytes().cmp(name.as_bytes()))
+        .ok()
+        .map(|index| NAMED_CHARACTER_REFERENCES[index].1)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn references_are_sorted_for_binary_search() {
+        assert!(super::NAMED_CHARACTER_REFERENCES.is_sorted_by_key(|(name, _)| name.as_bytes()));
+        assert_eq!(
+            super::named_character_reference("NotLessLess"),
+            Some("\u{226a}\u{338}")
+        );
+    }
+}

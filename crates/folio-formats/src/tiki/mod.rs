@@ -5,7 +5,6 @@
 mod builder;
 mod categories;
 mod dialect;
-mod entities;
 pub(crate) mod identifiers;
 mod nfd_ascii;
 

@@ -1120,9 +1120,9 @@ impl Parser {
             let text: String = self.input[start..self.pos].iter().collect();
             return Ok(vec![Inline::Str(text)]);
         }
-        let (end, ch) = character_reference(&self.input, self.pos).ok_or(Fail::Backtrack)?;
+        let (end, text) = character_reference(&self.input, self.pos).ok_or(Fail::Backtrack)?;
         self.pos = end;
-        Ok(vec![Inline::Str(ch.to_string())])
+        Ok(vec![Inline::Str(text)])
     }
 
     fn symbol(&mut self) -> Res<Inlines> {
