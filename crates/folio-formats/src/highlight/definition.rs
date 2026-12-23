@@ -6,13 +6,17 @@ use super::{MAX_CODE_TOKENS, MAX_LINE_BYTES, Token, TokenKind};
 use crate::xml_tree::{self, Content, Element};
 use fancy_regex::{Regex, RegexBuilder};
 use folio_core::model::ValidationLimits;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const MAX_DEFINITION_BYTES: usize = 1024 * 1024;
 /// Text of a definition with its entities in place.
 const MAX_EXPANDED_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ENTITY_DEPTH: usize = 16;
+/// Entities put in place, which counts those that are empty.
+const MAX_ENTITIES: usize = 200_000;
 const MAX_RULES: usize = 20_000;
 const MAX_CONTEXT_DEPTH: usize = 256;
 const MAX_INCLUDE_DEPTH: usize = 32;
@@ -22,6 +26,15 @@ const MAX_STEPS: usize = 50_000_000;
 /// Moves between contexts at one position before a character is taken.
 const MAX_IDLE_MOVES: usize = 1_000;
 const REGEX_BACKTRACK_LIMIT: usize = 100_000;
+/// Memory for one pattern that is made while code is read.
+const DYNAMIC_REGEX_BYTES: usize = 1024 * 1024;
+const MAX_CACHED_REGEXES: usize = 256;
+/// What it costs in steps to make a pattern or to reach the limit above.
+const REGEX_STEPS: usize = 100_000;
+/// How far a pattern looks is not known, so in longer lines the time it takes
+/// counts, at this rate for a step.
+const TIMED_LINE_BYTES: usize = 1024;
+const STEP_TIME: Duration = Duration::from_nanos(200);
 
 /// One language of a definition file.
 #[derive(Clone, Debug)]
@@ -43,9 +56,35 @@ struct Language {
     /// File name extensions.
     extensions: Vec<String>,
     contexts: Vec<Context>,
-    lists: HashMap<String, HashSet<String>>,
-    delimiters: String,
+    lists: HashMap<String, Words>,
+    delimiters: Characters,
     ignores_keyword_case: bool,
+}
+
+/// The keywords of a list, and the same in lower case.
+#[derive(Debug, Default)]
+struct Words {
+    exact: HashSet<String>,
+    lowercase: HashSet<String>,
+}
+
+/// A set of characters in order.
+#[derive(Clone, Debug)]
+struct Characters(Vec<char>);
+
+impl FromIterator<char> for Characters {
+    fn from_iter<T: IntoIterator<Item = char>>(characters: T) -> Self {
+        let mut characters = characters.into_iter().collect::<Vec<_>>();
+        characters.sort_unstable();
+        characters.dedup();
+        Self(characters)
+    }
+}
+
+impl Characters {
+    fn contains(&self, character: char) -> bool {
+        self.0.binary_search(&character).is_ok()
+    }
 }
 
 #[derive(Debug)]
@@ -78,7 +117,7 @@ enum Move {
 enum Matcher {
     Char(char),
     TwoChars(char, char),
-    AnyChar(String),
+    AnyChar(Characters),
     String {
         text: String,
         ignore_case: bool,
@@ -205,7 +244,7 @@ fn expand_entities(source: &str) -> Result<String, String> {
         entities.insert(&entity[..name_end], value);
     }
     let mut output = source[..start].to_owned();
-    expand(&source[start + length..], &entities, 0, &mut output)?;
+    expand(&source[start + length..], &entities, 0, &mut 0, &mut output)?;
     Ok(output)
 }
 
@@ -213,6 +252,7 @@ fn expand(
     text: &str,
     entities: &HashMap<&str, &str>,
     depth: usize,
+    expanded: &mut usize,
     output: &mut String,
 ) -> Result<(), String> {
     if depth > MAX_ENTITY_DEPTH {
@@ -222,17 +262,21 @@ fn expand(
     while let Some(start) = rest.find('&') {
         output.push_str(&rest[..start]);
         rest = &rest[start..];
-        let known = rest
-            .find(';')
+        // A name ends where another reference or markup begins.
+        let known = rest[1..]
+            .find([';', '&', '<'])
+            .map(|length| length + 1)
+            .filter(|end| rest[*end..].starts_with(';'))
             .and_then(|end| Some((entities.get(&rest[1..end])?, end)));
         if let Some((value, end)) = known {
-            expand(value, entities, depth + 1, output)?;
+            *expanded += 1;
+            expand(value, entities, depth + 1, expanded, output)?;
             rest = &rest[end + 1..];
         } else {
             output.push('&');
             rest = &rest[1..];
         }
-        if output.len() > MAX_EXPANDED_BYTES {
+        if output.len() > MAX_EXPANDED_BYTES || *expanded > MAX_ENTITIES {
             return Err("syntax definition entities expand to too much text".into());
         }
     }
@@ -335,8 +379,13 @@ impl Language {
         let lists = highlighting
             .named("list")
             .map(|list| {
-                let words = list.named("item").map(|item| item.text().trim().to_owned());
-                (list.value("name").to_owned(), words.collect())
+                let mut words = Words::default();
+                for item in list.named("item") {
+                    let word = item.text().trim().to_owned();
+                    words.lowercase.insert(word.to_lowercase());
+                    words.exact.insert(word);
+                }
+                (list.value("name").to_owned(), words)
             })
             .collect();
         let keywords = root
@@ -462,7 +511,7 @@ impl Reader<'_> {
                 _ => Matcher::Char(character("char")),
             },
             "Detect2Chars" => Matcher::TwoChars(character("char"), character("char1")),
-            "AnyChar" => Matcher::AnyChar(text.to_owned()),
+            "AnyChar" => Matcher::AnyChar(text.chars().collect()),
             "StringDetect" if dynamic => Matcher::DynamicString(text.to_owned()),
             "StringDetect" | "WordDetect" => Matcher::String {
                 text: text.to_owned(),
@@ -479,7 +528,7 @@ impl Reader<'_> {
                         minimal,
                     }
                 } else {
-                    let regex = compile(text, ignore_case, minimal)
+                    let regex = compile(text, ignore_case, minimal, None)
                         .ok_or_else(|| format!("unsupported regular expression {text:?}"))?;
                     Matcher::Regex(Arc::new(regex))
                 }
@@ -525,7 +574,12 @@ impl Reader<'_> {
 }
 
 /// A pattern that matches at the position it is tried at, and nowhere else.
-fn compile(pattern: &str, ignore_case: bool, minimal: bool) -> Option<Regex> {
+fn compile(
+    pattern: &str,
+    ignore_case: bool,
+    minimal: bool,
+    size_limit: Option<usize>,
+) -> Option<Regex> {
     let pattern = translate(pattern);
     let flags = match (ignore_case, minimal) {
         (true, true) => "(?iU)",
@@ -533,10 +587,14 @@ fn compile(pattern: &str, ignore_case: bool, minimal: bool) -> Option<Regex> {
         (false, true) => "(?U)",
         (false, false) => "",
     };
-    RegexBuilder::new(&format!("\\G{flags}(?:{pattern})"))
-        .backtrack_limit(REGEX_BACKTRACK_LIMIT)
-        .build()
-        .ok()
+    // Without the empty alternative a failed match is tried again at every
+    // later position. An empty match counts as none.
+    let mut builder = RegexBuilder::new(&format!("\\G(?:{flags}(?:{pattern})|)"));
+    builder.backtrack_limit(REGEX_BACKTRACK_LIMIT);
+    if let Some(limit) = size_limit {
+        builder.delegate_size_limit(limit);
+    }
+    builder.build().ok()
 }
 
 /// Spell what differs from Perl's notation: `[` inside a character class and
@@ -635,7 +693,8 @@ pub fn tokenize_custom_definitions(
         language: &definition.language,
         stack: vec![(0, Vec::new())],
         tokens: Vec::new(),
-        steps: 0,
+        steps: Cell::new(0),
+        regexes: RefCell::default(),
     }
     .run(source)
     .map(Some)
@@ -648,7 +707,9 @@ struct Tokenizer<'a> {
     language: &'a Language,
     stack: Vec<(usize, Captures)>,
     tokens: Vec<Token>,
-    steps: usize,
+    steps: Cell<usize>,
+    /// Patterns made from captured text, by their flags and what they say.
+    regexes: RefCell<HashMap<(bool, bool, String), Option<Arc<Regex>>>>,
 }
 
 struct Match {
@@ -768,22 +829,73 @@ impl Tokenizer<'_> {
         Ok(continues)
     }
 
+    fn spend(&self, steps: usize) {
+        self.steps.set(self.steps.get().saturating_add(steps));
+    }
+
+    fn dynamic_regex(
+        &self,
+        pattern: String,
+        ignore_case: bool,
+        minimal: bool,
+    ) -> Option<Arc<Regex>> {
+        let mut regexes = self.regexes.borrow_mut();
+        let key = (ignore_case, minimal, pattern);
+        if let Some(regex) = regexes.get(&key) {
+            return regex.clone();
+        }
+        self.spend(REGEX_STEPS + key.2.len());
+        let regex = compile(&key.2, ignore_case, minimal, Some(DYNAMIC_REGEX_BYTES)).map(Arc::new);
+        if regexes.len() >= MAX_CACHED_REGEXES {
+            regexes.clear();
+        }
+        regexes.insert(key, regex.clone());
+        regex
+    }
+
+    fn regex_match(&self, regex: &Regex, line: &str, position: usize) -> Option<Match> {
+        let start = (line.len() > TIMED_LINE_BYTES).then(Instant::now);
+        let result = regex.captures_from_pos(line, position);
+        if let Some(start) = start {
+            let steps = start.elapsed().as_nanos() / STEP_TIME.as_nanos();
+            self.spend(usize::try_from(steps).unwrap_or(usize::MAX));
+        }
+        let captures = match result {
+            Ok(captures) => captures?,
+            Err(_) => {
+                self.spend(REGEX_STEPS);
+                return None;
+            }
+        };
+        let whole = captures.get(0)?;
+        (whole.start() == position && whole.end() > position).then(|| Match {
+            length: whole.end() - position,
+            captures: Some(
+                captures
+                    .iter()
+                    .map(|group| group.map_or("", |group| group.as_str()).to_owned())
+                    .collect(),
+            ),
+        })
+    }
+
     fn first_match<'r>(
-        &mut self,
+        &self,
         rules: &'r [Rule],
         line: &str,
         position: usize,
         first_non_space: usize,
     ) -> Result<Option<(&'r Rule, Match)>, String> {
+        let mut here = None;
         for rule in rules {
-            self.steps += 1;
-            if self.steps > MAX_STEPS {
+            self.spend(1);
+            if self.steps.get() > MAX_STEPS {
                 return Err("code block takes too long to highlight".into());
             }
             if rule.first_non_space && position != first_non_space
-                || rule
-                    .column
-                    .is_some_and(|column| line[..position].chars().count() != column)
+                || rule.column.is_some_and(|column| {
+                    *here.get_or_insert_with(|| line[..position].chars().count()) != column
+                })
             {
                 continue;
             }
@@ -854,7 +966,7 @@ impl Tokenizer<'_> {
                 let text = fill(text, captures(), |capture| capture.to_owned());
                 plain(prefix_length(rest, &text, false)?)
             }
-            Matcher::Regex(regex) => regex_match(regex, line, position),
+            Matcher::Regex(regex) => self.regex_match(regex, line, position),
             Matcher::DynamicRegex {
                 pattern,
                 ignore_case,
@@ -863,7 +975,11 @@ impl Tokenizer<'_> {
                 let pattern = fill(pattern, captures(), |capture| {
                     fancy_regex::escape(capture).into_owned()
                 });
-                regex_match(&compile(&pattern, *ignore_case, *minimal)?, line, position)
+                self.regex_match(
+                    &*self.dynamic_regex(pattern, *ignore_case, *minimal)?,
+                    line,
+                    position,
+                )
             }
             Matcher::Keyword { list, ignore_case } => {
                 if !language.is_delimiter(previous) {
@@ -874,11 +990,9 @@ impl Tokenizer<'_> {
                     .unwrap_or(rest.len());
                 let word = &rest[..end];
                 let words = language.lists.get(list)?;
-                let known = words.contains(word)
+                let known = words.exact.contains(word)
                     || ignore_case.unwrap_or(language.ignores_keyword_case)
-                        && words
-                            .iter()
-                            .any(|known| known.to_lowercase() == word.to_lowercase());
+                        && words.lowercase.contains(&word.to_lowercase());
                 plain(if known { end } else { 0 })
             }
             Matcher::Int | Matcher::Float | Matcher::Octal | Matcher::Hexadecimal
@@ -991,20 +1105,6 @@ fn fill(pattern: &str, captures: &[String], quote: impl Fn(&str) -> String) -> S
         }
     }
     output
-}
-
-fn regex_match(regex: &Regex, line: &str, position: usize) -> Option<Match> {
-    let captures = regex.captures_from_pos(line, position).ok()??;
-    let whole = captures.get(0)?;
-    (whole.start() == position && whole.end() > position).then(|| Match {
-        length: whole.end() - position,
-        captures: Some(
-            captures
-                .iter()
-                .map(|group| group.map_or("", |group| group.as_str()).to_owned())
-                .collect(),
-        ),
-    })
 }
 
 fn float_length(text: &str) -> Option<usize> {
