@@ -22,9 +22,11 @@ const LEVEL_UNITS: u64 = 512;
 pub(super) struct Disambiguation {
     /// Names shown at least, whatever the et-al settings say.
     pub(super) shown_names: Option<usize>,
-    /// People whose short names show more of the given name, with how often
-    /// the citation named them before.
-    pub(super) given: HashMap<(usize, usize), GivenLevel>,
+    /// People whose short names show more of the given name, wherever the
+    /// citation names them.
+    pub(super) given: HashMap<usize, GivenLevel>,
+    /// Whether that is only for the first name in the citation.
+    pub(super) only_first: bool,
     pub(super) year_suffix: Option<usize>,
     pub(super) condition: bool,
     /// Differs between any two states that may render differently.
@@ -65,7 +67,7 @@ struct Progress {
 /// Given names to show for the names at one position.
 struct Expansion {
     position: usize,
-    levels: Vec<(usize, (usize, usize), GivenLevel)>,
+    levels: Vec<(usize, usize, GivenLevel)>,
 }
 
 struct Disambiguator<'p, 'a> {
@@ -380,7 +382,7 @@ impl Disambiguator<'_, '_> {
         let budget = self.processor.budget;
         let most = shown.iter().map(|(_, rendering)| rendering.people.len());
         let most = most.max().unwrap_or(0);
-        let mut changed: HashMap<(usize, (usize, usize)), GivenLevel> = HashMap::new();
+        let mut changed: HashMap<(usize, usize), GivenLevel> = HashMap::new();
         let mut expansions = Vec::new();
         for position in start..most {
             if !budget.spend_each(shown.len(), NAME_UNITS) {
@@ -405,18 +407,15 @@ impl Disambiguator<'_, '_> {
                 let Some(level) = namesakes.level(person, true) else {
                     continue;
                 };
-                budget.spend_each(1 + person.repeated, LEVEL_UNITS);
+                budget.spend(LEVEL_UNITS);
                 budget.check()?;
-                // The same person may already have been named.
-                for repeated in 0..=person.repeated {
-                    let person = (person.identity.id, repeated);
-                    let before = changed
-                        .get(&(entry, person))
-                        .or_else(|| self.state(entry).given.get(&person));
-                    if before != Some(&level) {
-                        changed.insert((entry, person), level);
-                        levels.push((entry, person, level));
-                    }
+                let person = person.identity.id;
+                let before = changed
+                    .get(&(entry, person))
+                    .or_else(|| self.state(entry).given.get(&person));
+                if before != Some(&level) {
+                    changed.insert((entry, person), level);
+                    levels.push((entry, person, level));
                 }
             }
             if !levels.is_empty() {
@@ -436,7 +435,10 @@ impl Disambiguator<'_, '_> {
         let full = matches!(rule, GivenNameRule::AllNames | GivenNameRule::PrimaryName);
         let mut shown = Vec::with_capacity(uses.len());
         for used in uses {
+            // Names that "et al." stands for count as well.
+            let hidden = self.change(used.0).shown_names.replace(usize::MAX);
             shown.push((used.0, self.rendering(*used)?));
+            self.change(used.0).shown_names = hidden;
         }
         let people = |rendering: &'_ Rc<Rendering>| {
             let count = if primary { 1 } else { usize::MAX };
@@ -454,8 +456,9 @@ impl Disambiguator<'_, '_> {
         for (entry, rendering) in &shown {
             for person in &rendering.people[..people(rendering)] {
                 if let Some(level) = namesakes.level(person, full) {
-                    let person = (person.identity.id, person.repeated);
-                    self.change(*entry).given.insert(person, level);
+                    let state = self.change(*entry);
+                    state.given.insert(person.identity.id, level);
+                    state.only_first = primary;
                 }
             }
         }
@@ -491,11 +494,9 @@ impl<'p> Namesakes<'p> {
             });
         shared.several |= shared.first.identity.id != id;
         shared.givens_differ |= shared.first.identity.given != person.identity.given;
-        if let Some(initials) = &person.initials {
-            let owner = shared.initials.entry(initials).or_insert(Some(id));
-            if *owner != Some(id) {
-                *owner = None;
-            }
+        let owner = shared.initials.entry(&person.initials).or_insert(Some(id));
+        if *owner != Some(id) {
+            *owner = None;
         }
     }
 
@@ -505,11 +506,8 @@ impl<'p> Namesakes<'p> {
         if !shared.several || !shared.givens_differ || person.identity.given.is_none() {
             return None;
         }
-        let Some(initials) = person.initials.as_deref() else {
-            return Some(GivenLevel::Full);
-        };
-        let unique = shared.initials.get(initials) == Some(&Some(person.identity.id));
-        if unique {
+        let owner = shared.initials.get(person.initials.as_str());
+        if owner == Some(&Some(person.identity.id)) {
             Some(GivenLevel::Initials)
         } else {
             // Initials that several people have do not help.

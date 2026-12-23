@@ -77,9 +77,7 @@ impl Identities {
 #[derive(Clone, Debug)]
 pub(super) struct Person {
     pub(super) identity: Rc<Identity>,
-    pub(super) initials: Option<String>,
-    /// How often the citation named the same person before.
-    pub(super) repeated: usize,
+    pub(super) initials: String,
 }
 
 /// Text that tells two people apart.
@@ -379,43 +377,42 @@ impl Evaluator<'_> {
         if !self.budget.copy(text) || !self.budget.hold(shown as u64 * SHOWN) {
             return Node::Empty;
         }
-        let first = self.people.len();
-        // Only citations are compared with each other.
-        let compared = self.mode == Mode::Citation;
-        let mark = options.initialize_with.as_deref().filter(|_| compared);
+        let before = self.people.len();
+        let mark = options.initialize_with.as_deref().unwrap_or(".");
         for (name, identity) in list[..shown].iter().zip(people) {
-            let given = name.given.as_deref().unwrap_or_default();
+            // Only citations are compared with each other.
+            let given = name
+                .given
+                .as_deref()
+                .filter(|_| self.mode == Mode::Citation);
             let hyphen = self.style.initialize_with_hyphen;
-            let named = self.named.entry(identity.id).or_default();
             self.people.push(Person {
-                repeated: *named,
                 identity: Rc::clone(identity),
-                initials: mark.map(|mark| initials(given, mark, hyphen, true)),
+                initials: initials(given.unwrap_or_default(), mark, hyphen, true),
             });
-            *named += 1;
         }
         let inverted = |index: usize| match options.sort_order {
             Some(SortOrder::All) => true,
             Some(SortOrder::First) => index == 0,
             None => false,
         };
-        let given_names = &self.entry.disambiguation.given;
-        let level =
-            |person: &Identity, repeated: usize| given_names.get(&(person.id, repeated)).copied();
+        let added = &self.entry.disambiguation;
+        let level = |index: usize| {
+            let covered = !added.only_first || before + index == 0;
+            added
+                .given
+                .get(&people[index].id)
+                .filter(|_| covered)
+                .copied()
+        };
         let rendered = list[..shown]
             .iter()
             .enumerate()
             .map(|(index, name)| {
                 (
-                    self.name(
-                        names,
-                        options,
-                        name,
-                        inverted(index),
-                        level(&people[index], self.people[first + index].repeated),
-                    )
-                    .formatted(format, self.budget)
-                    .tagged(Tag::Name),
+                    self.name(names, options, name, inverted(index), level(index))
+                        .formatted(format, self.budget)
+                        .tagged(Tag::Name),
                     index,
                 )
             })
@@ -480,15 +477,9 @@ impl Evaluator<'_> {
                     parts.push(Node::text(" "));
                     let last = list.len() - 1;
                     parts.push(
-                        self.name(
-                            names,
-                            options,
-                            &list[last],
-                            inverted(last),
-                            level(&people[last], 0),
-                        )
-                        .formatted(format, self.budget)
-                        .tagged(Tag::Name),
+                        self.name(names, options, &list[last], inverted(last), level(last))
+                            .formatted(format, self.budget)
+                            .tagged(Tag::Name),
                     );
                 }
             } else {

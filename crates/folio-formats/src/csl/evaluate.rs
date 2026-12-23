@@ -114,8 +114,6 @@ pub(super) struct Evaluator<'a> {
     pub(super) people: Vec<Person>,
     /// Everyone in the first list of names, shown or not.
     pub(super) listed: Vec<usize>,
-    /// How often each of them was named.
-    pub(super) named: HashMap<usize, usize>,
     /// Whether any list of names was cut short.
     pub(super) truncated: bool,
     called: usize,
@@ -188,7 +186,6 @@ impl<'a> Evaluator<'a> {
             inherited_names: None,
             people: Vec::new(),
             listed: Vec::new(),
-            named: HashMap::new(),
             truncated: false,
             called: 0,
             filled: 0,
