@@ -36,14 +36,14 @@ impl Writer for MuseWriter {
             identifiers: IdentifierRegistry::default(),
             notes: Vec::new(),
             top_level: true,
-            headings: true,
+            outside_lists: true,
             one_line: false,
             inside_link: false,
             tags: false,
         };
         let body = state.blocks(&document.blocks);
         state.top_level = false;
-        state.headings = false;
+        state.outside_lists = false;
         let notes = state.note_definitions();
         let mut output = vsep([body, notes]).render(wrap_columns(options));
         output.truncate(output.trim_end_matches('\n').len());
@@ -65,7 +65,7 @@ struct State<'a> {
     /// Lists must be indented here, and text cannot start one by accident.
     top_level: bool,
     /// Inside lists and notes headings are plain text.
-    headings: bool,
+    outside_lists: bool,
     /// Line breaks may not end the line of a heading, term or verse.
     one_line: bool,
     inside_link: bool,
@@ -120,9 +120,9 @@ impl State<'_> {
     }
 
     fn list_blocks(&mut self, blocks: &[Block]) -> Doc {
-        let outer = std::mem::replace(&mut self.headings, false);
+        let outer = std::mem::replace(&mut self.outside_lists, false);
         let contents = self.nested_blocks(blocks, false).chomp();
-        self.headings = outer;
+        self.outside_lists = outer;
         contents
     }
 
@@ -260,7 +260,7 @@ impl State<'_> {
             whole.push(format!("#{name}"));
             whole.push(cr());
         }
-        if !self.headings {
+        if !self.outside_lists {
             return cat![whole, contents, blankline()];
         }
         let stars = "*".repeat(usize::try_from(level).unwrap_or(0).min(512));
@@ -286,7 +286,7 @@ impl State<'_> {
         };
         // Pandoc lays simple cells out once to measure them and once to
         // print them, which numbers their notes twice.
-        if simple {
+        if simple && self.outside_lists {
             for row in all_rows(table) {
                 for cell in &row.cells {
                     self.blocks(&cell.blocks);
@@ -309,7 +309,7 @@ impl State<'_> {
             caption
         } else {
             {
-            let indent = usize::from(self.top_level);
+            let indent = usize::from(self.outside_lists);
             cat![cr(), nest(indent, cat!["|+ ", caption, " +|"])]
         }
         };
@@ -339,7 +339,7 @@ impl State<'_> {
                 (true, _) => " |  ",
                 (false, _) => " | ",
             };
-            let mut line = String::from(if self.top_level { " " } else { "" });
+            let mut line = String::from(if self.outside_lists { " " } else { "" });
             for (column, (cell, size)) in row.iter().zip(&widths).enumerate() {
                 if column > 0 {
                     line.push_str(separator);
@@ -661,7 +661,7 @@ fn starts_word(inline: &Inline) -> bool {
 fn ends_in_word(inline: &Inline) -> bool {
     match inline {
         Inline::Str(text) => text.chars().next_back().is_some_and(is_alpha_num),
-        Inline::Emph(_) | Inline::Strong(_) | Inline::Underline(_) => true,
+        Inline::Emph(_) | Inline::Strong(_) | Inline::Underline(_) | Inline::SmallCaps(_) => true,
         _ => false,
     }
 }
