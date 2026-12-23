@@ -385,13 +385,67 @@ fn names(value: &Json, path: &str) -> Result<MetaValue, String> {
         .map(MetaValue::List)
 }
 
+/// The text between quotation marks around a whole name part, which keep
+/// particles in it from being recognized.
+fn unquoted(text: &str) -> Option<&str> {
+    let inner = text.strip_prefix('"')?;
+    if inner.is_empty() {
+        return Some(inner);
+    }
+    inner.strip_suffix('"')
+}
+
+/// A name given as a plain string is a family name, whose lowercase words at
+/// the start are a particle.
+fn string_name(text: &str) -> MetaValue {
+    let parts = |particle: Option<String>, family: String| {
+        let mut parts = BTreeMap::from([("family".to_owned(), MetaValue::String(family))]);
+        if let Some(particle) = particle {
+            parts.insert(
+                "non-dropping-particle".to_owned(),
+                MetaValue::String(particle),
+            );
+        }
+        MetaValue::Map(parts)
+    };
+    if let Some(inner) = unquoted(text) {
+        return parts(None, inner.to_owned());
+    }
+    let words = text.split_whitespace().collect::<Vec<_>>();
+    let is_particle = |word: &&&str| {
+        let letters = word.trim_start_matches(['\'', '’']);
+        letters.starts_with(char::is_lowercase) && !letters.contains(char::is_uppercase)
+    };
+    let particles = words.iter().take_while(is_particle).count();
+    if particles == words.len() {
+        return parts(None, text.trim().to_owned());
+    }
+    if particles > 0 {
+        return parts(
+            Some(words[..particles].join(" ")),
+            words[particles..].join(" "),
+        );
+    }
+    // A particle may also be joined to the name, as in `d'Arc` or `al-Said`.
+    let joint = words[0].find(['\'', '’', '-']).filter(|joint| {
+        let particle = &words[0][..*joint];
+        !particle.is_empty() && particle.chars().all(char::is_lowercase)
+    });
+    match joint {
+        Some(joint) => {
+            let joint = joint + words[0][joint..].chars().next().map_or(0, char::len_utf8);
+            let (particle, _) = words[0].split_at(joint);
+            let family = words.join(" ")[joint..].to_owned();
+            parts(Some(particle.to_owned()), family)
+        }
+        None => parts(None, text.trim().to_owned()),
+    }
+}
+
 fn name(value: &Json, path: &str) -> Result<MetaValue, String> {
     match value {
         Json::String(text) => {
-            return Ok(MetaValue::Map(BTreeMap::from([(
-                "family".to_owned(),
-                MetaValue::String(text.clone()),
-            )])));
+            return Ok(string_name(text));
         }
         Json::Object(_) => {}
         other => {
@@ -413,6 +467,10 @@ fn name(value: &Json, path: &str) -> Result<MetaValue, String> {
         match value.get(part) {
             None | Some(Json::Null) => {}
             Some(Json::String(text)) => {
+                let text = match part {
+                    "family" | "given" => unquoted(text).unwrap_or(text),
+                    _ => text,
+                };
                 output.insert(part.to_owned(), MetaValue::String(text.replace('\'', "’")));
             }
             Some(other) => {

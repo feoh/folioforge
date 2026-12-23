@@ -55,6 +55,7 @@ fn every_pinned_probe_matches_the_reference_document() {
         ("items-wrapper", fixture!("items-wrapper")),
         ("rich-text", fixture!("rich-text")),
         ("dates", fixture!("dates")),
+        ("string-names", fixture!("string-names")),
         ("names", fixture!("names")),
         ("note-fields", fixture!("note-fields")),
         ("variables", fixture!("variables")),
