@@ -7,7 +7,7 @@ use super::builder::{Inlines, stringify, text};
 use super::links::{link_target, media_target};
 use super::reader::{Construct, MAX_NESTING, Parser, QuoteContext};
 use super::uri::{character_reference, email_address, uri};
-use folio_core::model::{Attr, Block, Inline, QuoteType, Target};
+use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 
 type InlineResult = Option<(Inlines, usize)>;
 
@@ -59,6 +59,7 @@ impl Parser {
             .or_else(|| self.macro_word(at))
             .or_else(|| self.word(at))
             .or_else(|| self.smart_punctuation(at))
+            .or_else(|| self.dollar_math(at))
             .or_else(|| self.symbol(at))
     }
 
@@ -325,6 +326,92 @@ impl Parser {
     fn symbol(&self, at: usize) -> InlineResult {
         let ch = self.at(at).filter(|ch| !is_space_or_newline(*ch))?;
         Some((Inlines::str(ch), at + 1))
+    }
+
+    /// The `tex_math_dollars` extension: `$inline$` and `$$display$$`. Neither
+    /// kind crosses an empty line.
+    fn dollar_math(&self, at: usize) -> InlineResult {
+        if !self.dollar_math || self.at(at) != Some('$') {
+            return None;
+        }
+        self.display_math(at).or_else(|| self.inline_math(at))
+    }
+
+    fn display_math(&self, at: usize) -> InlineResult {
+        if !self.starts_with(at, "$$") {
+            return None;
+        }
+        let start = at + 2;
+        let mut end = start;
+        while !self.starts_with(end, "$$") {
+            end = self.math_unit(end)?;
+        }
+        (end > start).then(|| {
+            let formula = self.slice(start, end).trim().to_owned();
+            let math = Inline::Math(MathType::DisplayMath, formula);
+            (Inlines::one(math), end + 2)
+        })
+    }
+
+    fn inline_math(&self, at: usize) -> InlineResult {
+        let start = at + 1;
+        if self
+            .at(start)
+            .is_none_or(|first| first == '$' || is_space_or_newline(first))
+        {
+            return None;
+        }
+        let mut end = start;
+        let mut after_space = false;
+        while self.at(end) != Some('$') {
+            after_space = self.at(end).is_some_and(is_space_or_newline);
+            end = self.math_unit(end)?;
+        }
+        let closes = !after_space && !self.at(end + 1).is_some_and(|next| next.is_ascii_digit());
+        closes.then(|| {
+            let math = Inline::Math(MathType::InlineMath, self.slice(start, end));
+            (Inlines::one(math), end + 1)
+        })
+    }
+
+    /// End of the TeX unit at `at`: an escape, a comment with its line end, a
+    /// balanced group or one character. Formulas do not cross an empty line.
+    fn math_unit(&self, at: usize) -> Option<usize> {
+        let mut open_groups = 0usize;
+        let mut position = at;
+        loop {
+            position += match self.at(position)? {
+                '\\' => {
+                    self.at(position + 1)?;
+                    2
+                }
+                '%' => {
+                    let comment = self.chars[position..].iter();
+                    comment.take_while(|character| **character != '\n').count()
+                }
+                '\n' if self.starts_empty_line(position + 1) => return None,
+                '{' => {
+                    open_groups += 1;
+                    1
+                }
+                '}' => {
+                    open_groups = open_groups.saturating_sub(1);
+                    1
+                }
+                _ => 1,
+            };
+            if open_groups == 0 {
+                return Some(position);
+            }
+        }
+    }
+
+    fn starts_empty_line(&self, at: usize) -> bool {
+        let mut position = at;
+        while is_space_char(self.at(position)) {
+            position += 1;
+        }
+        self.at(position).is_none_or(|character| character == '\n')
     }
 
     /// The `smart` extension: quotes, apostrophes, dashes and ellipses.

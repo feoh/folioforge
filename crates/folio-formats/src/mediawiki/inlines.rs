@@ -157,7 +157,7 @@ pub(super) fn restore_note_paragraphs(inlines: &mut [Inline]) {
 }
 
 /// The reader's `encode` for preformatted text: in every inline list (at any
-/// depth, including inside notes) each maximal run of `Str`/`Space`/`SoftBreak` becomes a
+/// depth, including inside notes) each maximal run of text, quotations and spaces becomes a
 /// single inline code span. Existing code spans are left as they are.
 pub(super) fn encode(inlines: Vec<Inline>) -> Vec<Inline> {
     let mut output: Vec<Inline> = Vec::with_capacity(inlines.len());
@@ -166,6 +166,9 @@ pub(super) fn encode(inlines: Vec<Inline>) -> Vec<Inline> {
         match inline {
             Inline::Str(text) => run.get_or_insert_with(String::new).push_str(&text),
             Inline::Space | Inline::SoftBreak => run.get_or_insert_with(String::new).push(' '),
+            quoted @ Inline::Quoted(_, _) => run
+                .get_or_insert_with(String::new)
+                .push_str(&stringify(&[quoted])),
             other => {
                 if let Some(text) = run.take() {
                     output.push(Inline::Code(Attr::empty(), text));
@@ -223,7 +226,6 @@ fn encode_children(inline: Inline) -> Inline {
         Inline::Superscript(children) => Inline::Superscript(deep(children)),
         Inline::Subscript(children) => Inline::Subscript(deep(children)),
         Inline::SmallCaps(children) => Inline::SmallCaps(deep(children)),
-        Inline::Quoted(kind, children) => Inline::Quoted(kind, deep(children)),
         Inline::Span(attr, children) => Inline::Span(attr, deep(children)),
         Inline::Link(attr, children, target) => Inline::Link(attr, deep(children), target),
         Inline::Image(attr, children, target) => Inline::Image(attr, deep(children), target),

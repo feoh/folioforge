@@ -1,11 +1,18 @@
 //! Registry adapter for the MediaWiki reader.
-use super::dialect::{self, IdentifierStyle};
+use super::dialect::{self, Dialect};
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::vimwiki::east_asian_blocks;
 use folio_core::model::{Document, MetaValue};
 use folio_core::resource::ConversionContext;
 
 /// Reader extensions with an observable effect that this adapter implements.
-const SUPPORTED_EXTENSIONS: &[&str] = &["auto_identifiers", "gfm_auto_identifiers"];
+const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "ascii_identifiers",
+    "auto_identifiers",
+    "east_asian_line_breaks",
+    "gfm_auto_identifiers",
+    "smart",
+];
 
 const DEFAULT_TAB_STOP: usize = 4;
 const MAX_NORMALIZED_CHARS: usize = 64 * 1024 * 1024;
@@ -30,32 +37,32 @@ impl Reader for MediaWikiReader {
         let input = std::str::from_utf8(source).map_err(|error| {
             FormatError::new("mediawiki", format!("input is not valid UTF-8: {error}"))
         })?;
-        let mut auto_identifiers = true;
-        let mut gfm_identifiers = false;
+        let mut dialect = Dialect::default();
+        dialect.identifiers.auto = true;
+        let mut joins_wide_lines = false;
         for extension in &options.extensions {
-            match extension.name.as_str() {
-                "auto_identifiers" => auto_identifiers = extension.enabled,
-                "gfm_auto_identifiers" => gfm_identifiers = extension.enabled,
+            let setting = match extension.name.as_str() {
+                "ascii_identifiers" => &mut dialect.identifiers.ascii,
+                "auto_identifiers" => &mut dialect.identifiers.auto,
+                "gfm_auto_identifiers" => &mut dialect.identifiers.gfm,
+                "smart" => &mut dialect.smart,
+                "east_asian_line_breaks" => &mut joins_wide_lines,
                 other => {
                     return Err(FormatError::new(
                         "mediawiki",
                         format!("unsupported extension {other:?}"),
                     ));
                 }
-            }
+            };
+            *setting = extension.enabled;
         }
-        let style = match (auto_identifiers, gfm_identifiers) {
-            (false, _) => IdentifierStyle::Off,
-            (true, false) => IdentifierStyle::Pandoc,
-            (true, true) => IdentifierStyle::Gfm,
-        };
         let tab_stop = options.tab_stop.unwrap_or(DEFAULT_TAB_STOP);
         let normalized = normalize(input, tab_stop, options.preserve_tabs)?;
         // Bound rule recursion by the conversion's structural depth quota so
         // hostile nesting fails cleanly instead of exhausting the stack.
         let max_depth = context.validation_limits().max_depth;
-        let parsed =
-            parse_on_dedicated_stack(&normalized, style, max_depth)?.map_err(|failure| {
+        let mut parsed =
+            parse_on_dedicated_stack(&normalized, dialect, max_depth)?.map_err(|failure| {
                 FormatError::new(
                     "mediawiki",
                     format!(
@@ -64,6 +71,9 @@ impl Reader for MediaWikiReader {
                     ),
                 )
             })?;
+        if joins_wide_lines {
+            east_asian_blocks(&mut parsed.blocks);
+        }
         let metadata = parsed
             .behavior_switches
             .into_iter()
@@ -83,19 +93,19 @@ impl Reader for MediaWikiReader {
 /// Falls back to the current thread if a thread cannot be spawned.
 fn parse_on_dedicated_stack(
     source: &[char],
-    style: IdentifierStyle,
+    dialect: Dialect,
     max_depth: usize,
 ) -> Result<Result<dialect::ParsedSource, dialect::ParseFailure>, FormatError> {
     std::thread::scope(|scope| {
         let spawned = std::thread::Builder::new()
             .name("mediawiki-reader".into())
             .stack_size(PARSER_STACK_BYTES)
-            .spawn_scoped(scope, || dialect::parse(source, style, max_depth));
+            .spawn_scoped(scope, || dialect::parse(source, dialect, max_depth));
         match spawned {
             Ok(handle) => handle.join().map_err(|_| {
                 FormatError::new("mediawiki", "internal error: the parser thread panicked")
             }),
-            Err(_) => Ok(dialect::parse(source, style, max_depth)),
+            Err(_) => Ok(dialect::parse(source, dialect, max_depth)),
         }
     })
 }

@@ -11,15 +11,14 @@ pub(crate) mod entities;
 mod identifiers;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::tiki::IdentifierOptions;
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
-use identifiers::{IdentifierStyle, Identifiers};
+use identifiers::Identifiers;
 
 const MAX_NORMALIZED_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 
-/// Extensions Pandoc 3.14 lists for `twiki`. `smart` and
-/// `ascii_identifiers` may only be disabled; enabling them is rejected
-/// rather than silently ignored.
+/// Extensions Pandoc 3.14 lists for `twiki`.
 const EXTENSIONS: &[&str] = &[
     "ascii_identifiers",
     "auto_identifiers",
@@ -41,51 +40,51 @@ impl Reader for TwikiReader {
         options: &FormatOptions,
         _context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        let style = identifier_style(options)?;
+        let dialect = dialect_options(options)?;
         let text = std::str::from_utf8(source)
             .map_err(|error| FormatError::new("twiki", format!("input is not UTF-8: {error}")))?;
         read_text(
             text,
-            style,
+            dialect,
             options.tab_stop.unwrap_or(4),
             options.preserve_tabs,
         )
     }
 }
 
-fn identifier_style(options: &FormatOptions) -> Result<IdentifierStyle, FormatError> {
-    let mut auto = true;
-    let mut gfm = false;
+/// Extensions that change how the source is read.
+#[derive(Clone, Copy, Debug, Default)]
+struct Dialect {
+    identifiers: IdentifierOptions,
+    smart: bool,
+}
+
+fn dialect_options(options: &FormatOptions) -> Result<Dialect, FormatError> {
+    let mut dialect = Dialect::default();
+    dialect.identifiers.auto = true;
     for extension in &options.extensions {
-        match extension.name.as_str() {
-            "auto_identifiers" => auto = extension.enabled,
-            "gfm_auto_identifiers" => gfm = extension.enabled,
-            "east_asian_line_breaks" => {}
-            "smart" | "ascii_identifiers" if !extension.enabled => {}
-            "smart" | "ascii_identifiers" => {
-                return Err(FormatError::new(
-                    "twiki",
-                    format!("extension {:?} is not implemented", extension.name),
-                ));
-            }
+        let setting = match extension.name.as_str() {
+            "ascii_identifiers" => &mut dialect.identifiers.ascii,
+            "auto_identifiers" => &mut dialect.identifiers.auto,
+            "gfm_auto_identifiers" => &mut dialect.identifiers.gfm,
+            "smart" => &mut dialect.smart,
+            // This reader has no soft breaks to remove.
+            "east_asian_line_breaks" => continue,
             other => {
                 return Err(FormatError::new(
                     "twiki",
                     format!("unknown extension {other:?}"),
                 ));
             }
-        }
+        };
+        *setting = extension.enabled;
     }
-    Ok(match (auto, gfm) {
-        (false, _) => IdentifierStyle::Disabled,
-        (true, false) => IdentifierStyle::Pandoc,
-        (true, true) => IdentifierStyle::Gfm,
-    })
+    Ok(dialect)
 }
 
 fn read_text(
     text: &str,
-    style: IdentifierStyle,
+    dialect: Dialect,
     tab_stop: usize,
     preserve_tabs: bool,
 ) -> Result<Document, FormatError> {
@@ -102,7 +101,8 @@ fn read_text(
         ));
     }
     let text = normalize_source(text, tab_stop, preserve_tabs)?;
-    let mut parser = dialect::Parser::new(&text, Identifiers::new(style));
+    let mut parser =
+        dialect::Parser::new(&text, Identifiers::new(dialect.identifiers), dialect.smart);
     let blocks = parser.document().map_err(|failure| match failure {
         dialect::Fail::Backtrack => FormatError::new(
             "twiki",

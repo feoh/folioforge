@@ -13,7 +13,7 @@ use super::entities::{character_reference, from_entities};
 use super::identifiers::Identifiers;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, ListAttributes, ListNumberDelimiter,
-    ListNumberStyle, Row, Table, TableBody, TableFoot, TableHead, Target,
+    ListNumberStyle, QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target,
 };
 use std::collections::HashMap;
 
@@ -72,6 +72,8 @@ pub(super) struct Parser {
     input: Vec<char>,
     pos: usize,
     allow_links: bool,
+    smart: bool,
+    quote: QuoteContext,
     identifiers: Identifiers,
     depth: usize,
     /// Identifies the current input buffer for [`Parser::list_memo`].
@@ -90,14 +92,24 @@ pub(super) struct Parser {
 }
 
 type ListKey = (usize, usize, String, bool);
-type InlineKey = (usize, usize, bool);
+type InlineKey = (usize, usize, bool, QuoteContext);
+
+/// The quotation being read; the same kind cannot open again inside it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum QuoteContext {
+    None,
+    Single,
+    Double,
+}
 
 impl Parser {
-    pub(super) fn new(text: &str, identifiers: Identifiers) -> Self {
+    pub(super) fn new(text: &str, identifiers: Identifiers, smart: bool) -> Self {
         Self {
             input: text.chars().collect(),
             pos: 0,
             allow_links: true,
+            smart,
+            quote: QuoteContext::None,
             identifiers,
             depth: 0,
             input_id: 0,
@@ -744,7 +756,7 @@ impl Parser {
     // ---- inlines -----------------------------------------------------
 
     fn inline(&mut self) -> Res<Inlines> {
-        let key = (self.input_id, self.pos, self.allow_links);
+        let key = (self.input_id, self.pos, self.allow_links, self.quote);
         if let Some((end, memo)) = self.inline_memo.get(&key) {
             self.pos = *end;
             return memo.clone().ok_or(Fail::Backtrack);
@@ -783,6 +795,7 @@ impl Parser {
             self.wiki_link(),
             self.auto_link(),
             self.str_(),
+            self.smart_punctuation(),
             self.symbol(),
         );
         self.depth -= 1;
@@ -1123,6 +1136,86 @@ impl Parser {
         let (end, text) = character_reference(&self.input, self.pos).ok_or(Fail::Backtrack)?;
         self.pos = end;
         Ok(vec![Inline::Str(text)])
+    }
+
+    /// The `smart` extension: quotes, apostrophes, dashes and ellipses.
+    fn smart_punctuation(&mut self) -> Res<Inlines> {
+        if !self.smart {
+            return Err(Fail::Backtrack);
+        }
+        let (text, length) = match self.peek().ok_or(Fail::Backtrack)? {
+            '"' => {
+                return self.quoted(
+                    QuoteContext::Double,
+                    QuoteType::DoubleQuote,
+                    "\u{201c}",
+                    "\u{201d}",
+                );
+            }
+            '\'' | '\u{2019}' => {
+                return self.quoted(
+                    QuoteContext::Single,
+                    QuoteType::SingleQuote,
+                    "\u{2019}",
+                    "\u{2019}",
+                );
+            }
+            '-' if self.input[self.pos..].starts_with(&['-'; 3]) => ("\u{2014}", 3),
+            '-' if self.input[self.pos..].starts_with(&['-'; 2]) => ("\u{2013}", 2),
+            '.' if self.input[self.pos..].starts_with(&['.'; 3]) => ("\u{2026}", 3),
+            _ => return Err(Fail::Backtrack),
+        };
+        self.pos += length;
+        Ok(vec![Inline::Str(text.to_owned())])
+    }
+
+    /// A quotation, or the mark alone: `unclosed` where one could have started
+    /// and `closing` elsewhere.
+    fn quoted(
+        &mut self,
+        context: QuoteContext,
+        kind: QuoteType,
+        unclosed: &str,
+        closing: &str,
+    ) -> Res<Inlines> {
+        let start = self.pos;
+        let mark = self.input[start];
+        self.pos += 1;
+        let opens = self.quote != context
+            && mark != '\u{2019}'
+            && self.peek().is_some_and(Self::is_nonspace_char);
+        if !opens {
+            return Ok(vec![Inline::Str(closing.to_owned())]);
+        }
+        let outer = std::mem::replace(&mut self.quote, context);
+        let identifiers = self.identifiers.len();
+        let mut content = Vec::new();
+        let closed = loop {
+            let ends_word = kind == QuoteType::DoubleQuote
+                || !self
+                    .input
+                    .get(self.pos + 1)
+                    .is_some_and(|next| next.is_alphanumeric());
+            if self.peek() == Some(mark) && ends_word {
+                break kind == QuoteType::DoubleQuote || !content.is_empty();
+            }
+            match self.inline() {
+                Ok(inlines) => content.push(inlines),
+                Err(Fail::Backtrack) => break false,
+                Err(failure) => {
+                    self.quote = outer;
+                    return Err(failure);
+                }
+            }
+        };
+        self.quote = outer;
+        if closed {
+            self.pos += 1;
+            return Ok(vec![Inline::Quoted(kind, concat(content))]);
+        }
+        self.identifiers.truncate(identifiers);
+        self.pos = start + 1;
+        Ok(vec![Inline::Str(unclosed.to_owned())])
     }
 
     fn symbol(&mut self) -> Res<Inlines> {
