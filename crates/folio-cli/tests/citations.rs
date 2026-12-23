@@ -42,7 +42,7 @@ fn assert_matches(arguments: &[&str], expected: &str) {
 
 #[test]
 fn the_default_style_groups_sorts_and_disambiguates() {
-    for name in ["grouping", "types", "names"] {
+    for name in ["grouping", "types", "names", "people"] {
         let source = format!("{name}.md");
         assert_matches(
             &["-t", "html", "--wrap=none", "-C", &source],

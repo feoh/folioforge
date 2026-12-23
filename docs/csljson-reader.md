@@ -32,13 +32,13 @@ cargo run --locked --offline -p xtask -- compat reader csljson \
   --pandoc /path/to/pandoc-3.14/bin/pandoc --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-## Offline citeproc candidate
+## Citation processing
 
-Citeproc is opt-in and requires both `--citeproc` and `--csl FILE`; `FILE` is a local independent CSL in-text style. The bounded pass uses references already in the document and may append a generated references section. It supports ordinary citation groups, repeat citations, simple prefixes, page locators written as `p. N`, missing-key warnings, and bibliography selection from `nocite`/`@*`. Only the author-date and numeric fixture styles and probe document in `crates/folio-formats/tests/fixtures/citeproc-*` have been compared with Pandoc 3.14; these cases do not establish general CSL/Pandoc parity. The `citeproc-range` and `citeproc-year-suffix` fixtures pin CSL `collapse="citation-number"` output and year-suffix disambiguation for specific tested configurations only.
+`--citeproc` (`-C`) formats citations and adds a bibliography. Without `--csl` it uses the Chicago author-date style that is part of the program. `--csl FILE` names an independent CSL style; `.csl` may be left out, and the `csl` directory under `--data-dir` is searched as well. `--bibliography FILE` may be repeated and `--citation-abbreviations FILE` gives short forms for variables. The same settings work as document metadata (`csl`, `bibliography`, `citation-abbreviations`), where files must be in a directory that the conversion may read. Nothing is fetched from the network.
 
-Hayagriva's archive feature provides offline locale data. Matching embedded style locale terms and archived locale data are used when present, with the mapped regional, language, then English fallback order. Valid locales absent from both the supplied style and archive, and malformed locale identifiers, are rejected; no locale is downloaded. Citeproc is not a complete implementation: dependent and note styles, non-normal citation modes, citation content in inline notes or nested inside another citation, affixes on multi-item groups, mixed resolved/missing groups, non-page suffix locators, external bibliography loading, and broad CSL disambiguation/formatting parity are unsupported. Unsupported shapes are rejected where detected; styles and input combinations outside the fixtures have not been exhaustively verified.
+The metadata fields `lang`, `nocite`, `link-citations`, `link-bibliography`, `reference-section-title`, `suppress-bibliography` and `notes-after-punctuation` work as in Pandoc. `--natbib` and `--biblatex` write LaTeX commands instead and leave the bibliography to LaTeX.
 
-The archive license and attribution requirements for Hayagriva locale data are documented in Hayagriva's `NOTICE`; this dependency is enabled for offline locale lookup. Fixture styles are locally authored.
+A style is rejected when its macros refer to themselves or one reference needs more than 200,000 elements. Disambiguation stops after 200,000 renderings of a citation. Known differences from Pandoc 3.14 are in `compat/3.14/notebook-bibliography-gaps.md`.
 
 ## Limitations
 
