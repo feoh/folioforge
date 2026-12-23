@@ -61,6 +61,11 @@ impl References {
         label
     }
 
+    /// Whether there are no targets since the last call of [`Self::definitions`].
+    pub(crate) fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
+
     /// `  [label]: url "title"` for each target since the last call, with
     /// `attributes` after it.
     pub(crate) fn definitions(

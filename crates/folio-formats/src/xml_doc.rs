@@ -995,9 +995,22 @@ pub(crate) fn rows_are_empty(rows: &[Row]) -> bool {
     rows.iter().flat_map(|row| &row.cells).all(is_blank)
 }
 
-/// Whether list items are set without space between them.
+/// Whether list items are set without space between them: they start with plain
+/// text, or with a list that does.
 pub(crate) fn is_tight<'a>(items: impl IntoIterator<Item = &'a Vec<Block>>) -> bool {
-    items
-        .into_iter()
-        .all(|item| matches!(item.first(), None | Some(Block::Plain(_))))
+    items.into_iter().all(|item| starts_tight(item))
+}
+
+fn starts_tight(item: &[Block]) -> bool {
+    match item.first() {
+        None | Some(Block::Plain(_)) => true,
+        Some(Block::BulletList(items) | Block::OrderedList(_, items)) => {
+            items.iter().all(|item| starts_tight(item))
+        }
+        Some(Block::DefinitionList(items)) => items
+            .iter()
+            .flat_map(|(_, definitions)| definitions)
+            .all(|definition| starts_tight(definition)),
+        Some(_) => false,
+    }
 }

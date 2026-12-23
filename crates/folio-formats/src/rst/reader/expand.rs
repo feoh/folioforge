@@ -5,6 +5,7 @@
 //! are read only through `ConversionContext`, within its grants and quotas.
 use super::Parser;
 use super::directives::Directive;
+use crate::delim::{self, Dialect};
 use crate::registry::FormatError;
 use folio_core::model::{Attr, Block, DiagnosticCode};
 use folio_core::resource::ConversionContext;
@@ -101,6 +102,20 @@ impl<'c> Sources<'c> {
         }
     }
 
+    /// A file with the data of a table, which the conversion cannot do without.
+    fn data(&mut self, target: &str) -> Option<(PathBuf, String)> {
+        if self.failure.is_some() {
+            return None;
+        }
+        match self.context.read_source_file(&self.base, Path::new(target)) {
+            Ok((path, bytes)) => match String::from_utf8(bytes) {
+                Ok(text) => self.charged(path, text),
+                Err(error) => self.fail(format!("{target} is not UTF-8: {error}")),
+            },
+            Err(error) => self.fail(error.to_string()),
+        }
+    }
+
     fn charged(&mut self, path: PathBuf, text: String) -> Option<(PathBuf, String)> {
         let cost = text.len().saturating_add(FILE_COST);
         let Some(remaining) = self.remaining_bytes.checked_sub(cost) else {
@@ -156,6 +171,68 @@ impl Parser<'_, '_> {
         } else {
             self.source_blocks(path, &selected)
         })
+    }
+
+    /// `.. csv-table::`, with its data in the directive or in another file.
+    pub(super) fn csv_table(&mut self, directive: &Directive) -> Result<Block, String> {
+        let character = |name: &str| {
+            let value = directive.field(name)?;
+            let mut characters = value.chars();
+            match value.as_str() {
+                "tab" => Some('\t'),
+                "space" => Some(' '),
+                _ => characters.next().filter(|_| characters.next().is_none()),
+            }
+        };
+        let default = Dialect::default();
+        let dialect = Dialect {
+            delimiter: character("delim").unwrap_or(default.delimiter),
+            quote: character("quote").or(default.quote),
+            escape: character("escape"),
+        };
+        if directive.field("url").is_some() {
+            return Err("tables are not fetched from the network".into());
+        }
+        let file = match directive.field("file") {
+            Some(target) => match self.st.sources.data(&target) {
+                Some(file) => Some(file),
+                None => return Err(format!("cannot read {target}")),
+            },
+            None => None,
+        };
+        let text = file.as_ref().map_or(&directive.body, |(_, text)| text);
+        let text = text.trim_start_matches('\u{feff}').replace('\r', "");
+        self.st.steps = self.st.steps.saturating_add(text.len().saturating_mul(64));
+        let mut records = delim::records(&text, &dialect)?;
+        let header = directive.field("header");
+        let count = directive.field("header-rows").unwrap_or_default();
+        let has_head = header.is_some() || count.parse().is_ok_and(|count: i64| count > 0);
+        let header = delim::records(&header.unwrap_or_default(), &dialect)?;
+        records.splice(..0, header);
+
+        let opened = file.map(|(path, _)| self.st.sources.open.push(path));
+        let mut rows = Vec::with_capacity(records.len());
+        let mut is_simple = true;
+        for record in records {
+            let mut row = Vec::with_capacity(record.len());
+            for cell in record {
+                let blocks = self.parse_blocks_text(&format!("{}\n\n", cell.trim()), false);
+                is_simple &= matches!(blocks.as_slice(), [] | [Block::Para(_) | Block::Plain(_)]);
+                row.push(blocks);
+            }
+            rows.push(row);
+        }
+        if opened.is_some() {
+            self.st.sources.open.pop();
+        }
+        for block in rows.iter_mut().flatten().flatten().filter(|_| is_simple) {
+            if let Block::Para(inlines) = block {
+                *block = Block::Plain(std::mem::take(inlines));
+            }
+        }
+        let title = self.parse_inline_text(directive.argument());
+        let widths = directive.field("widths").unwrap_or_default();
+        super::tables::table_of_rows(title, rows, &widths, usize::from(has_head))
     }
 
     /// Sphinx's `.. toctree::`, replaced by the pages it lists.
@@ -507,6 +584,37 @@ mod tests {
             assert!(warning.contains("could not load include file"), "{warning}");
             assert!(warning.contains(reason), "{warning}");
         }
+    }
+
+    #[test]
+    fn tables_read_their_data_only_from_allowed_directories() {
+        let tree = TempTree::new();
+        let outside = TempTree::new();
+        fs::write(outside.path().join("secret.csv"), "secret,1").unwrap();
+        fs::write(tree.path().join("data.csv"), "\u{feff}tide,1\r\nebb,2\r\n").unwrap();
+        let nested = ".. csv-table::\n   :file: data.csv\n";
+        let table = |target: &str| format!("{}\n\nAfter\n", nested.replace("data.csv", target));
+
+        let mut context = new_context(&tree, "stdin.rst");
+        let blocks = read(&table("data.csv"), &mut context).unwrap();
+        assert!(blocks.contains("tide") && blocks.contains("ebb") && blocks.contains("After"));
+        let secret = outside.path().join("secret.csv").display().to_string();
+        for (target, reason) in [
+            ("missing.csv", "not found"),
+            (secret.as_str(), "outside explicitly allowed roots"),
+        ] {
+            let mut context = new_context(&tree, "stdin.rst");
+            let error = read(&table(target), &mut context).unwrap_err();
+            assert!(error.message.contains(reason), "{}", error.message);
+        }
+        let mut context = new_context(&tree, "stdin.rst");
+        let quoted = nested.replace("data.csv", "outer.csv");
+        fs::write(tree.path().join("outer.csv"), format!("\"{quoted}\"")).unwrap();
+        let error = read(&table("outer.csv"), &mut context).unwrap_err();
+        assert!(error.message.contains("cycle"), "{}", error.message);
+        let mut context = new_context(&tree, "stdin.rst");
+        let source = ".. csv-table::\n   :url: https://e.org/x.csv\n";
+        assert!(read(source, &mut context).is_err());
     }
 
     #[test]

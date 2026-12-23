@@ -45,7 +45,7 @@ impl Writer for VimdocWriter {
             renderer.notes.truncate(notes);
         }
         body = body.above_blank(renderer.note_section());
-        // A complete document is always wrapped.
+        // Lines are wrapped whatever the option says.
         let wrapped = FormatOptions {
             wrap: WrapMode::Auto,
             ..options.clone()
@@ -59,7 +59,7 @@ impl Writer for VimdocWriter {
                 template::fill("vimdoc", &wrapped, variables, body)?
             }
             None => {
-                let body = body.render(wrap_columns(options));
+                let body = body.render(wrap_columns(&wrapped));
                 template::finish_text("vimdoc", options, None, &body, Default::default())?
             }
         };
@@ -71,7 +71,17 @@ impl Writer for VimdocWriter {
 /// Vim hides the marks around a tag, which may therefore end further right.
 const HIDDEN_MARKS: usize = 2;
 
-template::fragment_writer!(Renderer);
+impl template::FragmentWriter for Renderer {
+    fn keeps_last_space(&self) -> bool {
+        true
+    }
+    fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::inlines(self, inlines).into())
+    }
+    fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
+        Ok(Renderer::blocks(self, blocks).into())
+    }
+}
 
 struct Renderer {
     wrap: WrapMode,
@@ -155,7 +165,7 @@ impl Renderer {
                             }
                             title => title,
                         };
-                        label.push_str(&crate::plain::inline_text(title));
+                        label.push_str(&crate::plain::inline_text(title, self.wrap));
                         let tag = match target.trim_start_matches('#') {
                             "" => String::new(),
                             target => format!("|{}{target}|", self.prefix),
@@ -292,7 +302,7 @@ impl Renderer {
                     let rendered = self.blocks(blocks);
                     content = content.above(rendered);
                 }
-                term.above(content.nest(4))
+                term.above(content.chomp().nest(4))
             })
             .collect();
         join(items, &separator).then(Doc::blank())

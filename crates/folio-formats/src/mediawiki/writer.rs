@@ -418,7 +418,9 @@ impl Renderer {
                     self.out.text(&escaped);
                 }
             }
-            Inline::SoftBreak if self.keep_line_ends => self.out.line(),
+            Inline::SoftBreak if self.keep_line_ends && (self.tags || self.markers.is_empty()) => {
+                self.out.line()
+            }
             Inline::Space | Inline::SoftBreak => self.out.space(),
             Inline::LineBreak => self.line_break(),
             Inline::Emph(children) => self.wrapped("''", children, "''"),

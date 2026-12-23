@@ -197,5 +197,47 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "rtf-reader-word-fields", "reader": "rtf", "writer": "json", "input": "crates/folio-formats/tests/compat/rtf/reader/word-fields.rtf", "json_document": "crates/folio-formats/tests/compat/rtf/reader/word-fields.expected.json", "compare_as": "json", "feature_ids": ["rtf-reader", "fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "rtf-reader-word-fields", "reader": "rtf", "writer": "json", "input": "crates/folio-formats/tests/compat/rtf/reader/word-fields.rtf", "json_document": "crates/folio-formats/tests/compat/rtf/reader/word-fields.expected.json", "compare_as": "json", "feature_ids": ["rtf-reader", "fields"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "rtf-reader-fragment",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/fragment.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/fragment.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rtf-reader-fragment"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-after-document",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/after-document.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/after-document.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rtf-reader-after-document"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-reader-optional-notes",
+    "reader": "rtf",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rtf/reader/optional-notes.rtf",
+    "json_document": "crates/folio-formats/tests/compat/rtf/reader/optional-notes.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rtf-reader-optional-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

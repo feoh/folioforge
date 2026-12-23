@@ -1578,7 +1578,7 @@ fn trim_math(source: &str) -> String {
 }
 
 /// Words and blanks of `text` without interpreting any markup.
-fn text_inlines(text: &str) -> Vec<Inline> {
+pub(super) fn text_inlines(text: &str) -> Vec<Inline> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < text.len() {

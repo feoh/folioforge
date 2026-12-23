@@ -767,6 +767,7 @@ impl Renderer<'_> {
         if let [Block::Plain(inlines)] = content
             && let [Inline::Image(image, alt, target)] = inlines.as_slice()
             && self.on("implicit_figures")
+            && self.variant != Variant::Markua
             && image.identifier.is_empty()
             && attr.classes.is_empty()
             && attr.key_values.is_empty()

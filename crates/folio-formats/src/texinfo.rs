@@ -123,8 +123,7 @@ impl Renderer {
             if !attr.identifier.is_empty() {
                 renderer
                     .by_identifier
-                    .entry(attr.identifier.clone())
-                    .or_insert(renderer.nodes.len());
+                    .insert(attr.identifier.clone(), renderer.nodes.len());
             }
             renderer.nodes.push(Node { title, name });
         }

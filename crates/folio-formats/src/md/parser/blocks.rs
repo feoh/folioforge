@@ -1,5 +1,6 @@
 //! Block-level dispatch and every block except lists and tables.
 use super::attributes::{add_key_value, attributes, raw_attribute};
+use super::inlines::text_inlines;
 use super::scan::{self, Tag, TagKind};
 use super::{Footnote, LinkTarget, Parser, sequence, tex};
 use crate::markdown::MarkdownWarning;
@@ -152,13 +153,17 @@ impl Parser<'_> {
             && let [Inline::Image(attr, alt, _)] = inlines.as_mut_slice()
             && !alt.is_empty()
         {
-            let attr = Attr {
-                identifier: std::mem::take(&mut attr.identifier),
-                ..Attr::empty()
-            };
             let caption = Caption {
                 short: None,
                 long: vec![Block::Plain(alt.clone())],
+            };
+            if let Some((_, given)) = attr.key_values.iter().find(|(key, _)| key == "alt") {
+                *alt = text_inlines(given);
+                attr.key_values.retain(|(key, _)| key != "alt");
+            }
+            let attr = Attr {
+                identifier: std::mem::take(&mut attr.identifier),
+                ..Attr::empty()
             };
             out.push(Block::Figure(attr, caption, vec![Block::Plain(inlines)]));
         } else if paragraph {

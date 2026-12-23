@@ -502,6 +502,22 @@ pub(crate) fn clear_link_identifiers(contents: &mut [Block]) {
     });
 }
 
+/// Inlines without the line ends of the source, for text that takes one line.
+pub(crate) fn one_line(inlines: &[Inline]) -> Vec<Inline> {
+    let mut line = [Block::Plain(inlines.to_vec())];
+    crate::walk::blocks(&mut line, &mut |part| {
+        if let crate::walk::Part::Inline(inline) = part
+            && *inline == Inline::SoftBreak
+        {
+            *inline = Inline::Space;
+        }
+    });
+    let [Block::Plain(inlines)] = line else {
+        return Vec::new();
+    };
+    inlines
+}
+
 /// Parts of a document after each of which its notes are written. The first is
 /// empty if a heading comes first: what the front matter left is written there.
 pub(crate) fn note_ranges(

@@ -1,6 +1,6 @@
 //! The variables that HTML writers add to their templates.
 
-use super::markup::{Attributes, Markup, escape_text};
+use super::markup::{Attributes, Markup};
 use super::render::Renderer;
 use crate::layout::{self, Doc, Node};
 use crate::registry::{CaptionPosition, FormatError, MathMethod, SyntaxHighlighting};
@@ -127,6 +127,11 @@ pub(crate) fn define_variables(
             );
         }
         context.define("scrollActivationWidth", "0");
+        context.define("scrollLayout", "full");
+        context.define("scrollSnap", "mandatory");
+        if !matches!(field("scrollProgress"), Some(MetaValue::Bool(_))) {
+            context.define("scrollProgressAuto", true);
+        }
         if options.syntax_highlighting == SyntaxHighlighting::Idiomatic {
             context.define("highlight-js", true);
             context.define("highlightjs-theme", "monokai");
@@ -334,8 +339,7 @@ fn attribute_text(text: &str) -> Doc {
         return Doc::default();
     }
     // Apostrophes stay, as in the reference.
-    let escaped = escape_text(&text.replace('\n', " ")).replace('"', "&quot;");
-    Node::Text(escaped).into()
+    Node::Text(crate::xml_doc::escape(&text.replace('\n', " "))).into()
 }
 
 /// A metadata value without its markup. Lists and maps have no text.

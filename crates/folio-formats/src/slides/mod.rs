@@ -198,7 +198,11 @@ impl Renderer<'_> {
         } else {
             self.lines_after(content, out);
         }
-        self.section_notes(out);
+        // Pandoc leaves the notes of a title slide to the next slide, so those
+        // after the last one are lost.
+        if !is_title_slide {
+            self.section_notes(out);
+        }
         out.newline();
         out.close(tag);
     }

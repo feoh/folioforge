@@ -585,8 +585,10 @@ impl Parser<'_, '_> {
                     .filter_map(|width| width.parse().ok())
                     .collect();
                 if shares.len() == table.columns.len() {
-                    // Pandoc measures the widths against a 72-column line.
-                    let line = 72.0 - shares.len() as f64;
+                    // Columns without a width of their own have a space between them.
+                    let is_simple = table.columns.iter().all(|column| column.width.is_none());
+                    let gaps = if is_simple { shares.len() } else { 0 };
+                    let line = self.st.columns.saturating_sub(gaps).max(1) as f64;
                     for (column, share) in table.columns.iter_mut().zip(shares) {
                         column.width = Some(share / line);
                     }
@@ -613,6 +615,13 @@ impl Parser<'_, '_> {
                     }
                 }
             }
+            "csv-table" => match self.csv_table(&directive) {
+                Ok(table) => vec![table],
+                Err(message) => {
+                    self.st.sources.fail::<()>(format!("csv-table: {message}"));
+                    Vec::new()
+                }
+            },
             "class" => {
                 let attr = Attr {
                     identifier: name,

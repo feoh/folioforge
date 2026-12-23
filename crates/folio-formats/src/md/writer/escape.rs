@@ -210,7 +210,7 @@ impl Renderer<'_> {
             '=' => self.on("mark") && next == Some('='),
             '@' => {
                 self.on("citations")
-                    && !word(previous)
+                    && previous.is_none()
                     && next.is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '{'))
             }
             '&' => crate::common::decode_entity(&format!("&{after}")).is_some(),

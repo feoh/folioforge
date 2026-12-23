@@ -100,6 +100,7 @@ impl Reader for RstReader {
             identifiers,
             expand::Sources::new(text.len(), tab_stop, context),
         );
+        state.columns = options.columns;
         state.steps = source.len().saturating_mul(64).saturating_add(1024 * 1024);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
@@ -205,6 +206,8 @@ pub(super) struct State<'c> {
     pub(super) keys: HashMap<String, Target>,
     pub(super) anonymous_keys: Vec<Target>,
     pub(super) substitutions: HashMap<String, Inline>,
+    /// The line width that the widths of table columns are a share of.
+    pub(super) columns: usize,
     /// Roles made with `.. role::`.
     pub(super) roles: HashMap<String, Role>,
     pub(super) default_role: String,
@@ -226,6 +229,7 @@ impl<'c> State<'c> {
             keys: HashMap::new(),
             anonymous_keys: Vec::new(),
             substitutions: HashMap::new(),
+            columns: 72,
             roles: HashMap::new(),
             default_role: "title-reference".to_owned(),
             notes: Vec::new(),

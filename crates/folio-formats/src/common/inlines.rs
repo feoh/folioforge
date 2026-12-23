@@ -641,6 +641,8 @@ impl InlineParser<'_, '_> {
         }
         let (em, en) = match count % 3 {
             0 => (count / 3, 0),
+            // One kind of dash is enough for these.
+            _ if count % 2 == 0 => (0, count / 2),
             1 => (count / 3 - 1, 2),
             _ => (count / 3, 1),
         };

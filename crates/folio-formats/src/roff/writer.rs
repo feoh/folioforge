@@ -307,7 +307,7 @@ impl<'a> Roff<'a> {
         let request = if is_numbered { ".NH" } else { ".SH" };
         let outer = self.font;
         self.font.bold = true;
-        let content = self.line(title);
+        let content = self.line(&crate::layout::blocks::one_line(title));
         self.font = outer;
         let mut heading = Doc::from(format!("{request} {level}")).above(content);
         if self.has_pdf_links() {
@@ -963,7 +963,7 @@ impl<'a> Roff<'a> {
                 .above(format!("{close} \\c"))
                 .then(Doc::cr());
         }
-        let content = self.inlines(children);
+        let content = self.inlines(&crate::layout::blocks::one_line(children));
         if !self.has_pdf_links() {
             return content;
         }
@@ -1050,7 +1050,7 @@ fn ends_sentence(text: &str) -> bool {
     {
         return false;
     }
-    let text = text.strip_suffix(')').unwrap_or(text);
+    let text = text.strip_suffix([')', ']']).unwrap_or(text);
     text.ends_with(['.', '?', '!', '\u{2026}'])
 }
 

@@ -178,7 +178,13 @@ impl Engine<'_> {
                     is_framed = false;
                     is_open = false;
                 }
-                _ => {}
+                // A slide heading right after a rule makes the only slide.
+                _ => {
+                    is_open = !matches!(
+                        rest.first(),
+                        Some(Block::Header(found, _, _)) if *found == level
+                    );
+                }
             }
         }
     }

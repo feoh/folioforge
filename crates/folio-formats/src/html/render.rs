@@ -138,8 +138,9 @@ impl<'a> Renderer<'a> {
             renderer.note_position = position;
             if position == BlockPosition::Block {
                 if let Flow::Heading(heading) = flow {
-                    renderer.heading_identifier = Some(heading.identifier.to_owned())
-                        .filter(|identifier| !identifier.is_empty());
+                    renderer.heading_identifier = Some(heading.identifier)
+                        .filter(|identifier| !identifier.is_empty())
+                        .map(|identifier| format!("{}{identifier}", renderer.identifier_prefix));
                 }
                 renderer.notes_after(out);
                 renderer.heading_identifier = None;
@@ -645,7 +646,7 @@ impl<'a> Renderer<'a> {
         out.close("blockquote");
     }
 
-    fn incremental_class(&self) -> Attributes {
+    pub(super) fn incremental_class(&self) -> Attributes {
         // reveal.js marks the items, everything else the list.
         if self.incremental && self.slides != Some(SlideFormat::RevealJs) {
             vec![("class".into(), "incremental".into())]
@@ -654,7 +655,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn incremental_item_class(&self) -> Attributes {
+    pub(super) fn incremental_item_class(&self) -> Attributes {
         if self.incremental && self.slides == Some(SlideFormat::RevealJs) {
             vec![("class".into(), "fragment".into())]
         } else {
@@ -1168,6 +1169,9 @@ impl<'a> Renderer<'a> {
 
     /// Put the notes left at the end of a page below the text.
     pub fn append_footnotes(&mut self, out: &mut Markup) {
+        if self.note_position == BlockPosition::Section && self.slides.is_some() {
+            return;
+        }
         if self.note_position == BlockPosition::Section && self.open_level.is_none() {
             self.note_position = BlockPosition::Document;
         }

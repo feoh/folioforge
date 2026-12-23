@@ -28,13 +28,13 @@ impl Writer for HaddockWriter {
             options,
             notes: Vec::new(),
         };
-        let variables = template::begin(document, options, &mut state)?;
-        state.notes.clear();
         let body = state.blocks(&document.blocks);
         let mut notes = state.note_definitions();
         if !notes.is_empty() {
             notes.push(blankline());
         }
+        // Notes in metadata only take the next numbers.
+        let variables = template::begin(document, options, &mut state)?;
         let output = template::finish("haddock", options, variables, vsep([body, notes]))?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("haddock", format!("failed writing output: {error}")))

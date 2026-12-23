@@ -955,7 +955,7 @@ impl Cli {
                 self.deprecated(name, "--syntax-highlighting=none");
                 self.syntax_highlighting = Some(SyntaxHighlighting::None);
             }
-            "citeproc" => self.citations.citeproc = true,
+            "citeproc" => self.citations.citeproc += 1,
             "natbib" => self.citations.method = Some(CiteMethod::Natbib),
             "biblatex" => self.citations.method = Some(CiteMethod::Biblatex),
             "mathml" | "gladtex" => {
@@ -1242,20 +1242,26 @@ impl Cli {
     }
 }
 
+/// Where a user keeps data files: the directory for application data, or the
+/// older `~/.pandoc` if there is none.
 fn default_data_directory() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os(if cfg!(windows) { "APPDATA" } else { "HOME" }).map(|home| {
-                let home = PathBuf::from(home);
-                if cfg!(windows) {
-                    home
-                } else {
-                    home.join(".local/share")
-                }
-            })
-        })?;
-    Some(base.join("pandoc")).filter(|path| path.is_dir())
+    let variable = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    let home = || variable("HOME").filter(|_| !cfg!(windows));
+    let base = variable("XDG_DATA_HOME").or_else(|| {
+        if cfg!(windows) {
+            variable("APPDATA")
+        } else {
+            home().map(|home| home.join(".local/share"))
+        }
+    });
+    base.map(|base| base.join("pandoc"))
+        .into_iter()
+        .chain(home().map(|home| home.join(".pandoc")))
+        .find(|path| path.is_dir())
 }
 
 pub(crate) fn parse_metadata(value: &str) -> (&str, MetaValue) {

@@ -1,7 +1,26 @@
 //! Pure, ordered document transformations shared by format adapters.
 
+use crate::registry::ExtensionOverride;
+use crate::tiki::identifiers;
 use folio_core::model::{Block, Caption, Document, Inline};
 use std::collections::HashSet;
+
+/// The identifier that a reader of this format makes from a name.
+pub fn name_identifier(name: &str, format: &str, extensions: &[ExtensionOverride]) -> String {
+    let is_on = |extension: &str, default: bool| {
+        extensions
+            .iter()
+            .rfind(|given| given.name == extension)
+            .map_or(default, |given| given.enabled)
+    };
+    let uses_gfm = matches!(format, "commonmark_x" | "gfm" | "ipynb" | "markdown_github");
+    let options = identifiers::IdentifierOptions {
+        auto: true,
+        gfm: is_on("gfm_auto_identifiers", uses_gfm),
+        ascii: is_on("ascii_identifiers", false),
+    };
+    identifiers::inline_list_to_identifier(options, &[Inline::Str(name.to_owned())])
+}
 
 /// Identifier generation settings applied by a reader or writer profile.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

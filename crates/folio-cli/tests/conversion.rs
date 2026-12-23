@@ -1250,6 +1250,70 @@ fn extraction_adds_to_an_existing_directory() {
     fs::remove_dir_all(extracted).unwrap();
 }
 
+#[test]
+fn a_failed_conversion_leaves_extracted_files_as_they_were() {
+    let home = temp_path("home");
+    let input_dir = temp_path("input");
+    let extracted = input_dir.join("media");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&extracted).unwrap();
+    fs::write(input_dir.join("tiny.png"), b"new bytes").unwrap();
+    fs::write(input_dir.join("other.png"), b"other bytes").unwrap();
+    fs::write(extracted.join("tiny.png"), b"earlier bytes").unwrap();
+    let source = "![a](tiny.png) ![b](other.png) ![c](missing.png)\n";
+    fs::write(input_dir.join("source.md"), source).unwrap();
+
+    let run = |options: &[&str]| {
+        isolated_command(&home)
+            .current_dir(&input_dir)
+            .args(["--extract-media=media", "source.md", "-o", "result.html"])
+            .args(options)
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    let names = || {
+        let mut names = fs::read_dir(&extracted)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect::<Vec<_>>();
+        names.sort();
+        names
+    };
+    assert_eq!(run(&["--fail-if-warnings"]), Some(3));
+    assert_eq!(names(), ["tiny.png"]);
+    let kept = fs::read(extracted.join("tiny.png")).unwrap();
+    assert_eq!(kept, b"earlier bytes");
+
+    assert_eq!(run(&[]), Some(0));
+    assert_eq!(names(), ["other.png", "tiny.png"]);
+    let replaced = fs::read(extracted.join("tiny.png")).unwrap();
+    assert_eq!(replaced, b"new bytes");
+
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(input_dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn output_can_go_to_a_device() {
+    let home = temp_path("home");
+    fs::create_dir_all(&home).unwrap();
+    let input = home.join("source.md");
+    fs::write(&input, "text\n").unwrap();
+    for (device, expected) in [("/dev/null", ""), ("/dev/stdout", "<p>text</p>\n")] {
+        let result = isolated_command(&home)
+            .args(["-t", "html", "-o", device])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{device}: {result:?}");
+        assert_eq!(String::from_utf8_lossy(&result.stdout), expected);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn dangling_extraction_symlink_is_not_treated_as_an_absent_destination() {

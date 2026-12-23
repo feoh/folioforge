@@ -241,7 +241,12 @@ impl Renderer {
                 [Inline::Str(text)] if target.url.starts_with("mailto:") => format!("<{text}>"),
                 label if is_autolink(label, &target.url) => target.url.clone(),
                 _ if self.in_table => format!("[[{}]]", page_target(&target.url)),
-                label => format!("[[{}|{}]]", page_target(&target.url), stringify(label)),
+                label => {
+                    let parts = label
+                        .split(|inline| self.keep_line_ends && matches!(inline, Inline::SoftBreak));
+                    let lines = parts.map(stringify).collect::<Vec<_>>();
+                    format!("[[{}|{}]]", page_target(&target.url), lines.join("\n"))
+                }
             },
             Inline::Image(attr, label, target) => {
                 let text = if self.in_table {

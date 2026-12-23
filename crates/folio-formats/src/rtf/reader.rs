@@ -547,7 +547,13 @@ impl<'t, 's, 'c> Interpreter<'t, 's, 'c> {
             "bkmkstart" | "bkmkend" => {}
             "pict" if !optional => self.read_picture(contents)?,
             "field" if !optional => self.read_field(contents, blocks)?,
-            "footnote" if !optional => self.read_note(contents)?,
+            "footnote" => {
+                let note = self.read_note(contents.clone())?;
+                // Pandoc writes notes as optional groups but does not read those.
+                if !optional {
+                    self.push(Content::Note(Rc::new(note), contents.len()));
+                }
+            }
             "shppict" | "shpinst" if optional => self.run(contents, blocks)?,
             "sp" if !optional && self.is_shape_property(&contents) => {}
             _ if METADATA_DESTINATIONS.contains(&name) => {
@@ -751,8 +757,7 @@ impl<'t, 's, 'c> Interpreter<'t, 's, 'c> {
         }
     }
 
-    fn read_note(&mut self, range: Range<usize>) -> Result<(), FormatError> {
-        let weight = range.len();
+    fn read_note(&mut self, range: Range<usize>) -> Result<Vec<Block>, FormatError> {
         let pending = std::mem::take(&mut self.pending);
         let lists = std::mem::take(&mut self.lists);
         let properties = self.properties.clone();
@@ -762,8 +767,7 @@ impl<'t, 's, 'c> Interpreter<'t, 's, 'c> {
         self.pending = pending;
         self.lists = lists;
         self.properties = properties;
-        self.push(Content::Note(Rc::new(blocks), weight));
-        Ok(())
+        Ok(blocks)
     }
 
     fn read_field(

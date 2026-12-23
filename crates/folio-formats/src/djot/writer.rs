@@ -5,7 +5,9 @@ use crate::layout::blocks::{
     all_rows, breaks_lines, full_rows, is_tight_list, list_markers, soft_break, stays_in_section,
     stringify,
 };
-use crate::layout::{Doc, blankline, cat, cr, hang, prefixed, space, text, vcat, vsep, width};
+use crate::layout::{
+    Doc, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
+};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use folio_core::model::{
@@ -30,6 +32,7 @@ impl Writer for DjotWriter {
             notes: Vec::new(),
             title_notes: BTreeMap::new(),
             references: BTreeMap::new(),
+            headings: BTreeMap::new(),
             plus_bullet: false,
             open_marks: Vec::new(),
             outermost: true,
@@ -38,6 +41,7 @@ impl Writer for DjotWriter {
         state.notes.clear();
         state.title_notes.clear();
         state.references.clear();
+        state.headings.clear();
         state.outermost = true;
         let body = state.blocks(&document.blocks);
         let body = vsep([body, state.definitions()]);
@@ -56,6 +60,8 @@ struct State<'a> {
     title_notes: BTreeMap<String, Doc>,
     /// Definitions of numbered links and images, also ordered as text.
     references: BTreeMap<String, Doc>,
+    /// Addresses of the headings so far, whose titles are labels for them.
+    headings: BTreeMap<String, String>,
     /// The next bullet list follows another one and needs the other bullet.
     plus_bullet: bool,
     open_marks: Vec<&'static str>,
@@ -186,6 +192,11 @@ impl State<'_> {
                     self.look_at_title(inlines);
                 }
                 let contents = self.inlines(inlines);
+                if self.outermost && !attr.identifier.is_empty() {
+                    self.headings
+                        .entry(stringify(inlines))
+                        .or_insert_with(|| format!("#{}", attr.identifier));
+                }
                 let mut attr = attr.clone();
                 if self.outermost && attr.identifier == identifier(&stringify(inlines)) {
                     attr.identifier.clear();
@@ -574,10 +585,17 @@ impl State<'_> {
                         return cat![format!("<{address}>"), attributes(&attr, title)];
                     }
                 }
-                cat![
-                    self.enclosed("[", inner, "]"),
-                    self.destination(attr, target)
-                ]
+                let label = self.enclosed("[", inner, "]");
+                if self.options.markup.reference_links {
+                    let title = stringify(inner);
+                    if self.headings.get(&title) == Some(&target.url) {
+                        let shown = label.render(None) == format!("[{title}]");
+                        let name = if shown { "" } else { title.as_str() };
+                        let title = (!target.title.is_empty()).then_some(target.title.as_str());
+                        return cat![label, format!("[{name}]"), attributes(attr, title)];
+                    }
+                }
+                cat![label, self.destination(attr, target)]
             }
             Inline::Image(attr, alt, target) => {
                 cat![
@@ -664,7 +682,7 @@ fn verbatim(source: &str) -> String {
 }
 
 fn block_attributes(attr: &Attr) -> Doc {
-    let attributes = attributes(attr, None);
+    let attributes = indented_attributes(attr, None, 1);
     if attributes.is_empty() {
         attributes
     } else {
@@ -673,6 +691,10 @@ fn block_attributes(attr: &Attr) -> Doc {
 }
 
 fn attributes(attr: &Attr, title: Option<&str>) -> Doc {
+    indented_attributes(attr, title, 0)
+}
+
+fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
     let quote = |value: &str| escape(value, Surroundings::default(), false);
     let mut parts = Vec::new();
     if let Some(title) = title {
@@ -690,7 +712,7 @@ fn attributes(attr: &Attr, title: Option<&str>) -> Doc {
     if parts.is_empty() {
         return Doc::default();
     }
-    let mut whole = text("{");
+    let mut whole = Doc::default();
     for (index, part) in parts.into_iter().enumerate() {
         if index > 0 {
             whole.push(space());
@@ -698,7 +720,12 @@ fn attributes(attr: &Attr, title: Option<&str>) -> Doc {
         whole.push(part);
     }
     whole.push("}");
-    whole
+    // Only the attributes of a block have an indent after a line break.
+    if indent == 0 {
+        cat!["{", whole]
+    } else {
+        cat!["{", nest(indent, whole)]
+    }
 }
 
 /// Text whose single spaces may become line breaks.

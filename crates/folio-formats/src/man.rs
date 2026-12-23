@@ -24,11 +24,16 @@ impl Writer for ManWriter {
         let mut metadata = template::metadata_context(document, options, &mut writer)?;
         let mut variables = None;
         if template::is_wanted(options) {
-            if metadata.value("title").is_some() {
-                metadata.insert("title", title);
+            // What the title gives is not part of `meta-json`.
+            let mut fields = TemplateContext::new();
+            if metadata.remove("title").is_some() {
+                fields.insert("title", title);
             }
-            split_title(&mut metadata);
+            split_title(&mut fields);
             let mut metadata = template::with_user_variables(metadata, options)?;
+            for (name, value) in fields.fields() {
+                metadata.define(name, value.clone());
+            }
             metadata.define("has-tables", has_tables(&document.blocks));
             variables = Some(metadata);
         }
@@ -62,7 +67,7 @@ fn split_title(metadata: &mut TemplateContext) {
     ];
     for (field, text) in fields {
         if !text.is_empty() {
-            metadata.define(field, text);
+            metadata.insert(field, text);
         }
     }
     let name = name.to_owned();

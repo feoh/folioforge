@@ -237,3 +237,107 @@ fn page_options_work_in_defaults_files_and_repeated_variables_are_lists() {
         assert_eq!(refused.status.code(), Some(64), "{unknown}");
     }
 }
+
+#[test]
+fn wrong_values_give_the_exit_status_of_the_reference() {
+    let home = temp_path("statuses");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("in.md"), "text\n").unwrap();
+    let run = |arguments: &[&str]| {
+        let output = isolated_command(&home)
+            .current_dir(&home)
+            .args(arguments)
+            .arg("in.md")
+            .output()
+            .unwrap();
+        output.status.code()
+    };
+    for (defaults, status) in [
+        ("highlight-style: zz", 6),
+        ("highlight-style: [zz]", 64),
+        ("syntax-highlighting: zz", 6),
+        ("columns: zz", 64),
+        ("columns: -1", 0),
+        ("toc-depth: 0", 0),
+        ("slide-level: -1", 0),
+        ("metadata: zz", 0),
+        ("markdown-headings: zz", 0),
+        ("input-files: in.md", 64),
+        ("request-headers: [a, b]", 64),
+        ("html-math-method: {method: mathjax, url: 3}", 64),
+        ("include-in-header: zz", 99),
+        ("template: zz", 97),
+        ("syntax-definition: in.md", 67),
+        ("from: ''", 20),
+    ] {
+        fs::write(home.join("d.yaml"), format!("{defaults}\n")).unwrap();
+        assert_eq!(run(&["-d", "d.yaml"]), Some(status), "{defaults}");
+    }
+    for (arguments, status) in [
+        (["-H", "zz"], 99),
+        (["--template", "zz"], 97),
+        (["--syntax-definition", "in.md"], 67),
+        (["-t", ""], 20),
+        (["--columns", "0"], 6),
+    ] {
+        assert_eq!(run(&arguments), Some(status), "{arguments:?}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn templates_come_from_the_data_directory_of_the_user() {
+    let home = temp_path("user-data");
+    let run = |arguments: &[&str]| {
+        let mut command = isolated_command(&home);
+        let output = command
+            .env_remove("XDG_DATA_HOME")
+            .env("HOME", &home)
+            .current_dir(&home)
+            .args(arguments)
+            .arg("in.md")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let install = |directory: &str| {
+        let templates = home.join(directory).join("templates");
+        fs::create_dir_all(&templates).unwrap();
+        fs::write(templates.join("default.html5"), format!("{directory}\n")).unwrap();
+    };
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("in.md"), "text\n").unwrap();
+    assert!(run(&["-s", "-t", "html"]).starts_with("<!DOCTYPE html>"));
+    install(".pandoc");
+    assert_eq!(run(&["-s", "-t", "html"]), ".pandoc\n");
+    install(".local/share/pandoc");
+    assert_eq!(run(&["-s", "-t", "html"]), ".local/share/pandoc\n");
+    install("own");
+    assert_eq!(run(&["-s", "-t", "html", "--data-dir=own"]), "own\n");
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn table_columns_are_measured_against_the_line_width() {
+    let home = temp_path("line-width");
+    fs::create_dir_all(&home).unwrap();
+    let table = "+---+-----+\n| a | b   |\n+---+-----+\n";
+    for name in ["in.md", "in.rst"] {
+        fs::write(home.join(name), table).unwrap();
+        for (columns, width) in [("20", "50%"), ("50", "20%")] {
+            let output = isolated_command(&home)
+                .current_dir(&home)
+                .args(["-t", "html", "--columns", columns, name])
+                .output()
+                .unwrap();
+            let html = String::from_utf8(output.stdout).unwrap();
+            assert!(
+                html.contains(&format!("style=\"width:{width};\"")),
+                "{html}"
+            );
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}

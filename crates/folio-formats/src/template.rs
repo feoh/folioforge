@@ -166,13 +166,28 @@ pub struct TemplateOptions {
 }
 
 impl TemplateOptions {
-    /// The template the user chose, or the default one of the format.
-    pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
-        let requested = match &self.template {
+    /// The file name of the template the user chose if there is none like it.
+    pub fn missing_template(&self, format: &str) -> Option<String> {
+        let chosen = self.template.as_deref()?;
+        let requested = self.requested(format);
+        let is_missing = |path| matches!(self.read(path, true), Ok(None));
+        (is_missing(&requested) && is_missing(chosen)).then(|| {
+            let name = requested.file_name().unwrap_or(requested.as_os_str());
+            name.to_string_lossy().into_owned()
+        })
+    }
+
+    fn requested(&self, format: &str) -> PathBuf {
+        match &self.template {
             Some(path) if path.extension().is_none() => path.with_extension(format),
             Some(path) => path.clone(),
             None => PathBuf::from(format!("default.{}", template_format(format))),
-        };
+        }
+    }
+
+    /// The template the user chose, or the default one of the format.
+    pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
+        let requested = self.requested(format);
         let source = match self.read(&requested, self.template.is_some())? {
             Some(source) => source,
             None => match self.template.as_deref().map(|path| self.read(path, true)) {
@@ -333,7 +348,8 @@ pub fn finish(
 }
 
 /// Like [`finish`], for a body that is laid out already. In a template it is
-/// followed by `ending`, which can merge with the breaks there.
+/// followed by `ending`, which can merge with the breaks there, as can a line
+/// end at the start of the body.
 pub fn finish_text(
     format: &str,
     options: &FormatOptions,
@@ -342,9 +358,17 @@ pub fn finish_text(
     ending: Doc,
 ) -> Result<String, FormatError> {
     let body = body.trim_end_matches('\n');
+    let (body, after_blank) = match body.strip_prefix('\n') {
+        Some(body) => (body, true),
+        None => (body, false),
+    };
     match variables {
         Some(variables) => {
-            let mut content = crate::layout::text(body);
+            let mut content = Doc::default();
+            if after_blank {
+                content.push(crate::layout::blankline());
+            }
+            content.push(crate::layout::text(body));
             content.push(ending);
             fill(format, options, variables, content)
         }
@@ -385,18 +409,15 @@ fn value_line(value: &MetaValue) -> Option<Vec<Inline>> {
 /// Links to the headings of the document, as nested lists. Headings of the
 /// class `unlisted` and those deeper than `--toc-depth` are left out.
 pub fn table_of_contents(document: &Document, options: &FormatOptions) -> Block {
-    let entries = crate::passes::build_section_outline_with_offset(
-        document,
-        options.number_sections,
-        &options.number_offset,
-    )
-    .into_iter()
-    .filter(|entry| {
-        // A number brings an unlisted heading back.
-        !(entry.unlisted && entry.number.is_none())
-            && usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
-    })
-    .collect::<Vec<_>>();
+    // Pandoc numbers these contents without the offset of `--number-offset`.
+    let entries = crate::passes::build_section_outline(document, options.number_sections)
+        .into_iter()
+        .filter(|entry| {
+            // A number brings an unlisted heading back.
+            !(entry.unlisted && entry.number.is_none())
+                && usize::try_from(entry.level).is_ok_and(|level| level <= options.toc_depth)
+        })
+        .collect::<Vec<_>>();
     Block::BulletList(contents_items(&entries))
 }
 

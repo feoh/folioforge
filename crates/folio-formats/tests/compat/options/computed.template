@@ -1,0 +1,4 @@
+title: $title$
+math: $if(math)$$math$$endif$
+scroll: $if(scrollProgressAuto)$auto$endif$ $scrollSnap$ $scrollLayout$
+$body$

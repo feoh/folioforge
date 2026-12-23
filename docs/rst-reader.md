@@ -54,7 +54,8 @@ The extension cases run with `compat reader rst+east_asian_line_breaks`, `rst-au
 ## Known limitations
 
 - Only the probes above are claimed as parity. Unprobed corners of the grammar follow the port but may differ, for example interpreted text followed by `_word`, unusual enumerator/marker combinations and edge cases of the bare-URI scheme list.
-- Not implemented: `table`, `csv-table` and `list-table`, `date`, `role` and `default-role` (custom roles), `highlight`, `title`, `meta`, `sectnum`/`contents` semantics, and doctest blocks. Unknown directives become a classed `Div` as in the reference, so directives the reference interprets but Folioforge does not will differ.
+- A `csv-table` reads the file its `:file:` option names if that file is inside an allowed directory, and fails otherwise. It does not fetch `:url:`.
+- Not implemented: `date`, `role` and `default-role` (custom roles), `highlight`, `title`, `meta`, `sectnum`/`contents` semantics, and doctest blocks. Unknown directives become a classed `Div` as in the reference, so directives the reference interprets but Folioforge does not will differ.
 - Pandoc's warnings (unresolved references, skipped content) are not reported.
 - Relative and remote images remain references and are not fetched; only embedded `data:` images are copied into the media store.
 - Embedded-URI links register their label as a target only when that name is not already defined. The reference's ordering for a name defined both ways, inside a footnote, differs in a case observed during development.

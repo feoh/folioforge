@@ -139,3 +139,72 @@ fn hostile_definitions_end_with_an_error_or_a_bounded_result() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn large_definitions_take_time_in_proportion() {
+    let home = temp_path("large-definitions");
+    fs::create_dir_all(&home).unwrap();
+    let definition = |doctype: &str, list: &str, rules: &str| {
+        format!(
+            "{doctype}<language name=\"x\" extensions=\"*.x\"><highlighting>{list}<contexts>\
+             <context name=\"a\" attribute=\"A\">{rules}</context>\
+             <context name=\"b\" attribute=\"A\"><RegExpr dynamic=\"true\" context=\"#pop\" \
+             String=\"%1{{500}}(a|b|c){{300}}{{3}}\"/><RegExpr String=\".\" context=\"#pop\"/>\
+             </context></contexts><itemDatas><itemData name=\"A\" defStyleNum=\"dsString\"/>\
+             <itemData name=\"K\" defStyleNum=\"dsKeyword\"/>\
+             </itemDatas></highlighting></language>"
+        )
+    };
+    let mut entities = String::from("<!DOCTYPE language [<!ENTITY e0 \"\">");
+    for level in 1..12 {
+        let previous = format!("&e{};", level - 1).repeat(30);
+        entities.push_str(&format!("<!ENTITY e{level} \"{previous}\">"));
+    }
+    entities.push_str("]>");
+    let items = (0..20_000)
+        .map(|index| format!("<item>K{index}</item>"))
+        .collect::<String>();
+    let list = format!("<list name=\"k\">{items}</list>");
+    let cases = [
+        (
+            definition(&entities, "", "<StringDetect String=\"&e11;\"/>"),
+            false,
+        ),
+        (
+            definition(
+                "",
+                &list,
+                "<keyword String=\"k\" insensitive=\"true\" attribute=\"K\"/>",
+            ),
+            true,
+        ),
+        (
+            definition("", "", "<RegExpr String=\"([ab])\" context=\"b\"/>"),
+            true,
+        ),
+        (
+            definition("", "", "<RegExpr String=\"[a-z]*[0-9]\"/>"),
+            true,
+        ),
+    ];
+    let line = "ab k1 k! ".repeat(1_000);
+    let code = format!("~~~ x\n{}~~~\n", format!("{line}\n").repeat(4));
+    fs::write(home.join("code.md"), code).unwrap();
+    let start = std::time::Instant::now();
+    for (index, (xml, succeeds)) in cases.iter().enumerate() {
+        fs::write(home.join("x.xml"), xml).unwrap();
+        let output = isolated_command(&home)
+            .current_dir(&home)
+            .args(["code.md", "--syntax-definition=x.xml"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.success(), *succeeds, "{index}");
+        if index == 1 {
+            let html = String::from_utf8_lossy(&output.stdout);
+            assert!(html.contains("<span class=\"kw\">k1</span>"));
+        }
+    }
+    let elapsed = start.elapsed();
+    assert!(elapsed.as_secs() < 60, "{elapsed:?}");
+    fs::remove_dir_all(home).unwrap();
+}
