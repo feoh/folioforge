@@ -195,6 +195,8 @@ struct Renderer<'a> {
     context: &'a mut ConversionContext,
     /// Whether `<` and `>` are escaped with a backslash.
     angle_brackets: bool,
+    /// The `smart` extension, which every word asks for.
+    smart: bool,
     notes: Vec<Vec<Block>>,
     /// How many of the notes are written.
     written_notes: usize,
@@ -219,6 +221,7 @@ impl<'a> Renderer<'a> {
     ) -> Self {
         let angle_brackets = writer.variant == Variant::CommonMark
             || extensions.extension_enabled("all_symbols_escapable");
+        let smart = extensions.extension_enabled("smart");
         Self {
             format: writer.format,
             variant: writer.variant,
@@ -226,6 +229,7 @@ impl<'a> Renderer<'a> {
             extensions,
             context,
             angle_brackets,
+            smart,
             notes: Vec::new(),
             written_notes: 0,
             references: References::default(),

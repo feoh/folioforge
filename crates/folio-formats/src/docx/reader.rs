@@ -782,7 +782,12 @@ impl<'a> Converter<'a> {
                         inlines::push(&mut content, Inline::LineBreak);
                     } else {
                         has_text |= name == "w:t";
-                        extend(&mut content, text(&piece));
+                        let piece = text(&piece);
+                        if content.is_empty() {
+                            content = piece;
+                        } else {
+                            extend(&mut content, piece);
+                        }
                     }
                 }
             }

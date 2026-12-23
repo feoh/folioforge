@@ -90,7 +90,7 @@ impl Renderer<'_> {
 
     fn string(&self, source: &str) -> Doc {
         let mut escaped = self.escape(source);
-        if self.on("smart") && self.variant != Variant::Markua {
+        if self.smart && self.variant != Variant::Markua {
             escaped = escape::unsmart(&escaped, self.on("old_dashes"));
         }
         if self.options.markup.ascii && self.variant != Variant::Markua {

@@ -67,6 +67,19 @@ All three targets passed on this run: a geometric mean speedup of 9.45 (at least
 
 **The stated deviation for the two JSON → EPUB routes.** With the frozen arguments each tool embeds its own default stylesheet. Folioforge's differs from Pandoc's by design, so `json-epub-1mib` and `json-epub-10mib` are `invalid` and have no ratio. The targets count their `+shared-css` rows, which also pass `--css=crates/folio-formats/reference/epub.css` to both tools. The figures above therefore say nothing about either tool with its own default stylesheet.
 
+## Profile
+
+The four 10 MiB routes were profiled at `1d15875d` with about 50 stack samples each (gdb, release build with debug information), then the two hotspots with a simple fix were changed. CPU time is the median of 16 alternating runs on the same host; the output stayed byte-identical.
+
+| route | where the time went | change | CPU time, ms |
+| --- | --- | --- | --- |
+| docx-json | a third of the samples merged neighbouring text that was already merged | skip it for the first piece of a run | 444 to 402 |
+| html-markdown | looking up the `smart` extension by name for every word | look it up once | 599 to 577 |
+| markdown-html | spread over inline parsing | none | 430 to 431 |
+| json-epub | spread over JSON decoding and chapter writing | none | 729 to 724 |
+
+The published results above are from before these two changes.
+
 ## CI
 
 The `Benchmarks` job in [`ci.yml`](../.github/workflows/ci.yml) builds the stripped release binary, generates the fixtures with Ubuntu's Python (their hashes depend on the zlib that compresses them), and runs the frozen manifest against the checksum-pinned Pandoc. It runs on the release line, by hand (`gh workflow run ci.yml --ref BRANCH`) and for pull requests that touch `benchmarks/`, `bin/benchmark` or the benchmark harness. It **fails** when a counted route is not `valid`, when any route fails to convert, or on a harness error. It does **not** fail on the speed, memory or size targets: shared runners are too noisy for that, so a missed target is only a warning. The `benchmark-report` artifact holds the JSON report with its raw samples and the printed summary. A CI run is normally `provisional`, because the load right after the build is high; its numbers are not results.

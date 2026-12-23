@@ -212,9 +212,9 @@ impl Renderer<'_> {
             '^' => self.on("superscript"),
             '~' => self.on("subscript") || (self.on("strikeout") && next == Some('~')),
             '$' => self.on("tex_math_dollars"),
-            '\'' | '"' => self.on("smart"),
-            '-' => self.on("smart") && next == Some('-'),
-            '.' => self.on("smart") && after.starts_with(".."),
+            '\'' | '"' => self.smart,
+            '-' => self.smart && next == Some('-'),
+            '.' => self.smart && after.starts_with(".."),
             '=' => self.on("mark") && next == Some('='),
             '@' => {
                 self.on("citations")
