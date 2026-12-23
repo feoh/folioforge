@@ -8,6 +8,9 @@ use folio_core::model::{
 };
 use folio_core::resource::ConversionContext;
 
+/// How many times more nodes a table may have than other documents.
+const NODE_FACTOR: usize = 8;
+
 pub struct DelimitedReader {
     delimiter: u8,
     format: &'static str,
@@ -33,27 +36,40 @@ impl Reader for DelimitedReader {
         &self,
         source: &[u8],
         _options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         let error = |message: String| FormatError::new(self.format, message);
         let source = std::str::from_utf8(source)
             .map_err(|cause| error(format!("input is not UTF-8: {cause}")))?;
         let source = source.strip_prefix('\u{feff}').unwrap_or(source);
         let source = source.replace('\r', "");
-        let mut parser = Parser {
-            rest: &source,
+        let dialect = Dialect {
             delimiter: char::from(self.delimiter),
-            quoted: self.format == "csv",
+            quote: (self.format == "csv").then_some('"'),
+            ..Dialect::default()
         };
-        let mut records = parser.records().map_err(|message| {
-            let line = source[..source.len() - parser.rest.len()].lines().count();
-            error(format!("{message} near line {}", line.max(1)))
-        })?;
+        let mut records = records(&source, &dialect).map_err(error)?;
         if records.is_empty() {
             return Ok(empty_document());
         }
         let width = records[0].len();
-        let mut rows = records.drain(..).map(|record| row(record, width));
+        // Short records are filled up, so a small input can ask for a large table.
+        let mut nodes = context
+            .validation_limits()
+            .max_nodes
+            .saturating_mul(NODE_FACTOR);
+        context.allow_document_nodes(nodes);
+        let mut rows = Vec::with_capacity(records.len());
+        for record in records.drain(..) {
+            let words = record.iter().take(width);
+            let words = words.map(|cell| cell.split_whitespace().count());
+            // Each cell, the block in it, and its words with what is between them.
+            nodes = nodes
+                .checked_sub(1 + 2 * width + 2 * words.sum::<usize>())
+                .ok_or_else(|| error("table is larger than the limit allows".into()))?;
+            rows.push(row(record, width));
+        }
+        let mut rows = rows.into_iter();
         let table = Table {
             attr: Attr::empty(),
             caption: Caption {
@@ -88,11 +104,41 @@ impl Reader for DelimitedReader {
     }
 }
 
+/// How cells are written.
+pub(crate) struct Dialect {
+    pub(crate) delimiter: char,
+    /// The mark around cells that contain delimiters or line ends.
+    pub(crate) quote: Option<char>,
+    /// The mark before a quote that belongs to the cell. Doubled quotes always
+    /// stand for one.
+    pub(crate) escape: Option<char>,
+}
+
+impl Default for Dialect {
+    fn default() -> Self {
+        Self {
+            delimiter: ',',
+            quote: Some('"'),
+            escape: None,
+        }
+    }
+}
+
+/// The cells of each line. An error names the line it is in.
+pub(crate) fn records(source: &str, dialect: &Dialect) -> Result<Vec<Vec<String>>, String> {
+    let mut parser = Parser {
+        rest: source,
+        dialect,
+    };
+    parser.records().map_err(|message| {
+        let line = source[..source.len() - parser.rest.len()].lines().count();
+        format!("{message} near line {}", line.max(1))
+    })
+}
+
 struct Parser<'a> {
     rest: &'a str,
-    delimiter: char,
-    /// Whether cells may be written in double quotes.
-    quoted: bool,
+    dialect: &'a Dialect,
 }
 
 impl Parser<'_> {
@@ -119,9 +165,9 @@ impl Parser<'_> {
 
     fn record(&mut self) -> Result<Vec<String>, &'static str> {
         let mut cells = vec![self.cell()?];
-        while let Some(rest) = self.rest.strip_prefix(self.delimiter) {
-            // Blanks after a delimiter do not belong to the cell.
-            let is_blank = |ch| matches!(ch, ' ' | '\t') && ch != self.delimiter;
+        let delimiter = self.dialect.delimiter;
+        while let Some(rest) = self.rest.strip_prefix(delimiter) {
+            let is_blank = |ch| matches!(ch, ' ' | '\t') && ch != delimiter;
             self.rest = rest.trim_start_matches(is_blank);
             cells.push(self.cell()?);
         }
@@ -129,10 +175,14 @@ impl Parser<'_> {
     }
 
     fn cell(&mut self) -> Result<String, &'static str> {
-        let Some(mut rest) = self.rest.strip_prefix('"').filter(|_| self.quoted) else {
+        let quoted = self
+            .dialect
+            .quote
+            .and_then(|quote| Some((quote, self.rest.strip_prefix(quote)?)));
+        let Some((quote, mut rest)) = quoted else {
             let end = self
                 .rest
-                .find([self.delimiter, '\n'])
+                .find([self.dialect.delimiter, '\n'])
                 .unwrap_or(self.rest.len());
             let (cell, rest) = self.rest.split_at(end);
             self.rest = rest;
@@ -140,19 +190,23 @@ impl Parser<'_> {
         };
         let mut cell = String::new();
         loop {
-            let (text, tail) = rest
-                .split_once('"')
+            let end = rest
+                .find(|ch| ch == quote || Some(ch) == self.dialect.escape)
                 .ok_or("unexpected end of input (unterminated quoted field)")?;
-            cell.push_str(text);
-            match tail.strip_prefix('"') {
-                Some(tail) => {
-                    cell.push('"');
-                    rest = tail;
+            cell.push_str(&rest[..end]);
+            rest = &rest[end..];
+            let mut characters = rest.chars();
+            let mark = characters.next();
+            match characters.next() {
+                Some(next) if next == quote || mark != Some(quote) => {
+                    cell.push(next);
+                    rest = characters.as_str();
                 }
-                None => {
-                    self.rest = tail;
+                _ if mark == Some(quote) => {
+                    self.rest = &rest[quote.len_utf8()..];
                     return Ok(cell);
                 }
+                _ => return Err("unexpected end of input (unterminated quoted field)"),
             }
         }
     }

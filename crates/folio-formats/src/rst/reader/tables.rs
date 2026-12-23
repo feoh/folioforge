@@ -432,7 +432,18 @@ pub(super) fn list_table(
         Ok([Block::BulletList(items)]) => items,
         _ => Vec::new(),
     };
-    let mut rows: Vec<Vec<Vec<Block>>> = only_list(body).into_iter().map(only_list).collect();
+    let rows = only_list(body).into_iter().map(only_list).collect();
+    table_of_rows(title, rows, widths, head_rows)
+}
+
+/// A table with at most one head row, whose first row says how many columns it
+/// has. Shorter rows are filled up.
+pub(super) fn table_of_rows(
+    title: Vec<folio_core::model::Inline>,
+    mut rows: Vec<Vec<Vec<Block>>>,
+    widths: &str,
+    head_rows: usize,
+) -> Result<Block, String> {
     let shares: Vec<f64> = widths
         .split(|ch: char| super::is_space(ch) || ch == ',')
         .filter(|width| !width.is_empty() && widths.trim() != "auto")
@@ -457,7 +468,7 @@ pub(super) fn list_table(
     }
     if columns.len().saturating_mul(rows.len()) > MAX_LIST_TABLE_CELLS {
         return Err(format!(
-            "a list-table has more than {MAX_LIST_TABLE_CELLS} cells"
+            "a table has more than {MAX_LIST_TABLE_CELLS} cells"
         ));
     }
     let mut row = |mut cells: Vec<Vec<Block>>| {

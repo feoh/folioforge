@@ -158,3 +158,18 @@ fn empty_minimal_and_malformed_inputs_have_stable_results() {
     assert!(read(&DelimitedReader::csv(), b"a,b\nshort\nlong,record,extra\n").is_ok());
     assert!(read(&DelimitedReader::csv(), b"a,b\n\"unterminated\n").is_err());
 }
+
+#[test]
+fn a_large_table_is_read_but_not_one_that_short_rows_blow_up() {
+    let reader = DelimitedReader::csv();
+    let mut context = context();
+    let mut source = "1,2,3,4,5,6,7,8,9,10\n".repeat(40_000);
+    let document = reader
+        .read(source.as_bytes(), &FormatOptions::default(), &mut context)
+        .unwrap();
+    assert!(context.validate_document(&document).is_empty());
+
+    source = ",".repeat(20_000) + "\n" + &"a\n".repeat(20_000);
+    let error = read(&reader, source.as_bytes()).unwrap_err();
+    assert!(error.message.contains("limit"), "{}", error.message);
+}

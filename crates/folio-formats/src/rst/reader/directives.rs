@@ -613,6 +613,13 @@ impl Parser<'_, '_> {
                     }
                 }
             }
+            "csv-table" => match self.csv_table(&directive) {
+                Ok(table) => vec![table],
+                Err(message) => {
+                    self.st.sources.fail::<()>(format!("csv-table: {message}"));
+                    Vec::new()
+                }
+            },
             "class" => {
                 let attr = Attr {
                     identifier: name,
