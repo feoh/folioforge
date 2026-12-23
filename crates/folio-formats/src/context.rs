@@ -676,7 +676,7 @@ fn caption_inlines(caption: &Caption) -> Vec<Inline> {
 }
 
 /// Column at which each cell starts, given the spans above and before it.
-fn cell_columns(rows: &[Row]) -> Vec<Vec<usize>> {
+pub(crate) fn cell_columns(rows: &[Row]) -> Vec<Vec<usize>> {
     let mut covered: std::collections::BTreeMap<usize, i64> = std::collections::BTreeMap::new();
     let mut result = Vec::new();
     for row in rows {

@@ -143,7 +143,7 @@ impl Renderer<'_> {
             Block::BlockQuote(children) => cat![nest(2, self.blocks(children)), blankline()],
             Block::Div(_, children) => self.blocks(children),
             Block::Figure(_, caption, children) => {
-                if let [Block::Plain(inlines) | Block::Para(inlines)] = children.as_slice()
+                if let [Block::Plain(inlines)] = children.as_slice()
                     && let [Inline::Image(_, alt, _)] = inlines.as_slice()
                     && !alt.is_empty()
                     && !caption.long.is_empty()
@@ -222,9 +222,8 @@ impl Renderer<'_> {
                         && cell.column_span == 1
                         && match cell.blocks.as_slice() {
                             [] => true,
-                            [Block::Plain(inlines)] => {
-                                has_widths || !shared::contains_line_break(inlines)
-                            }
+                            [Block::Plain(_)] => true,
+                            [Block::Para(_)] => !has_widths,
                             _ => false,
                         }
                 });
@@ -237,6 +236,13 @@ impl Renderer<'_> {
             let content = grid_table(table, &options, &mut |blocks| self.blocks(blocks));
             return cat![content, blankline(), caption, blankline()];
         }
+        let has_breaks = shared::all_rows(table)
+            .flat_map(|row| &row.cells)
+            .flat_map(|cell| &cell.blocks)
+            .any(|block| {
+                matches!(block, Block::Plain(inlines) | Block::Para(inlines)
+                    if shared::contains_line_break(inlines))
+            });
         let head: Vec<Doc> = table
             .head
             .rows
@@ -252,7 +258,14 @@ impl Renderer<'_> {
                     .collect()
             })
             .collect();
-        let content = column_table(table, &head, &rows, has_widths, self.options.columns);
+        let content = column_table(
+            table,
+            &head,
+            &rows,
+            has_widths,
+            has_widths || has_breaks,
+            self.options.columns,
+        );
         cat![nest(2, vsep([content, caption])), blankline()]
     }
 
@@ -466,6 +479,7 @@ fn column_table(
     head: &[Doc],
     rows: &[Vec<Doc>],
     has_widths: bool,
+    is_multiline: bool,
     columns: usize,
 ) -> Doc {
     let widths: Vec<usize> = table
@@ -511,7 +525,7 @@ fn column_table(
             .join(" "),
     );
     let total = widths.iter().sum::<usize>() + widths.len().saturating_sub(1);
-    let border = if has_widths {
+    let border = if is_multiline {
         text(&"-".repeat(total))
     } else {
         Doc::default()
@@ -523,9 +537,13 @@ fn column_table(
     } else {
         vcat([border.clone(), line(head), underline.clone()])
     };
-    let mut body = if has_widths { vsep(lines) } else { vcat(lines) };
+    let mut body = if is_multiline {
+        vsep(lines)
+    } else {
+        vcat(lines)
+    };
     // A lone row needs a blank line to show that rows may wrap.
-    if has_widths && rows.len() == 1 {
+    if is_multiline && rows.len() == 1 {
         body.push(blankline());
     }
     let foot = if is_headless { underline } else { border };

@@ -188,6 +188,15 @@ impl Doc {
         open.into().then(self).then(close)
     }
 
+    /// Drop leading blank-line requests.
+    #[must_use]
+    pub fn trim_blank(mut self) -> Self {
+        while matches!(self.tokens.first(), Some(Token::BlankLines(_))) {
+            self.tokens.remove(0);
+        }
+        self
+    }
+
     /// Drop trailing blank-line requests only.
     #[must_use]
     pub fn chomp_blank(mut self) -> Self {

@@ -11,8 +11,8 @@ use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
 use crate::tex_layout::{Doc, join, stack};
 use crate::writer::{OrderedListCounter, WrapMode, sanitize_terminal_text};
 use folio_core::model::{
-    Alignment, Attr, Block, Caption, Document, Inline, ListAttributes, ListNumberStyle, MathType,
-    Row, Table,
+    Alignment, Attr, Block, Caption, Cell, Document, Inline, ListAttributes, ListNumberStyle,
+    MathType, Row, Table,
 };
 
 const RESET: &str = "\x1b[0m";
@@ -375,7 +375,7 @@ impl Renderer<'_> {
             Block::BulletList(items) => {
                 let items: Vec<Doc> = items
                     .iter()
-                    .map(|item| self.blocks(item).chomp_blank().hang(2, "• "))
+                    .map(|item| self.blocks(item).trim_blank().chomp_blank().hang(2, "• "))
                     .collect();
                 join(items, &Doc::blank())
             }
@@ -567,28 +567,52 @@ impl Renderer<'_> {
                 &Doc::space(),
             )
         };
+        let caption = self.blocks(&table.caption.long).chomp_blank().nest(2);
         let mut result = Doc::empty();
-        for row in &table.head.rows {
-            result = result.above(self.row(row, &widths));
-        }
+        result = result.above(self.rows(&table.head.rows, &widths));
         result = result.above(rule());
         for body in &table.bodies {
-            for row in body.intermediate_head.iter().chain(&body.body_rows) {
-                result = result.above(self.row(row, &widths));
-            }
+            result = result
+                .above(self.rows(&body.intermediate_head, &widths))
+                .above(self.rows(&body.body_rows, &widths));
         }
         result = result.above(rule());
-        for row in &table.foot.rows {
-            result = result.above(self.row(row, &widths));
-        }
-        let caption = self.blocks(&table.caption.long).chomp_blank().nest(2);
+        result = result.above(self.rows(&table.foot.rows, &widths));
         result.above_blank(caption)
     }
 
-    fn row(&mut self, row: &Row, widths: &[usize]) -> Doc {
+    fn rows(&mut self, rows: &[Row], columns: &[usize]) -> Doc {
+        let mut result = Doc::empty();
+        for (row, starts) in rows.iter().zip(crate::context::cell_columns(rows)) {
+            // Columns covered from above stay empty.
+            let mut cells = Vec::new();
+            let mut widths = Vec::new();
+            let mut column = 0;
+            for (cell, start) in row.cells.iter().zip(starts) {
+                while column < start {
+                    widths.push(columns.get(column).copied().unwrap_or(0));
+                    cells.push(None);
+                    column += 1;
+                }
+                let span = usize::try_from(cell.column_span).unwrap_or(1).max(1);
+                let covered: Vec<usize> = columns.iter().skip(start).take(span).copied().collect();
+                widths.push(covered.iter().sum::<usize>() + covered.len().saturating_sub(1));
+                cells.push(Some(cell));
+                column = start + span;
+            }
+            result = result.above(self.row(&cells, &widths));
+        }
+        result
+    }
+
+    fn row(&mut self, row: &[Option<&Cell>], widths: &[usize]) -> Doc {
         let outer = self.columns;
         let mut cells = Vec::new();
-        for (cell, width) in row.cells.iter().zip(widths) {
+        for (cell, width) in row.iter().zip(widths) {
+            let Some(cell) = cell else {
+                cells.push((Alignment::Default, Vec::new()));
+                continue;
+            };
             self.columns = *width;
             let content = self.blocks(&cell.blocks).chomp();
             let lines: Vec<String> = balanced_lines(&content.render(Some(*width)))
@@ -685,10 +709,7 @@ impl Renderer<'_> {
                         Doc::text(&self.text(&format!("{mark}{source}{mark}")))
                     }
                 };
-                match kind {
-                    MathType::InlineMath => content,
-                    MathType::DisplayMath => Doc::cr().then(content).then(Doc::cr()),
-                }
+                content
             }
             Inline::RawInline(format, text) if format == "ansi" => Doc::text(&self.text(text)),
             Inline::RawInline(..) => Doc::empty(),
